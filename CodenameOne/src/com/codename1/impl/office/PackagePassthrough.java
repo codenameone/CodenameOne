@@ -7038,10 +7038,17 @@ public final class PackagePassthrough {
         // stay only while the writer wrote the same set of them
         String nOpen = "<table:named-expressions";
         String nClose = "</table:named-expressions>";
-        int ns = source.indexOf(nOpen);
-        int nse = source.indexOf(nClose);
-        int ws = out.indexOf(nOpen, o);
-        int wse = out.indexOf(nClose, o);
+        // a sheet's own names sit inside its table and are the model's to say: the writer's
+        // take the place of the source's, so a name the application changed is never stale
+        source = withLocalNames(source, localNameBlocks(out.substring(o, oe)));
+        if (source == null) {
+            return null;
+        }
+        // the workbook's follow the last table
+        int ns = source.indexOf(nOpen, afterTables(source, 0));
+        int nse = ns < 0 ? -1 : source.indexOf(nClose, ns);
+        int ws = out.indexOf(nOpen, afterTables(out, o));
+        int wse = ws < 0 ? -1 : out.indexOf(nClose, ws);
         String srcNames = ns < 0 || nse < 0 ? "" : source.substring(ns, nse + nClose.length());
         String outNames = ws < 0 || wse < 0 || wse > oe ? "" : out.substring(ws, wse + nClose.length());
         // and with the same definitions: a name redefined to cells of the same value leaves
@@ -7126,6 +7133,68 @@ public final class PackagePassthrough {
             }
         }
         return defs;
+    }
+
+    /// Where the top-level tables of `xml` end, at or after `from`: the workbook's
+    /// names follow them.
+    private static int afterTables(String xml, int from) {
+        int last = xml.lastIndexOf("</table:table>");
+        return last < from ? from : last + "</table:table>".length();
+    }
+
+    /// The `table:named-expressions` block each top-level table of `xml` holds inside
+    /// itself, by table name.
+    private static Map<String, String> localNameBlocks(String xml) {
+        Map<String, String> out = new HashMap<String, String>();
+        String nOpen = "<table:named-expressions";
+        String nClose = "</table:named-expressions>";
+        for (int i = nextTable(xml, 0); i >= 0; i = nextTable(xml, i + 1)) {
+            int gt = tagEnd(xml, i);
+            int end = tableEnd(xml, i);
+            if (gt < 0 || end < 0) {
+                break;
+            }
+            int n = xml.indexOf(nOpen, gt);
+            int ne = n < 0 ? -1 : xml.indexOf(nClose, n);
+            int nt = nextTable(xml, gt);
+            if (n >= 0 && ne >= 0 && ne < end && (nt < 0 || nt > ne)) {
+                out.put(attrValue(xml.substring(i, gt + 1), "table:name"), xml.substring(n, ne + nClose.length()));
+            }
+            i = end - 1;
+        }
+        return out;
+    }
+
+    /// `xml` with each top-level table's own names replaced by `blocks` (none where a table
+    /// has no entry), or null when a table cannot be found the end of.
+    private static String withLocalNames(String xml, Map<String, String> blocks) {
+        String nOpen = "<table:named-expressions";
+        String nClose = "</table:named-expressions>";
+        String tClose = "</table:table>";
+        StringBuilder b = new StringBuilder();
+        int pos = 0;
+        for (int i = nextTable(xml, 0); i >= 0; i = nextTable(xml, i + 1)) {
+            int gt = tagEnd(xml, i);
+            int end = tableEnd(xml, i);
+            if (gt < 0 || end < 0) {
+                return null;
+            }
+            String block = blocks.get(attrValue(xml.substring(i, gt + 1), "table:name"));
+            String table = xml.substring(i, end);
+            int close = table.lastIndexOf(tClose);
+            int n = table.indexOf(nOpen);
+            int ne = n < 0 ? -1 : table.indexOf(nClose, n);
+            int inner = nextTable(table, 1);
+            if (n >= 0 && ne >= 0 && (inner < 0 || inner > ne)) {
+                table = table.substring(0, n) + (block == null ? "" : block) + table.substring(ne + nClose.length());
+            } else if (block != null && close >= 0) {
+                table = table.substring(0, close) + block + table.substring(close);
+            }
+            b.append(xml, pos, i).append(table);
+            pos = end;
+            i = end - 1;
+        }
+        return b.append(xml.substring(pos)).toString();
     }
 
     /// The `table:name` values in `xml`.

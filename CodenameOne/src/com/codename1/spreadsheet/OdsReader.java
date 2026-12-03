@@ -59,6 +59,8 @@ final class OdsReader {
     private int[] conditionalRange;
     private final ArrayList<Integer> scaleColors = new ArrayList<Integer>();
     private final ArrayList<String[]> names = new ArrayList<String[]>();
+    // the sheet each of names belongs to, null for a workbook name
+    private final ArrayList<Sheet> nameScopes = new ArrayList<Sheet>();
     private final StringBuilder text = new StringBuilder(); //NOPMD AvoidStringBufferField - one buffer for every token of one file
 
     OdsReader(Workbook book) {
@@ -112,7 +114,17 @@ final class OdsReader {
                 sheet.setTabColor(tab.intValue());
             }
         }
-        for (String[] d : names) {
+        for (int i = 0; i < names.size(); i++) {
+            String[] d = names.get(i);
+            Sheet scope = nameScopes.get(i);
+            if (scope != null) {
+                // a table:named-expressions inside a table: that sheet's own name, gone with
+                // a table that is not a sheet of this book (an external link's cached copy)
+                if (book.getSheet(scope.getName()) == scope) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
+                    localName(scope, d);
+                }
+                continue;
+            }
             try {
                 Node node = FormulaParser.parse(d[1], true);
                 // OpenDocument keeps a name's relative references relative to its base cell;
@@ -503,13 +515,19 @@ final class OdsReader {
                 String address = x.attr("table:cell-range-address");
                 if (name != null && address != null) {
                     names.add(new String[] {name, "[" + address + "]", x.attr("table:base-cell-address")});
+                    nameScopes.add(sheet);
                 }
             } else if ("named-expression".equals(tag)) {
                 String name = x.attr("table:name");
                 String expression = x.attr("table:expression");
                 if (name != null && expression != null) {
                     names.add(new String[] {name, stripFormulaPrefix(expression), x.attr("table:base-cell-address")});
-                    book.odsNamedExpressions.add(FormulaParser.asciiUpper(name));
+                    nameScopes.add(sheet);
+                    if (sheet == null) {
+                        book.odsNamedExpressions.add(FormulaParser.asciiUpper(name));
+                    } else {
+                        sheet.odsNamedExpressions.add(FormulaParser.asciiUpper(name));
+                    }
                 }
             } else if ("content-validation".equals(tag)) {
                 readValidation(x);
@@ -519,6 +537,28 @@ final class OdsReader {
                     // a DDE link's cached table is not a sheet; a save carries it
                     || "dde-links".equals(tag)) {
                 x.skipElement();
+            }
+        }
+    }
+
+    private void localName(Sheet scope, String[] d) {
+        String key = FormulaParser.asciiUpper(d[0]);
+        try {
+            Node node = FormulaParser.parse(d[1], true);
+            Node base = d[2] == null ? null : baseCell(d[2]);
+            if (base != null) {
+                node = FormulaParser.fromCell(node, -base.r1, -base.c1);
+            }
+            if (FormulaParser.hasSheetlessRef(node)) {
+                FormulaParser.qualify(node, scope.getName());
+            }
+            book.defineLocalName(scope, d[0], FormulaParser.display(node), node);
+        } catch (FormulaSyntaxException e) {
+            // written back as it was read
+            book.defineLocalName(scope, d[0], d[1], null);
+            scope.odsNameText.add(key);
+            if (d[2] != null) {
+                scope.odsNameBase.put(key, d[2]);
             }
         }
     }

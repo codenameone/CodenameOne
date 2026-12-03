@@ -2000,13 +2000,6 @@ final class XlsxReader {
         int slash = workbookPath.lastIndexOf('/');
         String dir = slash < 0 ? "" : workbookPath.substring(0, slash + 1);
         HashMap<String, String> rels = relations.get(dir + "_rels/" + workbookPath.substring(slash + 1) + ".rels");
-        HashMap<String, Integer> definitions = new HashMap<String, Integer>();
-        for (String[] d : definedNames) {
-            count(definitions, d[0]);
-        }
-        for (String[] d : localNames) {
-            count(definitions, d[0]);
-        }
         for (int i = 0; i < sheetNames.size(); i++) {
             String target = rels == null ? null : rels.get(sheetRelations.get(i));
             if (target == null) {
@@ -2019,28 +2012,24 @@ final class XlsxReader {
                 continue;
             }
             parts.remove(path);
-            HashMap<String, String> inline = new HashMap<String, String>();
-            for (String[] d : localNames) {
-                if (String.valueOf(i).equals(d[2]) && definitions.get(FormulaParser.asciiUpper(d[0])).intValue() > 1) {
-                    inline.put(FormulaParser.asciiUpper(d[0]), d[1]);
-                }
-            }
-            if (!inline.isEmpty()) {
-                inlineNames(sheet, inline);
-            }
             resolve(sheet, formats);
             attachCharts(sheet, path);
             attachPictures(sheet, path);
             attachNotes(sheet, path);
             book.attach(sheet, sheetNames.get(i));
+            // the names local to the sheet are the sheet's, and hide a workbook name there
+            for (String[] d : localNames) {
+                if (String.valueOf(i).equals(d[2].trim())) {
+                    defineLocal(sheet, d);
+                }
+            }
         }
         if (book.xlsxBuiltinNames != null) {
             book.xlsxBuiltinSheets = sheetNames.toArray(new String[sheetNames.size()]);
         }
         for (String[] d : localNames) {
-            if (definitions.get(FormulaParser.asciiUpper(d[0])).intValue() == 1) {
-                definedNames.add(d);
-            }
+            // only a sheet the file has: the check of sheetFor
+            sheetFor(d[2]);
         }
         for (String[] d : definedNames) {
             Node node = null;
@@ -2063,6 +2052,22 @@ final class XlsxReader {
         }
     }
 
+    private void defineLocal(Sheet sheet, String[] d) {
+        Node node;
+        String text = d[1];
+        try {
+            node = FormulaParser.parse(d[1], false);
+            if (FormulaParser.hasSheetlessRef(node)) {
+                FormulaParser.qualify(node, sheet.getName());
+                text = FormulaParser.print(node, false);
+            }
+        } catch (FormulaSyntaxException e) {
+            // kept as text and written back; a formula that uses it gives #NAME?
+            node = null;
+        }
+        book.defineLocalName(sheet, d[0], text, node);
+    }
+
     private String sheetFor(String localSheetId) {
         int i = 0;
         if (localSheetId != null) {
@@ -2082,70 +2087,6 @@ final class XlsxReader {
             }
         }
         return book.getSheetCount() > 0 ? book.getSheet(0).getName() : null;
-    }
-
-    private static void count(HashMap<String, Integer> counts, String name) {
-        String key = FormulaParser.asciiUpper(name);
-        Integer n = counts.get(key);
-        counts.put(key, Integer.valueOf(n == null ? 1 : n.intValue() + 1));
-    }
-
-    /// Replaces each use of a sheet's own names in its formulas with what the name refers
-    /// to, in parentheses. Walks with a stack: a formula can be a long chain.
-    private static void inlineNames(Sheet sheet, HashMap<String, String> names) {
-        ArrayList<Node> stack = new ArrayList<Node>();
-        for (int r = 0; r < sheet.usedRows(); r++) {
-            Cell[] row = sheet.rowCells(r);
-            if (row == null) {
-                continue;
-            }
-            for (Cell c : row) {
-                if (c == null || c.formula == null) {
-                    continue;
-                }
-                Node root = new Node(Node.PAREN, null, c.formula);
-                boolean changed = false;
-                // a name may use another, and one may use itself: stop after as many as a
-                // name chain is followed when calculating
-                int budget = 32;
-                stack.add(root);
-                while (!stack.isEmpty()) {
-                    Node n = stack.remove(stack.size() - 1);
-                    if (n.args == null) {
-                        continue;
-                    }
-                    for (int j = 0; j < n.args.length; j++) {
-                        Node a = n.args[j];
-                        if (a == null) {
-                            continue;
-                        }
-                        String text = a.kind == Node.NAME ? names.get(FormulaParser.asciiUpper(a.name())) : null;
-                        Node definition = text == null || budget <= 0 ? null : parseOrNull(text);
-                        if (definition != null) {
-                            budget--;
-                            Node inlined = new Node(Node.PAREN, null, FormulaParser.fromCell(definition, c.row, c.col));
-                            n.args[j] = inlined;
-                            changed = true;
-                            stack.add(inlined);
-                        } else {
-                            stack.add(a);
-                        }
-                    }
-                }
-                if (changed) {
-                    c.formula = root.args[0];
-                    c.formulaText = FormulaParser.display(c.formula);
-                }
-            }
-        }
-    }
-
-    private static Node parseOrNull(String text) {
-        try {
-            return FormulaParser.parse(text, false);
-        } catch (FormulaSyntaxException e) {
-            return null;
-        }
     }
 
     static String normalize(String path) {

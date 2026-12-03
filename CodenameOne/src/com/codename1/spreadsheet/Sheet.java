@@ -137,6 +137,57 @@ public final class Sheet extends AbstractTableModel {
         this.name = name;
     }
 
+    // the names this sheet defines for its own formulas, which hide a workbook name of the
+    // same spelling there: kept on the sheet so a move, an insert or a removal of sheets
+    // takes them along, and Excel's localSheetId is worked out only when a file is written
+    final ArrayList<String> localNames = new ArrayList<String>();
+    final HashMap<String, Node> localNodes = new HashMap<String, Node>();
+    final HashMap<String, String> localFormulas = new HashMap<String, String>();
+    // of the local names, those an OpenDocument file declared as table:named-expression though
+    // they name plain cells, and the base cell of those kept as unread OpenDocument text
+    final java.util.HashSet<String> odsNamedExpressions = new java.util.HashSet<String>();
+    final HashMap<String, String> odsNameBase = new HashMap<String, String>();
+    final java.util.HashSet<String> odsNameText = new java.util.HashSet<String>();
+
+    /// Defines a name only this sheet's formulas can use; within this sheet it takes the
+    /// place of a workbook name of the same spelling ([Workbook#setDefinedName(String, String)]).
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name; replaces this sheet's definition of the same name, ignoring case
+    ///
+    /// - `formula`: what the name stands for; null removes it. A reference without a sheet
+    ///   name is a reference to this sheet.
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: when the name or the formula cannot be read
+    public void setDefinedName(String name, String formula) {
+        workbook.setLocalName(this, name, formula);
+    }
+
+    /// What a name this sheet defines stands for.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name, ignoring case
+    ///
+    /// #### Returns
+    ///
+    /// the formula without a leading `=`, or null when this sheet does not define it
+    public String getDefinedName(String name) {
+        return localFormulas.get(FormulaParser.asciiUpper(name));
+    }
+
+    /// The names this sheet defines, in the order they were defined.
+    ///
+    /// #### Returns
+    ///
+    /// a new array
+    public String[] getDefinedNames() {
+        return localNames.toArray(new String[localNames.size()]);
+    }
+
     // how the sheet was written when its file was read, when the reader took one
     long readFingerprint;
     boolean fingerprinted;

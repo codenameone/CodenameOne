@@ -698,6 +698,32 @@ final class XlsxWriter {
             }
             x.raw("<definedName").attr("name", nameItem).raw(">").text(text, false).raw("</definedName>");
         }
+        // a sheet's own names say which sheet by its position among all of them, chart
+        // sheets too, worked out here so a sheet moved, added or removed keeps its names
+        int position = -1;
+        for (Object o : sheetOrder(sheets)) {
+            position++;
+            if (!(o instanceof Integer) || ((Integer) o).intValue() >= book.getSheetCount()) {
+                continue;
+            }
+            Sheet sheet = book.getSheet(((Integer) o).intValue());
+            for (String nameItem : sheet.localNames) {
+                String key = FormulaParser.asciiUpper(nameItem);
+                Node node = sheet.localNodes.get(key);
+                // OpenDocument text nothing could read is not Excel's syntax
+                String text = node != null ? FormulaParser.print(node, false)
+                        : sheet.odsNameText.contains(key) ? null : sheet.localFormulas.get(key);
+                if (text == null) {
+                    continue;
+                }
+                if (!namesOpen) {
+                    x.raw("<definedNames>");
+                    namesOpen = true;
+                }
+                x.raw("<definedName").attr("name", nameItem).attr("localSheetId", position).raw(">")
+                        .text(text, false).raw("</definedName>");
+            }
+        }
         if (builtinNamesHold()) {
             for (String[] d : book.xlsxBuiltinNames) {
                 if (!namesOpen) {

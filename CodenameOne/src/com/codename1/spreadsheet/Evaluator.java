@@ -291,7 +291,7 @@ final class Evaluator {
                 return letValues.get(i);
             }
         }
-        Node definition = workbook.definedNameNode(name);
+        Node definition = workbook.definedNameNode(sheet, name);
         if (definition == null || nameDepth > 32) {
             return CellError.NAME;
         }

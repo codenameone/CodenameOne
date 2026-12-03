@@ -335,50 +335,69 @@ final class OdsWriter {
         if (names.length > 0) {
             x.raw("<table:named-expressions>");
             for (String nameItem : names) {
-                Node node = book.definedNameNode(nameItem);
-                if (node == null) {
-                    String key = FormulaParser.asciiUpper(nameItem);
-                    String text = book.getDefinedName(nameItem);
-                    // OpenDocument text nothing could read (a #REF! sheet): written back as it
-                    // was read, since it is still a formula LibreOffice reads
-                    if (text != null && book.odsNameText.contains(key)) {
-                        x.raw("<table:named-expression").attr("table:name", nameItem).attr("table:expression", text);
-                        String base = book.odsNameBase.get(key);
-                        if (base != null) {
-                            x.attr("table:base-cell-address", base);
-                        }
-                        x.raw("/>");
-                    }
-                    continue;
-                }
-                // a reference to the row above is stored wrapped, as the last row; LibreOffice
-                // does not wrap, so the base cell is moved far enough that nothing has to
-                int[] reach = FormulaParser.reach(node);
-                Node expression = reach[0] == 0 && reach[1] == 0 ? node : FormulaParser.fromCell(node, reach[0], reach[1]);
-                String printed = FormulaParser.print(expression, true);
-                // a name for plain cells is a named range, as LibreOffice writes it; anything
-                // else is an expression
-                if (expression.kind == Node.REF && !book.odsNamedExpressions.contains(FormulaParser.asciiUpper(nameItem))
-                        && printed.length() > 2 && printed.charAt(0) == '['
-                        && printed.charAt(printed.length() - 1) == ']') {
-                    x.raw("<table:named-range").attr("table:name", nameItem)
-                            .attr("table:cell-range-address", printed.substring(1, printed.length() - 1));
-                } else {
-                    x.raw("<table:named-expression").attr("table:name", nameItem)
-                            .attr("table:expression", printed);
-                }
-                if (book.getSheetCount() > 0) {
-                    StringBuilder base = new StringBuilder("$");
-                    FormulaParser.appendSheetName(base, book.getSheet(0).getName());
-                    base.append(".$");
-                    FormulaParser.appendColumn(base, reach[1]);
-                    x.attr("table:base-cell-address", base.append('$').append(reach[0] + 1).toString());
-                }
-                x.raw("/>");
+                String key = FormulaParser.asciiUpper(nameItem);
+                writeName(x, nameItem, book.definedNameNode(nameItem), book.getDefinedName(nameItem),
+                        book.odsNameText.contains(key), book.odsNameBase.get(key),
+                        book.odsNamedExpressions.contains(key),
+                        book.getSheetCount() > 0 ? book.getSheet(0).getName() : null);
             }
             x.raw("</table:named-expressions>");
         }
         x.raw("</office:spreadsheet></office:body></office:document-content>");
+    }
+
+    // one name of a table:named-expressions; unread is OpenDocument text nothing could read,
+    // written back as it was read, since it is still a formula LibreOffice reads
+    private static void writeName(XmlOut x, String nameItem, Node node, String text, boolean unread, String readBase,
+            boolean asExpression, String baseSheet) throws IOException {
+        if (node == null) {
+            if (text != null && unread) {
+                x.raw("<table:named-expression").attr("table:name", nameItem).attr("table:expression", text);
+                if (readBase != null) {
+                    x.attr("table:base-cell-address", readBase);
+                }
+                x.raw("/>");
+            }
+            return;
+        }
+        // a reference to the row above is stored wrapped, as the last row; LibreOffice
+        // does not wrap, so the base cell is moved far enough that nothing has to
+        int[] reach = FormulaParser.reach(node);
+        Node expression = reach[0] == 0 && reach[1] == 0 ? node : FormulaParser.fromCell(node, reach[0], reach[1]);
+        String printed = FormulaParser.print(expression, true);
+        // a name for plain cells is a named range, as LibreOffice writes it; anything
+        // else is an expression
+        if (expression.kind == Node.REF && !asExpression
+                && printed.length() > 2 && printed.charAt(0) == '['
+                && printed.charAt(printed.length() - 1) == ']') {
+            x.raw("<table:named-range").attr("table:name", nameItem)
+                    .attr("table:cell-range-address", printed.substring(1, printed.length() - 1));
+        } else {
+            x.raw("<table:named-expression").attr("table:name", nameItem)
+                    .attr("table:expression", printed);
+        }
+        if (baseSheet != null) {
+            StringBuilder base = new StringBuilder("$");
+            FormulaParser.appendSheetName(base, baseSheet);
+            base.append(".$");
+            FormulaParser.appendColumn(base, reach[1]);
+            x.attr("table:base-cell-address", base.append('$').append(reach[0] + 1).toString());
+        }
+        x.raw("/>");
+    }
+
+    // the names only this sheet's formulas use, inside its table as LibreOffice writes them
+    private static void writeLocalNames(XmlOut x, Sheet sheet) throws IOException {
+        if (sheet.localNames.isEmpty()) {
+            return;
+        }
+        x.raw("<table:named-expressions>");
+        for (String nameItem : sheet.localNames) {
+            String key = FormulaParser.asciiUpper(nameItem);
+            writeName(x, nameItem, sheet.localNodes.get(key), sheet.localFormulas.get(key), true,
+                    sheet.odsNameBase.get(key), sheet.odsNamedExpressions.contains(key), sheet.getName());
+        }
+        x.raw("</table:named-expressions>");
     }
 
     private static String millimetres(double mm) {
@@ -534,6 +553,7 @@ final class OdsWriter {
         if (rows == 0) {
             x.raw("<table:table-row><table:table-cell/></table:table-row>");
         }
+        writeLocalNames(x, sheet);
         writeConditionalFormats(x, sheet, index);
         x.raw("</table:table>");
     }

@@ -946,6 +946,13 @@ public final class Workbook {
         for (Node n : nameNodes.values()) {
             shrinkSpans(n, gone, before, after, 0);
         }
+        for (Sheet each : sheets) {
+            for (java.util.Map.Entry<String, Node> e : each.localNodes.entrySet()) {
+                if (shrinkSpans(e.getValue(), gone, before, after, 0)) {
+                    each.localFormulas.put(e.getKey(), FormulaParser.print(e.getValue(), false));
+                }
+            }
+        }
         sheets.remove(index);
         structureChanged();
         // what was read from the sheet is an error now, and nothing else would say so
@@ -1027,6 +1034,13 @@ public final class Workbook {
         for (java.util.Map.Entry<String, Node> e : nameNodes.entrySet()) {
             if (renameRefs(e.getValue(), old, name, 0) && nameFormulas.containsKey(e.getKey())) {
                 nameFormulas.put(e.getKey(), FormulaParser.print(e.getValue(), false));
+            }
+        }
+        for (Sheet each : sheets) {
+            for (java.util.Map.Entry<String, Node> e : each.localNodes.entrySet()) {
+                if (renameRefs(e.getValue(), old, name, 0)) {
+                    each.localFormulas.put(e.getKey(), FormulaParser.print(e.getValue(), false));
+                }
             }
         }
         sheet.rename(name);
@@ -1384,6 +1398,90 @@ public final class Workbook {
         return nameNodes.get(FormulaParser.asciiUpper(name));
     }
 
+    /// The definition a formula on `home` means by `name`: the sheet's own before the
+    /// workbook's.
+    Node definedNameNode(Sheet home, String name) {
+        String key = FormulaParser.asciiUpper(name);
+        if (home != null && home.localFormulas.containsKey(key)) {
+            return home.localNodes.get(key);
+        }
+        return nameNodes.get(key);
+    }
+
+    void defineLocalName(Sheet sheet, String name, String text, Node node) {
+        String key = FormulaParser.asciiUpper(name);
+        sheet.odsNameText.remove(key);
+        if (!sheet.localFormulas.containsKey(key)) {
+            sheet.localNames.add(name);
+        }
+        sheet.localFormulas.put(key, text);
+        if (node == null) {
+            sheet.localNodes.remove(key);
+        } else {
+            sheet.localNodes.put(key, node);
+        }
+    }
+
+    void setLocalName(Sheet sheet, String name, String formula) {
+        if (name == null) {
+            throw new IllegalArgumentException("A defined name needs a name");
+        }
+        String key = FormulaParser.asciiUpper(name);
+        // what a file said of the name is stale once the application defines it
+        sheet.odsNamedExpressions.remove(key);
+        sheet.odsNameBase.remove(key);
+        sheet.odsNameText.remove(key);
+        if (formula == null) {
+            if (sheet.localFormulas.remove(key) != null) {
+                sheet.localNodes.remove(key);
+                for (int i = 0; i < sheet.localNames.size(); i++) {
+                    if (sheet.localNames.get(i).equalsIgnoreCase(name)) {
+                        sheet.localNames.remove(i);
+                        break;
+                    }
+                }
+            }
+        } else {
+            if (!FormulaParser.isName(name)) {
+                throw new IllegalArgumentException("Not a name a formula can use: " + name);
+            }
+            String text = formula.startsWith("=") ? formula.substring(1) : formula;
+            Node node;
+            try {
+                node = FormulaParser.parse(text, false);
+            } catch (FormulaSyntaxException e) {
+                throw new IllegalArgumentException("Cannot read the formula of " + name + ": " + e.getMessage()); //NOPMD PreserveStackTrace - the device library has no constructor that takes a cause
+            }
+            if (FormulaParser.hasSheetlessRef(node)) {
+                // the sheet's own cells, and then they follow that sheet's edits
+                FormulaParser.qualify(node, sheet.getName());
+                text = FormulaParser.print(node, false);
+            }
+            defineLocalName(sheet, name, text, node);
+        }
+        structureChanged();
+        markAllStale();
+        if (!loading) {
+            for (int s = 0; s < sheets.size(); s++) { //NOPMD ForLoopCanBeForeach - a listener may add a sheet while they are told
+                sheets.get(s).fireAll();
+            }
+        }
+    }
+
+    // whether any definition of the name, the workbook's or a sheet's, is volatile
+    private boolean anyNameVolatile(String name, int depth) {
+        if (isVolatile(definedNameNode(name), depth)) {
+            return true;
+        }
+        String key = FormulaParser.asciiUpper(name);
+        for (int s = 0; s < sheets.size(); s++) { //NOPMD ForLoopCanBeForeach - indexed like the other sheet walks
+            if (isVolatile(sheets.get(s).localNodes.get(key), depth)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ------------------------------------------------------------------ formats
 
     /// The index of a format code in this workbook's table, added when it is new.
@@ -1495,6 +1593,19 @@ public final class Workbook {
                 if (moved != node) { //NOPMD CompareObjectsWithEquals - the same object is meant, not an equal one
                     nameNodes.put(key, moved);
                     nameFormulas.put(key, FormulaParser.display(moved));
+                }
+            }
+        }
+        for (Sheet each : sheets) {
+            for (String nameItem : each.localNames) {
+                String key = FormulaParser.asciiUpper(nameItem);
+                Node node = each.localNodes.get(key);
+                if (node != null) {
+                    Node moved = FormulaParser.restructureName(node, edited.getName(), rows, at, delta);
+                    if (moved != node) { //NOPMD CompareObjectsWithEquals - the same object is meant, not an equal one
+                        each.localNodes.put(key, moved);
+                        each.localFormulas.put(key, FormulaParser.display(moved));
+                    }
                 }
             }
         }
@@ -1770,7 +1881,7 @@ public final class Workbook {
             return;
         }
         if (n.kind == Node.NAME) {
-            Node definition = definedNameNode(n.name());
+            Node definition = definedNameNode(home, n.name());
             collect(definition == null ? null : FormulaParser.fromCell(definition, row, col), home, row, col, out, depth + 1);
             return;
         }
@@ -1811,7 +1922,7 @@ public final class Workbook {
                 return true;
             }
         }
-        if (n.kind == Node.NAME && isVolatile(definedNameNode(n.name()), depth + 1)) {
+        if (n.kind == Node.NAME && anyNameVolatile(n.name(), depth + 1)) {
             return true;
         }
         if (n.args != null) {
