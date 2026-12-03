@@ -81,8 +81,26 @@ public final class SheetPicture {
     /// bytes; null for none. Kept by every copy but one with another image.
     byte[] xlsxSvg;
 
+    /// The XLSX source's anchor when it was not a two-cell one: `oneCellAnchor` or
+    /// `absoluteAnchor`; null otherwise. Written back as that anchor, with
+    /// `xlsxAnchorHead` (its `xdr:pos` and `xdr:ext`), only while the picture still has
+    /// the place `xlsxAnchorPlace` it was read at; a moved picture is written from the model.
+    String xlsxAnchorKind;
+    String xlsxAnchorHead;
+    int[] xlsxAnchorPlace;
+
+    /// Whether the source's own anchor still describes where this picture is.
+    boolean keepsSourceAnchor() {
+        int[] a = xlsxAnchorPlace;
+        return xlsxAnchorKind != null && xlsxAnchorHead != null && a != null && a[0] == row && a[1] == column
+                && a[2] == rows && a[3] == columns;
+    }
+
     // a copy of this picture's source markup onto p
     private SheetPicture kept(SheetPicture p) {
+        p.xlsxAnchorKind = xlsxAnchorKind;
+        p.xlsxAnchorHead = xlsxAnchorHead;
+        p.xlsxAnchorPlace = xlsxAnchorPlace;
         p.xlsxSvg = xlsxSvg;
         p.xlsxShapeStyle = xlsxShapeStyle;
         p.xlsxLink = xlsxLink;

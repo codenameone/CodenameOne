@@ -1902,9 +1902,19 @@ final class XlsxWriter {
             SheetPicture p = pictures.get(k);
             int rel = charts.size() + k + 1;
             String name = p.getName() == null ? "Picture " + (k + 1) : p.getName();
-            x.raw("<xdr:twoCellAnchor editAs=\"oneCell\">");
-            anchor(x, "from", p.getColumn(), p.getRow());
-            anchor(x, "to", p.getColumn() + p.getColumns(), p.getRow() + p.getRows());
+            String kind = p.keepsSourceAnchor() ? p.xlsxAnchorKind : null;
+            if ("absoluteAnchor".equals(kind)) {
+                x.raw("<xdr:absoluteAnchor>").raw(p.xlsxAnchorHead);
+            } else if ("oneCellAnchor".equals(kind)) {
+                x.raw("<xdr:oneCellAnchor>");
+                anchor(x, "from", p.getColumn(), p.getRow());
+                x.raw(p.xlsxAnchorHead);
+            } else {
+                kind = "twoCellAnchor";
+                x.raw("<xdr:twoCellAnchor editAs=\"oneCell\">");
+                anchor(x, "from", p.getColumn(), p.getRow());
+                anchor(x, "to", p.getColumn() + p.getColumns(), p.getRow() + p.getRows());
+            }
             x.raw("<xdr:pic><xdr:nvPicPr><xdr:cNvPr").attr("id", charts.size() + k + 2).attr("name", name);
             if (p.xlsxLink != null) {
                 // the address the source picture opened when clicked, after the images' relations
@@ -1922,7 +1932,7 @@ final class XlsxWriter {
                     .raw("<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></a:xfrm>")
                     .raw("<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>")
                     .raw(p.xlsxShapeStyle == null ? "" : p.xlsxShapeStyle).raw("</xdr:spPr></xdr:pic>")
-                    .raw("<xdr:clientData/></xdr:twoCellAnchor>");
+                    .raw("<xdr:clientData/></xdr:").raw(kind).raw(">");
         }
         x.raw("</xdr:wsDr>");
     }

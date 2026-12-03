@@ -70,6 +70,8 @@ final class XlsxReader {
     private final ArrayList<Object> fills = new ArrayList<Object>();
     // the workbook theme's colours in theme index order, null until its part is read
     private int[] themeColors;
+    // every theme part read, by path in reading order; the workbook's relation picks one
+    private final java.util.LinkedHashMap<String, String> themes = new java.util.LinkedHashMap<String, String>();
     private final ArrayList<Integer> borders = new ArrayList<Integer>();
     private final HashMap<Integer, String> formatCodes = new HashMap<Integer, String>();
     private final HashMap<String, Sheet> parts = new HashMap<String, Sheet>();
@@ -615,11 +617,11 @@ final class XlsxReader {
             }
         } else if ("comments".equals(x.name)) {
             commentParts.put(path, readComments(x));
-        } else if ("theme".equals(x.name) && themeColors == null) {
-            // kept whole: the cells' theme colour references mean nothing without it
-            String raw = x.rawElement();
-            book.xlsxTheme = raw;
-            themeColors = readTheme(new XmlScanner(new java.io.ByteArrayInputStream(raw.getBytes("UTF-8"))));
+        } else if ("theme".equals(x.name)) {
+            // kept whole: the cells' theme colour references mean nothing without it. A
+            // package may hold several (a chart's own, a stray copy); which one is the
+            // workbook's is settled by its relations once everything is read
+            themes.put(path, x.rawElement());
         } else if ("connections".equals(x.name) && book.xlsxConnections == null) {
             // kept whole: the model has no data connections, the file's queries name them
             book.xlsxConnections = x.rawElement();
@@ -1297,6 +1299,32 @@ final class XlsxReader {
             }
         }
         return colors;
+    }
+
+    /// The theme the workbook's relations name, else the first one read.
+    private void chooseTheme() throws IOException {
+        if (themes.isEmpty()) {
+            return;
+        }
+        int slash = workbookPath.lastIndexOf('/');
+        String dir = slash < 0 ? "" : workbookPath.substring(0, slash + 1);
+        HashMap<String, String> rels = relations.get(dir + "_rels/" + workbookPath.substring(slash + 1) + ".rels");
+        String raw = null;
+        if (rels != null) {
+            for (String target : rels.values()) {
+                String path = target.startsWith("/") ? target.substring(1) : normalize(dir + target);
+                String t = themes.get(path);
+                if (t != null) {
+                    raw = t;
+                    break;
+                }
+            }
+        }
+        if (raw == null) {
+            raw = themes.values().iterator().next();
+        }
+        book.xlsxTheme = raw;
+        themeColors = readTheme(new XmlScanner(new java.io.ByteArrayInputStream(raw.getBytes("UTF-8"))));
     }
 
     /// Shows every look's theme colours as the workbook theme defines them. Runs once the
@@ -2081,7 +2109,8 @@ final class XlsxReader {
 
     /// Gives every cell the text and the format its indices stand for, and the sheets their
     /// names and their order.
-    private void finish() {
+    private void finish() throws IOException {
+        chooseTheme();
         resolveThemeColors();
         resolveConditionals();
         int[] formats = new int[styleFormats.size()];
@@ -2499,6 +2528,11 @@ final class XlsxReader {
             String svgRel = pics.get(i)[6] == null ? null : drawingRels.get(pics.get(i)[6]);
             byte[] svg = svgRel == null ? null : media.get(target(drawingPath, svgRel));
             p.xlsxSvg = svg == null || svg.length == 0 ? null : svg;
+            if (pics.get(i).length > 8 && pics.get(i)[8] != null) {
+                p.xlsxAnchorKind = pics.get(i)[7];
+                p.xlsxAnchorHead = pics.get(i)[8];
+                p.xlsxAnchorPlace = new int[] {p.getRow(), p.getColumn(), p.getRows(), p.getColumns()};
+            }
             String link = pics.get(i)[3];
             HashMap<String, String> outside = link == null ? null
                     : externals.get(dirOf(drawingPath) + "_rels/"
@@ -2578,13 +2612,36 @@ final class XlsxReader {
         String picEffects = null;
         String picLink = null;
         String picSvg = null;
+        // a one-cell or absolute anchor: its kind, its own xdr:pos and xdr:ext as written
+        // again, and whether its head (before the shape) is still being read
+        String kind = null;
+        String head = null;
+        long[] pos = null;
+        long[] ext = null;
+        boolean inHead = false;
         boolean inPicture = false;
         ArrayList<int[]> picAnchors = new ArrayList<int[]>();
         ArrayList<String[]> pics = new ArrayList<String[]>();
         int corner = -1;
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.END) {
-                if ("twoCellAnchor".equals(x.name)) {
+                if (anchor != null && kind != null && x.name.equals(kind)) {
+                    // the size the anchor gives in EMU, as whole default cells (64 by 20
+                    // pixels), stands for the place the model needs to draw it
+                    if ("absoluteAnchor".equals(kind) && pos != null) {
+                        anchor[0] = cellIndex(String.valueOf(pos[1] / ROW_EMU), Node.MAX_ROW);
+                        anchor[1] = cellIndex(String.valueOf(pos[0] / COL_EMU), Node.MAX_COL);
+                    }
+                    if (ext != null && anchor[0] >= 0 && anchor[1] >= 0 && picId != null) {
+                        anchor[2] = anchor[0] + (int) Math.max(1, (ext[1] + ROW_EMU - 1) / ROW_EMU);
+                        anchor[3] = anchor[1] + (int) Math.max(1, (ext[0] + COL_EMU - 1) / COL_EMU);
+                        picAnchors.add(anchor);
+                        pics.add(new String[] {picId, picName, picStyle, picLink, picCrop, picEffects, picSvg,
+                            kind, head});
+                    }
+                    anchor = null;
+                    kind = null;
+                } else if ("twoCellAnchor".equals(x.name)) {
                     boolean placed = anchor != null && anchor[0] >= 0 && anchor[1] >= 0 && anchor[2] >= 0
                             && anchor[3] >= 0;
                     if (placed && chartId != null) {
@@ -2606,7 +2663,33 @@ final class XlsxReader {
                 continue;
             }
             String tag = x.name;
-            if ("twoCellAnchor".equals(tag)) {
+            if (inHead && ("pic".equals(tag) || "sp".equals(tag) || "graphicFrame".equals(tag)
+                    || "grpSp".equals(tag) || "cxnSp".equals(tag) || "contentPart".equals(tag))) {
+                inHead = false;
+                head = (pos == null ? "" : "<xdr:pos x=\"" + pos[0] + "\" y=\"" + pos[1] + "\"/>")
+                        + (ext == null ? "" : "<xdr:ext cx=\"" + ext[0] + "\" cy=\"" + ext[1] + "\"/>");
+            }
+            if (anchor == null && ("oneCellAnchor".equals(tag) || "absoluteAnchor".equals(tag))) {
+                anchor = new int[] {"absoluteAnchor".equals(tag) ? 0 : -1, "absoluteAnchor".equals(tag) ? 0 : -1,
+                    -1, -1};
+                kind = tag;
+                inHead = true;
+                head = null;
+                pos = null;
+                ext = null;
+                chartId = null;
+                picId = null;
+                picName = null;
+                picStyle = null;
+                picCrop = null;
+                picEffects = null;
+                picLink = null;
+                picSvg = null;
+            } else if (inHead && "pos".equals(tag)) {
+                pos = new long[] {emu(x.attr("x")), emu(x.attr("y"))};
+            } else if (inHead && "ext".equals(tag)) {
+                ext = new long[] {emu(x.attr("cx")), emu(x.attr("cy"))};
+            } else if ("twoCellAnchor".equals(tag)) {
                 anchor = new int[] {-1, -1, -1, -1};
                 chartId = null;
                 picId = null;
@@ -2617,9 +2700,7 @@ final class XlsxReader {
                 picLink = null;
                 picSvg = null;
             } else if (anchor == null) {
-                if ("oneCellAnchor".equals(tag) || "absoluteAnchor".equals(tag)) {
-                    x.skipElement();
-                }
+                continue;
             } else if ("from".equals(tag)) {
                 corner = 0;
             } else if ("to".equals(tag)) {
@@ -2656,6 +2737,23 @@ final class XlsxReader {
         drawingCharts.put(path, ids);
         pictureAnchors.put(path, picAnchors);
         drawingPictures.put(path, pics);
+    }
+
+    // the EMU in a default column (64 pixels) and row (20 pixels)
+    private static final long COL_EMU = 609600L;
+    private static final long ROW_EMU = 190500L;
+
+    // a non-negative EMU length, 0 for anything else
+    private static long emu(String v) {
+        if (v == null) {
+            return 0;
+        }
+        try {
+            long n = Long.parseLong(v.trim());
+            return n < 0 ? 0 : n;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     // the relation of the SVG original a blip's extension list names, null for none
@@ -2713,11 +2811,14 @@ final class XlsxReader {
         ChartPart part = new ChartPart();
         boolean plotSeen = false;
         int titleDepth = 0;
+        int nameDepth = 0;
         StringBuilder title = new StringBuilder();
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.END) {
                 if ("title".equals(x.name) && titleDepth > 0) {
                     titleDepth--;
+                } else if ("tx".equals(x.name) && nameDepth > 0) {
+                    nameDepth--;
                 }
                 continue;
             }
@@ -2736,6 +2837,8 @@ final class XlsxReader {
                 } else if ("strRef".equals(tag)) {
                     x.skipElement();
                 }
+            } else if ("tx".equals(tag)) {
+                nameDepth++;
             } else if (tag.endsWith("Chart") && !plotSeen) {
                 plotSeen = true;
                 if ("barChart".equals(tag)) {
@@ -2753,6 +2856,11 @@ final class XlsxReader {
                 part.type = SheetChart.BAR;
             } else if ("f".equals(tag)) {
                 int[] r = chartRange(x.elementText());
+                if (r == null && nameDepth > 0) {
+                    // a series name may be a literal or a defined name rather than a cell;
+                    // it names no data, so the chart keeps its place in the model
+                    continue;
+                }
                 if (r == null) {
                     return null;
                 }
