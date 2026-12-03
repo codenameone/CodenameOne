@@ -740,6 +740,18 @@ final class XlsxReader {
 
     /// Excel writes a character XML cannot hold as `_xHHHH_`.
     static String unescape(String s) {
+        if (s.indexOf("\r\n") >= 0) {
+            // a line end written raw is one line feed to an XML parser (Excel among them);
+            // a carriage return the text really holds is written _x000D_
+            StringBuilder lf = new StringBuilder(s.length());
+            for (int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c != '\r' || i + 1 >= s.length() || s.charAt(i + 1) != '\n') {
+                    lf.append(c);
+                }
+            }
+            s = lf.toString();
+        }
         int at = s.indexOf("_x");
         if (at < 0) {
             return s;

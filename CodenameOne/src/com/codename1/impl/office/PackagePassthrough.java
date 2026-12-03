@@ -7834,9 +7834,42 @@ public final class PackagePassthrough {
 
     private static String lineBreaksAsReferences(String text) {
         StringBuilder b = new StringBuilder(text.length() + 8);
+        // as the writer writes it: a raw CR LF is one line feed, an escape's hex upper case
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
-            if (c == '\n') {
+            if (c == '_' && com.codename1.impl.xml.XmlOut.isEscape(text, i)) {
+                b.append("_x");
+                for (int k = i + 2; k < i + 6; k++) {
+                    char h = text.charAt(k);
+                    b.append(h >= 'a' && h <= 'f' ? (char) (h - 32) : h);
+                }
+                b.append('_');
+                i += 6;
+            } else if (c == '\r' && i + 1 < text.length() && text.charAt(i + 1) == '\n') {
+                b.append("&#10;");
+                i++;
+            } else if (c == '&' && text.startsWith("&#x", i) && text.indexOf(';', i) > i + 3) {
+                // a character written as a reference, the writer writes as itself
+                int semi = text.indexOf(';', i);
+                int cp = 0;
+                boolean hex = semi - i <= 9;
+                for (int k = i + 3; k < semi && hex; k++) {
+                    int d = Character.digit(text.charAt(k), 16);
+                    hex = d >= 0;
+                    cp = cp * 16 + d;
+                }
+                if (hex && cp >= 0x20 && cp != 0x26 && cp != 0x3c && cp != 0x3e) {
+                    if (cp >= 0x10000) {
+                        b.append((char) (0xd800 + ((cp - 0x10000) >> 10)));
+                        b.append((char) (0xdc00 + ((cp - 0x10000) & 0x3ff)));
+                    } else {
+                        b.append((char) cp);
+                    }
+                    i = semi;
+                } else {
+                    b.append(c);
+                }
+            } else if (c == '\n') {
                 b.append("&#10;");
             } else if (c == '\r') {
                 b.append("&#13;");
@@ -7849,26 +7882,37 @@ public final class PackagePassthrough {
 
     private static byte[] withoutSharedInlineStrings(byte[] data, String shared) {
         String s = str(data);
-        if (s.indexOf("<is>") < 0) {
+        int decl = s.startsWith("<?xml") ? s.indexOf("?>") : -1;
+        if (decl > 0 && s.substring(0, decl).indexOf("ISO-8859-1") > 0) {
+            // a part declared Latin-1 (a generator's, never Excel's) is read as it says
+            try {
+                s = new String(data, "ISO-8859-1");
+            } catch (java.io.UnsupportedEncodingException e) {
+                return data;
+            }
+        }
+        String p = s.indexOf("<is>") >= 0 ? "" : s.indexOf("<x:is>") >= 0 ? "x:" : null;
+        if (p == null) {
             return data;
         }
+        String open = "<" + p + "is>";
+        String close = "</" + p + "is>";
         StringBuilder b = new StringBuilder(s.length());
         int copied = 0;
-        int at = s.indexOf("<is>");
+        int at = s.indexOf(open);
         while (at >= 0) {
-            int end = s.indexOf("</is>", at);
+            int end = s.indexOf(close, at);
             if (end < 0) {
                 break;
             }
-            String inner = s.substring(at + 4, end);
+            String inner = s.substring(at + open.length(), end);
             // a rich one is the same when the table holds its runs as they were
-            boolean same = shared.indexOf("<si>" + inner + "</si>") >= 0
-                    || shared.indexOf("<si>" + selfClosed(inner) + "</si>") >= 0;
-            if (!same && inner.indexOf("<r>") < 0 && inner.indexOf("<r ") < 0 && inner.startsWith("<t")) {
-                int gt = inner.indexOf('>');
-                int close = inner.indexOf("</t>");
-                if (gt > 0 && close > gt && inner.charAt(gt - 1) != '/') {
-                    String text = inner.substring(gt + 1, close);
+            boolean same = p.length() == 0 && (shared.indexOf("<si>" + inner + "</si>") >= 0
+                    || shared.indexOf("<si>" + selfClosed(inner) + "</si>") >= 0);
+            if (!same && inner.indexOf("rPr") < 0) {
+                // runs that format nothing are one text, as the writer writes it
+                String text = plainText(inner, p);
+                if (text != null) {
                     // a line break the source wrote raw, the writer writes as a reference
                     same = shared.indexOf(">" + text + "</t>") >= 0
                             || shared.indexOf(">" + lineBreaksAsReferences(text) + "</t>") >= 0;
@@ -7876,15 +7920,58 @@ public final class PackagePassthrough {
             }
             if (same) {
                 b.append(s, copied, at);
-                copied = end + 5;
+                copied = end + close.length();
             }
-            at = s.indexOf("<is>", end);
+            at = s.indexOf(open, end);
         }
         if (copied == 0) {
             return data;
         }
         b.append(s, copied, s.length());
         return utf8(b.toString());
+    }
+
+    /// The text of every `t` in an inline string's markup, in order, or null when there is
+    /// none or one is self-closed.
+    private static String plainText(String inner, String prefix) {
+        String open = "<" + prefix + "t";
+        String close = "</" + prefix + "t>";
+        StringBuilder b = new StringBuilder();
+        boolean any = false;
+        for (int at = inner.indexOf(open); at >= 0; at = inner.indexOf(open, at + 1)) {
+            int n = at + open.length();
+            if (n >= inner.length() || (inner.charAt(n) != '>' && inner.charAt(n) != ' ')) {
+                continue;
+            }
+            int gt = inner.indexOf('>', n);
+            if (gt < 0 || inner.charAt(gt - 1) == '/') {
+                return null;
+            }
+            int end = inner.indexOf(close, gt);
+            if (end < 0) {
+                return null;
+            }
+            if (inner.startsWith("<![CDATA[", gt + 1) && inner.startsWith("]]>", end - 3)) {
+                // character data, which the writer escapes instead
+                for (int k = gt + 10; k < end - 3; k++) {
+                    char c = inner.charAt(k);
+                    if (c == '&') {
+                        b.append("&amp;");
+                    } else if (c == '<') {
+                        b.append("&lt;");
+                    } else if (c == '>') {
+                        b.append("&gt;");
+                    } else {
+                        b.append(c);
+                    }
+                }
+            } else {
+                b.append(inner, gt + 1, end);
+            }
+            any = true;
+            at = end;
+        }
+        return any ? b.toString() : null;
     }
 
     /// Adds `{namespace}local` for every element of an XML part to the set kept under `key`.

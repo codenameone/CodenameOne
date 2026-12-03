@@ -124,6 +124,45 @@ class SpreadsheetHostileFileTest extends UITestBase {
         assertTrue(!strings.contains("Bold") && strings.contains("<t>New</t>"), strings);
     }
 
+    /// `_xHHHH_` escapes decode on read and are written back with Excel's upper case digits;
+    /// text that only looks like an escape is escaped itself, and a raw CR LF is one line feed.
+    @Test
+    void excelEscapesRoundTrip() throws Exception {
+        byte[] src = xlsx("<row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>a_x000d_\r\nb</t></is></c>"
+                + "<c r=\"B1\" t=\"inlineStr\"><is><t>_x005F_x0041_</t></is></c></row>", null);
+        Workbook wb = Workbook.read(new ByteArrayInputStream(src), Workbook.Format.XLSX);
+        assertEquals("a\r\nb", wb.getSheet(0).getValueAt(0, 0));
+        assertEquals("_x0041_", wb.getSheet(0).getValueAt(0, 1));
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        wb.write(out, Workbook.Format.XLSX);
+        String strings = new String(unzip(out.toByteArray(), "xl/sharedStrings.xml"), "UTF-8");
+        assertTrue(strings.contains(">a_x000D_&#10;b</t>"), strings);
+        assertTrue(strings.contains(">_x005F_x0041_</t>"), strings);
+    }
+
+    /// A part declared Latin-1 is read as Latin-1, not as broken UTF-8.
+    @Test
+    void aLatin1PartReadsAsDeclared() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ZipOutputStream zip = new ZipOutputStream(bytes);
+        String[] parts = {"[Content_Types].xml", "<Types/>",
+            "xl/workbook.xml", "<workbook xmlns=\"" + MAIN + "\" xmlns:r=\"" + REL + "\">"
+                + "<sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>",
+            "xl/_rels/workbook.xml.rels", "<Relationships><Relationship Id=\"rId1\" Type=\"" + REL
+                + "/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>",
+            "xl/worksheets/sheet1.xml", "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><worksheet xmlns=\""
+                + MAIN + "\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t><![CDATA[S\u00e9rie]]>"
+                + "</t></is></c></row></sheetData></worksheet>"};
+        for (int i = 0; i < parts.length; i += 2) {
+            zip.putNextEntry(new ZipEntry(parts[i]));
+            zip.write(parts[i + 1].getBytes("ISO-8859-1"));
+            zip.closeEntry();
+        }
+        zip.close();
+        Workbook wb = Workbook.read(new ByteArrayInputStream(bytes.toByteArray()), Workbook.Format.XLSX);
+        assertEquals("S\u00e9rie", wb.getSheet(0).getValueAt(0, 0));
+    }
+
     private static byte[] zip(String... namesAndParts) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         ZipOutputStream zip = new ZipOutputStream(bytes);

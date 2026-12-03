@@ -72,8 +72,66 @@ public final class XmlScanner {
     /// Reads a part against what is left of the characters one file may unpack to: `budget`
     /// is shared by every part of the archive.
     public XmlScanner(InputStream stream, long[] budget) throws IOException {
-        in = new InputStreamReader(stream, "UTF-8");
+        // the declaration may name Latin-1, as some generators write; anything else is UTF-8
+        byte[] head = new byte[100];
+        int n = 0;
+        while (n < head.length) {
+            int r = stream.read(head, n, head.length - n);
+            if (r <= 0) {
+                break;
+            }
+            n += r;
+        }
+        in = new InputStreamReader(new Prefixed(head, n, stream), latin1(head, n) ? "ISO-8859-1" : "UTF-8");
         this.budget = budget;
+    }
+
+    private static boolean latin1(byte[] head, int n) {
+        if (n < 5 || head[0] != '<' || head[1] != '?') {
+            return false;
+        }
+        StringBuilder b = new StringBuilder(n);
+        for (int i = 0; i < n && head[i] != '>'; i++) {
+            b.append((char) (head[i] & 0xff));
+        }
+        String decl = b.toString();
+        int at = decl.indexOf("encoding=");
+        return at > 0 && decl.length() >= at + 20
+                && decl.regionMatches(true, at + 10, "ISO-8859-1", 0, 10);
+    }
+
+    /// The bytes read to find the declaration, then the rest of the stream, which is never
+    /// closed (it is one entry of an archive that has more).
+    private static final class Prefixed extends InputStream {
+        private final byte[] head;
+        private final int count;
+        private int at;
+        private final InputStream rest;
+
+        Prefixed(byte[] head, int count, InputStream rest) {
+            this.head = head;
+            this.count = count;
+            this.rest = rest;
+        }
+
+        @Override
+        public int read() throws IOException {
+            if (at < count) {
+                return head[at++] & 0xff;
+            }
+            return rest.read();
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            if (at < count) {
+                int k = Math.min(len, count - at);
+                System.arraycopy(head, at, b, off, k);
+                at += k;
+                return k;
+            }
+            return rest.read(b, off, len);
+        }
     }
 
     private int read() throws IOException {
