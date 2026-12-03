@@ -23,6 +23,7 @@ import com.codename1.backend.Json;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.orm.repository.PageRequest;
 import com.codenameone.examples.brickyard.Access;
 import com.codenameone.examples.brickyard.Clock;
 import com.codenameone.examples.brickyard.Ids;
@@ -34,7 +35,6 @@ import com.codenameone.examples.brickyard.repository.DataStoreEntryRepository;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
 
 /// An experience's data stores: named stores, each split into scopes, each a
 /// map of keys to JSON values. The game server's `Engine.Host` reaches these
@@ -42,6 +42,10 @@ import java.util.concurrent.ConcurrentHashMap;
 /// the same three names.
 @Component
 public class DataStores {
+    /// The most keys one list page answers. A store can hold far more; the
+    /// rest are reached by passing the last key of a page as the next cursor.
+    public static final int LIST_LIMIT = 1000;
+
     /// The largest value a key may hold, in UTF-8 bytes.
     public static final int MAX_VALUE_BYTES = 4 * 1024 * 1024;
 
@@ -50,7 +54,15 @@ public class DataStores {
     /// lost an update or inserted the key twice. This serializes writers in
     /// this process; the transaction commits after the monitor is released,
     /// so a write racing that commit still re-reads inside its own lock.
-    private static final ConcurrentHashMap<String, Object> LOCKS = new ConcurrentHashMap<String, Object>();
+    /// Striped rather than one per key: a map keyed by every key ever
+    /// written grew forever. Two keys sharing a stripe only serialize.
+    private static final Object[] LOCKS = new Object[256];
+
+    static {
+        for (int i = 0; i < LOCKS.length; i++) {
+            LOCKS[i] = new Object();
+        }
+    }
 
     private final DataStoreEntryRepository entries;
     private final Experiences experiences;
@@ -117,17 +129,42 @@ public class DataStores {
 
     private static Object lock(String experienceId, String store, String scope, String key) {
         String k = experienceId + '\u0000' + store + '\u0000' + scope + '\u0000' + key;
-        Object fresh = new Object();
-        Object had = LOCKS.putIfAbsent(k, fresh);
-        return had == null ? fresh : had;
+        return LOCKS[(k.hashCode() & 0x7fffffff) % LOCKS.length];
     }
 
+    /// Every key of the store, for `Engine.Host.dataList` (ListKeysAsync and
+    /// GetSortedAsync promise the whole store): page by page with the keyset
+    /// cursor, so a store past `LIST_LIMIT` is not cut short. A screen shows one
+    /// page through the five-argument overload instead.
     @Transactional(readOnly = true)
     public List<DataValueDto> list(String experienceId, String store, String scope) {
+        List<DataValueDto> all = new ArrayList<DataValueDto>();
+        String after = null;
+        while (true) {
+            List<DataValueDto> page = list(experienceId, store, scope, after, LIST_LIMIT);
+            all.addAll(page);
+            if (page.size() < LIST_LIMIT) {
+                return all;
+            }
+            after = page.get(page.size() - 1).key();
+        }
+    }
+
+    /// One page in key order after the cursor `after` (null or empty for the
+    /// first page). Keyset, not offset: the next cursor is the last key
+    /// returned, so every key is reachable however large the store grows,
+    /// and a page shorter than `limit` is the end.
+    @Transactional(readOnly = true)
+    public List<DataValueDto> list(String experienceId, String store, String scope, String after, int limit) {
         guard(experienceId);
+        String s = name(store, 64, "the store name");
+        String c = name(scope, 64, "the scope");
+        PageRequest page = new PageRequest(0, limit <= 0 || limit > LIST_LIMIT ? LIST_LIMIT : limit);
+        List<DataStoreEntry> rows = after == null || after.isEmpty()
+                ? entries.list(experienceId, s, c, page)
+                : entries.listAfter(experienceId, s, c, after, page);
         List<DataValueDto> out = new ArrayList<DataValueDto>();
-        for (DataStoreEntry d : entries.list(experienceId, name(store, 64, "the store name"),
-                name(scope, 64, "the scope"))) {
+        for (DataStoreEntry d : rows) {
             out.add(toDto(d));
         }
         return out;

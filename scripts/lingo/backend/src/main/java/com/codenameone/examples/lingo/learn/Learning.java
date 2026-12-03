@@ -22,6 +22,7 @@ import com.codename1.backend.Json;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.orm.repository.PageRequest;
 import com.codenameone.examples.lingo.Ids;
 import com.codenameone.examples.lingo.api.AchievementDto;
 import com.codenameone.examples.lingo.api.AttemptDto;
@@ -54,7 +55,6 @@ import com.codenameone.examples.lingo.repository.ReceiptRepository;
 import com.codenameone.examples.lingo.repository.XpEventRepository;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -118,11 +118,64 @@ public class Learning {
     @Transactional(readOnly = true)
     public List<CourseDto> courses(String username) {
         Map<String, Enrollment> mine = enrollmentsOf(username);
+        List<Course> all = courses.findByPublishedTrueOrderByCreatedAtAsc();
         List<CourseDto> out = new ArrayList<CourseDto>();
-        for (Course course : courses.findByPublishedTrueOrderByCreatedAtAsc()) {
-            out.add(dto(course, username, mine.get(course.getId())));
+        if (all.isEmpty()) {
+            return out;
+        }
+        // The catalogue in a fixed number of queries: per course, dto() asked
+        // for lessons, results, a receipt, a profile and an enrollment count.
+        List<String> ids = new ArrayList<String>();
+        List<String> creators = new ArrayList<String>();
+        for (Course course : all) {
+            ids.add(course.getId());
+            // A house course has no creator (nameOf answers "Lingo" for it);
+            // a null or empty id is no profile key, so it stays out of the lookup.
+            String creator = course.getCreator();
+            if (creator != null && creator.length() > 0 && !creators.contains(creator)) {
+                creators.add(creator);
+            }
+        }
+        Map<String, Object[]> sizes = byFirst(lessons.sizes(ids));
+        Map<String, Object[]> enrolled = byFirst(enrollments.countsByCourse(ids));
+        Map<String, Object[]> done = byFirst(results.completedByCourse(username));
+        java.util.Set<String> bought = new java.util.HashSet<String>(receipts.targetsOf(username, "course"));
+        Map<String, String> names = new HashMap<String, String>();
+        if (!creators.isEmpty()) {
+            for (Profile profile : profiles.findAllById(creators)) {
+                names.put(profile.getUsername(), profile.getDisplayName());
+            }
+        }
+        for (Course course : all) {
+            String id = course.getId();
+            Enrollment enrollment = mine.get(id);
+            Object[] size = sizes.get(id);
+            String creator = course.getCreator();
+            String name = creator == null || creator.length() == 0 ? "Lingo"
+                    : names.containsKey(creator) ? names.get(creator) : "";
+            boolean owns = course.getPriceCents() == 0 || course.getCreator().equals(username)
+                    || bought.contains(id);
+            out.add(new CourseDto(id, course.getTitle(), course.getLanguage(),
+                    course.getLevel(), course.getSummary(), course.getKind(), creator,
+                    name, course.getPriceCents(), size == null ? 0 : num(size[1]),
+                    size == null ? 0 : num(size[2]), enrollment != null, owns,
+                    enrollment == null || !done.containsKey(id) ? 0 : num(done.get(id)[1]),
+                    course.getAccent(), course.isPublished(),
+                    enrolled.containsKey(id) ? num(enrolled.get(id)[1]) : 0));
         }
         return out;
+    }
+
+    private static Map<String, Object[]> byFirst(List<Object[]> rows) {
+        Map<String, Object[]> out = new HashMap<String, Object[]>();
+        for (Object[] row : rows) {
+            out.put(String.valueOf(row[0]), row);
+        }
+        return out;
+    }
+
+    private static int num(Object o) {
+        return o instanceof Number ? ((Number) o).intValue() : 0;
     }
 
     @Transactional(readOnly = true)
@@ -407,6 +460,18 @@ public class Learning {
     // ------------------------------------------------------------------
     // Standing
 
+    /// The running totals of `username`, or blank ones when there are none yet.
+    /// Never writes, so a read-only transaction can call it: the build rejects a
+    /// read-only method that can reach `stats(username, true)`'s save.
+    public LearnerStats currentStats(String username) {
+        LearnerStats stats = statsRepository.findById(username);
+        if (stats == null) {
+            stats = new LearnerStats();
+            stats.setUsername(username);
+        }
+        return stats;
+    }
+
     /// The running totals of `username`, made when `create` and missing.
     public LearnerStats stats(String username, boolean create) {
         LearnerStats stats = statsRepository.findById(username);
@@ -422,7 +487,7 @@ public class Learning {
 
     @Transactional(readOnly = true)
     public StatsDto stats(String username) {
-        return describe(username, stats(username, false));
+        return describe(username, currentStats(username));
     }
 
     StatsDto describe(String username, LearnerStats stats) {
@@ -471,7 +536,7 @@ public class Learning {
         for (EarnedBadge badge : badges.findByUsername(username)) {
             held.put(badge.getAchievementId(), Long.valueOf(badge.getUnlockedAt()));
         }
-        Badges.Counts counts = counts(username, stats(username, false));
+        Badges.Counts counts = counts(username, currentStats(username));
         List<AchievementDto> out = new ArrayList<AchievementDto>();
         for (Badges.Badge badge : Badges.ALL) {
             Long at = held.get(badge.id);
@@ -545,33 +610,40 @@ public class Learning {
         int day = today();
         // Day 0 of the epoch was a Thursday; Monday is three days later.
         int monday = day - ((day + 3) % 7);
-        final Map<String, Integer> totals = new HashMap<String, Integer>();
-        for (XpEvent event : events.findByDayGreaterThanEqual(monday)) {
-            Integer sum = totals.get(event.getUsername());
-            totals.put(event.getUsername(),
-                    Integer.valueOf((sum == null ? 0 : sum.intValue()) + event.getXp()));
+        // Summed, ordered and cut in SQL; the caller's own row is placed by
+        // counting who ranks ahead, so the cost no longer grows with the week.
+        List<String> names = new ArrayList<String>();
+        List<Integer> xp = new ArrayList<Integer>();
+        for (Object[] row : events.totalsSince(monday, new PageRequest(0, 20))) {
+            names.add(String.valueOf(row[0]));
+            xp.add(Integer.valueOf(num(row[1])));
         }
-        if (!totals.containsKey(username)) {
-            totals.put(username, Integer.valueOf(0));
+        int myRank = names.indexOf(username) + 1;
+        if (myRank == 0) {
+            int mine = events.totalOf(username, monday).intValue();
+            myRank = events.countAhead(monday, mine, username).intValue() + 1;
+            int at = Math.min(myRank - 1, names.size());
+            names.add(at, username);
+            xp.add(at, Integer.valueOf(mine));
         }
-        List<String> names = new ArrayList<String>(totals.keySet());
-        Collections.sort(names, (a, b) -> {
-            int diff = totals.get(b).intValue() - totals.get(a).intValue();
-            return diff != 0 ? diff : a.compareTo(b);
-        });
+        Map<String, Profile> shown = new HashMap<String, Profile>();
+        for (Profile profile : profiles.findAllById(names)) {
+            shown.put(profile.getUsername(), profile);
+        }
         List<LeaderEntryDto> out = new ArrayList<LeaderEntryDto>();
         for (int iter = 0; iter < names.size(); iter++) {
             String name = names.get(iter);
-            if (iter >= 20 && !name.equals(username)) {
+            boolean me = name.equals(username);
+            if (iter >= 20 && !me) {
                 continue;
             }
-            Profile profile = profiles.findById(name);
+            Profile profile = shown.get(name);
             if (profile == null) {
                 continue;
             }
-            LearnerStats stats = stats(name, false);
-            out.add(new LeaderEntryDto(iter + 1, profile.getDisplayName(),
-                    totals.get(name).intValue(), stats.getStreak(), name.equals(username)));
+            LearnerStats stats = currentStats(name);
+            out.add(new LeaderEntryDto(me ? myRank : iter + 1, profile.getDisplayName(),
+                    xp.get(iter).intValue(), stats.getStreak(), me));
         }
         return out;
     }

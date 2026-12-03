@@ -19,6 +19,8 @@
 package com.codenameone.examples.lingo.repository;
 
 import com.codename1.orm.repository.CrudRepository;
+import com.codename1.orm.repository.Param;
+import com.codename1.orm.repository.Query;
 import com.codename1.orm.repository.Repository;
 import com.codenameone.examples.lingo.domain.LessonResult;
 import java.util.List;
@@ -28,4 +30,9 @@ public interface LessonResultRepository extends CrudRepository<LessonResult, Str
     List<LessonResult> findByUsernameAndCourseId(String username, String courseId);
     List<LessonResult> findByUsername(String username);
     int deleteByUsername(String username);
+
+    /// `{courseId, completed lessons}` for one learner, every course at once.
+    @Query("select r.courseId, count(r) from LessonResult r where r.username = :u and r.completedAt > 0 "
+            + "group by r.courseId")
+    List<Object[]> completedByCourse(@Param("u") String username);
 }

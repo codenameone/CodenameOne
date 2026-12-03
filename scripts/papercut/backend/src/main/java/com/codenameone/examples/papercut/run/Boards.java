@@ -20,24 +20,20 @@ package com.codenameone.examples.papercut.run;
 
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.orm.repository.PageRequest;
 import com.codenameone.examples.papercut.Clock;
-import com.codenameone.examples.papercut.account.Accounts;
 import com.codenameone.examples.papercut.api.DailyDto;
 import com.codenameone.examples.papercut.api.LeaderDto;
-import com.codenameone.examples.papercut.domain.Friend;
 import com.codenameone.examples.papercut.domain.Profile;
 import com.codenameone.examples.papercut.domain.ScoreRun;
-import com.codenameone.examples.papercut.repository.FriendRepository;
 import com.codenameone.examples.papercut.repository.ProfileRepository;
 import com.codenameone.examples.papercut.repository.ScoreRunRepository;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /// The leaderboards: each player's best standing run of a mode over a period.
 ///
@@ -54,72 +50,78 @@ public class Boards {
 
     private final ScoreRunRepository runs;
     private final ProfileRepository profiles;
-    private final FriendRepository friends;
     private final DailySeeds seeds;
 
-    public Boards(ScoreRunRepository runs, ProfileRepository profiles, FriendRepository friends,
-            DailySeeds seeds) {
+    public Boards(ScoreRunRepository runs, ProfileRepository profiles, DailySeeds seeds) {
         this.runs = runs;
         this.profiles = profiles;
-        this.friends = friends;
         this.seeds = seeds;
     }
 
     @Transactional(readOnly = true)
     public List<LeaderDto> leaderboard(String asker, String mode, String period) {
-        List<LeaderDto> all = board(asker, Modes.mode(mode), Modes.period(period));
-        return all.size() > TOP ? new ArrayList<LeaderDto>(all.subList(0, TOP)) : all;
+        return board(asker, Modes.mode(mode), Modes.period(period), TOP);
     }
 
     /// Where `username` stands on the all-time board of `mode`; 0 when not on it.
+    /// Counted in SQL -- the players whose best ranks ahead -- rather than by
+    /// walking the board, since every run submit asks.
     @Transactional(readOnly = true)
     public int rank(String username, String mode) {
-        for (LeaderDto row : board(username, mode, Modes.ALL)) {
-            if (row.me()) {
-                return row.rank();
-            }
+        Instant since = Instant.ofEpochMilli(0);
+        Instant now = Instant.ofEpochMilli(Clock.now());
+        List<ScoreRun> mine = runs.bestOf(mode, since, now, username);
+        if (mine.isEmpty()) {
+            return 0;
         }
-        return 0;
+        ScoreRun r = mine.get(0);
+        return runs.countAhead(mode, since, now, r.getScore(), r.getCreatedAt(), r.getId()).intValue() + 1;
     }
 
     @Transactional(readOnly = true)
     public DailyDto daily(String asker) throws IOException {
         long now = Clock.now();
-        List<LeaderDto> today = board(asker, Modes.DAILY, Modes.TODAY);
-        long mine = 0;
-        for (LeaderDto row : today) {
-            if (row.me()) {
-                mine = row.score();
-            }
-        }
+        Instant since = Instant.ofEpochMilli(Clock.dayOf(now));
+        Instant at = Instant.ofEpochMilli(now);
+        List<LeaderDto> today = board(asker, Modes.DAILY, Modes.TODAY, 1);
+        List<ScoreRun> me = runs.bestOf(Modes.DAILY, since, at, asker);
+        long mine = me.isEmpty() ? 0 : me.get(0).getScore();
         LeaderDto top = today.isEmpty() ? null : today.get(0);
         return new DailyDto(Clock.date(now), seeds.seedOf(now), mine, top == null ? 0 : top.score(),
-                top == null ? null : top.displayName(), today.size());
+                top == null ? null : top.displayName(), runs.countBest(Modes.DAILY, since, at).intValue());
     }
 
-    /// The whole board, ranked, without the cut to [#TOP].
-    List<LeaderDto> board(String asker, String mode, String period) {
+    /// The first `limit` rows of the board, ranked. The database picks each
+    /// player's best run and drops benched accounts, so this reads `limit`
+    /// runs and their profiles in one batch.
+    List<LeaderDto> board(String asker, String mode, String period, int limit) {
         long now = Clock.now();
         long since = Modes.WEEK.equals(period) ? Clock.weekOf(now)
                 : Modes.TODAY.equals(period) ? Clock.dayOf(now) : 0;
-        Set<String> circle = null;
+        Instant from = Instant.ofEpochMilli(since);
+        Instant at = Instant.ofEpochMilli(now);
+        PageRequest page = new PageRequest(0, limit);
+        List<ScoreRun> best;
         if (Modes.FRIENDS.equals(period)) {
-            circle = new HashSet<String>();
-            circle.add(asker);
-            for (Friend f : friends.findByUsername(asker)) {
-                circle.add(f.getFriend());
+            best = runs.bestAmong(mode, from, at, asker, page);
+        } else {
+            best = runs.best(mode, from, at, page);
+        }
+        List<String> names = new ArrayList<String>();
+        for (ScoreRun r : best) {
+            names.add(r.getUsername());
+        }
+        Map<String, Profile> profileOf = new HashMap<String, Profile>();
+        if (!names.isEmpty()) {
+            for (Profile p : profiles.findAllById(names)) {
+                profileOf.put(p.getUsername(), p);
             }
         }
-        Map<String, Profile> seen = new HashMap<String, Profile>();
         List<LeaderDto> out = new ArrayList<LeaderDto>();
-        for (ScoreRun r : runs.board(mode, Instant.ofEpochMilli(since))) {
+        for (ScoreRun r : best) {
             String who = r.getUsername();
-            if (seen.containsKey(who) || (circle != null && !circle.contains(who))) {
-                continue;
-            }
-            Profile p = profiles.findById(who);
-            seen.put(who, p);
-            if (p == null || Accounts.isBenched(p)) {
+            Profile p = profileOf.get(who);
+            if (p == null) {
                 continue;
             }
             out.add(new LeaderDto(out.size() + 1, who, p.getDisplayName(), r.getScore(), p.getQuill(),

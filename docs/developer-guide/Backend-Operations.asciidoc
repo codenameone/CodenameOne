@@ -112,6 +112,36 @@ server written against a different framework and reporting it as though the
 toolchains had been compared. That's a benchmark worth building, and it isn't
 this one.
 
+[[backend-dollar-a-month]]
+==== A Java backend for about a dollar a month
+
+*Five small backends share one $5 server.* A 1 GB, one-CPU virtual server with
+SQLite runs five backends with a few dozen active users each, so each app's
+server costs about a dollar a month. A Spring Boot service on the JVM needs
+more memory than that whole server before it serves a request.
+
+The numbers behind it, from the sample apps on SQLite in 1 GB and one CPU, each
+user signing in, opening the main screens and saving something, with a pause of
+three to eight seconds between requests:
+
+[cols="3,2,2",options="header"]
+|===
+| What ran | Memory | Result
+| One small backend, idle | 20-23 MB | --
+| Six backends, idle | 160 MB | --
+| Six backends, 50 active users each | 710 MB peak | 3 failures in 10,000 requests
+| Six backends, 100 active users each | over 1 GB | CPU saturated, one backend killed
+| One storefront, 52 stores, 1,560 products, 120 shoppers | 360 MB | product pages under 60 ms
+|===
+
+The CPU runs out before the memory does, and the busiest app sets the pace for
+the others. The test CPU was a fast laptop core; a host's shared core is
+usually slower, so plan on five apps, not six. A few dozen users active at once
+is an app with hundreds or thousands of people who have it installed.
+
+<<deploy-shared-server>> sets such a server up without containers, watches it
+at no cost and moves an app to its own server when it grows.
+
 === Deploying it
 
 <<deployment>> walks a server from the package step to production on a rented

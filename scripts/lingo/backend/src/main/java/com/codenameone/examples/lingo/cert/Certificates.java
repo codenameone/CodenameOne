@@ -126,7 +126,8 @@ public class Certificates {
     /// signature covers every byte, the bytes hash to what was signed, the
     /// signature is this server's key's, and that key's certificate is the
     /// one in the PDF.
-    @Transactional(readOnly = true)
+    // Read-write: the signing key is generated and stored on first use.
+    @Transactional
     public VerificationDto verify(String id) throws IOException {
         Certificate row = id == null || id.length() > 64 ? null : certificates.findById(id);
         if (row == null) {

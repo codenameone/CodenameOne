@@ -28,7 +28,6 @@ import com.codename1.backend.annotations.Transactional;
 import com.codenameone.examples.bazaar.catalog.Catalog;
 import com.codenameone.examples.bazaar.domain.Collection;
 import com.codenameone.examples.bazaar.domain.Photo;
-import com.codenameone.examples.bazaar.domain.Product;
 import com.codenameone.examples.bazaar.domain.Store;
 import com.codenameone.examples.bazaar.repository.CollectionRepository;
 import com.codenameone.examples.bazaar.repository.ProductRepository;
@@ -146,16 +145,15 @@ public class StorefrontFiles {
             }
             // Only what the online store shows now: a product outside its
             // window is left out, and a flip counts as a change.
-            List<Product> ps = schedules.visible(store.getId(),
-                    com.codenameone.examples.bazaar.catalog.Schedules.ONLINE,
-                    products.findByStoreIdAndStatusOrderByTitleAsc(store.getId(), Catalog.ACTIVE));
+            // Handle and change time only, never the product entities.
+            List<Object[]> ps = catalog.listedProducts(store.getId());
             Instant storeChanged = store.getUpdatedAt();
             long flipped = schedules.lastChange(store.getId());
             if (flipped > 0) {
                 storeChanged = later(storeChanged, Instant.ofEpochMilli(flipped));
             }
             for (int p = 0; p < ps.size(); p++) {
-                storeChanged = later(storeChanged, ps.get(p).getUpdatedAt());
+                storeChanged = later(storeChanged, (Instant) ps.get(p)[1]);
             }
             // Each active market with a language is an alternate of every
             // page, the way the pages' own Link headers say (StorefrontMarkets).
@@ -219,7 +217,7 @@ public class StorefrontFiles {
             }
             for (int p = 0; p < ps.size(); p++) {
                 url(xml, request, StorefrontPages.productUrl(store.getHandle(),
-                        ps.get(p).getHandle()), ps.get(p).getUpdatedAt(), alternates);
+                        (String) ps.get(p)[0]), (Instant) ps.get(p)[1], alternates);
             }
         }
         xml.append("</urlset>\n");
