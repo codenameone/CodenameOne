@@ -9073,6 +9073,14 @@ final class Infer {
             // is what a call through it is followed to.
             return t;
         }
+        if (!shadow && t != null && t.unseen()) {
+            // A local only ever given unseen values (AWFY CD's `x = G *
+            // x_div` over an untyped `x_div`) is still no evidence: read as
+            // OBJECT it widened every parameter it reached, and the fields
+            // those stored, which made `x_div` untyped in turn.
+            guessSeen = true;
+            return t;
+        }
         if (!shadow && guessedDict(t)) {
             guessSites(t.sites);
             return t;
