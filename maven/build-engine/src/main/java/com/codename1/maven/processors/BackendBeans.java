@@ -601,6 +601,11 @@ final class BackendBeans {
             out.collectAspects();
         }
         if (!ctx.hasErrors()) {
+            // A write reachable from a read-only transaction passes on SQLite and
+            // is refused by PostgreSQL and MySQL; see ReadOnlyWriteCheck.
+            ReadOnlyWriteCheck.run(ctx);
+        }
+        if (!ctx.hasErrors()) {
             out.checkExecutorKinds();
         }
         if (!ctx.hasErrors()) {
