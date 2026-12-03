@@ -7883,7 +7883,7 @@ public final class PackagePassthrough {
     private static byte[] withoutSharedInlineStrings(byte[] data, String shared) {
         String s = str(data);
         int decl = s.startsWith("<?xml") ? s.indexOf("?>") : -1;
-        if (decl > 0 && s.substring(0, decl).indexOf("ISO-8859-1") > 0) {
+        if (decl > 0 && s.substring(0, decl).indexOf("ISO-8859-1") >= 0) {
             // a part declared Latin-1 (a generator's, never Excel's) is read as it says
             try {
                 s = new String(data, "ISO-8859-1");
