@@ -1419,8 +1419,19 @@ public final class PackagePassthrough {
             end = close + "</w:mailMerge>".length();
         }
         String element = s.substring(at, end);
+        StringBuilder rels = new StringBuilder();
         if (element.indexOf("r:id") >= 0) {
-            return;
+            element = mailMergeRelationships(element, src.get(relsOf(srcSet)), rels);
+            if (element == null) {
+                return;
+            }
+        }
+        if (rels.length() > 0) {
+            byte[] cur = result.get(relsOf(outSet));
+            if (cur == null) {
+                cur = utf8(RELS_HEAD + RELS_END);
+            }
+            result.put(relsOf(outSet), insertBefore(cur, RELS_END, rels));
         }
         int from = 0;
         while (from < AFTER_TEMPLATE.length && !"<w:mailMerge".equals(AFTER_TEMPLATE[from])) {
@@ -1429,6 +1440,49 @@ public final class PackagePassthrough {
         String[] after = new String[AFTER_TEMPLATE.length - from - 1];
         System.arraycopy(AFTER_TEMPLATE, from + 1, after, 0, after.length);
         result.put(outSet, utf8(before(o, element, after)));
+    }
+
+    /// The mail merge element with every `r:id` renamed onto a carried relationship, whose
+    /// markup is appended to `rels`; null when one names anything but an external target (a
+    /// part such as the recipient data, which this save does not hold). The relationship
+    /// namespace is declared on the element itself, as the writer's settings may not.
+    static String mailMergeRelationships(String element, byte[] srcRels, StringBuilder rels) {
+        StringBuilder b = new StringBuilder();
+        int from = 0;
+        int n = 0;
+        while (true) {
+            int at = element.indexOf("r:id=\"", from);
+            if (at < 0) {
+                break;
+            }
+            int vs = at + 6;
+            int ve = element.indexOf('"', vs);
+            if (ve < 0) {
+                return null;
+            }
+            String id = element.substring(vs, ve);
+            Map<String, String> rel = null;
+            for (Map<String, String> r : tags(srcRels, "Relationship")) {
+                if (id.equals(r.get("Id")) && "External".equals(r.get("TargetMode"))
+                        && r.get("Type") != null && r.get("Target") != null) {
+                    rel = r;
+                }
+            }
+            if (rel == null) {
+                return null;
+            }
+            String newId = KEPT_ID + "Merge" + n;
+            n++;
+            b.append(element.substring(from, vs)).append(newId);
+            rels.append("<Relationship Id=\"").append(newId).append("\" Type=\"")
+                    .append(attr(rel.get("Type"))).append("\" Target=\"")
+                    .append(attr(rel.get("Target"))).append("\" TargetMode=\"External\"/>");
+            from = ve;
+        }
+        b.append(element.substring(from));
+        String r = b.toString();
+        return "<w:mailMerge xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/"
+                + "relationships\"" + r.substring("<w:mailMerge".length());
     }
 
     /// The notes master of the source deck in place of the plain one the writer makes: the

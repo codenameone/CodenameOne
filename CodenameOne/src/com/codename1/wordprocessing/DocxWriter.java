@@ -1875,8 +1875,17 @@ final class DocxWriter {
     private void permissions(StringBuilder b, List<String> marks) {
         for (String m : marks) {
             int at = m.indexOf(" w:id=\"");
-            String id = at < 0 ? "" : m.substring(at + 7, Math.max(at + 7, m.indexOf('"', at + 7)));
-            if (m.startsWith("<w:permStart")) {
+            int nameEnd = 3;
+            while (nameEnd < m.length() && m.charAt(nameEnd) != ' ' && m.charAt(nameEnd) != '/') {
+                nameEnd++;
+            }
+            String name = m.substring(3, nameEnd);
+            boolean start = name.endsWith("Start");
+            // custom XML ranges share this bookkeeping, keyed by kind so ids cannot collide
+            String kind = name.substring(0, name.length() - (start ? 5 : 3));
+            String id = kind + ":"
+                    + (at < 0 ? "" : m.substring(at + 7, Math.max(at + 7, m.indexOf('"', at + 7))));
+            if (start) {
                 if (permStarted.add(id)) {
                     permStartMarks.put(id, m);
                     b.append(m);
