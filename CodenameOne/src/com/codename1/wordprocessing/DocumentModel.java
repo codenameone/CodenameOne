@@ -1074,31 +1074,24 @@ public class DocumentModel {
 
     /// Resolves the tracked property changes of the table (`w:tblPrChange`), its rows
     /// (`w:trPrChange`) and its cells (`w:tcPrChange`). Accepted, the record goes. Rejected,
-    /// the earlier style and look of the table and the earlier vertical alignment of a cell
-    /// come back -- what the model holds of them -- and the record goes too.
+    /// the whole earlier property set comes back, parsed by the reader as it would read it --
+    /// style, look, alignment, indent, margins and shading of the table; height, header and
+    /// the kept row properties (cantSplit, jc...) of a row; shading, borders, margins,
+    /// alignment and direction of a cell -- and the record goes too. A row's grid before and
+    /// after and a cell's span are structure, not properties, and stay as they are.
     static Table resolvePropertyChanges(Table t, String revisionId, boolean accept, int[] count) {
         Table out = t;
         String change = out.propChange();
         if (formatMatches(change, revisionId)) {
             count[0]++;
             if (!accept) {
-                String style = attrValue(tagOf(change, "<w:tblStyle "), "w:val");
-                if (style != null) {
-                    out = out.withStyle(style);
-                }
-                String look = attrValue(tagOf(change, "<w:tblLook "), "w:val");
-                if (look != null && look.length() == 4) {
-                    int v = 0;
-                    for (int i = 0; i < 4; i++) {
-                        v = v * 16 + Character.digit(look.charAt(i), 16);
-                    }
-                    out = out.withLook(v);
-                }
+                out = DocxReader.rejectedTable(out, change);
             }
             out = out.withPropChange("");
         }
         List<String> rows = new ArrayList<String>();
         boolean rowHit = false;
+        int header = out.headerRows;
         for (int r = 0; r < out.rows(); r++) {
             String m = out.rowMarkup(r);
             int at = m.indexOf("<w:trPrChange");
@@ -1106,9 +1099,34 @@ public class DocumentModel {
             if (end >= 0 && formatMatches(m.substring(at, end), revisionId)) {
                 count[0]++;
                 rowHit = true;
+                String rec = m.substring(at, end + 15);
                 m = m.substring(0, at) + m.substring(end + 15);
+                if (!accept) {
+                    String[] old = DocxReader.rejectedRow(rec);
+                    String prefix = "";
+                    if (m.startsWith("<w:tblPrEx")) {
+                        int close = m.indexOf("</w:tblPrEx>");
+                        int cut = close < 0 ? m.indexOf("/>") + 2 : close + 12;
+                        prefix = m.substring(0, cut);
+                    }
+                    m = prefix + old[2];
+                    out = out.withRowHeight(r, old[0].length() == 0 ? 0 : Float.parseFloat(old[0]));
+                    boolean wasHeader = old[1].length() > 0;
+                    // the model's header rows are a run from the top: a row joins or leaves it
+                    // at its edge; elsewhere the earlier state is stated in the row's markup
+                    if (wasHeader && r == header) {
+                        header++;
+                    } else if (!wasHeader && r == header - 1) {
+                        header--;
+                    } else if (wasHeader != r < header) {
+                        m += wasHeader ? "<w:tblHeader/>" : "<w:tblHeader w:val=\"0\"/>";
+                    }
+                }
             }
             rows.add(m);
+        }
+        if (header != out.headerRows) {
+            out = out.withHeaderRows(header);
         }
         if (rowHit) {
             out = out.withRowMarkup(rows);
@@ -1120,23 +1138,11 @@ public class DocumentModel {
                     continue;
                 }
                 count[0]++;
-                Table.CellFormat g = f;
-                if (!accept) {
-                    String v = attrValue(tagOf(f.docxPrChange, "<w:vAlign "), "w:val");
-                    g = g.withVerticalAlign("center".equals(v) ? Table.CellFormat.CENTER
-                            : "bottom".equals(v) ? Table.CellFormat.BOTTOM : Table.CellFormat.TOP);
-                }
+                Table.CellFormat g = accept ? f : DocxReader.rejectedCellFormat(f, f.docxPrChange);
                 out = out.withCellFormat(r, c, g.withDocxPrChange(null));
             }
         }
         return out;
-    }
-
-    /// The start tag in `markup` that begins with `open`, or empty.
-    private static String tagOf(String markup, String open) {
-        int at = markup.indexOf(open);
-        int end = at < 0 ? -1 : markup.indexOf('>', at);
-        return end < 0 ? "" : markup.substring(at, end);
     }
 
     private static boolean rowMerged(Table t, int row) {
@@ -1299,7 +1305,47 @@ public class DocumentModel {
                 }
             }
         }
+        collectPropertyChanges(document.blocks, out);
         return out;
+    }
+
+    /// Adds the tracked property changes of the tables in `blocks`, nested ones too, as
+    /// `Revision.PROPERTY_CHANGE` revisions: the table's, each row's, each cell's.
+    private static void collectPropertyChanges(List<Block> blocks, List<Revision> out) {
+        for (Block b : blocks) {
+            if (!(b instanceof Table)) {
+                continue;
+            }
+            Table t = (Table) b;
+            addPropertyChange(t.propChange(), out);
+            for (int r = 0; r < t.rows(); r++) {
+                String m = t.rowMarkup(r);
+                int at = m.indexOf("<w:trPrChange");
+                if (at >= 0) {
+                    addPropertyChange(m.substring(at), out);
+                }
+                for (int c = 0; c < t.columns(); c++) {
+                    String cell = t.cellFormat(r, c).docxPrChange;
+                    if (cell != null) {
+                        addPropertyChange(cell, out);
+                    }
+                    collectPropertyChanges(t.cell(r, c), out);
+                }
+            }
+        }
+    }
+
+    private static void addPropertyChange(String change, List<Revision> out) {
+        int end = change.indexOf('>');
+        if (end < 0) {
+            return;
+        }
+        String tag = change.substring(0, end);
+        Revision r = new Revision(attrValue(tag, "w:id"), Revision.PROPERTY_CHANGE,
+                attrValue(tag, "w:author"), attrValue(tag, "w:date"));
+        if (!out.contains(r)) {
+            out.add(r);
+        }
     }
 
     // ------------------------------------------------------------------ comments

@@ -925,6 +925,16 @@ public final class Table implements Block {
         // cell had before, written back after its own and resolved like a paragraph's
         String docxPrChange;
 
+        /// A copy with every property a Word `w:tcPr` sets back at its default -- shading,
+        /// borders, margins, alignment, direction, the carried Word toggles and shading markup --
+        /// keeping the cell's revision and what other formats carry.
+        CellFormat withoutCellProperties() {
+            CellFormat n = new CellFormat(-1, -1, 0, TOP, -1, HORIZONTAL, odfChildren, odfDataStyleName,
+                    odfDataStyle, docxWrapper);
+            n.revision = revision;
+            return n;
+        }
+
         /// A copy carrying the cell's tracked property change as Word markup, or none (null).
         CellFormat withDocxPrChange(String markup) {
             CellFormat n = keepShd(new CellFormat(shading, borderWidth, borderColor, verticalAlign,

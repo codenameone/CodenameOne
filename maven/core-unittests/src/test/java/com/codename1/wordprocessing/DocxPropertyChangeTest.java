@@ -139,6 +139,66 @@ class DocxPropertyChangeTest extends UITestBase {
         assertEquals(-1, documentXml(m.getDocument()).indexOf("PrChange"));
     }
 
+    private static final String FULL = "<w:tbl><w:tblPr><w:tblStyle w:val=\"Grid\"/>"
+            + "<w:tblPrChange w:id=\"7\" w:author=\"B\" w:date=\"2020-01-01T00:00:00Z\"><w:tblPr>"
+            + "<w:jc w:val=\"center\"/><w:tblInd w:w=\"720\" w:type=\"dxa\"/>"
+            + "<w:tblCellMar><w:left w:w=\"200\" w:type=\"dxa\"/></w:tblCellMar>"
+            + "</w:tblPr></w:tblPrChange></w:tblPr>"
+            + "<w:tblGrid><w:gridCol w:w=\"1000\"/></w:tblGrid>"
+            + "<w:tr><w:trPr><w:trHeight w:val=\"400\"/><w:trPrChange w:id=\"8\" w:author=\"B\"><w:trPr>"
+            + "<w:cantSplit/><w:trHeight w:val=\"600\"/><w:tblHeader/></w:trPr></w:trPrChange></w:trPr>"
+            + "<w:tc><w:tcPr><w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"FF0000\"/>"
+            + "<w:tcPrChange w:id=\"9\" w:author=\"B\"><w:tcPr><w:shd w:val=\"clear\" w:color=\"auto\""
+            + " w:fill=\"00FF00\"/><w:textDirection w:val=\"btLr\"/></w:tcPr></w:tcPrChange></w:tcPr>"
+            + "<w:p/></w:tc></w:tr>"
+            + "<w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>";
+
+    @Test
+    void rejectingRestoresTheWholeEarlierPropertySet() throws IOException {
+        DocumentModel m = new DocumentModel(docx(FULL));
+        m.rejectRevisions(null);
+        Table t = (Table) m.getDocument().blocks.get(0);
+        assertEquals("", t.style());
+        assertEquals(0x00FF00, t.cellFormat(0, 0).shading);
+        assertTrue(t.cellFormat(0, 0).isVertical());
+        assertEquals(30f, t.rowHeight(0), 0.01f);
+        assertEquals(1, t.headerRows);
+        String xml = documentXml(m.getDocument());
+        assertEquals(-1, xml.indexOf("PrChange"), xml);
+        assertTrue(xml.indexOf("<w:jc w:val=\"center\"/>") > 0, xml);
+        assertTrue(xml.indexOf("<w:tblInd w:w=\"720\"") > 0, xml);
+        assertTrue(xml.indexOf("<w:tblCellMar>") > 0, xml);
+        assertTrue(xml.indexOf("<w:cantSplit/>") > 0, xml);
+        assertEquals(-1, xml.indexOf("FF0000"), xml);
+    }
+
+    @Test
+    void acceptingKeepsTheCurrentPropertySet() throws IOException {
+        DocumentModel m = new DocumentModel(docx(FULL));
+        m.acceptRevisions(null);
+        Table t = (Table) m.getDocument().blocks.get(0);
+        assertEquals("Grid", t.style());
+        assertEquals(0xFF0000, t.cellFormat(0, 0).shading);
+        assertEquals(20f, t.rowHeight(0), 0.01f);
+        assertEquals(0, t.headerRows);
+        assertEquals(-1, documentXml(m.getDocument()).indexOf("PrChange"));
+    }
+
+    @Test
+    void propertyChangesAreListedAsRevisions() throws IOException {
+        DocumentModel m = new DocumentModel(docx(FULL));
+        java.util.List<Revision> list = m.getRevisions();
+        assertEquals(3, list.size(), list.toString());
+        for (Revision r : list) {
+            assertEquals(Revision.PROPERTY_CHANGE, r.kind);
+            assertEquals("B", r.author);
+        }
+        m.rejectRevisions("8");
+        assertEquals(2, m.getRevisions().size());
+        m.acceptRevisions(null);
+        assertEquals(0, m.getRevisions().size());
+    }
+
     @Test
     void aRestyledTableDropsItsPropertyChange() throws IOException {
         Table t = (Table) docx(CHANGES).blocks.get(0);

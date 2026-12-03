@@ -38,6 +38,11 @@ public final class Revision {
     /// Text moved to here: it reads as inserted, and rejecting the move removes it.
     public static final String MOVE_TO = "moveTo";
 
+    /// Properties changed: a table's, row's or cell's tracked property change (Word's
+    /// `w:tblPrChange`, `w:trPrChange`, `w:tcPrChange`). Rejecting it puts the earlier
+    /// properties back; accepting it keeps the current ones.
+    public static final String PROPERTY_CHANGE = "propertyChange";
+
     /// The revision's id.
     public final String id;
 
@@ -109,7 +114,7 @@ public final class Revision {
     public Revision(String id, String kind, String author, String date, String name, Revision move) {
         this.id = id == null ? "" : id;
         this.kind = DELETE.equals(kind) ? DELETE : MOVE_FROM.equals(kind) ? MOVE_FROM
-                : MOVE_TO.equals(kind) ? MOVE_TO : INSERT;
+                : MOVE_TO.equals(kind) ? MOVE_TO : PROPERTY_CHANGE.equals(kind) ? PROPERTY_CHANGE : INSERT;
         this.author = author == null ? "" : author;
         this.date = date == null ? "" : date;
         this.name = name == null || !isMove() ? "" : name;

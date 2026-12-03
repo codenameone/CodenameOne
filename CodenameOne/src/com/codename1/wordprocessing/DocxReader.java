@@ -4937,53 +4937,10 @@ final class DocxReader {
                         continue;
                     }
                     if ("tcPr".equals(x.name)) {
-                        for (int h = x.next(); h != XmlScanner.END && h != XmlScanner.EOF;
-                                h = x.next()) {
-                            if (h == XmlScanner.START) {
-                                if ("gridSpan".equals(x.name)) {
-                                    gridSpan = Math.max(1, Math.min(MAX_COLUMNS,
-                                            x.intAttr("val", 1)));
-                                } else if ("vMerge".equals(x.name)) {
-                                    vmerge = "restart".equals(x.attr("val")) ? 1 : 2;
-                                } else if ("cellIns".equals(x.name) || "cellDel".equals(x.name)) {
-                                    // the cell's own tracked insertion or deletion
-                                    format = format.withRevision(new Revision(x.attr("id"),
-                                            "cellDel".equals(x.name) ? Revision.DELETE
-                                            : Revision.INSERT, x.attr("author"), x.attr("date")));
-                                } else if ("tcPrChange".equals(x.name)) {
-                                    String raw = changeMarkup(x.rawElement());
-                                    if (raw != null) {
-                                        format = format.withDocxPrChange(raw);
-                                    }
-                                    continue;
-                                } else if ("tcBorders".equals(x.name) || "tcMar".equals(x.name)) {
-                                    format = cellSides(x, format);
-                                    continue;
-                                } else if ("shd".equals(x.name)) {
-                                    format = format.withShading(hex(x.attr("fill"), -1));
-                                    String raw = x.rawElement();
-                                    if (raw.startsWith("<w:shd ") && wordOnly(raw)) {
-                                        format = format.withDocxShd(raw);
-                                    }
-                                    continue;
-                                } else if ("hideMark".equals(x.name)) {
-                                    if (onOff(x)) {
-                                        format = format.withDocxHideMark();
-                                    }
-                                } else if ("noWrap".equals(x.name)) {
-                                    if (onOff(x)) {
-                                        format = format.withDocxNoWrap();
-                                    }
-                                } else if ("textDirection".equals(x.name)) {
-                                    format = format.withTextDirection(cellDirection(x.attr("val")));
-                                } else if ("vAlign".equals(x.name)) {
-                                    String v = x.attr("val");
-                                    format = format.withVerticalAlign("center".equals(v) ? Table.CellFormat.CENTER
-                                            : "bottom".equals(v) ? Table.CellFormat.BOTTOM : Table.CellFormat.TOP);
-                                }
-                                x.skipElement();
-                            }
-                        }
+                        int[] sm = {gridSpan, vmerge};
+                        format = cellProperties(x, format, sm);
+                        gridSpan = sm[0];
+                        vmerge = sm[1];
                     } else if ("p".equals(x.name)) {
                         paragraph(x, cell);
                     } else if ("tbl".equals(x.name)) {
@@ -5127,6 +5084,168 @@ final class DocxReader {
             t = t.withPropChange(props[6]);
         }
         return gridChange.length() > 0 ? t.withGridChange(gridChange) : t;
+    }
+
+    /// Reads the children of a `w:tcPr` into `in`; `sm` holds the grid span and the vertical
+    /// merge (1 restart, 2 continue), updated in place.
+    private static Table.CellFormat cellProperties(XmlScanner x, Table.CellFormat in, int[] sm)
+            throws IOException {
+        Table.CellFormat format = in;
+        for (int h = x.next(); h != XmlScanner.END && h != XmlScanner.EOF;
+                h = x.next()) {
+            if (h == XmlScanner.START) {
+                if ("gridSpan".equals(x.name)) {
+                    sm[0] = Math.max(1, Math.min(MAX_COLUMNS,
+                            x.intAttr("val", 1)));
+                } else if ("vMerge".equals(x.name)) {
+                    sm[1] = "restart".equals(x.attr("val")) ? 1 : 2;
+                } else if ("cellIns".equals(x.name) || "cellDel".equals(x.name)) {
+                    // the cell's own tracked insertion or deletion
+                    format = format.withRevision(new Revision(x.attr("id"),
+                            "cellDel".equals(x.name) ? Revision.DELETE
+                            : Revision.INSERT, x.attr("author"), x.attr("date")));
+                } else if ("tcPrChange".equals(x.name)) {
+                    String raw = changeMarkup(x.rawElement());
+                    if (raw != null) {
+                        format = format.withDocxPrChange(raw);
+                    }
+                    continue;
+                } else if ("tcBorders".equals(x.name) || "tcMar".equals(x.name)) {
+                    format = cellSides(x, format);
+                    continue;
+                } else if ("shd".equals(x.name)) {
+                    format = format.withShading(hex(x.attr("fill"), -1));
+                    String raw = x.rawElement();
+                    if (raw.startsWith("<w:shd ") && wordOnly(raw)) {
+                        format = format.withDocxShd(raw);
+                    }
+                    continue;
+                } else if ("hideMark".equals(x.name)) {
+                    if (onOff(x)) {
+                        format = format.withDocxHideMark();
+                    }
+                } else if ("noWrap".equals(x.name)) {
+                    if (onOff(x)) {
+                        format = format.withDocxNoWrap();
+                    }
+                } else if ("textDirection".equals(x.name)) {
+                    format = format.withTextDirection(cellDirection(x.attr("val")));
+                } else if ("vAlign".equals(x.name)) {
+                    String v = x.attr("val");
+                    format = format.withVerticalAlign("center".equals(v) ? Table.CellFormat.CENTER
+                            : "bottom".equals(v) ? Table.CellFormat.BOTTOM : Table.CellFormat.TOP);
+                }
+                x.skipElement();
+            }
+        }
+        return format;
+    }
+
+    /// The cell's format with the properties recorded in a `w:tcPrChange` in place of its own:
+    /// what rejecting that change gives. Everything a `w:tcPr` sets starts from its default, so a
+    /// property the cell gained in the change goes; the cell's own revision stays.
+    static Table.CellFormat rejectedCellFormat(Table.CellFormat current, String change) {
+        String old = innerElement(change, "<w:tcPr");
+        Table.CellFormat base = current.withoutCellProperties();
+        if (old == null) {
+            return base;
+        }
+        try {
+            XmlScanner x = new XmlScanner(new ByteArrayInputStream(old.getBytes("UTF-8")));
+            if (x.next() == XmlScanner.START) {
+                return cellProperties(x, base, new int[] {1, 0});
+            }
+        } catch (IOException e) {
+            // markup this reader wrote itself; a failure leaves the defaults
+            return base;
+        }
+        return base;
+    }
+
+    /// The table with the properties recorded in a `w:tblPrChange` in place of its own: the
+    /// style, look, caption, description, direction and the properties kept as markup
+    /// (alignment, indent, layout, cell margins, shading, floating position).
+    static Table rejectedTable(Table t, String change) {
+        String old = innerElement(change, "<w:tblPr");
+        String[] props = {"", "", "", "", "", "", ""};
+        int look = 0;
+        if (old != null) {
+            try {
+                XmlScanner x = new XmlScanner(new ByteArrayInputStream(old.getBytes("UTF-8")));
+                if (x.next() == XmlScanner.START) {
+                    look = tableProperties(x, props, 0);
+                }
+            } catch (IOException e) {
+                // markup this reader wrote itself; a failure leaves the defaults
+                look = 0;
+            }
+        }
+        return t.withStyle(props[0].length() == 0 ? null : props[0]).withLook(look)
+                .withAltText(props[1], props[2]).withRtl(props[3].length() > 0)
+                .withPropMarkup(props[4]).withLookMarkup(props[5]);
+    }
+
+    /// The row properties recorded in a `w:trPrChange`: index 0 the height in points (empty
+    /// for none), 1 "1" when the row was a header row, 2 the properties the model keeps as
+    /// markup (cantSplit, jc, cell spacing, hidden...). The grid before and after are the
+    /// row's structure, not its look, and stay as they are.
+    static String[] rejectedRow(String change) {
+        String[] out = {"", "", ""};
+        String old = innerElement(change, "<w:trPr");
+        if (old == null) {
+            return out;
+        }
+        try {
+            XmlScanner x = new XmlScanner(new ByteArrayInputStream(old.getBytes("UTF-8")));
+            if (x.next() != XmlScanner.START) {
+                return out;
+            }
+            StringBuilder kept = new StringBuilder();
+            for (int g = x.next(); g != XmlScanner.END && g != XmlScanner.EOF; g = x.next()) {
+                if (g != XmlScanner.START) {
+                    continue;
+                }
+                if ("trHeight".equals(x.name)) {
+                    out[0] = String.valueOf(x.intAttr("val", 0) / 20f);
+                } else if ("tblHeader".equals(x.name)) {
+                    out[1] = onOff(x) ? "1" : "";
+                } else if (!"gridBefore".equals(x.name) && !"wBefore".equals(x.name)
+                        && !"gridAfter".equals(x.name) && !"wAfter".equals(x.name)
+                        && !"ins".equals(x.name) && !"del".equals(x.name)) {
+                    String raw = x.rawElement();
+                    if (wordOnly(raw)) {
+                        kept.append(raw);
+                    }
+                    continue;
+                }
+                x.skipElement();
+            }
+            out[2] = kept.toString();
+        } catch (IOException e) {
+            // markup this reader wrote itself; a failure leaves the defaults
+            out[2] = "";
+        }
+        return out;
+    }
+
+    /// The element starting with `open` nested in a property change's markup, or null.
+    private static String innerElement(String change, String open) {
+        int start = change.indexOf('>');
+        int at = start < 0 ? -1 : change.indexOf(open, start);
+        while (at >= 0 && at + open.length() < change.length()
+                && " />".indexOf(change.charAt(at + open.length())) < 0) {
+            at = change.indexOf(open, at + 1);
+        }
+        if (at < 0) {
+            return null;
+        }
+        String name = open.substring(1);
+        int close = change.indexOf("</" + name + ">", at);
+        if (close >= 0) {
+            return change.substring(at, close + name.length() + 3);
+        }
+        int end = change.indexOf("/>", at);
+        return end < 0 ? null : change.substring(at, end + 2);
     }
 
     /// Reads `w:tblPr`: the style id, caption and description into `props`; returns the look.
