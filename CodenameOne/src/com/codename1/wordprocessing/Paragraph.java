@@ -244,6 +244,11 @@ public final class Paragraph implements Block {
     /// no form for it (a picture bullet); written back while the list still matches it.
     final OdfFrames.KeptList odfList;
 
+    /// The picture a bulleted paragraph shows in place of its bullet character, at the size it
+    /// is drawn (an OpenDocument `list-level-style-image`), or null for a character bullet.
+    /// Not part of equals.
+    public final Picture listPicture;
+
     /// The area fill an OpenDocument file gave this paragraph's own style, as the
     /// `graphic-properties` element it wrote (an explicit "no fill", a gradient or hatch name,
     /// a colour without a fill kind), or null. Written back while `shading` still equals
@@ -398,6 +403,7 @@ public final class Paragraph implements Block {
         this.statedIndent = x.statedIndent;
         this.listHeader = x.listHeader;
         this.odfList = x.odfList;
+        this.listPicture = x.listPicture;
         this.odfFill = x.odfFill;
         this.odfFillShading = x.odfFillShading;
         this.odfMarkText = x.odfMarkText;
@@ -460,6 +466,24 @@ public final class Paragraph implements Block {
         }
         Ext x = ext();
         x.odfList = value;
+        return with(x);
+    }
+
+    /// A copy whose bullet is drawn as a picture instead of a character.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the picture at the size it is drawn, or null for a character bullet
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withListPicture(Picture value) {
+        if (value == listPicture) { //NOPMD CompareObjectsWithEquals - the same picture is no change
+            return this;
+        }
+        Ext x = ext();
+        x.listPicture = value;
         return with(x);
     }
 
@@ -610,6 +634,7 @@ public final class Paragraph implements Block {
         int statedIndent;
         boolean listHeader;
         OdfFrames.KeptList odfList;
+        Picture listPicture;
         String odfFill;
         int odfFillShading = -1;
         String odfMarkText;
@@ -643,6 +668,7 @@ public final class Paragraph implements Block {
         x.statedIndent = statedIndent;
         x.listHeader = listHeader;
         x.odfList = odfList;
+        x.listPicture = listPicture;
         x.odfFill = odfFill;
         x.odfFillShading = odfFillShading;
         x.odfMarkText = odfMarkText;

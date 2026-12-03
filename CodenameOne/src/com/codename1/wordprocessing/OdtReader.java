@@ -87,6 +87,7 @@ final class OdtReader {
     /// Marks a kept section nested inside another kept one: followed by its start tag it
     /// opens without closing the outer section; alone it closes only the nested section.
     static final String NESTED = "<!--cn1:nested-->";
+    private final Map<String, Picture[]> listPictures = new HashMap<String, Picture[]>();
     private final Map<String, OdfFrames.KeptList> keptLists = new HashMap<String, OdfFrames.KeptList>();
     private final Map<String, String[]> listStyleFormats = new HashMap<String, String[]>();
     private final Map<String, Revision> changes = new HashMap<String, Revision>();
@@ -585,6 +586,20 @@ final class OdtReader {
                     }
                     int level = lx.intAttr("level", 0);
                     if (level >= 1 && level <= 10) {
+                        if ("list-level-style-image".equals(lx.name)) {
+                            Picture pic = bulletPicture(lx);
+                            if (pic != null) {
+                                Picture[] pics = listPictures.get(name);
+                                if (pics == null) {
+                                    pics = new Picture[10];
+                                    if (name != null) {
+                                        listPictures.put(name, pics);
+                                    }
+                                }
+                                pics[level - 1] = pic;
+                            }
+                            continue;
+                        }
                         if ("list-level-style-bullet".equals(lx.name)) {
                             kinds[level - 1] = Paragraph.BULLET;
                             formats[level - 1] = bulletFormat(lx.attr("bullet-char"), level - 1);
@@ -1461,6 +1476,7 @@ final class OdtReader {
         int listLevel = 0;
         int start = 0;
         OdfFrames.KeptList keptList = null;
+        Picture listPicture = null;
         if (list != null) {
             Style ps = styleName == null ? null : styles.get(styleName);
             String ls = list.style != null ? list.style : ps == null ? null : ps.listStyle;
@@ -1475,6 +1491,8 @@ final class OdtReader {
             listFormat = fs == null || fs[list.level] == null ? "" : fs[list.level];
             start = Paragraph.NUMBERED.equals(kind) ? list.start : 0;
             keptList = ls == null ? null : keptList(ls, kinds, fs);
+            Picture[] pics = ls == null ? null : listPictures.get(ls);
+            listPicture = pics == null || !Paragraph.BULLET.equals(kind) ? null : pics[list.level];
         }
         closeIndexMarks(p, null);
         RichText text = trimEnd(p.text.build());
@@ -1510,6 +1528,7 @@ final class OdtReader {
                         props.border == null ? 0.5f : props.border[2] / 8f)
                 .withOutlineLevel(level > 0 ? (styleName != null && customHeading(styleName(styleName, 0))
                         ? Math.min(9, level) : 0) : outlineOf(styleName)).withOdfList(keptList)
+                .withListPicture(listPicture)
                 .withOdfFill(ownFill(styleName), props.shading == null ? -1 : props.shading.intValue())
                 .withOdfNoTabs(props.tabs != null && props.tabs.isEmpty())
                 .withOdfNoImage(ownNoImage(styleName))
@@ -1618,6 +1637,41 @@ final class OdtReader {
             b.append('"');
         }
         return b.append('>');
+    }
+
+    // The picture of a list-level-style-image the scanner is on, at the size its level
+    // properties draw it, or null when the package lacks the image. Consumes the element.
+    private Picture bulletPicture(XmlScanner lx) throws IOException {
+        String href = lx.attr("xlink:href");
+        String w = null;
+        String h = null;
+        int depth = 1;
+        while (depth > 0) {
+            int e = lx.next();
+            if (e == XmlScanner.EOF) {
+                throw new IOException("The OpenDocument file is truncated");
+            }
+            if (e == XmlScanner.START) {
+                depth++;
+                if ("list-level-properties".equals(lx.name)) {
+                    w = lx.attr("fo:width");
+                    h = lx.attr("fo:height");
+                }
+            } else if (e == XmlScanner.END) {
+                depth--;
+            }
+        }
+        if (href == null) {
+            return null;
+        }
+        byte[] data = parts.get(href.startsWith("./") ? href.substring(2) : href);
+        if (data == null) {
+            return null;
+        }
+        float[] size = OdfText.imageSize(data);
+        float fw = OdfText.length(w, size == null ? 9 : size[0]);
+        float fh = OdfText.length(h, size == null ? 9 : size[1]);
+        return fw > 0 && fh > 0 ? new Picture(ids.next('i'), data, null, fw, fh, null) : null;
     }
 
     private OdfFrames.KeptList keptList(String ls, String[] kinds, String[] formats) {

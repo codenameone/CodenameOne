@@ -119,6 +119,8 @@ final class OdpWriter {
     private final Map<String, String> gradients = new LinkedHashMap<String, String>();
     private final Map<Picture, String> fillImages = new LinkedHashMap<Picture, String>();
     private final Map<Picture, String> media = new HashMap<Picture, String>();
+    private final Map<Picture, String> pictureListNames = new HashMap<Picture, String>();
+    private final StringBuilder pictureLists = new StringBuilder(); //NOPMD AvoidStringBufferField - one writer per save
     private final List<String[]> manifest = new ArrayList<String[]>();
     private final Map<String, String> xmlIds = new HashMap<String, String>();
     private final Set<String> xmlIdsUsed = new HashSet<String>();
@@ -331,6 +333,7 @@ final class OdpWriter {
         for (String k : keptMarkupStyles) {
             b.append(k);
         }
+        b.append(pictureLists);
         listStyle(b, "L1", true);
         listStyle(b, "L2", false);
         b.append("</office:automatic-styles><office:body><office:presentation>");
@@ -342,6 +345,31 @@ final class OdpWriter {
                 + "</office:document-content>");
         all.write(tail, 0, tail.length);
         put("content.xml", all.toByteArray());
+    }
+
+    // A list style whose every level shows the picture: a paragraph opens its own list, so
+    // only the level it sits at is ever drawn from it.
+    private String pictureList(Picture pic) throws IOException {
+        String name = pictureListNames.get(pic);
+        if (name != null) {
+            return name;
+        }
+        name = "LP" + (pictureListNames.size() + 1);
+        pictureListNames.put(pic, name);
+        String href = picture(pic);
+        StringBuilder b = pictureLists;
+        b.append("<text:list-style style:name=\"").append(name).append("\">");
+        for (int level = 1; level <= 9; level++) {
+            b.append("<text:list-level-style-image text:level=\"").append(level).append('"')
+                    .append(attr("xlink:href", href))
+                    .append(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\">")
+                    .append("<style:list-level-properties text:space-before=\"")
+                    .append(pt(18 * (level - 1))).append("\" text:min-label-width=\"18pt\"")
+                    .append(attr("fo:width", pt(pic.width))).append(attr("fo:height", pt(pic.height)))
+                    .append("/></text:list-level-style-image>");
+        }
+        b.append("</text:list-style>");
+        return name;
     }
 
     private static void listStyle(StringBuilder b, String name, boolean bullet) {
@@ -1322,7 +1350,8 @@ final class OdpWriter {
         for (int i = 0; i < levels; i++) {
             x.raw("<text:list");
             if (i == 0) {
-                x.attr("text:style-name", bullet ? "L1" : "L2");
+                x.attr("text:style-name", bullet && p.listPicture != null
+                        ? pictureList(p.listPicture) : bullet ? "L1" : "L2");
             }
             boolean header = i == levels - 1 && p.isListHeader();
             x.raw(header ? "><text:list-header" : "><text:list-item");

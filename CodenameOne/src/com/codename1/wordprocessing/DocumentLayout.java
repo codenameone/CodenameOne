@@ -1264,9 +1264,22 @@ public final class DocumentLayout {
             TextStyle ms = base.withScript(TextStyle.BASELINE).withLink(null).withRevision(null)
                     .withUnderline(false).withStrike(false).withBackground(TextStyle.NO_BACKGROUND);
             float mw = measurer.width(marker, ms);
-            s.items.add(new LayoutItem(LayoutItem.TEXT, Math.max(0, left - LIST_INDENT * 0.85f
-                    - Math.max(0, mw - LIST_INDENT * 0.7f)), 0, mw, height, baseline, marker, ms,
-                    null, 0, null, null, 0, null));
+            Picture lp = Paragraph.BULLET.equals(p.list) ? p.listPicture : null;
+            if (lp != null && lp.width > 0 && lp.height > 0) {
+                // a picture bullet: drawn at its own size, centred on the text's x-height
+                float pw = lp.width;
+                float ph = lp.height;
+                float px = Math.max(0, left - LIST_INDENT * 0.85f - Math.max(0, pw - LIST_INDENT * 0.7f));
+                float py = Math.max(0, baseline - ascent * 0.35f - ph / 2);
+                s.items.add(new LayoutItem(LayoutItem.PICTURE, px, py, pw, ph, 0, null, null,
+                        p.id, 0, lp, null, 0, null));
+                mw = -1;
+            }
+            if (mw >= 0) {
+                s.items.add(new LayoutItem(LayoutItem.TEXT, Math.max(0, left - LIST_INDENT * 0.85f
+                        - Math.max(0, mw - LIST_INDENT * 0.7f)), 0, mw, height, baseline, marker, ms,
+                        null, 0, null, null, 0, null));
+            }
         }
         for (int k = 0; k < line.size(); k++) {
             Piece q = line.get(k);

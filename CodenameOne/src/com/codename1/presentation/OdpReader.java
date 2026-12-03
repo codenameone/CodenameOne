@@ -113,6 +113,12 @@ final class OdpReader {
     private final Map<String, String> markers = new HashMap<String, String>();
     private final Map<String, String> dashes = new HashMap<String, String>();
     private final Map<String, Boolean> listStyles = new HashMap<String, Boolean>();
+
+    // The picture bullets of each list style, by level (null where a level has none).
+    private final Map<String, Picture[]> listPictures = new HashMap<String, Picture[]>();
+
+    // The picture bullets of the list being read, inherited by the lists nested in it.
+    private Picture[] currentListPictures;
     private final Map<String, Master> masters = new HashMap<String, Master>();
     private final Map<String, String> xmlIds = new HashMap<String, String>();
     private String firstMaster;
@@ -348,6 +354,8 @@ final class OdpReader {
     private void listStyle(XmlScanner x) throws IOException {
         String name = x.attr("style:name");
         Boolean bullet = null;
+        Picture[] pics = null;
+        int imageLevel = -1;
         int depth = 1;
         while (depth > 0) {
             int e = x.next();
@@ -359,12 +367,38 @@ final class OdpReader {
                 if (bullet == null && x.name.startsWith("list-level-style-")) {
                     bullet = Boolean.valueOf(!x.name.endsWith("number"));
                 }
+                if (x.name.startsWith("list-level-style-")) {
+                    imageLevel = -1;
+                    int level = count(x, "text:level", 1, 1, 10);
+                    if ("list-level-style-image".equals(x.name)) {
+                        Picture pic = picture(x.attr("xlink:href"), null);
+                        if (pic != null) {
+                            if (pics == null) {
+                                pics = new Picture[10];
+                            }
+                            pics[level - 1] = pic;
+                            imageLevel = level - 1;
+                        }
+                    }
+                } else if (imageLevel >= 0 && "list-level-properties".equals(x.name)) {
+                    // the size the bullet is drawn at; the image's own size when unstated
+                    Picture pic = pics[imageLevel];
+                    float w = len(x.attr("fo:width"), pic.width);
+                    float h = len(x.attr("fo:height"), pic.height);
+                    if (w > 0 && h > 0) {
+                        pics[imageLevel] = new Picture(pic.id, pic.data(), pic.mimeType, w, h, null);
+                    }
+                    imageLevel = -1;
+                }
             } else if (e == XmlScanner.END) {
                 depth--;
             }
         }
         if (name != null) {
             listStyles.put(name, bullet == null ? Boolean.TRUE : bullet);
+            if (pics != null) {
+                listPictures.put(name, pics);
+            }
         }
     }
 
@@ -1224,8 +1258,9 @@ final class OdpReader {
             return null;
         }
         if ("polygon".equals(n) || "polyline".equals(n) || "path".equals(n)) {
+            // drawn as its bounding box, and kept as markup so an unedited one goes back whole
             warn(where() + "a " + n + " was read as a rectangle");
-            return shape(x, n);
+            return kept(x, false);
         }
         warn(where() + "a " + n + " element was not converted");
         x.skipElement();
@@ -2129,6 +2164,20 @@ final class OdpReader {
             Boolean bullet = listStyles.get(x.attr("text:style-name"));
             k = bullet == null || bullet.booleanValue() ? Paragraph.BULLET : Paragraph.NUMBERED;
         }
+        Picture[] outerPictures = currentListPictures;
+        String ownStyle = x.attr("text:style-name");
+        if (ownStyle != null) {
+            currentListPictures = listPictures.get(ownStyle);
+        }
+        try {
+            listItems(x, out, base, k, level, depth);
+        } finally {
+            currentListPictures = outerPictures;
+        }
+    }
+
+    private void listItems(XmlScanner x, List<Block> out, Map<String, String> base, String k,
+            int level, int depth) throws IOException {
         while (true) {
             int e = x.next();
             if (e == XmlScanner.EOF || e == XmlScanner.END) {
@@ -2154,6 +2203,14 @@ final class OdpReader {
                 if ("p".equals(x.name) || "h".equals(x.name)) {
                     int first = out.size();
                     paragraph(x, out, base, k, Math.min(8, level), start, depth + 1);
+                    Picture bulletPicture = currentListPictures == null || !Paragraph.BULLET.equals(k)
+                            ? null : currentListPictures[Math.min(8, level)];
+                    for (int i = first; bulletPicture != null && i < out.size(); i++) {
+                        Block b = out.get(i);
+                        if (b instanceof Paragraph) {
+                            out.set(i, ((Paragraph) b).withListPicture(bulletPicture));
+                        }
+                    }
                     // a list header keeps its place in the list and shows no label
                     for (int i = first; headerItem && i < out.size(); i++) {
                         Block b = out.get(i);
