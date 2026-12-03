@@ -1538,7 +1538,7 @@ final class OdpReader {
         TextFrame t = blocks.isEmpty() ? null : frame(blocks, p);
         return new ShapeElement(id, name, geometry, b[0], b[1], b[2], b[3], b[4], flipH, flipV,
                 fill(p), stroke(p), t, placeholder(cls), adjust).withShadow("visible".equals(p.get("draw:shadow")))
-                .withGeometrySource(carriedGeometry(geometrySource));
+                .withGeometrySource(carriedGeometry(geometrySource)).withSourceElement(n);
     }
 
     /// `xml` when every prefix in it is one the written content declares, or one of the two

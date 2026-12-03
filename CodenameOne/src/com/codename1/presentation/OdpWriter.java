@@ -839,12 +839,33 @@ final class OdpWriter {
         x.raw("</draw:g>");
     }
 
+    /// `rect` or `ellipse` when the shape was read from that plain element and still draws
+    /// what it drew, unmirrored and with no carried geometry; otherwise null, and the shape
+    /// is written as a custom shape.
+    static String plainElement(ShapeElement s) {
+        String src = s.getSourceElement();
+        if (s.flipH || s.flipV || s.getGeometrySource() != null) {
+            return null;
+        }
+        if ("rect".equals(src) && "rect".equals(s.geometry)) {
+            return "rect";
+        }
+        if ("ellipse".equals(src) && "ellipse".equals(s.geometry)) {
+            return "ellipse";
+        }
+        return null;
+    }
+
     private static boolean isTextBox(ShapeElement s) {
         if (s.text == null) {
             return false;
         }
         if (s.placeholder != null && s.placeholder.length() > 0) {
             return true;
+        }
+        if (s.getSourceElement() != null) {
+            // drawn as a shape in its file: a frame would lose its geometry and hit area
+            return false;
         }
         boolean rect = s.geometry == null || s.geometry.length() == 0 || "rect".equals(s.geometry);
         return rect && (s.fill == null || !s.fill.isVisible())
@@ -896,6 +917,19 @@ final class OdpWriter {
             x.raw("><draw:text-box>");
             paragraphs(x, s.text.blocks);
             x.raw("</draw:text-box></draw:frame>");
+            return;
+        }
+        String plain = plainElement(s);
+        if (plain != null) {
+            x.raw("<draw:" + plain).attr("draw:style-name", st);
+            name(x, s);
+            ids(x, s);
+            geometry(x, s);
+            x.raw(">");
+            if (s.text != null) {
+                paragraphs(x, s.text.blocks);
+            }
+            x.raw("</draw:" + plain + ">");
             return;
         }
         x.raw("<draw:custom-shape").attr("draw:style-name", st);

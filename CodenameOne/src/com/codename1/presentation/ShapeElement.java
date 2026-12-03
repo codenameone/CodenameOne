@@ -249,6 +249,7 @@ public final class ShapeElement extends SlideElement {
         c.styleSource = styleSource;
         c.geometrySource = geometrySource;
         c.geometryKey = geometryKey;
+        c.sourceElement = sourceElement;
         return keepLink(c);
     }
 
@@ -281,6 +282,36 @@ public final class ShapeElement extends SlideElement {
     /// the `p:style` element, or null
     public String getStyleSource() {
         return styleSource;
+    }
+
+    // set only on a fresh copy, by withSourceElement and keep, before anyone else holds it
+    private String sourceElement;
+
+    /// This shape remembering the OpenDocument element it was read from (`custom-shape`,
+    /// `rect` or `ellipse`), so a save writes a plain rectangle or ellipse back as itself and
+    /// never turns a drawn shape into a text frame. The writer honours it only while the
+    /// geometry still is the one that element draws.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the local element name, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// the shape
+    ShapeElement withSourceElement(String name) {
+        ShapeElement c = (ShapeElement) withId(id);
+        c.sourceElement = name;
+        return c;
+    }
+
+    /// The OpenDocument element name this shape was read from, or null.
+    ///
+    /// #### Returns
+    ///
+    /// the local element name, or null
+    String getSourceElement() {
+        return sourceElement;
     }
 
     // set only on a fresh copy, by withGeometrySource and keep, before anyone else holds it

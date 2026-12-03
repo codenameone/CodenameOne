@@ -1714,6 +1714,100 @@ public final class PackagePassthrough {
         return r;
     }
 
+    /// `out` with the placeholder frames (`draw:frame` with a `presentation:class`: the title,
+    /// outline, date, footer and page number boxes) of each source master page put back on the
+    /// written master page of the same name, where that page has no frame of the class, and with
+    /// the children of the source page's notes master put into the written one when it is empty.
+    /// The reader takes only the boxes' positions from those frames and nothing else of them, so
+    /// nothing can have edited what comes back. Decoration shapes are never carried: the reader
+    /// puts those on every slide, where the writer writes them, and a second copy on the master
+    /// would draw twice. An element naming a style the written part does not define stays out.
+    public static String masterFurniture(String src, String out) {
+        String r = out;
+        String open = "<style:master-page ";
+        int ms = src.indexOf("<office:master-styles");
+        if (ms < 0) {
+            return r;
+        }
+        for (int i = src.indexOf(open, ms); i >= 0; i = src.indexOf(open, i + 1)) {
+            int[] span = elementSpan(src, i);
+            int gt = tagEnd(src, i);
+            if (span == null || gt < 0) {
+                break;
+            }
+            i = span[1] - 1;
+            if (src.charAt(gt - 1) == '/') {
+                continue;
+            }
+            String name = attrValue(src.substring(span[0], gt + 1), "style:name");
+            int at = name == null ? -1 : r.indexOf(open + "style:name=\"" + name + "\"");
+            int wgt = at < 0 ? -1 : tagEnd(r, at);
+            int[] wspan = at < 0 ? null : elementSpan(r, at);
+            if (wspan == null || wgt < 0 || r.charAt(wgt - 1) == '/') {
+                continue;
+            }
+            String written = r.substring(wspan[0], wspan[1]);
+            StringBuilder frames = new StringBuilder();
+            String notes = null;
+            int k = gt + 1;
+            while (k < span[1]) {
+                int lt = src.indexOf('<', k);
+                if (lt < 0 || lt >= span[1] || src.startsWith("</", lt)) {
+                    break;
+                }
+                int[] c = elementSpan(src, lt);
+                if (c == null) {
+                    break;
+                }
+                k = c[1];
+                String child = src.substring(c[0], c[1]);
+                String tag = child.substring(0, tagEnd(child, 0) + 1);
+                if (child.startsWith("<draw:frame ")) {
+                    String cls = attrValue(tag, "presentation:class");
+                    if (cls != null && written.indexOf("presentation:class=\"" + cls + "\"") < 0
+                            && stylesDefined(child, r)) {
+                        frames.append(child);
+                    }
+                } else if (child.startsWith("<presentation:notes") && tag.charAt(tag.length() - 2) != '/'
+                        && stylesDefined(child, r)) {
+                    notes = child.substring(tag.length(), child.length() - "</presentation:notes>".length());
+                }
+            }
+            String grown = written;
+            if (notes != null) {
+                int n = grown.indexOf("<presentation:notes");
+                int ngt = n < 0 ? -1 : tagEnd(grown, n);
+                if (ngt > 0 && grown.charAt(ngt - 1) == '/') {
+                    grown = grown.substring(0, ngt - 1) + ">" + notes + "</presentation:notes>"
+                            + grown.substring(ngt + 1);
+                }
+            }
+            if (frames.length() > 0) {
+                int n = grown.indexOf("<presentation:notes");
+                int ins = n >= 0 ? n : grown.lastIndexOf("</style:master-page>");
+                grown = grown.substring(0, ins) + frames + grown.substring(ins);
+            }
+            if (!grown.equals(written)) {
+                r = r.substring(0, wspan[0]) + grown + r.substring(wspan[1]);
+            }
+        }
+        return r;
+    }
+
+    // true when every style an element names is defined in `xml`
+    private static boolean stylesDefined(String element, String xml) {
+        String[] refs = {"draw:style-name", "presentation:style-name", "draw:text-style-name",
+            "text:style-name"};
+        for (String ref : refs) {
+            for (String v : attrValues(element, ref)) {
+                if (xml.indexOf(" style:name=\"" + v + "\"") < 0) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /// `out` with the theme (`loext:theme`, its named colors) each source master page of a
     /// presentation carried put back as the first child of the written master page of the same
     /// name, when that page has none and the written part declares the prefix. A presentation's
@@ -6065,6 +6159,7 @@ public final class PackagePassthrough {
             String dp = drawingPages(str(src.get("styles.xml")), was);
             if (isPresentation(src)) {
                 dp = masterThemes(str(src.get("styles.xml")), dp);
+                dp = masterFurniture(str(src.get("styles.xml")), dp);
             }
             if (!dp.equals(was)) {
                 result.put("styles.xml", utf8(dp));

@@ -145,4 +145,51 @@ class OdpCarryTest extends UITestBase {
         assertFalse(PackagePassthrough.masterThemes(src, "<style:master-page style:name=\"Default\"/>")
                 .indexOf("loext") >= 0);
     }
+
+    @Test
+    void writesPlainShapesBackAsThemselves() throws Exception {
+        String content = CONTENT.replace("<draw:frame svg:x=\"1cm\" svg:y=\"7cm\"",
+                "<draw:rect svg:x=\"7cm\" svg:y=\"1cm\" svg:width=\"2cm\" svg:height=\"2cm\"/>"
+                + "<draw:ellipse svg:x=\"9cm\" svg:y=\"1cm\" svg:width=\"2cm\" svg:height=\"2cm\">"
+                + "<text:p>e</text:p></draw:ellipse><draw:frame svg:x=\"1cm\" svg:y=\"7cm\"");
+        Presentation p = Presentation.read(new ByteArrayInputStream(zip(
+                "mimetype", "application/vnd.oasis.opendocument.presentation",
+                "content.xml", content)), Presentation.Format.ODP);
+        String c = written(p);
+        assertTrue(c.indexOf("<draw:rect ") >= 0, c);
+        assertTrue(c.indexOf("<draw:ellipse ") >= 0 && c.indexOf(">e</") >= 0, c);
+        // an edit to another geometry is written from the model
+        Slide s = p.slides.get(0);
+        ShapeElement rect = null;
+        for (SlideElement e : s.elements) {
+            if (e instanceof ShapeElement && "rect".equals(((ShapeElement) e).geometry)
+                    && ((ShapeElement) e).getGeometrySource() == null) {
+                rect = (ShapeElement) e;
+            }
+        }
+        assertTrue(rect != null);
+        assertEquals("rect", OdpWriter.plainElement(rect));
+        ShapeElement flipped = (ShapeElement) rect.withTransform(rect.x, rect.y, rect.width,
+                rect.height, 0, true, false);
+        assertNull(OdpWriter.plainElement(flipped));
+    }
+
+    @Test
+    void putsBackMasterPlaceholderFramesNotDecoration() {
+        String src = "<office:master-styles><style:master-page style:name=\"Default\">"
+                + "<draw:frame presentation:class=\"footer\" presentation:style-name=\"M1\"><draw:text-box/></draw:frame>"
+                + "<draw:custom-shape draw:name=\"deco\"/>"
+                + "<presentation:notes><draw:rect draw:style-name=\"M2\"/></presentation:notes>"
+                + "</style:master-page></office:master-styles>";
+        String out = "<r><s style:name=\"M1\"/><s style:name=\"M2\"/><style:master-page style:name=\"Default\" b=\"2\">"
+                + "<presentation:notes style:page-layout-name=\"PM2\"/></style:master-page></r>";
+        String r = PackagePassthrough.masterFurniture(src, out);
+        assertTrue(r.indexOf("presentation:class=\"footer\"") >= 0, r);
+        assertFalse(r.indexOf("deco") >= 0, r);
+        assertTrue(r.indexOf("<presentation:notes style:page-layout-name=\"PM2\"><draw:rect") >= 0, r);
+        assertEquals(r, PackagePassthrough.masterFurniture(src, r));
+        // a frame naming a style the written part lacks stays out
+        assertFalse(PackagePassthrough.masterFurniture(src, out.replace("\"M1\"", "\"X\""))
+                .indexOf("footer") >= 0);
+    }
 }
