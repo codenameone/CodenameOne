@@ -115,13 +115,27 @@ class TypedShapeTest {
     }
 
     @Test
+    void unrelatedClassesKeepTheirOwnMethodTypes() throws Exception {
+        // Two classes with a `plus` each, unrelated: one method's argument
+        // being unknown must not make the other's result an object.
+        String j = main("class V:\n    def __init__(self, x):\n        self.x = x\n"
+                + "    def plus(self, o):\n        return V(self.x + o.x)\n\n"
+                + "class W:\n    def __init__(self, x):\n        self.x = x\n"
+                + "    def plus(self, o):\n        return W(self.x + o.x)\n\n"
+                + "for q in [W(1.0), V(1.0)]:\n    print(q.plus(q).x)\n"
+                + "print(V(1.0).plus(V(2.0)).x)\n");
+        assertTrue(Pattern.compile("static py_main\\.L\\d+_V TM_L\\d+_V_plus\\(").matcher(j).find(),
+                "V.plus returns a V, whatever W.plus is given");
+    }
+
+    @Test
     void sharedKeywordCallIsVirtual() throws Exception {
         String j = main("class F:\n    def match(self, e, _known=False):\n        return _known or e == 1\n\n"
                 + "    def run(self, xs):\n        return [x for x in xs if self.match(x, _known=False)]\n\n"
                 + "class G(F):\n    def match(self, e, _known=False):\n        return e == 2\n\n"
                 + "print(F().run([1, 2]), G().run([1, 2]))\n");
         String run = typedBody(j, "_F_run(");
-        assertTrue(run.contains(".tv_match_2("), "a keyword call every override binds alike is a typed virtual call");
+        assertTrue(Pattern.compile("\\.tv_match_2_\\d+\\(").matcher(run).find(), "a keyword call every override binds alike is a typed virtual call");
         assertFalse(run.contains("callKw"), "the typed body makes no keyword call at run time");
     }
 

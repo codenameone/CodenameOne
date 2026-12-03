@@ -7101,12 +7101,13 @@ final class Infer {
     }
 
     private void unify() {
-        // Methods of one name and arity are called through one virtual
-        // signature (TypedEmit), so they share their parameter types.
+        // Methods of one name and arity in one family (Layouts#family) are
+        // called through one virtual signature (TypedEmit), so they share
+        // their parameter types.
         Map<String, List<Fn>> groups = new LinkedHashMap<String, List<Fn>>();
         for (Fn f : fns.values()) {
             if (f.cls != null && !f.def.name.equals("__init__")) {
-                String key = f.def.name + "/" + f.params.length;
+                String key = f.def.name + "/" + f.params.length + "/" + Layouts.family(f.cls);
                 List<Fn> g = groups.get(key);
                 if (g == null) {
                     g = new ArrayList<Fn>();

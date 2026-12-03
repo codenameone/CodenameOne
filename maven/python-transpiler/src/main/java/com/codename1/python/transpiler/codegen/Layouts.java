@@ -2346,6 +2346,20 @@ final class Layouts {
 
     /// What `name` resolves to for class `k`: the class whose body binds it
     /// first along the compiled chain, or null when none does.
+    /// The top of `k`'s compiled parent chain. Methods of one name and
+    /// arity share a virtual signature only within one family: a typed call
+    /// dispatches among the subclasses of its receiver's class, which are
+    /// all of that class's family. Unrelated classes with a method of the
+    /// same name (two vector classes' `plus`) keep their own types; a call
+    /// whose candidates span families is lowered generically.
+    static String family(Cls k) {
+        Cls r = k;
+        while (r.parent != null) {
+            r = r.parent;
+        }
+        return r.ref != null ? r.ref : r.javaName;
+    }
+
     static Cls resolver(Cls k, String name) {
         for (Cls c = k; c != null; c = c.parent) {
             if (c.bodyNames.contains(name)) {

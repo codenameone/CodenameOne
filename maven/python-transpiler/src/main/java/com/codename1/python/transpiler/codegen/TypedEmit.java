@@ -552,7 +552,7 @@ final class TypedEmit {
         for (Infer.Fn f : in.emitFns().values()) {
             byScope.put(f.def.scope, f);
             if (f.cls != null && !f.def.name.equals("__init__") && !in.removed(f.def)) {
-                String key = f.def.name + "/" + (f.params.length - 1);
+                String key = groupKey(f.def.name, f.params.length - 1, f.cls);
                 List<Infer.Fn> g = groups.get(key);
                 if (g == null) {
                     g = new ArrayList<Infer.Fn>();
@@ -8263,7 +8263,7 @@ final class TypedEmit {
                 String al = argList(f, 1, args);
                 return result(f, "pt_" + typed.get(f) + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
             }
-            String key = a.attr + "/" + args.size();
+            String key = groupKey(a.attr, args.size(), r.t.cls);
             List<Infer.Fn> g = groups.get(key);
             if (g == null) {
                 throw new Unsupported("no group " + key);
@@ -8277,7 +8277,7 @@ final class TypedEmit {
             patchedSite(a.attr);
             Infer.Fn f = g.get(0);
             String al = argList(f, 1, args);
-            return result(f, recv + ".tv_" + Emitter.mangle(a.attr) + "_" + args.size() + "(" + al + ")");
+            return result(f, recv + "." + tvName(key) + "(" + al + ")");
         }
         return genericCall(box(expr(c.func)), c);
     }
@@ -10264,6 +10264,28 @@ final class TypedEmit {
         return "if (" + self + ".cls.patched) {\n    return " + r + ";\n}";
     }
 
+    /// The group of methods `name` of `arity` arguments in the family of
+    /// class `k` (Layouts#family).
+    private static String groupKey(String name, int arity, Layouts.Cls k) {
+        return name + "/" + arity + "/" + Layouts.family(k);
+    }
+
+    /// Families seen, numbered in order: the suffix of their `tv_` names.
+    private final Map<String, Integer> families = new HashMap<String, Integer>();
+
+    /// The virtual method of group `key`.
+    private String tvName(String key) {
+        int a = key.indexOf('/');
+        int b = key.indexOf('/', a + 1);
+        String fam = key.substring(b + 1);
+        Integer n = families.get(fam);
+        if (n == null) {
+            n = families.size();
+            families.put(fam, n);
+        }
+        return "tv_" + Emitter.mangle(key.substring(0, a)) + "_" + key.substring(a + 1, b) + "_" + n;
+    }
+
     /// Members of layout class `k` (`tv_` overrides) and of the base `LB`
     /// (`k` null: the `tv_` declarations).
     String layoutMembers(Layouts.Cls k) {
@@ -10279,7 +10301,7 @@ final class TypedEmit {
                 sig.append(i == 1 ? "" : ", ").append(param(any.params[i], "a" + i, "b" + i));
                 pass.append(", a").append(i).append(any.params[i].k == Ty.K.INT ? ", b" + i : "");
             }
-            String head = "        " + retJ(any) + " tv_" + Emitter.mangle(name) + "_" + ar + "(" + sig + ") {\n";
+            String head = "        " + retJ(any) + " " + tvName(key) + "(" + sig + ") {\n";
             if (k == null) {
                 o.append(head).append("            throw Py.attributeError(\"'\" + cls.name + \"' object has no attribute ")
                         .append(Emitter.javaString(name).replace("\"", "'")).append("\");\n        }\n");
