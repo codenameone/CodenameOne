@@ -374,8 +374,15 @@ A browser form posts its fields as `application/x-www-form-urlencoded`, or as
 `multipart/form-data` when it carries a file. `@RequestParam` reads a field of
 either kind of form the way it reads a query parameter, so a handler doesn't
 care how the client encoded it. The query string wins when both have the name,
-as it does in a servlet container. `@RequestPart` binds one part of a multipart
-body, which is the way to a file:
+as it does in a servlet container.
+
+A form declared `enctype="text/plain"` binds too, which a servlet container
+doesn't do. Each line of such a body is one `name=value` field, split at its
+first `=` and not unescaped, because that encoding has no escaping. A value
+therefore can't hold a line break. A `String` `@RequestBody` still receives the
+body unchanged.
+
+`@RequestPart` binds one part of a multipart body, which is the way to a file:
 
 [source,java,role=cn1-no-try]
 ----

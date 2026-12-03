@@ -80,6 +80,52 @@ final class Multipart {
         return "application/x-www-form-urlencoded".equalsIgnoreCase(type);
     }
 
+    /// Whether a Content-Type is `text/plain`, the third encoding an HTML form
+    /// may declare (`enctype="text/plain"`).
+    static boolean isTextPlain(String contentType) {
+        if (contentType == null) {
+            return false;
+        }
+        int semi = contentType.indexOf(';');
+        String type = (semi < 0 ? contentType : contentType.substring(0, semi)).trim();
+        return "text/plain".equalsIgnoreCase(type);
+    }
+
+    /// Every value of `name` in a `text/plain` form body: one `name=value` per
+    /// line, as the HTML standard's text/plain encoding writes it, with no
+    /// escaping at all -- so a line is split at its first `=`, and a value
+    /// cannot hold a line break. A line without `=` is not a field.
+    ///
+    /// This goes beyond Spring, whose servlet container parses only urlencoded
+    /// and multipart bodies; a ported form that posts text/plain otherwise binds
+    /// nothing. The body still reaches a String `@RequestBody` unchanged.
+    ///
+    /// The body is read as UTF-8 whatever its charset parameter says: a text body
+    /// that is not UTF-8 is answered 400 when it arrives, before any parameter is
+    /// read, as every other text body is. A page serving its forms in UTF-8 --
+    /// which every compiled view does -- is what a browser encodes them in.
+    static List<String> textPlainValues(String body, String name) {
+        List<String> out = new ArrayList<String>();
+        if (body == null || name == null) {
+            return out;
+        }
+        int pos = 0;
+        int length = body.length();
+        while (pos < length) {
+            int end = body.indexOf('\n', pos);
+            if (end < 0) {
+                end = length;
+            }
+            int lineEnd = end > pos && body.charAt(end - 1) == '\r' ? end - 1 : end;
+            int eq = body.indexOf('=', pos);
+            if (eq >= 0 && eq < lineEnd && name.equals(body.substring(pos, eq))) {
+                out.add(body.substring(eq + 1, lineEnd));
+            }
+            pos = end + 1;
+        }
+        return out;
+    }
+
     /// The parts of `body`, in order.
     static List parse(byte[] body, String boundary) {
         return parse(new ArraySource(body), boundary);

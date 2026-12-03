@@ -96,7 +96,9 @@ public final class Migrations {
     /// @param set the migrations to run
     /// @return a migrator to configure and run
     public static Migrator of(DataSource pool, MigrationSet set) {
-        return new Migrator(new BackendMigrationTarget(pool), set);
+        // Placeholders are replaced on a server, as Spring Boot's Flyway replaces
+        // them; configure() turns it off for cn1.flyway.placeholderReplacement=false.
+        return new Migrator(new BackendMigrationTarget(pool), set).placeholderReplacement(true);
     }
 
     /// A migrator for the application's own set over one connection the caller owns.
@@ -157,6 +159,19 @@ public final class Migrations {
             migrator.installedBy(installedBy);
         }
         migrator.lockRetryCount(config.getInt(Config.FLYWAY_LOCK_RETRY_COUNT, 50));
+        migrator.placeholderReplacement(config.getBoolean(Config.FLYWAY_PLACEHOLDER_REPLACEMENT, true));
+        String prefix = config.get(Config.FLYWAY_PLACEHOLDER_PREFIX, null);
+        String suffix = config.get(Config.FLYWAY_PLACEHOLDER_SUFFIX, null);
+        if (prefix != null && prefix.length() > 0 || suffix != null && suffix.length() > 0) {
+            migrator.placeholderDelimiters(prefix != null && prefix.length() > 0 ? prefix : "${",
+                    suffix != null && suffix.length() > 0 ? suffix : "}");
+        }
+        for (Object key : config.keys()) {
+            String name = String.valueOf(key);
+            if (name.startsWith(Config.FLYWAY_PLACEHOLDERS) && name.length() > Config.FLYWAY_PLACEHOLDERS.length()) {
+                migrator.placeholder(name.substring(Config.FLYWAY_PLACEHOLDERS.length()), config.get(name, ""));
+            }
+        }
         return migrator;
     }
 

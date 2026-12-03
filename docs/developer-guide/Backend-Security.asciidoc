@@ -379,6 +379,21 @@ the `changeSessionId()` call that the sessions chapter asks you to make by
 hand. `sessionFixation` chooses otherwise: `newSession()` starts an empty
 session, and `none()` leaves the session as it is.
 
+`maximumSessions(n)` limits how many sessions one user can have, counted by the
+authentication's name, so names must be unique across every sign-in method. A sign-in past
+the limit expires the user's least recently used session. That session's next
+request is signed out and redirected to `expiredUrl`, or answered 401 when no
+URL is set. With `maxSessionsPreventsLogin(true)` the new sign-in is refused
+instead, as a wrong password is, until an earlier session signs out or times
+out. As in Spring, the count is kept in memory by each server instance. Pass a
+`SessionRegistry` to `sessionRegistry` to list or expire sessions from your
+own code.
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/security/SessionLimitConfig.java[tag=backend-security-max-sessions,indent=0]
+----
+
 ==== Security headers
 
 Every chain puts these on its responses:
@@ -476,9 +491,36 @@ What the build can't compile, it refuses with the reason and the fix:
 include::../demos/common/src/main/snippets/developer-guide/backend-security.txt[tag=backend-security-build-errors,indent=0]
 ----
 
-The build also refuses `returnObject`, `T(...)`, `@PostAuthorize`, `@PreFilter`
-and `@PostFilter`, two security annotations on one element, and an annotation
+The build also refuses `T(...)`, a property chain on a parameter such as
+`#order.owner.id`, two security annotations on one element, and an annotation
 on an interface method or an abstract method.
+
+==== Permissions, results and filters
+
+`hasPermission(target, 'read')` and `hasPermission(#id, 'Doc', 'read')` ask the
+application's `PermissionEvaluator` bean, which has Spring's two methods. With
+no such bean every check is denied, as Spring's `DenyAllPermissionEvaluator`
+does. Two evaluator beans are a build error.
+
+`@PostAuthorize` runs after the method and reads its result as `returnObject`.
+A failed check throws `AccessDeniedException`, so the caller never sees the
+value. The method still ran, so keep it free of side effects.
+
+`@PreFilter` removes elements from a `Collection` or array argument, and
+`@PostFilter` removes them from the result. Each element is `filterObject`. A
+method with more than one collection argument names it with `filterTarget`. A
+mutable collection is filtered in place, and an array is replaced by a shorter
+copy. A `Map` or a stream is refused.
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/security/SharedDocuments.java[tag=backend-security-post-filter,indent=0]
+----
+
+`returnObject` and `filterObject` take property chains, such as
+`returnObject.owner`. The build resolves each step from the declared type to a
+public getter or field. ACL storage isn't provided: a `PermissionEvaluator`
+over your own tables is the replacement.
 
 Because the build rewrites the method itself instead of wrapping the object in
 a proxy, the check runs however the method is called: from another bean, from
@@ -2227,8 +2269,19 @@ stored hash, so the old store's hashes can stay as they are:
   (`pbkdf2_sha256$...`), passlib (`$pbkdf2-sha256$...`) and Werkzeug
   (`pbkdf2:sha256:...`) hashes, with the digest and the round count taken from
   each stored value. Register it under an id of your choosing.
+* `{argon2}` and `{scrypt}` read what Spring Security's `Argon2PasswordEncoder`
+  and `SCryptPasswordEncoder` store. `Argon2PasswordEncoder` also reads the
+  PHC strings of passlib and argon2-cffi and Django's `argon2$...`;
+  `SCryptPasswordEncoder` also reads Django (`scrypt$...`), Werkzeug
+  (`scrypt:...`) and passlib (`$scrypt$...`). A stored value that asks for more
+  memory, passes or lanes than the encoder's limits isn't verified.
 * Any other algorithm is a `PasswordEncoder` you write and register under its
   own id.
+
+One framework's table can mix schemes. Django keeps `pbkdf2_sha256$` and
+`argon2$` rows side by side, so `IdentityMigration.addPasswordPrefix("argon2$",
+"django-argon2")` files the argon2 rows under their own id, ahead of the
+prefix `setPasswordPrefix` gives everything else.
 
 [source,java,role=cn1-no-try]
 ----
@@ -2638,24 +2691,24 @@ read by the build, because it decides what's linked into the server.
 
 ==== What isn't supported
 
-* **In expressions:** `hasPermission` and ACLs, `returnObject`, `T(...)`,
-  property chains such as `#order.owner.id`, and `@PostAuthorize`,
-  `@PreFilter` and `@PostFilter`. Put the decision in a bean method and call
-  it.
+* **In expressions:** ACL storage, `T(...)`, and property chains on a
+  parameter such as `#order.owner.id`. Put the decision in a bean method or a
+  `PermissionEvaluator` and call it.
 * **Method security on an interface method or an abstract method,** and two
   security annotations on one element.
 * **Replaying a request after sign-in.** Only the address of a `GET` is
   remembered.
-* **Concurrent-session control.** `sessionManagement` sets the creation policy
-  and the fixation strategy, and nothing else.
+* **Concurrent-session control across servers.** `maximumSessions` counts the
+  sessions each instance served.
 * **Ways of signing in beyond this chapter's.** Form, HTTP Basic, OAuth2 and
   OpenID Connect, SAML 2.0, LDAP and Active Directory, passkeys, API keys,
   bearer tokens (JWTs) and `remember-me` are covered. Anything else is a filter
   or an `AuthenticationProvider` of your own.
 * **Other password schemes.** The delegating encoder knows `{pbkdf2-sha256}`,
-  `{bcrypt}`, the two Spring PBKDF2 schemes and `{noop}`. A password stored
-  under another id, such as `{argon2}` or `{scrypt}`, is refused unless you register
-  an encoder for it.
+  `{bcrypt}`, the two Spring PBKDF2 schemes, `{argon2}`, `{scrypt}` and
+  `{noop}`. A password stored under another id is refused unless you register
+  an encoder for it. Argon2 and `scrypt` are computed in Java, one lane at a
+  time, so they cost a sign-in more than the default.
 * **Opaque access tokens and token introspection.** A resource server verifies
   JWTs, and the authorization server issues them.
 * **In the authorization server:** remembered consent, the RFC 7592

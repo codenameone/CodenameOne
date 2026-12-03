@@ -566,7 +566,58 @@ The settings mirror Spring Boot's `spring.flyway` properties.
 | `cn1.flyway.lockRetryCount`
 | How many one-second attempts to wait for another process that's migrating.
   50 unless set.
+
+| `cn1.flyway.placeholders.<name>`
+| The value that replaces `${name}` in every script.
+
+| `cn1.flyway.placeholderReplacement`
+| Whether placeholders are replaced at all. True unless set.
+
+| `cn1.flyway.placeholderPrefix`, `cn1.flyway.placeholderSuffix`
+| What opens and closes a placeholder: `${` and `}` unless set.
 |===
+
+==== Placeholders
+
+A script can name a value that differs between deployments, such as a role to
+grant to, as `${name}`, and `cn1.flyway.placeholders.name` supplies it. A
+placeholder with no value fails the migration before its script runs, rather
+than sending the literal text to the database. A script that contains `${`
+as data, such as a template stored in a column, needs
+`cn1.flyway.placeholderReplacement=false` or its own delimiters. Four are built in:
+`${flyway:user}`, `${flyway:table}` (the history table), `${flyway:filename}`
+(the script being run) and `${flyway:timestamp}`.
+
+The checksum of a versioned script covers the text as written, so changing a
+value later doesn't fail validation. A repeatable script is checked after
+replacement, as in Flyway: it runs again when a value it uses changes.
+
+==== Callbacks
+
+A script named after an event runs when that event happens: `beforeMigrate.sql`,
+`afterEachMigrate.sql`, `afterMigrateError.sql`, `beforeValidate.sql`,
+`beforeUndo.sql` and the others Flyway names. `beforeMigrate__seed_roles.sql`
+adds a description. Several scripts for one event run in name order, and one
+under an engine's directory replaces the common script of the same name.
+
+A public class that implements `com.codename1.migration.MigrationCallback`
+is found by the build and called for every event its `supports` method accepts.
+An error callback runs after a failure and can't hide it: the original failure
+is what's reported.
+
+==== Undo
+
+`U3__add_created.sql` takes back what `V3__add_created.sql` did. `cn1:migrate-undo`
+(Gradle: `backendMigrateUndo`) undoes the newest applied version, or every
+applied version down to `cn1.flyway.target`, the target included, newest first.
+Each undo writes an `UNDO_SQL` row to the history, `migrate-info` shows the
+version as `UNDONE`, and the next migrate applies it again. Undo is refused when
+a version has no undo script, and below the baseline. Only the application's
+own migrations are undone, never a library's.
+
+An undo script that has no versioned script of the same version fails the build.
+Undo suits development and rehearsals; on a production database, a forward
+migration that reverses the change keeps the history honest.
 
 ==== Looking at the schema from the build
 
@@ -627,8 +678,7 @@ include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/M
 
 ==== What isn't supported
 
-Undo scripts aren't supported: write a forward migration that reverses the
-change. Flyway's placeholders, callbacks and schema management aren't read, and
+Flyway's schema management isn't read, and
 neither is MySQL's `DELIMITER`, which is a directive of the `mysql` command-line
 client and not SQL. Scripts are found when the project is built, so a directory
 of scripts added beside a deployed server isn't picked up.

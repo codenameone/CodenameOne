@@ -4177,6 +4177,77 @@ public class BackendBeansTest {
         }
     }
 
+    @Test
+    public void graphQlExceptionHandlersAnswerLocalFirstThenAdvice() throws Exception {
+        Map<String, String> s = graphQLSample();
+        s.put("com.example.Missing", PKG + "public class Missing extends RuntimeException {\n"
+                + "    public Missing(String m) { super(m); }\n}\n");
+        s.put("com.example.Vague", PKG + "public class Vague extends IllegalStateException {\n}\n");
+        s.put("com.example.Books", s.get("com.example.Books")
+                .replace("        for (Book b : all) { if (b.id.equals(id)) { return b; } }\n",
+                        "        if (\"9\".equals(id)) { throw new Missing(\"no 9\"); }\n"
+                        + "        if (\"8\".equals(id)) { throw new Vague(); }\n"
+                        + "        for (Book b : all) { if (b.id.equals(id)) { return b; } }\n")
+                .replace("    @SchemaMapping public String shout",
+                        "    @com.codename1.backend.annotations.GraphQlExceptionHandler\n"
+                        + "    public com.codename1.backend.graphql.GraphQLError missing(Missing e,\n"
+                        + "            com.codename1.backend.graphql.DataFetchingEnvironment env) {\n"
+                        + "        return com.codename1.backend.graphql.GraphQLError.newError()\n"
+                        + "            .errorType(com.codename1.backend.graphql.GraphQLError.ErrorType.NOT_FOUND)\n"
+                        + "            .message(\"local \" + e.getMessage() + \" at \" + env.getFieldName()).build();\n    }\n"
+                        + "    @SchemaMapping public String shout"));
+        s.put("com.example.Advice", PKG + "@ControllerAdvice public class Advice {\n"
+                + "    @com.codename1.backend.annotations.GraphQlExceptionHandler(IllegalStateException.class)\n"
+                + "    public java.util.List<com.codename1.backend.graphql.GraphQLError> any(RuntimeException e) {\n"
+                + "        return java.util.Collections.singletonList(com.codename1.backend.graphql.GraphQLError\n"
+                + "            .newError().errorType(\"CONFLICT\").message(\"advised\").build());\n    }\n}\n");
+        File classes = compile(s);
+        File schemaDir = new File(classes, "graphql");
+        assertTrue(schemaDir.mkdirs());
+        writeProperties(schemaDir, "schema.graphqls", GRAPHQL_SCHEMA);
+        ProcessorContext ctx = process(classes);
+        assertNoErrors(ctx);
+        URLClassLoader loader = new URLClassLoader(new URL[] {classes.toURI().toURL()},
+                getClass().getClassLoader());
+        BackendApplication app = (BackendApplication) loader
+                .loadClass("com.example.BackendWiring").newInstance();
+        int port = freePort();
+        Properties settings = new Properties();
+        settings.setProperty(Config.SERVER_PORT, String.valueOf(port));
+        com.codename1.impl.backend.JsonCodec.install((com.codename1.impl.backend.JsonCodec.Registry)
+                loader.loadClass("cn1app.JsonCodecs").newInstance());
+        Backend backend = withApplication(Backend.builder(Config.of(settings, "dev")).quiet(), app)
+                .start();
+        try {
+            String local = post(port, "/graphql", "{\"query\":\"{ book(id: \\\"9\\\") { title } }\"}");
+            assertTrue(local, local.contains("local no 9 at book")
+                    && local.contains("\"classification\":\"NOT_FOUND\"")
+                    && local.contains("\"path\":[\"book\"]"));
+            String advised = post(port, "/graphql", "{\"query\":\"{ book(id: \\\"8\\\") { title } }\"}");
+            assertTrue(advised, advised.contains("advised") && advised.contains("CONFLICT"));
+            String fine = post(port, "/graphql", "{\"query\":\"{ book(id: \\\"1\\\") { title } }\"}");
+            assertTrue(fine, fine.contains("Dune") && !fine.contains("errors"));
+        } finally {
+            backend.stop();
+            com.codename1.impl.backend.JsonCodec.install(null);
+        }
+    }
+
+    @Test
+    public void graphQlExceptionHandlerShapesAreChecked() throws Exception {
+        Map<String, String> s = graphQLSample();
+        s.put("com.example.Advice", PKG + "@ControllerAdvice public class Advice {\n"
+                + "    @com.codename1.backend.annotations.GraphQlExceptionHandler\n"
+                + "    public String bad(RuntimeException e) { return null; }\n}\n");
+        File classes = compile(s);
+        File schemaDir = new File(classes, "graphql");
+        assertTrue(schemaDir.mkdirs());
+        writeProperties(schemaDir, "schema.graphqls", GRAPHQL_SCHEMA);
+        ProcessorContext ctx = process(classes);
+        assertTrue(String.valueOf(ctx.getErrors()), String.valueOf(ctx.getErrors())
+                .contains("returns java.lang.String"));
+    }
+
     private static final String GRPC_IMPORTS = "import com.codename1.backend.grpc.*;\n"
             + "import com.codename1.annotations.grpc.Rpc;\n"
             + "import com.codename1.io.grpc.*;\n";

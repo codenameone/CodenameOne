@@ -23,6 +23,7 @@
 package com.codename1.impl.migration;
 
 import com.codename1.migration.MigrateResult;
+import com.codename1.migration.MigrationCallback;
 import com.codename1.migration.MigrationContext;
 import com.codename1.migration.MigrationException;
 import com.codename1.migration.MigrationInfo;
@@ -65,6 +66,17 @@ public final class MigrationEngine {
         public String installedBy;
         /// How long to wait for another process's migration, in roughly one-second slices.
         public int lockRetryCount = 50;
+        /// Replace `${name}` in SQL scripts. Off here, so a client application's
+        /// existing scripts keep running as written; the backend turns it on, as
+        /// Spring Boot's Flyway does, unless `cn1.flyway.placeholderReplacement`
+        /// says otherwise.
+        public boolean placeholderReplacement;
+        /// What opens a placeholder.
+        public String placeholderPrefix = "${";
+        /// What closes a placeholder.
+        public String placeholderSuffix = "}";
+        /// The placeholder values, by name.
+        public java.util.Map<String, String> placeholders = new java.util.HashMap<String, String>();
     }
 
     private final MigrationTarget target;
@@ -89,14 +101,15 @@ public final class MigrationEngine {
         boolean[] seen = new boolean[all.length];
         for (int i = 0; i < all.length; i++) {
             boolean entryRepeatable = all[i].version() == null;
-            if (seen[i] || entryRepeatable != repeatable) {
+            if (seen[i] || entryRepeatable != repeatable || !all[i].isMigration()) {
                 continue;
             }
             MigrationEntry common = null;
             MigrationEntry specific = null;
             for (int j = i; j < all.length; j++) {
                 boolean candidateRepeatable = all[j].version() == null;
-                if (seen[j] || candidateRepeatable != repeatable || !same(all[i], all[j])) {
+                if (seen[j] || candidateRepeatable != repeatable || !all[j].isMigration()
+                        || !same(all[i], all[j])) {
                     continue;
                 }
                 seen[j] = true;
@@ -173,6 +186,33 @@ public final class MigrationEngine {
 
     // ------------------------------------------------------------------ history reading
 
+    /// The history as every decision reads it: a version that an undo script took
+    /// back loses its rows up to and including that undo, so it is pending again,
+    /// and a later run of it counts as the one that applied it. `info` alone reads
+    /// the whole history.
+    static List<HistoryTable.Row> effective(List<HistoryTable.Row> rows) {
+        List<HistoryTable.Row> out = null;
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            HistoryTable.Row row = rows.get(i);
+            if (!row.success || !MigrationEntry.UNDO_SQL.equals(row.type) || row.version == null) {
+                continue;
+            }
+            if (out == null) {
+                out = new ArrayList<HistoryTable.Row>(rows);
+            }
+            // Drop this undo and every earlier row of its version.
+            for (int j = out.size() - 1; j >= 0; j--) {
+                HistoryTable.Row other = out.get(j);
+                if (other.rank <= row.rank && other.version != null
+                        && MigrationVersion.isValid(other.version) && MigrationVersion.isValid(row.version)
+                        && MigrationVersion.compare(other.version, row.version) == 0) {
+                    out.remove(j);
+                }
+            }
+        }
+        return out == null ? rows : out;
+    }
+
     private static String baselineOf(List<HistoryTable.Row> rows) {
         for (HistoryTable.Row row : rows) {
             if (MigrationEntry.BASELINE.equals(row.type)) {
@@ -218,12 +258,12 @@ public final class MigrationEngine {
     /// Whether the history's newest successful run of a repeatable migration is the script
     /// this build carries: the one test of "has nothing to do" that `migrate`, the check
     /// repeated inside the migration's transaction and `validate` all share.
-    private static boolean upToDate(List<HistoryTable.Row> rows, MigrationEntry entry) {
+    private boolean upToDate(List<HistoryTable.Row> rows, MigrationEntry entry) throws MigrationException {
         HistoryTable.Row latest = latestRepeatable(rows, entry.description());
         if (latest == null) {
             return false;
         }
-        Integer checksum = entry.checksum();
+        Integer checksum = checksumOf(entry);
         return checksum == null ? latest.checksum == null
                 : latest.checksum != null && latest.checksum.intValue() == checksum.intValue();
     }
@@ -281,7 +321,7 @@ public final class MigrationEngine {
             if (!drift) {
                 continue;
             }
-            Integer checksum = entry.checksum();
+            Integer checksum = checksumOf(entry);
             if (checksum != null && row.checksum != null && checksum.intValue() != row.checksum.intValue()) {
                 problem(problems, "checksum of version " + row.version + " (" + entry.scriptName()
                         + ") is " + checksum + " and the database recorded " + row.checksum
@@ -392,7 +432,23 @@ public final class MigrationEngine {
         try {
             lock();
             try {
-                return migrateLocked(versioned, repeatable);
+                // The history table, and the check for an unadopted schema, come before
+                // beforeMigrate, as in Flyway: a callback that creates a table must not
+                // make a fresh database look like one that needs a baseline.
+                ensureHistory();
+                callback(MigrationCallback.BEFORE_MIGRATE);
+                MigrateResult result;
+                try {
+                    result = migrateLocked(versioned, repeatable);
+                } catch (IOException failure) {
+                    quietCallback(MigrationCallback.AFTER_MIGRATE_ERROR);
+                    throw failure;
+                } catch (RuntimeException failure) {
+                    quietCallback(MigrationCallback.AFTER_MIGRATE_ERROR);
+                    throw failure;
+                }
+                callback(MigrationCallback.AFTER_MIGRATE);
+                return result;
             } finally {
                 unlock();
             }
@@ -401,12 +457,351 @@ public final class MigrationEngine {
         }
     }
 
+    /// Undoes the newest applied versioned migration, or, with a target, every
+    /// applied version from the newest down to the target, the target included
+    /// -- as Flyway Teams' `undo` does. Each runs its `U<version>__` script and
+    /// writes an `UNDO_SQL` row, after which the version is pending again.
+    public MigrateResult undo() throws IOException {
+        // Resolving validates the set (duplicate versions, bad names) before undo runs.
+        resolve(false);
+        if (options.target != null && !MigrationVersion.isValid(options.target)) {
+            throw new MigrationException(MigrationException.INVALID_SET, "Not a version: " + options.target);
+        }
+        try {
+            lock();
+            try {
+                callback(MigrationCallback.BEFORE_UNDO);
+                MigrateResult result;
+                try {
+                    result = undoLocked();
+                } catch (IOException failure) {
+                    quietCallback(MigrationCallback.AFTER_UNDO_ERROR);
+                    throw failure;
+                } catch (RuntimeException failure) {
+                    quietCallback(MigrationCallback.AFTER_UNDO_ERROR);
+                    throw failure;
+                }
+                callback(MigrationCallback.AFTER_UNDO);
+                return result;
+            } finally {
+                unlock();
+            }
+        } finally {
+            target.done();
+        }
+    }
+
+    private MigrateResult undoLocked() throws IOException {
+        List<String> ran = new ArrayList<String>();
+        List<String> warnings = new ArrayList<String>();
+        if (!history.exists()) {
+            return new MigrateResult(null, null, ran, warnings);
+        }
+        List<HistoryTable.Row> rows = effective(history.read());
+        refuseFailed(rows);
+        String baseline = baselineOf(rows);
+        String initial = current(rows);
+        List<HistoryTable.Row> applied = new ArrayList<HistoryTable.Row>();
+        for (HistoryTable.Row row : rows) {
+            if (row.success && row.version != null && MigrationVersion.isValid(row.version)
+                    && !MigrationEntry.BASELINE.equals(row.type) && !MigrationEntry.UNDO_SQL.equals(row.type)) {
+                int at = applied.size();
+                while (at > 0 && MigrationVersion.compare(applied.get(at - 1).version, row.version) < 0) {
+                    at--;
+                }
+                applied.add(at, row);
+            }
+        }
+        String user = options.installedBy != null ? options.installedBy : target.currentUser();
+        for (HistoryTable.Row row : applied) {
+            if (options.target != null && MigrationVersion.compare(row.version, options.target) < 0) {
+                break;
+            }
+            if (baseline != null && MigrationVersion.compare(row.version, baseline) <= 0) {
+                throw new MigrationException(MigrationException.INVALID_SET, "Version " + row.version
+                        + " is at or below the baseline " + baseline + " and cannot be undone");
+            }
+            MigrationEntry undo = undoFor(row.version);
+            if (undo == null) {
+                throw new MigrationException(MigrationException.INVALID_SET, "Version " + row.version + " ("
+                        + row.script + ") has no undo script; add U" + row.version + "__<description>.sql");
+            }
+            if (applyUndo(undo, user)) {
+                ran.add(undo.scriptName());
+            }
+            if (options.target == null) {
+                break;
+            }
+        }
+        return new MigrateResult(initial, ran.isEmpty() ? initial : current(effective(history.read())), ran,
+                warnings);
+    }
+
+    /// The undo script of a version: the engine's own, else the common one.
+    private MigrationEntry undoFor(String version) {
+        MigrationEntry common = null;
+        String dialect = target.dialect();
+        MigrationEntry[] all = set.entries();
+        for (MigrationEntry entry : all) {
+            if (!entry.isUndo() || MigrationVersion.compare(entry.version(), version) != 0) {
+                continue;
+            }
+            if (entry.dialect() == null) {
+                common = entry;
+            } else if (entry.dialect().equals(dialect)) {
+                return entry;
+            }
+        }
+        return common;
+    }
+
+    /// Runs one undo script and records it. Answers false when another process
+    /// undid the version first.
+    private boolean applyUndo(MigrationEntry entry, String user) throws IOException {
+        boolean transaction = entry.transactional();
+        String script = entry.script();
+        if (script == null) {
+            throw new MigrationException(MigrationException.INVALID_SET, entry.scriptName() + " has no text");
+        }
+        String[] statements = target.split(replace(script, entry.scriptName()));
+        if (transaction) {
+            for (String statement : statements) {
+                if (controlsTransaction(statement)) {
+                    throw new MigrationException(MigrationException.SCRIPT_FAILED, entry.scriptName()
+                            + " opens or ends a transaction itself. The engine already runs it in one; "
+                            + "remove the statement, or mark the script as running outside a transaction.");
+                }
+            }
+        }
+        long start = System.currentTimeMillis();
+        try {
+            if (transaction) {
+                target.begin();
+            }
+            if (!appliedNow(entry.version())) {
+                rollbackQuietly();
+                return false;
+            }
+            callback(MigrationCallback.BEFORE_EACH_UNDO);
+            for (String statement : statements) {
+                target.execute(statement, null);
+            }
+            callback(MigrationCallback.AFTER_EACH_UNDO);
+            if (!transaction && target.isTransactionActive()) {
+                throw new IOException("the script left a transaction open");
+            }
+            history.insert(entry.version(), entry.description(), MigrationEntry.UNDO_SQL, entry.scriptName(),
+                    checksumOf(entry), user, (int) (System.currentTimeMillis() - start), true);
+            if (transaction) {
+                target.commit();
+            }
+            return true;
+        } catch (IOException failure) {
+            throw failed(entry, user, start, failure);
+        } catch (RuntimeException failure) {
+            throw failed(entry, user, start, failure);
+        }
+    }
+
+    /// Whether the history, read now under the run's transaction, has the version
+    /// applied and not undone.
+    private boolean appliedNow(String version) throws IOException {
+        return applied(effective(history.read()), version);
+    }
+
+    // ------------------------------------------------------------------ placeholders
+
+    /// The checksum recorded for an entry. A repeatable script is checksummed
+    /// after its placeholders are replaced, as Flyway does, so changing a value
+    /// runs it again; a versioned one keeps the checksum of its text. That
+    /// includes the built-ins: a repeatable naming `${flyway:timestamp}` runs on
+    /// every migrate, which Flyway documents as the way to make one always run,
+    /// so it is not filtered out of the checksum here.
+    private Integer checksumOf(MigrationEntry entry) throws MigrationException {
+        if (entry.version() == null && entry.java() == null && entry.isMigration()
+                && options.placeholderReplacement) {
+            String script = entry.script();
+            if (script != null && options.placeholderPrefix != null
+                    && script.indexOf(options.placeholderPrefix) >= 0) {
+                return Integer.valueOf(MigrationChecksum.of(replace(script, entry.scriptName())));
+            }
+        }
+        return entry.checksum();
+    }
+
+    /// The script with its placeholders replaced. A placeholder with no value is
+    /// an error, as in Flyway, rather than text left in the SQL.
+    String replace(String text, String scriptName) throws MigrationException {
+        String prefix = options.placeholderPrefix;
+        String suffix = options.placeholderSuffix;
+        if (!options.placeholderReplacement || text == null || prefix == null || prefix.length() == 0
+                || suffix == null || suffix.length() == 0) {
+            return text;
+        }
+        int at = text.indexOf(prefix);
+        if (at < 0) {
+            return text;
+        }
+        StringBuilder out = new StringBuilder(text.length() + 32);
+        int from = 0;
+        while (at >= 0) {
+            int end = text.indexOf(suffix, at + prefix.length());
+            if (end < 0) {
+                break;
+            }
+            String name = text.substring(at + prefix.length(), end);
+            String value = placeholder(name, scriptName);
+            if (value == null) {
+                throw new MigrationException(MigrationException.INVALID_SET, "No value provided for placeholder "
+                        + prefix + name + suffix + " in " + scriptName
+                        + ". Set cn1.flyway.placeholders." + name + ", or turn placeholder replacement off.");
+            }
+            out.append(text.substring(from, at)).append(value);
+            from = end + suffix.length();
+            at = text.indexOf(prefix, from);
+        }
+        out.append(text.substring(from));
+        return out.toString();
+    }
+
+    private String placeholder(String name, String scriptName) throws MigrationException {
+        String value = options.placeholders == null ? null : options.placeholders.get(name);
+        if (value != null) {
+            return value;
+        }
+        if ("flyway:user".equals(name)) {
+            if (options.installedBy != null) {
+                return options.installedBy;
+            }
+            try {
+                return target.currentUser();
+            } catch (IOException failure) {
+                throw new MigrationException(MigrationException.SCRIPT_FAILED, "Could not read the database "
+                        + "user for ${flyway:user}: " + failure.getMessage(), failure);
+            }
+        }
+        if ("flyway:table".equals(name)) {
+            return history.name();
+        }
+        if ("flyway:filename".equals(name)) {
+            return scriptName;
+        }
+        if ("flyway:timestamp".equals(name)) {
+            return timestamp();
+        }
+        return null;
+    }
+
+    /// Now, in UTC, as `yyyy-MM-dd HH:mm:ss`.
+    private static String timestamp() {
+        java.util.Calendar now = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        now.setTime(new java.util.Date());
+        StringBuilder out = new StringBuilder(19);
+        out.append(now.get(java.util.Calendar.YEAR)).append('-');
+        two(out, now.get(java.util.Calendar.MONTH) + 1);
+        out.append('-');
+        two(out, now.get(java.util.Calendar.DAY_OF_MONTH));
+        out.append(' ');
+        two(out, now.get(java.util.Calendar.HOUR_OF_DAY));
+        out.append(':');
+        two(out, now.get(java.util.Calendar.MINUTE));
+        out.append(':');
+        two(out, now.get(java.util.Calendar.SECOND));
+        return out.toString();
+    }
+
+    private static void two(StringBuilder out, int value) {
+        if (value < 10) {
+            out.append('0');
+        }
+        out.append(value);
+    }
+
+    // ------------------------------------------------------------------ callbacks
+
+    /// Runs the callbacks of `event`: its SQL scripts in the order of their names
+    /// (an engine's own script in place of a common one of the same name), then
+    /// the Java callbacks that support it.
+    private void callback(String event) throws IOException {
+        MigrationEntry[] all = set.entries();
+        String dialect = target.dialect();
+        List<MigrationEntry> chosen = new ArrayList<MigrationEntry>();
+        for (MigrationEntry entry : all) {
+            if (!entry.isCallback() || !event.equals(entry.event())) {
+                continue;
+            }
+            if (entry.dialect() != null && !entry.dialect().equals(dialect)) {
+                continue;
+            }
+            int same = -1;
+            for (int j = 0; j < chosen.size(); j++) {
+                if (chosen.get(j).scriptName().equals(entry.scriptName())) {
+                    same = j;
+                }
+            }
+            if (same < 0) {
+                int at = chosen.size();
+                while (at > 0 && chosen.get(at - 1).scriptName().compareTo(entry.scriptName()) > 0) {
+                    at--;
+                }
+                chosen.add(at, entry);
+            } else if (entry.dialect() != null) {
+                chosen.set(same, entry);
+            }
+        }
+        for (MigrationEntry entry : chosen) {
+            String script = entry.script();
+            if (script == null) {
+                continue;
+            }
+            try {
+                for (String statement : target.split(replace(script, entry.scriptName()))) {
+                    target.execute(statement, null);
+                }
+            } catch (MigrationException failure) {
+                throw failure;
+            } catch (IOException failure) {
+                throw new MigrationException(MigrationException.SCRIPT_FAILED, "Callback " + entry.scriptName()
+                        + " failed: " + failure.getMessage(), failure);
+            }
+        }
+        MigrationCallback[] java = set.callbacks();
+        for (MigrationCallback cb : java) {
+            if (!cb.supports(event)) {
+                continue;
+            }
+            try {
+                cb.handle(event, new Context(target));
+            } catch (MigrationException failure) {
+                throw failure;
+            } catch (RuntimeException failure) {
+                throw failure;
+            } catch (Exception failure) {
+                throw new MigrationException(MigrationException.SCRIPT_FAILED, "Callback "
+                        + cb.getClass().getName() + " failed on " + event + ": " + failure.getMessage(),
+                        failure);
+            }
+        }
+    }
+
+    /// [#callback] for an error event: its own failure must not hide the one
+    /// being reported, so it is printed and dropped.
+    private void quietCallback(String event) {
+        try {
+            callback(event);
+        } catch (IOException failure) {
+            System.out.println("cn1: migrations: the " + event + " callback failed: " + failure.getMessage());
+        } catch (RuntimeException failure) {
+            System.out.println("cn1: migrations: the " + event + " callback failed: " + failure);
+        }
+    }
+
     private MigrateResult migrateLocked(List<MigrationEntry> versioned, List<MigrationEntry> repeatable)
             throws IOException {
         List<String> warnings = new ArrayList<String>();
         List<String> ran = new ArrayList<String>();
         ensureHistory();
-        List<HistoryTable.Row> rows = history.read();
+        List<HistoryTable.Row> rows = effective(history.read());
         refuseFailed(rows);
         check(rows, versioned, null, true, options.validateOnMigrate, warnings);
         String baseline = baselineOf(rows);
@@ -434,7 +829,8 @@ public final class MigrationEngine {
                 ran.add(entry.scriptName());
             }
         }
-        return new MigrateResult(initial, ran.isEmpty() ? initial : current(history.read()), ran, warnings);
+        return new MigrateResult(initial, ran.isEmpty() ? initial : current(effective(history.read())), ran,
+                warnings);
     }
 
     /// Creates the history table when it is missing, adopting an existing schema if asked to.
@@ -517,7 +913,7 @@ public final class MigrationEngine {
             if (script == null) {
                 throw new MigrationException(MigrationException.INVALID_SET, entry.scriptName() + " has no text");
             }
-            statements = target.split(script);
+            statements = target.split(replace(script, entry.scriptName()));
             if (transaction) {
                 for (String statement : statements) {
                     if (controlsTransaction(statement)) {
@@ -554,11 +950,12 @@ public final class MigrationEngine {
             // and MySQL hold the engine's session lock around the whole run, so there
             // the mark changes nothing. The guide says to apply such a script from one
             // process.
-            if (entry.version() != null ? history.applied(entry.version())
+            if (entry.version() != null ? appliedNow(entry.version())
                     : upToDate(history.read(), entry)) {
                 rollbackQuietly();
                 return false;
             }
+            callback(MigrationCallback.BEFORE_EACH_MIGRATE);
             if (statements == null) {
                 entry.java().migrate(new Context(target));
             } else {
@@ -566,19 +963,24 @@ public final class MigrationEngine {
                     target.execute(statement, null);
                 }
             }
+            callback(MigrationCallback.AFTER_EACH_MIGRATE);
             if (!transaction && target.isTransactionActive()) {
                 throw new IOException("the script left a transaction open");
             }
-            history.insert(entry.version(), entry.description(), entry.type(), entry.scriptName(), entry.checksum(),
+            history.insert(entry.version(), entry.description(), entry.type(), entry.scriptName(), checksumOf(entry),
                     user, (int) (System.currentTimeMillis() - start), true);
             if (transaction) {
                 target.commit();
             }
             return true;
         } catch (IOException failure) {
-            throw failed(entry, user, start, failure);
+            MigrationException reported = failed(entry, user, start, failure);
+            quietCallback(MigrationCallback.AFTER_EACH_MIGRATE_ERROR);
+            throw reported;
         } catch (RuntimeException failure) {
-            throw failed(entry, user, start, failure);
+            MigrationException reported = failed(entry, user, start, failure);
+            quietCallback(MigrationCallback.AFTER_EACH_MIGRATE_ERROR);
+            throw reported;
         }
     }
 
@@ -590,7 +992,7 @@ public final class MigrationEngine {
             // say so: every later run refuses to continue until someone has looked.
             try {
                 history.insert(entry.version(), entry.description(), entry.type(), entry.scriptName(),
-                        entry.checksum(), user, (int) (System.currentTimeMillis() - start), false);
+                        checksumOf(entry), user, (int) (System.currentTimeMillis() - start), false);
                 recorded = true;
             } catch (IOException ignored) {
                 // Reported below as not recorded.
@@ -660,9 +1062,17 @@ public final class MigrationEngine {
         List<MigrationEntry> versioned = resolve(false);
         List<MigrationEntry> repeatable = resolve(true);
         try {
-            List<HistoryTable.Row> rows = history.exists() ? history.read() : new ArrayList<HistoryTable.Row>();
-            refuseFailed(rows);
-            check(rows, versioned, repeatable, false, true, new ArrayList<String>());
+            callback(MigrationCallback.BEFORE_VALIDATE);
+            try {
+                List<HistoryTable.Row> rows = history.exists() ? effective(history.read())
+                        : new ArrayList<HistoryTable.Row>();
+                refuseFailed(rows);
+                check(rows, versioned, repeatable, false, true, new ArrayList<String>());
+            } catch (MigrationException failure) {
+                quietCallback(MigrationCallback.AFTER_VALIDATE_ERROR);
+                throw failure;
+            }
+            callback(MigrationCallback.AFTER_VALIDATE);
         } finally {
             target.done();
         }
@@ -674,23 +1084,31 @@ public final class MigrationEngine {
         List<MigrationEntry> repeatable = resolve(true);
         List<HistoryTable.Row> rows;
         try {
+            callback(MigrationCallback.BEFORE_INFO);
             rows = history.exists() ? history.read() : new ArrayList<HistoryTable.Row>();
+            callback(MigrationCallback.AFTER_INFO);
         } finally {
             target.done();
         }
+        List<HistoryTable.Row> all = rows;
+        rows = effective(all);
         String baseline = baselineOf(rows);
         String newest = highest(versioned);
         String current = current(rows);
         List<MigrationInfo> out = new ArrayList<MigrationInfo>();
-        for (int i = 0; i < rows.size(); i++) {
-            HistoryTable.Row row = rows.get(i);
+        for (int i = 0; i < all.size(); i++) {
+            HistoryTable.Row row = all.get(i);
             MigrationState state;
             if (!row.success) {
                 state = MigrationState.FAILED;
+            } else if (MigrationEntry.UNDO_SQL.equals(row.type)) {
+                state = MigrationState.SUCCESS;
+            } else if (row.version != null && !rows.contains(row)) {
+                state = MigrationState.UNDONE;
             } else if (MigrationEntry.BASELINE.equals(row.type)) {
                 state = MigrationState.BASELINE;
             } else if (row.version == null) {
-                state = repeatableState(rows, i, repeatable);
+                state = repeatableState(all, i, repeatable);
             } else if (!MigrationVersion.isValid(row.version)) {
                 state = MigrationState.MISSING;
             } else if (find(versioned, row.version) != null) {
@@ -728,8 +1146,8 @@ public final class MigrationEngine {
         return out.toArray(new MigrationInfo[out.size()]);
     }
 
-    private static MigrationState repeatableState(List<HistoryTable.Row> rows, int index,
-            List<MigrationEntry> repeatable) {
+    private MigrationState repeatableState(List<HistoryTable.Row> rows, int index,
+            List<MigrationEntry> repeatable) throws MigrationException {
         HistoryTable.Row row = rows.get(index);
         for (int later = index + 1; later < rows.size(); later++) {
             HistoryTable.Row other = rows.get(later);
@@ -739,7 +1157,7 @@ public final class MigrationEngine {
         }
         for (MigrationEntry entry : repeatable) {
             if (entry.description().equals(row.description)) {
-                Integer checksum = entry.checksum();
+                Integer checksum = checksumOf(entry);
                 boolean same = checksum == null ? row.checksum == null
                         : row.checksum != null && row.checksum.intValue() == checksum.intValue();
                 return same ? MigrationState.SUCCESS : MigrationState.OUTDATED;
@@ -748,9 +1166,9 @@ public final class MigrationEngine {
         return MigrationState.MISSING;
     }
 
-    private static MigrationInfo pending(MigrationEntry entry, MigrationState state) {
+    private MigrationInfo pending(MigrationEntry entry, MigrationState state) throws MigrationException {
         return new MigrationInfo(entry.version(), entry.description(), entry.type(), entry.scriptName(),
-                entry.checksum(), state, -1, null, -1);
+                checksumOf(entry), state, -1, null, -1);
     }
 
     /// Marks an existing database as being at the baseline version.
@@ -762,25 +1180,31 @@ public final class MigrationEngine {
             throw failure;
         }
         try {
-            if (history.exists()) {
-                List<HistoryTable.Row> rows = history.read();
-                if (rows.isEmpty()) {
-                    insertBaseline();
-                    return;
-                }
-                String existing = baselineOf(rows);
-                if (existing != null && MigrationVersion.isValid(options.baselineVersion)
-                        && MigrationVersion.compare(existing, options.baselineVersion) == 0) {
-                    return;
-                }
-                throw new MigrationException(MigrationException.VALIDATE_FAILED, history.name()
-                        + " already records migrations; a baseline can only be set on an empty history");
-            }
-            createHistory(true);
+            callback(MigrationCallback.BEFORE_BASELINE);
+            baselineLocked();
+            callback(MigrationCallback.AFTER_BASELINE);
         } finally {
             unlock();
             target.done();
         }
+    }
+
+    private void baselineLocked() throws IOException {
+        if (history.exists()) {
+            List<HistoryTable.Row> rows = history.read();
+            if (rows.isEmpty()) {
+                insertBaseline();
+                return;
+            }
+            String existing = baselineOf(rows);
+            if (existing != null && MigrationVersion.isValid(options.baselineVersion)
+                    && MigrationVersion.compare(existing, options.baselineVersion) == 0) {
+                return;
+            }
+            throw new MigrationException(MigrationException.VALIDATE_FAILED, history.name()
+                    + " already records migrations; a baseline can only be set on an empty history");
+        }
+        createHistory(true);
     }
 
     /// Removes failed rows and brings recorded checksums and descriptions in line with the
@@ -794,29 +1218,35 @@ public final class MigrationEngine {
             throw failure;
         }
         try {
-            if (!history.exists()) {
-                return;
-            }
-            history.deleteFailed();
-            for (HistoryTable.Row row : history.read()) {
-                if (row.version == null || MigrationEntry.BASELINE.equals(row.type)
-                        || !MigrationVersion.isValid(row.version)) {
-                    continue;
-                }
-                MigrationEntry entry = find(versioned, row.version);
-                if (entry == null) {
-                    continue;
-                }
-                Integer checksum = entry.checksum();
-                boolean sameChecksum = checksum == null ? row.checksum == null
-                        : row.checksum != null && row.checksum.intValue() == checksum.intValue();
-                if (!sameChecksum || !entry.description().equals(row.description)) {
-                    history.realign(row.rank, checksum, entry.description());
-                }
-            }
+            callback(MigrationCallback.BEFORE_REPAIR);
+            repairLocked(versioned);
+            callback(MigrationCallback.AFTER_REPAIR);
         } finally {
             unlock();
             target.done();
+        }
+    }
+
+    private void repairLocked(List<MigrationEntry> versioned) throws IOException {
+        if (!history.exists()) {
+            return;
+        }
+        history.deleteFailed();
+        for (HistoryTable.Row row : effective(history.read())) {
+            if (row.version == null || MigrationEntry.BASELINE.equals(row.type)
+                    || !MigrationVersion.isValid(row.version)) {
+                continue;
+            }
+            MigrationEntry entry = find(versioned, row.version);
+            if (entry == null) {
+                continue;
+            }
+            Integer checksum = checksumOf(entry);
+            boolean sameChecksum = checksum == null ? row.checksum == null
+                    : row.checksum != null && row.checksum.intValue() == checksum.intValue();
+            if (!sameChecksum || !entry.description().equals(row.description)) {
+                history.realign(row.rank, checksum, entry.description());
+            }
         }
     }
 
@@ -833,7 +1263,9 @@ public final class MigrationEngine {
             throw failure;
         }
         try {
+            callback(MigrationCallback.BEFORE_CLEAN);
             target.dropAllObjects();
+            callback(MigrationCallback.AFTER_CLEAN);
         } finally {
             unlock();
             target.done();

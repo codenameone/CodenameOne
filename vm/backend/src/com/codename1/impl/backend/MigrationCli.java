@@ -52,10 +52,10 @@ public final class MigrationCli {
     public static void run(String[] args) throws IOException {
         String command = args == null || args.length == 0 ? "migrate" : args[0];
         boolean known = "migrate".equals(command) || "info".equals(command) || "validate".equals(command)
-                || "repair".equals(command) || "baseline".equals(command);
+                || "repair".equals(command) || "baseline".equals(command) || "undo".equals(command);
         if (!known) {
             throw new IOException("Unknown migration command '" + command
-                    + "'; expected migrate, info, validate, repair or baseline");
+                    + "'; expected migrate, info, validate, repair, baseline or undo");
         }
         MigrationSet[] sets = MigrationRegistry.sets();
         if (sets.length == 0) {
@@ -66,6 +66,11 @@ public final class MigrationCli {
         try {
             System.out.println("cn1: " + command + " on " + pool);
             for (MigrationSet set : sets) {
+                // Undo takes back the application's own migrations; a library's
+                // set, such as the security tables, is never undone by it.
+                if ("undo".equals(command) && !set.isDefault()) {
+                    continue;
+                }
                 run(command, set, Migrations.configure(Migrations.of(pool, set), config));
             }
         } finally {
@@ -96,6 +101,15 @@ public final class MigrationCli {
                         migration.getDescription(), migration.getType(), migration.getState().toString(),
                         migration.getInstalledOn() == null ? "" : migration.getInstalledOn()));
             }
+        } else if ("undo".equals(command)) {
+            MigrateResult result = migrator.undo();
+            List<String> undone = result.getApplied();
+            for (String script : undone) {
+                System.out.println(label + "undid with " + script);
+            }
+            System.out.println(label + (undone.isEmpty() ? "nothing to undo" : undone.size() + " undone")
+                    + ", schema at version " + (result.getTargetVersion() == null ? "none"
+                    : result.getTargetVersion()));
         } else if ("validate".equals(command)) {
             migrator.validate();
             System.out.println(label + "the schema history matches this build's migrations");
