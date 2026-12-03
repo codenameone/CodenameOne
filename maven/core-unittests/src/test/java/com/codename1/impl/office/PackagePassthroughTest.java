@@ -1212,5 +1212,26 @@ class PackagePassthroughTest {
                 "<office:text style:name-ref=\"gr1\"/>")), zip(out)));
         assertTrue(used.indexOf("graphic-properties") >= 0, used);
     }
+
+    @Test
+    void xlsxWithDamagedRootRelationshipsStillCarriesPageSetup() throws IOException {
+        Workbook book = new Workbook();
+        book.addSheet("S").setCellValue(0, 0, "a");
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        book.write(o, Workbook.Format.XLSX);
+        Map<String, byte[]> src = unzip(o.toByteArray());
+        String sheet = new String(src.get("xl/worksheets/sheet1.xml"), StandardCharsets.UTF_8);
+        sheet = sheet.replace("</worksheet>", "<pageMargins left=\"0.7\" right=\"0.7\" top=\"1\""
+                + " bottom=\"1\" header=\"0.3\" footer=\"0.3\"/></worksheet>");
+        src.put("xl/worksheets/sheet1.xml", sheet.getBytes(StandardCharsets.UTF_8));
+        src.put("_rels/.rels", "<?xml version=\"1.0\"?>\nCORRUPTED".getBytes(StandardCharsets.UTF_8));
+        byte[] source = zip(src);
+        Workbook read = Workbook.read(new ByteArrayInputStream(source), Workbook.Format.XLSX);
+        ByteArrayOutputStream w = new ByteArrayOutputStream();
+        read.write(w, Workbook.Format.XLSX);
+        byte[] carried = PackagePassthrough.carry(source, w.toByteArray(), new HashSet<String>());
+        String out = new String(unzip(carried).get("xl/worksheets/sheet1.xml"), StandardCharsets.UTF_8);
+        assertTrue(out.indexOf("<pageMargins left=\"0.7\"") >= 0, out);
+    }
 }
 

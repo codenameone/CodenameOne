@@ -124,6 +124,28 @@ class SheetPictureTest {
     }
 
     @Test
+    void xlsxKeepsTheSvgOriginalBesideTheRasterBlip() throws IOException {
+        Workbook book = new Workbook();
+        SheetPicture p = new SheetPicture(PNG, null, 1, 1, 2, 2);
+        byte[] svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".getBytes("UTF-8");
+        p.xlsxSvg = svg;
+        book.addSheet("S").addPicture(p);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        book.write(out, Workbook.Format.XLSX);
+        java.util.Map<String, byte[]> parts = com.codename1.impl.office.ZipParts.read(
+                new ByteArrayInputStream(out.toByteArray()), "test");
+        assertArrayEquals(svg, parts.get("xl/media/image1.svg"));
+        assertTrue(new String(parts.get("xl/drawings/drawing1.xml"), "UTF-8").indexOf("svgBlip") > 0);
+        assertTrue(new String(parts.get("[Content_Types].xml"), "UTF-8").indexOf("image/svg+xml") > 0);
+        SheetPicture back = Workbook.read(new ByteArrayInputStream(out.toByteArray()), Workbook.Format.XLSX)
+                .getSheet(0).getPictures().get(0);
+        assertArrayEquals(PNG, back.getData());
+        assertArrayEquals(svg, back.xlsxSvg);
+        assertArrayEquals(svg, back.withPlace(3, 3, 1, 1).xlsxSvg, "a move keeps the original");
+        assertEquals(null, back.withImage(JPEG, "image/jpeg").xlsxSvg, "another image is not that SVG");
+    }
+
+    @Test
     void xlsxKeepsPicturesBesideCharts() throws IOException {
         Workbook book = sample();
         Workbook back = trip(book, Workbook.Format.XLSX);
