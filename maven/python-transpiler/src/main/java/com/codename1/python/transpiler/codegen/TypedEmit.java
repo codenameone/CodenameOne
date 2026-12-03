@@ -8267,7 +8267,11 @@ final class TypedEmit {
                 }
                 return slotResult(c, siteCall(r, a.attr, args));
             }
-            if ((in.doors.contains(c) || substObject(c)) && !methodDoorFits(r.t.cls, a.attr, c)) {
+            // A callable held in a field (no method by the name) is no
+            // method door: the function object checks its own arguments,
+            // and the field is read and called below.
+            if ((in.doors.contains(c) || substObject(c)) && in.candidates(r.t.cls, a.attr) != null
+                    && !methodDoorFits(r.t.cls, a.attr, c)) {
                 // An argument nothing knows (Infer.callFn): the method is
                 // called as generic code calls it, and its guard picks the
                 // version to run.
