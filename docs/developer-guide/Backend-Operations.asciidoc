@@ -140,7 +140,7 @@ usually slower, so plan on five apps, not six. A few dozen users active at once
 is an app with hundreds or thousands of people who have it installed.
 
 <<deploy-shared-server>> sets such a server up without containers, watches it
-for free and moves an app to its own server when it grows.
+at no cost and moves an app to its own server when it grows.
 
 === Deploying it
 

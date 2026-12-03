@@ -411,10 +411,10 @@ include::../demos/common/src/main/snippets/developer-guide/deployment.sh[tag=dep
 ----
 
 Back up each database file every night. `sqlite3 /var/lib/shop/shop.db
-".backup /root/shop-$(date +%F).db"` copies it safely while the app runs; send
+".backup /root/shop-$(date +%F).db"` makes a consistent copy while the app runs; send
 the copy off the machine, to object storage or another server.
 
-==== Watching it for free
+==== Watching it at no cost
 
 Three free things cover a small server:
 
@@ -456,7 +456,7 @@ Nothing else changes.
 
 *Moving one app to its own server* takes a minute of downtime. Lower the DNS
 record's time to live to five minutes a day before, so the change spreads
-quickly. Set the new server up as above, then:
+within minutes. Set the new server up as above, then:
 
 [source,bash]
 ----
@@ -469,7 +469,7 @@ Requests that arrive in that minute fail.
 *Leaving SQLite.* SQLite writes one transaction at a time. When one app needs
 several servers behind a load balancer, or writes faster than one file takes,
 move its data to PostgreSQL or MySQL (see <<backend-data>>) and point
-`DATABASE_URL` at it. Entities and queries stay as they are; a migration
+`DATABASE_URL` at it. Entities and queries stay unchanged; a migration
 written in SQLite's own SQL needs a version for the new engine.
 
 [[deploy-web-app]]
