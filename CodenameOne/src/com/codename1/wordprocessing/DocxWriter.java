@@ -3520,9 +3520,12 @@ final class DocxWriter {
         b.append(t.gridChange());
         b.append("</w:tblGrid>");
         for (int r = 0; r < t.rows(); r++) {
-            String wrap = t.rowWrap(r);
-            if (wrap.length() > 0 && (r == 0 || !wrap.equals(t.rowWrap(r - 1)))) {
-                // the row-level content control the row was read in, opened at its first row
+            // the row-level content controls the row was read in, each opened at its first
+            // row: those the previous row shared stay open
+            List<String> wraps = t.rowWrapLevels(r);
+            for (int k = sharedWraps(wraps, r == 0 ? null : t.rowWrapLevels(r - 1));
+                    k < wraps.size(); k++) {
+                String wrap = wraps.get(k);
                 b.append("<w:sdt>").append(wrap, wrap.indexOf('\n') + 1, wrap.length())
                         .append("<w:sdtContent>");
             }
@@ -3636,11 +3639,21 @@ final class DocxWriter {
                 c += span;
             }
             b.append("</w:tr>");
-            if (wrap.length() > 0 && (r + 1 == t.rows() || !wrap.equals(t.rowWrap(r + 1)))) {
+            for (int k = wraps.size() - 1;
+                    k >= sharedWraps(wraps, r + 1 == t.rows() ? null : t.rowWrapLevels(r + 1)); k--) {
                 b.append("</w:sdtContent></w:sdt>");
             }
         }
         b.append("</w:tbl>");
+    }
+
+    /// How many outermost row-level controls `a` and `b` share (none when `b` is null).
+    private static int sharedWraps(List<String> a, List<String> b) {
+        int n = 0;
+        while (b != null && n < a.size() && n < b.size() && a.get(n).equals(b.get(n))) {
+            n++;
+        }
+        return n;
     }
 
     /// The cell's borders, shading, margins and vertical alignment, in the schema's order.

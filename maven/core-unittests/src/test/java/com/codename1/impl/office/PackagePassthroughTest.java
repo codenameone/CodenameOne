@@ -52,6 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PackagePassthroughTest {
     private static final String R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
     private static final String MS = "http://schemas.microsoft.com/office/";
+    private static final String OD = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
 
     @Test
     void commentsNothingAnchorsAreNotALoss() {
@@ -927,6 +928,39 @@ class PackagePassthroughTest {
             p.write(out, Presentation.Format.ODP);
         }
         return out.toByteArray();
+    }
+
+    @Test
+    void docxStrayPartsAreNoLossAndEditorDataIsCarried() throws IOException {
+        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
+        // a control no content names, a font table and a custom XML item nothing reaches
+        addRel(p, "word/_rels/document.xml.rels", OD + "control", "activeX/activeX1.xml");
+        p.put("word/activeX/activeX1.xml", utf("<ax:ocx xmlns:ax=\"" + MS + "2006/activeX\"/>"));
+        override(p, "/word/activeX/activeX1.xml", "application/vnd.ms-office.activeX+xml");
+        p.put("word/strayFonts.xml", utf("<w:fonts xmlns:w=\"http://schemas.openxmlformats.org/"
+                + "wordprocessingml/2006/main\"/>"));
+        override(p, "/word/strayFonts.xml",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml");
+        p.put("customXml/item9.xml", utf("<x/>"));
+        override(p, "/customXml/item9.xml", "application/xml");
+        p.put("customXml/itemProps9.xml", utf("<ds:datastoreItem xmlns:ds=\"http://schemas."
+                + "openxmlformats.org/officeDocument/2006/customXml\"/>"));
+        override(p, "/customXml/itemProps9.xml",
+                "application/vnd.openxmlformats-officedocument.customXmlProperties+xml");
+        p.put("customXml/_rels/item9.xml.rels", utf("<Relationships xmlns=\"http://schemas.openxmlformats"
+                + ".org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"" + OD
+                + "customXmlProps\" Target=\"itemProps9.xml\"/></Relationships>"));
+        // Word's editor data, which only the main part's relationship reaches
+        addRel(p, "word/_rels/document.xml.rels", MS + "2020/10/relationships/intelligence",
+                "intelligence2.xml");
+        p.put("word/intelligence2.xml", utf("<int2:intelligence xmlns:int2=\"" + MS
+                + "intelligence/2020/intelligence\"/>"));
+        override(p, "/word/intelligence2.xml", "application/vnd.ms-office.intelligence2+xml");
+        byte[] source = zip(p);
+        byte[] saved = PackagePassthrough.carry(source, docx(source));
+        assertTrue(str(unzip(saved).get("word/_rels/document.xml.rels")).contains("intelligence2.xml"));
+        assertTrue(unzip(saved).containsKey("word/intelligence2.xml"));
+        assertEquals(new ArrayList<String>(), PackagePassthrough.losses(source, saved));
     }
 
     private static byte[] docx(byte[] data) throws IOException {

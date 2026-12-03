@@ -76,6 +76,41 @@ class DocxRowWrapTest extends UITestBase {
     }
 
     @Test
+    void nestedRowContentControlsAreWrittenLevelByLevel() throws IOException {
+        String w15 = "http://schemas.microsoft.com/office/word/2012/wordml";
+        String hidden = "<w15:appearance w15:val=\"hidden\"/>";
+        String body = "<w:tbl><w:tblGrid><w:gridCol w:w=\"2000\"/></w:tblGrid>"
+                + "<w:sdt><w:sdtPr><w:id w:val=\"7001\"/></w:sdtPr><w:sdtContent>"
+                + "<w:sdt><w:sdtPr><w:id w:val=\"7002\"/>" + hidden + "</w:sdtPr><w:sdtContent>"
+                + "<w:sdt><w:sdtPr><w:id w:val=\"7003\"/>" + hidden + "</w:sdtPr><w:sdtContent>"
+                + "<w:tr><w:tc><w:p><w:r><w:t>one</w:t></w:r></w:p></w:tc></w:tr>"
+                + "</w:sdtContent></w:sdt>"
+                + "<w:tr><w:tc><w:p><w:r><w:t>two</w:t></w:r></w:p></w:tc></w:tr>"
+                + "</w:sdtContent></w:sdt></w:sdtContent></w:sdt>"
+                + "<w:tr><w:tc><w:p><w:r><w:t>out</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>";
+        String doc = "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\""
+                + " xmlns:w15=\"" + w15 + "\"><w:body>" + body + "</w:body></w:document>";
+        String xml = TextBreakTest.documentXml(DocxFormatTest.read(DocxFormatTest.zip(
+                new String[] {"word/document.xml"}, new String[] {doc})));
+        for (String id : new String[] {"7001", "7002", "7003"}) {
+            assertEquals(1, TextBreakTest.count(xml, "<w:id w:val=\"" + id + "\"/>"), xml);
+        }
+        assertEquals(2, TextBreakTest.count(xml, "w15:val=\"hidden\""), xml);
+        assertTrue(xml.indexOf(w15) > 0, xml);
+        int a = xml.indexOf("7001");
+        int b = xml.indexOf("7002");
+        int c = xml.indexOf("7003");
+        int one = xml.indexOf(">one<");
+        int two = xml.indexOf(">two<");
+        int out = xml.indexOf(">out<");
+        assertTrue(a < b && b < c && c < one && one < two && two < out, xml);
+        // the innermost closes after the first row, the other two after the second
+        String between = xml.substring(one, two);
+        assertEquals(1, TextBreakTest.count(between, "</w:sdt>"), xml);
+        assertEquals(2, TextBreakTest.count(xml.substring(two, out), "</w:sdt>"), xml);
+    }
+
+    @Test
     void fieldDataIsKept() throws IOException {
         String fd = "<w:fldData xml:space=\"preserve\">PEVuZE5vdGU+</w:fldData>";
         String xml = TextBreakTest.documentXml(TextBreakTest.body("<w:p><w:r>"

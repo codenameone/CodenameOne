@@ -5099,16 +5099,19 @@ final class DocxReader {
         // rows a content control or custom XML wraps are rows of the table all the same: the
         // scan steps into the wrapper and counts it out again rather than skipping its rows
         int wrapped = 0;
-        // the row-level content control being read (see Table.withRowWrap), null outside one
-        StringBuilder rowSdt = null;
+        // the row-level content controls being read, outermost first (see Table.withRowWrap),
+        // one entry per control; wrapNames is every wrapper open around the rows, by name
+        List<StringBuilder> rowSdt = new ArrayList<StringBuilder>();
+        List<String> wrapNames = new ArrayList<String>();
         int rowSdts = 0;
         List<String> rowWrap = new ArrayList<String>();
         boolean anyRowWrap = false;
         for (int e = x.next(); e != XmlScanner.END || wrapped > 0; e = x.next()) {
             if (e == XmlScanner.END) {
                 wrapped--;
-                if (wrapped == 0) {
-                    rowSdt = null;
+                String closed = wrapNames.remove(wrapNames.size() - 1);
+                if ("sdt".equals(closed) && !rowSdt.isEmpty()) {
+                    rowSdt.remove(rowSdt.size() - 1);
                 }
                 continue;
             }
@@ -5119,19 +5122,25 @@ final class DocxReader {
                 continue;
             }
             if (rowWrapper(x.name)) {
-                if (wrapped == 0 && "sdt".equals(x.name)) {
-                    rowSdt = new StringBuilder();
+                if ("sdt".equals(x.name)) {
+                    StringBuilder level = new StringBuilder();
                     rowSdts++;
-                    rowSdt.append(rowSdts).append('\n');
+                    level.append(rowSdts).append('\n');
+                    rowSdt.add(level);
                 }
+                wrapNames.add(x.name);
                 wrapped++;
                 continue;
             }
-            if (rowSdt != null && wrapped == 1
+            if (wrapped > 0 && "sdt".equals(wrapNames.get(wrapped - 1)) && !rowSdt.isEmpty()
                     && ("sdtPr".equals(x.name) || "sdtEndPr".equals(x.name))) {
+                // properties in any namespace: those Word's schema does not name are kept with
+                // the root's declarations, as run content is
                 String raw = x.rawElement();
-                if (wordOnly(raw)) {
-                    rowSdt.append(raw);
+                String piece = wordOnly(raw) ? raw
+                        : inMainBody || keptPart != null ? keptRun(raw) : null;
+                if (piece != null) {
+                    rowSdt.get(rowSdt.size() - 1).append(piece);
                 }
                 continue;
             }
@@ -5421,8 +5430,8 @@ final class DocxReader {
             formats.add(rowFormats);
             heights.add(Float.valueOf(height));
             rowMarkup.add(kept == null ? "" : kept.toString());
-            rowWrap.add(rowSdt == null ? "" : rowSdt.toString());
-            anyRowWrap |= rowSdt != null;
+            rowWrap.add(Table.joinRowWrap(rowSdt));
+            anyRowWrap |= !rowSdt.isEmpty();
             rowRevisions.add(rowRevision);
             rowBefore.add(Integer.valueOf(skipped));
             rowBeforeWidth.add(skipped > 0 ? beforeWidth : "");

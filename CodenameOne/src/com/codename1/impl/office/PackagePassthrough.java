@@ -65,6 +65,8 @@ public final class PackagePassthrough {
         "glossaryDocument", "webSettings", "extended-properties", "custom-properties", "thumbnail",
         "extensibility", "keyMapCustomizations", "attachedToolbars", "presProps", "viewProps",
         "tableStyles", "commentAuthors", "customData", "core-properties", "theme",
+        // Word's own editor data (intelligence2.xml): document-level state, named by nothing
+        "intelligence",
         // the sensitivity labels Office applied (docMetadata/LabelInfo.xml), which a save
         // keeps: a label names the file, not anything in it
         "classificationlabels"};
@@ -5695,6 +5697,86 @@ public final class PackagePassthrough {
     }
 
     /// Every part an internal relationship of `src` names, folded by [#foldPart(String)].
+    /// The parts (folded, see [#foldPart]) a chain of internal relationships leads to from
+    /// the package's own relationships: those an application opening it can reach. A
+    /// relationship of a kind content must name (see [#named]) counts only while it is named.
+    static Set<String> reachable(Map<String, byte[]> src) {
+        Map<String, String> relsByPart = new HashMap<String, String>();
+        for (String name : src.keySet()) {
+            int mark = name.lastIndexOf("_rels/");
+            if (name.endsWith(".rels") && mark >= 0) {
+                relsByPart.put(foldPart(name.substring(0, mark)
+                        + name.substring(mark + "_rels/".length(), name.length() - ".rels".length())),
+                        name);
+            }
+        }
+        Set<String> seen = new HashSet<String>();
+        List<String> todo = new ArrayList<String>();
+        todo.add("");
+        while (!todo.isEmpty()) {
+            String part = todo.remove(todo.size() - 1);
+            String rels = relsByPart.get(foldPart(part));
+            if (rels == null) {
+                continue;
+            }
+            for (Map<String, String> t : tags(src.get(rels), "Relationship")) {
+                String target = t.get("Target");
+                if (target != null && !"External".equals(t.get("TargetMode"))
+                        && !target.startsWith("#") && named(src, part, t)) {
+                    String child = ZipParts.resolve(part, target);
+                    if (seen.add(foldPart(child))) {
+                        todo.add(child);
+                    }
+                }
+            }
+        }
+        return seen;
+    }
+
+    /// Content types (matched by substring) of parts Word drops when nothing reaches them.
+    private static final String[] STRAY_DROPPED = {"wordprocessingml.fontTable", "customXml",
+        "activeX", "diagramDrawing"};
+
+    private static boolean strayDropped(String type) {
+        if (type != null) {
+            for (String k : STRAY_DROPPED) {
+                if (type.indexOf(k) >= 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// Relationship kinds a part's content reaches only by naming the relationship's id: a
+    /// control, an embedded object, a chunk, a diagram. The part is read only through that name.
+    private static final String[] NAMED_KINDS = {"control", "activeXControlBinary", "oleObject",
+        "aFChunk", "diagramData", "diagramDrawing"};
+
+    /// Whether relationship `r` of `part` leads anywhere: always, unless its kind is one of
+    /// [#NAMED_KINDS] and nothing names its id (a diagram drawing is named by its data part).
+    private static boolean named(Map<String, byte[]> src, String part, Map<String, String> r) {
+        String type = r.get("Type");
+        String id = r.get("Id");
+        if (type == null || id == null || !in(tail(type), NAMED_KINDS)) {
+            return true;
+        }
+        String want = "\"" + id + "\"";
+        byte[] owner = src.get(part);
+        if (owner != null && str(owner).indexOf(want) >= 0) {
+            return true;
+        }
+        if ("diagramDrawing".equals(tail(type))) {
+            for (Map.Entry<String, byte[]> e : src.entrySet()) {
+                if (e.getKey().endsWith(".xml") && e.getKey().indexOf("diagrams/data") >= 0
+                        && str(e.getValue()).indexOf("relId=" + want) >= 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     static Set<String> targeted(Map<String, byte[]> src) {
         Set<String> r = new HashSet<String>();
         for (Map.Entry<String, byte[]> e : src.entrySet()) {
@@ -5759,6 +5841,7 @@ public final class PackagePassthrough {
             }
         }
         Set<String> targeted = targeted(src);
+        Set<String> reachable = reachable(src);
         for (Map.Entry<String, byte[]> e : src.entrySet()) {
             String name = e.getKey();
             if (name.startsWith("_xmlsignatures/")) {
@@ -5770,6 +5853,14 @@ public final class PackagePassthrough {
                 // no relationship leads to it and no override types it, so no application
                 // reads it: Word and LibreOffice open such a package and leave the stray part
                 // out of what they save
+                continue;
+            }
+            if (!name.endsWith(".rels") && !reachable.contains(foldPart(name))
+                    && (name.startsWith("customXml/") || strayDropped(typeOf(name, so, sd)))) {
+                // a font table, custom XML item, control or diagram drawing no chain of named
+                // relationships from the package reaches: Word reads each only through that
+                // chain, so it shows nothing of it and leaves it out of what it saves, whatever
+                // an override calls it
                 continue;
             }
             String t = typeOf(name, so, sd);

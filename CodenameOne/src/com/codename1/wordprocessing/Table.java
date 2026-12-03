@@ -1763,14 +1763,46 @@ public final class Table implements Block {
         return make(cells, merges, headerRows, widths, x);
     }
 
-    /// A copy carrying, per row, the row-level content control around it: an id naming the
-    /// control, a line feed and its properties markup (empty for none). The entry belongs to
-    /// the row, so it moves with it and goes when the row is deleted; consecutive rows with one
-    /// entry are written inside one control.
+    /// A copy carrying, per row, the row-level content controls around it, outermost first:
+    /// each an id naming the control, a line feed and its properties markup, the controls
+    /// separated by [#ROW_WRAP_LEVEL] (empty for none). The entry belongs to the row, so it
+    /// moves with it and goes when the row is deleted; consecutive rows sharing a control are
+    /// written inside one, level by level.
     Table withRowWrap(List<String> wrap) {
         Extras x = ex.copy();
         x.rowWrap = wrap == null ? null : new ArrayList<String>(wrap);
         return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// Separates the controls of one [#withRowWrap(List)] entry; markup never holds it.
+    static final char ROW_WRAP_LEVEL = (char) 1;
+
+    /// The [#withRowWrap(List)] entry for the controls `levels` read around a row.
+    static String joinRowWrap(List<StringBuilder> levels) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < levels.size(); i++) {
+            if (i > 0) {
+                b.append(ROW_WRAP_LEVEL);
+            }
+            b.append(levels.get(i));
+        }
+        return b.toString();
+    }
+
+    /// The controls of the row's [#withRowWrap(List)] entry, outermost first; none for none.
+    List<String> rowWrapLevels(int row) {
+        List<String> out = new ArrayList<String>();
+        String w = rowWrap(row);
+        int at = 0;
+        while (at < w.length()) {
+            int end = w.indexOf(ROW_WRAP_LEVEL, at);
+            if (end < 0) {
+                end = w.length();
+            }
+            out.add(w.substring(at, end));
+            at = end + 1;
+        }
+        return out;
     }
 
     /// The entry [#withRowWrap(List)] gave the row, or empty.
