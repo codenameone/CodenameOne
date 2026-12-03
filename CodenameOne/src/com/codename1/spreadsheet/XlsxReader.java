@@ -87,6 +87,10 @@ final class XlsxReader {
     private final HashMap<String, String> sheetDrawings = new HashMap<String, String>();
     private final HashMap<String, ArrayList<int[]>> drawingAnchors = new HashMap<String, ArrayList<int[]>>();
     private final HashMap<String, ArrayList<String>> drawingCharts = new HashMap<String, ArrayList<String>>();
+    // per chart of a drawing, {anchor kind, xdr:pos and xdr:ext} of a one-cell or absolute
+    // anchor, null for a two-cell one
+    private final HashMap<String, ArrayList<String[]>> drawingChartAnchors =
+            new HashMap<String, ArrayList<String[]>>();
     private final HashMap<String, ChartPart> chartParts = new HashMap<String, ChartPart>();
     // the pictures of each drawing: their anchors, and {relation, name}
     private final HashMap<String, ArrayList<int[]>> pictureAnchors = new HashMap<String, ArrayList<int[]>>();
@@ -2674,6 +2678,7 @@ final class XlsxReader {
         String drawingPath = target(sheetPath, rels.get(drawingId));
         ArrayList<int[]> anchors = drawingAnchors.get(drawingPath);
         ArrayList<String> ids = drawingCharts.get(drawingPath);
+        ArrayList<String[]> kinds = drawingChartAnchors.get(drawingPath);
         HashMap<String, String> drawingRels = relationsOf(drawingPath);
         if (anchors == null || ids == null || drawingRels == null) {
             return;
@@ -2688,8 +2693,15 @@ final class XlsxReader {
             int[] a = anchors.get(i);
             int[] b = part.block;
             try {
-                list.add(new SheetChart(part.type, b[0], b[1], b[2], b[3]).withTitle(part.title)
-                        .withPlace(a[0], a[1], Math.max(1, a[2] - a[0]), Math.max(1, a[3] - a[1])));
+                SheetChart c = new SheetChart(part.type, b[0], b[1], b[2], b[3]).withTitle(part.title)
+                        .withPlace(a[0], a[1], Math.max(1, a[2] - a[0]), Math.max(1, a[3] - a[1]));
+                String[] k = kinds == null || i >= kinds.size() ? null : kinds.get(i);
+                if (k != null) {
+                    c.xlsxAnchorKind = k[0];
+                    c.xlsxAnchorHead = k[1];
+                    c.xlsxAnchorPlace = new int[] {c.getRow(), c.getColumn(), c.getRows(), c.getColumns()};
+                }
+                list.add(c);
             } catch (IllegalArgumentException e) {
                 // a block or a place past the sheet: the chart is left out
                 continue;
@@ -2807,6 +2819,7 @@ final class XlsxReader {
     private void readDrawing(String path, XmlScanner x) throws IOException {
         ArrayList<int[]> anchors = new ArrayList<int[]>();
         ArrayList<String> ids = new ArrayList<String>();
+        ArrayList<String[]> chartKinds = new ArrayList<String[]>();
         int[] anchor = null;
         String chartId = null;
         String picId = null;
@@ -2836,7 +2849,13 @@ final class XlsxReader {
                         anchor[0] = cellIndex(String.valueOf(pos[1] / ROW_EMU), Node.MAX_ROW);
                         anchor[1] = cellIndex(String.valueOf(pos[0] / COL_EMU), Node.MAX_COL);
                     }
-                    if (ext != null && anchor[0] >= 0 && anchor[1] >= 0 && picId != null) {
+                    if (ext != null && anchor[0] >= 0 && anchor[1] >= 0 && chartId != null && picId == null) {
+                        anchor[2] = anchor[0] + (int) Math.max(1, (ext[1] + ROW_EMU - 1) / ROW_EMU);
+                        anchor[3] = anchor[1] + (int) Math.max(1, (ext[0] + COL_EMU - 1) / COL_EMU);
+                        anchors.add(anchor);
+                        ids.add(chartId);
+                        chartKinds.add(new String[] {kind, head});
+                    } else if (ext != null && anchor[0] >= 0 && anchor[1] >= 0 && picId != null) {
                         anchor[2] = anchor[0] + (int) Math.max(1, (ext[1] + ROW_EMU - 1) / ROW_EMU);
                         anchor[3] = anchor[1] + (int) Math.max(1, (ext[0] + COL_EMU - 1) / COL_EMU);
                         picAnchors.add(anchor);
@@ -2851,6 +2870,7 @@ final class XlsxReader {
                     if (placed && chartId != null) {
                         anchors.add(anchor);
                         ids.add(chartId);
+                        chartKinds.add(null);
                     } else if (placed && picId != null) {
                         picAnchors.add(anchor);
                         pics.add(new String[] {picId, picName, picStyle, picLink, picCrop, picEffects, picSvg});
@@ -2939,6 +2959,7 @@ final class XlsxReader {
         }
         drawingAnchors.put(path, anchors);
         drawingCharts.put(path, ids);
+        drawingChartAnchors.put(path, chartKinds);
         pictureAnchors.put(path, picAnchors);
         drawingPictures.put(path, pics);
     }

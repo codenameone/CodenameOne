@@ -1898,15 +1898,25 @@ final class XlsxWriter {
         x.raw(HEAD).raw("<xdr:wsDr xmlns:xdr=\"").raw(DRAWING_NS).raw("\" xmlns:a=\"").raw(A_NS).raw("\">");
         for (int k = 0; k < charts.size(); k++) {
             SheetChart c = charts.get(k);
-            x.raw("<xdr:twoCellAnchor>");
-            anchor(x, "from", c.getColumn(), c.getRow());
-            anchor(x, "to", c.getColumn() + c.getColumns(), c.getRow() + c.getRows());
+            String kind = c.keepsSourceAnchor() ? c.xlsxAnchorKind : null;
+            if ("absoluteAnchor".equals(kind)) {
+                x.raw("<xdr:absoluteAnchor>").raw(c.xlsxAnchorHead);
+            } else if ("oneCellAnchor".equals(kind)) {
+                x.raw("<xdr:oneCellAnchor>");
+                anchor(x, "from", c.getColumn(), c.getRow());
+                x.raw(c.xlsxAnchorHead);
+            } else {
+                kind = "twoCellAnchor";
+                x.raw("<xdr:twoCellAnchor>");
+                anchor(x, "from", c.getColumn(), c.getRow());
+                anchor(x, "to", c.getColumn() + c.getColumns(), c.getRow() + c.getRows());
+            }
             x.raw("<xdr:graphicFrame macro=\"\"><xdr:nvGraphicFramePr><xdr:cNvPr").attr("id", k + 2)
                     .attr("name", "Chart " + (k + 1)).raw("/><xdr:cNvGraphicFramePr><a:graphicFrameLocks/></xdr:cNvGraphicFramePr></xdr:nvGraphicFramePr>")
                     .raw("<xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></xdr:xfrm>")
                     .raw("<a:graphic><a:graphicData uri=\"").raw(C_NS).raw("\"><c:chart xmlns:c=\"").raw(C_NS)
                     .raw("\" xmlns:r=\"").raw(REL).raw("\" r:id=\"rId").raw(k + 1).raw("\"/></a:graphicData></a:graphic>")
-                    .raw("</xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>");
+                    .raw("</xdr:graphicFrame><xdr:clientData/></xdr:").raw(kind).raw(">");
         }
         int links = 0;
         for (int k = 0; k < pictures.size(); k++) {

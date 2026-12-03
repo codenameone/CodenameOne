@@ -142,6 +142,42 @@ class XlsxDrawingReadTest {
     }
 
     @Test
+    void oneCellAndAbsoluteAnchoredChartsAreReadAndKept() throws IOException {
+        Workbook book = sample();
+        book.getSheet(0).setCharts(Arrays.asList(new SheetChart(SheetChart.LINE, 0, 0, 5, 1).withPlace(2, 3, 4, 2),
+                new SheetChart(SheetChart.COLUMN, 0, 0, 5, 2).withPlace(8, 1, 1, 1)));
+        Map<String, String> p = parts(write(book));
+        String d = p.get("xl/drawings/drawing1.xml");
+        int first = d.indexOf("<xdr:twoCellAnchor");
+        int second = d.indexOf("<xdr:twoCellAnchor", first + 1);
+        String one = d.substring(first, second);
+        String two = d.substring(second, d.indexOf("</xdr:wsDr>"));
+        one = "<xdr:oneCellAnchor>" + one.substring(one.indexOf("<xdr:from>"), one.indexOf("<xdr:to>"))
+                + "<xdr:ext cx=\"1219200\" cy=\"571500\"/>" + one.substring(one.indexOf("<xdr:graphicFrame"))
+                .replace("</xdr:twoCellAnchor>", "</xdr:oneCellAnchor>");
+        two = "<xdr:absoluteAnchor><xdr:pos x=\"609600\" y=\"1905000\"/><xdr:ext cx=\"609600\" cy=\"190500\"/>"
+                + two.substring(two.indexOf("<xdr:graphicFrame")).replace("</xdr:twoCellAnchor>", "</xdr:absoluteAnchor>");
+        p.put("xl/drawings/drawing1.xml", d.substring(0, first) + one + two + "</xdr:wsDr>");
+        Workbook back = read(p);
+        List<SheetChart> charts = back.getSheet(0).getCharts();
+        assertEquals(2, charts.size());
+        assertEquals(2, charts.get(0).getRow());
+        assertEquals(3, charts.get(0).getColumn());
+        assertEquals(3, charts.get(0).getRows());
+        assertEquals(2, charts.get(0).getColumns());
+        assertEquals(10, charts.get(1).getRow());
+        assertEquals(1, charts.get(1).getColumn());
+        String again = parts(write(back)).get("xl/drawings/drawing1.xml");
+        assertTrue(again.indexOf("<xdr:oneCellAnchor><xdr:from><xdr:col>3</xdr:col>") >= 0, again);
+        assertTrue(again.indexOf("<xdr:ext cx=\"1219200\" cy=\"571500\"/>") >= 0, again);
+        assertTrue(again.indexOf("<xdr:absoluteAnchor><xdr:pos x=\"609600\" y=\"1905000\"/>") >= 0, again);
+        assertTrue(again.indexOf("</xdr:absoluteAnchor>") >= 0, again);
+        back.getSheet(0).setCharts(Arrays.asList(charts.get(0).withPlace(0, 0, 1, 1)));
+        String moved = parts(write(back)).get("xl/drawings/drawing1.xml");
+        assertTrue(moved.indexOf("oneCellAnchor") < 0 && moved.indexOf("<xdr:twoCellAnchor") >= 0, moved);
+    }
+
+    @Test
     void theThemeTheWorkbookNamesWins() throws IOException {
         Map<String, String> src = parts(write(sample()));
         Map<String, String> p = new LinkedHashMap<String, String>();

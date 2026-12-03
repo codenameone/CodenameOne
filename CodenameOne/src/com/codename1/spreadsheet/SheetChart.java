@@ -72,6 +72,21 @@ public final class SheetChart {
         this(type, null, firstRow, firstColumn, lastRow, lastColumn, firstRow, lastColumn + 2, 15, 6);
     }
 
+    /// The XLSX source's anchor when it was not a two-cell one: `oneCellAnchor` or
+    /// `absoluteAnchor`, with `xlsxAnchorHead` (its `xdr:pos` and `xdr:ext` as written) and
+    /// the place `xlsxAnchorPlace` it was read at. Never copied by the `with` methods, so a
+    /// changed chart is written from the model.
+    String xlsxAnchorKind;
+    String xlsxAnchorHead;
+    int[] xlsxAnchorPlace;
+
+    /// Whether the source's own anchor still describes where this chart is.
+    boolean keepsSourceAnchor() {
+        int[] a = xlsxAnchorPlace;
+        return xlsxAnchorKind != null && xlsxAnchorHead != null && a != null && a[0] == row && a[1] == column
+                && a[2] == rows && a[3] == columns;
+    }
+
     private SheetChart(int type, String title, int firstRow, int firstColumn, int lastRow, int lastColumn,
             int row, int column, int rows, int columns) {
         if (type < COLUMN || type > SCATTER) {
