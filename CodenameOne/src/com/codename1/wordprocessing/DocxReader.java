@@ -435,6 +435,7 @@ final class DocxReader {
             d = d.withThemeKept(docTheme);
         }
         d = d.withNextId(Math.max(d.nextId, ids.peek()));
+        resolveEmptySdts();
         if (!sdtWraps.isEmpty()) {
             d.sourceSdt = sdtWraps;
         }
@@ -3458,7 +3459,9 @@ final class DocxReader {
             } else if ("sdtEndPr".equals(x.name) && props != null) {
                 props.append(x.rawElement());
             } else if ("sdtContent".equals(x.name) && spec != null && spec.control != null
-                    && spec.control.type == ContentControl.REPEATING_SECTION) {
+                    && spec.control.type == ContentControl.REPEATING_SECTION && props == null) {
+                // kept properties (props) read a repeating section's items as the blocks they
+                // are, each inside its own kept w15:repeatingSectionItem, rather than flattened
                 items = new ArrayList<String>();
                 for (int c = x.next(); c != XmlScanner.END; c = x.next()) {
                     if (c == XmlScanner.EOF) {
@@ -3493,7 +3496,37 @@ final class DocxReader {
             out.add(new Paragraph(ids.next('p'), t.build()));
         } else if (props != null && out.size() > before) {
             keepSdt(props.toString(), out.get(before).id(), out.get(out.size() - 1).id());
+        } else if (props != null && items == null) {
+            // a control with no content at all (Word leaves one behind when its placeholder
+            // part is gone): kept whole, ahead of the block that follows it
+            String whole = keptRun("<w:sdt>" + props + "</w:sdt>");
+            if (whole != null) {
+                emptySdts.add(new Object[] {out, Integer.valueOf(before), whole});
+            }
         }
+    }
+
+    // content controls with no content: the block list, the index of the block after it and
+    // the markup, resolved to a block id once the list is complete
+    private final List<Object[]> emptySdts = new ArrayList<Object[]>();
+
+    /// Turns each empty content control into a wrapper of the block that follows it (opening
+    /// with the whole control and closing with nothing) or, at the end of its list, of the block
+    /// before it (closing with it).
+    private void resolveEmptySdts() {
+        for (Object[] o : emptySdts) {
+            List<?> out = (List<?>) o[0];
+            int at = ((Integer) o[1]).intValue();
+            String whole = (String) o[2];
+            if (at < out.size() && out.get(at) instanceof Block) {
+                String id = ((Block) out.get(at)).id();
+                sdtWraps.add(new String[] {id, id, whole, ""});
+            } else if (at > 0 && at <= out.size() && out.get(at - 1) instanceof Block) {
+                String id = ((Block) out.get(at - 1)).id();
+                sdtWraps.add(new String[] {id, id, "", whole});
+            }
+        }
+        emptySdts.clear();
     }
 
     // the block-level content controls kept as read, see Document#sourceSdt
@@ -3717,6 +3750,9 @@ final class DocxReader {
                 if (code > 0) {
                     TextStyle symStyle = symFont != null && symFont.length() > 0
                             ? style.withFont(symFont) : style;
+                    if (code >= 0xf000 && code <= 0xf0ff) {
+                        symStyle = symStyle.withEffect(TextStyle.SYMBOL, true);
+                    }
                     st.append(String.valueOf((char) code), symStyle);
                 }
             } else if ("fldChar".equals(n)) {

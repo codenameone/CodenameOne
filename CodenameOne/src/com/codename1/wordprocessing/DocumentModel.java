@@ -644,7 +644,9 @@ public class DocumentModel {
             return TextStyle.DEFAULT;
         }
         TextStyle s = p.text.styleAt(Math.max(0, Math.min(p.text.length() - 1, offset - 1)));
-        return s.withLink(null).withRevision(null);
+        s = s.withLink(null).withRevision(null);
+        // a symbol glyph's bit stays on the glyph: what is typed after it is text
+        return s.has(TextStyle.SYMBOL) ? s.withEffect(TextStyle.SYMBOL, false) : s;
     }
 
     /// Deletes the text between two positions, which may lie in different paragraphs of the

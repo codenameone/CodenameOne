@@ -2262,7 +2262,9 @@ final class DocxWriter {
         int from = 0;
         for (int i = 0; i <= s.length(); i++) {
             char c = i < s.length() ? s.charAt(i) : 0;
-            boolean sym = c >= 0xf000 && c <= 0xf0ff && i < s.length();
+            // only a glyph that came from a w:sym is one: private use text typed or read from a
+            // w:t (no SYMBOL bit) stays text
+            boolean sym = c >= 0xf000 && c <= 0xf0ff && i < s.length() && style.has(TextStyle.SYMBOL);
             if (i == s.length() || c == '\t' || c == '\n' || c == 0xad || c == 0x2011 || sym) {
                 if (i > from) {
                     textElement(b, deleted ? "delText" : "t", s.substring(from, i));

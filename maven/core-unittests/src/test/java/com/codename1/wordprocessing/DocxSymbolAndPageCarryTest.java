@@ -101,6 +101,35 @@ class DocxSymbolAndPageCarryTest extends UITestBase {
     }
 
     @Test
+    void privateUseTextInATextElementStaysText() throws IOException {
+        // a w:t holding U+F020 is typed text, not a symbol: it must not come back as a w:sym
+        String body = "<w:document" + NS + "><w:body><w:p><w:r><w:t>a\uf020b</w:t></w:r>"
+                + "<w:r><w:sym w:font=\"Symbol\" w:char=\"F0B7\"/></w:r></w:p></w:body></w:document>";
+        Document d = DocxFormatTest.read(pack(body, "", SETTINGS, false));
+        Paragraph p = (Paragraph) d.blocks.get(0);
+        assertTrue(!p.text.styleAt(1).has(TextStyle.SYMBOL));
+        assertTrue(p.text.styleAt(3).has(TextStyle.SYMBOL));
+        String s = part(save(d), "word/document.xml");
+        assertTrue(s.indexOf("a\uf020b</w:t>") >= 0, s);
+        assertTrue(s.indexOf("w:char=\"F020\"") < 0, s);
+        assertTrue(s.indexOf("<w:sym w:font=\"Symbol\" w:char=\"F0B7\"/>") >= 0, s);
+        // typing after the glyph continues its font, never its symbol bit
+        assertTrue(!DocumentModel.typingStyle(p, 4).has(TextStyle.SYMBOL));
+    }
+
+    @Test
+    void emptyContentControlIsKeptWithItsProperties() throws IOException {
+        String body = "<w:document" + NS + "><w:body><w:sdt><w:sdtPr><w:id w:val=\"701672912\"/>"
+                + "<w:placeholder><w:docPart w:val=\"E1A4\"/></w:placeholder></w:sdtPr><w:sdtEndPr/></w:sdt>"
+                + "<w:p><w:r><w:t>x</w:t></w:r></w:p></w:body></w:document>";
+        String s = part(save(DocxFormatTest.read(pack(body, "", SETTINGS, false))), "word/document.xml");
+        int sdt = s.indexOf("<w:sdtPr><w:id w:val=\"701672912\"/>");
+        assertTrue(sdt >= 0, s);
+        assertTrue(s.indexOf("<w:docPart w:val=\"E1A4\"/>") > sdt, s);
+        assertTrue(s.indexOf("</w:sdt>") < s.indexOf(">x<"), s);
+    }
+
+    @Test
     void statedOutlineLevelOnAHeadingIsKept() throws IOException {
         String body = "<w:document" + NS + "><w:body><w:p><w:pPr><w:pStyle w:val=\"Heading3\"/>"
                 + "<w:outlineLvl w:val=\"2\"/></w:pPr><w:r><w:t>h</w:t></w:r></w:p>"

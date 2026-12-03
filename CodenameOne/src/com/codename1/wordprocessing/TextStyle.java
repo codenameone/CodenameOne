@@ -73,6 +73,11 @@ public final class TextStyle {
     /// Effect bit: letters pressed into the page.
     public static final int ENGRAVE = 256;
 
+    /// Effect bit: the characters came from a symbol element (DOCX `w:sym`): each is a glyph code
+    /// in the private use range F000-F0FF of the run's symbol font, not typed text. Only these
+    /// are written back as symbols; typing never continues the bit.
+    public static final int SYMBOL = 512;
+
     /// No enclosure around the characters.
     public static final int ENCLOSE_NONE = 0;
 
@@ -120,7 +125,7 @@ public final class TextStyle {
     public final Revision revision;
 
     /// The effect bits, a combination of `DOUBLE_UNDERLINE`, `DOUBLE_STRIKE`, `SMALL_CAPS`,
-    /// `ALL_CAPS`, `HIDDEN`, `OUTLINE`, `SHADOW`, `EMBOSS` and `ENGRAVE`.
+    /// `ALL_CAPS`, `HIDDEN`, `OUTLINE`, `SHADOW`, `EMBOSS`, `ENGRAVE` and `SYMBOL`.
     public final int effects;
 
     /// Extra space after every character in points, negative to condense.
@@ -402,7 +407,7 @@ public final class TextStyle {
         this.link = link == null ? "" : link;
         this.script = SUPERSCRIPT.equals(script) || SUBSCRIPT.equals(script) ? script : BASELINE;
         this.revision = revision;
-        this.effects = effects & 511;
+        this.effects = effects & 1023;
         this.spacing = Float.isNaN(spacing) ? 0 : Math.max(-1584, Math.min(1584, spacing));
         this.position = Float.isNaN(position) ? 0 : Math.max(-1584, Math.min(1584, position));
         this.scale = scale <= 0 ? 100 : Math.min(600, scale);
