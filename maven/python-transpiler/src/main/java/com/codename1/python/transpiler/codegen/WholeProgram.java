@@ -120,6 +120,17 @@ public final class WholeProgram {
         /// `x.__class__`, a `classmethod`'s first parameter), which it may
         /// then call.
         boolean classValues;
+        /// Whether the module declares a `classmethod`, whose first
+        /// parameter is the class it was called through. Unlike
+        /// [#classValues], the type pass follows that value: the call names
+        /// the class (or an instance of a followed class), and a `cls(...)`
+        /// in the body constructs that class where the pass sees it.
+        boolean classmethods;
+        /// Whether the module reads annotations (`__annotations__`,
+        /// `get_type_hints`, `inspect.signature`): a class named in an
+        /// annotation anywhere is then a class value it may call, as a
+        /// dependency injector does with `f: Service = Depends()`.
+        boolean annotationReads;
         /// Whether the module takes the attributes of an instance as a
         /// dict (`o.__dict__`, `vars(o)`), through which it may remove any
         /// of them: no field of its classes is then known to be set.
@@ -503,6 +514,15 @@ public final class WholeProgram {
             for (String st : starred) {
                 m.starImported |= e.getKey().equals(st) || e.getKey().endsWith("." + st);
             }
+        }
+        // Annotations read anywhere hand out the classes every module names
+        // in one.
+        boolean annotationReads = false;
+        for (Module m : p.modules.values()) {
+            annotationReads |= m.annotationReads;
+        }
+        for (Module m : p.modules.values()) {
+            m.classValues |= annotationReads;
         }
         // A name is foreign to a module when a module other than it stores
         // it: stored by two modules, or by one that is not this one.
@@ -1221,12 +1241,15 @@ public final class WholeProgram {
                 m.named.add(((Attribute) o).attr);
             }
             m.classValues |= "__class__".equals(((Attribute) o).attr);
+            m.annotationReads |= "__annotations__".equals(((Attribute) o).attr)
+                    || "get_type_hints".equals(((Attribute) o).attr) || "signature".equals(((Attribute) o).attr);
             m.dictViews |= "__dict__".equals(((Attribute) o).attr);
         } else if (o instanceof Name) {
             if (m.named != null) {
                 m.named.add(((Name) o).id);
             }
-            m.classValues |= "classmethod".equals(((Name) o).id);
+            m.classmethods |= "classmethod".equals(((Name) o).id);
+            m.annotationReads |= "get_type_hints".equals(((Name) o).id) || "signature".equals(((Name) o).id);
             m.dictViews |= "vars".equals(((Name) o).id);
         } else if (o instanceof ImportFrom) {
             ImportFrom f = (ImportFrom) o;

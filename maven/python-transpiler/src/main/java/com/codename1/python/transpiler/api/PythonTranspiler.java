@@ -961,7 +961,15 @@ public final class PythonTranspiler {
     /// from pieces is not seen, and a module doing that imports copyreg (or
     /// copy/pickle, which do) itself.
     private static boolean mentionsReduction(String text) {
-        return text != null && (text.contains("__reduce") || text.contains("__getstate__"));
+        if (text == null) {
+            return false;
+        }
+        // Defining one's own `__reduce__` (enum, time) needs nothing of
+        // copyreg: only a use can reach object's defaults. Kept live without
+        // need, copyreg's `type(obj)` on any object made every class of the
+        // program constructible from code the type inference cannot see.
+        String uses = text.replaceAll("def\\s+(__reduce_ex__|__reduce__|__getstate__)\\s*\\(", "def _(");
+        return uses.contains("__reduce") || uses.contains("__getstate__");
     }
 
     private static boolean mentionsOpen(String text) {

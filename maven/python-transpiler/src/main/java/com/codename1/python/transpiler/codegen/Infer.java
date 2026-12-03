@@ -1034,8 +1034,10 @@ final class Infer {
             return facts.reachable(n);
         }
         if ("__init__".equals(n)) {
-            // Constructed by whoever can name the class or get at it.
-            if (facts.classValues) {
+            // Constructed by whoever can name the class or get at it. A
+            // classmethod's `cls` is followed by the pass in a closed
+            // program (#classmethods), so there it is no unseen caller.
+            if (facts.classValues || facts.classmethods && !p.closed) {
                 for (Layouts.Cls k : layouts.all().values()) {
                     if (isSelfOrAncestor(f.cls, k) && facts.namedOutside(k.def.name)) {
                         return true;
