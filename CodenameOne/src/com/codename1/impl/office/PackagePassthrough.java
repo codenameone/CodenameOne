@@ -5759,8 +5759,8 @@ public final class PackagePassthrough {
         fills.add(Integer.valueOf(1));
         borders.add(Integer.valueOf(0));
         String[] lists = {"cellXfs", "cellStyleXfs"};
-        for (int i = 0; i < lists.length; i++) {
-            int[] span = listSpan(xml, lists[i]);
+        for (String name : lists) {
+            int[] span = listSpan(xml, name);
             if (span != null) {
                 String list = xml.substring(span[0], span[1]);
                 numbersAfter(list, " fillId=\"", fills);
@@ -5855,8 +5855,8 @@ public final class PackagePassthrough {
                 continue;
             }
             String attrs = xml.substring(at + 10, gt - 1);
-            for (int i = 0; i < DEFAULT_ALIGNMENT.length; i++) {
-                attrs = cutAll(attrs, DEFAULT_ALIGNMENT[i]);
+            for (String d : DEFAULT_ALIGNMENT) {
+                attrs = cutAll(attrs, d);
             }
             if (attrs.trim().length() == 0) {
                 b.append(xml, from, at);
