@@ -81,6 +81,13 @@ public final class UsernamePasswordAuthenticationFilter implements SecurityFilte
         // The session, the context and what follows a sign-in are the chain's
         // to do, the same way for every mechanism; and a chain that asks for a
         // second factor holds this one back here.
-        return signIn.success(request, result, successHandler);
+        try {
+            return signIn.success(request, result, successHandler);
+        } catch (SessionAuthenticationException refused) {
+            // maxSessionsPreventsLogin: the credentials were right, the sign-in
+            // is still refused, the way a bad password is.
+            signIn.failure(request);
+            return failureHandler.onAuthenticationFailure(request, refused);
+        }
     }
 }

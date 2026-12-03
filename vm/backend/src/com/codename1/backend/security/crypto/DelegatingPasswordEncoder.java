@@ -121,6 +121,16 @@ public class DelegatingPasswordEncoder implements PasswordEncoder {
             return ((ModularPbkdf2PasswordEncoder) delegate).isReadable(
                     extractEncodedPassword(prefixEncodedPassword));
         }
+        // The memory-hard encoders bound the cost a stored value may ask for;
+        // a row beyond it would import as a password that never verifies.
+        if (delegate instanceof SCryptPasswordEncoder) {
+            return ((SCryptPasswordEncoder) delegate).isReadable(
+                    extractEncodedPassword(prefixEncodedPassword));
+        }
+        if (delegate instanceof Argon2PasswordEncoder) {
+            return ((Argon2PasswordEncoder) delegate).isReadable(
+                    extractEncodedPassword(prefixEncodedPassword));
+        }
         return delegate != null;
     }
 

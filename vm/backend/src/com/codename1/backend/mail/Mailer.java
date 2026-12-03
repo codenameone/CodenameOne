@@ -43,6 +43,7 @@ public final class Mailer {
     private final MailQueue queue;
     private final Address defaultFrom;
     private final String domain;
+    private final DkimSigner dkim;
     private final boolean capture;
     private final boolean warn;
     private final AtomicBoolean warned = new AtomicBoolean();
@@ -50,7 +51,13 @@ public final class Mailer {
 
     Mailer(MailTransport transport, MailQueue queue, Address defaultFrom, String domain,
             boolean warnWhenCaptured) {
+        this(transport, queue, defaultFrom, domain, null, warnWhenCaptured);
+    }
+
+    Mailer(MailTransport transport, MailQueue queue, Address defaultFrom, String domain,
+            DkimSigner dkim, boolean warnWhenCaptured) {
         this.transport = transport;
+        this.dkim = dkim;
         this.queue = queue;
         this.defaultFrom = defaultFrom;
         this.domain = domain;
@@ -90,8 +97,11 @@ public final class Mailer {
             // not, and is written a byte a character.
             host = "mail.invalid";
         }
-        return MimeWriter.write(resolved, id + "@" + host, "=_cn1_" + id.substring(0, 24),
+        byte[] mime = MimeWriter.write(resolved, id + "@" + host, "=_cn1_" + id.substring(0, 24),
                 System.currentTimeMillis());
+        // Signed once, here, so every transport -- SMTP, SES raw, the outbox
+        // that retries later -- sends the same signed bytes.
+        return dkim == null ? mime : dkim.sign(mime);
     }
 
     /// Takes `mail` for delivery and returns without waiting for it.

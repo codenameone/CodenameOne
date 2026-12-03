@@ -185,8 +185,8 @@ class PasswordEncoderTest {
         assertTrue(encoder.upgradeEncoding(bcrypt), "a bcrypt hash is not today's encoding");
 
         IllegalArgumentException unknown = assertThrows(IllegalArgumentException.class,
-                () -> encoder.matches("x", "{argon2}whatever"));
-        assertEquals("There is no PasswordEncoder mapped for the id \"argon2\"",
+                () -> encoder.matches("x", "{md4}whatever"));
+        assertEquals("There is no PasswordEncoder mapped for the id \"md4\"",
                 unknown.getMessage());
         IllegalArgumentException bare = assertThrows(IllegalArgumentException.class,
                 () -> encoder.matches("x", "$2a$10$WvvTPHKwdBJ3uk0Z37EMR.hLA2W6N9AEBhEgrAOljy2Ae5MtaSIUi"));

@@ -440,6 +440,19 @@ final class BackendWiringWriter {
             sb.append("            new ").append(b.graphqlAdapter).append('(').append(ref)
               .append(").register(gql);\n        }\n");
         }
+        // Advice handlers, asked after the failing controller's own, in bean
+        // order.
+        for (BackendBeans.Bean b : model.beans) {
+            if (b.graphqlAdvice == null || b.mockType != null) {
+                continue;
+            }
+            String ref = "graphQlAdvice" + b.var;
+            sb.append("        ").append(typeOf(b)).append(' ').append(ref).append(" = ")
+              .append(reference(b)).append(";\n");
+            sb.append("        if (").append(ref).append(" != null) {\n");
+            sb.append("            gql.exceptionResolver(new ").append(b.graphqlAdvice.replace('$', '.'))
+              .append('(').append(ref).append("));\n        }\n");
+        }
         sb.append("        graphQL = com.codename1.backend.graphql.GraphQLEndpoint.fromConfig("
                 + "environment.getConfig(), gql);\n");
         sb.append("        handlers.add(graphQL);\n        }\n");

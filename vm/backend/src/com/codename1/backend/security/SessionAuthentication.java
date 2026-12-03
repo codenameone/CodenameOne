@@ -33,10 +33,83 @@ final class SessionAuthentication {
 
     private final int fixation;
     private final boolean stateless;
+    private final int maximumSessions;
+    private final boolean preventsLogin;
+    private final SessionRegistry registry;
 
     SessionAuthentication(int fixation, boolean stateless) {
+        this(fixation, stateless, 0, false, null);
+    }
+
+    SessionAuthentication(int fixation, boolean stateless, int maximumSessions,
+                          boolean preventsLogin, SessionRegistry registry) {
         this.fixation = fixation;
         this.stateless = stateless;
+        this.maximumSessions = maximumSessions;
+        this.preventsLogin = preventsLogin;
+        this.registry = registry;
+    }
+
+    /// Before the user is signed in: enforces `maximumSessions`, refusing the
+    /// sign-in or expiring the least recently used sessions, then guards the
+    /// session against fixation.
+    void onAuthentication(HttpServer.Request request, Authentication authentication) {
+        if (registry != null && !stateless && authentication != null
+                && authentication.getName() != null) {
+            HttpSession current = request.getSession(false);
+            String currentId = current == null ? null : current.getId();
+            // Counted, then registered after the context is saved: two sign-ins of
+            // one user in the same instant can both pass. Spring's
+            // ConcurrentSessionControlAuthenticationStrategy has the same window; the
+            // limit is a policy on users, not a lock against a racing client.
+            java.util.List<SessionInformation> live =
+                    registry.getAllSessions(authentication.getName(), false);
+            int others = 0;
+            for (SessionInformation s : live) {
+                if (!s.getSessionId().equals(currentId)) {
+                    others++;
+                }
+            }
+            if (others >= maximumSessions) {
+                if (preventsLogin) {
+                    throw new SessionAuthenticationException("Maximum sessions of "
+                            + maximumSessions + " for this principal exceeded");
+                }
+                int excess = others - maximumSessions + 1;
+                for (SessionInformation s : live) {
+                    if (excess > 0 && !s.getSessionId().equals(currentId)) {
+                        s.expireNow();
+                        excess--;
+                    }
+                }
+            }
+            if (currentId != null) {
+                registry.removeSessionInformation(currentId);
+            }
+        }
+        onAuthentication(request);
+    }
+
+    /// After the context is saved, when the session -- created by the save if
+    /// there was none -- has its final id: counts it for the user.
+    void registered(HttpServer.Request request, Authentication authentication) {
+        if (registry == null || stateless || authentication == null) {
+            return;
+        }
+        HttpSession session = request.getSession(false);
+        if (session != null && session.isValid()) {
+            registry.registerNewSession(session.getId(), authentication.getName(),
+                    session.getMaxInactiveInterval());
+        }
+    }
+
+    /// A session id that is about to change without a sign-in -- the second
+    /// factor's pending step -- is forgotten, so the user who held it is not
+    /// counted, or blocked, by an entry nobody can reach any more.
+    void forget(String sessionId) {
+        if (registry != null && sessionId != null) {
+            registry.removeSessionInformation(sessionId);
+        }
     }
 
     void onAuthentication(HttpServer.Request request) {
