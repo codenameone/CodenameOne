@@ -109,6 +109,7 @@ final class DocxReader {
     private final List<String[]> sectionParts = new ArrayList<String[]>();
     private final List<Boolean> sectionTitle = new ArrayList<Boolean>();
     private boolean evenAndOdd;
+    private boolean evenAndOddOff;
 
     /// The `PageSpec` text flags the settings part turns on.
     private int textFlags;
@@ -373,6 +374,7 @@ final class DocxReader {
             first = first.withTextFlags(first.textFlags | textFlags);
             first.typeXml = read.typeXml;
             first.pgNumTypeXml = read.pgNumTypeXml;
+            first.formProtXml = read.formProtXml;
             first.pgBordersXml = read.pgBordersXml;
             first.colsXml = read.colsXml;
         }
@@ -463,6 +465,7 @@ final class DocxReader {
             d.sourceFurniture = furnitureMarkup;
         }
         d.sourceEvenAndOdd = evenAndOdd;
+        d.sourceEvenAndOddOff = evenAndOddOff;
         String numbering = relPart("numbering");
         byte[] raw = numbering == null ? null : parts.get(numbering);
         if (raw != null && !parts.containsKey(numbering.substring(0, numbering.lastIndexOf('/') + 1)
@@ -980,6 +983,7 @@ final class DocxReader {
                 }
             } else if (e == XmlScanner.START && "evenAndOddHeaders".equals(x.name)) {
                 evenAndOdd = onOff(x);
+                evenAndOddOff = !evenAndOdd;
             } else if (e == XmlScanner.START && "documentProtection".equals(x.name)) {
                 String edit = x.attr("edit");
                 String on = x.attr("enforcement");
@@ -1909,6 +1913,7 @@ final class DocxReader {
         boolean rtlGutter = false;
         String typeXml = null;
         String pgNumTypeXml = null;
+        String formProtXml = null;
         String pgBordersXml = null;
         String colsXml = null;
         for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
@@ -1965,6 +1970,10 @@ final class DocxReader {
             } else if ("type".equals(n)) {
                 newPage = !"continuous".equals(x.attr("val"));
                 typeXml = keptSectionChild(x);
+                continue;
+            } else if ("formProt".equals(n)) {
+                // whether the section's form fields are protected: nothing in the model stands for it
+                formProtXml = keptSectionChild(x);
                 continue;
             } else if ("titlePg".equals(n)) {
                 title = onOff(x);
@@ -2032,6 +2041,7 @@ final class DocxReader {
         if (spec != null && spec != page) { // NOPMD CompareObjectsWithEquals - built here
             spec.typeXml = typeXml;
             spec.pgNumTypeXml = pgNumTypeXml;
+            spec.formProtXml = formProtXml;
             spec.pgBordersXml = pgBordersXml;
             spec.colsXml = colsXml;
         }
@@ -3581,7 +3591,7 @@ final class DocxReader {
                     st.fieldLocked = onOffAttr(x.attr("fldLock"));
                 }
                 boolean begin = "begin".equals(x.attr("fldCharType"));
-                fieldChar(x.attr("fldCharType"), st);
+                fieldChar(x.attr("fldCharType"), st, style);
                 if (st.fieldDepth == 1) {
                     // the field's own runs: a field left open with no result text keeps their
                     // revision and format change through this style, not the paragraph's
@@ -3837,7 +3847,7 @@ final class DocxReader {
         return out;
     }
 
-    private void fieldChar(String type, ParaState st) {
+    private void fieldChar(String type, ParaState st, TextStyle runStyle) {
         if ("begin".equals(type)) {
             if (st.fieldDepth == 0 && pendingField != null) {
                 pendingField = null;
@@ -3864,8 +3874,9 @@ final class DocxReader {
                 }
                 if (openFieldEnds == 0 && fieldEndDue) {
                     fieldEndDue = false;
-                    st.append(new FieldMark(null, false, null), style(st.base, st.link,
-                            st.revision));
+                    // the end run keeps its own formatting (its bCs, noProof...), as read
+                    st.append(new FieldMark(null, false, null), runStyle != null ? runStyle
+                            : style(st.base, st.link, st.revision));
                 }
                 return;
             }

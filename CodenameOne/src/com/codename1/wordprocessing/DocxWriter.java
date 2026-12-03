@@ -168,7 +168,8 @@ final class DocxWriter {
         }
         entry(zip, "word/settings.xml", XML + "<w:settings" + NS + ">"
                 + (doc.trackChanges ? "<w:trackRevisions/>" : "") + protection()
-                + (evenAndOdd ? "<w:evenAndOddHeaders/>" : "")
+                + (evenAndOdd ? "<w:evenAndOddHeaders/>"
+                : doc.sourceEvenAndOddOff ? "<w:evenAndOddHeaders w:val=\"0\"/>" : "")
                 + "<w:defaultTabStop w:val=\"720\"/>"
                 + (doc.page.has(PageSpec.HYPHENATE) ? "<w:autoHyphenation/>" : "")
                 + (doc.page.has(PageSpec.COMPRESS_PUNCTUATION)
@@ -284,6 +285,9 @@ final class DocxWriter {
                     .append(tw(p.columnGap)).append("\"/>");
         } else {
             b.append("<w:cols w:space=\"").append(tw(p.columnGap)).append("\"/>");
+        }
+        if (p.formProtXml != null) {
+            b.append(p.formProtXml);
         }
         if (p.verticalAlign != PageSpec.VALIGN_TOP) {
             b.append("<w:vAlign w:val=\"").append(p.verticalAlign == PageSpec.VALIGN_CENTER ? "center" : "bottom")
@@ -2429,6 +2433,10 @@ final class DocxWriter {
         if (s.underline) {
             b.append(s.has(TextStyle.DOUBLE_UNDERLINE) ? "<w:u w:val=\"double\"/>"
                     : "<w:u w:val=\"single\"/>");
+        } else {
+            // stated either way, as bold and italic are: an underlining character style (a
+            // Hyperlink) would otherwise draw the line under a run that turned it off
+            b.append("<w:u w:val=\"none\"/>");
         }
         if (TextStyle.SUPERSCRIPT.equals(s.script) || TextStyle.SUBSCRIPT.equals(s.script)) {
             b.append("<w:vertAlign w:val=\"").append(s.script).append("\"/>");

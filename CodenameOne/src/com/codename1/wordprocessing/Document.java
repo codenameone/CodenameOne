@@ -344,6 +344,9 @@ public final class Document {
     // only while every header and footer is blank, where it changes nothing. Carried by
     // every copy.
     boolean sourceEvenAndOdd;
+    /// Whether the source switched separate even-page headers off in so many words
+    /// (`w:evenAndOddHeaders w:val="0"`), which a save repeats while they stay off.
+    boolean sourceEvenAndOddOff;
 
     // the name of the OpenDocument master page the first paragraph starts, when it is not the
     // standard one: the document's own page and furniture are that page's, so the writer names
@@ -411,6 +414,7 @@ public final class Document {
         d.sourceFurniture = sourceFurniture;
         d.hiddenDocx = hiddenDocx;
         d.sourceEvenAndOdd = sourceEvenAndOdd;
+        d.sourceEvenAndOddOff = sourceEvenAndOddOff;
         d.sourceDocDefaults = sourceDocDefaults;
         d.sourceCommentBodies = sourceCommentBodies;
         d.sourceCommentBlocks = sourceCommentBlocks;
