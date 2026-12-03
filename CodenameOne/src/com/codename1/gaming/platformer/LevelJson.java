@@ -23,25 +23,55 @@
 
 package com.codename1.gaming.platformer;
 
+import com.codename1.io.JSONParser;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /// A small JSON reader and writer for level files, shared by the app and the
 /// server.
 ///
-/// Numbers are read straight into fixed point (`Fx#parse`) as `Integer`s, never
-/// through `double`, so `"speed": 1.5` means exactly the same thing on every
-/// runtime. Objects become `Map`, arrays `List`, and `true`, `false` and `null`
-/// what one would expect.
+/// Parsing is `com.codename1.io.JSONParser`'s, with one difference: numbers are
+/// read from their text straight into fixed point (`Fx#parse`) as `Integer`s,
+/// never through `double`, so `"speed": 1.5` means exactly the same thing on
+/// every runtime -- the server replays a run with these values and must reach
+/// the hash the device did. Objects become `Map` (in document order), arrays
+/// `List`, and `true`, `false` and `null` what one would expect.
 @com.codename1.impl.SharedWithBackend
 public final class LevelJson {
-    private final String src;
-    private int pos;
 
-    private LevelJson(String src) {
-        this.src = src;
+    private LevelJson() {
+    }
+
+    /// `JSONParser` with every number read from its text into fixed point.
+    private static final class FixedPointParser extends JSONParser {
+        FixedPointParser() {
+            setUseBooleanInstance(true);
+            setIncludeNullsInstance(true);
+        }
+
+        /// The first number that could not be read. JSONParser logs an
+        /// exception thrown inside a parse and returns what it has, so a value
+        /// out of fixed-point range would otherwise vanish and its field
+        /// silently take its default.
+        private IllegalArgumentException failure;
+
+        @Override
+        protected Object numberValue(String text) {
+            try {
+                return Integer.valueOf(Fx.parse(text));
+            } catch (IllegalArgumentException e) {
+                if (failure == null) {
+                    failure = e;
+                }
+                return Integer.valueOf(0);
+            }
+        }
     }
 
     /// Parses JSON text.
@@ -52,185 +82,31 @@ public final class LevelJson {
     ///
     /// #### Returns
     ///
-    /// the parsed value
+    /// a `Map` for an object, a `List` for an array
     ///
     /// #### Throws
     ///
-    /// - `IllegalArgumentException`: on malformed input, naming the offset
+    /// - `IllegalArgumentException`: when the text is neither, or a number is
+    ///   out of fixed-point range
     public static Object parse(String text) {
-        LevelJson p = new LevelJson(text);
-        Object v = p.value();
-        p.skipWs();
-        if (p.pos != text.length()) {
-            throw p.error("Trailing characters");
+        String trimmed = text == null ? "" : text.trim();
+        boolean array = trimmed.startsWith("[");
+        if (!array && !trimmed.startsWith("{")) {
+            throw new IllegalArgumentException("Expected a JSON object or array");
         }
-        return v;
-    }
-
-    private IllegalArgumentException error(String msg) {
-        return new IllegalArgumentException(msg + " at offset " + pos);
-    }
-
-    private void skipWs() {
-        while (pos < src.length()) {
-            char c = src.charAt(pos);
-            if (c == ' ' || c == '\n' || c == '\r' || c == '\t') {
-                pos++;
-            } else {
-                break;
-            }
-        }
-    }
-
-    private Object value() {
-        skipWs();
-        if (pos >= src.length()) {
-            throw error("Unexpected end");
-        }
-        char c = src.charAt(pos);
-        if (c == '{') {
-            return object();
-        }
-        if (c == '[') {
-            return array();
-        }
-        if (c == '"') {
-            return string();
-        }
-        if (src.startsWith("true", pos)) {
-            pos += 4;
-            return Boolean.TRUE;
-        }
-        if (src.startsWith("false", pos)) {
-            pos += 5;
-            return Boolean.FALSE;
-        }
-        if (src.startsWith("null", pos)) {
-            pos += 4;
-            return null;
-        }
-        int start = pos;
-        while (pos < src.length()) {
-            char d = src.charAt(pos);
-            if ((d >= '0' && d <= '9') || d == '-' || d == '+' || d == '.') {
-                pos++;
-            } else {
-                break;
-            }
-        }
-        if (start == pos) {
-            throw error("Unexpected '" + c + "'");
-        }
+        Map<String, Object> root;
         try {
-            return Integer.valueOf(Fx.parse(src.substring(start, pos)));
-        } catch (IllegalArgumentException e) {
-            throw error(e.getMessage()); // NOPMD PreserveStackTrace - the message and position are the whole story
+            Reader r = new InputStreamReader(new ByteArrayInputStream(trimmed.getBytes("UTF-8")), "UTF-8");
+            FixedPointParser parser = new FixedPointParser();
+            root = parser.parseJSON(r);
+            if (parser.failure != null) {
+                throw parser.failure;
+            }
+        } catch (IOException e) {
+            throw new IllegalArgumentException(e.getMessage()); // NOPMD PreserveStackTrace - a bad document is the caller's to report
         }
-    }
-
-    private Map<String, Object> object() {
-        Map<String, Object> m = new HashMap<String, Object>();
-        pos++;
-        skipWs();
-        if (pos < src.length() && src.charAt(pos) == '}') {
-            pos++;
-            return m;
-        }
-        while (true) {
-            skipWs();
-            if (pos >= src.length() || src.charAt(pos) != '"') {
-                throw error("Expected a key");
-            }
-            String key = string();
-            skipWs();
-            if (pos >= src.length() || src.charAt(pos) != ':') {
-                throw error("Expected ':'");
-            }
-            pos++;
-            m.put(key, value());
-            skipWs();
-            if (pos >= src.length()) {
-                throw error("Unclosed object");
-            }
-            char c = src.charAt(pos++);
-            if (c == '}') {
-                return m;
-            }
-            if (c != ',') {
-                throw error("Expected ',' or '}'");
-            }
-        }
-    }
-
-    private List<Object> array() {
-        List<Object> l = new ArrayList<Object>();
-        pos++;
-        skipWs();
-        if (pos < src.length() && src.charAt(pos) == ']') {
-            pos++;
-            return l;
-        }
-        while (true) {
-            l.add(value());
-            skipWs();
-            if (pos >= src.length()) {
-                throw error("Unclosed array");
-            }
-            char c = src.charAt(pos++);
-            if (c == ']') {
-                return l;
-            }
-            if (c != ',') {
-                throw error("Expected ',' or ']'");
-            }
-        }
-    }
-
-    private String string() {
-        pos++;
-        StringBuilder sb = new StringBuilder();
-        while (pos < src.length()) {
-            char c = src.charAt(pos++);
-            if (c == '"') {
-                return sb.toString();
-            }
-            if (c == '\\') {
-                if (pos >= src.length()) {
-                    break;
-                }
-                char e = src.charAt(pos++);
-                switch (e) {
-                    case 'n':
-                        sb.append('\n');
-                        break;
-                    case 't':
-                        sb.append('\t');
-                        break;
-                    case 'r':
-                        sb.append('\r');
-                        break;
-                    case 'b':
-                        sb.append('\b');
-                        break;
-                    case 'f':
-                        sb.append('\f');
-                        break;
-                    case 'u':
-                        if (pos + 4 > src.length()) {
-                            throw error("Bad escape");
-                        }
-                        sb.append((char) Integer.parseInt(src.substring(pos, pos + 4), 16));
-                        pos += 4;
-                        break;
-                    default:
-                        sb.append(e);
-                        break;
-                }
-            } else {
-                sb.append(c);
-            }
-        }
-        throw error("Unclosed string");
+        // JSONParser wraps a top-level array under "root".
+        return array ? root.get("root") : root;
     }
 
     /// Writes a JSON string literal.
