@@ -2071,7 +2071,7 @@ final class DocxWriter {
         for (int i = 0; i <= s.length(); i++) {
             char c = i < s.length() ? s.charAt(i) : 0;
             boolean sym = c >= 0xf000 && c <= 0xf0ff && i < s.length();
-            if (i == s.length() || c == '\t' || c == '\n' || c == 0xad || sym) {
+            if (i == s.length() || c == '\t' || c == '\n' || c == 0xad || c == 0x2011 || sym) {
                 if (i > from) {
                     textElement(b, deleted ? "delText" : "t", s.substring(from, i));
                 }
@@ -2092,6 +2092,8 @@ final class DocxWriter {
                     b.append("<w:br/>");
                 } else if (c == 0xad) {
                     b.append("<w:softHyphen/>");
+                } else if (c == 0x2011) {
+                    b.append("<w:noBreakHyphen/>");
                 }
                 from = i + 1;
             }
@@ -3126,13 +3128,30 @@ final class DocxWriter {
                 // trPr's children are a choice, in any order
                 rowKept = "<w:gridBefore w:val=\"" + skip + "\"/>" + t.gridBeforeMarkup(r) + rowKept;
             }
-            if (r < t.headerRows || t.rowHeight(r) > 0 || rowKept.length() > 0) {
+            Revision rowRev = t.getRowRevision(r);
+            if (r < t.headerRows || t.rowHeight(r) > 0 || rowKept.length() > 0 || rowRev != null) {
                 b.append("<w:trPr>").append(rowKept);
                 if (t.rowHeight(r) > 0) {
                     b.append("<w:trHeight w:val=\"").append(Math.round(t.rowHeight(r) * 20)).append("\"/>");
                 }
                 if (r < t.headerRows) {
                     b.append("<w:tblHeader/>");
+                }
+                if (rowRev != null) {
+                    // after the choice of row properties, as CT_TrPr orders it
+                    b.append(rowRev.isDeletion() ? "<w:del" : "<w:ins").append(" w:id=\"")
+                            .append(revisionId(rowRev)).append('"');
+                    if (rowRev.author.length() > 0) {
+                        b.append(" w:author=\"");
+                        esc(b, rowRev.author);
+                        b.append('"');
+                    }
+                    if (rowRev.date.length() > 0) {
+                        b.append(" w:date=\"");
+                        esc(b, rowRev.date);
+                        b.append('"');
+                    }
+                    b.append("/>");
                 }
                 b.append("</w:trPr>");
             }

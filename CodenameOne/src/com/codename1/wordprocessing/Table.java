@@ -993,6 +993,9 @@ public final class Table implements Block {
         // per row, the row properties a file gave that the model does not hold, as markup of
         // that file's format; null when no row has any
         List<String> rowMarkup;
+        // per row, the row's own tracked insertion or deletion (null for none); null when no
+        // row has any
+        List<Revision> rowRevisions;
         // per row, an OpenDocument row's properties element as read, after the height it held
         List<String> odtRowMarkup;
         // per row, the grid columns skipped before its first cell (w:gridBefore) and the
@@ -1022,6 +1025,7 @@ public final class Table implements Block {
             }
             x.heights = new ArrayList<Float>(heights);
             x.rowMarkup = rowMarkup == null ? null : new ArrayList<String>(rowMarkup);
+            x.rowRevisions = rowRevisions == null ? null : new ArrayList<Revision>(rowRevisions);
             x.odtRowMarkup = odtRowMarkup == null ? null : new ArrayList<String>(odtRowMarkup);
             x.before = before == null ? null : new ArrayList<Integer>(before);
             x.beforeWidth = beforeWidth == null ? null : new ArrayList<String>(beforeWidth);
@@ -1084,6 +1088,13 @@ public final class Table implements Block {
                 }
                 x.rowMarkup = m;
             }
+            if (in != null && in.rowRevisions != null) {
+                List<Revision> rv = new ArrayList<Revision>(rows);
+                for (int r = 0; r < rows; r++) {
+                    rv.add(r < in.rowRevisions.size() ? in.rowRevisions.get(r) : null);
+                }
+                x.rowRevisions = rv;
+            }
             if (in != null && in.before != null && in.beforeWidth != null) {
                 List<Integer> bn = new ArrayList<Integer>(rows);
                 List<String> bw = new ArrayList<String>(rows);
@@ -1118,6 +1129,9 @@ public final class Table implements Block {
             if (x.rowMarkup != null) {
                 x.rowMarkup.add(Math.min(at, x.rowMarkup.size()), "");
             }
+            if (x.rowRevisions != null) {
+                x.rowRevisions.add(Math.min(at, x.rowRevisions.size()), null);
+            }
             if (x.before != null && x.beforeWidth != null) {
                 x.before.add(Math.min(at, x.before.size()), Integer.valueOf(0));
                 x.beforeWidth.add(Math.min(at, x.beforeWidth.size()), "");
@@ -1134,6 +1148,9 @@ public final class Table implements Block {
             x.heights.remove(at);
             if (x.rowMarkup != null && at < x.rowMarkup.size()) {
                 x.rowMarkup.remove(at);
+            }
+            if (x.rowRevisions != null && at < x.rowRevisions.size()) {
+                x.rowRevisions.remove(at);
             }
             if (x.before != null && at < x.before.size()) {
                 x.before.remove(at);
@@ -1513,6 +1530,54 @@ public final class Table implements Block {
         Extras x = ex.copy();
         x.rowMarkup = markup == null ? null : new ArrayList<String>(markup);
         return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// A copy carrying, per row, the row's own tracked insertion or deletion (null entries for
+    /// none).
+    Table withRowRevisions(List<Revision> revisions) {
+        boolean any = false;
+        if (revisions != null) {
+            for (Revision r : revisions) {
+                any |= r != null;
+            }
+        }
+        Extras x = ex.copy();
+        x.rowRevisions = any ? new ArrayList<Revision>(revisions) : null;
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// The tracked insertion or deletion of a whole row: the row was inserted, or deleted,
+    /// while changes were tracked.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    ///
+    /// #### Returns
+    ///
+    /// the row's revision, or null when the row carries none
+    public Revision getRowRevision(int row) {
+        List<Revision> m = ex.rowRevisions;
+        return m == null || row < 0 || row >= m.size() ? null : m.get(row);
+    }
+
+    /// A copy whose row carries `revision` (null for none).
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    ///
+    /// - `revision`: the row's tracked insertion or deletion, or null
+    ///
+    /// #### Returns
+    ///
+    /// the table
+    public Table withRowRevision(int row, Revision revision) {
+        List<Revision> m = new ArrayList<Revision>();
+        for (int r = 0; r < rows(); r++) {
+            m.add(r == row ? revision : getRowRevision(r));
+        }
+        return withRowRevisions(m);
     }
 
     /// A copy carrying, per row, the OpenDocument row properties element a file gave, each

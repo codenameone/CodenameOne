@@ -2602,7 +2602,23 @@ final class DocxReader {
     }
 
     private static boolean mainNamespaceOnly(String raw) {
-        for (int i = raw.indexOf(':'); i >= 0; i = raw.indexOf(':', i + 1)) {
+        char quote = 0;
+        for (int i = 0; i < raw.length(); i++) {
+            char q = raw.charAt(i);
+            if (quote != 0) {
+                // inside an attribute value: a colon there (a w:date's time) is no prefix
+                if (q == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (q == '"' || q == '\'') {
+                quote = q;
+                continue;
+            }
+            if (q != ':') {
+                continue;
+            }
             int at = i;
             if (at >= 3 && raw.charAt(at - 1) == '4' && raw.charAt(at - 2) == '1') {
                 at -= 2;
@@ -3489,7 +3505,9 @@ final class DocxReader {
             } else if ("cr".equals(n)) {
                 st.append("\n", style);
             } else if ("noBreakHyphen".equals(n)) {
-                st.append("-", style);
+                // a non-breaking hyphen is its own character (U+2011), so the writer can give
+                // it back as a w:noBreakHyphen rather than a plain hyphen that may break
+                st.append(String.valueOf((char) 0x2011), style);
             } else if ("softHyphen".equals(n)) {
                 st.append(String.valueOf((char) 0xad), style);
             } else if ("ruby".equals(n)) {
@@ -4564,6 +4582,7 @@ final class DocxReader {
         List<List<Table.CellFormat>> formats = new ArrayList<List<Table.CellFormat>>();
         List<Float> heights = new ArrayList<Float>();
         List<String> rowMarkup = new ArrayList<String>();
+        List<Revision> rowRevisions = new ArrayList<Revision>();
         boolean anyRowMarkup = false;
         List<Integer> rowBefore = new ArrayList<Integer>();
         List<String> rowBeforeWidth = new ArrayList<String>();
@@ -4618,6 +4637,7 @@ final class DocxReader {
             boolean header = false;
             float height = 0;
             StringBuilder kept = null;
+            Revision rowRevision = null;
             int skipped = 0;
             String beforeWidth = "";
             List<Table.CellFormat> rowFormats = new ArrayList<Table.CellFormat>();
@@ -4701,6 +4721,11 @@ final class DocxReader {
                         if (g == XmlScanner.START) {
                             if ("tblHeader".equals(x.name)) {
                                 header = onOff(x);
+                            } else if ("ins".equals(x.name) || "del".equals(x.name)) {
+                                // the row's own tracked insertion or deletion
+                                rowRevision = new Revision(x.attr("id"), "del".equals(x.name)
+                                        ? Revision.DELETE : Revision.INSERT, x.attr("author"),
+                                        x.attr("date"));
                             } else if ("trHeight".equals(x.name)) {
                                 height = x.intAttr("val", 0) / 20f;
                             } else if (!"gridBefore".equals(x.name) && !"wBefore".equals(x.name)
@@ -4857,6 +4882,7 @@ final class DocxReader {
             formats.add(rowFormats);
             heights.add(Float.valueOf(height));
             rowMarkup.add(kept == null ? "" : kept.toString());
+            rowRevisions.add(rowRevision);
             rowBefore.add(Integer.valueOf(skipped));
             rowBeforeWidth.add(skipped > 0 ? beforeWidth : "");
             anyBefore |= skipped > 0;
@@ -4918,6 +4944,9 @@ final class DocxReader {
                 .withPropMarkup(props[4]).withLookMarkup(props[5]);
         if (anyRowMarkup) {
             t = t.withRowMarkup(rowMarkup);
+        }
+        if (rowRevisions.size() == t.rows()) {
+            t = t.withRowRevisions(rowRevisions);
         }
         if (anyBefore) {
             t = t.withRowsBefore(rowBefore, rowBeforeWidth);

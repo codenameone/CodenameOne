@@ -918,7 +918,29 @@ public class DocumentModel {
                 boolean[] removed = new boolean[t.length()];
                 for (int i = t.length() - 1; i >= 0; i--) {
                     Revision r = t.styleAt(i).revision;
-                    if (r == null || revisionId != null && !revisionId.equals(r.id)) {
+                    if (r == null) {
+                        continue;
+                    }
+                    Revision outer = r.move != null && !r.move.isMove() ? r.move : null;
+                    if (outer != null) {
+                        // a deleted insertion: the deletion accepted, or the insertion
+                        // rejected, takes the text; otherwise the other one is left
+                        boolean innerHit = revisionId == null || revisionId.equals(r.id);
+                        boolean outerHit = revisionId == null || revisionId.equals(outer.id);
+                        if (!innerHit && !outerHit) {
+                            continue;
+                        }
+                        changed++;
+                        if (accept ? innerHit : outerHit) {
+                            t = t.delete(i, i + 1);
+                            removed[i] = true;
+                        } else {
+                            t = t.restyle(i, i + 1, new SetRevision(accept
+                                    ? new Revision(r.id, r.kind, r.author, r.date) : outer));
+                        }
+                        continue;
+                    }
+                    if (revisionId != null && !revisionId.equals(r.id)) {
                         continue;
                     }
                     changed++;
@@ -932,7 +954,24 @@ public class DocumentModel {
                 if (!t.equals(p.text)) {
                     replace(p.withText(t), null, Anchors.removed(p.id, removed));
                 }
+                p = findParagraph(id);
+                Revision mark = markRevision(p);
+                if (mark != null && (revisionId == null || revisionId.equals(mark.id))) {
+                    // the paragraph mark's own insertion or deletion: the record goes, and a
+                    // mark that goes with it joins the next paragraph to this one
+                    changed++;
+                    // source properties are not part of paragraph equality, so the step is
+                    // taken here rather than left to replace, which would see no change
+                    recordStep(withList(id, new SetAt(p.withSourceProps(
+                            withoutMarkRevision(p.propMarkup), p.sourceList))));
+                    int k = ids.indexOf(id);
+                    if (accept == mark.isDeletion() && k + 1 < ids.size()
+                            && !joins.contains(ids.get(k + 1))) {
+                        joins.add(ids.get(k + 1));
+                    }
+                }
             }
+            changed += resolveRowRevisions(revisionId, accept);
             for (String id : joins) {
                 // null when the paragraph opens its list (a cell, a note): nothing to join
                 joinWithPrevious(id);
@@ -942,6 +981,107 @@ public class DocumentModel {
         }
         typing = null;
         return changed;
+    }
+
+    /// Resolves the tracked insertion and deletion of whole rows of the body's tables: a row
+    /// whose change is accepted as a deletion, or rejected as an insertion, goes (the table
+    /// with it when it was the last row); otherwise only the record goes.
+    private int resolveRowRevisions(String revisionId, boolean accept) {
+        int changed = 0;
+        for (int b = document.blocks.size() - 1; b >= 0; b--) {
+            Block block = document.blocks.get(b);
+            if (!(block instanceof Table)) {
+                continue;
+            }
+            Table t = (Table) block;
+            Table out = t;
+            boolean drop = false;
+            for (int r = t.rows() - 1; r >= 0; r--) {
+                Revision rev = t.getRowRevision(r);
+                if (rev == null || revisionId != null && !revisionId.equals(rev.id)) {
+                    continue;
+                }
+                changed++;
+                if (accept == rev.isDeletion()) {
+                    if (out.rows() == 1) {
+                        drop = true;
+                    } else {
+                        out = out.deleteRow(r);
+                    }
+                } else {
+                    out = out.withRowRevision(r, null);
+                }
+            }
+            if (drop) {
+                removeBlock(b);
+            } else if (out != t) { //NOPMD CompareObjectsWithEquals - identity says nothing changed
+                setBlock(b, out);
+            }
+        }
+        return changed;
+    }
+
+    /// The tracked insertion or deletion of the paragraph's own mark (a `w:ins` or `w:del` in
+    /// the mark's run properties, kept with the paragraph's source properties), or null.
+    static Revision markRevision(Paragraph p) {
+        String m = p.propMarkup;
+        int rpr = m.indexOf("<w:rPr>");
+        if (rpr < 0) {
+            return null;
+        }
+        int end = m.indexOf("</w:rPr>", rpr);
+        for (int i = m.indexOf("<w:", rpr + 7); i >= 0 && (end < 0 || i < end);
+                i = m.indexOf("<w:", i + 3)) {
+            boolean ins = m.startsWith("<w:ins ", i);
+            if (ins || m.startsWith("<w:del ", i)) {
+                int close = m.indexOf('>', i);
+                if (close < 0) {
+                    return null;
+                }
+                String tag = m.substring(i, close);
+                return new Revision(attr(tag, "w:id"), ins ? Revision.INSERT : Revision.DELETE,
+                        attr(tag, "w:author"), attr(tag, "w:date"));
+            }
+        }
+        return null;
+    }
+
+    /// The value of the attribute `name` in a start tag's text, or null.
+    private static String attr(String tag, String name) {
+        int i = tag.indexOf(" " + name + "=\"");
+        if (i < 0) {
+            return null;
+        }
+        int from = i + name.length() + 3;
+        int end = tag.indexOf('"', from);
+        return end < 0 ? null : tag.substring(from, end);
+    }
+
+    /// Paragraph source properties with the mark's tracked insertion or deletion taken out,
+    /// and the mark's run properties with them when nothing else is left in them.
+    static String withoutMarkRevision(String m) {
+        int rpr = m.indexOf("<w:rPr>");
+        if (rpr < 0) {
+            return m;
+        }
+        int end = m.indexOf("</w:rPr>", rpr);
+        String out = m;
+        for (int i = m.indexOf("<w:", rpr + 7); i >= 0 && (end < 0 || i < end);
+                i = m.indexOf("<w:", i + 3)) {
+            if (m.startsWith("<w:ins ", i) || m.startsWith("<w:del ", i)) {
+                int close = m.indexOf("/>", i);
+                if (close < 0) {
+                    return m;
+                }
+                out = m.substring(0, i) + m.substring(close + 2);
+                break;
+            }
+        }
+        int empty = out.indexOf("<w:rPr></w:rPr>");
+        if (empty >= 0) {
+            out = out.substring(0, empty) + out.substring(empty + "<w:rPr></w:rPr>".length());
+        }
+        return out;
     }
 
     /// Whether a tracked formatting change's markup is the one `revisionId` names (any, when

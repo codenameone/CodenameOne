@@ -104,7 +104,8 @@ public final class Revision {
     ///
     /// - `name`: for a move, the name pairing its two ends, or null
     ///
-    /// - `move`: the move enclosing this change; ignored unless it is a move and this is not
+    /// - `move`: the move enclosing this change, or the insertion enclosing this deletion;
+    ///   ignored otherwise
     public Revision(String id, String kind, String author, String date, String name, Revision move) {
         this.id = id == null ? "" : id;
         this.kind = DELETE.equals(kind) ? DELETE : MOVE_FROM.equals(kind) ? MOVE_FROM
@@ -112,7 +113,9 @@ public final class Revision {
         this.author = author == null ? "" : author;
         this.date = date == null ? "" : date;
         this.name = name == null || !isMove() ? "" : name;
-        this.move = move != null && move.isMove() && !isMove() ? move : null;
+        // a move around a change, or an insertion around its own deletion (a deleted insertion)
+        this.move = move != null && !isMove() && (move.isMove()
+                || INSERT.equals(move.kind) && DELETE.equals(this.kind)) ? move : null;
     }
 
     /// Whether this is one end of a move.
