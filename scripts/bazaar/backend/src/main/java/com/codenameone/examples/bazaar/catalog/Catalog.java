@@ -26,6 +26,7 @@ import com.codenameone.examples.bazaar.market.Translations;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
 import com.codenameone.examples.bazaar.Ids;
+import com.codenameone.examples.bazaar.Rows;
 import com.codenameone.examples.bazaar.api.BulkEditDto;
 import com.codenameone.examples.bazaar.api.BundleDto;
 import com.codenameone.examples.bazaar.api.BundlePartDto;
@@ -174,24 +175,9 @@ public class Catalog {
             list = status == null ? products.findByStoreIdOrderByTitleAsc(storeId)
                     : products.findByStoreIdAndStatusOrderByTitleAsc(storeId, status);
             byProduct = Search.byProduct(variants.findByStoreId(storeId));
-            List<Location> places = locations.findByStoreIdOrderByPositionAsc(storeId);
-            List<String> counted = new ArrayList<String>();
-            for (int iter = 0; iter < places.size(); iter++) {
-                if (!publicView || places.get(iter).isActive()) {
-                    counted.add(places.get(iter).getId());
-                }
-            }
-            List<InventoryLevel> all = levels.findByStoreId(storeId);
-            for (int iter = 0; iter < all.size(); iter++) {
-                InventoryLevel level = all.get(iter);
-                if (counted.contains(level.getLocationId())) {
-                    Integer had = available.get(level.getVariantId());
-                    available.put(level.getVariantId(), Integer.valueOf((had == null ? 0
-                            : had.intValue()) + level.getOnHand() - level.getCommitted()));
-                }
-            }
+            Set<String> countedSet = countedLocations(storeId, publicView);
+            stock(storeId, countedSet, null, available);
             bundleParts = bundles.byVariant(storeId);
-            Set<String> countedSet = new HashSet<String>(counted);
             for (Map.Entry<String, List<Bundles.Part>> e : bundleParts.entrySet()) {
                 available.put(e.getKey(), Integer.valueOf(bundles.available(e.getValue(),
                         countedSet)));
@@ -209,6 +195,100 @@ public class Catalog {
                         membership.put(ids.get(p), in);
                     }
                     in.add(collection.getId());
+                }
+            }
+        }
+
+        /// A public snapshot of just the ACTIVE products among `ids`, by
+        /// title, with their variants, stock and bundle parts, and their
+        /// collection membership -- exactly what the whole-store snapshot
+        /// holds for those products, read without touching the rest of the
+        /// store. A product page sees a handful of products; reading every
+        /// product, variant and stock row of the store for it was most of its
+        /// cost. Membership of a product in a smart collection depends on
+        /// that product alone, so evaluating the rules over the subset gives
+        /// the same answer the full scan did.
+        Snapshot(String storeId, List<String> ids) throws IOException {
+            list = new ArrayList<Product>();
+            List<String> distinct = new ArrayList<String>(new java.util.LinkedHashSet<String>(ids));
+            if (!distinct.isEmpty()) {
+                Object[] args = new Object[distinct.size() + 2];
+                args[0] = storeId;
+                args[1] = ACTIVE;
+                for (int iter = 0; iter < distinct.size(); iter++) {
+                    args[iter + 2] = distinct.get(iter);
+                }
+                List order = db.query("SELECT id FROM product WHERE store_id = ? AND status = ? "
+                        + "AND id IN (" + marks(distinct.size()) + ") ORDER BY title", args);
+                Map<String, Product> loaded = new HashMap<String, Product>();
+                List<Product> found = products.findByIdIn(distinct);
+                for (int iter = 0; iter < found.size(); iter++) {
+                    loaded.put(found.get(iter).getId(), found.get(iter));
+                }
+                for (int iter = 0; iter < order.size(); iter++) {
+                    Product p = loaded.get(Rows.text(((Map) order.get(iter)).get("id")));
+                    if (p != null) {
+                        list.add(p);
+                    }
+                }
+            }
+            List<String> kept = new ArrayList<String>();
+            for (int iter = 0; iter < list.size(); iter++) {
+                kept.add(list.get(iter).getId());
+            }
+            List<Variant> vs = kept.isEmpty() ? new ArrayList<Variant>()
+                    : variants.findByProductIdIn(kept);
+            byProduct = Search.byProduct(vs);
+            Set<String> countedSet = countedLocations(storeId, true);
+            List<String> variantIds = new ArrayList<String>();
+            for (int iter = 0; iter < vs.size(); iter++) {
+                variantIds.add(vs.get(iter).getId());
+            }
+            if (!variantIds.isEmpty()) {
+                stock(storeId, countedSet, variantIds, available);
+            }
+            bundleParts = bundles.byVariant(storeId, kept);
+            for (Map.Entry<String, List<Bundles.Part>> e : bundleParts.entrySet()) {
+                available.put(e.getKey(), Integer.valueOf(bundles.available(e.getValue(),
+                        countedSet)));
+            }
+            allCollections = collections.findByStoreIdOrderByPositionAsc(storeId);
+            Set<String> placed = new HashSet<String>();
+            if (!kept.isEmpty()) {
+                List rs = db.query("SELECT collection_id, product_id FROM collection_product "
+                        + "WHERE product_id IN (" + marks(kept.size()) + ")", kept.toArray());
+                for (int iter = 0; iter < rs.size(); iter++) {
+                    Map r = (Map) rs.get(iter);
+                    placed.add(Rows.text(r.get("collection_id")) + "\n"
+                            + Rows.text(r.get("product_id")));
+                }
+            }
+            for (int c = 0; c < allCollections.size(); c++) {
+                Collection collection = allCollections.get(c);
+                boolean manual = collection.getRuleText().length() == 0;
+                Rules rules = manual || !Rules.valid(collection.getRuleText()) ? null
+                        : Rules.parse(collection.getRuleText());
+                if (!manual && rules == null) {
+                    continue;
+                }
+                for (int iter = 0; iter < list.size(); iter++) {
+                    Product product = list.get(iter);
+                    boolean in;
+                    if (manual) {
+                        in = placed.contains(collection.getId() + "\n" + product.getId());
+                    } else {
+                        long[] range = Search.priceRange(variantsOf(product.getId()));
+                        in = rules.matches(tags(product.getTags()), product.getProductType(),
+                                product.getVendor(), range[0], range[1]);
+                    }
+                    if (in) {
+                        List<String> of = membership.get(product.getId());
+                        if (of == null) {
+                            of = new ArrayList<String>();
+                            membership.put(product.getId(), of);
+                        }
+                        of.add(collection.getId());
+                    }
                 }
             }
         }
@@ -289,6 +369,54 @@ public class Catalog {
                     (int) product.getRatingCount(), mine.size(), unit[0] < 0 ? -1 : unit[0],
                     unit[0] < 0 ? "" : unitPer);
         }
+    }
+
+    /// The locations whose stock counts: every one for staff, the active
+    /// ones for a shopper.
+    private Set<String> countedLocations(String storeId, boolean publicView) {
+        List<Location> places = locations.findByStoreIdOrderByPositionAsc(storeId);
+        Set<String> counted = new HashSet<String>();
+        for (int iter = 0; iter < places.size(); iter++) {
+            if (!publicView || places.get(iter).isActive()) {
+                counted.add(places.get(iter).getId());
+            }
+        }
+        return counted;
+    }
+
+    /// Adds `on hand - committed` per variant, summed over `counted`
+    /// locations, into `into`: of the whole store, or of `variantIds` only.
+    /// One aggregate row per variant instead of an entity per stock level.
+    private void stock(String storeId, Set<String> counted, List<String> variantIds,
+            Map<String, Integer> into) throws IOException {
+        if (counted.isEmpty()) {
+            return;
+        }
+        List<Object> args = new ArrayList<Object>();
+        args.add(storeId);
+        args.addAll(counted);
+        StringBuilder sql = new StringBuilder("SELECT variant_id, SUM(on_hand - committed) AS n "
+                + "FROM inventory_level WHERE store_id = ? AND location_id IN (")
+                .append(marks(counted.size())).append(')');
+        if (variantIds != null) {
+            sql.append(" AND variant_id IN (").append(marks(variantIds.size())).append(')');
+            args.addAll(variantIds);
+        }
+        sql.append(" GROUP BY variant_id");
+        List rs = db.query(sql.toString(), args.toArray());
+        for (int iter = 0; iter < rs.size(); iter++) {
+            Map r = (Map) rs.get(iter);
+            into.put(Rows.text(r.get("variant_id")), Integer.valueOf((int) Rows.number(r.get("n"))));
+        }
+    }
+
+    /// `?, ?, ...` for an IN list of `n` values.
+    private static String marks(int n) {
+        StringBuilder b = new StringBuilder();
+        for (int iter = 0; iter < n; iter++) {
+            b.append(iter == 0 ? "?" : ", ?");
+        }
+        return b.toString();
     }
 
     /// The products of a collection, in order: the hand-placed ones of a
@@ -500,12 +628,40 @@ public class Catalog {
     /// membership or a schedule), so a recommendation never leaks a draft.
     @Transactional(readOnly = true)
     public List<ProductCardDto> together(String productId, int max) throws IOException {
-        String storeId = publicProduct(productId).storeId();
-        Snapshot snapshot = new Snapshot(storeId, ACTIVE, true).forViewer(storeId);
-        Map<String, Product> visible = new HashMap<String, Product>();
-        for (int iter = 0; iter < snapshot.list.size(); iter++) {
-            visible.put(snapshot.list.get(iter).getId(), snapshot.list.get(iter));
+        return togetherOf(visibleProduct(productId), max);
+    }
+
+    /// [#together] for a product the caller has just resolved through
+    /// [#publicProduct] or [#publicProductByHandle], which already decided
+    /// that the shopper may see it: a product page does not decide twice.
+    @Transactional(readOnly = true)
+    public List<ProductCardDto> togetherVisible(String productId, int max) throws IOException {
+        Product product = productId == null ? null : products.findById(productId);
+        if (product == null) {
+            return new ArrayList<ProductCardDto>();
         }
+        return togetherOf(product, max);
+    }
+
+    /// How many ranked ids [#togetherOf] and [#topRated] resolve at a time.
+    private static final int PICK_CHUNK = 8;
+
+    /// The ranking is the one this always had: the co-purchased ids, the
+    /// most often first, then for each collection of the product (by
+    /// position) its other ACTIVE products by title; the first `max`
+    /// distinct ones the shopper may see win. Only the ids are ranked here
+    /// -- from a projection of the store's ACTIVE products (id, title, tags,
+    /// type, vendor, price range), read only when the product is in a
+    /// collection -- and full products, stock and visibility are then read
+    /// a chunk at a time until `max` cards are made, usually in one chunk.
+    /// Smart collections are evaluated in Java over that projection rather
+    /// than translated to SQL: the rules match tags inside a comma list,
+    /// case-insensitively, and price ranges over variants, and one
+    /// implementation ([Rules#matches]) is what keeps the answer identical
+    /// to the collection pages.
+    private List<ProductCardDto> togetherOf(Product product, int max) throws IOException {
+        String productId = product.getId();
+        String storeId = product.getStoreId();
         List rows = db.query("SELECT b.product_id, COUNT(DISTINCT b.order_id) AS n "
                 + "FROM order_line a JOIN order_line b ON b.order_id = a.order_id "
                 + "AND b.product_id <> a.product_id JOIN store_order o ON o.id = a.order_id "
@@ -516,35 +672,180 @@ public class Catalog {
                 new Object[] {productId, storeId});
         List<String> ids = new ArrayList<String>();
         for (int iter = 0; iter < rows.size(); iter++) {
-            ids.add(com.codenameone.examples.bazaar.Rows.text(((Map) rows.get(iter)).get("product_id")));
+            ids.add(Rows.text(((Map) rows.get(iter)).get("product_id")));
         }
-        List<String> mine = snapshot.membership.get(productId);
-        for (int c = 0; mine != null && c < mine.size(); c++) {
-            for (int iter = 0; iter < snapshot.list.size(); iter++) {
-                String other = snapshot.list.get(iter).getId();
-                List<String> in = snapshot.membership.get(other);
-                if (in != null && in.contains(mine.get(c))) {
-                    ids.add(other);
+        Snapshot self = new Snapshot(storeId, java.util.Collections.singletonList(productId));
+        List<String> mine = self.membership.get(productId);
+        if (mine != null && !mine.isEmpty()) {
+            List active = db.query("SELECT id, tags, product_type, vendor FROM product "
+                    + "WHERE store_id = ? AND status = ? ORDER BY title",
+                    new Object[] {storeId, ACTIVE});
+            Map<String, long[]> ranges = null;
+            for (int c = 0; c < mine.size(); c++) {
+                Collection collection = null;
+                for (int k = 0; k < self.allCollections.size() && collection == null; k++) {
+                    if (self.allCollections.get(k).getId().equals(mine.get(c))) {
+                        collection = self.allCollections.get(k);
+                    }
+                }
+                if (collection == null) {
+                    continue;
+                }
+                if (collection.getRuleText().length() == 0) {
+                    Set<String> placed = new HashSet<String>();
+                    List<CollectionProduct> rs =
+                            members.findByCollectionIdOrderByPositionAsc(collection.getId());
+                    for (int iter = 0; iter < rs.size(); iter++) {
+                        placed.add(rs.get(iter).getProductId());
+                    }
+                    for (int iter = 0; iter < active.size(); iter++) {
+                        String id = Rows.text(((Map) active.get(iter)).get("id"));
+                        if (placed.contains(id)) {
+                            ids.add(id);
+                        }
+                    }
+                    continue;
+                }
+                // A product is only in a smart collection with a valid rule.
+                Rules rules = Rules.parse(collection.getRuleText());
+                if (ranges == null) {
+                    ranges = priceRanges(storeId);
+                }
+                for (int iter = 0; iter < active.size(); iter++) {
+                    Map r = (Map) active.get(iter);
+                    String id = Rows.text(r.get("id"));
+                    long[] range = ranges.get(id);
+                    if (range == null) {
+                        range = new long[] {0, 0};
+                    }
+                    if (rules.matches(tags(Rows.text(r.get("tags"))),
+                            Rows.text(r.get("product_type")), Rows.text(r.get("vendor")),
+                            range[0], range[1])) {
+                        ids.add(id);
+                    }
                 }
             }
         }
-        return togetherCards(snapshot, visible, ids, productId, max);
+        return pick(storeId, ids, productId, max, null);
     }
 
-    /// The first `max` distinct, visible ids of `ranked` other than `self`, as cards.
-    private static List<ProductCardDto> togetherCards(Snapshot snapshot,
-            Map<String, Product> visible, List<String> ranked, String self, int max) {
+    /// Lowest and highest variant price per product of a store, as
+    /// [Search#priceRange] answers them.
+    private Map<String, long[]> priceRanges(String storeId) throws IOException {
+        Map<String, long[]> out = new HashMap<String, long[]>();
+        List rs = db.query("SELECT product_id, MIN(price_cents) AS lo, MAX(price_cents) AS hi "
+                + "FROM variant WHERE store_id = ? GROUP BY product_id", new Object[] {storeId});
+        for (int iter = 0; iter < rs.size(); iter++) {
+            Map r = (Map) rs.get(iter);
+            out.put(Rows.text(r.get("product_id")), new long[] {Rows.number(r.get("lo")),
+                    Math.max(0, Rows.number(r.get("hi")))});
+        }
+        return out;
+    }
+
+    /// The first `max` distinct ids of `ranked` other than `self` that the
+    /// shopper may see, as cards, reading products a chunk at a time.
+    private List<ProductCardDto> pick(String storeId, List<String> ranked, String self,
+            int max, Map<String, String> titles) throws IOException {
         List<ProductCardDto> out = new ArrayList<ProductCardDto>();
         Set<String> seen = new HashSet<String>();
-        seen.add(self);
-        for (int iter = 0; iter < ranked.size() && out.size() < max; iter++) {
-            String id = ranked.get(iter);
-            Product p = visible.get(id);
-            if (p != null && seen.add(id)) {
-                out.add(snapshot.card(p));
+        if (self != null) {
+            seen.add(self);
+        }
+        int at = 0;
+        while (at < ranked.size() && out.size() < max) {
+            List<String> chunk = new ArrayList<String>();
+            while (at < ranked.size() && chunk.size() < PICK_CHUNK) {
+                String id = ranked.get(at++);
+                if (seen.add(id)) {
+                    chunk.add(id);
+                }
+            }
+            if (chunk.isEmpty()) {
+                break;
+            }
+            Snapshot snapshot = new Snapshot(storeId, chunk).forViewer(storeId);
+            snapshot.titles = titles;
+            Map<String, Product> visible = new HashMap<String, Product>();
+            for (int iter = 0; iter < snapshot.list.size(); iter++) {
+                visible.put(snapshot.list.get(iter).getId(), snapshot.list.get(iter));
+            }
+            for (int iter = 0; iter < chunk.size() && out.size() < max; iter++) {
+                Product p = visible.get(chunk.get(iter));
+                if (p != null) {
+                    out.add(snapshot.card(p));
+                }
             }
         }
         return out;
+    }
+
+    /// The first `max` products of [#browse] sorted by "rating" with no
+    /// filter, for a product page to fill its recommendations: the same
+    /// ranking (rating, then title) and visibility, without reading the
+    /// whole catalog. Only id and rating sums are read for the store.
+    @Transactional(readOnly = true)
+    public List<ProductCardDto> topRated(String handle, int max, String locale)
+            throws IOException {
+        Store store = storeService.activeStore(handle);
+        List rs = db.query("SELECT id, rating_total, rating_count FROM product "
+                + "WHERE store_id = ? AND status = ? ORDER BY title",
+                new Object[] {store.getId(), ACTIVE});
+        final Map<String, Integer> score = new HashMap<String, Integer>();
+        List<String> ids = new ArrayList<String>();
+        for (int iter = 0; iter < rs.size(); iter++) {
+            Map r = (Map) rs.get(iter);
+            String id = Rows.text(r.get("id"));
+            long count = Rows.number(r.get("rating_count"));
+            long total = Rows.number(r.get("rating_total"));
+            score.put(id, Integer.valueOf(count <= 0 ? 0
+                    : (int) ((total * 10 + count / 2) / count)));
+            ids.add(id);
+        }
+        // Stable, as [#sort] is: ties keep title order.
+        java.util.Collections.sort(ids, new java.util.Comparator<String>() {
+            @Override
+            public int compare(String a, String b) {
+                return score.get(b).compareTo(score.get(a));
+            }
+        });
+        Map<String, String> titles = locale != null && locale.length() > 0
+                ? productText.titles(store.getId(), locale) : null;
+        return pick(store.getId(), ids, null, max, titles);
+    }
+
+    /// The handle and last change (`{String, Instant}`) of every ACTIVE
+    /// product of a store the online store shows now, by title: what a
+    /// sitemap lists, read as two columns instead of whole products.
+    @Transactional(readOnly = true)
+    public List<Object[]> listedProducts(String storeId) throws IOException {
+        List rs = db.query("SELECT p.handle, p.updated_at FROM product p WHERE p.store_id = ? "
+                + "AND p.status = ? AND NOT EXISTS (SELECT s.product_id FROM channel_schedule s "
+                + "WHERE s.product_id = p.id AND s.store_id = ? AND s.channel = ? "
+                + "AND s.visible = 0) ORDER BY p.title",
+                new Object[] {storeId, ACTIVE, storeId, Schedules.ONLINE});
+        List<Object[]> out = new ArrayList<Object[]>(rs.size());
+        for (int iter = 0; iter < rs.size(); iter++) {
+            Map r = (Map) rs.get(iter);
+            out.add(new Object[] {Rows.text(r.get("handle")),
+                Instant.ofEpochMilli(Rows.number(r.get("updated_at")))});
+        }
+        return out;
+    }
+
+    /// An ACTIVE product of an ACTIVE store the shopper may see; 404 for
+    /// anything else.
+    private Product visibleProduct(String id) throws IOException {
+        Product product = id == null ? null : products.findById(id);
+        if (product == null || !ACTIVE.equals(product.getStatus())) {
+            throw new ResponseStatusException(404, "No such product");
+        }
+        Store store = stores.findById(product.getStoreId());
+        if (store == null || !Stores.ACTIVE.equals(store.getStatus())) {
+            throw new ResponseStatusException(404, "No such product");
+        }
+        requireVisible(product);
+        return product;
     }
 
     @Transactional(readOnly = true)
@@ -685,16 +986,7 @@ public class Catalog {
     /// An ACTIVE product of an ACTIVE store; 404 for anything else.
     @Transactional(readOnly = true)
     public ProductDto publicProduct(String id) throws IOException {
-        Product product = id == null ? null : products.findById(id);
-        if (product == null || !ACTIVE.equals(product.getStatus())) {
-            throw new ResponseStatusException(404, "No such product");
-        }
-        Store store = stores.findById(product.getStoreId());
-        if (store == null || !Stores.ACTIVE.equals(store.getStatus())) {
-            throw new ResponseStatusException(404, "No such product");
-        }
-        requireVisible(product);
-        return detail(product, false);
+        return detail(visibleProduct(id), false);
     }
 
     @Transactional(readOnly = true)
@@ -721,13 +1013,14 @@ public class Catalog {
         if (!memberships.anyRules(product.getStoreId())) {
             return;
         }
-        Snapshot snapshot = new Snapshot(product.getStoreId(), ACTIVE, true).forViewer(product.getStoreId());
-        for (int iter = 0; iter < snapshot.list.size(); iter++) {
-            if (product.getId().equals(snapshot.list.get(iter).getId())) {
-                return;
-            }
+        // The one product, with its collection membership, through the
+        // same viewer filter as the lists; never the whole store.
+        Snapshot snapshot = new Snapshot(product.getStoreId(),
+                java.util.Collections.singletonList(product.getId()))
+                .forViewer(product.getStoreId());
+        if (snapshot.list.isEmpty()) {
+            throw new ResponseStatusException(404, "No such product");
         }
-        throw new ResponseStatusException(404, "No such product");
     }
 
     /// A stored picture, if it belongs to an active store.

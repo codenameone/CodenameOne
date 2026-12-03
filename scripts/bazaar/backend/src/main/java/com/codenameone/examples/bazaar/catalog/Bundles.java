@@ -196,6 +196,39 @@ public class Bundles {
         return out;
     }
 
+    /// [#byVariant] for the bundles among `productIds` only, so a page that
+    /// shows a few products does not read every bundle of the store.
+    @Transactional(readOnly = true)
+    public Map<String, List<Part>> byVariant(String storeId, List<String> productIds)
+            throws IOException {
+        Map<String, List<Part>> out = new HashMap<String, List<Part>>();
+        if (productIds.isEmpty()) {
+            return out;
+        }
+        StringBuilder marks = new StringBuilder();
+        Object[] args = new Object[productIds.size() + 1];
+        args[0] = storeId;
+        for (int iter = 0; iter < productIds.size(); iter++) {
+            marks.append(iter == 0 ? "?" : ", ?");
+            args[iter + 1] = productIds.get(iter);
+        }
+        List rs = db.query("SELECT v.id AS bundle_variant, bc.variant_id, bc.quantity FROM "
+                + "bundle_component bc JOIN variant v ON v.product_id = bc.product_id WHERE "
+                + "bc.store_id = ? AND bc.product_id IN (" + marks + ") ORDER BY bc.position",
+                args);
+        for (int iter = 0; iter < rs.size(); iter++) {
+            Map r = (Map) rs.get(iter);
+            String b = Rows.text(r.get("bundle_variant"));
+            List<Part> list = out.get(b);
+            if (list == null) {
+                list = new ArrayList<Part>();
+                out.put(b, list);
+            }
+            list.add(new Part(Rows.text(r.get("variant_id")), (int) Rows.number(r.get("quantity"))));
+        }
+        return out;
+    }
+
     /// Whether a variant is a component of any bundle: it cannot be deleted
     /// while it is, or every sale of the bundle would fail.
     @Transactional(readOnly = true)
