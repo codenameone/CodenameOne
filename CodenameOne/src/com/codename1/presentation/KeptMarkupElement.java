@@ -131,7 +131,8 @@ public final class KeptMarkupElement extends SlideElement {
     public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
             boolean fh, boolean fv) {
         SlideElement f = fallback.withTransform(nx, ny, nw, nh, rot, fh, fv);
-        if (nw != width || nh != height || rot != rotation || fh != flipH || fv != flipV) {
+        if (Float.compare(nw, width) != 0 || Float.compare(nh, height) != 0
+                || Float.compare(rot, rotation) != 0 || fh != flipH || fv != flipV) {
             return f;
         }
         String moved = moved(markup, nx - x, ny - y);

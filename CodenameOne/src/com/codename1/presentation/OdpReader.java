@@ -1158,9 +1158,6 @@ final class OdpReader {
             return null;
         }
         SlideElement f = connector ? line(y) : shape(y, "rect");
-        if (f == null) {
-            return null;
-        }
         List<String> styles = new ArrayList<String>();
         Set<String> seen = new HashSet<String>();
         List<String> todo = new ArrayList<String>(used);
