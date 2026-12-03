@@ -1179,7 +1179,9 @@ public final class Document {
         if (format == Format.DOC) {
             byte[] doc = readAll(in);
             if (PackageCrypto.isEncryptedOoxml(doc)) {
-                PackageCrypto.unlock(doc, null);
+                // an encrypted Word package named .doc: it opens only with Office's default
+                // password (anything else throws), and inside is a DOCX, not a binary .doc
+                return read(new ByteArrayInputStream(PackageCrypto.unlock(doc, null)), Format.DOCX);
             }
             return DocReader.read(doc);
         }

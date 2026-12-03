@@ -33,6 +33,9 @@ public final class PackageCrypto {
     private PackageCrypto() {
     }
 
+    /// The password Office uses for a file encrypted without one the user chose.
+    static final String DEFAULT_PASSWORD = "VelvetSweatshop";
+
     /// True when the file is an encrypted Office Open XML compound file.
     public static boolean isEncryptedOoxml(byte[] data) {
         return OoxmlCrypto.isEncrypted(data);
@@ -47,7 +50,20 @@ public final class PackageCrypto {
     /// - `IOException`: when it is damaged or uses an unsupported encryption
     public static byte[] unlock(byte[] data, String password) throws IOException {
         if (CompoundFile.hasSignature(data)) {
-            return OoxmlCrypto.isEncrypted(data) ? OoxmlCrypto.decrypt(data, password) : data;
+            if (!OoxmlCrypto.isEncrypted(data)) {
+                return data;
+            }
+            if (password == null) {
+                // Office encrypts a file that is only write protected, or "protected" without a
+                // password, with this fixed default; Excel and PowerPoint open such a file
+                // silently, so try it before asking the user for a password they never set
+                try {
+                    return OoxmlCrypto.decrypt(data, DEFAULT_PASSWORD);
+                } catch (com.codename1.io.EncryptedFileException wrongDefault) {
+                    throw new com.codename1.io.EncryptedFileException("This document is password protected", false);
+                }
+            }
+            return OoxmlCrypto.decrypt(data, password);
         }
         if (OdfCrypto.isEncrypted(data)) {
             return OdfCrypto.decrypt(data, password);

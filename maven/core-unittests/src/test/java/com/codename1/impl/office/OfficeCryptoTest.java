@@ -163,6 +163,18 @@ class OfficeCryptoTest extends UITestBase {
     }
 
     @Test
+    void officeDefaultPasswordOpensWithoutAskingAndOthersStillAsk() throws IOException {
+        byte[] plain = zipOf("a.txt", new byte[100]);
+        byte[] byDefault = OoxmlCrypto.encrypt(plain, "VelvetSweatshop");
+        assertArrayEquals(plain, PackageCrypto.unlock(byDefault, null));
+        byte[] byUser = OoxmlCrypto.encrypt(plain, PW);
+        EncryptedFileException e = assertThrows(EncryptedFileException.class,
+                () -> PackageCrypto.unlock(byUser, null));
+        assertFalse(e.isWrongPassword());
+        assertArrayEquals(plain, PackageCrypto.unlock(byUser, PW));
+    }
+
+    @Test
     void tamperedPackageFailsTheIntegrityCheck() throws IOException {
         byte[] plain = zipOf("a.txt", new byte[10000]);
         byte[] file = OoxmlCrypto.encrypt(plain, PW);

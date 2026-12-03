@@ -450,7 +450,9 @@ public final class Presentation {
             case PPT:
                 byte[] ppt = PackageCrypto.readAll(in);
                 if (PackageCrypto.isEncryptedOoxml(ppt)) {
-                    PackageCrypto.unlock(ppt, null);
+                    // an encrypted package named .ppt opens only with Office's default
+                    // password, and inside is a PPTX, not a binary .ppt
+                    return PptxReader.read(new ByteArrayInputStream(PackageCrypto.unlock(ppt, null)));
                 }
                 return PptReader.read(new ByteArrayInputStream(ppt));
             default:
