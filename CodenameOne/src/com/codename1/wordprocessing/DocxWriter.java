@@ -2175,7 +2175,7 @@ final class DocxWriter {
                 b.append("<w:hyperlink r:id=\"").append(id).append("\">");
             }
         }
-        Revision rev = style.revision;
+        Revision rev = wrapping(style.revision);
         if (rev != null && rev.move != null) {
             openRevision(b, rev.move);
         }
@@ -2200,10 +2200,11 @@ final class DocxWriter {
         if (fieldLink(style)) {
             b.append("<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>");
         }
-        if (style.revision != null) {
-            closeRevision(b, style.revision);
-            if (style.revision.move != null) {
-                closeRevision(b, style.revision.move);
+        Revision rev = wrapping(style.revision);
+        if (rev != null) {
+            closeRevision(b, rev);
+            if (rev.move != null) {
+                closeRevision(b, rev.move);
             }
         }
         if (!fieldLink(style) && style.link != null && style.link.length() > 0) {
@@ -2214,6 +2215,13 @@ final class DocxWriter {
     /// A deleted field's code is delInstrText, as a deleted run's text is delText.
     private static String instrTag(TextStyle style) {
         return style.revision != null && style.revision.isDeletion() ? "delInstrText" : "instrText";
+    }
+
+    /// The revision a run is wrapped in: none for a tracked formatting change, which Word
+    /// records as a `w:rPrChange` inside the run's properties instead, so the text is never
+    /// written as inserted.
+    private static Revision wrapping(Revision rev) {
+        return rev == null || Revision.PROPERTY_CHANGE.equals(rev.kind) ? null : rev;
     }
 
     private void closeRevision(StringBuilder b, Revision rev) {
@@ -2604,6 +2612,14 @@ final class DocxWriter {
         }
         // the run's tracked formatting change, the schema's last child
         b.append(s.formatChange);
+        if (s.formatChange.length() == 0 && s.revision != null
+                && Revision.PROPERTY_CHANGE.equals(s.revision.kind)) {
+            // a formatting change whose earlier properties the model does not hold (one read
+            // from OpenDocument): the record with empty properties
+            revisionMark(b, "w:rPrChange", s.revision);
+            b.setLength(b.length() - 2);
+            b.append("><w:rPr/></w:rPrChange>");
+        }
         b.append("</w:rPr>");
     }
 

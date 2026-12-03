@@ -1485,11 +1485,18 @@ final class OdtWriter {
         return change(r, deletedText, null);
     }
 
+    /// Whether `r` is a tracked formatting change, which ODF records as a format-change region
+    /// around text that stays, never as an insertion.
+    private static boolean formatChange(Revision r) {
+        return Revision.PROPERTY_CHANGE.equals(r.kind);
+    }
+
     /// Records a changed region; deleted text that was a link keeps its link.
     private String change(Revision r, String deletedText, String link) {
         String id = "ct" + ++changeCount;
         changes.append("<text:changed-region text:id=\"").append(id).append("\">")
-                .append(r.isDeletion() ? "<text:deletion>" : "<text:insertion>")
+                .append(r.isDeletion() ? "<text:deletion>" : formatChange(r) ? "<text:format-change>"
+                        : "<text:insertion>")
                 .append("<office:change-info><dc:creator>");
         DocxWriter.esc(changes, r.author == null ? "" : r.author);
         changes.append("</dc:creator><dc:date>");
@@ -1515,6 +1522,8 @@ final class OdtWriter {
                 changes.append("</text:a>");
             }
             changes.append("</text:p></text:deletion>");
+        } else if (formatChange(r)) {
+            changes.append("</text:format-change>");
         } else {
             changes.append("</text:insertion>");
         }

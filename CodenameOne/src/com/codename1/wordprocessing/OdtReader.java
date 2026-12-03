@@ -1205,11 +1205,14 @@ final class OdtReader {
                     depth++;
                 }
             }
-            if (id == null || kind == null || "format-change".equals(kind)) {
+            if (id == null || kind == null) {
                 continue;
             }
+            // a format-change region marks text that stays, formatted differently: its runs
+            // carry a formatting change (ODF keeps no earlier properties to restore)
             Revision r = new Revision(id, "deletion".equals(kind) ? Revision.DELETE
-                    : Revision.INSERT, author, date);
+                    : "format-change".equals(kind) ? Revision.PROPERTY_CHANGE : Revision.INSERT,
+                    author, date);
             changes.put(id, r);
             if (r.isDeletion()) {
                 RichText text = deleted.build();

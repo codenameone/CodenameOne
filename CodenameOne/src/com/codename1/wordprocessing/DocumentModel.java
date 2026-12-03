@@ -946,7 +946,12 @@ public class DocumentModel {
                         continue;
                     }
                     changed++;
-                    if (accept == r.isDeletion()) {
+                    if (Revision.PROPERTY_CHANGE.equals(r.kind)) {
+                        // a formatting change keeps its text either way: accepted, the
+                        // current format stays; rejected, the earlier one comes back when the
+                        // run holds it (ResolveFormat above), and only the record goes
+                        t = t.restyle(i, i + 1, new SetRevision(null));
+                    } else if (accept == r.isDeletion()) {
                         t = t.delete(i, i + 1);
                         removed[i] = true;
                     } else {
