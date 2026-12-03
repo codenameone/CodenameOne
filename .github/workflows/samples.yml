@@ -944,7 +944,7 @@ jobs:
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') && (always()) }}
       uses: actions/upload-artifact@v7
       with:
-        name: savor-backend-${{ matrix.database }}-tests
+        name: parley-backend-${{ matrix.database }}-tests
         path: scripts/parley/backend/target/surefire-reports/**
         if-no-files-found: warn
         retention-days: 14

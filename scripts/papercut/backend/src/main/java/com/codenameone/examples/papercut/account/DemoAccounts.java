@@ -86,12 +86,12 @@ public class DemoAccounts {
         accounts.create(TROUBLE, PASSWORD, "Too Sharp", false);
         run(PLAYER, Modes.CLASSIC, 182000, 240, now - 3 * Clock.DAY);
         run(PLAYER, Modes.FOLD, 96000, 150, now - Clock.DAY);
-        run(RIVAL, Modes.CLASSIC, 214000, 260, now - 2 * 60 * 60 * 1000L);
-        run(RIVAL, Modes.DAILY, 121000, 190, now - 60 * 60 * 1000L);
+        run(RIVAL, Modes.CLASSIC, 214000, 260, today(now, 2 * 60 * 60 * 1000L));
+        run(RIVAL, Modes.DAILY, 121000, 190, today(now, 60 * 60 * 1000L));
         // Ten thousand points a second: possible, so kept, but past the
         // suspicious line, so it waits in the console's flag queue.
         runs.accept(TROUBLE, Modes.CLASSIC, new RunDto(null, Modes.CLASSIC, 600000, 200, 0, 60, 20),
-                now - 30 * 60 * 1000L);
+                today(now, 30 * 60 * 1000L));
         long state = 20261120L;
         for (int i = 0; i < FIELD.length; i++) {
             String who = "rival" + (i + 1) + "@papercut.example";
@@ -107,13 +107,21 @@ public class DemoAccounts {
                     }
                     int seconds = 90 + (int) ((state >>> 20) % 420);
                     long score = seconds * (400L + (state >>> 40) % 1800);
-                    run(who, mode, score, seconds, now - ages[a] - (state >>> 45) % 3600000L);
+                    long ago = ages[a] + (state >>> 45) % 3600000L;
+                    run(who, mode, score, seconds, a == 2 ? today(now, ago) : now - ago);
                 }
             }
         }
         friends.add(PLAYER, RIVAL);
         friends.add(PLAYER, "rival1@papercut.example");
         friends.add(PLAYER, "rival2@papercut.example");
+    }
+
+    /// `ago` before `now`, but never before the day `now` is in. A run meant for
+    /// today's boards that lands on yesterday leaves them empty -- every start
+    /// in the first two hours of a UTC day did, and the nightly CI starts there.
+    private static long today(long now, long ago) {
+        return Math.max(Clock.dayOf(now), now - ago);
     }
 
     /// A believable run: enough cuts for the score, well inside `ScoreBounds`.
