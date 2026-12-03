@@ -252,8 +252,33 @@ final class OdfFrames {
     // whether every prefix named in markup is one the writer binds, to the same namespace
     private boolean prefixesBound(String xml) {
         int n = xml.length();
+        // names only occur inside a tag and outside its quoted values: a colon in the text
+        // ("Figure 2.3: ...") or in a value is not a prefix
+        boolean inTag = false;
+        char quote = 0;
         for (int i = 0; i < n; i++) {
             char c = xml.charAt(i);
+            if (quote != 0) {
+                if (c == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == '<') {
+                inTag = true;
+                continue;
+            }
+            if (!inTag) {
+                continue;
+            }
+            if (c == '>') {
+                inTag = false;
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                quote = c;
+                continue;
+            }
             if (c != ':') {
                 continue;
             }

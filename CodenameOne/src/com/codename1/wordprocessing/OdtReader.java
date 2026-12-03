@@ -109,6 +109,9 @@ final class OdtReader {
     private String watermark;
     private boolean sawWatermark;
     private boolean inBody;
+
+    /// Whether the styles being read are content.xml's automatic ones.
+    private boolean contentStyles;
     private boolean bodyStarted;
     private PageSpec firstPage;
     private int lineNumbers;
@@ -200,7 +203,9 @@ final class OdtReader {
             }
             String n = x.name;
             if ("automatic-styles".equals(n)) {
+                contentStyles = true;
                 readStyleChildren(x);
+                contentStyles = false;
             } else if ("tracked-changes".equals(n)) {
                 trackChanges = !"false".equals(x.attr("track-changes"));
                 readChanges(x);
@@ -614,7 +619,10 @@ final class OdtReader {
                     }
                     lx.skipElement();
                 }
-                if (name != null && automaticListName(name)) {
+                // a picture-bullet list of content.xml under any name (Word's LFO15) is
+                // automatic too, carried even when no paragraph uses it
+                if (name != null && (automaticListName(name)
+                        || contentStyles && raw.indexOf("list-level-style-image") >= 0)) {
                     automaticLists.put(name, raw);
                 }
                 if (name != null && raw.indexOf("list-level-style-image") >= 0) {
@@ -1063,8 +1071,8 @@ final class OdtReader {
     }
 
     /// The automatic list styles no paragraph used, renamed so they never meet a name the
-    /// writer makes; null when there are none. One holding a picture bullet is left out: its
-    /// picture is a package part only a used list carries.
+    /// writer makes; null when there are none. One holding a picture bullet is kept too: the
+    /// package carries every entry the final markup names, so its picture travels with it.
     private String unusedLists() {
         StringBuilder b = new StringBuilder();
         for (Map.Entry<String, String> e : automaticLists.entrySet()) {
@@ -1072,8 +1080,7 @@ final class OdtReader {
             String mark = "style:name=\"" + e.getKey() + "\"";
             int at = raw.indexOf(mark);
             int gt = raw.indexOf('>');
-            if (usedLists.contains(e.getKey()) || at < 0 || at > gt || OdtWriter.ownListStyle(raw)
-                    || raw.indexOf("list-level-style-image") >= 0) {
+            if (usedLists.contains(e.getKey()) || at < 0 || at > gt || OdtWriter.ownListStyle(raw)) {
                 continue;
             }
             b.append(raw.substring(0, at)).append("style:name=\"").append(OdfFrames.RENAMED)
@@ -1201,17 +1208,45 @@ final class OdtReader {
             if (r.isDeletion()) {
                 RichText text = deleted.build();
                 deletions.put(id, text);
-                if (hasList && text.length() > 0) {
+                boolean objects = withObject(text);
+                // a deletion whose text is blank held markup the model has no run for (a
+                // placeholder): its region goes back as read
+                boolean blank = body.length() > 0 && text.plainText().trim().length() == 0;
+                if ((hasList || objects) && text.length() > 0 || blank) {
                     if (frames == null) {
                         frames = new OdfFrames(parts);
                     }
                     OdfFrames.Kept k = frames.keep(body.toString());
                     if (k != null) {
-                        deletionMarkup.put(text.plainText(), k);
+                        deletionMarkup.put(objects || blank ? deletedText(text) : text.plainText(), k);
                     }
                 }
             }
         }
+    }
+
+    /// Whether deleted text `t` holds an inline object (a field, a placeholder).
+    private static boolean withObject(RichText t) {
+        for (int i = 0; i < t.runCount(); i++) {
+            if (t.runObject(i) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The shown text of every run of deleted text `t`, objects included; an object's
+    /// replacement character reads as the space plain text holds in its place.
+    private static String deletedText(RichText t) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < t.runCount(); i++) {
+            String s = t.runText(i);
+            for (int c = 0; c < s.length(); c++) {
+                char ch = s.charAt(c);
+                b.append(ch == '\uFFFC' ? ' ' : ch);
+            }
+        }
+        return b.toString();
     }
 
     /// Appends the text of deleted paragraph `x` (positioned on its start) to `deleted`, a
@@ -1381,6 +1416,10 @@ final class OdtReader {
                     content(x, out, list);
                 }
             } else if ("tracked-changes".equals(n)) {
+                // the log's own switch, where it sits in office:text, is the source's setting
+                if (inBody && list == null) {
+                    trackChanges = !"false".equals(x.attr("track-changes"));
+                }
                 readChanges(x);
             } else if ("forms".equals(n) && inBody && list == null && forms == null) {
                 // the form model draw:control elements name by id: carried whole, with the
@@ -2013,7 +2052,11 @@ final class OdtReader {
             } else if ("change".equals(n)) {
                 Revision r = changes.get(x.attr("change-id"));
                 RichText deleted = deletions.get(x.attr("change-id"));
-                if (r != null && deleted != null) {
+                if (r != null && deleted != null && withObject(deleted)) {
+                    // a deleted field or placeholder: its shown text as one deleted run, whose
+                    // region the writer puts back as it was read while that text is unchanged
+                    p.text.append(deletedText(deleted), deleted.runStyle(0).withRevision(r));
+                } else if (r != null && deleted != null) {
                     for (int i = 0; i < deleted.runCount(); i++) {
                         if (deleted.runObject(i) == null) {
                             p.text.append(deleted.runText(i), deleted.runStyle(i).withRevision(r));

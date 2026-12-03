@@ -1112,7 +1112,16 @@ final class OdtWriter {
                     b.append('>');
                     lastSpace = true;
                 } else if (object != null) {
-                    inline(b, object, style);
+                    // an inserted field or picture is wrapped in its change marks, as text is
+                    String change = style.revision == null || style.revision.isDeletion() ? null
+                            : change(style.revision, null);
+                    if (change != null) {
+                        b.append("<text:change-start text:change-id=\"").append(change).append("\"/>");
+                    }
+                    inline(b, object, change == null ? style : style.withRevision(null));
+                    if (change != null) {
+                        b.append("<text:change-end text:change-id=\"").append(change).append("\"/>");
+                    }
                 } else {
                     span(b, s.substring(start, end), style);
                 }
