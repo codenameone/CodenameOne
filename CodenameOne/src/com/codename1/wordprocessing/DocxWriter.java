@@ -92,6 +92,9 @@ final class DocxWriter {
         this.numOffset = Math.max(0, maxId(doc.sourceNumbering, "w:num", "w:numId"));
     }
 
+    // the marks of fields whose code runs over two paragraphs that are written; see spanMarks
+    private final Set<FieldMark> spanMarks = new HashSet<FieldMark>();
+
     static void write(Document doc, OutputStream out) throws IOException {
         new DocxWriter(doc).write(out);
     }
@@ -107,6 +110,7 @@ final class DocxWriter {
                 commentIds.put(c.id, Integer.valueOf(n++));
             }
         }
+        spanMarks(doc.blocks, spanMarks);
         headerParts();
         StringBuilder body = new StringBuilder();
         body.append(XML).append("<w:document").append(NS).append('>');
@@ -2699,6 +2703,63 @@ final class DocxWriter {
         close(b, plain);
     }
 
+    /// Adds to `ok` every mark of a field whose code runs over two paragraphs (see
+    /// [FieldMark.Span]) that is still where it was read in `blocks`: the begin mark last in its
+    /// paragraph, the code continuation first in the next one, and the end mark after it. An
+    /// edit that moved, removed or copied any of them leaves the whole span out, so the field
+    /// falls back to the result text the paragraphs show.
+    ///
+    /// #### Parameters
+    ///
+    /// - `blocks`: the body's top-level blocks
+    ///
+    /// - `ok`: receives the marks that are written
+    static void spanMarks(List<Block> blocks, Set<FieldMark> ok) {
+        Map<FieldMark.Span, List<int[]>> where = new HashMap<FieldMark.Span, List<int[]>>();
+        Map<FieldMark.Span, List<FieldMark>> marks = new HashMap<FieldMark.Span, List<FieldMark>>();
+        for (int i = 0; i < blocks.size(); i++) {
+            Block blk = blocks.get(i);
+            if (!(blk instanceof Paragraph)) {
+                continue;
+            }
+            RichText t = ((Paragraph) blk).text;
+            int offset = 0;
+            for (int r = 0; r < t.runCount(); r++) {
+                Inline o = t.runObject(r);
+                int len = t.runText(r).length();
+                if (o instanceof FieldMark && ((FieldMark) o).span != null) {
+                    FieldMark m = (FieldMark) o;
+                    List<int[]> w = where.get(m.span);
+                    if (w == null) {
+                        w = new ArrayList<int[]>();
+                        where.put(m.span, w);
+                        marks.put(m.span, new ArrayList<FieldMark>());
+                    }
+                    w.add(new int[] {i, offset, t.length() - offset - len});
+                    marks.get(m.span).add(m);
+                }
+                offset += len;
+            }
+        }
+        for (Map.Entry<FieldMark.Span, List<int[]>> e : where.entrySet()) {
+            List<int[]> w = e.getValue();
+            List<FieldMark> m = marks.get(e.getKey());
+            int count = e.getKey().count;
+            boolean good = count >= 2 && w.size() == count;
+            for (int k = 0; good && k < count; k++) {
+                good = m.get(k).spanIndex == k;
+            }
+            // the begin ends its paragraph and the code goes on at the start of the next
+            good = good && w.get(0)[2] == 0 && w.get(1)[0] == w.get(0)[0] + 1 && w.get(1)[1] == 0;
+            if (good && count == 3) {
+                good = w.get(2)[0] > w.get(1)[0] || w.get(2)[1] > w.get(1)[1];
+            }
+            if (good) {
+                ok.addAll(m);
+            }
+        }
+    }
+
     private void inlineObject(StringBuilder b, Inline o, TextStyle style) {
         if (o instanceof Equation) {
             // m:oMath is a sibling of w:r inside the paragraph, never inside a run
@@ -2712,6 +2773,13 @@ final class DocxWriter {
             contentControl(b, (ContentControl) o, style);
         } else if (o instanceof FieldMark) {
             FieldMark m = (FieldMark) o;
+            if (m.span != null && !spanMarks.contains(m)) {
+                return;
+            }
+            if (m.span != null && !m.isBegin() && m.docxXml != null) {
+                b.append(m.docxXml);
+                return;
+            }
             open(b, style.withLink(null));
             b.append("<w:r>");
             runProps(b, style, null);
@@ -2721,10 +2789,18 @@ final class DocxWriter {
                     b.append(" w:fldLock=\"1\"");
                 }
                 if (m.formData != null) {
-                    b.append('>').append(m.formData).append("</w:fldChar></w:r><w:r>");
+                    b.append('>').append(m.formData).append("</w:fldChar></w:r>");
                 } else {
-                    b.append("/></w:r><w:r>");
+                    b.append("/></w:r>");
                 }
+                if (m.docxXml != null) {
+                    // a code that runs on into the next paragraph: its runs as read, with
+                    // no separator here
+                    b.append(m.docxXml);
+                    close(b, style.withLink(null));
+                    return;
+                }
+                b.append("<w:r>");
                 runProps(b, style, null);
                 textElement(b, instrTag(style), " " + m.instruction + " ");
                 b.append("</w:r><w:r>");

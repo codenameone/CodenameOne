@@ -1254,6 +1254,11 @@ final class OdtWriter {
     /// field it stands for -- a form field by its type and form data, any other field as
     /// LibreOffice keeps a field it does not handle, by its code.
     private void fieldMark(StringBuilder b, FieldMark m) {
+        if (m.span != null) {
+            // a Word field whose code runs over two paragraphs: OpenDocument has no such
+            // mark, so its result stays as the plain text the paragraphs hold
+            return;
+        }
         if (m.odfXml != null) {
             b.append(m.odfXml);
             return;

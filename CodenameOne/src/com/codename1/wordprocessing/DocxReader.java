@@ -2146,6 +2146,11 @@ final class DocxReader {
         TextStyle fieldStyle;
         TextStyle fieldMarkStyle;
         TextStyle fieldCodeStyle;
+        // the open field's code runs after its begin run, as read, while it may run past the
+        // paragraph; null when the runs cannot be kept
+        StringBuilder codeXml; //NOPMD AvoidStringBufferField - one field code, reset per field
+        // the open field's begin run held nothing after its field character
+        boolean beginRunClean;
         ParaState(String id) {
             this.id = id;
         }
@@ -2212,6 +2217,27 @@ final class DocxReader {
         }
         if (!propsDone) {
             st.base = paragraphBase(styleId);
+        }
+        if (codeCarry != null && carryOwner != st) { //NOPMD CompareObjectsWithEquals - the same paragraph
+            // the code did not reach its separator in the next paragraph: read its runs
+            // as any others, and the span is never written
+            replayCarry(st);
+        }
+        if (st.fieldDepth > 0 && st.result == null && st.codeXml != null && st.beginRunClean
+                && !st.fieldAbandoned && codeCarry == null && !fieldEndDue) {
+            // a field whose code runs on into the next paragraph (an IF whose condition
+            // ends there): the begin carries the code runs read here, and the next
+            // paragraph's runs up to the separator are carried as read
+            carrySpan = new FieldMark.Span();
+            st.text.append(new FieldMark(st.instr.toString().trim(), st.fieldLocked, st.formData,
+                    st.codeXml.toString(), carrySpan, 0), st.fieldCodeStyle != null
+                    ? st.fieldCodeStyle : style(st.base, st.link, st.revision));
+            codeCarry = new StringBuilder();
+            carryRaws.clear();
+            carryDepth = st.fieldDepth;
+            carryOwner = st;
+            st.formData = null;
+            st.fieldLocked = false;
         }
         if (st.fieldDepth > 0 && st.result != null) {
             // a field whose result runs past this paragraph: keep what it showed here, after
@@ -2457,6 +2483,19 @@ final class DocxReader {
 
     /// A field still open when its paragraph ended; its result continues as ordinary text.
     private ParaState pendingField;
+
+    // the runs of the paragraph after one whose field code runs past it, kept as read until
+    // the field's separator; null when no such code is open. See FieldMark.Span
+    private StringBuilder codeCarry; //NOPMD AvoidStringBufferField - one field code at a time
+    // the same runs as raw XML, read as any others when the span cannot be kept
+    private final List<String> carryRaws = new ArrayList<String>();
+    // the depth of fields open in the carried code
+    private int carryDepth;
+    // the paragraph whose field code is carried
+    private ParaState carryOwner;
+    // the span being carried, and the one whose end mark is due
+    private FieldMark.Span carrySpan;
+    private FieldMark.Span endSpan;
     // the ends still to come of a field whose begin mark an earlier paragraph took (see
     // FieldMark), counting the fields nested in it that were open there too
     private int openFieldEnds;
@@ -3067,7 +3106,20 @@ final class DocxReader {
             }
             x.skipElement();
         } else if ("r".equals(n)) {
-            run(x, st);
+            if (codeCarry != null && carryOwner != st) { //NOPMD CompareObjectsWithEquals - the same paragraph
+                carryRun(x.rawElement(), st);
+            } else if (st.codeXml != null && st.fieldDepth > 0 && !st.fieldResult) {
+                String raw = x.rawElement();
+                String kept = keptRun(raw);
+                if (kept == null) {
+                    st.codeXml = null;
+                } else {
+                    st.codeXml.append(kept);
+                }
+                run(reread(raw), st);
+            } else {
+                run(x, st);
+            }
         } else if ("hyperlink".equals(n) && x.isEmptyElement()) {
             // an empty link covers nothing: a zero-width mark kept where it stood, without the
             // relationship, which names a target only the source package holds
@@ -3569,6 +3621,7 @@ final class DocxReader {
         String charStyle = null;
         Note pendingNote = null;
         TextStyle pendingStyle = null;
+        boolean afterBegin = false;
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
                 throw new IOException("The Word document is truncated");
@@ -3577,6 +3630,9 @@ final class DocxReader {
                 continue;
             }
             String n = x.name;
+            if (afterBegin) {
+                st.beginRunClean = false;
+            }
             if ("rPr".equals(n)) {
                 direct = new Props();
                 charStyle = runPropsWithStyle(x, direct);
@@ -3678,6 +3734,7 @@ final class DocxReader {
                     st.fieldCodeStyle = style;
                     // a form field's data (its name, entries, defaults), kept as written
                     st.formData = fieldFormData(x);
+                    afterBegin = true;
                     continue;
                 }
             } else if ("commentReference".equals(n)) {
@@ -3924,6 +3981,93 @@ final class DocxReader {
         return out;
     }
 
+    /// Carries one run of the paragraph after a field code that ran past its paragraph (see
+    /// [FieldMark.Span]), as read, following the field characters in it until the code's
+    /// separator, or its end when it has none. A run holding text, or anything after that
+    /// character, cannot be carried: the span is then given up and the runs read as any others.
+    ///
+    /// #### Parameters
+    ///
+    /// - `raw`: the run as written
+    ///
+    /// - `st`: the paragraph being read
+    private void carryRun(String raw, ParaState st) throws IOException {
+        carryRaws.add(raw);
+        String kept = keptRun(raw);
+        if (kept == null || raw.indexOf(":t>") >= 0 || raw.indexOf(":t ") >= 0) {
+            replayCarry(st);
+            return;
+        }
+        codeCarry.append(kept);
+        String key = "fldCharType=\"";
+        int i = raw.indexOf(key);
+        while (i >= 0) {
+            int v = i + key.length();
+            int q = raw.indexOf('"', v);
+            if (q < 0) {
+                replayCarry(st);
+                return;
+            }
+            String type = raw.substring(v, q);
+            boolean done = false;
+            boolean endDue = false;
+            if ("begin".equals(type)) {
+                carryDepth++;
+            } else if ("end".equals(type)) {
+                carryDepth--;
+                done = carryDepth == 0;
+            } else if ("separate".equals(type) && carryDepth == 1) {
+                done = true;
+                endDue = true;
+            }
+            if (done) {
+                // nothing may follow the character in its run but the run's own close
+                int close = raw.indexOf('>', q);
+                int next = close < 0 ? -1 : raw.indexOf('<', close);
+                while (next >= 0 && raw.startsWith("</", next)) {
+                    next = raw.indexOf('<', next + 1);
+                }
+                if (next >= 0) {
+                    replayCarry(st);
+                    return;
+                }
+                FieldMark.Span span = carrySpan;
+                st.text.append(new FieldMark(null, false, null, codeCarry.toString(), span, 1),
+                        style(st.base, st.link, st.revision));
+                codeCarry = null;
+                carryRaws.clear();
+                carrySpan = null;
+                carryOwner = null;
+                if (endDue) {
+                    endSpan = span;
+                    openFieldEnds = 1;
+                    fieldEndDue = true;
+                } else {
+                    span.count = 2;
+                }
+                return;
+            }
+            i = raw.indexOf(key, q);
+        }
+    }
+
+    /// Gives up the carried field code: the runs carried so far are read as any others, and
+    /// the span, never completed, is not written.
+    ///
+    /// #### Parameters
+    ///
+    /// - `st`: the paragraph being read
+    private void replayCarry(ParaState st) throws IOException {
+        List<String> raws = new ArrayList<String>(carryRaws);
+        codeCarry = null;
+        carryRaws.clear();
+        carrySpan = null;
+        carryOwner = null;
+        for (String raw : raws) {
+            run(reread(raw), st);
+        }
+    }
+
     private void fieldChar(String type, ParaState st, TextStyle runStyle) {
         if ("begin".equals(type)) {
             if (st.fieldDepth == 0 && pendingField != null) {
@@ -3931,6 +4075,8 @@ final class DocxReader {
             }
             st.fieldDepth++;
             if (st.fieldDepth == 1) {
+                st.codeXml = inMainBody || keptPart != null ? new StringBuilder() : null;
+                st.beginRunClean = true;
                 st.fieldResult = false;
                 st.fieldAbandoned = false;
                 st.instr.setLength(0);
@@ -3939,21 +4085,36 @@ final class DocxReader {
             }
         } else if ("separate".equals(type)) {
             if (st.fieldDepth == 1) {
+                st.codeXml = null;
                 st.fieldResult = true;
                 st.result = new RichText.Builder();
             }
         } else if ("end".equals(type)) {
             if (st.fieldDepth == 0) {
                 // the end of a field that began in an earlier paragraph
+                boolean stray = pendingField == null && openFieldEnds == 0 && !fieldEndDue;
                 pendingField = null;
+                if (stray) {
+                    // an end with no field open anywhere (its begin was deleted): Word keeps
+                    // it and ignores it, and so does this
+                    st.append(new FieldMark(null, false, null), runStyle != null ? runStyle
+                            : style(st.base, st.link, st.revision));
+                    return;
+                }
                 if (openFieldEnds > 0) {
                     openFieldEnds--;
                 }
                 if (openFieldEnds == 0 && fieldEndDue) {
                     fieldEndDue = false;
+                    FieldMark.Span span = endSpan;
+                    endSpan = null;
+                    if (span != null) {
+                        span.count = 3;
+                    }
                     // the end run keeps its own formatting (its bCs, noProof...), as read
-                    st.append(new FieldMark(null, false, null), runStyle != null ? runStyle
-                            : style(st.base, st.link, st.revision));
+                    st.append(span == null ? new FieldMark(null, false, null)
+                            : new FieldMark(null, false, null, null, span, 2), runStyle != null
+                            ? runStyle : style(st.base, st.link, st.revision));
                 }
                 return;
             }

@@ -41,8 +41,40 @@ final class FieldMark implements Inline {
     // field:fieldmark, which writes nothing), null when not read from OpenDocument
     final String odfXml;
 
+    // the Word runs carried verbatim for a field whose code runs past its paragraph: on a
+    // begin mark the code runs after the begin run, on a code continuation mark (no
+    // instruction) the runs of the next paragraph up to and including the field's separator.
+    // Null on any other mark
+    final String docxXml;
+
+    // the marks of one field whose code runs past its paragraph share this; null otherwise
+    final Span span;
+
+    // this mark's place in its span: 0 the begin, 1 the code continuation, 2 the end
+    final int spanIndex;
+
+    /// The marks of one field whose code runs over two paragraphs. The writer gives the
+    /// carried runs back only while every mark of the span is still in place, in order and
+    /// where it was read; otherwise it writes none of them and the field's result stays as
+    /// the plain text the paragraphs hold.
+    static final class Span {
+        // the number of marks the span ended with once read, 0 while it is incomplete
+        int count;
+    }
+
     FieldMark(String instruction, boolean locked, String formData) {
         this(instruction, locked, formData, null);
+    }
+
+    FieldMark(String instruction, boolean locked, String formData, String docxXml, Span span,
+            int spanIndex) {
+        this.instruction = instruction;
+        this.locked = locked;
+        this.formData = formData;
+        this.odfXml = null;
+        this.docxXml = docxXml;
+        this.span = span;
+        this.spanIndex = spanIndex;
     }
 
     FieldMark(String instruction, boolean locked, String formData, String odfXml) {
@@ -50,6 +82,9 @@ final class FieldMark implements Inline {
         this.locked = locked;
         this.formData = formData;
         this.odfXml = odfXml;
+        this.docxXml = null;
+        this.span = null;
+        this.spanIndex = 0;
     }
 
     /// Whether this is the begin mark.
