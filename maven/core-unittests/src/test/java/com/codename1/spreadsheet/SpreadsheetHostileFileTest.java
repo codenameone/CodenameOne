@@ -104,6 +104,26 @@ class SpreadsheetHostileFileTest extends UITestBase {
         assertEquals(30, s.getRowHeight(3), 0.001);
     }
 
+    /// An inline string's runs format it in the table of strings the writer moves it into.
+    @Test
+    void anInlineStringKeepsItsRuns() throws Exception {
+        byte[] src = xlsx("<row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><r><rPr><b val=\"1\"></b></rPr><t>Bold</t></r>"
+                + "<r><t xml:space=\"preserve\"> plain</t></r></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>x</t></is></c></row>", null);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Workbook wb = Workbook.read(new ByteArrayInputStream(src), Workbook.Format.XLSX);
+        assertEquals("Bold plain", wb.getSheet(0).getValueAt(0, 0));
+        wb.write(out, Workbook.Format.XLSX);
+        String strings = new String(unzip(out.toByteArray(), "xl/sharedStrings.xml"), "UTF-8");
+        assertTrue(strings.contains("<si><r><rPr><b val=\"1\"/></rPr><t>Bold</t></r>"), strings);
+        assertTrue(strings.contains("<si><t>x</t></si>"), strings);
+        // an edited value drops the runs: they formatted the old text
+        wb.getSheet(0).setValueAt(0, 0, "New");
+        out.reset();
+        wb.write(out, Workbook.Format.XLSX);
+        strings = new String(unzip(out.toByteArray(), "xl/sharedStrings.xml"), "UTF-8");
+        assertTrue(!strings.contains("Bold") && strings.contains("<t>New</t>"), strings);
+    }
+
     private static byte[] zip(String... namesAndParts) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         ZipOutputStream zip = new ZipOutputStream(bytes);

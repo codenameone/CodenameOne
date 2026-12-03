@@ -5530,6 +5530,9 @@ public final class PackagePassthrough {
                 // a derived part (Word 2010's styles copy) loses nothing when it is dropped,
                 // even while a glossary keeps a part of the same type to compare it with
                 byte[] data = withoutEmptyRuns(e.getValue());
+                if (t.endsWith(".worksheet+xml")) {
+                    data = withoutBareCells(data);
+                }
                 if (t.endsWith(".worksheet+xml") && outShared.length() > 0) {
                     data = withoutSharedInlineStrings(data, outShared.toString());
                 }
@@ -7781,6 +7784,69 @@ public final class PackagePassthrough {
     /// way: the source's `is` and `t` are then missing from the sheet, though not one character
     /// is lost. An inline string with runs (`r`), or whose text the shared strings lack, is
     /// kept and checked as before.
+    /// A worksheet without its bare cells, for the loss check only: a self-closed `c` with
+    /// nothing but its reference holds no value, style or type, so a writer that leaves it
+    /// out loses nothing, and the row it stood in is then judged as the empty row it is.
+    private static byte[] withoutBareCells(byte[] data) {
+        String s = str(data);
+        StringBuilder b = null;
+        int copied = 0;
+        for (int at = s.indexOf("<c r=\""); at >= 0; at = s.indexOf("<c r=\"", at + 1)) {
+            int q = s.indexOf('"', at + 6);
+            if (q > 0 && q + 2 < s.length() && s.charAt(q + 1) == '/' && s.charAt(q + 2) == '>') {
+                if (b == null) {
+                    b = new StringBuilder(s.length());
+                }
+                b.append(s, copied, at);
+                copied = q + 3;
+            }
+        }
+        if (b == null) {
+            return data;
+        }
+        b.append(s, copied, s.length());
+        return utf8(b.toString());
+    }
+
+    /// `xml` with every element that holds nothing written self-closed, `<b val="0"></b>`
+    /// as `<b val="0"/>`, as a writer that keeps the markup through a parser writes it.
+    private static String selfClosed(String xml) {
+        StringBuilder b = new StringBuilder(xml.length());
+        int from = 0;
+        for (int at = xml.indexOf("></"); at >= 0; at = xml.indexOf("></", at + 1)) {
+            int lt = xml.lastIndexOf('<', at);
+            int end = xml.indexOf('>', at + 3);
+            if (lt < from || end < 0 || xml.charAt(lt + 1) == '/') {
+                continue;
+            }
+            int n = lt + 1;
+            while (n < at && xml.charAt(n) > ' ') {
+                n++;
+            }
+            if (xml.substring(lt + 1, n).equals(xml.substring(at + 3, end))) {
+                b.append(xml, from, at).append("/>");
+                from = end + 1;
+                at = end;
+            }
+        }
+        return b.append(xml, from, xml.length()).toString();
+    }
+
+    private static String lineBreaksAsReferences(String text) {
+        StringBuilder b = new StringBuilder(text.length() + 8);
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\n') {
+                b.append("&#10;");
+            } else if (c == '\r') {
+                b.append("&#13;");
+            } else {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
     private static byte[] withoutSharedInlineStrings(byte[] data, String shared) {
         String s = str(data);
         if (s.indexOf("<is>") < 0) {
@@ -7795,13 +7861,17 @@ public final class PackagePassthrough {
                 break;
             }
             String inner = s.substring(at + 4, end);
-            boolean same = false;
-            if (inner.indexOf("<r>") < 0 && inner.indexOf("<r ") < 0 && inner.startsWith("<t")) {
+            // a rich one is the same when the table holds its runs as they were
+            boolean same = shared.indexOf("<si>" + inner + "</si>") >= 0
+                    || shared.indexOf("<si>" + selfClosed(inner) + "</si>") >= 0;
+            if (!same && inner.indexOf("<r>") < 0 && inner.indexOf("<r ") < 0 && inner.startsWith("<t")) {
                 int gt = inner.indexOf('>');
                 int close = inner.indexOf("</t>");
                 if (gt > 0 && close > gt && inner.charAt(gt - 1) != '/') {
                     String text = inner.substring(gt + 1, close);
-                    same = shared.indexOf(">" + text + "</t>") >= 0;
+                    // a line break the source wrote raw, the writer writes as a reference
+                    same = shared.indexOf(">" + text + "</t>") >= 0
+                            || shared.indexOf(">" + lineBreaksAsReferences(text) + "</t>") >= 0;
                 }
             }
             if (same) {
@@ -8017,7 +8087,8 @@ public final class PackagePassthrough {
                         || parent.startsWith("Excel_20_Built-in_20_"));
             }
             if (!(plainCell && plainCellParagraph(name, attrs))
-                    && !inert(name, attrs, closed) && !drawingNoOp(name, attrs, closed)
+                    && !inert(name, attrs, closed || s.startsWith("</" + name + ">", gt + 1))
+                    && !drawingNoOp(name, attrs, closed)
                     && !(emptyProperties(name, attrs)
                     && (closed || s.startsWith("</" + name + ">", gt + 1)))) {
                 set.add("{" + (uri == null ? prefix : transitional(uri)) + "}"
@@ -8173,11 +8244,11 @@ public final class PackagePassthrough {
             // names nothing; the writer leaves it out
             return true;
         }
-        if (("row".equals(name) || "x:row".equals(name))
-                || (empty && ("c".equals(name) || "x:c".equals(name)))) {
-            // a row stating only its number, the cell span Excel caches for loading and the
-            // descent it measured, holds nothing a writer must keep: its cells are checked as
-            // elements of their own. A cell with no style, type or value is no cell at all.
+        if (empty && ("row".equals(name) || "x:row".equals(name) || "c".equals(name)
+                || "x:c".equals(name))) {
+            // a row with no cells stating only its number, the cell span Excel caches for
+            // loading and the descent it measured, holds nothing a writer must keep; a cell
+            // with no style, type or value is no cell at all (see [#withoutBareCells])
             boolean bare = true;
             for (String k : attrs.keySet()) {
                 if (!k.startsWith("xmlns") && !"r".equals(k)

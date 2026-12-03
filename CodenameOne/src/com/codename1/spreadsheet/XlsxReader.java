@@ -1863,6 +1863,7 @@ final class XlsxReader {
             }
         }
         String raw = null;
+        String inlineRich = null;
         String formula = null;
         Node sharedNode = null;
         boolean array = false;
@@ -1878,7 +1879,13 @@ final class XlsxReader {
             if ("v".equals(x.name)) {
                 raw = x.elementText();
             } else if ("is".equals(x.name)) {
-                raw = readRichText(x, sb, "is");
+                // runs of an inline string are kept as a shared string's are: the writer
+                // moves every string into the table of strings, where they still format it
+                String element = x.rawElement();
+                raw = richText(element, sb, "is");
+                if (keepsRuns(element, "<is") && element.endsWith("</is>")) {
+                    inlineRich = "<si" + element.substring(3, element.length() - 5) + "</si>";
+                }
             } else if ("f".equals(x.name)) {
                 String kind = x.attr("t");
                 int si = x.count("si", -1, 0, Integer.MAX_VALUE);
@@ -1990,6 +1997,11 @@ final class XlsxReader {
             }
         } else if (value != null) {
             sheet.storeRaw(row, col, value);
+            if (inlineRich != null && type == T_INLINE && value instanceof String) {
+                Cell kept = sheet.rowCells(row)[col];
+                kept.rich = inlineRich;
+                kept.richText = (String) value;
+            }
         } else if (style == 0) {
             return;
         }
