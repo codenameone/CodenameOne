@@ -24,10 +24,13 @@ import com.codename1.gaming.platformer.Replay;
 import com.codenameone.examples.ledge.levels.LevelPack;
 import com.codenameone.examples.ledge.levels.LevelSketch;
 import com.codename1.gaming.platformer.Solver;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -63,10 +66,9 @@ class LevelsTest {
 
     @Test
     void sketchesCompileToTheShippedLevels() throws Exception {
-        Path src = Paths.get("..", "levels", "src");
+        File src = new File(new File("..", "levels"), "src");
         for (int i = 0; i < LevelPack.IDS.length; i++) {
-            String sketch = new String(Files.readAllBytes(src.resolve(LevelPack.IDS[i] + ".sketch")),
-                    StandardCharsets.UTF_8);
+            String sketch = read(new File(src, LevelPack.IDS[i] + ".sketch"));
             InputLog log = InputLog.decode(LevelPack.demo(i), 1 << 20);
             Replay.Result mine = Replay.run(LevelData.parse(LevelSketch.compile(sketch)), 5, log);
             Replay.Result shipped = Replay.run(LevelPack.load(i), 5, log);
@@ -82,23 +84,65 @@ class LevelsTest {
     @Test
     void recordsADemoWhenAsked() throws Exception {
         String ids = System.getProperty("ledge.record", "");
-        for (String id : ids.split(",")) {
-            id = id.trim();
+        // No String.split: the compiled backend's class library has no regex.
+        int from = 0;
+        while (from <= ids.length()) {
+            int comma = ids.indexOf(',', from);
+            int end = comma < 0 ? ids.length() : comma;
+            String id = ids.substring(from, end).trim();
+            from = end + 1;
             if (id.isEmpty()) {
                 continue;
             }
-            if (!id.matches("[0-9A-Za-z_-]{1,16}")) {
+            if (!isLevelId(id)) {
                 throw new IllegalArgumentException("A level id is letters, digits, - and _: " + id);
             }
-            Path levels = Paths.get("..", "levels");
-            LevelData level = LevelData.parse(new String(Files.readAllBytes(levels.resolve(id + ".json")),
-                    StandardCharsets.UTF_8));
+            File levels = new File("..", "levels");
+            LevelData level = LevelData.parse(read(new File(levels, id + ".json")));
             InputLog log = new Solver(level, 7, 1).solve(200_000_000L);
             assertNotNull(log, id + ": the solver found no route; make the level easier or check its exit");
             for (long seed : SEEDS) {
                 assertTrue(Replay.run(level, seed, log).isComplete(), id + " finishes on seed " + seed);
             }
-            Files.write(levels.resolve("demo").resolve(id + ".log"), log.encode().getBytes(StandardCharsets.UTF_8));
+            OutputStream out = new FileOutputStream(new File(new File(levels, "demo"), id + ".log"));
+            try {
+                out.write(log.encode().getBytes("UTF-8"));
+            } finally {
+                out.close();
+            }
+        }
+    }
+
+    // Letters, digits, - and _, at most 16: no regex, which the compiled
+    // backend's class library may not carry.
+    private static boolean isLevelId(String id) {
+        if (id.length() > 16) {
+            return false;
+        }
+        for (int i = 0; i < id.length(); i++) {
+            char c = id.charAt(i);
+            boolean ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                    || c == '-' || c == '_';
+            if (!ok) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Not java.nio.file: the compiled backend's class library has none.
+    private static String read(File f) throws IOException {
+        InputStream in = new FileInputStream(f);
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+            return new String(out.toByteArray(), "UTF-8");
+        } finally {
+            in.close();
         }
     }
 }
