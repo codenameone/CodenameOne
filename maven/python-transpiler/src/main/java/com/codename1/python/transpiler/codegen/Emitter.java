@@ -5136,7 +5136,8 @@ public final class Emitter {
         List<Layouts.Cls> o = guardOwners(name);
         if (o != null) {
             for (Layouts.Cls k : o) {
-                if (!k.frozenStores() && (k.typed == null || k.typed.typedField(k, name) == null)) {
+                if (!k.frozenStores() && (k.typed == null || k.typed.typedField(k, name) == null
+                        || k.typed.foreignSet(k, name, "k", "v") != null)) {
                     r.add(k);
                 }
             }
@@ -5190,6 +5191,16 @@ public final class Emitter {
             String m = mangle(e.getKey());
             o.append("\n    private static void s_").append(m).append("(Object o, Object v) {\n");
             for (Layouts.Cls k : setGuards.get(e.getKey())) {
+                String typedS = k.typed != null && k.typed.typedField(k, e.getKey()) != null
+                        ? k.typed.foreignSet(k, e.getKey(), "k", "v") : null;
+                if (typedS != null) {
+                    // A typed pair needs no dict check: the slot is the attribute
+                    // unless the instance has grown a dict, which takes the site.
+                    o.append("        if (o instanceof ").append(k.ref).append(") {\n            ").append(k.ref)
+                            .append(" k = (").append(k.ref).append(") o;\n            if (!k.extra) {\n                ")
+                            .append(typedS).append("                return;\n            }\n        }\n");
+                    continue;
+                }
                 o.append("        if (o instanceof ").append(k.ref).append(") {\n            ").append(k.ref)
                         .append(" k = (").append(k.ref).append(") o;\n            if (k.f_").append(m)
                         .append(" != null || !k.extra) {\n                k.f_").append(m)

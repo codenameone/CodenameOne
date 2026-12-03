@@ -816,6 +816,28 @@ final class TypedEmit {
         return box(new E(recv + ".t_" + m, t));
     }
 
+    /// Statements storing `v`, an object, into typed field `f` of `k` on
+    /// `recv` (an identifier of `k`'s Java class), or null when the field is
+    /// not held typed or the store needs more than the pair. For a generic
+    /// store helper (`s_` in Emitter): Richards' `packet.identity = ...` on
+    /// a packet held as Object went through the store site, by name.
+    String foreignSet(Layouts.Cls k, String f, String recv, String v) {
+        Ty t = typedField(k, f);
+        if (t == null || k.frozenStores()) {
+            return null;
+        }
+        String m = Emitter.mangle(f);
+        StringBuilder b = new StringBuilder();
+        if (t.k != Ty.K.INT) {
+            // An instance-typed pair would convert through a u_ unboxer, and those
+            // are emitted with the bodies that use them, before this helper is
+            // written (and per module, while `k` may be another module's).
+            return null;
+        }
+        storePair(recv + ".t_" + m, recv + ".b_" + m, new E(v, Ty.OBJECT), b, 4);
+        return b.toString();
+    }
+
     /// Typed fields no constructor is known to set (see Infer#openable):
     /// held as a guarded pair whose object half starts as Typed.UNSET.
     private final Map<Layouts.Cls, Set<String>> openFields = new HashMap<Layouts.Cls, Set<String>>();
