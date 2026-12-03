@@ -2661,7 +2661,7 @@ public final class Emitter {
     /// it: a parameter (bound on entry) that `o` never assigns or deletes and
     /// no nested scope rebinds through `nonlocal`. Its reads skip the
     /// unbound check.
-    private static boolean boundCell(Scope o, String n) {
+    static boolean boundCell(Scope o, String n) {
         return o != null && o.params.contains(n) && !o.assigned.contains(n) && !o.deleted.contains(n)
                 && !rebinds(o, o, n);
     }

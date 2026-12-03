@@ -1241,18 +1241,27 @@ public final class WholeProgram {
                 m.named.add(((Attribute) o).attr);
             }
             m.classValues |= "__class__".equals(((Attribute) o).attr);
-            m.annotationReads |= "__annotations__".equals(((Attribute) o).attr)
-                    || "get_type_hints".equals(((Attribute) o).attr) || "signature".equals(((Attribute) o).attr);
+            Attribute at = (Attribute) o;
+            m.annotationReads |= "__annotations__".equals(at.attr)
+                    || ("get_type_hints".equals(at.attr) || "signature".equals(at.attr)) && at.value instanceof Name
+                    && ("inspect".equals(((Name) at.value).id) || "typing".equals(((Name) at.value).id));
             m.dictViews |= "__dict__".equals(((Attribute) o).attr);
         } else if (o instanceof Name) {
             if (m.named != null) {
                 m.named.add(((Name) o).id);
             }
             m.classmethods |= "classmethod".equals(((Name) o).id);
-            m.annotationReads |= "get_type_hints".equals(((Name) o).id) || "signature".equals(((Name) o).id);
             m.dictViews |= "vars".equals(((Name) o).id);
+        } else if (o instanceof Constant) {
+            // getattr(f, "__annotations__"), as inspect reads them.
+            m.annotationReads |= ((Constant) o).kind == Constant.Kind.STR && "__annotations__".equals(((Constant) o).text);
         } else if (o instanceof ImportFrom) {
             ImportFrom f = (ImportFrom) o;
+            if ("inspect".equals(f.module) || "typing".equals(f.module) || "typing_extensions".equals(f.module)) {
+                for (Alias a : f.names) {
+                    m.annotationReads |= "signature".equals(a.name) || "get_type_hints".equals(a.name);
+                }
+            }
             for (Alias a : f.names) {
                 if ("*".equals(a.name)) {
                     m.stars.add(f.module == null ? "" : f.module);

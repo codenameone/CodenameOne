@@ -562,6 +562,10 @@ final class TypedEmit {
             }
         }
         Set<Infer.Fn> ok = new LinkedHashSet<Infer.Fn>(in.emitFns().values());
+        for (Infer.Fn f : in.typedNested()) {
+            byScope.put(f.def.scope, f);
+            ok.add(f);
+        }
         for (Infer.Fn f : in.emitFns().values()) {
             // Nothing reaches it: there is no body to type, and no types
             // its calls and stores were held to.
@@ -1108,6 +1112,57 @@ final class TypedEmit {
                 || b == Scope.Binding.FREE && sc.owner(n) == cur.def.scope; //NOPMD CompareObjectsWithEquals - identity is meant
     }
 
+    /// The cells of enclosing functions that nested function `f` reads,
+    /// by Python name, each to the Java name its owner holds it under: the
+    /// typed body takes each as a parameter of that same name, which the
+    /// entry guard (inside the function object, where the owner's cell is
+    /// in scope) passes on.
+    Map<String, String> freeCells(Infer.Fn f) {
+        Map<String, String> r = new TreeMap<String, String>();
+        if (!f.analysisOnly) {
+            return r;
+        }
+        freeCells(f.def.scope, f.def.scope, r);
+        return r;
+    }
+
+    private void freeCells(Scope s, Scope fn, Map<String, String> r) {
+        for (String n : s.used) {
+            if (s.resolve(n) == Scope.Binding.FREE) {
+                Scope o = s.owner(n);
+                if (o != null && o != fn && !isWithin(o, fn) //NOPMD CompareObjectsWithEquals - identity is meant
+                        && (o.kind == Scope.Kind.FUNCTION || o.kind == Scope.Kind.LAMBDA)) {
+                    r.put(n, em.cellName(o, n));
+                }
+            }
+        }
+        for (Scope c : s.children) {
+            freeCells(c, fn, r);
+        }
+    }
+
+    private static boolean isWithin(Scope s, Scope outer) {
+        for (Scope c = s; c != null; c = c.parent) {
+            if (c == outer) { //NOPMD CompareObjectsWithEquals - identity is meant
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Cell of an enclosing function that the nested function being
+    /// lowered reads `n` from, or null.
+    private String outerCell(String n) {
+        if (!cur.analysisOnly || compVar(n) != null || sc.resolve(n) != Scope.Binding.FREE) {
+            return null;
+        }
+        Scope o = sc.owner(n);
+        if (o == null || isWithin(o, cur.def.scope)) {
+            return null;
+        }
+        return freeCells(cur).get(n);
+    }
+
     private String cellRef(String n) {
         return em.cellName(cur.def.scope, n) + "[0]";
     }
@@ -1450,6 +1505,9 @@ final class TypedEmit {
                         .append(" = ((Long) ").append(pb).append(").longValue();\n            ").append(pb)
                         .append(" = null;\n        }\n");
             }
+        }
+        for (String cell : freeCells(f).values()) {
+            b.append(b.charAt(b.length() - 1) == '(' ? "" : ", ").append("final Object[] ").append(cell);
         }
         b.append(") {\n").append(norm).append(rebound);
         if (generator && (rebound.length() > 0 || !paramAlias.isEmpty())) {
@@ -6273,6 +6331,13 @@ final class TypedEmit {
         if (trueCell(n)) {
             return new E("Typed.local(" + cellRef(n) + ", " + Emitter.javaString(n) + ")", Ty.OBJECT);
         }
+        String oc = outerCell(n);
+        if (oc != null) {
+            // Read when the call runs, as a closure reads its cell: NameError
+            // while the enclosing function has not bound it (Emitter's lf).
+            return new E(Emitter.boundCell(sc.owner(n), n) ? oc + "[0]"
+                    : "lf(" + oc + "[0], " + Emitter.javaString(n) + ")", Ty.OBJECT);
+        }
         switch (binding(n)) {
             case LOCAL: {
                 String cv = compVar(n);
@@ -9871,6 +9936,9 @@ final class TypedEmit {
                 test.append(test.length() == 0 ? "" : " && ").append(check);
             }
             args.append(i == 0 ? "" : ", ").append(arg);
+        }
+        for (String cell : freeCells(f).values()) {
+            args.append(args.length() == 0 ? "" : ", ").append(cell);
         }
         String call = f.ret.k == Ty.K.INT ? "Typed.unret(" + typed.get(f) + "(" + args + "))"
                 : box(new E(typed.get(f) + "(" + args + ")", f.ret));

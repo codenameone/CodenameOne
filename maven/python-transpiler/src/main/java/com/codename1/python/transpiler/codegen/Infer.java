@@ -8880,6 +8880,42 @@ final class Infer {
 
     private Map<FunctionDef, Fn> emitFns;
 
+    /// Whether the pass walked `f`'s body: every parameter got a type from
+    /// some call and every local it binds has one. A closure nothing calls
+    /// was never walked, and has no types to lower it with.
+    private static boolean walked(Fn f) {
+        for (Ty t : f.params) {
+            if (t == null || t.k == Ty.K.BOT) {
+                return false;
+            }
+        }
+        for (String n : f.def.scope.assigned) {
+            if (f.def.scope.resolve(n) == Scope.Binding.LOCAL && !f.locals.containsKey(n)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// The nested functions given a typed body of their own: a `def`
+    /// inside another function that no call the pass loses can reach, so
+    /// every argument it is called with is in its parameter types (or the
+    /// entry guard sends the call to the generic body). Its captured
+    /// variables are read from the enclosing function's cells.
+    List<Fn> typedNested() {
+        List<Fn> r = new ArrayList<Fn>();
+        for (Fn f : fns.values()) {
+            FunctionDef d = f.def;
+            if (nested(f) && !f.escapes && d.scope.kind == Scope.Kind.FUNCTION && !d.scope.hasYield && !d.isAsync
+                    && d.decorators.isEmpty() && d.args.vararg == null && d.args.kwarg == null
+                    && d.args.kwonly.isEmpty() && d.args.names().size() <= Layouts.MAX_TYPED_PARAMS
+                    && !removed(d) && walked(f)) {
+                r.add(f);
+            }
+        }
+        return r;
+    }
+
     private boolean closedFor(Layouts.Cls k, String attr) {
         return !open.contains(k) || !rejected(k, attr);
     }
