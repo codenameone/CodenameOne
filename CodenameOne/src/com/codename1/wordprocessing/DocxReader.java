@@ -2185,6 +2185,11 @@ final class DocxReader {
         boolean beginRunClean;
         /// Whether the open field's begin character was itself tracked as deleted.
         boolean fieldBeginDeleted;
+        // the code runs of the open field as read, tracked insertions and deletions around
+        // them included, or null once the code holds anything they cannot be written back as
+        StringBuilder trackedCode; //NOPMD AvoidStringBufferField - one field code, reset per field
+        /// Whether the open field's code had a tracked insertion or deletion in it.
+        boolean codeTracked;
         ParaState(String id) {
             this.id = id;
         }
@@ -3081,6 +3086,8 @@ final class DocxReader {
     private void ruby(XmlScanner x, ParaState st, Props p) throws IOException {
         String guide = "";
         String base = "";
+        String rubyPr = "";
+        String guidePr = "";
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
                 throw new IOException("The Word document is truncated");
@@ -3088,8 +3095,18 @@ final class DocxReader {
             if (e != XmlScanner.START) {
                 continue;
             }
-            if ("rt".equals(x.name)) {
-                guide = texts(x);
+            if ("rubyPr".equals(x.name)) {
+                String raw = x.rawElement();
+                rubyPr = wordOnly(raw) ? raw : "";
+            } else if ("rt".equals(x.name)) {
+                String raw = x.rawElement();
+                guide = texts(reread(raw));
+                int a = raw.indexOf("<w:rPr>");
+                int z = raw.indexOf("</w:rPr>");
+                guidePr = a > 0 && z > a && raw.indexOf("<w:rPr>", a + 1) < 0 ? raw.substring(a, z + 8) : "";
+                if (!wordOnly(guidePr)) {
+                    guidePr = "";
+                }
             } else if ("rubyBase".equals(x.name)) {
                 base = texts(x);
             } else {
@@ -3099,7 +3116,8 @@ final class DocxReader {
         if (base.length() > 0) {
             Props q = p.copy();
             q.ruby = guide;
-            st.append(base, style(q, st.link, st.revision));
+            TextStyle s = style(q, st.link, st.revision);
+            st.append(base, rubyPr.length() > 0 ? s.withRubyMarkup(rubyPr, guidePr) : s);
         }
     }
 
@@ -3150,8 +3168,16 @@ final class DocxReader {
         } else if ("r".equals(n)) {
             if (codeCarry != null && carryOwner != st) { //NOPMD CompareObjectsWithEquals - the same paragraph
                 carryRun(x.rawElement(), st);
+            } else if (st.trackedCode != null && st.fieldDepth == 1 && !st.fieldResult
+                    && st.codeXml == null) {
+                String raw = x.rawElement();
+                trackCodeRun(st, raw);
+                run(reread(raw), st);
             } else if (st.codeXml != null && st.fieldDepth > 0 && !st.fieldResult) {
                 String raw = x.rawElement();
+                if (st.fieldDepth == 1) {
+                    trackCodeRun(st, raw);
+                }
                 String kept = keptRun(raw);
                 if (kept == null) {
                     st.codeXml = null;
@@ -3191,7 +3217,26 @@ final class DocxReader {
             // an insertion or deletion inside moved text keeps the move around it
             st.revision = new Revision(x.attr("id"), kind, x.attr("author"), x.attr("date"),
                     st.moveName, saved);
-            children(x, st);
+            if (st.fieldDepth == 1 && !st.fieldResult && st.trackedCode != null) {
+                // a tracked change inside a field's code (the old target of an edited
+                // HYPERLINK): kept as read, so the code's history survives while unedited
+                String raw = x.rawElement();
+                if (raw.indexOf("fldChar") >= 0 || !wordOnly(raw)) {
+                    st.trackedCode = null;
+                } else {
+                    st.trackedCode.append(raw);
+                    st.codeTracked = true;
+                }
+                // its runs are in the tracked code already, with the change around them
+                StringBuilder kept = st.trackedCode;
+                st.trackedCode = null;
+                children(reread(raw), st);
+                if (st.trackedCode == null && st.fieldDepth == 1 && !st.fieldResult) {
+                    st.trackedCode = kept;
+                }
+            } else {
+                children(x, st);
+            }
             st.revision = saved;
         } else if ("fldSimple".equals(n)) {
             String instr = x.attr("instr");
@@ -3635,6 +3680,9 @@ final class DocxReader {
             for (int i = 0; i < result.runCount(); i++) {
                 Inline o = result.runObject(i);
                 TextStyle s = result.runStyle(i).withLink(target).withLinkField(trimmed);
+                if (st.codeTracked && st.trackedCode != null && s.revision == null) {
+                    s = s.withLinkCode(st.trackedCode.toString());
+                }
                 if (o != null) {
                     st.append(o, s);
                 } else {
@@ -4179,6 +4227,8 @@ final class DocxReader {
                 st.codeXml = inMainBody || keptPart != null ? new StringBuilder() : null;
                 st.beginRunClean = true;
                 st.fieldBeginDeleted = deleted(st.revision);
+                st.trackedCode = st.revision == null ? new StringBuilder() : null;
+                st.codeTracked = false;
                 st.fieldResult = false;
                 st.fieldAbandoned = false;
                 st.instr.setLength(0);
@@ -4329,6 +4379,23 @@ final class DocxReader {
     }
 
     /// `raw`, read again from its start tag, for a reader that consumes one element.
+    /// Adds a code run of the open field to its tracked code, or gives the tracked code up for a
+    /// run it could not be written back from (a nested field, markup of another namespace).
+    private static void trackCodeRun(ParaState st, String raw) {
+        if (st.trackedCode == null) {
+            return;
+        }
+        if (raw.indexOf("fldChar") < 0) {
+            if (wordOnly(raw)) {
+                st.trackedCode.append(raw);
+            } else {
+                st.trackedCode = null;
+            }
+        } else if (raw.indexOf("\"separate\"") < 0) {
+            st.trackedCode = null;
+        }
+    }
+
     private static XmlScanner reread(String raw) throws IOException {
         XmlScanner s = new XmlScanner(new ByteArrayInputStream(StringUtil.getBytes(raw)));
         s.next();
@@ -5428,7 +5495,16 @@ final class DocxReader {
                         format = format.withDocxPrChange(raw);
                     }
                     continue;
-                } else if ("tcBorders".equals(x.name) || "tcMar".equals(x.name)) {
+                } else if ("tcBorders".equals(x.name)) {
+                    String raw = x.rawElement();
+                    XmlScanner bx = new XmlScanner(new ByteArrayInputStream(raw.getBytes("UTF-8")));
+                    bx.next();
+                    format = cellSides(bx, format);
+                    if (raw.startsWith("<w:tcBorders") && wordOnly(raw)) {
+                        format = format.withDocxBorders(raw);
+                    }
+                    continue;
+                } else if ("tcMar".equals(x.name)) {
                     format = cellSides(x, format);
                     continue;
                 } else if ("shd".equals(x.name)) {

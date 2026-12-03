@@ -375,6 +375,36 @@ public final class TextStyle {
     /// copy starts without it, so a relinked or reformatted run is written as a plain link.
     final String linkField;
 
+    // the HYPERLINK field's code runs as read when they carry a tracked change (Word's
+    // w:del around a delInstrText of the old target), or empty. Only `withLinkCode` sets it
+    // and no derived copy keeps it, so an edited run writes the instruction from `linkField`
+    String linkCode = "";
+
+    /// A copy carrying the field code runs `value`, written in place of the instruction.
+    TextStyle withLinkCode(String value) {
+        TextStyle n = kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle,
+                themeColor, themeFill, highlight, markup, wrap, formatChange, linkField));
+        n.linkCode = value == null ? "" : value;
+        return n;
+    }
+
+    // a Word ruby's w:rubyPr (alignment, guide size and raise) and the w:rPr of its guide run,
+    // as read, or empty. Only `withRubyMarkup` sets them and no derived copy keeps them, so a
+    // run whose guide or formatting is edited writes the ruby from the model
+    String rubyPr = "";
+    String rubyGuidePr = "";
+
+    /// A copy carrying a Word ruby's properties and its guide run's properties as read.
+    TextStyle withRubyMarkup(String pr, String guidePr) {
+        TextStyle n = kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle,
+                themeColor, themeFill, highlight, markup, wrap, formatChange, linkField));
+        n.rubyPr = pr == null ? "" : pr;
+        n.rubyGuidePr = guidePr == null ? "" : guidePr;
+        return n;
+    }
+
     /// A copy whose link came from a `HYPERLINK` field, given as `linkField` is.
     TextStyle withLinkField(String value) {
         String v = value == null ? "" : value;
@@ -858,6 +888,8 @@ public final class TextStyle {
                 && highlight.equals(t.highlight)
                 && markup.equals(t.markup) && wrap.equals(t.wrap)
                 && formatChange.equals(t.formatChange) && linkField.equals(t.linkField)
+                && linkCode.equals(t.linkCode)
+                && rubyPr.equals(t.rubyPr) && rubyGuidePr.equals(t.rubyGuidePr)
                 && language.equals(t.language)
                 && (revision == null ? t.revision == null : revision.equals(t.revision));
     }

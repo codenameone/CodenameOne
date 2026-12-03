@@ -119,4 +119,21 @@ class DocxCellShadingTest extends UITestBase {
                 .docxShd());
         assertEquals(themed, t.cellFormat(0, 2).withVerticalAlign(Table.CellFormat.CENTER).docxShd());
     }
+
+    @Test
+    void cellBordersWithInsideSidesAreWrittenAsReadUntilChanged() throws IOException {
+        String borders = "<w:tcBorders><w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"FF0000\"/>"
+                + "<w:left w:val=\"nil\"/><w:insideH w:val=\"single\" w:sz=\"12\" w:space=\"0\" "
+                + "w:color=\"00FF00\"/><w:insideV w:val=\"dotted\" w:sz=\"8\" w:space=\"0\" "
+                + "w:color=\"0000FF\"/></w:tcBorders>";
+        String body = "<w:tbl><w:tblGrid><w:gridCol w:w=\"2000\"/></w:tblGrid><w:tr>" + cell(borders)
+                + "</w:tr></w:tbl><w:p/>";
+        Document d = Document.read(new ByteArrayInputStream(docx(body)), Document.Format.DOCX);
+        Table t = table(d);
+        assertEquals(0xff0000, t.cellFormat(0, 0).borderColor);
+        String xml = written(d);
+        assertTrue(xml.indexOf(borders) > 0, xml);
+        assertNull(t.cellFormat(0, 0).withBorder(2, 0x123456).docxBorders());
+        assertEquals(borders, t.cellFormat(0, 0).withVerticalAlign(Table.CellFormat.CENTER).docxBorders());
+    }
 }

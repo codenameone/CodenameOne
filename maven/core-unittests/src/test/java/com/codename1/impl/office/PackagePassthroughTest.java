@@ -271,7 +271,10 @@ class PackagePassthroughTest {
         String doc = new String(unzip(docx(zip(p))).get("word/document.xml"), "UTF-8");
         assertTrue(doc.indexOf("<w:br w:type=\"column\"/>") > 0, doc);
         assertTrue(doc.indexOf("w:color=\"AEAAAA\"") > 0, doc);
-        assertFalse(doc.indexOf("old.example") >= 0, doc);
+        // the old target stays the tracked deletion it was, never part of the live instruction
+        int old = doc.indexOf("old.example");
+        assertTrue(old > 0 && doc.lastIndexOf("<w:delInstrText>", old) > doc.lastIndexOf("<w:instrText", old), doc);
+        assertEquals(old, doc.lastIndexOf("old.example"), doc);
         assertTrue(doc.indexOf("new.example") > 0, doc);
     }
 

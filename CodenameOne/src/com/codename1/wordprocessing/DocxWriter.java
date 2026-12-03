@@ -2166,7 +2166,11 @@ final class DocxWriter {
         if (rev != null) {
             openRevision(b, rev);
         }
-        if (fieldLink(style)) {
+        if (fieldLink(style) && style.revision == null && style.linkCode.length() > 0) {
+            // the code as read, with the tracked change inside it
+            b.append("<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r>").append(style.linkCode)
+                    .append("<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>");
+        } else if (fieldLink(style)) {
             boolean deleted = style.revision != null && style.revision.isDeletion();
             b.append("<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:")
                     .append(deleted ? "delInstrText" : "instrText").append(" xml:space=\"preserve\"> ");
@@ -2323,6 +2327,21 @@ final class DocxWriter {
     private void ruby(StringBuilder b, String s, TextStyle style) {
         TextStyle guide = DocumentLayout.rubyStyle(style);
         int half = Math.max(2, Math.round(style.size * 2));
+        if (style.rubyPr.length() > 0) {
+            // the ruby's own properties and guide formatting, while the run is as read
+            b.append("<w:r><w:ruby>").append(style.rubyPr).append("<w:rt><w:r>");
+            if (style.rubyGuidePr.length() > 0) {
+                b.append(style.rubyGuidePr);
+            } else {
+                runProps(b, guide, null);
+            }
+            textElement(b, "t", style.ruby);
+            b.append("</w:r></w:rt><w:rubyBase><w:r>");
+            runProps(b, style.withRuby(null), null);
+            textElement(b, "t", s);
+            b.append("</w:r></w:rubyBase></w:ruby></w:r>");
+            return;
+        }
         b.append("<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val=\"center\"/><w:hps w:val=\"")
                 .append(Math.max(2, Math.round(guide.size * 2))).append("\"/><w:hpsRaise w:val=\"")
                 .append(half).append("\"/><w:hpsBaseText w:val=\"").append(half)
@@ -3614,7 +3633,9 @@ final class DocxWriter {
 
     /// The cell's borders, shading, margins and vertical alignment, in the schema's order.
     private static void cellFormat(StringBuilder b, Table.CellFormat f) {
-        if (f.borderWidth >= 0) {
+        if (f.docxBorders() != null) {
+            b.append(f.docxBorders());
+        } else if (f.borderWidth >= 0) {
             b.append("<w:tcBorders>");
             String[] sides = {"top", "left", "bottom", "right"};
             for (String side : sides) {

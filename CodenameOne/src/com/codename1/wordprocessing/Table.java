@@ -761,6 +761,8 @@ public final class Table implements Block {
             CellFormat n = new CellFormat(value, borderWidth, borderColor, verticalAlign, margin, textDirection, "",
                     odfDataStyleName, odfDataStyle, docxWrapper);
             n.writingMode = writingMode;
+            // the borders are untouched by a fill
+            n.docxBorders = docxBorders;
             return n;
         }
 
@@ -854,7 +856,29 @@ public final class Table implements Block {
                 n.docxShd = docxShd;
                 n.docxShdFor = docxShdFor;
             }
+            if (docxBorders != null && Float.floatToIntBits(n.borderWidth) == Float.floatToIntBits(borderWidth)
+                    && n.borderColor == borderColor) {
+                n.docxBorders = docxBorders;
+            }
             return n;
+        }
+
+        // the w:tcBorders of a Word cell as the file wrote it: every side, the inside ones
+        // (insideH, insideV) that apply to a merged region and themes included. The model reads
+        // one width and colour from it, so the writer puts it back only while those are unchanged
+        String docxBorders;
+
+        /// A copy carrying the cell's Word border markup, read as this format's border.
+        CellFormat withDocxBorders(String markup) {
+            CellFormat n = keepShd(new CellFormat(shading, borderWidth, borderColor, verticalAlign,
+                    margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper));
+            n.docxBorders = markup;
+            return n;
+        }
+
+        /// The Word border markup, while the border is the one it was read as; else null.
+        String docxBorders() {
+            return docxBorders;
         }
 
         /// A copy carrying the cell's Word shading markup, read as this format's shading.
