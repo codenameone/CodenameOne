@@ -22,8 +22,8 @@
  */
 package com.codename1.impl.office;
 
-/// Blowfish, as OpenOffice.org 1.x-3.x encrypted ODF packages with it: CFB mode with an
-/// 8 bit feedback. The tables are the hexadecimal digits of pi, as the cipher defines them.
+/// Blowfish, as OpenOffice.org 1.x-3.x encrypted ODF packages with it: CFB mode with a
+/// 64 bit feedback. The tables are the hexadecimal digits of pi, as the cipher defines them.
 final class Blowfish {
     private static final int[] P0 = {
         0x243f6a88, 0x85a308d3, 0x13198a2e, 0x03707344, 0xa4093822, 0x299f31d0,
@@ -276,16 +276,21 @@ final class Blowfish {
         return out;
     }
 
-    /// Decrypts CFB with an 8 bit segment (CFB8) under the 8 byte `iv`.
-    byte[] cfb8Decrypt(byte[] iv, byte[] data) {
+    /// Decrypts CFB with a full 64 bit segment under the 8 byte `iv`, as OpenOffice.org's
+    /// stream mode did: each 8 bytes of key stream are the encrypted previous cipher block.
+    byte[] cfbDecrypt(byte[] iv, byte[] data) {
         byte[] reg = new byte[8];
         System.arraycopy(iv, 0, reg, 0, 8);
         byte[] out = new byte[data.length];
-        for (int i = 0; i < data.length; i++) {
-            byte c = data[i];
-            out[i] = (byte) (c ^ encryptBlock(reg)[0]);
-            System.arraycopy(reg, 1, reg, 0, 7);
-            reg[7] = c;
+        for (int i = 0; i < data.length; i += 8) {
+            byte[] ks = encryptBlock(reg);
+            int n = Math.min(8, data.length - i);
+            for (int j = 0; j < n; j++) {
+                out[i + j] = (byte) (data[i + j] ^ ks[j]);
+            }
+            if (n == 8) {
+                System.arraycopy(data, i, reg, 0, 8);
+            }
         }
         return out;
     }

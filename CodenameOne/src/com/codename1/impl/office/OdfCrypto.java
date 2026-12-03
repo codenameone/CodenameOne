@@ -57,7 +57,7 @@ import java.util.zip.ZipEntry;
 ///
 /// Reading also accepts the older per-part schemes: ODF 1.2 AES-CBC with PBKDF2-HMAC-SHA1 and a
 /// SHA-256 or SHA-1 checksum over the first 1024 deflated bytes, as LibreOffice wrote it before,
-/// and OpenOffice.org's Blowfish in 8 bit CFB with a SHA-1 start key and checksum.
+/// and OpenOffice.org's Blowfish in 64 bit CFB with a SHA-1 start key and checksum.
 public final class OdfCrypto {
     private static final String MANIFEST = "META-INF/manifest.xml";
     private static final String AES256 = "http://www.w3.org/2001/04/xmlenc#aes256-cbc";
@@ -282,9 +282,22 @@ public final class OdfCrypto {
             if (enc == null) {
                 continue;
             }
-            parts.put(path, decryptPart(enc, password, data, OoxmlCrypto.element(block, "algorithm"),
-                    OoxmlCrypto.element(block, "start-key-generation"),
-                    OoxmlCrypto.element(block, "key-derivation"), keys));
+            String algorithm = OoxmlCrypto.element(block, "algorithm");
+            String startKey = OoxmlCrypto.element(block, "start-key-generation");
+            String derivation = OoxmlCrypto.element(block, "key-derivation");
+            byte[] plain;
+            try {
+                plain = decryptPart(enc, password, data, algorithm, startKey, derivation, keys, false);
+            } catch (EncryptedFileException wrong) {
+                if (!sha1Affected(StringUtil.getBytes(password).length) || !sha1Start(startKey)) {
+                    throw wrong;
+                }
+                // OpenOffice.org and LibreOffice before 6.0.1 hashed a password of 52 to 55
+                // bytes (mod 64) with a broken SHA-1, for the start key and the 1K checksum
+                // alike (tdf#114939); LibreOffice still opens those packages, so retry so.
+                plain = decryptPart(enc, password, data, algorithm, startKey, derivation, keys, true);
+            }
+            parts.put(path, plain);
         }
         byte[] inner = parts.get(WHOLESOME);
         if (inner != null && m.indexOf(WHOLESOME) >= 0) {
@@ -311,7 +324,7 @@ public final class OdfCrypto {
     }
 
     private static byte[] decryptPart(byte[] enc, String password, String data, String algorithm,
-            String startKey, String derivation, Map<String, byte[]> keys) throws IOException {
+            String startKey, String derivation, Map<String, byte[]> keys, boolean corruptSha1) throws IOException {
         String alg = OoxmlCrypto.attr(algorithm, "algorithm-name");
         int keySize;
         int mode;
@@ -345,8 +358,8 @@ public final class OdfCrypto {
         String start = startKey == null ? null : OoxmlCrypto.attr(startKey, "start-key-generation-name");
         byte[] pw = StringUtil.getBytes(password);
         byte[] startHash;
-        if (start == null || "SHA1".equals(start) || "http://www.w3.org/2000/09/xmldsig#sha1".equals(start)) {
-            startHash = Hash.sha1(pw);
+        if (sha1Start(startKey)) {
+            startHash = corruptSha1 ? corruptedSha1(pw) : Hash.sha1(pw);
         } else if (SHA256_START.equals(start) || "http://www.w3.org/2001/04/xmlenc#sha256".equals(start)) {
             startHash = Hash.sha256(pw);
         } else {
@@ -375,7 +388,7 @@ public final class OdfCrypto {
             if (iterations < 1 || iterations > MAX_ITERATIONS) {
                 throw new IOException("The document's encryption parameters are not supported");
             }
-            cacheKey = saltText + "/" + iterations + "/" + keySize + "/" + start;
+            cacheKey = saltText + "/" + iterations + "/" + keySize + "/" + start + (corruptSha1 ? "/c" : "");
         }
         byte[] key = keys.get(cacheKey);
         if (key == null) {
@@ -416,7 +429,7 @@ public final class OdfCrypto {
             if (iv.length != 8) {
                 throw new IOException("The encrypted document is damaged");
             }
-            deflated = new Blowfish(key).cfb8Decrypt(iv, enc);
+            deflated = new Blowfish(key).cfbDecrypt(iv, enc);
         } else {
             if (iv.length != 16 || enc.length == 0 || enc.length % 16 != 0) {
                 throw new IOException("The encrypted document is damaged");
@@ -436,7 +449,7 @@ public final class OdfCrypto {
             actual = Hash.sha256(first1k(deflated));
         } else if ("SHA1/1K".equals(type)
                 || "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha1-1k".equals(type)) {
-            actual = Hash.sha1(first1k(deflated));
+            actual = corruptSha1 ? corruptedSha1(first1k(deflated)) : Hash.sha1(first1k(deflated));
         } else {
             throw new IOException("This document uses a checksum that is not supported (" + type + ")");
         }
@@ -448,6 +461,85 @@ public final class OdfCrypto {
 
     /// GCM parts are authenticated, so after the tag matched the only question is whether the
     /// writer deflated the part first, which a stored inner package (starting `PK`) did not.
+    private static boolean sha1Start(String startKey) {
+        String start = startKey == null ? null : OoxmlCrypto.attr(startKey, "start-key-generation-name");
+        return start == null || "SHA1".equals(start) || "http://www.w3.org/2000/09/xmldsig#sha1".equals(start);
+    }
+
+    /// The broken SHA-1 differs from SHA-1 only for these lengths: its padding check let the
+    /// 0x80 marker and the length share a block one byte too late, so it pads a whole extra
+    /// block.
+    static boolean sha1Affected(int length) {
+        int r = length % 64;
+        return r >= 52 && r <= 55;
+    }
+
+    /// The SHA-1 of old OpenOffice.org builds: correct except that a message of 52 to 55 bytes
+    /// (mod 64) gets its length in a block of its own, after a block of zero padding.
+    static byte[] corruptedSha1(byte[] m) {
+        if (!sha1Affected(m.length)) {
+            return Hash.sha1(m);
+        }
+        int total = (m.length / 64 + 2) * 64;
+        byte[] b = new byte[total];
+        System.arraycopy(m, 0, b, 0, m.length);
+        b[m.length] = (byte) 0x80;
+        long bits = 8L * m.length;
+        for (int i = 0; i < 8; i++) {
+            b[total - 1 - i] = (byte) (bits >>> (8 * i));
+        }
+        int[] h = {0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0};
+        int[] w = new int[80];
+        for (int o = 0; o < total; o += 64) {
+            for (int t = 0; t < 16; t++) {
+                int q = o + 4 * t;
+                w[t] = ((b[q] & 0xff) << 24) | ((b[q + 1] & 0xff) << 16) | ((b[q + 2] & 0xff) << 8) | (b[q + 3] & 0xff);
+            }
+            for (int t = 16; t < 80; t++) {
+                int x = w[t - 3] ^ w[t - 8] ^ w[t - 14] ^ w[t - 16];
+                w[t] = (x << 1) | (x >>> 31);
+            }
+            int a = h[0];
+            int bb = h[1];
+            int c = h[2];
+            int d = h[3];
+            int e = h[4];
+            for (int t = 0; t < 80; t++) {
+                int f;
+                int k;
+                if (t < 20) {
+                    f = (bb & c) | (~bb & d);
+                    k = 0x5A827999;
+                } else if (t < 40) {
+                    f = bb ^ c ^ d;
+                    k = 0x6ED9EBA1;
+                } else if (t < 60) {
+                    f = (bb & c) | (bb & d) | (c & d);
+                    k = 0x8F1BBCDC;
+                } else {
+                    f = bb ^ c ^ d;
+                    k = 0xCA62C1D6;
+                }
+                int tmp = ((a << 5) | (a >>> 27)) + f + e + k + w[t];
+                e = d;
+                d = c;
+                c = (bb << 30) | (bb >>> 2);
+                bb = a;
+                a = tmp;
+            }
+            h[0] += a;
+            h[1] += bb;
+            h[2] += c;
+            h[3] += d;
+            h[4] += e;
+        }
+        byte[] out = new byte[20];
+        for (int i = 0; i < 20; i++) {
+            out[i] = (byte) (h[i / 4] >>> (24 - 8 * (i % 4)));
+        }
+        return out;
+    }
+
     private static byte[] inflateIfDeflated(byte[] plain) throws IOException {
         if (plain.length >= 4 && plain[0] == 'P' && plain[1] == 'K' && plain[2] == 3 && plain[3] == 4) {
             return plain;

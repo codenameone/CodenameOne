@@ -49,7 +49,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// producer written from MS-OFFCRYPTO, MS-DOC, MS-XLS, MS-PPT, ODF 1.2 and LibreOffice's
 /// wholesome encryption (Python with argon2-cffi, pyca/cryptography and pycryptodome), all with
 /// the password `Secret-1`. Every RC4 fixture was also decrypted by msoffcrypto-tool and
-/// compared with the plain streams before it was committed.
+/// compared with the plain streams before it was committed. The Blowfish fixtures were then
+/// re-encrypted with the JDK's `Blowfish/CFB/NoPadding` (64 bit CFB, which is what
+/// OpenOffice.org wrote; the first producer had used 8 bit CFB, so a real OpenOffice.org
+/// document never opened). `blowfish-sha1-corrupted.odt` takes the 52 character password of
+/// LibreOffice's tdf#114939 tests, hashed with the broken SHA-1 that old builds used.
 class LegacyOfficeCryptoTest extends UITestBase {
     private static final String PW = "Secret-1";
 
@@ -106,6 +110,25 @@ class LegacyOfficeCryptoTest extends UITestBase {
                 StandardCharsets.UTF_8).indexOf("aes256-cbc") > 0);
         assertTrue(Document.read(new ByteArrayInputStream(cbc), Document.Format.ODT, PW).plainText()
                 .indexOf("Wholesome AES-GCM text") >= 0);
+    }
+
+    private static final String LONG_PW = "1012345678901234567890123456789012345678901234567890";
+
+    @Test
+    void readsBlowfishWrittenWithTheCorruptedSha1() throws IOException {
+        assertTrue(doc("blowfish-sha1-corrupted.odt", Document.Format.ODT, LONG_PW).plainText()
+                .indexOf("OpenOffice Blowfish text") >= 0);
+        assertPasswordChecked(() -> doc("blowfish-sha1-corrupted.odt", Document.Format.ODT, null),
+                () -> doc("blowfish-sha1-corrupted.odt", Document.Format.ODT, LONG_PW + "1"));
+    }
+
+    @Test
+    void corruptedSha1DiffersOnlyForItsLengths() {
+        for (int n = 0; n < 140; n++) {
+            byte[] m = new byte[n];
+            boolean same = java.util.Arrays.equals(com.codename1.security.Hash.sha1(m), OdfCrypto.corruptedSha1(m));
+            assertEquals(!OdfCrypto.sha1Affected(n), same, "length " + n);
+        }
     }
 
     @Test
