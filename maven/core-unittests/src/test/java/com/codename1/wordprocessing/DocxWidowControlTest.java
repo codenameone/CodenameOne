@@ -114,4 +114,28 @@ class DocxWidowControlTest extends UITestBase {
         assertFalse(widow(again, 0));
         assertTrue(widow(again, 1));
     }
+
+    @Test
+    void aParagraphOverridingItsStyleSaysSoEitherWay() throws IOException {
+        String styles = "<w:docDefaults><w:pPrDefault><w:pPr><w:widowControl/></w:pPr></w:pPrDefault></w:docDefaults>"
+                + "<w:style w:type=\"paragraph\" w:styleId=\"Tight\"><w:name w:val=\"Tight\"/>"
+                + "<w:pPr><w:keepNext/><w:keepLines/><w:pageBreakBefore/><w:widowControl w:val=\"0\"/></w:pPr></w:style>"
+                + "<w:style w:type=\"paragraph\" w:styleId=\"Loose\"><w:name w:val=\"Loose\"/>"
+                + "<w:basedOn w:val=\"Tight\"/></w:style>";
+        Document d = DocxFormatTest.read(source("<w:p><w:pPr><w:pStyle w:val=\"Tight\"/></w:pPr><w:r><w:t>Style</w:t></w:r></w:p>"
+                + "<w:p><w:pPr><w:pStyle w:val=\"Loose\"/><w:keepNext w:val=\"0\"/><w:keepLines w:val=\"0\"/>"
+                + "<w:pageBreakBefore w:val=\"0\"/><w:widowControl/></w:pPr><w:r><w:t>Own</w:t></w:r></w:p>", styles));
+        Paragraph s = (Paragraph) d.blocks.get(0);
+        Paragraph o = (Paragraph) d.blocks.get(1);
+        assertTrue(s.keepNext && s.keepLines && s.pageBreak && !s.widowControl);
+        assertTrue(!o.keepNext && !o.keepLines && !o.pageBreak && o.widowControl);
+        Document again = DocxFormatTest.read(save(d, Document.Format.DOCX));
+        s = (Paragraph) again.blocks.get(0);
+        o = (Paragraph) again.blocks.get(1);
+        assertTrue(s.keepNext && s.keepLines && s.pageBreak && !s.widowControl, "the style's values stay");
+        assertFalse(o.keepNext, "off under an on style");
+        assertFalse(o.keepLines);
+        assertFalse(o.pageBreak);
+        assertTrue(o.widowControl, "on under an off style");
+    }
 }

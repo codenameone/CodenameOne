@@ -1549,6 +1549,111 @@ final class DocxWriter {
         body.append("</w:pPr></w:p>");
     }
 
+    /// Writes the paragraph toggle `elem` on when `value` is, and off when it is not but
+    /// the written style hierarchy of `style` would turn it on.
+    private void toggle(StringBuilder b, String elem, boolean value, String style) {
+        if (value) {
+            b.append("<w:").append(elem).append("/>");
+        } else {
+            if (styleToggle(style, elem) == 1) {
+                b.append("<w:").append(elem).append(" w:val=\"0\"/>");
+            }
+        }
+    }
+
+    /// What the styles part this writer emits says of the paragraph toggle `elem` for the
+    /// paragraph style `style`, following basedOn: 1 on, 0 off, -1 when no style in the
+    /// chain names it.
+    int styleToggle(String style, String elem) {
+        String id = builtIn(style) ? style : styleId(style);
+        for (int depth = 0; id != null && depth < 16; depth++) {
+            String m = writtenStyle(id);
+            if (m == null) {
+                return -1;
+            }
+            int ppr = m.indexOf("<w:pPr>");
+            if (ppr >= 0) {
+                int end = m.indexOf("</w:pPr>", ppr);
+                int change = m.indexOf("<w:pPrChange", ppr);
+                if (change >= 0 && (end < 0 || change < end)) {
+                    end = change;
+                }
+                int v = onOffIn(m, ppr, end < 0 ? m.length() : end, elem);
+                if (v >= 0) {
+                    return v;
+                }
+            }
+            id = basedOn(m);
+        }
+        return -1;
+    }
+
+    private static String basedOn(String m) {
+        int at = m.indexOf("<w:basedOn ");
+        if (at < 0) {
+            return null;
+        }
+        int v = m.indexOf("w:val=\"", at);
+        int end = v < 0 ? -1 : m.indexOf('"', v + 7);
+        return end < 0 ? null : m.substring(v + 7, end);
+    }
+
+    /// The on/off value (1 or 0) of the first `elem` element between `from` and `to`, or -1.
+    private static int onOffIn(String m, int from, int to, String elem) {
+        String open = "<w:" + elem;
+        int at = m.indexOf(open, from);
+        while (at >= 0 && at < to) {
+            int after = at + open.length();
+            char c = after < m.length() ? m.charAt(after) : '>';
+            if (c == '/' || c == '>' || c == ' ') {
+                int end = m.indexOf('>', at);
+                String tag = end < 0 ? m.substring(at) : m.substring(at, end);
+                return tag.indexOf("\"0\"") < 0 && tag.indexOf("\"false\"") < 0
+                        && tag.indexOf("\"off\"") < 0 ? 1 : 0;
+            }
+            at = m.indexOf(open, at + 1);
+        }
+        return -1;
+    }
+
+    /// The definition of style `id` as styles() writes it, reduced to what toggles read:
+    /// the source's own markup when carried whole, else its links (an edited definition
+    /// keeps no paragraph properties), else the writer's own.
+    private String writtenStyle(String id) {
+        if (doc.sourceStyleIds != null) {
+            for (Map.Entry<String, String[]> e : doc.sourceStyleIds.entrySet()) {
+                String[] src = e.getValue();
+                if (id.equals(src[0])) {
+                    return sourceStyle(e.getKey(), src, id);
+                }
+            }
+        }
+        return ownStyle(id);
+    }
+
+    private String sourceStyle(String name, String[] src, String id) {
+        StyleDef d = doc.styleDef(name);
+        StyleDef read = doc.sourceStyleDefs == null ? null : doc.sourceStyleDefs.get(name);
+        if (src[3] != null && doc.sourceStyleDefs != null && (d == null ? read == null : d.equals(read))) {
+            return src[3];
+        }
+        if (WRITER_STYLE_IDS.indexOf("," + id + ",") < 0) {
+            return src[2] == null ? "" : src[2];
+        }
+        return ownStyle(id);
+    }
+
+    /// The writer's own definition of `id`, reduced as writtenStyle() says.
+    private static String ownStyle(String id) {
+        if ("Normal".equals(id)) {
+            return "";
+        }
+        if (id.startsWith("Heading") && id.length() == 8) {
+            return "<w:basedOn w:val=\"Normal\"/><w:pPr><w:keepNext/></w:pPr>";
+        }
+        return "<w:basedOn w:val=\"Normal\"/>";
+    }
+
     private void paragraph(StringBuilder b, Paragraph p) {
         dropCapFrame(b, p);
         b.append("<w:p><w:pPr>");
@@ -1561,22 +1666,19 @@ final class DocxWriter {
             esc(b, builtIn(p.style) ? p.style : styleId(p.style));
             b.append("\"/>");
         }
-        if (p.keepNext) {
-            b.append("<w:keepNext/>");
-        }
-        if (p.pageBreak) {
-            b.append("<w:pageBreakBefore/>");
-        }
-        if (p.keepLines) {
-            b.append("<w:keepLines/>");
-        }
+        toggle(b, "keepNext", p.keepNext, p.style);
+        toggle(b, "pageBreakBefore", p.pageBreak, p.style);
+        toggle(b, "keepLines", p.keepLines, p.style);
         // the model's default is widow control on; Word's, when nothing in the style
         // hierarchy names it, is off. The writer's own docDefaults turn it on, so only an
         // off paragraph needs saying -- unless the source's docDefaults are carried and
         // leave it off, when an on paragraph has to say so instead
+        int styleWidow = styleToggle(p.style, "widowControl");
         if (!p.widowControl) {
             b.append("<w:widowControl w:val=\"0\"/>");
-        } else if (!defaultsWidowOn()) {
+        } else if (!defaultsWidowOn() || styleWidow == 0) {
+            // stated wherever the defaults leave it off, even under a style that turns it
+            // on (a source states it there too), and under a style that turns it off
             b.append("<w:widowControl/>");
         }
         if (!Paragraph.NO_LIST.equals(p.list)) {
