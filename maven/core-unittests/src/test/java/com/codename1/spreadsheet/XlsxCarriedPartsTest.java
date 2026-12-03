@@ -170,6 +170,17 @@ class XlsxCarriedPartsTest {
         assertNull(XlsxReader.shapeStyle("<xdr:spPr><a:prstGeom prst=\"rect\"/></xdr:spPr>"));
         assertNull(XlsxReader.shapeStyle("<xdr:spPr><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>"
                 + "<x:ext/></xdr:spPr>"));
+        // a repeated declaration of the drawing namespace is dropped; an extension that
+        // declares its own prefix is kept as it is
+        String a = " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"";
+        String hidden = "<a:extLst><a:ext uri=\"{909E8E84-426E-40DD-AFC4-6F175D3DCCD1}\"><a14:hiddenFill"
+                + " xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\"><a:solidFill>"
+                + "<a:srgbClr val=\"FFFFFF\"/></a:solidFill></a14:hiddenFill></a:ext></a:extLst>";
+        assertEquals("<a:noFill /><a:ln><a:noFill /></a:ln>" + hidden, XlsxReader.shapeStyle("<xdr:spPr>"
+                + "<a:prstGeom prst=\"rect\"" + a + "><a:avLst /></a:prstGeom><a:noFill" + a + " /><a:ln" + a
+                + "><a:noFill /></a:ln>" + hidden + "</xdr:spPr>"));
+        assertNull(XlsxReader.shapeStyle("<xdr:spPr><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>"
+                + "<a14:hiddenFill/></xdr:spPr>"));
     }
 
     private static byte[] oneSheet(String sheetName, String styles) throws IOException {

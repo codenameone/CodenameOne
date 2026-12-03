@@ -2460,16 +2460,42 @@ final class XlsxReader {
         if (start < 0 || end < start + geom.length()) {
             return null;
         }
-        String style = spPr.substring(start + geom.length(), end);
+        String style = withoutDrawingNamespace(spPr.substring(start + geom.length(), end));
         for (int i = style.indexOf('<'); i >= 0; i = style.indexOf('<', i + 1)) {
-            if (!style.startsWith("a:", i + 1) && !style.startsWith("/a:", i + 1)) {
+            int n = style.charAt(i + 1) == '/' ? i + 2 : i + 1;
+            int colon = style.indexOf(':', n);
+            int gt = style.indexOf('>', n);
+            if (colon < 0 || gt < colon) {
+                return null;
+            }
+            // another prefix (a14 in an extension) is fine where the markup declares it itself
+            String prefix = style.substring(n, colon);
+            if (!"a".equals(prefix) && style.indexOf("xmlns:" + prefix + "=\"") < 0) {
                 return null;
             }
         }
-        if (style.indexOf("xmlns") >= 0 || style.indexOf("r:") >= 0) {
+        if (style.indexOf("xmlns:a=") >= 0 || style.indexOf("xmlns=") >= 0 || style.indexOf(" r:") >= 0) {
             return null;
         }
         return style.length() == 0 ? null : style;
+    }
+
+    /// Markup without the declarations of the DrawingML namespace under `a` that some
+    /// generators repeat on every element; the writer declares it once on the drawing.
+    private static String withoutDrawingNamespace(String s) {
+        String decl = " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"";
+        int at = s.indexOf(decl);
+        if (at < 0) {
+            return s;
+        }
+        StringBuilder b = new StringBuilder(s.length());
+        int from = 0;
+        while (at >= 0) {
+            b.append(s, from, at);
+            from = at + decl.length();
+            at = s.indexOf(decl, from);
+        }
+        return b.append(s, from, s.length()).toString();
     }
 
     /// A drawing: the two-cell anchors that hold a chart, as from row, from column, to row,
