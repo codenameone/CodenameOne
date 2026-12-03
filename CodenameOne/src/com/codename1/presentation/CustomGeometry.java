@@ -69,13 +69,13 @@ public final class CustomGeometry {
                 ops = n;
             }
             ops[opCount++] = o;
-            for (int i = 0; i < xy.length; i++) {
+            for (double v : xy) {
                 if (ptCount == pts.length) {
                     double[] n = new double[pts.length * 2];
                     System.arraycopy(pts, 0, n, 0, ptCount);
                     pts = n;
                 }
-                pts[ptCount++] = xy[i];
+                pts[ptCount++] = v;
             }
         }
     }
@@ -143,8 +143,7 @@ public final class CustomGeometry {
     /// the path
     public GeneralPath toPath(float w, float h, boolean filled) {
         GeneralPath p = new GeneralPath();
-        for (int k = 0; k < subs.size(); k++) {
-            Sub s = subs.get(k);
+        for (Sub s : subs) {
             if (filled ? !s.fill : !s.stroke) {
                 continue;
             }
@@ -191,8 +190,7 @@ public final class CustomGeometry {
     String toDrawingML() {
         StringBuilder b = new StringBuilder("<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/>"
                 + "<a:rect l=\"0\" t=\"0\" r=\"r\" b=\"b\"/><a:pathLst>");
-        for (int k = 0; k < subs.size(); k++) {
-            Sub s = subs.get(k);
+        for (Sub s : subs) {
             b.append("<a:path w=\"");
             num(b, s.w);
             b.append("\" h=\"");
@@ -237,8 +235,7 @@ public final class CustomGeometry {
     /// the path value
     String toEnhancedPath() {
         StringBuilder b = new StringBuilder();
-        for (int k = 0; k < subs.size(); k++) {
-            Sub s = subs.get(k);
+        for (Sub s : subs) {
             double sx = 21600 / s.w;
             double sy = 21600 / s.h;
             int at = 0;
@@ -277,7 +274,7 @@ public final class CustomGeometry {
         for (int k = 0; k < subs.size(); k++) {
             Sub a = subs.get(k);
             Sub b = c.subs.get(k);
-            if (a.w != b.w || a.h != b.h || a.fill != b.fill || a.stroke != b.stroke
+            if (Double.compare(a.w, b.w) != 0 || Double.compare(a.h, b.h) != 0 || a.fill != b.fill || a.stroke != b.stroke
                     || a.opCount != b.opCount || a.ptCount != b.ptCount) {
                 return false;
             }
@@ -287,7 +284,7 @@ public final class CustomGeometry {
                 }
             }
             for (int i = 0; i < a.ptCount; i++) {
-                if (a.pts[i] != b.pts[i]) {
+                if (Double.compare(a.pts[i], b.pts[i]) != 0) {
                     return false;
                 }
             }
@@ -298,8 +295,8 @@ public final class CustomGeometry {
     @Override
     public int hashCode() {
         int h = subs.size();
-        for (int k = 0; k < subs.size(); k++) {
-            h = h * 31 + subs.get(k).opCount;
+        for (Sub s : subs) {
+            h = h * 31 + s.opCount;
         }
         return h;
     }

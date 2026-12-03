@@ -178,28 +178,30 @@ final class PptxGeometry {
         }
         PptxGeometry g = new PptxGeometry(w, h);
         String[] lists = {"avLst", "gdLst"};
-        for (int k = 0; k < lists.length; k++) {
-            PptxNode l = custGeom.child(lists[k]);
+        for (String list : lists) {
+            PptxNode l = custGeom.child(list);
             if (l != null) {
                 List<PptxNode> gds = l.all("gd");
-                for (int i = 0; i < gds.size(); i++) {
-                    g.guide(gds.get(i));
+                for (PptxNode gd : gds) {
+                    g.guide(gd);
                 }
             }
         }
         CustomGeometry out = new CustomGeometry();
         List<PptxNode> paths = pathLst.all("path");
         int budget = MAX_COMMANDS;
-        for (int k = 0; k < paths.size(); k++) {
-            PptxNode p = paths.get(k);
+        for (PptxNode p : paths) {
             double pw = p.num("w", 0);
             double ph = p.num("h", 0);
             CustomGeometry.Sub sub = out.add(pw > 0 ? pw : w, ph > 0 ? ph : h,
                     !"none".equals(p.attr("fill")), p.flag("stroke", true));
             double cx = 0;
             double cy = 0;
-            for (int i = 0; i < p.children.size() && budget-- > 0; i++) {
-                PptxNode c = p.children.get(i);
+            for (PptxNode c : p.children) {
+                budget--;
+                if (budget <= 0) {
+                    return null;
+                }
                 List<PptxNode> pts = c.all("pt");
                 double[] q = new double[pts.size() * 2];
                 for (int j = 0; j < pts.size(); j++) {
@@ -230,7 +232,7 @@ final class PptxGeometry {
                 }
             }
         }
-        return g.bad || budget <= 0 || out.pathCount() == 0 ? null : out;
+        return g.bad || out.pathCount() == 0 ? null : out;
     }
 
     // DrawingML arc angles are 60000ths of a degree, measured on the circle the ellipse
