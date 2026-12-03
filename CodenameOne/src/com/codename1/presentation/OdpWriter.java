@@ -261,17 +261,62 @@ final class OdpWriter {
 
     /// The package path (or external URL) of a picture, writing its bytes once.
     // the package path of a clip, writing its bytes once
-    private String clip(Picture p) throws IOException {
+    private String clip(Picture p, PictureElement.ClipSource src) throws IOException {
         String path = media.get(p);
+        if (path == null && src != null && src.path != null && !media.containsValue(src.path)
+                && !src.path.startsWith("META-INF") && !src.path.startsWith("Pictures/image")
+                && !src.path.startsWith("Media/media") && writtenObjects.add(src.path)) {
+            // the clip under its own name, so the parts it references relatively still resolve
+            path = src.path;
+            media.put(p, path);
+            put(path, p.data());
+            String m = p.mimeType == null ? "" : p.mimeType;
+            manifest.add(new String[] {path, m.length() == 0 ? "application/octet-stream" : m});
+            for (int i = 0; i < src.paths.length; i++) {
+                String k = src.paths[i];
+                if (src.data[i] == null || !writtenObjects.add(k)) {
+                    continue;
+                }
+                put(k, src.data[i]);
+                manifest.add(new String[] {k, src.types[i] == null || src.types[i].length() == 0
+                        ? "application/octet-stream" : src.types[i]});
+            }
+            return path;
+        }
         if (path == null) {
             String m = p.mimeType == null ? "" : p.mimeType;
             String ext = "video/quicktime".equals(m) ? "mov" : "audio/mpeg".equals(m) ? "mp3" : "mp4";
+            String own = src == null || src.path == null ? null : extensionOfPath(src.path);
+            if (own != null) {
+                // a renamed clip keeps its own extension, which players go by
+                ext = own;
+            }
             path = "Media/media" + (media.size() + 1) + "." + ext;
             media.put(p, path);
             put(path, p.data());
             manifest.add(new String[] {path, m.length() == 0 ? "application/octet-stream" : m});
         }
         return path;
+    }
+
+    // the extension of a package path when it is short and plain ASCII letters or digits, else null
+    static String extensionOfPath(String path) {
+        int dot = path.lastIndexOf('.');
+        if (dot < 0 || dot < path.lastIndexOf('/') || path.length() - dot - 1 < 1 || path.length() - dot - 1 > 5) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder();
+        for (int i = dot + 1; i < path.length(); i++) {
+            char c = path.charAt(i);
+            if (c >= 'A' && c <= 'Z') {
+                b.append((char) (c + 32));
+            } else if (c >= 'a' && c <= 'z' || c >= '0' && c <= '9') {
+                b.append(c);
+            } else {
+                return null;
+            }
+        }
+        return b.toString();
     }
 
     private String picture(Picture p) throws IOException {
@@ -1040,12 +1085,23 @@ final class OdpWriter {
         x.raw(">");
         if (p.media != null) {
             // the clip first, the frame's content; the poster image after it is its replacement
-            x.raw("<draw:plugin").attr("xlink:href", clip(p.media))
+            PictureElement.ClipSource src = p.getClipSource();
+            x.raw("<draw:plugin").attr("xlink:href", clip(p.media, src))
                     .attr("draw:mime-type", p.media.mimeType)
-                    .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
+                    .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"");
+            if (src == null || src.names.length == 0) {
+                x.raw("/>");
+            } else {
+                x.raw(">");
+                for (int i = 0; i < src.names.length; i++) {
+                    x.raw("<draw:param").attr("draw:name", src.names[i]).attr("draw:value", src.values[i])
+                            .raw("/>");
+                }
+                x.raw("</draw:plugin>");
+            }
         }
         String replacement = pic == null ? null : keptObject(x, p.getOdfObject());
-        if (pic != null) {
+        if (pic != null && !p.isPlaceholderPoster()) {
             x.raw("<draw:image").attr("xlink:href", replacement != null ? replacement : picture(pic))
                     .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
             // the alt text; ODF puts svg:desc after the frame's content

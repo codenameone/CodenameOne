@@ -1633,6 +1633,7 @@ final class OdpReader {
         String object = null;
         String plugin = null;
         String pluginType = null;
+        List<String> pluginParams = null;
         Table table = null;
         String desc = null;
         while (true) {
@@ -1655,7 +1656,21 @@ final class OdpReader {
             } else if ("plugin".equals(c)) {
                 plugin = x.attr("xlink:href");
                 pluginType = x.attr("draw:mime-type");
-                x.skipElement();
+                pluginParams = new ArrayList<String>();
+                while (true) {
+                    int pe = x.next();
+                    if (pe == XmlScanner.EOF || pe == XmlScanner.END) {
+                        break;
+                    }
+                    if (pe == XmlScanner.START) {
+                        if ("param".equals(x.name) && x.attr("draw:name") != null) {
+                            pluginParams.add(x.attr("draw:name"));
+                            String v = x.attr("draw:value");
+                            pluginParams.add(v == null ? "" : v);
+                        }
+                        x.skipElement();
+                    }
+                }
             } else if ("object".equals(c) || "object-ole".equals(c)) {
                 object = x.attr("xlink:href");
                 if (object == null) {
@@ -1690,18 +1705,26 @@ final class OdpReader {
             return image != null && image.startsWith("Pictures/") && image.indexOf('"') < 0
                     ? te.withPreview(image) : te;
         }
-        if (image != null) {
-            Picture pic = picture(image, desc);
+        Picture placeholder = null;
+        if (image == null && plugin != null && blocks == null
+                && clipBytes(plugin) != null) {
+            // a clip with no poster image (a sound): a neutral placeholder stands in for the
+            // poster, and is not written back
+            placeholder = new Picture(newId('i'), placeholderPng(), "image/png", 1, 1, desc);
+        }
+        if (image != null || placeholder != null) {
+            Picture pic = placeholder != null ? placeholder : picture(image, desc);
             if (pic == null) {
                 return null;
             }
             float[] crop = crop(p.get("fo:clip"), pic);
             PictureElement pe = new PictureElement(id, name, pic, b[0], b[1], b[2], b[3], b[4], false, false,
                     crop[3], crop[0], crop[1], crop[2], stroke(p));
-            byte[] clip = plugin == null ? null : parts.get(plugin.startsWith("./") ? plugin.substring(2) : plugin);
-            if (clip != null && clip.length > 0) {
-                pe = pe.withMedia(new Picture(newId('i'), clip, pluginType == null ? "video/mp4" : pluginType,
-                        Math.max(1, b[2]), Math.max(1, b[3]), null));
+            byte[] clip = plugin == null ? null : clipBytes(plugin);
+            if (clip != null) {
+                Picture m = new Picture(newId('i'), clip, pluginType == null ? "video/mp4" : pluginType,
+                        Math.max(1, b[2]), Math.max(1, b[3]), null);
+                pe = pe.withMedia(m).keepClipSource(clipSource(m, plugin, pluginParams, placeholder));
             } else if (plugin != null) {
                 warn(where() + "a clip outside the package was read as its poster picture");
             }
@@ -1719,6 +1742,69 @@ final class OdpReader {
         }
         return new ShapeElement(id, name, "rect", b[0], b[1], b[2], b[3], b[4], false, false,
                 fill(p), stroke(p), frame(blocks, p), placeholder(cls), null);
+    }
+
+    // the bytes of a clip in this package, or null
+    private byte[] clipBytes(String href) {
+        byte[] b = parts.get(href.startsWith("./") ? href.substring(2) : href);
+        return b == null || b.length == 0 ? null : b;
+    }
+
+    // a 1x1 grey PNG, the poster of a clip read without one
+    private static byte[] placeholderPng() {
+        return new byte[] {-119, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0,
+            0, 1, 8, 2, 0, 0, 0, -112, 119, 83, -34, 0, 0, 0, 12, 73, 68, 65, 84, 120, -100, 99, 72, 72, 72,
+            0, 0, 2, 68, 1, 33, -31, 25, 66, 52, 0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126};
+    }
+
+    /// Where the clip at `href` came from: its own name, its parameters, and the parts of its
+    /// directory it may reference relatively, unless that directory is the shared `Media` or
+    /// `Pictures` one (or the package root).
+    private PictureElement.ClipSource clipSource(Picture clip, String href, List<String> params,
+            Picture placeholder) throws IOException {
+        String path = href.startsWith("./") ? href.substring(2) : href;
+        int n = params == null ? 0 : params.size() / 2;
+        String[] names = new String[n];
+        String[] values = new String[n];
+        for (int i = 0; i < n; i++) {
+            names[i] = params.get(i * 2);
+            values[i] = params.get(i * 2 + 1);
+        }
+        List<String> paths = new ArrayList<String>();
+        List<byte[]> data = new ArrayList<byte[]>();
+        List<String> kinds = new ArrayList<String>();
+        int slash = path.lastIndexOf('/');
+        String dir = slash < 0 ? "" : path.substring(0, slash);
+        if (dir.length() > 0 && !"Media".equals(dir) && !"Pictures".equals(dir)
+                && !dir.startsWith("META-INF") && path.indexOf('"') < 0) {
+            Map<String, String> types = new HashMap<String, String>();
+            XmlScanner m = scanner("META-INF/manifest.xml");
+            while (m != null) {
+                int e = m.next();
+                if (e == XmlScanner.EOF) {
+                    break;
+                }
+                if (e == XmlScanner.START && "file-entry".equals(m.name)) {
+                    String fp = m.attr("manifest:full-path");
+                    if (fp != null) {
+                        types.put(fp, m.attr("manifest:media-type"));
+                    }
+                }
+            }
+            String prefix = dir + "/";
+            for (Map.Entry<String, byte[]> e : parts.entrySet()) {
+                String k = e.getKey();
+                if (k.startsWith(prefix) && !k.equals(path) && k.indexOf('"') < 0) {
+                    paths.add(k);
+                    data.add(e.getValue());
+                    String t = types.get(k);
+                    kinds.add(t == null ? "" : t);
+                }
+            }
+        }
+        return new PictureElement.ClipSource(clip, path.indexOf('"') < 0 ? path : null, names, values,
+                paths.toArray(new String[paths.size()]), data.toArray(new byte[data.size()][]),
+                kinds.toArray(new String[kinds.size()]), placeholder);
     }
 
     /// The parts of the embedded object at `href` and of its replacement image, with their

@@ -430,6 +430,9 @@ final class PptxWriter {
         if ("mp3".equals(ext)) {
             return "audio/mpeg";
         }
+        if ("wav".equals(ext)) {
+            return "audio/wav";
+        }
         return "bin".equals(ext) ? "application/octet-stream" : "image/" + ext;
     }
 
@@ -469,10 +472,14 @@ final class PptxWriter {
     private static final String MEDIA_REL = "http://schemas.microsoft.com/office/2007/relationships/media";
 
     // the target of a clip from a slide, writing its bytes once
-    private String clip(Picture p) throws IOException {
+    private String clip(Picture p, String own) throws IOException {
         String target = media.get(p);
         if (target == null) {
             String ext = extensionOf(p.mimeType);
+            if ("bin".equals(ext) && own != null) {
+                // a clip whose MIME type says nothing (an OpenDocument sound) keeps its own extension
+                ext = own;
+            }
             if (!extensions.contains(ext)) {
                 extensions.add(ext);
             }
@@ -1100,8 +1107,12 @@ final class PptxWriter {
             x.raw("<p:nvPr/>");
         } else {
             // the clip is both a video (or audio) link and, for PowerPoint 2010 on, embedded media
-            String clip = clip(p.media);
-            boolean audio = p.media.mimeType != null && p.media.mimeType.startsWith("audio/");
+            PictureElement.ClipSource src = p.getClipSource();
+            String own = src == null || src.path == null ? null : OdpWriter.extensionOfPath(src.path);
+            String clip = clip(p.media, own);
+            boolean audio = p.media.mimeType != null && p.media.mimeType.startsWith("audio/")
+                    || "wav".equals(own) || "mp3".equals(own) || "m4a".equals(own) || "wma".equals(own)
+                    || "ogg".equals(own) || "aif".equals(own) || "aiff".equals(own);
             String link = rels.add(rel(audio ? "audio" : "video"), clip, false);
             String embed = rels.add(MEDIA_REL, clip, false);
             x.raw("<p:nvPr><a:").raw(audio ? "audioFile" : "videoFile").attr("r:link", link)

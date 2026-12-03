@@ -143,13 +143,13 @@ public final class PictureElement extends SlideElement {
     public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
             boolean fh, boolean fv) {
         return keepLink(new PictureElement(id, name, picture, nx, ny, nw, nh, rot, fh, fv, cropLeft,
-                cropTop, cropRight, cropBottom, line, media).keepObject(object));
+                cropTop, cropRight, cropBottom, line, media).keepObject(object).keepClipSource(clipSource));
     }
 
     @Override
     public SlideElement withId(String value) {
         return keepLink(new PictureElement(value, name, picture, x, y, width, height, rotation, flipH,
-                flipV, cropLeft, cropTop, cropRight, cropBottom, line, media).keepObject(object));
+                flipV, cropLeft, cropTop, cropRight, cropBottom, line, media).keepObject(object).keepClipSource(clipSource));
     }
 
     /// This picture cropped.
@@ -169,7 +169,7 @@ public final class PictureElement extends SlideElement {
     /// the picture element
     public PictureElement withCrop(float l, float t, float r, float b) {
         return keepLink(new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,
-                l, t, r, b, line, media).keepObject(object));
+                l, t, r, b, line, media).keepObject(object).keepClipSource(clipSource));
     }
 
     /// A copy that plays a clip, the picture being its poster.
@@ -214,7 +214,55 @@ public final class PictureElement extends SlideElement {
 
     PictureElement withOdfObject(OdfObject value) {
         return keepLink(new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,
-                cropLeft, cropTop, cropRight, cropBottom, line, media)).keepObject(value);
+                cropLeft, cropTop, cropRight, cropBottom, line, media)).keepObject(value).keepClipSource(clipSource);
+    }
+
+    /// Where an OpenDocument clip came from, carried as read so it is written back under its own
+    /// name: `path` is the clip's package path, `names`/`values` its `draw:param`s, and the
+    /// parts beside it that it may reference relatively (a glTF model's buffers and textures)
+    /// with their bytes and manifest types. `clip` is the media picture it describes and
+    /// `placeholder` the picture drawn for a frame that had no poster image; both are compared
+    /// by identity, so a replaced clip or poster falls back to the model.
+    static final class ClipSource {
+        final Picture clip;
+        final String path;
+        final String[] names;
+        final String[] values;
+        final String[] paths;
+        final byte[][] data;
+        final String[] types;
+        final Picture placeholder;
+
+        ClipSource(Picture clip, String path, String[] names, String[] values, String[] paths,
+                byte[][] data, String[] types, Picture placeholder) {
+            this.clip = clip;
+            this.path = path;
+            this.names = names;
+            this.values = values;
+            this.paths = paths;
+            this.data = data;
+            this.types = types;
+            this.placeholder = placeholder;
+        }
+    }
+
+    // set only on a fresh copy, before anyone else holds it
+    private ClipSource clipSource;
+
+    PictureElement keepClipSource(ClipSource value) {
+        clipSource = value;
+        return this;
+    }
+
+    /// The clip's source when it still describes this element's clip, else null.
+    ClipSource getClipSource() {
+        return clipSource != null && clipSource.clip == media ? clipSource : null; //NOPMD CompareObjectsWithEquals - identity says the clip was not replaced
+    }
+
+    /// Whether the picture is only the placeholder drawn for a clip read without a poster.
+    boolean isPlaceholderPoster() {
+        ClipSource c = getClipSource();
+        return c != null && c.placeholder != null && c.placeholder == picture; //NOPMD CompareObjectsWithEquals - identity says the poster was not replaced
     }
 
     OdfObject getOdfObject() {
