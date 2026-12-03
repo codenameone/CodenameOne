@@ -142,12 +142,13 @@ final class XlsxReader {
                     customPalette = text.indexOf("<indexedColors") >= 0;
                     // an mc:AlternateContent is ONE font or cell format: its Choice and its
                     // Fallback read as two would put every later id out of step
-                    String plain = withoutAlternates(text);
-                    if (plain != text) {
+                    boolean alternates = text.indexOf("<mc:AlternateContent") >= 0;
+                    String plain = alternates ? withoutAlternates(text) : text;
+                    if (alternates) {
                         data = plain.getBytes("UTF-8");
                     }
                     readPart(path, new XmlScanner(new java.io.ByteArrayInputStream(data), budget));
-                    sourceStyles(plain, plain == text ? null : xfChoices(withoutMainPrefix(text, "styleSheet")));
+                    sourceStyles(plain, alternates ? xfChoices(withoutMainPrefix(text, "styleSheet")) : null);
                 }
             } else if (path.endsWith(".xml") && path.indexOf('/') >= 0) {
                 readPart(path, new XmlScanner(zip, budget));
