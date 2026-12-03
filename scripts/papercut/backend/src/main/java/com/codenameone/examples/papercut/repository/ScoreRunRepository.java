@@ -54,15 +54,17 @@ public interface ScoreRunRepository extends CrudRepository<ScoreRun, String> {
     List<ScoreRun> best(@Param("mode") String mode, @Param("since") Instant since, @Param("now") Instant now,
             PageRequest page);
 
-    /// As [#best], among `who` only.
+    /// As [#best], among `me` and the players `me` has as friends. The friend
+    /// set is a subquery, not a bound `in` list, which would grow with the
+    /// friend count and hit the database's bind-parameter cap.
     @Query("select r from ScoreRun r where " + "r.mode = :mode and r.struck = false and r.createdAt >= :since "
             + "and r.username in (select p.username from Profile p where p.banned = false and p.suspendedUntil <= :now) "
             + "and not exists (select o.id from ScoreRun o where o.username = r.username and o.mode = r.mode "
             + "and o.struck = false and o.createdAt >= :since and (o.score > r.score or (o.score = r.score "
-            + "and (o.createdAt < r.createdAt or (o.createdAt = r.createdAt and o.id < r.id)))))" + " and r.username in :who "
+            + "and (o.createdAt < r.createdAt or (o.createdAt = r.createdAt and o.id < r.id)))))" + " and (r.username = :me or r.username in (select f.friend from Friend f where f.username = :me)) "
             + "order by r.score desc, r.createdAt asc, r.id asc")
     List<ScoreRun> bestAmong(@Param("mode") String mode, @Param("since") Instant since, @Param("now") Instant now,
-            @Param("who") List<String> who, PageRequest page);
+            @Param("me") String me, PageRequest page);
 
     /// How many players are on the board.
     @Query("select count(r) from ScoreRun r where " + "r.mode = :mode and r.struck = false and r.createdAt >= :since "

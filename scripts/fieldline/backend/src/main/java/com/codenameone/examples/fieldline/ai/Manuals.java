@@ -42,8 +42,9 @@ public class Manuals {
 
     /// The tokenized corpus, built once instead of on every question. It is
     /// rebuilt when the chunk count or the largest id changes, after
-    /// [#INDEX_TTL] (the manuals are loaded by migrations, outside this class;
-    /// no main-source path writes a ManualChunk), or on [#invalidate()].
+    /// [#INDEX_TTL], or on [#invalidate()]. Chunks are only ever inserted (by the
+    /// migrations and by [#add]), and an insert changes both the count and the
+    /// largest id, so a new chunk is always seen on the next question.
     private final AtomicReference<Index> cached = new AtomicReference<Index>();
 
     private static final long INDEX_TTL = 5 * 60 * 1000L;

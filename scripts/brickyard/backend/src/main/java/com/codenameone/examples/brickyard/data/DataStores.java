@@ -42,11 +42,11 @@ import java.util.List;
 /// the same three names.
 @Component
 public class DataStores {
-    /// The largest value a key may hold, in UTF-8 bytes.
     /// The most keys one list page answers. A store can hold far more; the
     /// rest are reached by passing the last key of a page as the next cursor.
     public static final int LIST_LIMIT = 1000;
 
+    /// The largest value a key may hold, in UTF-8 bytes.
     public static final int MAX_VALUE_BYTES = 4 * 1024 * 1024;
 
     /// One monitor per key. Read-modify-write (increment, the revision bump,

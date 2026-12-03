@@ -152,8 +152,8 @@ Six backends together, each with the same number of users:
   wait their turn for a database connection until they time out after ten
   seconds, and memory passes 1 GB, so the kernel kills a backend.
 
-So a 1 GB server runs five or six small backends with a few dozen active users
-each, with most requests answered in milliseconds and the slowest in a second
+So on that test machine a 1 GB server ran five or six small backends with a few
+dozen active users each, with most requests answered in milliseconds and the slowest in a second
 or two. What runs out first is the CPU, which every backend on the
 box shares; the busiest one sets the pace for all of them. SQLite also writes
 one transaction at a time, so a write-heavy app reaches that limit sooner.
@@ -161,13 +161,15 @@ one transaction at a time, so a write-heavy app reaches that limit sooner.
 These figures are a guide, not a promise:
 
 * They were measured on a fast laptop CPU limited to one core. A shared
-  virtual CPU at a host is usually slower, so plan for fewer users.
+  virtual CPU at a host is usually slower, so treat five or six backends as an
+  upper bound and plan for fewer users on each.
 * The operating system and anything else on the server take their own share of
   the memory.
 * The collector sizes itself from the machine's available memory, which every
   process on the box shares. A container limit doesn't change what it reads, so
-  keep the limits of several containers on one server above what their
-  backends need together, or run the backends as plain processes.
+  a backend in a tightly limited container can grow past its limit and be
+  killed. On a small server, run the backends as plain processes, or give each
+  container a limit well above what its backend needs.
 * Most users of a real app are idle at any moment. A few dozen active users
   usually means many more people who have the app installed.
 

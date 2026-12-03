@@ -24,10 +24,8 @@ import com.codename1.orm.repository.PageRequest;
 import com.codenameone.examples.papercut.Clock;
 import com.codenameone.examples.papercut.api.DailyDto;
 import com.codenameone.examples.papercut.api.LeaderDto;
-import com.codenameone.examples.papercut.domain.Friend;
 import com.codenameone.examples.papercut.domain.Profile;
 import com.codenameone.examples.papercut.domain.ScoreRun;
-import com.codenameone.examples.papercut.repository.FriendRepository;
 import com.codenameone.examples.papercut.repository.ProfileRepository;
 import com.codenameone.examples.papercut.repository.ScoreRunRepository;
 import java.io.IOException;
@@ -52,14 +50,11 @@ public class Boards {
 
     private final ScoreRunRepository runs;
     private final ProfileRepository profiles;
-    private final FriendRepository friends;
     private final DailySeeds seeds;
 
-    public Boards(ScoreRunRepository runs, ProfileRepository profiles, FriendRepository friends,
-            DailySeeds seeds) {
+    public Boards(ScoreRunRepository runs, ProfileRepository profiles, DailySeeds seeds) {
         this.runs = runs;
         this.profiles = profiles;
-        this.friends = friends;
         this.seeds = seeds;
     }
 
@@ -108,12 +103,7 @@ public class Boards {
         PageRequest page = new PageRequest(0, limit);
         List<ScoreRun> best;
         if (Modes.FRIENDS.equals(period)) {
-            List<String> circle = new ArrayList<String>();
-            circle.add(asker);
-            for (Friend f : friends.findByUsername(asker)) {
-                circle.add(f.getFriend());
-            }
-            best = runs.bestAmong(mode, from, at, circle, page);
+            best = runs.bestAmong(mode, from, at, asker, page);
         } else {
             best = runs.best(mode, from, at, page);
         }
