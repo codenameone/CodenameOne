@@ -799,7 +799,9 @@ PostgreSQL deployment, the build follows the calls a read-only method makes in t
 application's own classes and rejects it when it can reach a write: a repository
 `save` or `delete`, a `@Modifying` query, a `Session` write, or a read-write
 `@Transactional` method that joins the transaction. A read-only transaction also
-skips the flush that otherwise runs before each query. To fix the error, mark the
+skips the flush that otherwise runs before each query, so a write that reaches
+one anyway is saved at commit but isn't visible to the transaction's own later
+queries. To fix the error, mark the
 method read-write, or make the write in a `REQUIRES_NEW` method. When the write
 can't happen at run time, `@SuppressWarnings("cn1:readonly-write")` on the method
 silences the check. The build reads that annotation from the source by method name,

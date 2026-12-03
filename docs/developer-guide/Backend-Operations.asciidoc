@@ -112,6 +112,63 @@ server written against a different framework and reporting it as though the
 toolchains had been compared. That's a benchmark worth building, and it isn't
 this one.
 
+==== How many backends fit on a small server
+
+The smallest virtual server most hosts sell has 1 GB of memory, one shared
+virtual CPU and 25 GB of disk, for about the price of a coffee a month. To see
+what that holds, the sample backends ran on SQLite inside a container held to
+1 GB and one CPU, with load generators outside it. Every user follows a
+realistic session of its app (signing in, opening the main screens, one write)
+and pauses three to eight seconds between requests, as a person does.
+
+Idle memory isn't what limits such a server. After its first start a sample
+backend rests at 20 to 23 MB, of which about 16 MB is the program file itself,
+shared with the page cache. The storefront sample, Bazaar, rests at 56 MB. All
+six measured together rest near 160 MB. The first start of a fresh database is
+the exception: seeding demo data briefly took two of them to about 170 MB.
+
+One storefront on its own:
+
+[cols="3,1,1,1",options="header"]
+|===
+| Catalog | Shoppers | Slowest 5% of product pages | Peak memory
+| 2 stores, 60 products | 120 | 84 ms | 250 MB
+| 52 stores, 1,560 products | 120 | 59 ms | 360 MB
+| 1 store, 570 products | 60 | 690 ms | 500 MB
+|===
+
+None of those runs failed a request. The number of stores barely matters,
+because every page reads only its own store. One large store matters more: its
+home, search and collection pages still read the whole store, and at 120
+shoppers on 570 products the server is saturated and starts failing requests.
+
+Six backends together, each with the same number of users:
+
+* **50 users each, 300 in all**: memory peaked near 710 MB for the six. The
+  median request took 2 to 32 ms, the slowest 5% mostly 0.3 to 2 s. Three
+  requests failed in more than 10,000.
+* **100 users each, 600 in all**: too many. The single CPU saturates, requests
+  wait their turn for a database connection until they time out after ten
+  seconds, and memory passes 1 GB, so the kernel kills a backend.
+
+So a 1 GB server comfortably runs five or six small backends with a few dozen
+active users each. What runs out first is the CPU, which every backend on the
+box shares; the busiest one sets the pace for all of them. SQLite also writes
+one transaction at a time, so a write-heavy app reaches that limit sooner.
+
+These figures are a guide, not a promise:
+
+* They were measured on a fast laptop CPU limited to one core. A shared
+  virtual CPU at a host is usually slower, so plan for fewer users.
+* The operating system and anything else on the server take their own share of
+  the memory.
+* The collector sizes itself from the machine's available memory, which every
+  process on the box shares. A container limit doesn't change what it reads, so
+  keep the limits of several containers on one server above what their
+  backends need together, or run the backends as plain processes.
+* Most users of a real app are idle at any moment. A few dozen active users
+  usually means many more people who have the app installed.
+
 === Deploying it
 
 <<deployment>> walks a server from the package step to production on a rented

@@ -90,20 +90,29 @@ final class Scale implements Tracer {
         }
         String seq = "WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < "
                 + count + ") ";
+        // Undo by the primary key, which the caller must override: keying on
+        // any other column could delete rows the test never seeded.
+        String pk = null;
+        for (Object o : cols) {
+            Object flag = ((Map) o).get("pk");
+            if (flag != null && "1".equals(String.valueOf(flag))) {
+                pk = String.valueOf(((Map) o).get("name"));
+            }
+        }
         String key = null;
-        for (int i = 0; i < overrides.length && key == null; i += 2) {
-            if (overrides[i + 1].indexOf("src.") < 0) {
-                key = "DELETE FROM " + t + " WHERE " + overrides[i] + " IN (" + seq + "SELECT "
+        for (int i = 0; pk != null && i < overrides.length && key == null; i += 2) {
+            if (norm(overrides[i]).equals(norm(pk)) && overrides[i + 1].indexOf("src.") < 0) {
+                key = "DELETE FROM " + t + " WHERE " + pk + " IN (" + seq + "SELECT "
                         + overrides[i + 1] + " FROM seq)";
             }
         }
         if (key == null) {
-            throw new IllegalArgumentException("no override of " + table + " names the copies apart");
+            throw new IllegalArgumentException("copies of " + table + " must override its primary key " + pk);
         }
-        UNDO.add(key);
         db.execute(seq + "INSERT INTO " + t + " (" + names + ") SELECT " + values
                 + " FROM (SELECT * FROM " + t + " WHERE " + where + " LIMIT 1) src, seq",
                 new Object[0]);
+        UNDO.add(key);
     }
 
     /// Registers rows the test inserted itself for `cleanup` to delete.
