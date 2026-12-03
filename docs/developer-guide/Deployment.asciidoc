@@ -365,6 +365,113 @@ The load balancer's health check is the readiness probe, as in the container
 case. A deployment then restarts the servers one at a time, each draining before it
 stops, and the application stays up through it.
 
+[[deploy-shared-server]]
+=== Several apps on one small server
+
+A backend is one small native process, so five of them fit on the cheapest
+1 GB server a provider sells, about a dollar a month each (see
+<<backend-dollar-a-month>> for the measurements). Run them as plain processes,
+not containers. Plain processes share the machine's memory, so the app that
+gets busy for a few minutes borrows from the ones that are idle, and the
+collector sizes itself from the memory it sees, which a container limit
+doesn't change. Give each app SQLite, its own port, its own host name and its
+own database file, and they never touch each other.
+
+One systemd unit file serves every app. Name each app's binary after the app,
+put its releases under `/opt/<app>` as in <<Preparing the server>>, and enable
+it by name:
+
+[source,text]
+----
+include::../demos/common/src/main/snippets/developer-guide/deployment.txt[tag=deploy-shared-unit,indent=0]
+----
+
+`DynamicUser` gives each app a user of its own without creating one, and
+`StateDirectory` gives it `/var/lib/<app>`, the one place it can write. Each app
+gets an environment file with its port and database:
+
+[source,text]
+----
+include::../demos/common/src/main/snippets/developer-guide/deployment.txt[tag=deploy-shared-env,indent=0]
+----
+
+Caddy routes each host name to its app and gets a certificate for each:
+
+[source,text]
+----
+include::../demos/common/src/main/snippets/developer-guide/deployment.txt[tag=deploy-shared-caddyfile,indent=0]
+----
+
+Add a swap file. It turns a burst that would pass 1 GB into a slow minute
+instead of the kernel killing an app:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/deployment.sh[tag=deploy-shared-swap,indent=0]
+----
+
+Back up each database file every night. `sqlite3 /var/lib/shop/shop.db
+".backup /root/shop-$(date +%F).db"` copies it safely while the app runs; send
+the copy off the machine, to object storage or another server.
+
+==== Watching it for free
+
+Three free things cover a small server:
+
+* *The provider's graphs.* Every provider above graphs CPU, network and disk
+  for each machine, and most can email you when CPU stays high.
+* *An outside uptime check.* A free plan of an uptime service (UptimeRobot,
+  Better Stack, Healthchecks.io and others) requests each app's
+  `/manage/health` every few minutes and emails you when it fails.
+* *A five-minute log of what matters.* This script writes one line per run
+  with the server's load, free memory and stolen CPU, and each app's memory and
+  number of requests waiting for a database connection:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/deployment.sh[tag=deploy-shared-watch,indent=0]
+----
+
+`journalctl -k | grep -i "killed process"` shows whether the kernel has killed
+anything for memory.
+
+==== Knowing when an app has outgrown it
+
+Move something when any of these holds for days, not minutes:
+
+* Load stays above 0.7 at the busy hour on a one-CPU server.
+* `steal` stays above 10: the host is short of CPU for every machine on it.
+* Available memory stays under 150 MB, or the server swaps at the busy hour.
+* An app's `dbWaiting` is above zero: requests are queuing for the database.
+* The kernel has killed a process.
+
+The `rssMB` column says which app it is. When one app grows, move that app;
+when they all grow, resize the server.
+
+==== Moving to a larger server
+
+*Resizing is the easy move.* Every provider above can resize a machine to a
+larger plan in a few minutes and a reboot, with the same address and disk.
+Nothing else changes.
+
+*Moving one app to its own server* takes a minute of downtime. Lower the DNS
+record's time to live to five minutes a day before, so the change spreads
+quickly. Set the new server up as above, then:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/deployment.sh[tag=deploy-shared-move,indent=0]
+----
+
+The app is stopped while its database file is copied, so no write is lost.
+Requests that arrive in that minute fail.
+
+*Leaving SQLite.* SQLite writes one transaction at a time. When one app needs
+several servers behind a load balancer, or writes faster than one file takes,
+move its data to PostgreSQL or MySQL (see <<backend-data>>) and point
+`DATABASE_URL` at it. Entities and queries stay as they are; a migration
+written in SQLite's own SQL needs a version for the new engine.
+
 [[deploy-web-app]]
 === Hosting the browser app
 
