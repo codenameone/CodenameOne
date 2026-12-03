@@ -1920,12 +1920,13 @@ final class DocxWriter {
         for (String m : marks) {
             int at = m.indexOf(" w:id=\"");
             int nameEnd = 3;
-            while (nameEnd < m.length() && m.charAt(nameEnd) != ' ' && m.charAt(nameEnd) != '/') {
+            while (nameEnd < m.length() && m.charAt(nameEnd) != ' ' && m.charAt(nameEnd) != '/'
+                    && m.charAt(nameEnd) != '>') {
                 nameEnd++;
             }
             String name = m.substring(3, nameEnd);
-            if ("hyperlink".equals(name)) {
-                // an empty link read as a mark: nothing to pair
+            if ("hyperlink".equals(name) || "smartTag".equals(name) || "customXml".equals(name)) {
+                // an empty link, smart tag or custom XML element read as a mark: nothing to pair
                 b.append(m);
                 continue;
             }
@@ -2108,10 +2109,13 @@ final class DocxWriter {
     }
 
     /// The end markup of the wrapper whose start tag begins at `i` of a TextStyle.wrap, or null
-    /// when none does: a smart tag, or an inline content control kept as read.
+    /// when none does: a smart tag, custom XML markup, or an inline content control kept as read.
     private static String wrapOpener(String w, int i) {
         if (w.startsWith("<w:smartTag ", i) || w.startsWith("<w:smartTag>", i)) {
             return "</w:smartTag>";
+        }
+        if (w.startsWith("<w:customXml ", i) || w.startsWith("<w:customXml>", i)) {
+            return "</w:customXml>";
         }
         if (w.startsWith("<w:sdt ", i) || w.startsWith("<w:sdt>", i)) {
             return "</w:sdtContent></w:sdt>";
@@ -3238,7 +3242,15 @@ final class DocxWriter {
             diagramParts.add(new String[] {"word/" + name, DIAGRAM_TYPES[i]});
         }
         SmartArtParts kept = g.docxParts;
-        if (kept != null && kept.describes(g) && kept.original[4] != null) {
+        if (kept != null && kept.describes(g) && kept.original[4] == null) {
+            // read with no drawing part (Word lays such a diagram out itself on open): the
+            // four parts it was read from stand as they were, beside a drawing of our own
+            // layout that the data model, naming none, leaves for Word to replace
+            for (int i = 0; i < 4; i++) {
+                diagramBytes.add(kept.original[i]);
+            }
+            diagramBytes.add(utf8(SmartArtParts.drawingXml(g, p.width, p.height)));
+        } else if (kept != null && kept.describes(g)) {
             // the original data model names its drawing part by its own relationship id;
             // rewrite only that attribute so the kept drawing stays attached
             byte[] data = kept.original[0];

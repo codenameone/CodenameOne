@@ -3258,7 +3258,10 @@ final class DocxReader {
         } else if ("sdt".equals(n)) {
             inlineSdt(x, st);
         } else if ("smartTag".equals(n)) {
-            smartTag(x, st);
+            smartTag(x, st, "smartTag");
+        } else if ("customXml".equals(n) && x.attr("element") != null) {
+            // custom XML markup around runs: carried the way a smart tag is
+            smartTag(x, st, "customXml");
         } else if (("dir".equals(n) || "bdo".equals(n)) && x.attr("val") != null) {
             // a bidirectional embedding or override: its runs carry the start tag in
             // TextStyle.wrap, so the range splits and merges with them and is written back
@@ -3627,10 +3630,10 @@ final class DocxReader {
         }
     }
 
-    /// A w:smartTag: its runs are read as any others, each carrying the tag's start tag and
+    /// A w:smartTag (or w:customXml, named by `tagName`): its runs are read as any others, each carrying the tag's start tag and
     /// properties in TextStyle.wrap so the writer puts the tag back around them.
-    private void smartTag(XmlScanner x, ParaState st) throws IOException {
-        StringBuilder open = new StringBuilder("<w:smartTag");
+    private void smartTag(XmlScanner x, ParaState st, String tagName) throws IOException {
+        StringBuilder open = new StringBuilder("<w:").append(tagName);
         for (int i = 0; i < x.attrCount(); i++) {
             String a = x.attrName(i);
             String local = a.indexOf(':') < 0 ? a : a.substring(a.indexOf(':') + 1);
@@ -3643,6 +3646,8 @@ final class DocxReader {
         open.append('>');
         String saved = st.wrap;
         st.wrap = saved + open;
+        String props = "";
+        boolean content = false;
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
                 throw new IOException("The Word document is truncated");
@@ -3650,16 +3655,25 @@ final class DocxReader {
             if (e != XmlScanner.START) {
                 continue;
             }
-            if ("smartTagPr".equals(x.name)) {
+            if ((tagName + "Pr").equals(x.name)) {
                 String raw = x.rawElement();
                 if (mainNamespaceOnly(raw)) {
+                    props = raw;
                     st.wrap = saved + open + raw;
                 }
             } else {
+                content = true;
                 inline(x, st);
             }
         }
         st.wrap = saved;
+        if (!content) {
+            // a tag around nothing (Word keeps one holding only its properties, a document
+            // classification): no run carries it, so it is an empty mark of the paragraph,
+            // written where permission marks are
+            String tag = open + props + "</w:" + tagName + ">";
+            (st.text.length() == 0 ? st.permBefore : st.permAfter).add(tag);
+        }
     }
 
     private void children(XmlScanner x, ParaState st) throws IOException {

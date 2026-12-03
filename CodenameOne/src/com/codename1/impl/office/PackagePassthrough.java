@@ -5773,6 +5773,12 @@ public final class PackagePassthrough {
                 continue;
             }
             String t = typeOf(name, so, sd);
+            if (t != null && t.endsWith(".theme+xml") && !targeted.contains(foldPart(name))) {
+                // a theme typed by an override that no relationship leads to: a theme
+                // applies only through its document's relationship, so Word draws such a
+                // file with its built-in theme, which is the theme the writer writes
+                continue;
+            }
             if (t == null || t.startsWith("image/") || t.startsWith("video/")
                     || t.startsWith("audio/") || name.endsWith(".rels")) {
                 continue;
@@ -5807,6 +5813,9 @@ public final class PackagePassthrough {
                 }
                 if (t.endsWith(".worksheet+xml") && outShared.length() > 0) {
                     data = withoutSharedInlineStrings(data, outShared.toString());
+                }
+                if (t.endsWith(".drawingml.chart+xml")) {
+                    data = withoutDanglingExternalData(src, name, data);
                 }
                 elements(data, srcElements, t);
             }
@@ -8298,6 +8307,45 @@ public final class PackagePassthrough {
     /// A worksheet without its bare cells, for the loss check only: a self-closed `c` with
     /// nothing but its reference holds no value, style or type, so a writer that leaves it
     /// out loses nothing, and the row it stood in is then judged as the empty row it is.
+    /// `data`, the chart part `name`, without its `c:externalData` when the workbook that
+    /// element names is not in the package: the link leads nowhere, so Word and LibreOffice
+    /// can neither open nor edit the chart's data through it, and a save that leaves the
+    /// element out loses nothing the source could still do.
+    private static byte[] withoutDanglingExternalData(Map<String, byte[]> src, String name,
+            byte[] data) {
+        String s = str(data);
+        int at = s.indexOf("<c:externalData");
+        if (at < 0) {
+            return data;
+        }
+        int gt = s.indexOf('>', at);
+        if (gt < 0) {
+            return data;
+        }
+        int rid = s.indexOf("r:id=\"", at);
+        if (rid < 0 || rid > gt) {
+            return data;
+        }
+        String id = s.substring(rid + 6, Math.max(rid + 6, s.indexOf('"', rid + 6)));
+        for (Map<String, String> r : tags(src.get(relsOf(name)), "Relationship")) {
+            if (id.equals(r.get("Id"))) {
+                String target = r.get("Target");
+                if (target == null || "External".equals(r.get("TargetMode"))
+                        || src.containsKey(ZipParts.resolve(name, target))) {
+                    return data;
+                }
+            }
+        }
+        int end = s.charAt(gt - 1) == '/' ? gt + 1 : s.indexOf("</c:externalData>", gt);
+        if (end < 0) {
+            return data;
+        }
+        if (s.charAt(gt - 1) != '/') {
+            end += "</c:externalData>".length();
+        }
+        return utf8(s.substring(0, at) + s.substring(end));
+    }
+
     private static byte[] withoutBareCells(byte[] data) {
         String s = str(data);
         StringBuilder b = null;

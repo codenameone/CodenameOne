@@ -116,4 +116,19 @@ class DocxCarriedMarkupTest extends UITestBase {
         TextStyle s = ((Paragraph) d.blocks.get(0)).text.runStyle(0);
         assertFalse(s.withRuby("other").rubyPr.length() > 0);
     }
+
+    @Test
+    void emptySmartTagAndCustomXmlAroundRunsAreKept() throws IOException {
+        String pr = "<w:smartTagPr><w:attr w:name=\"urn:x:Category\" w:val=\"confidential\"/></w:smartTagPr>";
+        String xpr = "<w:customXmlPr><w:attr w:name=\"l\" w:val=\"337\"/></w:customXmlPr>";
+        String body = "<w:p><w:smartTag w:uri=\"urn:x\" w:element=\"RDF\">" + pr + "</w:smartTag>"
+                + "<w:r><w:t>Body</w:t></w:r><w:customXml w:uri=\"urn:y\" w:element=\"rc\">" + xpr
+                + "<w:r><w:t>Tagged</w:t></w:r></w:customXml></w:p>";
+        Document d = Document.read(new ByteArrayInputStream(docx(body)), Document.Format.DOCX);
+        String xml = written(d);
+        assertTrue(xml.indexOf("<w:smartTag w:uri=\"urn:x\" w:element=\"RDF\">" + pr + "</w:smartTag>") > 0, xml);
+        int open = xml.indexOf("<w:customXml w:uri=\"urn:y\" w:element=\"rc\">" + xpr);
+        assertTrue(open > 0 && open < xml.indexOf(">Tagged<"), xml);
+        assertTrue(xml.indexOf("</w:customXml>") > xml.indexOf(">Tagged<"), xml);
+    }
 }
