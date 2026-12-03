@@ -54,8 +54,18 @@ class ScaleTest {
     @Autowired
     private DataSource db;
 
+    private String owner;
+    private String order;
+
     @AfterEach
     void dropSeeds() throws Exception {
+        // Cancelling releases the real order's hold through the ledger, so the
+        // books still balance once the order row and its market are gone. The
+        // customer's account and deposit stay: they are a funded, balanced
+        // customer, and deleting one leg of a journal entry would unbalance it.
+        if (order != null) {
+            exchange.cancel(owner, order);
+        }
         Scale.cleanup(db);
     }
 
@@ -64,13 +74,14 @@ class ScaleTest {
         // A market of this test's own, copied from a configured one, so no
         // other test's book sees the seeded orders.
         Scale.copies(db, "Market", "id = 'T1-USD'", 1, "id", "'" + MARKET + "'");
-        String owner = "scale-" + TestKeys.random().substring(0, 12) + "@bastion.example";
+        owner = "scale-" + TestKeys.random().substring(0, 12) + "@bastion.example";
         LedgerAccount usd = ledger.open(owner, "USD", AccountKinds.CHECKING, "c");
         LedgerAccount cash = ledger.system("USD", AccountKinds.SYS_CASH);
         ledger.post(TestKeys.random(), "DEPOSIT", owner, "", Arrays.asList(
                 new Leg(cash.getId(), -100000L), new Leg(usd.getId(), 100000L)));
-        exchange.place(owner, TestKeys.random(), new NewOrderDto(MARKET, Exchange.BUY, Exchange.LIMIT,
-                PRICE, QTY, 0L));
+        order = exchange.place(owner, TestKeys.random(), new NewOrderDto(MARKET, Exchange.BUY, Exchange.LIMIT,
+                PRICE, QTY, 0L)).id();
+        Scale.forget(db, "TradeOrder", "id = '" + order + "'");
         seed(owner, "a", 200);
         long[] first = Scale.measure(() -> assertEquals(20, endpoint.book(MARKET).bids().size()));
         assertTrue(first[0] > 0, "the probe saw no statements");

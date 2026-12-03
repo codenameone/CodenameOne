@@ -97,6 +97,9 @@ final class Scale implements Tracer {
             Object flag = ((Map) o).get("pk");
             if (flag != null && "1".equals(String.valueOf(flag))) {
                 pk = String.valueOf(((Map) o).get("name"));
+            } else if (flag != null && !"0".equals(String.valueOf(flag))) {
+                // A composite key: one column of it doesn't name a row.
+                throw new IllegalArgumentException(table + " has a composite primary key");
             }
         }
         String key = null;
@@ -122,10 +125,15 @@ final class Scale implements Tracer {
 
     /// Deletes everything `copies` and `forget` recorded, newest first. Call it from `@AfterEach`.
     static void cleanup(DataSource db) throws Exception {
-        for (int i = UNDO.size() - 1; i >= 0; i--) {
-            db.execute(UNDO.get(i), new Object[0]);
+        // Cleared whatever happens, so one failed delete never replays into the
+        // next test's cleanup.
+        try {
+            for (int i = UNDO.size() - 1; i >= 0; i--) {
+                db.execute(UNDO.get(i), new Object[0]);
+            }
+        } finally {
+            UNDO.clear();
         }
-        UNDO.clear();
     }
 
     /// The real name of an entity's table, matched without case or underscores.

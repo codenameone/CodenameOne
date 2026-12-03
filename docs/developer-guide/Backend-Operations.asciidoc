@@ -135,12 +135,13 @@ One storefront on its own:
 | 2 stores, 60 products | 120 | 84 ms | 250 MB
 | 52 stores, 1,560 products | 120 | 59 ms | 360 MB
 | 1 store, 570 products | 60 | 690 ms | 500 MB
+| 1 store, 570 products | 120 | 6.4 s, 3.6% failed | 530 MB
 |===
 
-None of those runs failed a request. The number of stores barely matters,
+Only the last run failed requests. The number of stores barely matters,
 because every page reads only its own store. One large store matters more: its
-home, search and collection pages still read the whole store, and at 120
-shoppers on 570 products the server is saturated and starts failing requests.
+home, search and collection pages still read the whole store, so at 120
+shoppers on 570 products the server is saturated.
 
 Six backends together, each with the same number of users:
 
@@ -151,8 +152,9 @@ Six backends together, each with the same number of users:
   wait their turn for a database connection until they time out after ten
   seconds, and memory passes 1 GB, so the kernel kills a backend.
 
-So a 1 GB server comfortably runs five or six small backends with a few dozen
-active users each. What runs out first is the CPU, which every backend on the
+So a 1 GB server runs five or six small backends with a few dozen active users
+each, with most requests answered in milliseconds and the slowest in a second
+or two. What runs out first is the CPU, which every backend on the
 box shares; the busiest one sets the pace for all of them. SQLite also writes
 one transaction at a time, so a write-heavy app reaches that limit sooner.
 
