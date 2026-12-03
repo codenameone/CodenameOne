@@ -1544,6 +1544,9 @@ final class DocxWriter {
     /// The start of an explicit left alignment a source spelled out, carried the same way.
     static final String JC_OPEN = "<w:jc w:val=\"";
 
+    /// The run a paragraph that starts with a column break opens with.
+    private static final String COLUMN_BREAK_RUN = "<w:r><w:br w:type=\"column\"/></w:r>";
+
     /// The paragraph closing a section, holding its properties: formatted as the empty
     /// paragraph the source kept them in (its style, its paragraph mark), or bare.
     private void sectionParagraph(StringBuilder body, Paragraph mark, PageSpec page,
@@ -1553,8 +1556,14 @@ final class DocxWriter {
             paragraph(m, mark);
             String s = m.toString();
             int close = s.lastIndexOf("</w:pPr>");
+            // a column break the mark started with is its only run: the source's break
+            // stays in the paragraph that holds the section's properties
+            int runs = close;
+            if (mark.columnBreak && s.startsWith(COLUMN_BREAK_RUN, close + "</w:pPr>".length())) {
+                runs = close + "</w:pPr>".length() + COLUMN_BREAK_RUN.length();
+            }
             if (s.startsWith("<w:p><w:pPr>") && close > 0 && s.indexOf("<w:p>", 1) < 0
-                    && s.indexOf("<w:r>", close) < 0 && s.indexOf("<w:r ", close) < 0) {
+                    && s.indexOf("<w:r>", runs) < 0 && s.indexOf("<w:r ", runs) < 0) {
                 // the section's properties follow the mark's run properties and come
                 // before a recorded change of the paragraph's own
                 int change = s.indexOf("<w:pPrChange");
@@ -1862,7 +1871,7 @@ final class DocxWriter {
         b.append(p.formatChange());
         b.append("</w:pPr>");
         if (p.columnBreak) {
-            b.append("<w:r><w:br w:type=\"column\"/></w:r>");
+            b.append(COLUMN_BREAK_RUN);
         }
         int[] marks = new int[p.bookmarks.size()];
         int mi = 0;
@@ -3436,13 +3445,17 @@ final class DocxWriter {
         if (t.rtl()) {
             b.append("<w:bidiVisual/>");
         }
-        b.append("<w:tblW w:w=\"0\" w:type=\"auto\"/><w:tblBorders>");
-        String[] sides = {"top", "left", "bottom", "right", "insideH", "insideV"};
-        for (String side : sides) {
-            b.append("<w:").append(side).append(" w:val=\"single\" w:sz=\"4\" w:space=\"0\" ")
-                    .append("w:color=\"auto\"/>");
+        b.append("<w:tblW w:w=\"0\" w:type=\"auto\"/>");
+        if (t.propMarkup().indexOf("<w:tblBorders") < 0) {
+            // the source's own borders, with their colours, ride in the carried markup
+            b.append("<w:tblBorders>");
+            String[] sides = {"top", "left", "bottom", "right", "insideH", "insideV"};
+            for (String side : sides) {
+                b.append("<w:").append(side).append(" w:val=\"single\" w:sz=\"4\" w:space=\"0\" ")
+                        .append("w:color=\"auto\"/>");
+            }
+            b.append("</w:tblBorders>");
         }
-        b.append("</w:tblBorders>");
         // the default look spelled out too, as Word writes it
         if (t.lookMarkup().length() > 0) {
             b.append(t.lookMarkup());

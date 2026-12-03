@@ -243,6 +243,39 @@ class PackagePassthroughTest {
     }
 
     @Test
+    void anEmptyTextRunAndInertMarksAreNoLoss() throws IOException {
+        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
+        replace(p, "word/document.xml", "<w:body>", "<w:body><w:p><w:r><w:t></w:t></w:r></w:p>"
+                + "<w:bookmarkEnd w:id=\"77\"/><w:tbl><w:tblGrid><w:gridCol w:w=\"900\"/></w:tblGrid>"
+                + "<w:tr><w:tc><w:tcPr><w:vMerge w:val=\"restart\"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>");
+        byte[] source = zip(p);
+        String lost = PackagePassthrough.losses(source, PackagePassthrough.carry(source, docx(source)))
+                .toString();
+        assertFalse(lost.indexOf("unsupported markup") >= 0, lost);
+    }
+
+    @Test
+    void sourceTableBordersColumnBreaksAndTrackedFieldCodeSurviveASave() throws IOException {
+        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
+        replace(p, "word/document.xml", "<w:body>", "<w:body>"
+                + "<w:p><w:pPr><w:sectPr><w:type w:val=\"continuous\"/><w:cols w:num=\"2\"/></w:sectPr>"
+                + "</w:pPr><w:r><w:br w:type=\"column\"/></w:r></w:p>"
+                + "<w:p><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:ins w:id=\"1\" w:author=\"a\">"
+                + "<w:r><w:instrText>HYPERLINK \"https://new.example/\"</w:instrText></w:r></w:ins>"
+                + "<w:del w:id=\"2\" w:author=\"a\"><w:r><w:delInstrText>HYPERLINK \"https://old.example/\""
+                + "</w:delInstrText></w:r></w:del><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>"
+                + "<w:r><w:t>link</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p>"
+                + "<w:tbl><w:tblPr><w:tblBorders><w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\""
+                + " w:color=\"AEAAAA\"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w=\"900\"/>"
+                + "</w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>");
+        String doc = new String(unzip(docx(zip(p))).get("word/document.xml"), "UTF-8");
+        assertTrue(doc.indexOf("<w:br w:type=\"column\"/>") > 0, doc);
+        assertTrue(doc.indexOf("w:color=\"AEAAAA\"") > 0, doc);
+        assertFalse(doc.indexOf("old.example") >= 0, doc);
+        assertTrue(doc.indexOf("new.example") > 0, doc);
+    }
+
+    @Test
     void aContentFreeRunIsNoLoss() throws IOException {
         Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
         replace(p, "word/document.xml", "<w:body>", "<w:body><w:p><w:r w:rsidR=\"1\"><w:rPr>"

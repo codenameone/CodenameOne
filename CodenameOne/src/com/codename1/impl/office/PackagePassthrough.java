@@ -5796,6 +5796,9 @@ public final class PackagePassthrough {
                     continue;
                 }
                 byte[] data = withoutEmptyRuns(e.getValue());
+                if (t.indexOf("wordprocessingml") >= 0) {
+                    data = withoutInertMarks(data);
+                }
                 if (t.endsWith(".worksheet+xml")) {
                     data = withoutBareCells(data);
                 }
@@ -8490,7 +8493,8 @@ public final class PackagePassthrough {
     /// apply to a run's own content alone (an empty paragraph's height comes from the paragraph
     /// mark's properties in `w:pPr`, which are not a run). Dropping it on save loses nothing a
     /// reader can see or a program can read, so naming its `r` and `rPr` would report a loss
-    /// that is not one. A run with any other child is left in place and checked as before.
+    /// that is not one. The same holds for a run whose only content is a text element holding no
+    /// text (`<w:r><w:t></w:t></w:r>`). A run with any other child is left in place and checked as before.
     private static byte[] withoutEmptyRuns(byte[] data) {
         String s = str(data);
         StringBuilder b = null;
@@ -8517,6 +8521,83 @@ public final class PackagePassthrough {
         }
         b.append(s, copied, s.length());
         return utf8(b.toString());
+    }
+
+    /// A WordprocessingML part without the marks that mark nothing, for the loss check only:
+    /// a `w:bookmarkEnd` whose id no `w:bookmarkStart` of the part opens (an end with no
+    /// start bounds no range, and Word drops it on save), and a `w:vMerge w:val="restart"`
+    /// when no cell of the part continues a merge (a restart that nothing below joins merges
+    /// no cells, so the cell draws as it would without it). Naming either would report a
+    /// loss nothing a reader sees or a program reads stands behind.
+    private static byte[] withoutInertMarks(byte[] data) {
+        String s = str(data);
+        boolean ends = s.indexOf(":bookmarkEnd ") >= 0;
+        boolean restart = s.indexOf(":vMerge w:val=\"restart\"") >= 0 && !continuesMerge(s);
+        if (!ends && !restart) {
+            return data;
+        }
+        StringBuilder b = new StringBuilder(s.length());
+        int copied = 0;
+        int i = s.indexOf('<');
+        while (i >= 0) {
+            int gt = tagEnd(s, i);
+            if (gt < 0) {
+                break;
+            }
+            boolean drop = false;
+            if (gt > 0 && s.charAt(gt - 1) == '/') {
+                String tag = s.substring(i, gt + 1);
+                if (ends && tag.startsWith("<w:bookmarkEnd ")) {
+                    String id = attrValue(tag, "w:id");
+                    drop = id != null && !opensBookmark(s, id);
+                } else if (restart && tag.startsWith("<w:vMerge ")) {
+                    drop = "restart".equals(attrValue(tag, "w:val"));
+                }
+            }
+            if (drop) {
+                b.append(s, copied, i);
+                copied = gt + 1;
+            }
+            i = s.indexOf('<', gt);
+        }
+        if (copied == 0) {
+            return data;
+        }
+        b.append(s, copied, s.length());
+        return utf8(b.toString());
+    }
+
+    /// Whether some `w:vMerge` of `s` continues a merge: bare, or with `w:val="continue"`.
+    private static boolean continuesMerge(String s) {
+        int at = s.indexOf("<w:vMerge");
+        while (at >= 0) {
+            int gt = tagEnd(s, at);
+            if (gt < 0) {
+                return true;
+            }
+            String v = attrValue(s.substring(at, gt + 1), "w:val");
+            if (v == null || "continue".equals(v)) {
+                return true;
+            }
+            at = s.indexOf("<w:vMerge", gt);
+        }
+        return false;
+    }
+
+    /// Whether any `w:bookmarkStart` of `s` carries the id `id`, whatever its attribute order.
+    private static boolean opensBookmark(String s, String id) {
+        int at = s.indexOf("<w:bookmarkStart ");
+        while (at >= 0) {
+            int gt = tagEnd(s, at);
+            if (gt < 0) {
+                return true;
+            }
+            if (id.equals(attrValue(s.substring(at, gt + 1), "w:id"))) {
+                return true;
+            }
+            at = s.indexOf("<w:bookmarkStart ", gt);
+        }
+        return false;
     }
 
     /// The offset just past a content-free run starting at `lt`, or -1 when none starts there.
@@ -8561,6 +8642,17 @@ public final class PackagePassthrough {
                 at = pc + close.length();
             }
             at = skipSpace(s, at);
+        }
+        // a text element with no text, `<w:t></w:t>` or `<w:t/>`, draws nothing either
+        String text = "<" + prefix + "t";
+        if (s.startsWith(text, at) && at + text.length() < s.length()) {
+            char c = s.charAt(at + text.length());
+            int tgt = c == '>' || c == '/' || c <= ' ' ? tagEnd(s, at) : -1;
+            if (tgt > 0 && s.charAt(tgt - 1) == '/') {
+                at = skipSpace(s, tgt + 1);
+            } else if (tgt > 0 && s.startsWith("</" + prefix + "t>", tgt + 1)) {
+                at = skipSpace(s, tgt + 1 + prefix.length() + 4);
+            }
         }
         String closeRun = "</" + prefix + "r>";
         return s.startsWith(closeRun, at) ? at + closeRun.length() : -1;

@@ -2183,6 +2183,8 @@ final class DocxReader {
         StringBuilder codeXml; //NOPMD AvoidStringBufferField - one field code, reset per field
         // the open field's begin run held nothing after its field character
         boolean beginRunClean;
+        /// Whether the open field's begin character was itself tracked as deleted.
+        boolean fieldBeginDeleted;
         ParaState(String id) {
             this.id = id;
         }
@@ -3747,7 +3749,12 @@ final class DocxReader {
             }
             if ("instrText".equals(n) || "delInstrText".equals(n)) {
                 String t = x.elementText();
-                if (st.fieldDepth == 1 && !st.fieldResult) {
+                // deleted code inside a field that itself stays is the instruction's old
+                // text: joining it to the live code would make one instruction of two
+                // (HYPERLINK "a"HYPERLINK "b"). Only a field deleted whole reads its code
+                // from deleted text
+                boolean stale = "delInstrText".equals(n) && !st.fieldBeginDeleted;
+                if (st.fieldDepth == 1 && !st.fieldResult && !stale) {
                     st.instr.append(t);
                 }
                 continue;
@@ -4157,6 +4164,11 @@ final class DocxReader {
         }
     }
 
+    /// Whether `r` is a tracked deletion or a move away.
+    private static boolean deleted(Revision r) {
+        return r != null && (Revision.DELETE.equals(r.kind) || Revision.MOVE_FROM.equals(r.kind));
+    }
+
     private void fieldChar(String type, ParaState st, TextStyle runStyle) {
         if ("begin".equals(type)) {
             if (st.fieldDepth == 0 && pendingField != null) {
@@ -4166,6 +4178,7 @@ final class DocxReader {
             if (st.fieldDepth == 1) {
                 st.codeXml = inMainBody || keptPart != null ? new StringBuilder() : null;
                 st.beginRunClean = true;
+                st.fieldBeginDeleted = deleted(st.revision);
                 st.fieldResult = false;
                 st.fieldAbandoned = false;
                 st.instr.setLength(0);
@@ -5603,8 +5616,9 @@ final class DocxReader {
     }
 
     /// Table properties nothing in the model stands for, kept as markup so a save writes them
-    /// back: alignment, indent, layout, cell margins and spacing, floating position.
-    private static final String[] UNMODELED_TABLE = {"tblpPr", "tblOverlap", "jc",
+    /// back: alignment, indent, layout, cell margins and spacing, floating position, and the
+    /// table's own borders with their colours (the writer's single black lines otherwise).
+    private static final String[] UNMODELED_TABLE = {"tblpPr", "tblOverlap", "jc", "tblBorders",
         "tblCellSpacing", "tblInd", "tblLayout", "tblCellMar", "tblStyleRowBandSize",
         "tblStyleColBandSize", "shd"};
 
