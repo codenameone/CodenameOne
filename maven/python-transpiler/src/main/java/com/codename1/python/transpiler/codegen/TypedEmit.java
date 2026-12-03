@@ -936,10 +936,21 @@ final class TypedEmit {
             case STR:
             case INST:
             case LIST:
+                if (e.t.opt && pureRead(e.c)) {
+                    return "(" + e.c + " != null ? (Object) " + e.c + " : Py.NONE)";
+                }
                 return e.t.opt ? "Typed.box(" + e.c + ")" : e.c;
             default:
                 return e.c;
         }
+    }
+
+    /// Whether `c` is a local or a chain of field reads: free of effects,
+    /// so an inline test may read it twice instead of calling a helper.
+    /// (Another thread may store between the two reads of a field; the
+    /// second then sees its value, as a later statement would.)
+    private static boolean pureRead(String c) {
+        return c.matches("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*");
     }
 
     /// Guarded `e` as an object where its test is false: a pair's object
@@ -958,6 +969,9 @@ final class TypedEmit {
     String unbox(String c, Ty to) {
         switch (to.k) {
             case BOOL:
+                if (pureRead(c)) {
+                    return "(" + c + " == Py.TRUE || " + c + " != Py.FALSE && Typed.asBool(" + c + "))";
+                }
                 return "Typed.asBool(" + c + ")";
             case FLOAT:
                 return "Typed.asFloat(" + c + ")";
@@ -4978,9 +4992,8 @@ final class TypedEmit {
         if (!r.t.opt) {
             return r.c;
         }
-        if (plain(r.c) || r.c.matches("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+")) {
-            // Inline: the throwing path is the only call. A field chain is
-            // read twice, which nothing between the two reads can change.
+        if (pureRead(r.c)) {
+            // Inline: the throwing path is the only call (see #pureRead).
             return "(" + r.c + " != null ? " + r.c + " : Typed.<" + jt(r.t) + ">nzf(" + Emitter.javaString(attr)
                     + "))";
         }
@@ -8022,6 +8035,14 @@ final class TypedEmit {
                 if (k != null) {
                     Layouts.Cls io = Layouts.resolver(k, "__init__");
                     FunctionDef ii = io == null ? null : io.typable.get("__init__");
+                    if ((!c.keywords.isEmpty() || ii != null && !ii.args.kwonly.isEmpty())
+                            && (k.callConstructed() || in.newMethod(k) != null)) {
+                        // The class itself is called (#construct) with the
+                        // arguments as written: bound into __init__'s order,
+                        // a keyword or a keyword-only default would arrive
+                        // as one more positional argument.
+                        return genericCall("g(" + em.slot(n) + ")", c);
+                    }
                     int mark = pre == null ? -1 : pre.length();
                     boolean positional = c.keywords.isEmpty() && (ii == null || ii.args.kwonly.isEmpty());
                     List<E> ca = positional ? args(c) : args(c, ii, 1);

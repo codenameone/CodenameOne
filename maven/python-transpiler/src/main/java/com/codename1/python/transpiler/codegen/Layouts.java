@@ -2244,7 +2244,54 @@ final class Layouts {
     /// at the top of a module captures anything: its body becomes a static
     /// Java method, which can capture nothing.
     private static boolean hasFree(FunctionDef f) {
-        return f.scope.used.contains("super") || f.scope.used.contains("__class__");
+        if (f.scope.used.contains("__class__")) {
+            return true;
+        }
+        if (!f.scope.used.contains("super")) {
+            return false;
+        }
+        // `super().m(...)` alone: Infer resolves the call to the parent's
+        // method (Program#superCalls) and the typed body calls that
+        // directly, so the class cell is never read. Any other use of
+        // `super` keeps the method generic.
+        int[] n = new int[2];
+        for (Stmt s : f.body) {
+            superUses(s, n);
+        }
+        return n[0] != n[1];
+    }
+
+    /// Counts every `super` name in `o` (outside nested scopes) into
+    /// `n[0]`, and those of the form `super().m(...)` into `n[1]`.
+    private static void superUses(Object o, int[] n) {
+        if (o instanceof FunctionDef || o instanceof Lambda || o instanceof ClassDef) {
+            n[0] += mentionsSuper(o) ? 1 : 0;
+            return;
+        }
+        if (o instanceof Name && "super".equals(((Name) o).id)) {
+            n[0]++;
+        }
+        if (o instanceof Call && ((Call) o).func instanceof Attribute) {
+            Expr v = ((Attribute) ((Call) o).func).value;
+            if (v instanceof Call && ((Call) v).func instanceof Name && "super".equals(((Name) ((Call) v).func).id)
+                    && ((Call) v).args.isEmpty() && ((Call) v).keywords.isEmpty()) {
+                n[1]++;
+            }
+        }
+        Infer.children(o, x -> superUses(x, n));
+    }
+
+    private static boolean mentionsSuper(Object o) {
+        boolean[] r = {false};
+        mentions(o, r);
+        return r[0];
+    }
+
+    private static void mentions(Object o, boolean[] r) {
+        if (o instanceof Name && ("super".equals(((Name) o).id) || "__class__".equals(((Name) o).id))) {
+            r[0] = true;
+        }
+        Infer.children(o, x -> mentions(x, r));
     }
 
     /// The attribute names `self.<name> = ...` stores in `body`, outside
