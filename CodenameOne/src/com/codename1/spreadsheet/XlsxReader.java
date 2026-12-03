@@ -407,6 +407,7 @@ final class XlsxReader {
     /// Attaches the style sheet's own markup to each cell look read from it, so what the
     /// model does not hold is written back unchanged while the look is not edited.
     private void sourceStyles(String xml) {
+        xml = withoutMainPrefix(xml, "styleSheet");
         if (xml.indexOf("<styleSheet") < 0) {
             // a prefixed style sheet cannot be copied into the writer's
             return;
@@ -459,6 +460,32 @@ final class XlsxReader {
             };
             styleLooks.set(i, styleLooks.get(i).sourced(src));
         }
+    }
+
+    /// A part whose root puts the SpreadsheetML namespace under the prefix `x` (as the Open
+    /// XML SDK writes) with that prefix taken off every element, as the writer declares it
+    /// the default namespace; any other part as it is.
+    static String withoutMainPrefix(String xml, String root) {
+        int at = xml.indexOf("<x:" + root);
+        int gt = at < 0 ? -1 : xml.indexOf('>', at);
+        if (gt < 0) {
+            return xml;
+        }
+        String open = xml.substring(at, gt);
+        if (open.indexOf(" xmlns:x=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"") < 0
+                || open.indexOf(" xmlns=") >= 0) {
+            return xml;
+        }
+        StringBuilder b = new StringBuilder(xml.length());
+        int from = 0;
+        for (int i = xml.indexOf("x:", at); i >= 0; i = xml.indexOf("x:", i + 2)) {
+            char before = xml.charAt(i - 1);
+            if (before == '<' || (before == '/' && xml.charAt(i - 2) == '<')) {
+                b.append(xml, from, i);
+                from = i + 2;
+            }
+        }
+        return b.append(xml, from, xml.length()).toString();
     }
 
     /// Keeps the file's named cell styles: each entry of `cellStyleXfs` with the markup its

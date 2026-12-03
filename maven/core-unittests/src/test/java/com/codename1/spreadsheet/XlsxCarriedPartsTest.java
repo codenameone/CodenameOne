@@ -183,6 +183,19 @@ class XlsxCarriedPartsTest {
                 + "<a14:hiddenFill/></xdr:spPr>"));
     }
 
+    @Test
+    void aStyleSheetUnderTheXPrefixIsReadAsTheWriterWritesIt() {
+        String main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        assertEquals("<styleSheet xmlns:x=\"" + main + "\"><fonts><font><scheme val=\"minor\" /></font></fonts>"
+                + "</styleSheet>", XlsxReader.withoutMainPrefix("<x:styleSheet xmlns:x=\"" + main + "\"><x:fonts>"
+                + "<x:font><x:scheme val=\"minor\" /></x:font></x:fonts></x:styleSheet>", "styleSheet"));
+        // x bound to something else, or a default namespace beside it, is left alone
+        String other = "<x:styleSheet xmlns:x=\"urn:other\"><x:fonts/></x:styleSheet>";
+        assertEquals(other, XlsxReader.withoutMainPrefix(other, "styleSheet"));
+        String both = "<x:styleSheet xmlns=\"urn:d\" xmlns:x=\"" + main + "\"><x:fonts/></x:styleSheet>";
+        assertEquals(both, XlsxReader.withoutMainPrefix(both, "styleSheet"));
+    }
+
     private static byte[] oneSheet(String sheetName, String styles) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         ZipOutputStream zip = new ZipOutputStream(bytes);
