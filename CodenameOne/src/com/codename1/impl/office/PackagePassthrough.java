@@ -8228,11 +8228,12 @@ public final class PackagePassthrough {
     private static void odfLosses(Map<String, byte[]> src, Map<String, byte[]> out,
             Set<String> labels) {
         Set<String> objects = new HashSet<String>();
-        for (String name : src.keySet()) {
+        for (Map.Entry<String, byte[]> part : src.entrySet()) {
+            String name = part.getKey();
             if (name.startsWith("META-INF/") && name.indexOf("signatures") >= 0) {
                 labels.add("the digital signature");
             } else if (odfKeeps(name) && !out.containsKey(name)
-                    && !carriedUnderAnotherName(src.get(name), out)) {
+                    && !carriedUnderAnotherName(part.getValue(), out)) {
                 int slash = name.indexOf('/');
                 objects.add(slash > 0 ? name.substring(0, slash) : name);
             }
