@@ -101,6 +101,8 @@ final class OdtWriter {
     private final Map<String, String> keptRowStyles = new LinkedHashMap<String, String>();
     // the data styles fields name, by name, as the file gave them
     private final Map<String, String> dataStyles = new LinkedHashMap<String, String>();
+    // automatic ruby styles: the style:ruby-properties read with a ruby, to the name written
+    private final Map<String, String> rubyStyles = new LinkedHashMap<String, String>();
     /// The page of every section that starts on a new page, by its master page's name.
     private final Map<String, PageSpec> masters = new LinkedHashMap<String, PageSpec>();
     private final List<String> sectionStyles = new ArrayList<String>();
@@ -246,6 +248,10 @@ final class OdtWriter {
                     .append(g.getKey());
         }
         columnStyles(content);
+        for (Map.Entry<String, String> r : rubyStyles.entrySet()) {
+            content.append("<style:style style:name=\"").append(r.getValue())
+                    .append("\" style:family=\"ruby\">").append(r.getKey()).append("</style:style>");
+        }
         for (String d : dataStyles.values()) {
             content.append(d);
         }
@@ -1217,6 +1223,25 @@ final class OdtWriter {
     /// The `text:label` entries of a list field, from the list entries and the selection of
     /// its Word form data (`formData`, escaped as written), so the list both formats show is
     /// one list.
+    /// `s` escaped, every space after the first of a run (and a leading one) a `text:s`, every
+    /// tab a `text:tab`, so the text of a `text:meta` reads back as it was.
+    static void metaText(StringBuilder b, String s) {
+        boolean space = true;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == ' ') {
+                b.append(space ? "<text:s/>" : " ");
+                space = true;
+            } else if (c == '\t') {
+                b.append("<text:tab/>");
+                space = false;
+            } else {
+                DocxWriter.esc(b, String.valueOf(c));
+                space = false;
+            }
+        }
+    }
+
     static void dropDownLabels(StringBuilder b, String formData) {
         if (formData == null) {
             return;
@@ -1573,7 +1598,14 @@ final class OdtWriter {
             DocxWriter.esc(b, style.link);
             b.append("\">");
         }
-        if (style.ruby.length() > 0) {
+        if (style.ruby.length() > 0 && style.rubyOdf.length() > 0) {
+            String name = rubyStyles.get(style.rubyOdf);
+            if (name == null) {
+                name = "Cn1Ru" + (rubyStyles.size() + 1);
+                rubyStyles.put(style.rubyOdf, name);
+            }
+            b.append("<text:ruby text:style-name=\"").append(name).append("\"><text:ruby-base>");
+        } else if (style.ruby.length() > 0) {
             b.append("<text:ruby><text:ruby-base>");
         }
         b.append("<text:span text:style-name=\"").append(textStyleName(style)).append("\">");
@@ -1705,7 +1737,12 @@ final class OdtWriter {
             if ("drop-down".equals(f.odfElement)) {
                 dropDownLabels(b, f.docxFormData);
             }
-            DocxWriter.esc(b, f.result);
+            if ("meta".equals(f.odfElement) || "meta-field".equals(f.odfElement)) {
+                // its white space as read: a consumer collapses a bare run of spaces
+                metaText(b, f.result);
+            } else {
+                DocxWriter.esc(b, f.result);
+            }
             b.append("</").append(odfPrefix(f)).append(f.odfElement).append("></text:span>");
             linkClose(b, style, f);
             lastSpace = false;

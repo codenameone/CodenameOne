@@ -154,6 +154,8 @@ final class DocxReader {
         Float positionPercent;
         Integer scale;
         String ruby;
+        /// The `style:ruby-properties` of an OpenDocument ruby's style, as read, or null.
+        String rubyOdf;
         /// Run properties the model does not hold, as markup; never inherited from a style.
         String markup;
         String charStyle;
@@ -204,6 +206,7 @@ final class DocxReader {
             positionPercent = p.positionPercent != null ? p.positionPercent : positionPercent;
             scale = p.scale != null ? p.scale : scale;
             ruby = p.ruby != null ? p.ruby : ruby;
+            rubyOdf = p.rubyOdf != null ? p.rubyOdf : rubyOdf;
             charStyle = p.charStyle != null ? p.charStyle : charStyle;
             enclose = p.enclose != null ? p.enclose : enclose;
             language = p.language != null ? p.language : language;

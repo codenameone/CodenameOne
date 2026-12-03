@@ -395,6 +395,24 @@ public final class TextStyle {
     String rubyPr = "";
     String rubyGuidePr = "";
 
+    // an OpenDocument ruby's style:ruby-properties as read, or empty; kept like rubyPr, so an
+    // edited run writes its ruby without a style rather than with one that no longer fits
+    String rubyOdf = "";
+
+    /// A copy carrying an OpenDocument ruby's `style:ruby-properties` as read.
+    TextStyle withOdfRuby(String pr) {
+        if (pr == null || pr.length() == 0) {
+            return this;
+        }
+        TextStyle n = kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle,
+                themeColor, themeFill, highlight, markup, wrap, formatChange, linkField));
+        n.rubyPr = rubyPr;
+        n.rubyGuidePr = rubyGuidePr;
+        n.rubyOdf = pr;
+        return n;
+    }
+
     /// A copy carrying a Word ruby's properties and its guide run's properties as read.
     TextStyle withRubyMarkup(String pr, String guidePr) {
         TextStyle n = kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,

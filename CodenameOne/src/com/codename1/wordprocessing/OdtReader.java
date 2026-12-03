@@ -49,6 +49,8 @@ final class OdtReader {
     private final long[] budget = {XmlScanner.MAX_DOCUMENT};
     // data styles by name, as markup an OpenDocument writer can put back
     private final Map<String, String> dataStyles = new HashMap<String, String>();
+    // the style:ruby-properties of each ruby-family style, as read, by style name
+    private final Map<String, String> rubyStyles = new HashMap<String, String>();
     // the frames kept for the writer, made on the first frame
     private OdfFrames frames;
     // the document's office:forms, kept while it can be written back as read
@@ -505,7 +507,12 @@ final class OdtReader {
                         continue;
                     }
                     String c = x.name;
-                    if ("text-properties".equals(c)) {
+                    if ("ruby-properties".equals(c) && "ruby".equals(s.family) && s.name != null) {
+                        // the ruby's alignment and position, which the model has no field for
+                        rubyStyles.put(s.name, x.rawElement());
+                        // rawElement read it to its end
+                        continue;
+                    } else if ("text-properties".equals(c)) {
                         s.shapeTextColor = DrawingShape.parseHex(x.attr("color"), -2);
                         s.shapeTextSize = length(x.attr("font-size"), 12);
                         s.shapeBold = "bold".equals(x.attr("font-weight"));
@@ -1811,7 +1818,8 @@ final class OdtReader {
                 .withRuby(p.ruby)
                 .withEnclose(p.enclose == null ? TextStyle.ENCLOSE_NONE : p.enclose.intValue())
                 .withCharStyle(p.charStyle).withThemeRefs(p.themeColor, p.themeFill)
-                .withLanguage(ownLanguage(p.language));
+                .withLanguage(ownLanguage(p.language))
+                .withOdfRuby(p.ruby == null || p.ruby.length() == 0 ? null : p.rubyOdf);
     }
 
     /// A run's language when it differs from the document's default one, else null: the
@@ -1829,6 +1837,8 @@ final class OdtReader {
     /// A `text:ruby`: the base text with its phonetic guide.
     private void ruby(XmlScanner x, Para p, DocxReader.Props props) throws IOException {
         DocxReader.Props q = props.copy();
+        String rubyStyle = x.attr("style-name");
+        q.rubyOdf = rubyStyle == null ? null : rubyStyles.get(rubyStyle);
         StringBuilder base = new StringBuilder();
         StringBuilder guide = new StringBuilder();
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
@@ -2200,26 +2210,28 @@ final class OdtReader {
                 // the end of the range, which only OpenDocument writes
                 p.text.append(new Field("", "", false).withOdfElement(n, attrs),
                         style(props, p.link, p.revision));
-            } else if ("meta".equals(n) && x.attr("id") != null) {
+            } else if (("meta".equals(n) || "meta-field".equals(n)) && x.attr("id") != null) {
                 // in-content metadata: its xml:id is what manifest.rdf states facts about, so
                 // a plain-text one stays the element it was, by that id; one holding markup
-                // reads its content as before and loses only the anchor
+                // reads its content as before and loses only the anchor. Plain text includes
+                // the text:s and text:tab that spell its white space, which a text:meta-field
+                // (tdf160877, whitespace.odt) commonly holds.
                 String id = x.attr("id");
                 String raw = x.rawElement();
-                XmlScanner inner = new XmlScanner(new ByteArrayInputStream(raw.getBytes("UTF-8")));
-                // to the meta element itself
-                int ev = inner.next();
-                while (ev != XmlScanner.START) {
-                    ev = inner.next();
-                }
-                int open = raw.indexOf('>');
-                if (raw.indexOf('<', open) == raw.lastIndexOf('<') || raw.endsWith("/>")) {
+                String plain = plainMetaText(raw);
+                if (plain != null) {
                     StringBuilder a = new StringBuilder(" xml:id=\"");
                     DocxWriter.esc(a, id);
-                    p.text.append(new Field("", inner.elementText(), false)
+                    p.text.append(new Field("", plain, false)
                             .withOdfElement(n, a.append('"').toString()),
                             style(props, p.link, p.revision));
                 } else {
+                    XmlScanner inner = new XmlScanner(new ByteArrayInputStream(raw.getBytes("UTF-8")));
+                    // to the meta element itself
+                    int ev = inner.next();
+                    while (ev != XmlScanner.START) {
+                        ev = inner.next();
+                    }
                     spans(inner, p, props);
                 }
             } else if ("ruby".equals(n) || "meta".equals(n) || "sequence".equals(n)
@@ -2229,6 +2241,46 @@ final class OdtReader {
                 x.skipElement();
             }
         }
+    }
+
+    /// The text of the `text:meta` or `text:meta-field` written whole in `raw`, with its
+    /// `text:s` and `text:tab` spelled out, or null when it holds any other markup.
+    static String plainMetaText(String raw) throws IOException {
+        XmlScanner x = new XmlScanner(new ByteArrayInputStream(raw.getBytes("UTF-8")));
+        int ev = x.next();
+        while (ev != XmlScanner.START && ev != XmlScanner.EOF) {
+            ev = x.next();
+        }
+        StringBuilder b = new StringBuilder();
+        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+            if (e == XmlScanner.EOF) {
+                return null;
+            }
+            if (e != XmlScanner.START) {
+                b.append(x.text);
+                continue;
+            }
+            if ("s".equals(x.name)) {
+                int c = 1;
+                String count = x.attr("c");
+                if (count != null) {
+                    try {
+                        c = Math.max(1, Integer.parseInt(count.trim()));
+                    } catch (NumberFormatException ignored) {
+                        // one space, as ODF reads a malformed count
+                    }
+                }
+                for (int i = 0; i < c; i++) {
+                    b.append(' ');
+                }
+            } else if ("tab".equals(x.name)) {
+                b.append('\t');
+            } else {
+                return null;
+            }
+            x.skipElement();
+        }
+        return b.toString();
     }
 
     /// Bibliography sources gathered from the marks that cite them.

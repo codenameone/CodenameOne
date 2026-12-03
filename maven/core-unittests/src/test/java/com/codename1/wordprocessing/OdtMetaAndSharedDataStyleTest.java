@@ -73,6 +73,25 @@ class OdtMetaAndSharedDataStyleTest extends UITestBase {
     }
 
     @Test
+    void metaFieldKeepsItsIdAndWhiteSpace() throws IOException {
+        String c = content(write(odt("", "<text:p>X <text:meta-field xml:id=\"id7\">(Sign<text:s/>"
+                + "</text:meta-field><text:meta xml:id=\"id8\"><text:s text:c=\"2\"/></text:meta>Y</text:p>")));
+        assertTrue(c.indexOf("<text:meta-field xml:id=\"id7\">(Sign </text:meta-field>") >= 0, c);
+        assertTrue(c.indexOf("<text:meta xml:id=\"id8\"><text:s/><text:s/></text:meta>") >= 0, c);
+    }
+
+    @Test
+    void rubyKeepsItsStyle() throws IOException {
+        String styles = "<style:style style:name=\"Ru1\" style:family=\"ruby\">"
+                + "<style:ruby-properties style:ruby-align=\"left\" style:ruby-position=\"below\"/></style:style>";
+        String c = content(write(odt(styles, "<text:p><text:ruby text:style-name=\"Ru1\">"
+                + "<text:ruby-base>Base</text:ruby-base><text:ruby-text>guide</text:ruby-text></text:ruby></text:p>")));
+        assertTrue(c.indexOf("style:ruby-align=\"left\" style:ruby-position=\"below\"") >= 0, c);
+        assertTrue(c.indexOf("<text:ruby text:style-name=\"Cn1Ru1\">") >= 0, c);
+        assertTrue(c.indexOf("guide") >= 0 && c.indexOf("Base") >= 0, c);
+    }
+
+    @Test
     void dateAndTimeStylesSharingANameBothSurvive() throws IOException {
         String styles = "<number:date-style style:name=\"N1\"><number:day/><number:text>.</number:text>"
                 + "<number:month/><number:text>.</number:text><number:year/></number:date-style>"
