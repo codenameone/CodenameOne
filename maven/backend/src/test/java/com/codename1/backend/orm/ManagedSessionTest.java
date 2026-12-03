@@ -432,7 +432,11 @@ class ManagedSessionTest {
             com.codename1.backend.Transactions.execute(com.codename1.backend.annotations.Propagation.REQUIRED,true,-1,
                     com.codename1.backend.annotations.Isolation.DEFAULT,()->
                 com.codename1.backend.Transactions.execute(com.codename1.backend.annotations.Propagation.REQUIRED,false,-1,
-                        com.codename1.backend.annotations.Isolation.DEFAULT,()->{ injected.find(Record.class,id).name="joined";return null; }));
+                        com.codename1.backend.annotations.Isolation.DEFAULT,()->{
+                    injected.find(Record.class,id).name="joined";
+                    // The joined read-write call reads its own change, as it would in a read-write transaction.
+                    assertEquals(Long.valueOf(1),injected.createNativeQuery(count,Long.class).setParameter("n","joined").first(),"joined call sees its write");
+                    return null; }));
             Session check=em.openSession();
             try { assertEquals("joined",check.find(Record.class,id).name,"read-write call joined to a read-only outer"); }
             finally { check.close(); }

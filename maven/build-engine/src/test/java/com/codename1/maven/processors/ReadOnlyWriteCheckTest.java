@@ -187,4 +187,31 @@ public class ReadOnlyWriteCheckTest {
                 + "    public void get() { notes.save(new Note()); }\n"
                 + "}\n"));
     }
+
+    @Test
+    public void modifyingMethodInheritedFromABaseInterfaceFails() throws Exception {
+        Map<String, String> extra = new LinkedHashMap<String, String>();
+        extra.put("com.example.BaseRepo", PKG
+                + "public interface BaseRepo<T, K> extends CrudRepository<T, K> {\n"
+                + "    @Modifying @Query(\"update Note n set n.text = 'x'\") int bump();\n"
+                + "}\n");
+        extra.put("com.example.MidRepo", PKG
+                + "public interface MidRepo extends BaseRepo<Note, Long> { }\n");
+        String errors = String.valueOf(check(extra, "@Component public class Service {\n"
+                + "    @Autowired MidRepo notes;\n"
+                + "    @Transactional(readOnly = true) public void get() { notes.bump(); }\n"
+                + "}\n"));
+        assertTrue(errors, errors.contains("MidRepo.bump (repository write)"));
+    }
+
+    @Test
+    public void sessionIncrementFailsAndFlushPasses() throws Exception {
+        String errors = String.valueOf(check("@Component public class Service {\n"
+                + "    @Autowired com.codename1.orm.session.Session s;\n"
+                + "    @Transactional(readOnly = true) public void get() { s.increment(Note.class, 1L, \"id\", 1L); }\n"
+                + "    @Transactional(readOnly = true) public void peek() { s.flush(); }\n"
+                + "}\n"));
+        assertTrue(errors, errors.contains("increment"));
+        assertTrue(errors, !errors.contains("flush"));
+    }
 }

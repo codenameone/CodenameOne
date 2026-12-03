@@ -92,9 +92,13 @@ final class ReadOnlyWriteCheck {
 
     private static final String REPOSITORY_BASE = "com/codename1/orm/repository/CrudRepository";
     private static final Set<String> REPOSITORY_WRITES = new HashSet<String>(Arrays.asList(
-            "save", "saveAll", "insert", "delete", "deleteById", "deleteAll", "flush"));
+            "save", "saveAll", "insert", "delete", "deleteById", "deleteAll"));
     private static final Set<String> SESSION_WRITES = new HashSet<String>(Arrays.asList(
-            "persist", "save", "merge", "remove", "flush", "lock", "insert", "update", "delete"));
+            "persist", "save", "merge", "remove", "lock", "insert", "update", "delete", "increment",
+            "createTables"));
+    // flush() is not on either list: it writes only what is already dirty, and the
+    // check can't see a managed entity being changed, so flagging it would only
+    // reject a read-only method that flushes nothing.
     private static final Set<String> DAO_WRITES = new HashSet<String>(Arrays.asList(
             "insert", "save", "update", "delete", "deleteById", "createTable", "dropTable"));
     private static final Set<String> SESSION_OWNERS = new HashSet<String>(Arrays.asList(
@@ -328,7 +332,10 @@ final class ReadOnlyWriteCheck {
 
     /// The write a call is, shown for the chain, or null.
     private String writeOf(String owner, String name, String desc) {
-        if (SESSION_OWNERS.contains(owner) && SESSION_WRITES.contains(name)) {
+        if (SESSION_OWNERS.contains(owner) && (SESSION_WRITES.contains(name)
+                || ("find".equals(name) && desc.indexOf("LockMode;") >= 0))) {
+            // find with a lock mode is SELECT ... FOR UPDATE, which a read-only
+            // transaction on PostgreSQL refuses like any write.
             return show(owner, name);
         }
         if (DAO_OWNERS.contains(owner) && DAO_WRITES.contains(name)) {
@@ -340,7 +347,7 @@ final class ReadOnlyWriteCheck {
         if (!isRepository(owner)) {
             return null;
         }
-        MethodInfo m = method(index.get(owner), name, desc);
+        MethodInfo m = repositoryMethod(owner, name, desc, new HashSet<String>());
         if (m != null && !m.isAbstract()) {
             // A default method is application code: walked like any other.
             return null;
@@ -353,6 +360,27 @@ final class ReadOnlyWriteCheck {
                 || (m != null && (m.getAnnotation(RepositoryGenerator.PREFIX + "Modifying;") != null
                         || m.getAnnotation(RepositoryGenerator.PREFIX + "Lock;") != null))) {
             return show(owner, name) + " (repository write)";
+        }
+        return null;
+    }
+
+    /// The declaration a repository call names, looked up through the interfaces
+    /// the owner extends: `XRepo extends Base<X>` inherits Base's `@Modifying`
+    /// methods, and the call site names XRepo.
+    private MethodInfo repositoryMethod(String owner, String name, String desc, Set<String> seen) {
+        AnnotatedClass c = index.get(owner);
+        if (c == null || !seen.add(owner)) {
+            return null;
+        }
+        MethodInfo m = method(c, name, desc);
+        if (m != null) {
+            return m;
+        }
+        for (String up : c.getInterfaceInternalNames()) {
+            m = repositoryMethod(up, name, desc, seen);
+            if (m != null) {
+                return m;
+            }
         }
         return null;
     }
