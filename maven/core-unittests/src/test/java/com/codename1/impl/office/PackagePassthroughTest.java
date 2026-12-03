@@ -963,6 +963,55 @@ class PackagePassthroughTest {
         assertEquals(new ArrayList<String>(), PackagePassthrough.losses(source, saved));
     }
 
+    @Test
+    void docxAltChunkIsShownAndCarriedUntilItsPlaceIsDeleted() throws IOException {
+        Map<String, byte[]> p = unzip(fixture("/wordprocessing/pages.docx"));
+        String main = mainOf(p);
+        String rels = main.substring(0, main.lastIndexOf('/') + 1) + "_rels/"
+                + main.substring(main.lastIndexOf('/') + 1) + ".rels";
+        replace(p, rels, "</Relationships>", "<Relationship Id=\"rIdChunk\" Type=\"" + OD
+                + "aFChunk\" Target=\"afchunk.htm\"/></Relationships>");
+        String html = "<html><body><p>Imported words</p></body></html>";
+        p.put(main.substring(0, main.lastIndexOf('/') + 1) + "afchunk.htm", utf(html));
+        replace(p, "[Content_Types].xml", "</Types>", "<Default Extension=\"htm\" ContentType=\""
+                + "text/html\"/></Types>");
+        replace(p, main, "<w:body>", "<w:body><w:altChunk r:id=\"rIdChunk\"/>");
+        byte[] source = zip(p);
+        Document d = Document.read(new ByteArrayInputStream(source), Document.Format.DOCX);
+        // the editor shows that the content is there
+        String first = d.blocks.get(0) instanceof com.codename1.wordprocessing.Paragraph
+                ? ((com.codename1.wordprocessing.Paragraph) d.blocks.get(0)).text.plainText() : "";
+        assertTrue(first.contains("afchunk.htm"), first);
+        byte[] saved = PackagePassthrough.carry(source, write(d));
+        Map<String, byte[]> out = unzip(saved);
+        String xml = str(out.get(mainOf(out)));
+        assertEquals(1, count(xml, "<w:altChunk "), xml);
+        assertFalse(xml.contains("afchunk.htm"), "the placeholder is not written as text: " + xml);
+        String chunk = null;
+        for (String k : out.keySet()) {
+            if (k.endsWith("afchunk.htm")) {
+                chunk = str(out.get(k));
+            }
+        }
+        assertEquals(html, chunk);
+        // nothing lost beyond what the fixture loses without the chunk
+        byte[] plain = fixture("/wordprocessing/pages.docx");
+        assertEquals(PackagePassthrough.losses(plain, PackagePassthrough.carry(plain, docx(plain))),
+                PackagePassthrough.losses(source, saved));
+        // deleting the placeholder deletes the chunk with it
+        List<com.codename1.wordprocessing.Block> rest =
+                new ArrayList<com.codename1.wordprocessing.Block>(d.blocks);
+        rest.remove(0);
+        String gone = str(unzip(write(d.withBlocks(rest))).get(main));
+        assertFalse(gone.contains("altChunk"), gone);
+    }
+
+    private static byte[] write(Document d) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        d.write(out, Document.Format.DOCX);
+        return out.toByteArray();
+    }
+
     private static byte[] docx(byte[] data) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         Document.read(new ByteArrayInputStream(data), Document.Format.DOCX).write(out, Document.Format.DOCX);

@@ -442,6 +442,7 @@ final class DocxReader {
         resolveEmptySdts();
         if (!sdtWraps.isEmpty()) {
             d.sourceSdt = sdtWraps;
+            d.sourceAltChunks = altChunks.isEmpty() ? null : altChunks;
         }
         Map<String, String[]> styleIds = new HashMap<String, String[]>();
         for (Style st : styles.values()) {
@@ -1781,6 +1782,8 @@ final class DocxReader {
             } else if ("sdtContent".equals(n) || "customXml".equals(n)
                     || "ins".equals(n) || "moveTo".equals(n)) {
                 content(x, out, body);
+            } else if ("altChunk".equals(n) && inMainBody) {
+                altChunk(x, out);
             } else if ("sectPr".equals(n) && body) {
                 section(x);
             } else if ("permStart".equals(n) || "permEnd".equals(n) || isRangeMark(n)) {
@@ -3616,6 +3619,31 @@ final class DocxReader {
             }
         }
         emptySdts.clear();
+    }
+
+    // the placeholders of the main body's w:altChunk elements, see Document#sourceAltChunks
+    private final Map<String, String> altChunks = new HashMap<String, String>();
+
+    /// A w:altChunk: content imported from another file (HTML, RTF, a whole document) that
+    /// Word merges in when it opens the file. The model cannot show it, so a placeholder
+    /// paragraph names it, and the element is kept whole as an empty wrapper of that
+    /// placeholder: written back, with the part its relationship names, in the placeholder's
+    /// place, and gone with it when the placeholder is deleted.
+    private void altChunk(XmlScanner x, List<Block> out) throws IOException {
+        String[] rel = rels.get(x.attr("id"));
+        String whole = keptRun(x.rawElement());
+        if (whole == null) {
+            return;
+        }
+        String name = rel == null ? "" : rel[1];
+        int slash = name.lastIndexOf('/');
+        String text = "[Imported content: " + (slash < 0 ? name : name.substring(slash + 1)) + "]";
+        RichText.Builder t = new RichText.Builder();
+        t.append(text, TextStyle.DEFAULT);
+        Paragraph p = new Paragraph(ids.next('p'), t.build());
+        out.add(p);
+        sdtWraps.add(new String[] {p.id(), p.id(), whole, ""});
+        altChunks.put(p.id(), text);
     }
 
     // the block-level content controls kept as read, see Document#sourceSdt

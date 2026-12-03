@@ -1439,7 +1439,9 @@ final class DocxWriter {
                 starts = clampToSection(starts, list, at);
                 closing = openSdt(b, i, starts, at, closing);
             }
-            if (block instanceof Paragraph) {
+            // a source w:altChunk's placeholder: the chunk its wrapper just wrote stands in its place
+            boolean chunk = isAltChunkPlaceholder(block);
+            if (!chunk && block instanceof Paragraph) {
                 paragraph(b, (Paragraph) block);
             } else if (block instanceof Table) {
                 table(b, (Table) block);
@@ -1455,6 +1457,16 @@ final class DocxWriter {
                 b.append(closing.remove(closing.size() - 1));
             }
         }
+    }
+
+    /// Whether `block` is the unedited placeholder of a source w:altChunk (see
+    /// Document#sourceAltChunks), which is written as the chunk and never as text.
+    private boolean isAltChunkPlaceholder(Block block) {
+        if (doc.sourceAltChunks == null || !(block instanceof Paragraph)) {
+            return false;
+        }
+        String text = doc.sourceAltChunks.get(block.id());
+        return text != null && text.equals(((Paragraph) block).text.plainText());
     }
 
     /// `starts` with each control whose last block lies in a later section of the document
