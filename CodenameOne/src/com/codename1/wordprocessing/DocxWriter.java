@@ -3388,6 +3388,12 @@ final class DocxWriter {
         b.append(t.gridChange());
         b.append("</w:tblGrid>");
         for (int r = 0; r < t.rows(); r++) {
+            String wrap = t.rowWrap(r);
+            if (wrap.length() > 0 && (r == 0 || !wrap.equals(t.rowWrap(r - 1)))) {
+                // the row-level content control the row was read in, opened at its first row
+                b.append("<w:sdt>").append(wrap, wrap.indexOf('\n') + 1, wrap.length())
+                        .append("<w:sdtContent>");
+            }
             b.append("<w:tr>");
             String rowKept = t.rowMarkup(r);
             if (rowKept.startsWith("<w:tblPrEx")) {
@@ -3495,6 +3501,9 @@ final class DocxWriter {
                 c += span;
             }
             b.append("</w:tr>");
+            if (wrap.length() > 0 && (r + 1 == t.rows() || !wrap.equals(t.rowWrap(r + 1)))) {
+                b.append("</w:sdtContent></w:sdt>");
+            }
         }
         b.append("</w:tbl>");
     }

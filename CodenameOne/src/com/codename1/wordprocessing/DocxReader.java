@@ -2636,7 +2636,15 @@ final class DocxReader {
                 sectionPending = true;
                 continue;
             } else if ("tabs".equals(n)) {
-                p.tabs = tabs(x);
+                String raw = x.rawElement();
+                XmlScanner tx = new XmlScanner(new ByteArrayInputStream(raw.getBytes("UTF-8")));
+                tx.next();
+                p.tabs = tabs(tx);
+                if (p.tabs.isEmpty() && raw.indexOf("\"clear\"") >= 0 && mainNamespaceOnly(raw)) {
+                    // stops that only clear the style's: the model holds no stop for them, and
+                    // without the element the style's stops come back
+                    p.markup = p.markup == null ? raw : p.markup + raw;
+                }
                 continue;
             } else if (in(n, UNMODELED_PARA)) {
                 String raw = x.rawElement();
@@ -3999,22 +4007,29 @@ final class DocxReader {
         return v;
     }
 
-    /// The `w:ffData` inside the `w:fldChar` the scanner stands on, as written, or null;
+    /// The `w:ffData` and `w:fldData` inside the `w:fldChar` the scanner stands on, as written, or null;
     /// consumes the element.
     private static String fieldFormData(XmlScanner x) throws IOException {
-        String out = null;
+        StringBuilder out = null;
         for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
             if (e != XmlScanner.START) {
                 continue;
             }
-            if ("ffData".equals(x.name)) {
+            if ("ffData".equals(x.name) || "fldData".equals(x.name)) {
+                // w:fldData is the field's private data (a citation manager's record), carried
+                // with the begin mark as w:ffData is; the writer gives the string back verbatim
                 String raw = x.rawElement();
-                out = wordOnly(raw) ? raw : null;
+                if (wordOnly(raw)) {
+                    if (out == null) {
+                        out = new StringBuilder();
+                    }
+                    out.append(raw);
+                }
             } else {
                 x.skipElement();
             }
         }
-        return out;
+        return out == null ? null : out.toString();
     }
 
     /// Carries one run of the paragraph after a field code that ran past its paragraph (see
@@ -4927,9 +4942,17 @@ final class DocxReader {
         // rows a content control or custom XML wraps are rows of the table all the same: the
         // scan steps into the wrapper and counts it out again rather than skipping its rows
         int wrapped = 0;
+        // the row-level content control being read (see Table.withRowWrap), null outside one
+        StringBuilder rowSdt = null;
+        int rowSdts = 0;
+        List<String> rowWrap = new ArrayList<String>();
+        boolean anyRowWrap = false;
         for (int e = x.next(); e != XmlScanner.END || wrapped > 0; e = x.next()) {
             if (e == XmlScanner.END) {
                 wrapped--;
+                if (wrapped == 0) {
+                    rowSdt = null;
+                }
                 continue;
             }
             if (e == XmlScanner.EOF) {
@@ -4939,7 +4962,20 @@ final class DocxReader {
                 continue;
             }
             if (rowWrapper(x.name)) {
+                if (wrapped == 0 && "sdt".equals(x.name)) {
+                    rowSdt = new StringBuilder();
+                    rowSdts++;
+                    rowSdt.append(rowSdts).append('\n');
+                }
                 wrapped++;
+                continue;
+            }
+            if (rowSdt != null && wrapped == 1
+                    && ("sdtPr".equals(x.name) || "sdtEndPr".equals(x.name))) {
+                String raw = x.rawElement();
+                if (wordOnly(raw)) {
+                    rowSdt.append(raw);
+                }
                 continue;
             }
             if ("tblGrid".equals(x.name)) {
@@ -5201,6 +5237,8 @@ final class DocxReader {
             formats.add(rowFormats);
             heights.add(Float.valueOf(height));
             rowMarkup.add(kept == null ? "" : kept.toString());
+            rowWrap.add(rowSdt == null ? "" : rowSdt.toString());
+            anyRowWrap |= rowSdt != null;
             rowRevisions.add(rowRevision);
             rowBefore.add(Integer.valueOf(skipped));
             rowBeforeWidth.add(skipped > 0 ? beforeWidth : "");
@@ -5264,6 +5302,9 @@ final class DocxReader {
 
         if (anyRowMarkup) {
             t = t.withRowMarkup(rowMarkup);
+        }
+        if (anyRowWrap && rowWrap.size() == t.rows()) {
+            t = t.withRowWrap(rowWrap);
         }
         if (rowRevisions.size() == t.rows()) {
             t = t.withRowRevisions(rowRevisions);

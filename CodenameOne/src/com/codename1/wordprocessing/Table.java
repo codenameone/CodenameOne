@@ -1056,6 +1056,10 @@ public final class Table implements Block {
         List<Revision> rowRevisions;
         // per row, an OpenDocument row's properties element as read, after the height it held
         List<String> odtRowMarkup;
+        // per row, the row-level content control (w:sdt) around it as read: an id naming the
+        // control, a line feed and its w:sdtPr/w:sdtEndPr markup; empty for none. Rows sharing
+        // one entry are written inside one control. Null when no row has any.
+        List<String> rowWrap;
         // per row, the grid columns skipped before its first cell (w:gridBefore) and the
         // w:wBefore element as read; null when no row skips any
         List<Integer> before;
@@ -1093,6 +1097,7 @@ public final class Table implements Block {
             x.rowMarkup = rowMarkup == null ? null : new ArrayList<String>(rowMarkup);
             x.rowRevisions = rowRevisions == null ? null : new ArrayList<Revision>(rowRevisions);
             x.odtRowMarkup = odtRowMarkup == null ? null : new ArrayList<String>(odtRowMarkup);
+            x.rowWrap = rowWrap == null ? null : new ArrayList<String>(rowWrap);
             x.before = before == null ? null : new ArrayList<Integer>(before);
             x.beforeWidth = beforeWidth == null ? null : new ArrayList<String>(beforeWidth);
             x.style = style;
@@ -1204,6 +1209,13 @@ public final class Table implements Block {
                 }
                 x.odtRowMarkup = m;
             }
+            if (in != null && in.rowWrap != null) {
+                List<String> m = new ArrayList<String>(rows);
+                for (int r = 0; r < rows; r++) {
+                    m.add(r < in.rowWrap.size() ? in.rowWrap.get(r) : "");
+                }
+                x.rowWrap = m;
+            }
             return x;
         }
 
@@ -1230,6 +1242,10 @@ public final class Table implements Block {
             if (x.odtRowMarkup != null) {
                 x.odtRowMarkup.add(Math.min(at, x.odtRowMarkup.size()), "");
             }
+            if (x.rowWrap != null) {
+                // a new row is outside any control: a control holds the rows it was read with
+                x.rowWrap.add(Math.min(at, x.rowWrap.size()), "");
+            }
             return x;
         }
 
@@ -1251,6 +1267,9 @@ public final class Table implements Block {
             }
             if (x.odtRowMarkup != null && at < x.odtRowMarkup.size()) {
                 x.odtRowMarkup.remove(at);
+            }
+            if (x.rowWrap != null && at < x.rowWrap.size()) {
+                x.rowWrap.remove(at);
             }
             return x;
         }
@@ -1718,6 +1737,22 @@ public final class Table implements Block {
         Extras x = ex.copy();
         x.odtRowMarkup = markup == null ? null : new ArrayList<String>(markup);
         return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// A copy carrying, per row, the row-level content control around it: an id naming the
+    /// control, a line feed and its properties markup (empty for none). The entry belongs to
+    /// the row, so it moves with it and goes when the row is deleted; consecutive rows with one
+    /// entry are written inside one control.
+    Table withRowWrap(List<String> wrap) {
+        Extras x = ex.copy();
+        x.rowWrap = wrap == null ? null : new ArrayList<String>(wrap);
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// The entry [#withRowWrap(List)] gave the row, or empty.
+    String rowWrap(int row) {
+        List<String> m = ex.rowWrap;
+        return m == null || row < 0 || row >= m.size() ? "" : m.get(row);
     }
 
     /// The entry [#withOdtRowMarkup(List)] gave the row, or empty.
