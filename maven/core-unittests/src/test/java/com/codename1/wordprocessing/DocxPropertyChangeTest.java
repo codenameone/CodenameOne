@@ -89,8 +89,8 @@ class DocxPropertyChangeTest extends UITestBase {
     void anEditedParagraphOrRowStatesTheModelInstead() throws IOException {
         Document d = docx(OFF);
         Paragraph p = (Paragraph) d.blocks.get(0);
-        d.blocks.set(0, p.withKeepNext(true).withKeepLines(true).withBorders(Paragraph.BORDER_TOP, 0, 1));
-        d.blocks.set(1, ((Table) d.blocks.get(1)).withHeaderRows(1));
+        d = d.withBlock(0, p.withKeepNext(true).withKeepLines(true).withBorders(Paragraph.BORDER_TOP, 0, 1));
+        d = d.withBlock(1, ((Table) d.blocks.get(1)).withHeaderRows(1));
         String xml = documentXml(d);
         assertEquals(-1, xml.indexOf("<w:keepNext w:val=\"0\"/>"), xml);
         assertEquals(-1, xml.indexOf("<w:keepLines w:val=\"0\"/>"), xml);

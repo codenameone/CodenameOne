@@ -1011,6 +1011,7 @@ public final class Table implements Block {
                     && Float.compare(margin, f.margin) == 0 && textDirection == f.textDirection
                     && odfChildren.equals(f.odfChildren) && same(odfDataStyle, f.odfDataStyle)
                     && same(odfDataStyleName, f.odfDataStyleName) && same(docxWrapper, f.docxWrapper)
+                    && same(docxPrChange, f.docxPrChange)
                     && (revision == null ? f.revision == null
                     : f.revision != null && same(revision.id, f.revision.id)
                     && same(revision.kind, f.revision.kind));
@@ -1101,6 +1102,23 @@ public final class Table implements Block {
             x.propChange = propChange;
             x.propChangeFor = propChangeFor;
             return x;
+        }
+
+        /// The tracked property changes (`w:trPrChange`) among the rows' carried markup, so
+        /// that resolving one is an edit.
+        private static String rowChanges(List<String> markup) {
+            if (markup == null) {
+                return "";
+            }
+            StringBuilder b = new StringBuilder();
+            for (int r = 0; r < markup.size(); r++) {
+                String m = markup.get(r);
+                int at = m == null ? -1 : m.indexOf("<w:trPrChange");
+                if (at >= 0) {
+                    b.append(r).append(':').append(m.substring(at)).append('|');
+                }
+            }
+            return b.toString();
         }
 
         static Extras normalized(Extras in, int rows, int cols) {
@@ -1252,7 +1270,8 @@ public final class Table implements Block {
             return look == e.look && rtl == e.rtl && java.util.Arrays.equals(custom, e.custom)
                     && style.equals(e.style) && caption.equals(e.caption)
                     && description.equals(e.description) && heights.equals(e.heights)
-                    && formats.equals(e.formats);
+                    && formats.equals(e.formats) && propChange.equals(e.propChange)
+                    && rowChanges(rowMarkup).equals(rowChanges(e.rowMarkup));
         }
 
         @Override

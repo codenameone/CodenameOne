@@ -4882,8 +4882,7 @@ final class DocxReader {
                             } else if ("trHeight".equals(x.name)) {
                                 height = x.intAttr("val", 0) / 20f;
                             } else if (!"gridBefore".equals(x.name) && !"wBefore".equals(x.name)
-                                    && !"ins".equals(x.name) && !"del".equals(x.name)
-                                    ) {
+                                    && !"ins".equals(x.name) && !"del".equals(x.name)) {
                                 // a row property the model does not hold, repeated by the writer
                                 String raw = x.rawElement();
                                 if (wordOnly(raw)) {
