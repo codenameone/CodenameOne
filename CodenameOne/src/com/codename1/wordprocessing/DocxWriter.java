@@ -2072,6 +2072,12 @@ final class DocxWriter {
         if (w.startsWith("<w:sdt ", i) || w.startsWith("<w:sdt>", i)) {
             return "</w:sdtContent></w:sdt>";
         }
+        if (w.startsWith("<w:dir ", i)) {
+            return "</w:dir>";
+        }
+        if (w.startsWith("<w:bdo ", i)) {
+            return "</w:bdo>";
+        }
         return null;
     }
 

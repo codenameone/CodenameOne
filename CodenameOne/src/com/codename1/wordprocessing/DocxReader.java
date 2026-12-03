@@ -3101,6 +3101,16 @@ final class DocxReader {
             inlineSdt(x, st);
         } else if ("smartTag".equals(n)) {
             smartTag(x, st);
+        } else if (("dir".equals(n) || "bdo".equals(n)) && x.attr("val") != null) {
+            // a bidirectional embedding or override: its runs carry the start tag in
+            // TextStyle.wrap, so the range splits and merges with them and is written back
+            StringBuilder open = new StringBuilder("<w:").append(n).append(" w:val=\"");
+            DocxWriter.esc(open, x.attr("val"));
+            open.append("\">");
+            String saved = st.wrap;
+            st.wrap = saved + open;
+            children(x, st);
+            st.wrap = saved;
         } else if ("customXml".equals(n)
                 || "sdtContent".equals(n) || "dir".equals(n) || "bdo".equals(n)) {
             children(x, st);
