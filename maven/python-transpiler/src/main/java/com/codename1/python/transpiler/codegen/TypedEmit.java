@@ -10426,6 +10426,15 @@ final class TypedEmit {
         if (plain(recv)) {
             return pairE(recv + ".t_" + m, recv + ".b_" + m, t, present(o, attr, recv + ".b_" + m, recv));
         }
+        if (temps != null) {
+            // In line through a temporary: ParparVM inlines no call, and the
+            // helper was the costliest read in Richards' scheduler loop.
+            String tv = exprTemp(o.ref);
+            String ib = present(o, attr, tv + ".b_" + m, tv);
+            Ty it = t.orNone().k == t.k ? t.orNone() : t.nonNone();
+            return new E("((" + tv + " = " + recv + ").b_" + m + " != null ? " + (ib != null ? ib : tv + ".b_" + m)
+                    + " : " + box(new E(tv + ".t_" + m, it)) + ")", Ty.OBJECT);
+        }
         String ob = present(o, attr, "o.b_" + m, "o");
         // The typed half is never None (None lives in the object half), but
         // sites with and without None share the helper. orNone() keeps a
