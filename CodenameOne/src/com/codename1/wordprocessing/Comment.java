@@ -64,6 +64,12 @@ public final class Comment {
     /// When the comment was made in UTC (`w16cex:dateUtc`), or null when the source did not say.
     public final String dateUtc;
 
+    /// The tracked insertion that added the comment itself, or null. Set when a tracked
+    /// insertion holds nothing but the comment (an OpenDocument change region around a lone
+    /// `office:annotation`), which no text run can carry: accepting it keeps the comment,
+    /// rejecting it removes the comment.
+    public final Revision revision;
+
     // set by the OpenDocument reader on the copy that took an office:annotation-end, so a range
     // that white space collapsing left empty (whitespace.odt) is still written as a range; any
     // other copy starts without it and is written from its anchors alone
@@ -135,10 +141,16 @@ public final class Comment {
         this.parentId = parentId == null || parentId.length() == 0 ? null : parentId;
         this.durableId = null;
         this.dateUtc = null;
+        this.revision = null;
     }
 
     private Comment(Comment c, String startId, int start, String endId, int end, boolean resolved,
             String parentId, String durableId, String dateUtc) {
+        this(c, startId, start, endId, end, resolved, parentId, durableId, dateUtc, c.revision);
+    }
+
+    private Comment(Comment c, String startId, int start, String endId, int end, boolean resolved,
+            String parentId, String durableId, String dateUtc, Revision revision) {
         this.id = c.id;
         this.author = c.author;
         this.date = c.date;
@@ -151,6 +163,23 @@ public final class Comment {
         this.parentId = parentId == null || parentId.length() == 0 ? null : parentId;
         this.durableId = empty(durableId) ? null : durableId;
         this.dateUtc = empty(dateUtc) ? null : dateUtc;
+        this.revision = revision;
+    }
+
+    /// A copy recording the tracked insertion that added the comment.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the insertion, or null when the comment is not a tracked change
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Comment withRevision(Revision value) {
+        Comment out = new Comment(this, startId, start, endId, end, resolved, parentId, durableId,
+                dateUtc, value);
+        out.odfRanged = odfRanged;
+        return out;
     }
 
     private static boolean empty(String s) {
@@ -230,7 +259,8 @@ public final class Comment {
                 && endId.equals(c.endId) && end == c.end
                 && (parentId == null ? c.parentId == null : parentId.equals(c.parentId))
                 && (durableId == null ? c.durableId == null : durableId.equals(c.durableId))
-                && (dateUtc == null ? c.dateUtc == null : dateUtc.equals(c.dateUtc));
+                && (dateUtc == null ? c.dateUtc == null : dateUtc.equals(c.dateUtc))
+                && (revision == null ? c.revision == null : revision.equals(c.revision));
     }
 
     @Override

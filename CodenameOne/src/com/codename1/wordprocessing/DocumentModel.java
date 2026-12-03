@@ -979,6 +979,7 @@ public class DocumentModel {
                 }
             }
             changed += resolveRowRevisions(revisionId, accept);
+            changed += resolveCommentRevisions(revisionId, accept);
             for (String id : joins) {
                 // null when the paragraph opens its list (a cell, a note): nothing to join
                 joinWithPrevious(id);
@@ -987,6 +988,28 @@ public class DocumentModel {
             endGroup();
         }
         typing = null;
+        return changed;
+    }
+
+    /// Resolves comments that are themselves tracked insertions: accepted, the comment stays
+    /// as an ordinary one; rejected, it goes, with the replies to it.
+    private int resolveCommentRevisions(String revisionId, boolean accept) {
+        int changed = 0;
+        for (Comment c : new ArrayList<Comment>(document.comments)) {
+            Revision r = c.revision;
+            if (r == null || revisionId != null && !revisionId.equals(r.id)
+                    || document.comment(c.id) == null) {
+                continue;
+            }
+            changed++;
+            if (accept) {
+                List<Comment> list = new ArrayList<Comment>(document.comments);
+                list.set(list.indexOf(document.comment(c.id)), document.comment(c.id).withRevision(null));
+                setDocument(document.withComments(list));
+            } else {
+                removeComment(c.id);
+            }
+        }
         return changed;
     }
 

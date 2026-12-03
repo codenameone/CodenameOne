@@ -2030,7 +2030,15 @@ final class DocxWriter {
             }
             if (paragraphId.equals(c.endId)) {
                 StringBuilder m = marker(out, c.end);
-                m.append("<w:commentRangeEnd w:id=\"").append(id).append("\"/><w:r>");
+                m.append("<w:commentRangeEnd w:id=\"").append(id).append("\"/>");
+                boolean inserted = c.revision != null && Revision.INSERT.equals(c.revision.kind);
+                if (inserted) {
+                    // the comment is itself a tracked insertion: its reference run is inserted
+                    revisionMark(m, "w:ins", c.revision);
+                    m.setLength(m.length() - 2);
+                    m.append('>');
+                }
+                m.append("<w:r>");
                 String props = doc.sourceCommentRefProps == null ? null
                         : doc.sourceCommentRefProps.get(c.id);
                 if (props != null) {
@@ -2041,6 +2049,9 @@ final class DocxWriter {
                 }
                 m.append("<w:commentReference w:id=\"").append(id)
                         .append("\"/></w:r>");
+                if (inserted) {
+                    m.append("</w:ins>");
+                }
             }
         }
         return out;

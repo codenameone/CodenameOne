@@ -100,6 +100,12 @@ final class OdtReader {
     private boolean readingDeletion;
     private final Map<String, Comment> openComments = new HashMap<String, Comment>();
     private final List<Comment> comments = new ArrayList<Comment>();
+    // the open tracked insertion's paragraph, its text length at text:change-start and the
+    // annotations read inside it: a region that ends with no text added is the insertion of
+    // those comments themselves (tdf115815), which no run can carry
+    private String regionPara;
+    private int regionLength;
+    private List<String> regionComments;
     private String masterLayout;
     private final Map<String, String> masterPages = new HashMap<String, String>();
     private final Map<String, PageSpec> layouts = new HashMap<String, PageSpec>();
@@ -2055,16 +2061,34 @@ final class OdtReader {
                 annotation(x, p);
             } else if ("annotation-end".equals(n)) {
                 Comment c = openComments.remove(x.attr("name"));
-                if (c != null) {
+                int at = c == null ? -1 : commentIndex(c.id);
+                if (at >= 0) {
+                    c = comments.get(at);
                     Comment ranged = c.withAnchors(c.startId, c.start, p.id, p.text.length());
                     ranged.odfRanged = true;
-                    comments.set(comments.indexOf(c), ranged);
+                    comments.set(at, ranged);
                 }
                 x.skipElement();
             } else if ("change-start".equals(n)) {
                 p.revision = changes.get(x.attr("change-id"));
+                regionComments = null;
+                if (p.revision != null && Revision.INSERT.equals(p.revision.kind)) {
+                    regionPara = p.id;
+                    regionLength = p.text.length();
+                    regionComments = new ArrayList<String>();
+                }
                 x.skipElement();
             } else if ("change-end".equals(n)) {
+                if (regionComments != null && p.revision != null && p.id.equals(regionPara)
+                        && p.text.length() == regionLength) {
+                    for (String id : regionComments) {
+                        int at = commentIndex(id);
+                        if (at >= 0) {
+                            comments.set(at, comments.get(at).withRevision(p.revision));
+                        }
+                    }
+                }
+                regionComments = null;
                 p.revision = null;
                 x.skipElement();
             } else if ("change".equals(n)) {
@@ -2801,9 +2825,21 @@ final class OdtReader {
             }
         }
         comments.add(c);
+        if (regionComments != null) {
+            regionComments.add(c.id);
+        }
         if (name != null) {
             openComments.put(name, c);
         }
+    }
+
+    private int commentIndex(String id) {
+        for (int i = comments.size() - 1; i >= 0; i--) {
+            if (comments.get(i).id.equals(id)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private Picture shapeOf(StringBuilder text, String geometry, boolean custom, Style gs,

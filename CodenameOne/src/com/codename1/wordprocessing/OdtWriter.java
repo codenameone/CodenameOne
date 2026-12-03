@@ -1447,12 +1447,33 @@ final class OdtWriter {
     private Map<Integer, StringBuilder> anchors(String paragraphId) {
         Map<Integer, StringBuilder> out = new LinkedHashMap<Integer, StringBuilder>();
         int n = 0;
+        // the change region the previous comment closed, so comments one insertion added
+        // together share a region again
+        StringBuilder lastMarker = null;
+        Revision lastRevision = null;
+        String lastChange = null;
         for (Comment c : doc.comments) {
             n++;
             String name = "__Annotation__" + n;
             boolean ranged = c.odfRanged || !(c.startId.equals(c.endId) && c.start == c.end);
             if (paragraphId.equals(c.startId)) {
                 StringBuilder a = marker(out, c.start);
+                String change = null;
+                if (c.revision != null && Revision.INSERT.equals(c.revision.kind)) {
+                    // a tracked insertion of the comment alone: a change region around it
+                    String close = lastChange == null ? null
+                            : "<text:change-end text:change-id=\"" + lastChange + "\"/>";
+                    if (a == lastMarker && c.revision.equals(lastRevision) //NOPMD CompareObjectsWithEquals - the same marker buffer
+                            && a.length() >= close.length()
+                            && a.substring(a.length() - close.length()).equals(close)) {
+                        a.setLength(a.length() - close.length());
+                        change = lastChange;
+                    } else {
+                        change = change(c.revision, null);
+                        a.append("<text:change-start text:change-id=\"").append(change)
+                                .append("\"/>");
+                    }
+                }
                 a.append("<office:annotation");
                 // every annotation is named, so a reply can name its parent as LibreOffice does
                 a.append(" office:name=\"").append(name).append('"');
@@ -1500,6 +1521,12 @@ final class OdtWriter {
                     from = nl + 1;
                 }
                 a.append("</office:annotation>");
+                if (change != null) {
+                    a.append("<text:change-end text:change-id=\"").append(change).append("\"/>");
+                    lastMarker = a;
+                    lastRevision = c.revision;
+                    lastChange = change;
+                }
             }
             if (ranged && paragraphId.equals(c.endId)) {
                 marker(out, c.end).append("<office:annotation-end office:name=\"").append(name)
