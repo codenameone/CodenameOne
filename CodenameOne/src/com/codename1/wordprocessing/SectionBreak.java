@@ -42,6 +42,7 @@ public final class SectionBreak implements Block {
     @Override
     public SectionBreak withId(String value) {
         SectionBreak b = new SectionBreak(value, page, newPage, headers);
+        b.sectionMark = sectionMark;
         return odfSection == null ? b : b.withOdfSection(odfSection);
     }
 
@@ -55,6 +56,21 @@ public final class SectionBreak implements Block {
     SectionBreak withOdfSection(OdfFrames.Kept value) {
         SectionBreak b = new SectionBreak(id, page, newPage, headers);
         b.odfSection = value;
+        b.sectionMark = sectionMark;
+        return b;
+    }
+
+    /// The empty Word paragraph that held this section's properties when it was read, with
+    /// its style and paragraph mark formatting, so a save writes the section's properties in
+    /// a paragraph formatted as the source's was. Null for a break the model made. The
+    /// paragraph is not one of the document's blocks, so no edit can make it stale.
+    Paragraph sectionMark;
+
+    /// A copy carrying `mark` as the paragraph that holds the section's properties.
+    SectionBreak withSectionMark(Paragraph mark) {
+        SectionBreak b = new SectionBreak(id, page, newPage, headers);
+        b.odfSection = odfSection;
+        b.sectionMark = mark;
         return b;
     }
 
@@ -115,7 +131,9 @@ public final class SectionBreak implements Block {
     ///
     /// the copy
     public SectionBreak withHeaders(HeaderFooters value) {
-        return new SectionBreak(id, page, newPage, value);
+        SectionBreak b = new SectionBreak(id, page, newPage, value);
+        b.sectionMark = sectionMark;
+        return b;
     }
 
     /// The block id.

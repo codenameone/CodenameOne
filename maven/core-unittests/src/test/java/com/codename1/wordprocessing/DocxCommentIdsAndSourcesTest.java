@@ -145,4 +145,16 @@ class DocxCommentIdsAndSourcesTest extends UITestBase {
         assertTrue(r.indexOf("<w:footnote w:type=\"continuationNotice\" w:id=\"2\"><w:p><w:r><w:t>more") > 0, r);
         assertEquals(r, PackagePassthrough.continuationNotice(src, r));
     }
+
+    @Test
+    void commentReferenceRunPropertiesAreKeptPerComment() throws IOException {
+        String doc = "<w:body><w:p><w:r><w:t>A</w:t></w:r><w:r><w:rPr><w:u w:val=\"double\"/>"
+                + "</w:rPr><w:commentReference w:id=\"0\"/></w:r><w:r><w:rPr><w:b/></w:rPr>"
+                + "<w:t>x</w:t></w:r><w:r><w:commentReference w:id=\"1\"/></w:r></w:p></w:body>";
+        java.util.Map<String, String> m = DocxReader.commentReferenceProperties(doc.getBytes("UTF-8"));
+        assertEquals("<w:rPr><w:u w:val=\"double\"/></w:rPr>", m.get("c0"));
+        // the bold belongs to an earlier, closed run, not to the second reference
+        assertNull(m.get("c1"));
+        assertNull(DocxReader.commentReferenceProperties("<w:body/>".getBytes("UTF-8")));
+    }
 }

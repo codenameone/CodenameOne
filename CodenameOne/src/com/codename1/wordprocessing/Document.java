@@ -326,6 +326,10 @@ public final class Document {
     // references a save writes keep it. Carried by every copy.
     String sourceCommentStyle;
 
+    // The run properties of each comment reference run as the source wrote them, by comment
+    // id, so a save repeats each reference's formatting. Carried by every copy.
+    java.util.Map<String, String> sourceCommentRefProps;
+
     // Each header and footer part of the source as written (its relationship ids marked kept),
     // with the blocks the model read it as: {Block[], markup}. A writer repeats a part while
     // its blocks are those very blocks. Carried by every copy.
@@ -412,6 +416,7 @@ public final class Document {
         d.sourceCommentBlocks = sourceCommentBlocks;
         d.sourceCommentRefRuns = sourceCommentRefRuns;
         d.sourceCommentStyle = sourceCommentStyle;
+        d.sourceCommentRefProps = sourceCommentRefProps;
         d.sourceNumbering = sourceNumbering;
         d.sourceStyleIds = sourceStyleIds;
         d.sourceStyleDefs = sourceStyleDefs;

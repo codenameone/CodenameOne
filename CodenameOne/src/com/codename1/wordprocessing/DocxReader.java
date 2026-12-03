@@ -356,8 +356,10 @@ final class DocxReader {
                 k++;
                 if (k < sectionPages.size()) {
                     breaks.add(Integer.valueOf(body.size()));
-                    body.add(new SectionBreak(b.id(), sectionPages.get(k),
-                            sectionNewPage.get(k).booleanValue()));
+                    SectionBreak nb = new SectionBreak(b.id(), sectionPages.get(k),
+                            sectionNewPage.get(k).booleanValue());
+                    Paragraph mark = ((SectionBreak) b).sectionMark;
+                    body.add(mark == null ? nb : nb.withSectionMark(mark));
                 }
             } else {
                 body.add(b);
@@ -456,6 +458,7 @@ final class DocxReader {
             d.sourceCommentRefRuns = commentRefRuns;
         }
         d.sourceCommentStyle = commentReferenceStyle(parts.get(main));
+        d.sourceCommentRefProps = commentReferenceProperties(parts.get(main));
         if (!furnitureMarkup.isEmpty()) {
             d.sourceFurniture = furnitureMarkup;
         }
@@ -651,6 +654,47 @@ final class DocxReader {
         String id = end < 0 ? null : s.substring(at + mark.length(), end);
         return id == null || id.length() == 0 || id.indexOf('<') >= 0 || id.indexOf('&') >= 0
                 ? null : id;
+    }
+
+    /// The run properties (`<w:rPr>` as written) of the run holding each comment reference of
+    /// `data`, keyed by the model's comment id ("c" plus the source id), so a save writes each
+    /// reference in the formatting the source gave it (an underline, a size, a style). Null
+    /// when no reference run states properties.
+    static Map<String, String> commentReferenceProperties(byte[] data) throws IOException {
+        if (data == null) {
+            return null;
+        }
+        String s = new String(data, "UTF-8");
+        Map<String, String> out = null;
+        String mark = "<w:commentReference";
+        int ref = s.indexOf(mark);
+        while (ref >= 0) {
+            int next = s.indexOf(mark, ref + mark.length());
+            int run = Math.max(s.lastIndexOf("<w:r>", ref), s.lastIndexOf("<w:r ", ref));
+            int gt = s.indexOf('>', ref);
+            String idMark = "w:id=\"";
+            int at = s.indexOf(idMark, ref);
+            if (run >= 0 && gt > 0 && at > 0 && at < gt) {
+                int idEnd = s.indexOf('"', at + idMark.length());
+                int pr = s.indexOf("<w:rPr>", run);
+                int prEnd = pr < 0 ? -1 : s.indexOf("</w:rPr>", pr);
+                int runEnd = s.indexOf("</w:r>", run);
+                // the properties must be this run's own: before the reference, with no run
+                // closing between the run's start and the reference
+                if (idEnd > 0 && pr > 0 && prEnd > pr && prEnd < ref
+                        && (runEnd < 0 || runEnd > ref)) {
+                    String props = s.substring(pr, prEnd + "</w:rPr>".length());
+                    if (props.length() > "<w:rPr></w:rPr>".length()) {
+                        if (out == null) {
+                            out = new HashMap<String, String>();
+                        }
+                        out.put("c" + s.substring(at + idMark.length(), idEnd), props);
+                    }
+                }
+            }
+            ref = next;
+        }
+        return out;
     }
 
     /// The root element of an XML part as text, from its first tag to the end.
@@ -1702,13 +1746,18 @@ final class DocxReader {
                 if (sectionPending && body) {
                     sectionPending = false;
                     Block last = out.isEmpty() ? null : out.get(out.size() - 1);
+                    Paragraph mark = null;
                     if (last instanceof Paragraph && ((Paragraph) last).text.length() == 0
                             && !anchorsComment(last.id())) {
                         // the empty paragraph that only carried the section's properties;
-                        // one a comment is anchored in stays, or the comment loses its place
+                        // one a comment is anchored in stays, or the comment loses its place.
+                        // Its formatting rides on the break, so the save formats the paragraph
+                        // that holds the properties as the source did
                         out.remove(out.size() - 1);
+                        mark = (Paragraph) last;
                     }
-                    out.add(new SectionBreak(ids.next('p'), null, true));
+                    SectionBreak br = new SectionBreak(ids.next('p'), null, true);
+                    out.add(mark == null ? br : br.withSectionMark(mark));
                 }
             } else if ("tbl".equals(n)) {
                 Table t = table(x);

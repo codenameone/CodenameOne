@@ -5405,6 +5405,12 @@ public final class PackagePassthrough {
                 continue;
             }
             if (!outTypes.contains(t)) {
+                if (t.indexOf("wordprocessingml.comments") >= 0 && !anchorsComments(src)) {
+                    // no story of the document references or ranges a comment, so Word and
+                    // LibreOffice show none of them: the comments part, and the ids and
+                    // threading parts beside it, hold nothing a reader can see
+                    continue;
+                }
                 if (!out.containsKey(name) && !derived(t)) {
                     labels.add(partLabel(t));
                 }
@@ -5491,6 +5497,22 @@ public final class PackagePassthrough {
             return null;
         }
         return counts;
+    }
+
+    /// Whether any XML part of a Word package other than the comment parts themselves places a
+    /// comment: a reference, or the start of a commented range.
+    static boolean anchorsComments(Map<String, byte[]> src) {
+        for (Map.Entry<String, byte[]> e : src.entrySet()) {
+            String n = e.getKey();
+            if (!n.endsWith(".xml") || n.indexOf("omments") >= 0) {
+                continue;
+            }
+            String s = str(e.getValue());
+            if (s.indexOf("commentReference") >= 0 || s.indexOf("commentRangeStart") >= 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String partLabel(String type) {
@@ -7704,11 +7726,14 @@ public final class PackagePassthrough {
 
     private static boolean emptyProperties(String name, Map<String, String> attrs) {
         if (!"w:trPr".equals(name) && !"w:rPr".equals(name) && !"w:pPr".equals(name)
-                && !"w:tcPr".equals(name) && !"w:tblPrEx".equals(name)) {
+                && !"w:tcPr".equals(name) && !"w:tblPrEx".equals(name)
+                && !"w:t".equals(name)) {
             return false;
         }
         for (String k : attrs.keySet()) {
-            if (!k.startsWith("xmlns")) {
+            // an empty w:t (a custom footnote mark left blank) holds no character, whatever
+            // its space handling says
+            if (!k.startsWith("xmlns") && !("w:t".equals(name) && "xml:space".equals(k))) {
                 return false;
             }
         }

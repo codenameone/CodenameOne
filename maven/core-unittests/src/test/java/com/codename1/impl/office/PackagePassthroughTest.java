@@ -54,6 +54,18 @@ class PackagePassthroughTest {
     private static final String MS = "http://schemas.microsoft.com/office/";
 
     @Test
+    void commentsNothingAnchorsAreNotALoss() {
+        Map<String, byte[]> p = new LinkedHashMap<String, byte[]>();
+        p.put("word/comments.xml", "<w:comments><w:comment w:id=\"0\"/></w:comments>"
+                .getBytes(StandardCharsets.UTF_8));
+        p.put("word/document.xml", "<w:body><w:p/></w:body>".getBytes(StandardCharsets.UTF_8));
+        assertFalse(PackagePassthrough.anchorsComments(p));
+        p.put("word/footnotes.xml", "<w:r><w:commentReference w:id=\"0\"/></w:r>"
+                .getBytes(StandardCharsets.UTF_8));
+        assertTrue(PackagePassthrough.anchorsComments(p));
+    }
+
+    @Test
     void docmKeepsMacrosCustomXmlAndContentType() throws IOException {
         byte[] plain = docx(fixture("/wordprocessing/pages.docx"));
         Map<String, byte[]> p = unzip(plain);

@@ -124,10 +124,8 @@ final class DocxWriter {
             if (block instanceof SectionBreak) {
                 blocks(body, section);
                 section.clear();
-                body.append("<w:p><w:pPr>");
-                sectPr(body, page, continuous, sectionIndex++);
-                body.append("</w:pPr></w:p>");
                 SectionBreak br = (SectionBreak) block;
+                sectionParagraph(body, br.sectionMark, page, continuous, sectionIndex++);
                 page = br.page;
                 continuous = !br.newPage;
             } else {
@@ -1525,6 +1523,32 @@ final class DocxWriter {
     /// The start of an explicit left alignment a source spelled out, carried the same way.
     static final String JC_OPEN = "<w:jc w:val=\"";
 
+    /// The paragraph closing a section, holding its properties: formatted as the empty
+    /// paragraph the source kept them in (its style, its paragraph mark), or bare.
+    private void sectionParagraph(StringBuilder body, Paragraph mark, PageSpec page,
+            boolean continuous, int index) {
+        if (mark != null) {
+            StringBuilder m = new StringBuilder();
+            paragraph(m, mark);
+            String s = m.toString();
+            int close = s.lastIndexOf("</w:pPr>");
+            if (s.startsWith("<w:p><w:pPr>") && close > 0 && s.indexOf("<w:p>", 1) < 0
+                    && s.indexOf("<w:r>", close) < 0 && s.indexOf("<w:r ", close) < 0) {
+                // the section's properties follow the mark's run properties and come
+                // before a recorded change of the paragraph's own
+                int change = s.indexOf("<w:pPrChange");
+                int at = change > 0 && change < close ? change : close;
+                body.append(s, 0, at);
+                sectPr(body, page, continuous, index);
+                body.append(s, at, s.length());
+                return;
+            }
+        }
+        body.append("<w:p><w:pPr>");
+        sectPr(body, page, continuous, index);
+        body.append("</w:pPr></w:p>");
+    }
+
     private void paragraph(StringBuilder b, Paragraph p) {
         dropCapFrame(b, p);
         b.append("<w:p><w:pPr>");
@@ -1830,7 +1854,11 @@ final class DocxWriter {
             if (paragraphId.equals(c.endId)) {
                 StringBuilder m = marker(out, c.end);
                 m.append("<w:commentRangeEnd w:id=\"").append(id).append("\"/><w:r>");
-                if (doc.sourceCommentStyle != null) {
+                String props = doc.sourceCommentRefProps == null ? null
+                        : doc.sourceCommentRefProps.get(c.id);
+                if (props != null) {
+                    m.append(props);
+                } else if (doc.sourceCommentStyle != null) {
                     m.append("<w:rPr><w:rStyle w:val=\"").append(doc.sourceCommentStyle)
                             .append("\"/></w:rPr>");
                 }
