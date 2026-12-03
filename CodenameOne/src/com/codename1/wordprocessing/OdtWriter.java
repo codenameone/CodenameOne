@@ -254,6 +254,9 @@ final class OdtWriter {
             content.append("<text:tracked-changes text:track-changes=\"")
                     .append(doc.trackChanges).append("\">").append(changes)
                     .append("</text:tracked-changes>");
+        } else if (doc.trackChanges) {
+            // recording switched on with nothing recorded yet: the empty log is the switch
+            content.append("<text:tracked-changes text:track-changes=\"true\"/>");
         }
         if (decls != null) {
             // after the change log, before the first paragraph, as the schema orders them

@@ -6316,6 +6316,7 @@ public final class PackagePassthrough {
             // the content part's own unused formats, as the common ones below
             String was = str(result.get("content.xml"));
             String ds = textDataStyles(str(src.get("content.xml")), was, "office:automatic-styles");
+            ds = textChangeRegions(str(src.get("content.xml")), ds);
             if (!ds.equals(was)) {
                 result.put("content.xml", utf8(ds));
             }
@@ -6342,7 +6343,8 @@ public final class PackagePassthrough {
                 String mp = textHiddenFurniture(str(src.get("styles.xml")),
                         textMasterPages(str(src.get("styles.xml")),
                         defaultParagraphAttributes(str(src.get("styles.xml")), dp)));
-                String ds = textDataStyles(str(src.get("styles.xml")), mp);
+                String ds = headerFieldDecls(str(src.get("styles.xml")),
+                        textDataStyles(str(src.get("styles.xml")), mp));
                 if (!ds.equals(dp)) {
                     result.put("styles.xml", utf8(ds));
                 }
@@ -6351,6 +6353,167 @@ public final class PackagePassthrough {
         result.putAll(carried);
         odfPictures(src, result);
         return zip(result);
+    }
+
+    /// Whether `name` is an embedded object, or the replacement picture of one, that neither
+    /// the content nor the styles of the source name: a leftover of an object deleted before the
+    /// file was saved, which nothing shows, so leaving it out loses nothing.
+    private static boolean unreferencedObject(String name, Map<String, byte[]> src) {
+        if (!name.startsWith("Object")) {
+            return false;
+        }
+        int slash = name.indexOf('/');
+        String target = name.startsWith("ObjectReplacements/") || slash < 0 ? name
+                : name.substring(0, slash);
+        String[] parts = {"content.xml", "styles.xml"};
+        for (String p : parts) {
+            byte[] b = src.get(p);
+            if (b != null) {
+                String x = str(b);
+                if (x.indexOf("\"./" + target + "\"") >= 0 || x.indexOf("\"" + target + "\"") >= 0
+                        || x.indexOf("\"./" + target + "/") >= 0) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /// The `text:changed-region` elements of `xml`, whole, by their `text:id`.
+    private static Map<String, String> changeRegions(String xml) {
+        Map<String, String> r = new LinkedHashMap<String, String>();
+        String open = "<text:changed-region";
+        for (int i = xml.indexOf(open); i >= 0; i = xml.indexOf(open, i + 1)) {
+            int[] span = elementSpan(xml, i);
+            if (span == null) {
+                break;
+            }
+            String el = xml.substring(span[0], span[1]);
+            String id = attrValue(el, "text:id");
+            if (id != null) {
+                r.put(id, el);
+            }
+            i = span[1] - 1;
+        }
+        return r;
+    }
+
+    /// `out`, a text document's written content, with the change regions of `src` that a mark
+    /// of `out` names and the change log of `out` lacks. A mark outside any paragraph is
+    /// carried by the merge while the log the writer builds holds only the changes the model
+    /// read, so the mark named nothing and the change was gone.
+    static String textChangeRegions(String src, String out) {
+        if (out.indexOf("change-id=\"") < 0 || src.indexOf("<text:changed-region") < 0) {
+            return out;
+        }
+        Map<String, String> have = changeRegions(out);
+        Map<String, String> from = changeRegions(src);
+        StringBuilder add = new StringBuilder();
+        Set<String> done = new HashSet<String>();
+        for (String id : attrValues(out, "text:change-id")) {
+            String el = from.get(id);
+            if (el != null && !have.containsKey(id) && done.add(id)) {
+                add.append(el);
+            }
+        }
+        if (add.length() == 0) {
+            return out;
+        }
+        int log = out.indexOf("<text:tracked-changes");
+        if (log >= 0) {
+            int gt = tagEnd(out, log);
+            if (gt < 0) {
+                return out;
+            }
+            if (out.charAt(gt - 1) == '/') {
+                return out.substring(0, gt - 1) + ">" + add + "</text:tracked-changes>"
+                        + out.substring(gt + 1);
+            }
+            int close = out.indexOf("</text:tracked-changes>", gt);
+            return close < 0 ? out : out.substring(0, close) + add + out.substring(close);
+        }
+        int body = out.indexOf("<office:text");
+        int gt = body < 0 ? -1 : tagEnd(out, body);
+        if (gt < 0 || out.charAt(gt - 1) == '/') {
+            return out;
+        }
+        int at = gt + 1;
+        if (out.startsWith("<office:forms", at)) {
+            int[] f = elementSpan(out, at);
+            if (f == null) {
+                return out;
+            }
+            at = f[1];
+        }
+        String head = "<text:tracked-changes>";
+        int s = src.indexOf("<text:tracked-changes");
+        int sg = s < 0 ? -1 : tagEnd(src, s);
+        if (sg > 0 && src.charAt(sg - 1) != '/') {
+            head = src.substring(s, sg + 1);
+        }
+        return out.substring(0, at) + head + add + "</text:tracked-changes>" + out.substring(at);
+    }
+
+    /// `out`, a text document's written styles, with the user field declarations a header or
+    /// footer of a source master page holds, put back into the same header or footer of the
+    /// written master page of that name when it has none: the fields in it show the declared
+    /// values, which the model does not hold.
+    static String headerFieldDecls(String src, String out) {
+        String open = "<text:user-field-decls";
+        String r = out;
+        for (int i = src.indexOf(open); i >= 0; i = src.indexOf(open, i + 1)) {
+            int[] span = elementSpan(src, i);
+            int mp = src.lastIndexOf("<style:master-page ", i);
+            if (span == null || mp < 0) {
+                break;
+            }
+            String name = attrValue(src.substring(mp, Math.min(src.length(), mp + 2000)), "style:name");
+            int h = src.lastIndexOf("<style:", i);
+            while (h > mp && !furnitureTag(src, h)) {
+                h = src.lastIndexOf("<style:", h - 1);
+            }
+            if (name == null || h <= mp) {
+                continue;
+            }
+            int sp = h + 1;
+            while (sp < src.length() && src.charAt(sp) != ' ' && src.charAt(sp) != '>'
+                    && src.charAt(sp) != '/') {
+                sp++;
+            }
+            String tag = src.substring(h, sp);
+            int omp = -1;
+            String mark = " style:name=\"" + name + "\"";
+            for (int k = r.indexOf("<style:master-page "); k >= 0 && omp < 0;
+                    k = r.indexOf("<style:master-page ", k + 1)) {
+                int kg = tagEnd(r, k);
+                if (kg > 0 && r.substring(k, kg).indexOf(mark) >= 0) {
+                    omp = k;
+                }
+            }
+            int ompEnd = omp < 0 ? -1 : r.indexOf("</style:master-page>", omp);
+            int oh = omp < 0 ? -1 : r.indexOf(tag, omp);
+            while (oh >= 0 && oh < ompEnd && r.charAt(oh + tag.length()) != ' '
+                    && r.charAt(oh + tag.length()) != '>') {
+                oh = r.indexOf(tag, oh + 1);
+            }
+            if (oh < 0 || oh > ompEnd) {
+                continue;
+            }
+            int ohGt = tagEnd(r, oh);
+            int[] ohSpan = elementSpan(r, oh);
+            if (ohGt < 0 || ohSpan == null || r.charAt(ohGt - 1) == '/'
+                    || r.substring(oh, ohSpan[1]).indexOf(open) >= 0) {
+                continue;
+            }
+            r = r.substring(0, ohGt + 1) + src.substring(span[0], span[1]) + r.substring(ohGt + 1);
+            i = span[1] - 1;
+        }
+        return r;
+    }
+
+    /// Whether the tag at `lt` opens a header or footer of a master page.
+    private static boolean furnitureTag(String xml, int lt) {
+        return xml.startsWith("<style:header", lt) || xml.startsWith("<style:footer", lt);
     }
 
     /// The `[start, end)` of each `draw:page` of `xml`, in order.
@@ -8324,7 +8487,8 @@ public final class PackagePassthrough {
             if (name.startsWith("META-INF/") && name.indexOf("signatures") >= 0) {
                 labels.add("the digital signature");
             } else if (odfKeeps(name) && !out.containsKey(name)
-                    && !carriedUnderAnotherName(part.getValue(), out)) {
+                    && !carriedUnderAnotherName(part.getValue(), out)
+                    && !unreferencedObject(name, src)) {
                 int slash = name.indexOf('/');
                 objects.add(slash > 0 ? name.substring(0, slash) : name);
             }
