@@ -415,11 +415,24 @@ final class DocReview {
         Runnable[] acts = new Runnable[all.size()];
         for (int i = 0; i < all.size(); i++) {
             final Revision r = all.get(i);
-            labels[i] = (r.isDeletion() ? "Deleted" : "Inserted") + (r.author.length() > 0 ? " by " + r.author : "")
-                    + ": " + changedText(r);
+            String what = changedText(r);
+            labels[i] = changeKind(r) + (r.author.length() > 0 ? " by " + r.author : "")
+                    + (what.length() > 0 ? ": " + what : "");
             acts[i] = () -> select(r);
         }
         Ask.choose(null, "Reviewing pane", labels, -1, acts);
+    }
+
+    /// What a tracked change did, in the words of the reviewing pane: a property change (a table,
+    /// row or cell whose formatting changed) and a move are neither an insertion nor a deletion.
+    static String changeKind(Revision r) {
+        if (Revision.PROPERTY_CHANGE.equals(r.kind)) {
+            return "Formatted";
+        }
+        if (r.isMove()) {
+            return r.isDeletion() ? "Moved from" : "Moved to";
+        }
+        return r.isDeletion() ? "Deleted" : "Inserted";
     }
 
     private String changedText(Revision r) {
