@@ -60,7 +60,7 @@ public final class PackageCrypto {
                 try {
                     return OoxmlCrypto.decrypt(data, DEFAULT_PASSWORD);
                 } catch (com.codename1.io.EncryptedFileException wrongDefault) {
-                    throw new com.codename1.io.EncryptedFileException("This document is password protected", false);
+                    throw new com.codename1.io.EncryptedFileException("This document is password protected", false); //NOPMD PreserveStackTrace - the default failing is the expected path; the user is asked as if it were never tried
                 }
             }
             return OoxmlCrypto.decrypt(data, password);
