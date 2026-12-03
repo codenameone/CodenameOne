@@ -186,6 +186,9 @@ public final class PackagePassthrough {
         {"urn:oasis:names:tc:opendocument:xmlns:text:1.0", "s"},
         // where the producer's last layout broke a page, as w:lastRenderedPageBreak
         {"urn:oasis:names:tc:opendocument:xmlns:text:1.0", "soft-page-break"},
+        // an attribute-less grouping of a table's body rows; the rows inside it are read as
+        // the table's rows and written straight under table:table, which lays out the same
+        {"urn:oasis:names:tc:opendocument:xmlns:table:1.0", "table-rows"},
     };
 
     private PackagePassthrough() {
