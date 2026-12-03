@@ -1141,6 +1141,35 @@ final class TypedEmit {
         }
     }
 
+    /// The captured variables of nested function `f` it may take as typed
+    /// values, by Python name: a parameter of the enclosing function that
+    /// nothing rebinds ([Emitter#boundCell]) holds one object for as long as
+    /// the closure can run, so its entry guard checks the class once and
+    /// passes the value, as the method guards check `self`.
+    Map<String, Ty> snapFree(Infer.Fn f) {
+        Map<String, Ty> r = new TreeMap<String, Ty>();
+        for (String n : freeCells(f).keySet()) {
+            if (!f.def.scope.used.contains(n) || f.def.scope.resolve(n) != Scope.Binding.FREE) {
+                continue;
+            }
+            Scope o = f.def.scope.owner(n);
+            if (!Emitter.boundCell(o, n)) {
+                continue;
+            }
+            for (Infer.Fn g : in.fns.values()) {
+                if (g.def.scope == o) { //NOPMD CompareObjectsWithEquals - identity is meant
+                    int i = g.names.indexOf(n);
+                    Ty t = i < 0 || i >= g.params.length ? null : g.params[i];
+                    if (t != null && t.k == Ty.K.INST && !t.opt && t.cls != null) {
+                        r.put(n, t);
+                    }
+                    break;
+                }
+            }
+        }
+        return r;
+    }
+
     private static boolean isWithin(Scope s, Scope outer) {
         for (Scope c = s; c != null; c = c.parent) {
             if (c == outer) { //NOPMD CompareObjectsWithEquals - identity is meant
@@ -1508,6 +1537,10 @@ final class TypedEmit {
         }
         for (String cell : freeCells(f).values()) {
             b.append(b.charAt(b.length() - 1) == '(' ? "" : ", ").append("final Object[] ").append(cell);
+        }
+        for (Map.Entry<String, Ty> e : snapFree(f).entrySet()) {
+            b.append(b.charAt(b.length() - 1) == '(' ? "" : ", ").append(jt(e.getValue())).append(" s_")
+                    .append(Emitter.mangle(e.getKey()));
         }
         b.append(") {\n").append(norm).append(rebound);
         if (generator && (rebound.length() > 0 || !paramAlias.isEmpty())) {
@@ -6332,6 +6365,10 @@ final class TypedEmit {
             return new E("Typed.local(" + cellRef(n) + ", " + Emitter.javaString(n) + ")", Ty.OBJECT);
         }
         String oc = outerCell(n);
+        Ty snap = oc == null ? null : snapFree(cur).get(n);
+        if (snap != null) {
+            return new E("s_" + Emitter.mangle(n), snap);
+        }
         if (oc != null) {
             // Read when the call runs, as a closure reads its cell: NameError
             // while the enclosing function has not bound it (Emitter's lf).
@@ -8532,12 +8569,36 @@ final class TypedEmit {
         return o != null && in.definitelySet(o, attr) ? attr : null;
     }
 
+    /// Whether every class of `owners` is a Java subclass of `base`, so a
+    /// receiver typed as `base` may be cast to each.
+    private static boolean javaSubclasses(List<Layouts.Cls> owners, Layouts.Cls base) {
+        if (owners == null || owners.isEmpty()) {
+            return false;
+        }
+        for (Layouts.Cls k : owners) {
+            Layouts.Cls c = k;
+            while (c != null && c != base) { //NOPMD CompareObjectsWithEquals - identity is meant
+                c = c.parent;
+            }
+            if (c == null) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /// `r.attr` read generically: behind the program's field guard when
     /// `r` is held as a plain Object (`Emitter.guardedGet`), else the site.
     private String attrGet(E r, String attr) {
         if (r.t.wide()) {
             String s = shadowGet(r.c, attr);
             return s != null ? s : em.guardedGet(attr, box(r));
+        }
+        if (r.t.k == Ty.K.INST && Infer.fieldOwner(r.t.cls, attr) == null && javaSubclasses(em.guardOwners(attr), r.t.cls)) {
+            // A field of a subclass read through the base (Richards'
+            // data_record, joined over four record classes): tested against
+            // each class declaring it, the site only for the rest.
+            return em.guardedGet(attr, box(r));
         }
         return em.attrSite(attr) + ".get(" + box(r) + ")";
     }
@@ -9937,8 +9998,14 @@ final class TypedEmit {
             }
             args.append(i == 0 ? "" : ", ").append(arg);
         }
-        for (String cell : freeCells(f).values()) {
+        Map<String, String> fc = freeCells(f);
+        for (String cell : fc.values()) {
             args.append(args.length() == 0 ? "" : ", ").append(cell);
+        }
+        for (Map.Entry<String, Ty> e : snapFree(f).entrySet()) {
+            String v = fc.get(e.getKey()) + "[0]";
+            test.append(test.length() == 0 ? "" : " && ").append(v).append(" instanceof ").append(clsJ(e.getValue().cls));
+            args.append(args.length() == 0 ? "" : ", ").append(unbox(v, e.getValue()));
         }
         String call = f.ret.k == Ty.K.INT ? "Typed.unret(" + typed.get(f) + "(" + args + "))"
                 : box(new E(typed.get(f) + "(" + args + ")", f.ret));

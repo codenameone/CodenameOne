@@ -5078,7 +5078,7 @@ public final class Emitter {
     /// Classes of other modules are named by their `ref`, as the shadow
     /// locals are, so a module reading a field another module's class
     /// stores (`tag.name` outside `bs4.element`) reads it directly too.
-    private List<Layouts.Cls> guardOwners(String name) {
+    List<Layouts.Cls> guardOwners(String name) {
         List<Layouts.Cls> o = allOwners.get(name);
         return o == null || o.isEmpty() || o.size() > MAX_FIELD_GUARDS ? null : o;
     }
