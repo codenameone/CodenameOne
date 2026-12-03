@@ -8263,6 +8263,19 @@ final class TypedEmit {
                 if (!c.keywords.isEmpty() || Infer.hasStarred(c.args)) {
                     throw new Unsupported("method " + a.attr);
                 }
+                Layouts.Cls fo = cand == null ? Infer.fieldOwner(r.t.cls, a.attr) : null;
+                if (fo != null && typedField(fo, a.attr) == null && args.size() <= 3 && !r.t.opt && plain(r.c)) {
+                    // A field holding a callable (Richards' `self._function(...)` in
+                    // run_task): read as the field and called, the site only when it
+                    // is unset -- what the generic body does (AttrSite.callF2). Through
+                    // the site alone every call looked the name up by string.
+                    StringBuilder fa = new StringBuilder();
+                    for (E x : args) {
+                        fa.append(", ").append(box(x));
+                    }
+                    return slotResult(c, new E(em.attrSite(a.attr) + ".callF" + args.size() + "(" + r.c + ".f_"
+                            + Emitter.mangle(a.attr) + ", " + r.c + fa + ")", Ty.OBJECT));
+                }
                 return slotResult(c, siteCall(r, a.attr, args));
             }
             String recv = nz(r, a.attr);
