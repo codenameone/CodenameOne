@@ -27,6 +27,7 @@ import com.codenameone.examples.lingo.domain.XpEvent;
 import com.codenameone.examples.lingo.learn.Learning;
 import com.codenameone.examples.lingo.repository.XpEventRepository;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -46,6 +47,11 @@ class ScaleTest {
     @Autowired
     private DataSource db;
 
+    @AfterEach
+    void dropSeeds() throws Exception {
+        Scale.cleanup(db);
+    }
+
     @Test
     void leaderboardAndCoursesDoNotGrowWithOtherLearners() throws Exception {
         final String me = People.learner(accounts, "scalelearner");
@@ -57,6 +63,7 @@ class ScaleTest {
         e.setDay((int) (System.currentTimeMillis() / 86400000L));
         e.setCreatedAt(System.currentTimeMillis());
         xpEvents.insert(e);
+        Scale.forget(db, "XpEvent", "id = '" + e.getId() + "'");
         String courseId = null;
         for (CourseDto c : learning.courses(me)) {
             if (courseId == null && c.priceCents() == 0) {

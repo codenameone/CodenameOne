@@ -73,7 +73,13 @@ public class ReadOnlyWriteCheckTest {
     }
 
     private List<ProcessorContext.ProcessingError> check(String service) throws Exception {
+        return check(Collections.<String, String>emptyMap(), service);
+    }
+
+    private List<ProcessorContext.ProcessingError> check(Map<String, String> extra, String service)
+            throws Exception {
         Map<String, String> s = base();
+        s.putAll(extra);
         s.put("com.example.Service", PKG + service);
         File classes = tmp.newFolder();
         URL url = HttpServer.class.getProtectionDomain().getCodeSource().getLocation();
@@ -150,6 +156,35 @@ public class ReadOnlyWriteCheckTest {
                 + "    @Autowired Writer w;\n"
                 + "    @SuppressWarnings(\"" + ReadOnlyWriteCheck.SUPPRESS_KEY + "\")\n"
                 + "    @Transactional(readOnly = true) public void get() { w.write(); }\n"
+                + "}\n"));
+    }
+
+    @Test
+    public void repositoryThroughAnIntermediateInterfaceFails() throws Exception {
+        Map<String, String> extra = new LinkedHashMap<String, String>();
+        extra.put("com.example.BaseRepo", PKG
+                + "public interface BaseRepo<T, K> extends CrudRepository<T, K> { }\n");
+        extra.put("com.example.MidRepo", PKG
+                + "public interface MidRepo extends BaseRepo<Note, Long> { }\n");
+        String errors = String.valueOf(check(extra, "@Component public class Service {\n"
+                + "    @Autowired MidRepo notes;\n"
+                + "    @Transactional(readOnly = true) public void get() { notes.save(new Note()); }\n"
+                + "}\n"));
+        assertTrue(errors, errors.contains("MidRepo.save (repository write)"));
+    }
+
+    @Test
+    public void superclassAnnotationIsNotInheritedAsTheWeaverDoesNot() throws Exception {
+        // The weaver reads @Transactional from the method or its declaring class
+        // only, so a subclass method of a read-only class runs in no read-only
+        // transaction and is no root.
+        Map<String, String> extra = new LinkedHashMap<String, String>();
+        extra.put("com.example.Base", PKG
+                + "@Transactional(readOnly = true) public class Base { }\n");
+        assertEquals(Collections.emptyList(), check(extra, "@Component public class Service "
+                + "extends Base {\n"
+                + "    @Autowired Notes notes;\n"
+                + "    public void get() { notes.save(new Note()); }\n"
                 + "}\n"));
     }
 }

@@ -998,6 +998,13 @@ final class BackendBeans {
     /// Whether the class belongs to this build: a source still backs it, and it
     /// is not one of the classes the processors generate.
     private boolean concerns(AnnotatedClass cls) {
+        return concerns(ctx, cls);
+    }
+
+    /// Whether the build weaves `cls`: not synthetic or generated, and backed by
+    /// a source of this module (or a merged backend library). Shared with
+    /// `ReadOnlyWriteCheck`, which must see the transactions the weaver applies.
+    static boolean concerns(ProcessorContext ctx, AnnotatedClass cls) {
         if (cls.isSynthetic() || cls.getClassAnnotation(GENERATED) != null) {
             return false;
         }

@@ -132,9 +132,22 @@ public class DataStores {
         return LOCKS[(k.hashCode() & 0x7fffffff) % LOCKS.length];
     }
 
+    /// Every key of the store, for `Engine.Host.dataList` (ListKeysAsync and
+    /// GetSortedAsync promise the whole store): page by page with the keyset
+    /// cursor, so a store past `LIST_LIMIT` is not cut short. A screen shows one
+    /// page through the five-argument overload instead.
     @Transactional(readOnly = true)
     public List<DataValueDto> list(String experienceId, String store, String scope) {
-        return list(experienceId, store, scope, null, LIST_LIMIT);
+        List<DataValueDto> all = new ArrayList<DataValueDto>();
+        String after = null;
+        while (true) {
+            List<DataValueDto> page = list(experienceId, store, scope, after, LIST_LIMIT);
+            all.addAll(page);
+            if (page.size() < LIST_LIMIT) {
+                return all;
+            }
+            after = page.get(page.size() - 1).key();
+        }
     }
 
     /// One page in key order after the cursor `after` (null or empty for the

@@ -24,6 +24,7 @@ import com.codename1.backend.test.BackendTest;
 import com.codenameone.examples.reel.account.Accounts;
 import com.codenameone.examples.reel.catalog.Catalog;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,6 +41,11 @@ class ScaleTest {
     private Catalog catalog;
     @Autowired
     private DataSource db;
+
+    @AfterEach
+    void dropSeeds() throws Exception {
+        Scale.cleanup(db);
+    }
 
     @Test
     void visibleTitlesDoNotGrowWithUnplayableOnesOrTrailers() throws Exception {

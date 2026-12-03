@@ -31,6 +31,7 @@ import com.codenameone.examples.bazaar.pricing.DemoPricing;
 import com.codenameone.examples.bazaar.store.Stores;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -60,6 +61,11 @@ class ScaleTest {
     private Catalog catalog;
     @Autowired
     private DataSource db;
+
+    @AfterEach
+    void dropSeeds() throws Exception {
+        Scale.cleanup(db);
+    }
 
     @Test
     void productPageDoesNotGrowWithTheStoresOtherProducts() throws Exception {

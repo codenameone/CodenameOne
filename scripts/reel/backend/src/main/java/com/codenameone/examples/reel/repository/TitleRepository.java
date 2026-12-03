@@ -36,7 +36,7 @@ public interface TitleRepository extends CrudRepository<Title, String> {
     /// Titles in `status` with at least one `ready` video that is neither a
     /// trailer nor an ad: one query instead of a videos query per title.
     @Query("select t from Title t where t.status = :s and t.id in (select v.titleId from Video v "
-            + "where v.status = :ready and v.role <> :trailer and v.role <> :ad)")
+            + "where v.status = :ready and (v.role is null or (v.role <> :trailer and v.role <> :ad)))")
     List<Title> playable(@Param("s") String status, @Param("ready") String ready,
             @Param("trailer") String trailer, @Param("ad") String ad);
 

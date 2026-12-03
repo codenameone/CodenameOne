@@ -631,16 +631,13 @@ public class Catalog {
         return togetherOf(visibleProduct(productId), max);
     }
 
-    /// [#together] for a product the caller has just resolved through
-    /// [#publicProduct] or [#publicProductByHandle], which already decided
-    /// that the shopper may see it: a product page does not decide twice.
+    /// [#together] for the product page. It still decides visibility itself
+    /// rather than trusting the caller -- an entry point that skipped the check
+    /// would leak drafts and members-only products to whoever called it next --
+    /// and that check is cheap now: two lookups and a one-product snapshot.
     @Transactional(readOnly = true)
     public List<ProductCardDto> togetherVisible(String productId, int max) throws IOException {
-        Product product = productId == null ? null : products.findById(productId);
-        if (product == null) {
-            return new ArrayList<ProductCardDto>();
-        }
-        return togetherOf(product, max);
+        return togetherOf(visibleProduct(productId), max);
     }
 
     /// How many ranked ids [#togetherOf] and [#topRated] resolve at a time.

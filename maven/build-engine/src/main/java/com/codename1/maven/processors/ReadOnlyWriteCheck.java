@@ -76,7 +76,17 @@ import org.objectweb.asm.Opcodes;
 /// The escape hatch is `@SuppressWarnings("cn1:readonly-write")` on the
 /// read-only method, or on any method or class on the way. That annotation is
 /// SOURCE retention, so it is read from the source file the class was compiled
-/// from; no new API is needed for a case that should be rare.
+/// from; no new API is needed for a case that should be rare. Only the method
+/// name is read from the source, so a suppression on a method covers every
+/// overload of that name in the class.
+///
+/// A suppression can only be honoured where the source is at hand: this
+/// module's compile roots. A violation whose chain passes through a class
+/// without source here -- a backend library merged into the module, or a class
+/// from another module -- might be suppressed where that source lives, so it is
+/// reported as a warning rather than failing the build. Roots are read-only
+/// methods of classes the build weaves (`BackendBeans.concerns`): a stale class
+/// left in the output from an earlier build has no transaction at run time.
 final class ReadOnlyWriteCheck {
     static final String SUPPRESS_KEY = "cn1:readonly-write";
 
@@ -101,6 +111,11 @@ final class ReadOnlyWriteCheck {
             new HashMap<String, Map<String, List<String[]>>>();
     /// source path -> method names (or "<class>") the suppression covers
     private final Map<String, Set<String>> suppressed = new HashMap<String, Set<String>>();
+    /// source paths found under the compile roots (and so whose suppressions were read)
+    private final Set<String> sourceRead = new HashSet<String>();
+    /// method keys known to reach no write: walking one again finds nothing, so
+    /// shared helpers are walked once across all roots
+    private final Set<String> clean = new HashSet<String>();
 
     private ReadOnlyWriteCheck(ProcessorContext ctx) {
         this.ctx = ctx;
@@ -125,7 +140,9 @@ final class ReadOnlyWriteCheck {
         l.add(child);
     }
 
-    /// Reports every violation through `ctx.error`; answers how many.
+    /// Reports every violation through `ctx.error` (or, when a suppression could
+    /// not be read for some class on its chain, the log's warning); answers how
+    /// many errors.
     static int run(ProcessorContext ctx) {
         return new ReadOnlyWriteCheck(ctx).check();
     }
@@ -133,7 +150,7 @@ final class ReadOnlyWriteCheck {
     private int check() {
         int found = 0;
         for (AnnotatedClass cls : index.values()) {
-            if (cls.isInterface() || generated(cls.getInternalName())) {
+            if (cls.isInterface() || generated(cls.getInternalName()) || !BackendBeans.concerns(ctx, cls)) {
                 continue;
             }
             for (MethodInfo m : cls.getMethods()) {
@@ -145,9 +162,15 @@ final class ReadOnlyWriteCheck {
                         || isSuppressed(cls, m.getName())) {
                     continue;
                 }
-                for (String v : walk(cls, m)) {
-                    ctx.error(cls, v);
-                    found++;
+                for (String[] v : walk(cls, m)) {
+                    if (v[1] == null) {
+                        ctx.error(cls, v[0]);
+                        found++;
+                    } else {
+                        ctx.getLog().warn("cn1: " + v[0] + " (Reported as a warning: the source of "
+                                + v[1] + " is not in this module, so a suppression there cannot "
+                                + "be read.)");
+                    }
                 }
             }
         }
@@ -158,9 +181,19 @@ final class ReadOnlyWriteCheck {
         return internal.endsWith("Cn1Aspects") || internal.endsWith("Cn1Repository");
     }
 
+    /// The `@Transactional` the weaver applies to `m`, resolved as
+    /// `BackendBeans.collectAspects` resolves it: the method's own annotation,
+    /// else the declaring class's for a public instance method. Neither a
+    /// superclass's nor an interface's annotation is inherited (the weaver
+    /// refuses the interface case outright), so neither is read here.
     private static AnnotationValues transactional(AnnotatedClass cls, MethodInfo m) {
+        if (cls.isSynthetic() || cls.getClassAnnotation(BackendBeans.GENERATED) != null
+                || m.isConstructor() || m.isSynthetic() || "<clinit>".equals(m.getName())
+                || m.getName().startsWith(BackendWeaver.BRIDGE_PREFIX)) {
+            return null;
+        }
         AnnotationValues tx = m.getAnnotation(BackendBeans.TRANSACTIONAL);
-        if (tx == null && m.isPublic() && !m.isStatic() && !m.isConstructor()) {
+        if (tx == null && m.isPublic() && !m.isStatic()) {
             tx = cls.getClassAnnotation(BackendBeans.TRANSACTIONAL);
         }
         return tx;
@@ -171,9 +204,11 @@ final class ReadOnlyWriteCheck {
                 && cls.getClassAnnotation(BackendBeans.ASYNC) != null);
     }
 
-    /// Breadth first, so each chain reported is a shortest one.
-    private List<String> walk(AnnotatedClass rootCls, MethodInfo root) {
-        List<String> out = new ArrayList<String>();
+    /// Breadth first, so each chain reported is a shortest one. Each result is
+    /// {message, null} for an error, or {message, class} when `class` on the
+    /// chain has no source here, which makes it a warning.
+    private List<String[]> walk(AnnotatedClass rootCls, MethodInfo root) {
+        List<String[]> out = new ArrayList<String[]>();
         Map<String, String> parent = new HashMap<String, String>();
         Map<String, String> shown = new HashMap<String, String>();
         Deque<String[]> queue = new ArrayDeque<String[]>();
@@ -189,13 +224,14 @@ final class ReadOnlyWriteCheck {
                 String write = writeOf(call[0], call[1], call[2]);
                 if (write != null) {
                     if (reported.add(write)) {
-                        out.add(message(rootCls, root, chain(atKey, parent, shown) + " -> " + write));
+                        out.add(new String[] {message(rootCls, root, chain(atKey, parent, shown)
+                                + " -> " + write), foreign(atKey, parent)});
                     }
                     continue;
                 }
                 for (String[] target : targets(call[0], call[1], call[2])) {
                     String k = key(target[0], target[1], target[2]);
-                    if (parent.containsKey(k)) {
+                    if (parent.containsKey(k) || clean.contains(k)) {
                         continue;
                     }
                     AnnotatedClass tc = index.get(target[0]);
@@ -216,7 +252,8 @@ final class ReadOnlyWriteCheck {
                         String w = show(target[0], target[1]) + " (read-write @Transactional, "
                                 + propagation + ")";
                         if (reported.add(w)) {
-                            out.add(message(rootCls, root, chain(atKey, parent, shown) + " -> " + w));
+                            out.add(new String[] {message(rootCls, root, chain(atKey, parent, shown)
+                                    + " -> " + w), foreign(k, parent)});
                         }
                         continue;
                     }
@@ -224,7 +261,26 @@ final class ReadOnlyWriteCheck {
                 }
             }
         }
+        if (out.isEmpty()) {
+            // Every stop above depends on the callee alone, never on the root,
+            // so nothing visited from a clean root can reach a write later.
+            clean.addAll(parent.keySet());
+        }
         return out;
+    }
+
+    /// The first class on the chain ending at `atKey` whose source was not read
+    /// here, or null.
+    private String foreign(String atKey, Map<String, String> parent) {
+        for (String k = atKey; k != null; k = parent.get(k)) {
+            String owner = k.substring(0, k.indexOf('.'));
+            AnnotatedClass c = index.get(owner);
+            suppressions(c);
+            if (c == null || !sourceRead.contains(sourcePath(c))) {
+                return owner.replace('/', '.');
+            }
+        }
+        return null;
     }
 
     private static String message(AnnotatedClass cls, MethodInfo m, String chain) {
@@ -301,14 +357,30 @@ final class ReadOnlyWriteCheck {
         return null;
     }
 
+    /// A repository interface: `CrudRepository` itself, or an interface that is
+    /// `@Repository` or extends it, directly or through other interfaces
+    /// (`UserRepo extends BaseRepo extends CrudRepository`).
     private boolean isRepository(String owner) {
+        return isRepository(owner, new HashSet<String>());
+    }
+
+    private boolean isRepository(String owner, Set<String> seen) {
         if (REPOSITORY_BASE.equals(owner)) {
             return true;
         }
         AnnotatedClass c = index.get(owner);
-        return c != null && c.isInterface()
-                && (c.getClassAnnotation(RepositoryGenerator.REPOSITORY) != null
-                        || c.getInterfaceInternalNames().contains(REPOSITORY_BASE));
+        if (c == null || !c.isInterface() || !seen.add(owner)) {
+            return false;
+        }
+        if (c.getClassAnnotation(RepositoryGenerator.REPOSITORY) != null) {
+            return true;
+        }
+        for (String up : c.getInterfaceInternalNames()) {
+            if (isRepository(up, seen)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Every application method a call can land in: the declaration found up the
@@ -447,14 +519,21 @@ final class ReadOnlyWriteCheck {
         return "<class>" + (d < 0 ? n : n.substring(0, d));
     }
 
-    private Set<String> suppressions(AnnotatedClass cls) {
+    private static String sourcePath(AnnotatedClass cls) {
         String sourceFile = cls.getSourceFile();
         if (sourceFile == null) {
-            return new HashSet<String>();
+            return null;
         }
         String internal = cls.getInternalName();
         int slash = internal.lastIndexOf('/');
-        String rel = (slash < 0 ? "" : internal.substring(0, slash + 1)) + sourceFile;
+        return (slash < 0 ? "" : internal.substring(0, slash + 1)) + sourceFile;
+    }
+
+    private Set<String> suppressions(AnnotatedClass cls) {
+        String rel = cls == null ? null : sourcePath(cls);
+        if (rel == null) {
+            return new HashSet<String>();
+        }
         Set<String> cached = suppressed.get(rel);
         if (cached != null) {
             return cached;
@@ -475,6 +554,7 @@ final class ReadOnlyWriteCheck {
             if (!f.isFile()) {
                 continue;
             }
+            sourceRead.add(rel);
             try {
                 String enc = ctx.getSourceEncoding();
                 String text = new String(Files.readAllBytes(f.toPath()),

@@ -23,6 +23,7 @@ import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codenameone.examples.dash.account.Accounts;
 import com.codenameone.examples.dash.admin.Moderation;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -39,6 +40,11 @@ class ScaleTest {
     private Moderation moderation;
     @Autowired
     private DataSource db;
+
+    @AfterEach
+    void dropSeeds() throws Exception {
+        Scale.cleanup(db);
+    }
 
     @Test
     void liftDoesNotGrowWithPlayers() throws Exception {

@@ -25,6 +25,7 @@ import com.codenameone.examples.papercut.account.Accounts;
 import com.codenameone.examples.papercut.api.RunDto;
 import com.codenameone.examples.papercut.run.Boards;
 import com.codenameone.examples.papercut.run.Runs;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -43,6 +44,11 @@ class ScaleTest {
     private Boards boards;
     @Autowired
     private DataSource db;
+
+    @AfterEach
+    void dropSeeds() throws Exception {
+        Scale.cleanup(db);
+    }
 
     @Test
     void boardAndRankDoNotGrowWithOtherPlayersRuns() throws Exception {

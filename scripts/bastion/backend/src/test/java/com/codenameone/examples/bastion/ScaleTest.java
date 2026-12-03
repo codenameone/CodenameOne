@@ -29,6 +29,7 @@ import com.codenameone.examples.bastion.exchange.ExchangeEndpoint;
 import com.codenameone.examples.bastion.ledger.AccountKinds;
 import com.codenameone.examples.bastion.ledger.Ledger;
 import com.codenameone.examples.bastion.ledger.Leg;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -52,6 +53,11 @@ class ScaleTest {
     private Ledger ledger;
     @Autowired
     private DataSource db;
+
+    @AfterEach
+    void dropSeeds() throws Exception {
+        Scale.cleanup(db);
+    }
 
     @Test
     void bookDoesNotGrowWithOpenOrders() throws Exception {

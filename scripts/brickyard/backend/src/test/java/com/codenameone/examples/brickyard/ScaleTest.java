@@ -27,6 +27,7 @@ import com.codename1.backend.security.UsernamePasswordAuthenticationToken;
 import com.codename1.backend.test.MockMvc;
 import com.codenameone.examples.brickyard.account.Accounts;
 import com.codenameone.examples.brickyard.leaderboard.Leaderboards;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static com.codename1.backend.test.MockMvcRequestBuilders.post;
@@ -45,6 +46,11 @@ class ScaleTest {
     private Leaderboards leaderboards;
     @Autowired
     private DataSource db;
+
+    @AfterEach
+    void dropSeeds() throws Exception {
+        Scale.cleanup(db);
+    }
 
     @Test
     void theBoardDoesNotGrowWithOtherPlayers() throws Exception {

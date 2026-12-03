@@ -23,6 +23,7 @@ import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codenameone.examples.parley.account.Accounts;
 import com.codenameone.examples.parley.contact.Contacts;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -39,6 +40,11 @@ class ScaleTest {
     private Contacts contacts;
     @Autowired
     private DataSource db;
+
+    @AfterEach
+    void dropSeeds() throws Exception {
+        Scale.cleanup(db);
+    }
 
     @Test
     void contactSearchDoesNotGrowWithMatchingAccounts() throws Exception {

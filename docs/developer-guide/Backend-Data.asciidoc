@@ -802,7 +802,10 @@ application's own classes and rejects it when it can reach a write: a repository
 skips the flush that otherwise runs before each query. To fix the error, mark the
 method read-write, or make the write in a `REQUIRES_NEW` method. When the write
 can't happen at run time, `@SuppressWarnings("cn1:readonly-write")` on the method
-silences the check.
+silences the check. The build reads that annotation from the source by method name,
+so it covers every overload of the name in that class. A chain that passes through a
+class whose source is in another module is reported as a warning instead, because a
+suppression there can't be read.
 
 `timeout` is in seconds, counted from the start of the method. It's checked when
 the transaction first touches the database, where a transaction already past its

@@ -39,6 +39,10 @@ import java.util.Map;
 /// rows up one by one runs more statements.
 final class Scale implements Tracer {
     private final Thread owner = Thread.currentThread();
+    /// DELETE statements undoing every seed, run by `cleanup` newest first. The tests share one
+    /// database per configuration with the app's other test classes, so a seed left behind (a
+    /// learner with five million XP, a thousand markets) would change what those tests see.
+    private static final List<String> UNDO = new ArrayList<String>();
     private int statements;
     private long rows;
 
@@ -84,10 +88,35 @@ final class Scale implements Tracer {
             names.append(col);
             values.append(expr);
         }
-        db.execute("WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < "
-                + count + ") INSERT INTO " + t + " (" + names + ") SELECT " + values
+        String seq = "WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < "
+                + count + ") ";
+        String key = null;
+        for (int i = 0; i < overrides.length && key == null; i += 2) {
+            if (overrides[i + 1].indexOf("src.") < 0) {
+                key = "DELETE FROM " + t + " WHERE " + overrides[i] + " IN (" + seq + "SELECT "
+                        + overrides[i + 1] + " FROM seq)";
+            }
+        }
+        if (key == null) {
+            throw new IllegalArgumentException("no override of " + table + " names the copies apart");
+        }
+        UNDO.add(key);
+        db.execute(seq + "INSERT INTO " + t + " (" + names + ") SELECT " + values
                 + " FROM (SELECT * FROM " + t + " WHERE " + where + " LIMIT 1) src, seq",
                 new Object[0]);
+    }
+
+    /// Registers rows the test inserted itself for `cleanup` to delete.
+    static void forget(DataSource db, String table, String where) throws Exception {
+        UNDO.add("DELETE FROM " + resolve(db, table) + " WHERE " + where);
+    }
+
+    /// Deletes everything `copies` and `forget` recorded, newest first. Call it from `@AfterEach`.
+    static void cleanup(DataSource db) throws Exception {
+        for (int i = UNDO.size() - 1; i >= 0; i--) {
+            db.execute(UNDO.get(i), new Object[0]);
+        }
+        UNDO.clear();
     }
 
     /// The real name of an entity's table, matched without case or underscores.
