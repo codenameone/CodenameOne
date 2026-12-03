@@ -2496,6 +2496,9 @@ final class XlsxReader {
             p.xlsxShapeStyle = pics.get(i)[2];
             p.xlsxCrop = pics.get(i)[4];
             p.xlsxBlipEffects = pics.get(i)[5];
+            String svgRel = pics.get(i)[6] == null ? null : drawingRels.get(pics.get(i)[6]);
+            byte[] svg = svgRel == null ? null : media.get(target(drawingPath, svgRel));
+            p.xlsxSvg = svg == null || svg.length == 0 ? null : svg;
             String link = pics.get(i)[3];
             HashMap<String, String> outside = link == null ? null
                     : externals.get(dirOf(drawingPath) + "_rels/"
@@ -2574,6 +2577,7 @@ final class XlsxReader {
         String picCrop = null;
         String picEffects = null;
         String picLink = null;
+        String picSvg = null;
         boolean inPicture = false;
         ArrayList<int[]> picAnchors = new ArrayList<int[]>();
         ArrayList<String[]> pics = new ArrayList<String[]>();
@@ -2588,7 +2592,7 @@ final class XlsxReader {
                         ids.add(chartId);
                     } else if (placed && picId != null) {
                         picAnchors.add(anchor);
-                        pics.add(new String[] {picId, picName, picStyle, picLink, picCrop, picEffects});
+                        pics.add(new String[] {picId, picName, picStyle, picLink, picCrop, picEffects, picSvg});
                     }
                     anchor = null;
                 } else if ("pic".equals(x.name)) {
@@ -2611,6 +2615,7 @@ final class XlsxReader {
                 picCrop = null;
                 picEffects = null;
                 picLink = null;
+                picSvg = null;
             } else if (anchor == null) {
                 if ("oneCellAnchor".equals(tag) || "absoluteAnchor".equals(tag)) {
                     x.skipElement();
@@ -2642,13 +2647,26 @@ final class XlsxReader {
                 if (picId == null) {
                     picId = x.attr("embed");
                 }
-                picEffects = blipEffects(x.rawElement());
+                String raw = x.rawElement();
+                picEffects = blipEffects(raw);
+                picSvg = svgEmbed(raw);
             }
         }
         drawingAnchors.put(path, anchors);
         drawingCharts.put(path, ids);
         pictureAnchors.put(path, picAnchors);
         drawingPictures.put(path, pics);
+    }
+
+    // the relation of the SVG original a blip's extension list names, null for none
+    static String svgEmbed(String raw) {
+        int at = raw.indexOf("svgBlip");
+        int id = at < 0 ? -1 : raw.indexOf("embed=\"", at);
+        int end = id < 0 ? -1 : raw.indexOf('"', id + 7);
+        if (end < 0 || raw.indexOf('>', at) < id) {
+            return null;
+        }
+        return raw.substring(id + 7, end);
     }
 
     // the a: children of a blip, its image effects, as written; its extension list (which

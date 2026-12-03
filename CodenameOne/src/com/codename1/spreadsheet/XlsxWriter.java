@@ -175,6 +175,15 @@ final class XlsxWriter {
                         .raw(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml\"/>");
             }
         }
+        boolean svg = false;
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            for (SheetPicture p : book.getSheet(i).getPictures()) {
+                svg |= p.xlsxSvg != null;
+            }
+        }
+        if (svg) {
+            x.raw("<Default Extension=\"svg\" ContentType=\"image/svg+xml\"/>");
+        }
         for (int t = 0; t < IMAGE_EXTENSIONS.length; t++) {
             if (imageTypes[t]) {
                 x.raw("<Default").attr("Extension", IMAGE_EXTENSIONS[t]).attr("ContentType", IMAGE_TYPES[t]).raw("/>");
@@ -292,6 +301,13 @@ final class XlsxWriter {
                             .raw(link.startsWith("#") ? "/>" : " TargetMode=\"External\"/>");
                 }
             }
+            for (int k = 0; k < pictures.size(); k++) {
+                if (pictures.get(k).xlsxSvg != null) {
+                    // the vector original Office shows in place of the raster blip
+                    x.raw("<Relationship Id=\"rIdSvg").raw(k + 1).raw("\" Type=\"").raw(REL)
+                            .raw("/image\" Target=\"../media/image").raw(image + k + 1).raw(".svg\"/>");
+                }
+            }
             x.raw("</Relationships>");
             end(zip, x);
             x = part(zip, "xl/drawings/drawing" + d + ".xml");
@@ -303,6 +319,11 @@ final class XlsxWriter {
                 byte[] b = p.bytes();
                 zip.write(b, 0, b.length);
                 zip.closeEntry();
+                if (p.xlsxSvg != null) {
+                    zip.putNextEntry(new ZipEntry("xl/media/image" + image + ".svg"));
+                    zip.write(p.xlsxSvg, 0, p.xlsxSvg.length);
+                    zip.closeEntry();
+                }
             }
             for (SheetChart sc : charts) {
                 chart++;
@@ -1895,7 +1916,7 @@ final class XlsxWriter {
             }
             x.raw("><xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr>")
                     .raw("<xdr:blipFill><a:blip xmlns:r=\"").raw(REL).raw("\" r:embed=\"rId").raw(rel)
-                    .raw(p.xlsxBlipEffects == null ? "\"/>" : "\">" + p.xlsxBlipEffects + "</a:blip>")
+                    .raw(blipContent(p, k + 1))
                     .raw(p.xlsxCrop == null ? "" : p.xlsxCrop)
                     .raw("<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>")
                     .raw("<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></a:xfrm>")
@@ -1904,6 +1925,15 @@ final class XlsxWriter {
                     .raw("<xdr:clientData/></xdr:twoCellAnchor>");
         }
         x.raw("</xdr:wsDr>");
+    }
+
+    // the rest of a picture's a:blip after its r:embed: its effects, then the SVG original
+    private static String blipContent(SheetPicture p, int n) {
+        String svg = p.xlsxSvg == null ? "" : "<a:extLst><a:ext uri=\"{96DAC541-7B7A-43D3-8B79-37D633B846F1}\">"
+                + "<asvg:svgBlip xmlns:asvg=\"http://schemas.microsoft.com/office/drawing/2016/SVG/main\""
+                + " r:embed=\"rIdSvg" + n + "\"/></a:ext></a:extLst>";
+        String in = (p.xlsxBlipEffects == null ? "" : p.xlsxBlipEffects) + svg;
+        return in.length() == 0 ? "\"/>" : "\">" + in + "</a:blip>";
     }
 
     private static void anchor(XmlOut x, String name, int col, int row) throws IOException {

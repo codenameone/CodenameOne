@@ -2730,7 +2730,9 @@ public final class PackagePassthrough {
                     byte[] d = t != null && t.endsWith("/drawing") && r.get("Target") != null
                             ? src.get(ZipParts.resolve(srcPath, r.get("Target"))) : null;
                     String ds = d == null ? "" : str(d);
-                    if (ds.indexOf("graphicFrame") >= 0 || ds.indexOf("<xdr:sp>") >= 0
+                    // an empty drawing holds nothing an edit could have deleted
+                    boolean empty = ds.indexOf("wsDr") >= 0 && nextAnchor(ds, 0) < 0;
+                    if (empty || ds.indexOf("graphicFrame") >= 0 || ds.indexOf("<xdr:sp>") >= 0
                             || ds.indexOf("<xdr:sp ") >= 0) {
                         known = without(known, "drawing");
                     }
@@ -9050,8 +9052,20 @@ public final class PackagePassthrough {
                 return ZipParts.resolve("", r.get("Target"));
             }
         }
+        // a package whose root relationships are damaged still opens in the readers, which
+        // fall back to the main part's usual name; carry against that same part
+        for (String usual : USUAL_MAIN_PARTS) {
+            if (parts.get(usual) != null) {
+                return usual;
+            }
+        }
         return null;
     }
+
+    /// The main part's name in a package written by any common producer, for a package
+    /// whose root relationships do not name it.
+    private static final String[] USUAL_MAIN_PARTS = {"xl/workbook.xml", "word/document.xml",
+        "ppt/presentation.xml"};
 
     private static String relsOf(String part) {
         int slash = part.lastIndexOf('/');

@@ -77,8 +77,13 @@ public final class SheetPicture {
     /// copy but one with another image, whose colours a colour change would not name.
     String xlsxBlipEffects;
 
+    /// The SVG original the XLSX source kept beside the raster image (`asvg:svgBlip`), its
+    /// bytes; null for none. Kept by every copy but one with another image.
+    byte[] xlsxSvg;
+
     // a copy of this picture's source markup onto p
     private SheetPicture kept(SheetPicture p) {
+        p.xlsxSvg = xlsxSvg;
         p.xlsxShapeStyle = xlsxShapeStyle;
         p.xlsxLink = xlsxLink;
         p.xlsxCrop = xlsxCrop;
@@ -207,6 +212,7 @@ public final class SheetPicture {
         SheetPicture p = kept(new SheetPicture(copy(data), mime, name, row, column, rows, columns));
         p.xlsxCrop = null;
         p.xlsxBlipEffects = null;
+        p.xlsxSvg = null;
         return p;
     }
 
