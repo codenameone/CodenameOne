@@ -63,17 +63,23 @@ public class BarcodesAndCalendarRangeScreenshotTest extends DualAppearanceBaseTe
 
     @Override
     protected void populate(Form form, String suffix) {
-        // Millimetres alone leave a low-density device too few pixels for one
-        // pixel per module (PDF417 is about 120 modules wide, Code 128 about 100),
-        // and BarcodeImage refuses a scale below 1, so each code gets a floor.
-        int size = Math.max(CN.convertToPixels(14), 160);
-        int wide = Math.max(size, 260);
-        Container codes = new Container(new GridLayout(1, 4));
-        codes.add(code(BarcodeImage.QR_CODE, "https://www.codenameone.com", size, size));
-        codes.add(code(BarcodeImage.PDF417, "CN1-4242", wide, size / 2));
-        codes.add(code(BarcodeImage.AZTEC, "CN1-4242", size, size));
-        codes.add(code(BarcodeImage.DATA_MATRIX, "CN1-4242", size, size));
-        Label strip = code(BarcodeImage.CODE_128, "CN1-0042", Math.max(size * 3, 2 * wide), size / 2);
+        // Sized from the screen, not millimetres alone: each code must fit its
+        // cell (or it is clipped) and still get one pixel per module, which
+        // BarcodeImage requires. Measured widths with quiet zones: QR 37,
+        // Aztec 21, Data Matrix 16, PDF417 107, Code 128 132 modules -- so the
+        // two wide codes share a row of halves, the square ones a row of thirds.
+        int gap = CN.convertToPixels(2);
+        int third = CN.getDisplayWidth() / 3 - gap;
+        int half = CN.getDisplayWidth() / 2 - gap;
+        int square = Math.min(CN.convertToPixels(14), third);
+        int strip = Math.max(CN.convertToPixels(6), 31);
+        Container squares = new Container(new GridLayout(1, 3));
+        squares.add(code(BarcodeImage.QR_CODE, "https://www.codenameone.com", square, square));
+        squares.add(code(BarcodeImage.AZTEC, "CN1-4242", square, square));
+        squares.add(code(BarcodeImage.DATA_MATRIX, "CN1-4242", square, square));
+        Container wide = new Container(new GridLayout(1, 2));
+        wide.add(code(BarcodeImage.PDF417, "CN1-4242", half, strip));
+        wide.add(code(BarcodeImage.CODE_128, "CN1-0042", half, strip));
 
         Calendar cal = new Calendar(InputComponentsScreenshotTest.utc(2026, java.util.Calendar.JUNE, 1).getTime(),
                 TimeZone.getTimeZone("GMT"));
@@ -81,7 +87,7 @@ public class BarcodesAndCalendarRangeScreenshotTest extends DualAppearanceBaseTe
         cal.setSelectedDays(java.util.Arrays.asList(InputComponentsScreenshotTest.utc(2026, java.util.Calendar.JUNE, 8),
                 InputComponentsScreenshotTest.utc(2026, java.util.Calendar.JUNE, 14)));
 
-        Container body = BoxLayout.encloseY(codes, strip, cal);
+        Container body = BoxLayout.encloseY(squares, wide, cal);
         body.setScrollableY(true);
         body.setScrollVisible(false);
         form.add(BorderLayout.CENTER, body);
