@@ -91,4 +91,40 @@ class DocxPositionalTabAndSectionCarryTest extends UITestBase {
                 + "<w:tc><w:p><w:r><w:t>c</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>");
         assertTrue(out.indexOf("<w:gridSpan w:val=\"2\"/>") > 0, out);
     }
+
+    @Test
+    void horizontalMergeContinuationKeepsItsContent() throws IOException {
+        String out = saved("<w:tbl><w:tblGrid><w:gridCol w:w=\"2000\"/><w:gridCol w:w=\"2000\"/></w:tblGrid>"
+                + "<w:tr><w:tc><w:tcPr><w:hMerge w:val=\"restart\"/></w:tcPr><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc>"
+                + "<w:tc><w:tcPr><w:hMerge/></w:tcPr><w:p><w:r><w:t>kept</w:t></w:r></w:p></w:tc></w:tr>"
+                + "<w:tr><w:tc><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc>"
+                + "<w:tc><w:p><w:r><w:t>c</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>");
+        int a = out.indexOf(">a</w:t>");
+        int kept = out.indexOf(">kept</w:t>");
+        assertTrue(a > 0 && kept > a, out);
+        // both in the one spanning cell
+        assertTrue(out.indexOf("</w:tc>", a) > kept, out);
+    }
+
+    @Test
+    void extensionMarkupIsDeclaredIgnorableOnTheRoot() throws IOException {
+        String out = saved("<w:p><w:r><w:t>A</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/>"
+                + "<w15:footnoteColumns w15:val=\"2\"/></w:sectPr>");
+        assertTrue(out.indexOf("<w15:footnoteColumns w15:val=\"2\"/>") > 0, out);
+        int rootEnd = out.indexOf('>', out.indexOf("<w:document"));
+        String root = out.substring(0, rootEnd);
+        assertTrue(root.indexOf(" xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\"") > 0, root);
+        assertTrue(root.indexOf(" mc:Ignorable=\"") > 0 && root.lastIndexOf("w15") > root.indexOf("mc:Ignorable"), root);
+        assertTrue(out.indexOf("xmlns:w15", rootEnd) < 0, out);
+    }
+
+    @Test
+    void declaringExtendsAnExistingIgnorable() {
+        String part = "<?xml version=\"1.0\"?><w:settings xmlns:w=\"x\" xmlns:mc=\"m\" mc:Ignorable=\"w14\""
+                + " xmlns:w14=\"y\"><w15:chartTrackingRefBased/><w14:a/></w:settings>";
+        String out = DocxWriter.declareExtensions(part);
+        assertTrue(out.indexOf(" mc:Ignorable=\"w14 w15\"") > 0, out);
+        assertTrue(out.indexOf(" xmlns:w15=") > 0 && out.indexOf("xmlns:w14=\"http") < 0, out);
+        assertTrue(DocxWriter.declareExtensions("<a><b/></a>").equals("<a><b/></a>"));
+    }
 }

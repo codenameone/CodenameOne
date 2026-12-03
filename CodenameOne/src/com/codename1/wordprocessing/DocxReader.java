@@ -5260,8 +5260,16 @@ final class DocxReader {
                     // Word 2003's horizontal merge: the cell widens the one it continues, as a
                     // gridSpan does, and its own columns are covered
                     span[anchor] += gridSpan;
+                    // what the continuation held joins the cell it widens, after that cell's
+                    // own paragraphs, as Word merges it; a lone empty paragraph is only the
+                    // cell's required one
+                    boolean blank = cell.size() == 1 && cell.get(0) instanceof Paragraph
+                            && ((Paragraph) cell.get(0)).text.length() == 0;
+                    if (!cell.isEmpty() && !blank) {
+                        row.get(anchor).addAll(cell);
+                    }
                     for (int k = 0; k < gridSpan; k++) {
-                        row.add(k == 0 ? cell : new ArrayList<Block>());
+                        row.add(new ArrayList<Block>());
                         rowFormats.add(format);
                         span[col] = 1;
                         kind[col] = 1;

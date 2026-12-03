@@ -228,7 +228,7 @@ final class DocxWriter {
 
     private static void entry(ZipArchiveOutputStream zip, String name, String content)
             throws IOException {
-        byte[] b = StringUtil.getBytes(declareW14(content));
+        byte[] b = StringUtil.getBytes(declareExtensions(content));
         zip.putNextEntry(new ZipEntry(name));
         zip.write(b, 0, b.length);
         zip.closeEntry();
@@ -332,8 +332,7 @@ final class DocxWriter {
             b.append("<w:docGrid w:linePitch=\"360\"/>");
         }
         if (p.footnoteColumnsXml != null) {
-            String tag = "<w15:footnoteColumns";
-            b.append(tag).append(W15_NS).append(p.footnoteColumnsXml.substring(tag.length()));
+            b.append(p.footnoteColumnsXml);
         }
         if (p.sectPrChangeXml != null) {
             // CT_SectPr's last child
@@ -2591,13 +2590,27 @@ final class DocxWriter {
         }
     }
 
-    /// `part` with `xmlns:w14` (and `mc:Ignorable`, as Word requires of an extension
-    /// namespace) on its root when carried markup in it uses a `w14:` element, such as a run's
-    /// Word 2010 text effects; unchanged otherwise.
-    static String declareW14(String part) {
-        if (part.indexOf("<w14:") < 0) {
-            return part;
-        }
+    /// The Word extension namespaces declared on a part's root when its markup uses them:
+    /// prefix, then URI. Each one used is also listed in the root's `mc:Ignorable`, as Word
+    /// requires: a consumer older than the extension then skips it rather than rejecting the
+    /// part, which it does for an unknown namespace that is not ignorable -- also when the
+    /// declaration sits on the element itself.
+    private static final String[] EXTENSION_NS = {
+        "w14", "http://schemas.microsoft.com/office/word/2010/wordml",
+        "w15", "http://schemas.microsoft.com/office/word/2012/wordml",
+        "w16", "http://schemas.microsoft.com/office/word/2018/wordml",
+        "w16se", "http://schemas.microsoft.com/office/word/2015/wordml/symex",
+        "w16cid", "http://schemas.microsoft.com/office/word/2016/wordml/cid",
+        "w16cex", "http://schemas.microsoft.com/office/word/2018/wordml/cex",
+        "w16sdtdh", "http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash",
+        "w16du", "http://schemas.microsoft.com/office/word/2023/wordml/word16du",
+        "wp14", "http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing",
+    };
+
+    /// `part` with every Word extension namespace its markup uses declared on its root and
+    /// listed in the root's `mc:Ignorable` (extending one already there); unchanged when it
+    /// uses none, or all are already declared and ignorable.
+    static String declareExtensions(String part) {
         int lt = part.indexOf('<');
         while (lt >= 0 && lt + 1 < part.length()
                 && (part.charAt(lt + 1) == '?' || part.charAt(lt + 1) == '!')) {
@@ -2612,21 +2625,53 @@ final class DocxWriter {
         }
         int end = part.charAt(gt - 1) == '/' ? gt - 1 : gt;
         String tag = part.substring(lt, end);
-        if (tag.indexOf(" xmlns:w14=") >= 0) {
+        String ignorable = null;
+        int ig = tag.indexOf(" mc:Ignorable=\"");
+        int igEnd = -1;
+        if (ig >= 0) {
+            igEnd = tag.indexOf('"', ig + 15);
+            if (igEnd < 0) {
+                return part;
+            }
+            ignorable = tag.substring(ig + 15, igEnd);
+        }
+        StringBuilder decl = new StringBuilder();
+        StringBuilder ign = new StringBuilder(ignorable == null ? "" : ignorable);
+        for (int i = 0; i < EXTENSION_NS.length; i += 2) {
+            String pfx = EXTENSION_NS[i];
+            if (part.indexOf("<" + pfx + ":", end) < 0 && part.indexOf(" " + pfx + ":", end) < 0
+                    && tag.indexOf(" " + pfx + ":") < 0) {
+                continue;
+            }
+            if (tag.indexOf(" xmlns:" + pfx + "=") < 0) {
+                decl.append(" xmlns:").append(pfx).append("=\"").append(EXTENSION_NS[i + 1])
+                        .append('"');
+            }
+            if ((" " + ign + " ").indexOf(" " + pfx + " ") < 0) {
+                if (ign.length() > 0) {
+                    ign.append(' ');
+                }
+                ign.append(pfx);
+            }
+        }
+        String newIgn = ign.toString();
+        if (decl.length() == 0 && (ignorable == null ? newIgn.length() == 0
+                : newIgn.equals(ignorable))) {
             return part;
         }
-        StringBuilder add = new StringBuilder(W14_NS);
-        if (tag.indexOf(" xmlns:mc=") < 0) {
-            add.append(" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"");
+        String head = tag;
+        if (ignorable != null) {
+            head = tag.substring(0, ig) + tag.substring(igEnd + 1);
         }
-        if (tag.indexOf(" mc:Ignorable=") < 0) {
-            add.append(" mc:Ignorable=\"w14\"");
+        if (newIgn.length() > 0) {
+            if (head.indexOf(" xmlns:mc=") < 0) {
+                decl.append(" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"");
+            }
+            decl.append(" mc:Ignorable=\"").append(newIgn).append('"');
         }
-        return part.substring(0, end) + add + part.substring(end);
+        return part.substring(0, lt) + head + decl + part.substring(end);
     }
 
-    private static final String W14_NS = " xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\"";
-    private static final String W15_NS = " xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\"";
 
     private static void val(StringBuilder b, String element, String value) {
         b.append('<').append(element).append(" w:val=\"");
@@ -2681,7 +2726,7 @@ final class DocxWriter {
                 b.append("</w:docPartObj>");
                 break;
             case ContentControl.CHECK_BOX:
-                b.append("<w14:checkbox").append(W14_NS).append("><w14:checked w14:val=\"")
+                b.append("<w14:checkbox").append("><w14:checked w14:val=\"")
                         .append(c.checked ? '1' : '0').append("\"/><w14:checkedState w14:val=\"2612\""
                         + " w14:font=\"MS Gothic\"/><w14:uncheckedState w14:val=\"2610\""
                         + " w14:font=\"MS Gothic\"/></w14:checkbox>");
@@ -2705,7 +2750,7 @@ final class DocxWriter {
                 b.append("<w:calendar w:val=\"gregorian\"/></w:date>");
                 break;
             case ContentControl.REPEATING_SECTION:
-                b.append("<w15:repeatingSection").append(W15_NS).append("/>");
+                b.append("<w15:repeatingSection").append("/>");
                 break;
             default:
                 b.append("<w:richText/>");
@@ -2721,7 +2766,7 @@ final class DocxWriter {
         boolean placeholder = c.isShowingPlaceholder();
         if (c.type == ContentControl.REPEATING_SECTION) {
             for (int i = 0; i < c.itemCount(); i++) {
-                b.append("<w:sdt><w:sdtPr><w15:repeatingSectionItem").append(W15_NS)
+                b.append("<w:sdt><w:sdtPr><w15:repeatingSectionItem")
                         .append("/></w:sdtPr><w:sdtContent>");
                 run(b, c.item(i), plain);
                 b.append("</w:sdtContent></w:sdt>");
