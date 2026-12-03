@@ -848,6 +848,7 @@ public final class Table implements Block {
             n.writingMode = writingMode;
             n.docxHideMark = docxHideMark;
             n.docxNoWrap = docxNoWrap;
+            n.revision = revision;
             if (docxShd != null && n.shading == docxShdFor) {
                 n.docxShd = docxShd;
                 n.docxShdFor = docxShdFor;
@@ -919,6 +920,36 @@ public final class Table implements Block {
             return n;
         }
 
+        // the cell's own tracked insertion or deletion (Word's w:cellIns / w:cellDel). It rides
+        // in the format so it follows the cell through column inserts, deletes and merges
+        Revision revision;
+
+        /// The tracked insertion or deletion of this cell: the cell was inserted into, or
+        /// deleted from, its row while changes were tracked.
+        ///
+        /// #### Returns
+        ///
+        /// the revision, or null when the cell carries none
+        public Revision getRevision() {
+            return revision;
+        }
+
+        /// A copy carrying this tracked insertion or deletion of the cell; see `getRevision`.
+        ///
+        /// #### Parameters
+        ///
+        /// - `value`: an insertion or deletion, or null for none
+        ///
+        /// #### Returns
+        ///
+        /// the copy
+        public CellFormat withRevision(Revision value) {
+            CellFormat n = keepShd(new CellFormat(shading, borderWidth, borderColor, verticalAlign,
+                    margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper));
+            n.revision = value;
+            return n;
+        }
+
         /// The Word shading markup, while the shading is the one it was read as; else null.
         String docxShd() {
             return docxShd != null && docxShdFor == shading ? docxShd : null;
@@ -966,7 +997,10 @@ public final class Table implements Block {
                     && borderColor == f.borderColor && verticalAlign == f.verticalAlign
                     && Float.compare(margin, f.margin) == 0 && textDirection == f.textDirection
                     && odfChildren.equals(f.odfChildren) && same(odfDataStyle, f.odfDataStyle)
-                    && same(odfDataStyleName, f.odfDataStyleName) && same(docxWrapper, f.docxWrapper);
+                    && same(odfDataStyleName, f.odfDataStyleName) && same(docxWrapper, f.docxWrapper)
+                    && (revision == null ? f.revision == null
+                    : f.revision != null && same(revision.id, f.revision.id)
+                    && same(revision.kind, f.revision.kind));
         }
 
         private static boolean same(String a, String b) {
@@ -1016,6 +1050,10 @@ public final class Table implements Block {
         // w:tblLook as read, and the look it stood for: repeated only while that look holds
         String lookMarkup = "";
         int lookMarkupFor = -1;
+        // Word's w:tblGridChange as read, and the widths it was read beside: repeated only
+        // while the grid still has those widths
+        String gridChange = "";
+        List<Float> gridChangeFor;
 
         Extras copy() {
             Extras x = new Extras();
@@ -1041,6 +1079,8 @@ public final class Table implements Block {
             x.odtColumnGroup = odtColumnGroup;
             x.lookMarkup = lookMarkup;
             x.lookMarkupFor = lookMarkupFor;
+            x.gridChange = gridChange;
+            x.gridChangeFor = gridChangeFor;
             return x;
         }
 
@@ -1059,6 +1099,8 @@ public final class Table implements Block {
                 x.odtColumnGroup = in.odtColumnGroup;
                 x.lookMarkup = in.lookMarkup;
                 x.lookMarkupFor = in.lookMarkupFor;
+                x.gridChange = in.gridChange == null ? "" : in.gridChange;
+                x.gridChangeFor = in.gridChangeFor;
             }
             List<List<CellFormat>> f = new ArrayList<List<CellFormat>>(rows);
             List<Float> h = new ArrayList<Float>(rows);
@@ -1485,6 +1527,26 @@ public final class Table implements Block {
     }
 
     /// The look element [#withLookMarkup(String)] gave, or empty once the look changed.
+    /// A copy carrying the grid's tracked change (a Word `w:tblGridChange`), kept while the
+    /// grid's widths stay those it has now; an empty string drops it.
+    Table withGridChange(String markup) {
+        Extras x = ex.copy();
+        x.gridChange = markup == null ? "" : markup;
+        x.gridChangeFor = widths == null ? null : new ArrayList<Float>(widths);
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// The grid's tracked change as read, while the widths are still the ones it was read
+    /// beside; else empty.
+    String gridChange() {
+        if (ex.gridChange.length() == 0) {
+            return "";
+        }
+        boolean same = ex.gridChangeFor == null ? widths == null
+                : ex.gridChangeFor.equals(widths);
+        return same ? ex.gridChange : "";
+    }
+
     String lookMarkup() {
         return ex.lookMarkupFor == ex.look ? ex.lookMarkup : "";
     }

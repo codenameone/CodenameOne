@@ -1421,9 +1421,27 @@ public final class PackagePassthrough {
         String element = s.substring(at, end);
         StringBuilder rels = new StringBuilder();
         if (element.indexOf("r:id") >= 0) {
-            element = mailMergeRelationships(element, src.get(relsOf(srcSet)), rels);
+            Map<String, String> parts = new HashMap<String, String>();
+            element = mailMergeRelationships(element, src, srcSet, rels, parts);
             if (element == null) {
                 return;
+            }
+            for (Map.Entry<String, String> e : parts.entrySet()) {
+                if (result.containsKey(e.getKey())) {
+                    return;
+                }
+            }
+            for (Map.Entry<String, String> e : parts.entrySet()) {
+                // the recipient data part, under a name of its own so it cannot meet a part
+                // the writer made, with the content type it had
+                result.put(e.getKey(), src.get(e.getValue()));
+                String type = overrideType(src.get(CT), e.getValue());
+                byte[] ct = result.get(CT);
+                if (ct != null && type != null) {
+                    result.put(CT, insertBefore(ct, "</Types>", new StringBuilder("<Override PartName=\"/")
+                            .append(attr(e.getKey())).append("\" ContentType=\"").append(attr(type))
+                            .append("\"/>")));
+                }
             }
         }
         if (rels.length() > 0) {
@@ -1447,6 +1465,20 @@ public final class PackagePassthrough {
     /// part such as the recipient data, which this save does not hold). The relationship
     /// namespace is declared on the element itself, as the writer's settings may not.
     static String mailMergeRelationships(String element, byte[] srcRels, StringBuilder rels) {
+        return mailMergeRelationships(element, null, null, srcRels, rels, null);
+    }
+
+    /// As [#mailMergeRelationships(String, byte[], StringBuilder)], and the recipient data part
+    /// (Word's record of which rows of the source are included) is carried too: it is put in
+    /// `parts` as new path to source path, renamed, with an internal relationship to it. The
+    /// model never reads or edits the merge, so the part is exactly what the source said.
+    static String mailMergeRelationships(String element, Map<String, byte[]> src, String srcSet,
+            StringBuilder rels, Map<String, String> parts) {
+        return mailMergeRelationships(element, src, srcSet, src.get(relsOf(srcSet)), rels, parts);
+    }
+
+    private static String mailMergeRelationships(String element, Map<String, byte[]> src,
+            String srcSet, byte[] srcRels, StringBuilder rels, Map<String, String> parts) {
         StringBuilder b = new StringBuilder();
         int from = 0;
         int n = 0;
@@ -1466,6 +1498,32 @@ public final class PackagePassthrough {
                 if (id.equals(r.get("Id")) && "External".equals(r.get("TargetMode"))
                         && r.get("Type") != null && r.get("Target") != null) {
                     rel = r;
+                }
+            }
+            if (rel == null && parts != null) {
+                for (Map<String, String> r : tags(srcRels, "Relationship")) {
+                    String type = r.get("Type");
+                    if (id.equals(r.get("Id")) && !"External".equals(r.get("TargetMode"))
+                            && type != null && type.endsWith("/recipientData")
+                            && r.get("Target") != null) {
+                        String srcPart = ZipParts.resolve(srcSet, r.get("Target"));
+                        if (src.containsKey(srcPart)) {
+                            int slash = srcSet.lastIndexOf('/');
+                            String name = "cn1KeptRecipientData" + n + ".xml";
+                            parts.put(srcSet.substring(0, slash + 1) + name, srcPart);
+                            String newId = KEPT_ID + "Merge" + n;
+                            n++;
+                            b.append(element.substring(from, vs)).append(newId);
+                            rels.append("<Relationship Id=\"").append(newId).append("\" Type=\"")
+                                    .append(attr(type)).append("\" Target=\"").append(name)
+                                    .append("\"/>");
+                            rel = r;
+                        }
+                    }
+                }
+                if (rel != null) {
+                    from = ve;
+                    continue;
                 }
             }
             if (rel == null) {
@@ -8311,6 +8369,19 @@ public final class PackagePassthrough {
     private static String replaceOnce(String s, String from, String to) {
         int at = s.indexOf(from);
         return at < 0 ? s : s.substring(0, at) + to + s.substring(at + from.length());
+    }
+
+    /// The content type `[Content_Types].xml` overrides for `part`, or null.
+    private static String overrideType(byte[] types, String part) {
+        if (types == null) {
+            return null;
+        }
+        for (Map<String, String> t : tags(types, "Override")) {
+            if (("/" + part).equals(t.get("PartName"))) {
+                return t.get("ContentType");
+            }
+        }
+        return null;
     }
 
     private static byte[] insertBefore(byte[] data, String close, CharSequence extra) {

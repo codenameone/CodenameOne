@@ -57,4 +57,24 @@ class PackagePassthroughMailMergeTest {
         assertNull(PackagePassthrough.mailMergeRelationships("<w:mailMerge><w:recipientData r:id=\"rId3\"/>"
                 + "</w:mailMerge>", RELS.getBytes("UTF-8"), new StringBuilder()));
     }
+
+    @Test
+    void theRecipientDataPartIsCarriedUnderANewName() throws UnsupportedEncodingException {
+        java.util.Map<String, byte[]> src = new java.util.HashMap<String, byte[]>();
+        src.put("word/_rels/settings.xml.rels", RELS.getBytes("UTF-8"));
+        src.put("word/recipientData.xml", "<w:recipients/>".getBytes("UTF-8"));
+        StringBuilder rels = new StringBuilder();
+        java.util.Map<String, String> parts = new java.util.HashMap<String, String>();
+        String e = PackagePassthrough.mailMergeRelationships("<w:mailMerge><w:dataSource r:id=\"rId1\"/>"
+                + "<w:odso><w:recipientData r:id=\"rId3\"/></w:odso></w:mailMerge>", src,
+                "word/settings.xml", rels, parts);
+        assertTrue(e != null && e.indexOf("rId3") < 0 && e.indexOf("rId1") < 0, e);
+        assertTrue(parts.size() == 1, parts.toString());
+        String name = parts.keySet().iterator().next();
+        assertTrue(name.startsWith("word/") && !"word/recipientData.xml".equals(name), name);
+        assertTrue("word/recipientData.xml".equals(parts.get(name)), parts.toString());
+        String r = rels.toString();
+        assertTrue(r.indexOf("Target=\"" + name.substring(5) + "\"/>") >= 0, r);
+        assertTrue(r.indexOf("TargetMode=\"External\"") >= 0, r);
+    }
 }

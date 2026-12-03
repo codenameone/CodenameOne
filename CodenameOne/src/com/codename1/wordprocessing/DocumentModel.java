@@ -1012,6 +1012,11 @@ public class DocumentModel {
                     out = out.withRowRevision(r, null);
                 }
             }
+            if (!drop) {
+                int[] count = new int[1];
+                out = resolveCellRevisions(out, revisionId, accept, count);
+                changed += count[0];
+            }
             if (drop) {
                 removeBlock(b);
             } else if (out != t) { //NOPMD CompareObjectsWithEquals - identity says nothing changed
@@ -1019,6 +1024,83 @@ public class DocumentModel {
             }
         }
         return changed;
+    }
+
+    /// Resolves the tracked insertion and deletion of single cells and the tracked change of the
+    /// table's grid. A cell accepted as deleted, or rejected as inserted, leaves its row (the
+    /// cells after it move left); otherwise only its record goes. A row with merged cells cannot
+    /// lose one cell alone, so there the record goes and the cell stays. A grid change rejected
+    /// puts the earlier widths back when they still fit the columns.
+    static Table resolveCellRevisions(Table t, String revisionId, boolean accept, int[] count) {
+        Table out = t;
+        for (int r = out.rows() - 1; r >= 0; r--) {
+            for (int c = out.columns() - 1; c >= 0; c--) {
+                Table.CellFormat f = out.cellFormat(r, c);
+                Revision rev = f.getRevision();
+                if (rev == null || revisionId != null && !revisionId.equals(rev.id)) {
+                    continue;
+                }
+                count[0]++;
+                if (accept == rev.isDeletion() && !rowMerged(out, r)) {
+                    out = out.deleteCellShiftLeft(r, c);
+                } else {
+                    out = out.withCellFormat(r, c, f.withRevision(null));
+                }
+            }
+        }
+        String grid = out.gridChange();
+        if (grid.length() > 0 && (revisionId == null || revisionId.equals(attrValue(grid, "w:id")))) {
+            count[0]++;
+            if (!accept) {
+                List<Float> old = new ArrayList<Float>();
+                for (int i = grid.indexOf("<w:gridCol"); i >= 0; i = grid.indexOf("<w:gridCol", i + 10)) {
+                    int end = grid.indexOf('>', i);
+                    String w = attrValue(grid.substring(i, end < 0 ? grid.length() : end), "w:w");
+                    old.add(Float.valueOf(w == null ? 0 : parseTwips(w) / 20f));
+                }
+                if (old.size() == out.columns()) {
+                    float[] pts = new float[old.size()];
+                    for (int k = 0; k < pts.length; k++) {
+                        pts[k] = old.get(k).floatValue();
+                    }
+                    out = out.withColumnWidths(pts);
+                }
+            }
+            out = out.withGridChange("");
+        }
+        return out;
+    }
+
+    private static boolean rowMerged(Table t, int row) {
+        for (Table.Merge m : t.merges) {
+            if (m.row <= row && row < m.row + m.rows) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The value of an attribute in a start tag, or null.
+    private static String attrValue(String tag, String name) {
+        int i = tag.indexOf(" " + name + "=\"");
+        if (i < 0) {
+            return null;
+        }
+        int start = i + name.length() + 3;
+        int end = tag.indexOf('"', start);
+        return end < 0 ? null : tag.substring(start, end);
+    }
+
+    private static int parseTwips(String s) {
+        int v = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch < '0' || ch > '9') {
+                break;
+            }
+            v = Math.min(10000000, v * 10 + (ch - '0'));
+        }
+        return v;
     }
 
     /// The tracked insertion or deletion of the paragraph's own mark (a `w:ins` or `w:del` in

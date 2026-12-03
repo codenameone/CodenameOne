@@ -4697,6 +4697,7 @@ final class DocxReader {
         int headerRows = 0;
         boolean headerRun = true;
         List<Float> grid = new ArrayList<Float>();
+        String gridChange = "";
         List<List<Table.CellFormat>> formats = new ArrayList<List<Table.CellFormat>>();
         List<Float> heights = new ArrayList<Float>();
         List<String> rowMarkup = new ArrayList<String>();
@@ -4731,6 +4732,13 @@ final class DocxReader {
                     if (g == XmlScanner.START) {
                         if ("gridCol".equals(x.name) && grid.size() < MAX_COLUMNS) {
                             grid.add(Float.valueOf(x.intAttr("w", 0) / 20f));
+                        } else if ("tblGridChange".equals(x.name)) {
+                            // the grid as it was before a tracked change: kept as markup
+                            String raw = x.rawElement();
+                            if (wordOnly(raw)) {
+                                gridChange = raw;
+                            }
+                            continue;
                         }
                         x.skipElement();
                     }
@@ -4911,6 +4919,11 @@ final class DocxReader {
                                             x.intAttr("val", 1)));
                                 } else if ("vMerge".equals(x.name)) {
                                     vmerge = "restart".equals(x.attr("val")) ? 1 : 2;
+                                } else if ("cellIns".equals(x.name) || "cellDel".equals(x.name)) {
+                                    // the cell's own tracked insertion or deletion
+                                    format = format.withRevision(new Revision(x.attr("id"),
+                                            "cellDel".equals(x.name) ? Revision.DELETE
+                                            : Revision.INSERT, x.attr("author"), x.attr("date")));
                                 } else if ("tcBorders".equals(x.name) || "tcMar".equals(x.name)) {
                                     format = cellSides(x, format);
                                     continue;
@@ -5075,7 +5088,8 @@ final class DocxReader {
         if (named != null && named.custom && "table".equals(named.type)) {
             t = t.withCustomStyle(props[0], named.tableFills[0], named.tableFills[1], named.tableFills[2]);
         }
-        return withGrid(t, grid);
+        t = withGrid(t, grid);
+        return gridChange.length() > 0 ? t.withGridChange(gridChange) : t;
     }
 
     /// Reads `w:tblPr`: the style id, caption and description into `props`; returns the look.

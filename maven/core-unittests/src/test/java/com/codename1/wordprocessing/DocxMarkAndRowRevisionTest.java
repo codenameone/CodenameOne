@@ -135,6 +135,70 @@ class DocxMarkAndRowRevisionTest extends UITestBase {
         assertEquals(Revision.DELETE, t.getRowRevision(1).kind);
     }
 
+    private static final String CELLS = "<w:tbl><w:tblGrid><w:gridCol w:w=\"1000\"/>"
+            + "<w:gridCol w:w=\"1000\"/><w:gridCol w:w=\"1000\"/>"
+            + "<w:tblGridChange w:id=\"20\"><w:tblGrid><w:gridCol w:w=\"1500\"/>"
+            + "<w:gridCol w:w=\"1500\"/><w:gridCol w:w=\"1500\"/></w:tblGrid></w:tblGridChange></w:tblGrid>"
+            + "<w:tr><w:tc><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc>"
+            + "<w:tc><w:tcPr><w:cellIns w:id=\"21\" w:author=\"B\" w:date=\"2020-01-01T00:00:00Z\"/></w:tcPr>"
+            + "<w:p><w:r><w:t>B</w:t></w:r></w:p></w:tc>"
+            + "<w:tc><w:tcPr><w:vAlign w:val=\"center\"/><w:cellDel w:id=\"22\" w:author=\"B\"/></w:tcPr>"
+            + "<w:p><w:r><w:t>C</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>";
+
+    @Test
+    void cellRevisionsAndGridChangeAreWrittenBackInSchemaOrder() throws IOException {
+        Document d = docx(CELLS);
+        Table t = (Table) d.blocks.get(0);
+        assertNull(t.cellFormat(0, 0).getRevision());
+        assertEquals(Revision.INSERT, t.cellFormat(0, 1).getRevision().kind);
+        assertEquals(Revision.DELETE, t.cellFormat(0, 2).getRevision().kind);
+        String xml = documentXml(d);
+        assertTrue(xml.indexOf("<w:cellIns w:id=\"21\" w:author=\"B\" w:date=\"2020-01-01T00:00:00Z\"/></w:tcPr>") > 0, xml);
+        assertTrue(xml.indexOf("<w:vAlign w:val=\"center\"/><w:cellDel w:id=\"22\" w:author=\"B\"/></w:tcPr>") > 0, xml);
+        assertTrue(xml.indexOf("</w:tblGridChange></w:tblGrid>") > 0, xml);
+    }
+
+    @Test
+    void aCellRevisionFollowsAnInsertedColumn() throws IOException {
+        Table t = ((Table) docx(CELLS).blocks.get(0)).insertColumn(0);
+        assertNull(t.cellFormat(0, 0).getRevision());
+        assertEquals(Revision.INSERT, t.cellFormat(0, 2).getRevision().kind);
+        assertEquals(Revision.DELETE, t.cellFormat(0, 3).getRevision().kind);
+    }
+
+    @Test
+    void changedWidthsDropTheGridChange() throws IOException {
+        Table read = (Table) docx(CELLS).blocks.get(0);
+        assertTrue(read.gridChange().length() > 0);
+        assertEquals("", read.withColumnWidths(10, 20, 30).gridChange());
+        assertTrue(read.insertRow(0).gridChange().length() > 0);
+    }
+
+    @Test
+    void acceptingCellRevisionsDropsTheDeletedCell() throws IOException {
+        DocumentModel m = new DocumentModel(docx(CELLS));
+        m.acceptRevisions(null);
+        Table t = (Table) m.getDocument().blocks.get(0);
+        assertEquals("A", t.cellText(0, 0));
+        assertEquals("B", t.cellText(0, 1));
+        assertEquals("", t.cellText(0, 2));
+        assertNull(t.cellFormat(0, 1).getRevision());
+        String xml = documentXml(m.getDocument());
+        assertEquals(-1, xml.indexOf("w:cellIns"), xml);
+        assertEquals(-1, xml.indexOf("tblGridChange"), xml);
+    }
+
+    @Test
+    void rejectingCellRevisionsDropsTheInsertedCellAndRestoresTheGrid() throws IOException {
+        DocumentModel m = new DocumentModel(docx(CELLS));
+        m.rejectRevisions(null);
+        Table t = (Table) m.getDocument().blocks.get(0);
+        assertEquals("A", t.cellText(0, 0));
+        assertEquals("C", t.cellText(0, 1));
+        assertNull(t.cellFormat(0, 1).getRevision());
+        assertEquals(75f, t.columnWidths().get(0).floatValue(), 0.01f);
+    }
+
     @Test
     void aDeletedInsertionKeepsBothChanges() throws IOException {
         String body = "<w:p><w:ins w:id=\"0\" w:author=\"A\"><w:del w:id=\"1\" w:author=\"A\">"

@@ -2195,6 +2195,22 @@ final class DocxWriter {
         return r.isDeletion() ? "w:del" : "w:ins";
     }
 
+    /// An empty tracked-change element: its id, author and date.
+    private void revisionMark(StringBuilder b, String tag, Revision rev) {
+        b.append('<').append(tag).append(" w:id=\"").append(revisionId(rev)).append('"');
+        if (rev.author.length() > 0) {
+            b.append(" w:author=\"");
+            esc(b, rev.author);
+            b.append('"');
+        }
+        if (rev.date.length() > 0) {
+            b.append(" w:date=\"");
+            esc(b, rev.date);
+            b.append('"');
+        }
+        b.append("/>");
+    }
+
     private String revisionId(Revision r) {
         String id = r.id;
         if (id != null && id.length() > 0 && id.length() < 10) {
@@ -3270,6 +3286,8 @@ final class DocxWriter {
         for (int c = 0; c < columns; c++) {
             b.append("<w:gridCol w:w=\"").append(width[c]).append("\"/>");
         }
+        // the grid's tracked change, while the widths are the ones it was read beside
+        b.append(t.gridChange());
         b.append("</w:tblGrid>");
         for (int r = 0; r < t.rows(); r++) {
             b.append("<w:tr>");
@@ -3297,19 +3315,7 @@ final class DocxWriter {
                 }
                 if (rowRev != null) {
                     // after the choice of row properties, as CT_TrPr orders it
-                    b.append(rowRev.isDeletion() ? "<w:del" : "<w:ins").append(" w:id=\"")
-                            .append(revisionId(rowRev)).append('"');
-                    if (rowRev.author.length() > 0) {
-                        b.append(" w:author=\"");
-                        esc(b, rowRev.author);
-                        b.append('"');
-                    }
-                    if (rowRev.date.length() > 0) {
-                        b.append(" w:date=\"");
-                        esc(b, rowRev.date);
-                        b.append('"');
-                    }
-                    b.append("/>");
+                    revisionMark(b, rowRev.isDeletion() ? "w:del" : "w:ins", rowRev);
                 }
                 b.append("</w:trPr>");
             }
@@ -3357,6 +3363,11 @@ final class DocxWriter {
                             : "<w:vMerge/>");
                 }
                 cellFormat(b, t.cellFormat(r, c));
+                Revision cellRev = t.cellFormat(r, c).getRevision();
+                if (cellRev != null) {
+                    // after hideMark and headers, as CT_TcPr orders them
+                    revisionMark(b, cellRev.isDeletion() ? "w:cellDel" : "w:cellIns", cellRev);
+                }
                 b.append("</w:tcPr>");
                 blocks(b, cell);
                 if (cell.isEmpty() || !(cell.get(cell.size() - 1) instanceof Paragraph)) {
