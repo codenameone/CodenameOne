@@ -393,7 +393,10 @@ public class SlideRenderer {
     ///
     /// the path
     public static GeneralPath outline(ShapeElement s) {
-        GeneralPath local = ShapeGeometry.path(s, s.width, s.height);
+        return placed(s, ShapeGeometry.path(s, s.width, s.height));
+    }
+
+    private static GeneralPath placed(ShapeElement s, GeneralPath local) {
         Transform t = Transform.makeTranslation(s.x, s.y);
         if (s.flipH || s.flipV) {
             t.translate(s.width / 2, s.height / 2);
@@ -406,6 +409,10 @@ public class SlideRenderer {
 
     private static void shape(SlidePainter p, ShapeElement s, Map<Object, Object> cache) {
         GeneralPath path = outline(s);
+        CustomGeometry custom = s.getCustomGeometry();
+        // a freeform path may be filled but not stroked, or the other way round
+        GeneralPath strokePath = custom == null ? path
+                : placed(s, custom.toPath(s.width, s.height, false));
         if (s.isShadow()) {
             // a soft shadow: three widening offset copies, darkest nearest the shape
             float d = Math.max(2f, Math.min(s.width, s.height) * 0.04f);
@@ -431,7 +438,7 @@ public class SlideRenderer {
             }
         }
         if (s.line.isVisible()) {
-            p.stroke(path, s.line);
+            p.stroke(strokePath, s.line);
             if (s.isLine()) {
                 arrows(p, s);
             }

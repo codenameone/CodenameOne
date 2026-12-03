@@ -911,7 +911,7 @@ final class OdpWriter {
     /// is written as a custom shape.
     static String plainElement(ShapeElement s) {
         String src = s.getSourceElement();
-        if (s.flipH || s.flipV || s.getGeometrySource() != null) {
+        if (s.flipH || s.flipV || s.getGeometrySource() != null || s.getCustomGeometry() != null) {
             return null;
         }
         if ("rect".equals(src) && "rect".equals(s.geometry)) {
@@ -924,7 +924,7 @@ final class OdpWriter {
     }
 
     private static boolean isTextBox(ShapeElement s) {
-        if (s.text == null) {
+        if (s.text == null || s.getCustomGeometry() != null) {
             return false;
         }
         if (s.placeholder != null && s.placeholder.length() > 0) {
@@ -1010,6 +1010,16 @@ final class OdpWriter {
         String carried = s.getGeometrySource();
         if (carried != null) {
             x.raw(carried).raw("</draw:custom-shape>");
+            return;
+        }
+        CustomGeometry custom = s.getCustomGeometry();
+        if (custom != null) {
+            x.raw("<draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\"")
+                    .attr("draw:type", "non-primitive")
+                    .attr("draw:mirror-horizontal", s.flipH ? "true" : null)
+                    .attr("draw:mirror-vertical", s.flipV ? "true" : null)
+                    .attr("draw:enhanced-path", custom.toEnhancedPath())
+                    .raw("/></draw:custom-shape>");
             return;
         }
         String type = odfGeometry(s.geometry);

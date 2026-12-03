@@ -722,6 +722,8 @@ final class PptxReader {
         }
         String geometry = "rect";
         float[] adjust = null;
+        CustomGeometry custom = null;
+        String customXml = null;
         for (int i = 0; i < 3; i++) {
             PptxNode props = chain[i] == null ? null : chain[i].child("spPr");
             PptxNode prst = props == null ? null : props.child("prstGeom");
@@ -731,7 +733,18 @@ final class PptxReader {
             } else if (props != null && props.child("custGeom") != null) {
                 geometry = "rect";
                 adjust = null;
-                warn("A freeform shape was read as a rectangle");
+                custom = PptxGeometry.read(props.child("custGeom"), at[2] * 12700.0,
+                        at[3] * 12700.0);
+                customXml = i == 2 && s.raw != null
+                        ? PptxWriter.plainChild(s.raw, "a:custGeom") : null;
+                if (custom == null) {
+                    customXml = null;
+                    warn("A freeform shape was read as a rectangle");
+                }
+            }
+            if (prst != null && prst.attr("prst") != null) {
+                custom = null;
+                customXml = null;
             }
         }
         PptxNode style = s.child("style");
@@ -791,8 +804,10 @@ final class PptxReader {
         if (spPr == null && ph == null) {
             warn("A shape with no properties was read with defaults");
         }
-        return new ShapeElement(id(cNvPr, c), name(cNvPr), geom, at[0], at[1], at[2], at[3],
-                at[4], at[5] > 0, at[6] > 0, fill, line, text, placeholderName(ph), adjust);
+        ShapeElement out = new ShapeElement(id(cNvPr, c), name(cNvPr), geom, at[0], at[1],
+                at[2], at[3], at[4], at[5] > 0, at[6] > 0, fill, line, text,
+                placeholderName(ph), adjust);
+        return custom == null ? out : out.withCustomGeometry(custom, customXml);
     }
 
     private static float[] adjust(PptxNode avLst) {

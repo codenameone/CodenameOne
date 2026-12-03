@@ -101,6 +101,10 @@ public final class ShapeGeometry {
     ///
     /// the path
     public static GeneralPath path(ShapeElement shape, float w, float h) {
+        CustomGeometry c = shape.getCustomGeometry();
+        if (c != null) {
+            return c.toPath(w, h, true);
+        }
         return path(shape.geometry, w, h, shape);
     }
 

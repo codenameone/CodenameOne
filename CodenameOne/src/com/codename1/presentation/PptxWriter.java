@@ -914,14 +914,22 @@ final class PptxWriter {
         }
         x.raw("</p:nvSpPr><p:spPr>");
         xfrm(x, "a:xfrm", s, false);
-        String geometry = s.geometry == null || s.geometry.length() == 0 ? "rect" : s.geometry;
-        x.raw("<a:prstGeom").attr("prst", geometry).raw("><a:avLst>");
-        int n = s.adjustCount();
-        for (int i = 0; i < n; i++) {
-            x.raw("<a:gd").attr("name", guideName(geometry, i, n))
-                    .attr("fmla", "val " + pct(s.adjust(i, 0))).raw("/>");
+        CustomGeometry custom = s.getCustomGeometry();
+        if (custom != null) {
+            // a freeform: the file's own element, guides and handles included, while the
+            // geometry is unedited; otherwise the paths the model holds
+            String carried = s.getCustomGeometrySource();
+            x.raw(carried != null ? carried : custom.toDrawingML());
+        } else {
+            String geometry = s.geometry == null || s.geometry.length() == 0 ? "rect" : s.geometry;
+            x.raw("<a:prstGeom").attr("prst", geometry).raw("><a:avLst>");
+            int n = s.adjustCount();
+            for (int i = 0; i < n; i++) {
+                x.raw("<a:gd").attr("name", guideName(geometry, i, n))
+                        .attr("fmla", "val " + pct(s.adjust(i, 0))).raw("/>");
+            }
+            x.raw("</a:avLst></a:prstGeom>");
         }
-        x.raw("</a:avLst></a:prstGeom>");
         if (s.isLine()) {
             x.raw("<a:noFill/>");
         } else {

@@ -250,6 +250,9 @@ public final class ShapeElement extends SlideElement {
         c.geometrySource = geometrySource;
         c.geometryKey = geometryKey;
         c.sourceElement = sourceElement;
+        c.custom = custom;
+        c.customSource = customSource;
+        c.customKey = customKey;
         return keepLink(c);
     }
 
@@ -352,6 +355,56 @@ public final class ShapeElement extends SlideElement {
         return geometrySource;
     }
 
+    // set only on a fresh copy, by withCustomGeometry and keep, before anyone else holds it
+    private CustomGeometry custom;
+    private String customSource;
+    private String customKey;
+
+    /// This shape drawn with a freeform outline instead of its preset, remembering the
+    /// element the file wrote it as (a DrawingML `a:custGeom` with its guides, handles and
+    /// connection sites). The element is answered by [#getCustomGeometrySource()] only while
+    /// the geometry, mirroring and adjustments are still the ones read with it; a new preset
+    /// through [#withGeometry(String)] drops the outline.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the outline, or null for the preset
+    ///
+    /// - `xml`: the element as the file wrote it, or null
+    ///
+    /// #### Returns
+    ///
+    /// the shape
+    public ShapeElement withCustomGeometry(CustomGeometry value, String xml) {
+        ShapeElement c = (ShapeElement) withId(id);
+        c.custom = value;
+        c.customSource = value == null ? null : xml;
+        c.customKey = c.customSource == null ? null : geometryKey();
+        return c;
+    }
+
+    /// The freeform outline, or null for a preset shape.
+    ///
+    /// #### Returns
+    ///
+    /// the outline, or null
+    public CustomGeometry getCustomGeometry() {
+        return custom;
+    }
+
+    /// The freeform element the file gave this shape while its geometry is unchanged,
+    /// otherwise null; see [#withCustomGeometry(CustomGeometry, String)].
+    ///
+    /// #### Returns
+    ///
+    /// the element, or null
+    public String getCustomGeometrySource() {
+        if (customSource == null || custom == null || !geometryKey().equals(customKey)) {
+            return null;
+        }
+        return customSource;
+    }
+
     private String geometryKey() {
         StringBuilder b = new StringBuilder();
         b.append(geometry).append('|').append(flipH).append('|').append(flipV);
@@ -432,8 +485,12 @@ public final class ShapeElement extends SlideElement {
     ///
     /// the shape
     public ShapeElement withGeometry(String value) {
-        return keep(new ShapeElement(id, name, value, x, y, width, height, rotation, flipH, flipV,
-                fill, line, text, placeholder, null));
+        ShapeElement c = keep(new ShapeElement(id, name, value, x, y, width, height, rotation,
+                flipH, flipV, fill, line, text, placeholder, null));
+        c.custom = null;
+        c.customSource = null;
+        c.customKey = null;
+        return c;
     }
 
     /// This shape with a placeholder role.
@@ -469,6 +526,9 @@ public final class ShapeElement extends SlideElement {
             if (adjust[i] != s.adjust[i]) {
                 return false;
             }
+        }
+        if (custom == null ? s.custom != null : !custom.equals(s.custom)) {
+            return false;
         }
         return (text == null ? s.text == null : text.equals(s.text))
                 && (placeholder == null ? s.placeholder == null
