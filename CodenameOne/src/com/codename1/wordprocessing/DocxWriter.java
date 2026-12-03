@@ -1880,6 +1880,11 @@ final class DocxWriter {
                 nameEnd++;
             }
             String name = m.substring(3, nameEnd);
+            if ("hyperlink".equals(name)) {
+                // an empty link read as a mark: nothing to pair
+                b.append(m);
+                continue;
+            }
             boolean start = name.endsWith("Start");
             // custom XML ranges share this bookkeeping, keyed by kind so ids cannot collide
             String kind = name.substring(0, name.length() - (start ? 5 : 3));

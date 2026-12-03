@@ -1805,6 +1805,23 @@ final class DocxReader {
         }
     }
 
+    private static String escapeAttr(String v) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c == '&') {
+                b.append("&amp;");
+            } else if (c == '<') {
+                b.append("&lt;");
+            } else if (c == '"') {
+                b.append("&quot;");
+            } else {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
     /// True for the start or end of a custom XML range (`w:customXmlInsRangeStart`, the
     /// tracked move, deletion and insertion of custom XML markup): empty marks carried with a
     /// paragraph the way editing permission marks are.
@@ -3032,6 +3049,19 @@ final class DocxReader {
             x.skipElement();
         } else if ("r".equals(n)) {
             run(x, st);
+        } else if ("hyperlink".equals(n) && x.isEmptyElement()) {
+            // an empty link covers nothing: a zero-width mark kept where it stood, without the
+            // relationship, which names a target only the source package holds
+            StringBuilder b = new StringBuilder("<w:hyperlink");
+            String[] attrs = {"tgtFrame", "tooltip", "docLocation", "history", "anchor"};
+            for (String a : attrs) {
+                String v = x.attr(a);
+                if (v != null) {
+                    b.append(" w:").append(a).append("=\"").append(escapeAttr(v)).append('"');
+                }
+            }
+            x.skipElement();
+            (st.text.length() == 0 ? st.permBefore : st.permAfter).add(b.append("/>").toString());
         } else if ("hyperlink".equals(n)) {
             String saved = st.link;
             String rid = x.attr("id");

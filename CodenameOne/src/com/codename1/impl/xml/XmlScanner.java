@@ -98,6 +98,12 @@ public final class XmlScanner {
     }
 
 
+    /// True right after START for an element written with no content (`<a/>`): the next
+    /// event is its END.
+    public boolean isEmptyElement() {
+        return pendingEnd;
+    }
+
     /// The next event. An element with no content gives START and then END.
     public int next() throws IOException {
         if (pendingEnd) {
