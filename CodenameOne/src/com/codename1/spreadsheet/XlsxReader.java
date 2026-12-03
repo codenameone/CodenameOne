@@ -2637,7 +2637,7 @@ final class XlsxReader {
                         anchor[3] = anchor[1] + (int) Math.max(1, (ext[0] + COL_EMU - 1) / COL_EMU);
                         picAnchors.add(anchor);
                         pics.add(new String[] {picId, picName, picStyle, picLink, picCrop, picEffects, picSvg,
-                            kind, head});
+                                kind, head});
                     }
                     anchor = null;
                     kind = null;
