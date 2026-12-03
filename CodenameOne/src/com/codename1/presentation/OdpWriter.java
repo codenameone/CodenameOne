@@ -404,8 +404,15 @@ final class OdpWriter {
                 .append("<draw:stroke-dash draw:name=\"Dot\" draw:style=\"rect\" draw:dots1=\"1\""
                         + " draw:dots1-length=\"100%\" draw:distance=\"100%\"/>");
         for (Map.Entry<String, String> g : gradients.entrySet()) {
-            b.append("<draw:gradient").append(attr("draw:name", g.getValue())).append(g.getKey())
-                    .append("/>");
+            // LibreOffice 7.6+ writes the colors again as loext:gradient-stop children and reads
+            // them in preference to the start and end colors; writing the same two colors keeps
+            // a reader of either spelling on the model's values.
+            String key = g.getKey();
+            b.append("<draw:gradient").append(attr("draw:name", g.getValue())).append(key)
+                    .append(" xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\">")
+                    .append(gradientStop("0", attrValue(key, "draw:start-color")))
+                    .append(gradientStop("1", attrValue(key, "draw:end-color")))
+                    .append("</draw:gradient>");
         }
         for (Map.Entry<Picture, String> f : fillImages.entrySet()) {
             String href = media.get(f.getKey());
@@ -474,6 +481,21 @@ final class OdpWriter {
     }
 
     // ------------------------------------------------------------------ fills and lines
+
+    private static String gradientStop(String offset, String color) {
+        return "<loext:gradient-stop svg:offset=\"" + offset
+                + "\" loext:color-type=\"rgb\" loext:color-value=\"" + color + "\"/>";
+    }
+
+    /// The value of `name="..."` in an attribute list this writer built itself.
+    private static String attrValue(String attrs, String name) {
+        int at = attrs.indexOf(" " + name + "=\"");
+        if (at < 0) {
+            return "";
+        }
+        int start = at + name.length() + 3;
+        return attrs.substring(start, attrs.indexOf('"', start));
+    }
 
     private String gradient(Fill f) {
         float a = (90 - f.angle) % 360;

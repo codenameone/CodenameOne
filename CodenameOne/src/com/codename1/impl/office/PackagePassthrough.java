@@ -30,6 +30,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -6199,6 +6200,7 @@ public final class PackagePassthrough {
         if (isPresentation(src) && src.containsKey("content.xml") && result.containsKey("content.xml")) {
             String was = str(result.get("content.xml"));
             String anim = odpAnimations(str(src.get("content.xml")), was);
+            anim = odpSettings(str(src.get("content.xml")), anim);
             if (!anim.equals(was)) {
                 result.put("content.xml", utf8(anim));
             }
@@ -7247,6 +7249,30 @@ public final class PackagePassthrough {
     /// deleted or could not be kept), when the writer's tree targets an element the source
     /// tree does not, or when the two trees hold a different number of effects: the builds
     /// were edited, and the model's are the current ones.
+    /// `out` with the source's slide show settings (`presentation:settings`: pointer, pen,
+    /// looping, pause) put back when the writer wrote none. Only a self-closed element naming
+    /// no slide is carried: a start page or a custom show names slides an edit may have
+    /// renamed or deleted, so those settings are left to the model.
+    static String odpSettings(String src, String out) {
+        if (out.indexOf("<presentation:settings") >= 0) {
+            return out;
+        }
+        int at = src.indexOf("<presentation:settings");
+        int close = out.lastIndexOf("</office:presentation>");
+        if (at < 0 || close < 0) {
+            return out;
+        }
+        int gt = tagEnd(src, at);
+        if (gt < 0 || src.charAt(gt - 1) != '/') {
+            return out;
+        }
+        String tag = src.substring(at, gt + 1);
+        if (tag.indexOf("presentation:start-page") >= 0 || tag.indexOf("presentation:show=") >= 0) {
+            return out;
+        }
+        return out.substring(0, close) + tag + out.substring(close);
+    }
+
     static String odpAnimations(String src, String out) {
         Map<String, String> trees = new HashMap<String, String>();
         Map<String, String> heads = new HashMap<String, String>();
@@ -7398,6 +7424,13 @@ public final class PackagePassthrough {
             String name = attrValue(src.substring(i, gt + 1), "draw:name");
             int n = src.indexOf("<presentation:notes", gt);
             if (name != null && n >= 0 && n < end) {
+                int ngt = tagEnd(src, n);
+                if (ngt > 0 && ngt < end && src.charAt(ngt - 1) == '/') {
+                    // a self-closed notes page: no text, only its page style (header, footer
+                    // and date switches)
+                    notes.put(name, src.substring(n, ngt + 1));
+                    continue;
+                }
                 int ne = src.indexOf("</presentation:notes>", n);
                 if (ne >= 0 && ne < end && plainText(src, n, ne).length() == 0) {
                     notes.put(name, src.substring(n, ne + "</presentation:notes>".length()));
@@ -8175,7 +8208,26 @@ public final class PackagePassthrough {
                 elements(out.get(p), oe, p, false);
             }
         }
+        for (Set<String> s : se.values()) {
+            for (Iterator<String> it = s.iterator(); it.hasNext();) {
+                if (foreignToOdf(it.next())) {
+                    // ODF 1.2 part 1, 3.17: a consumer ignores a foreign element and reads
+                    // only its text, which the reader does; the markup itself means nothing
+                    it.remove();
+                }
+            }
+        }
         elementLosses(se, oe, labels);
+    }
+
+    /// Whether the qualified `{uri}local` name is in no namespace an office application
+    /// defines: not ODF's, OpenOffice's, LibreOffice's, nor a W3C or Dublin Core one ODF uses.
+    private static boolean foreignToOdf(String q) {
+        String uri = q.substring(1, q.indexOf('}'));
+        return uri.indexOf("opendocument") < 0 && uri.indexOf("openoffice") < 0
+                && uri.indexOf("documentfoundation") < 0 && uri.indexOf("w3.org") < 0
+                && uri.indexOf("purl.org") < 0 && uri.indexOf("openformula") < 0
+                && uri.indexOf("oasis") < 0;
     }
 
     // ------------------------------------------------------------------ elements
@@ -8602,6 +8654,16 @@ public final class PackagePassthrough {
                 }
                 continue;
             }
+            if (skipDepth < 0 && negativeExtent(name, attrs)) {
+                // a shape of negative size (fdo84043's master decoration, 16 km wide and
+                // -3700 km tall) is invalid ODF that draws nothing, so with everything inside
+                // it, it is no content a writer must keep
+                if (s.charAt(gt - 1) != '/') {
+                    skipDepth = scopes.size();
+                    scopes.add(new HashMap<String, String>());
+                }
+                continue;
+            }
             if (skipDepth >= 0) {
                 if (s.charAt(gt - 1) != '/') {
                     scopes.add(new HashMap<String, String>());
@@ -8635,6 +8697,7 @@ public final class PackagePassthrough {
                     && !onlyInertRowHeight(name, s, gt)
                     && !legacyNumberingChange(name)
                     && !fieldCodePosition(name, s, gt)
+                    && !emptyLineParagraph(s, name, attrs, closed, gt)
                     && !(emptyProperties(name, attrs)
                     && (closed || s.startsWith("</" + name + ">", gt + 1)))) {
                 set.add("{" + (uri == null ? prefix : transitional(uri)) + "}"
@@ -8644,6 +8707,30 @@ public final class PackagePassthrough {
                 scopes.add(ns);
             }
         }
+    }
+
+    /// Whether the tag ending at `gt` is a self-closed, unstyled `text:p` that closes a line or
+    /// connector: LibreOffice gives every line an empty paragraph for text nobody typed, and a
+    /// writer that leaves it out loses no character and no format (tdf129898's ink strokes).
+    private static boolean emptyLineParagraph(String s, String name, Map<String, String> attrs,
+            boolean closed, int gt) {
+        if (!closed || !"text:p".equals(name) || !attrs.isEmpty()) {
+            return false;
+        }
+        int k = gt + 1;
+        while (k < s.length() && s.charAt(k) <= ' ') {
+            k++;
+        }
+        return s.startsWith("</draw:line>", k) || s.startsWith("</draw:connector>", k);
+    }
+
+    private static boolean negativeExtent(String name, Map<String, String> attrs) {
+        if (!"draw:custom-shape".equals(name)) {
+            return false;
+        }
+        String w = attrs.get("svg:width");
+        String h = attrs.get("svg:height");
+        return (w != null && w.startsWith("-")) || (h != null && h.startsWith("-"));
     }
 
     private static boolean unmentioned(Map<String, int[]> tokens, String name) {
@@ -8878,6 +8965,12 @@ public final class PackagePassthrough {
         if (empty && "w:tblCol".equals(name) && attrs.isEmpty()) {
             // no schema has a w:tblCol (the grid's columns are w:gridCol); one with no width
             // states nothing Word reads, and the writer derives the grid from the cells
+            return true;
+        }
+        if (empty && "loext:graphic-properties".equals(name) && attrs.size() == 1
+                && "none".equals(attrs.get("draw:fill"))) {
+            // LibreOffice's paragraph area fill, switched off: a paragraph has no fill unless
+            // one is stated, so this states the default
             return true;
         }
         if (empty && ("w:tcBorders".equals(name) || "w:tblBorders".equals(name))) {
