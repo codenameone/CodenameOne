@@ -436,6 +436,21 @@ final class OdpReader {
 
     /// The tab stops a paragraph style gives, nearest in its parent chain first; empty when
     /// none states any.
+    private boolean statesNoTabs(String name) {
+        String n = name;
+        for (int i = 0; n != null && i < 16; i++) {
+            Style s = styles.get(n);
+            if (s == null) {
+                return false;
+            }
+            if (s.tabs != null) {
+                return s.tabs.isEmpty();
+            }
+            n = s.parent;
+        }
+        return false;
+    }
+
     private List<TabStop> tabsOf(String name) {
         String n = name;
         for (int i = 0; n != null && i < 16; i++) {
@@ -756,7 +771,12 @@ final class OdpReader {
         // each slide remembers the page it was read from, by place, and how it was written
         // then, so a save can put an unedited page back verbatim
         for (int i = 0; i < slides.size(); i++) {
-            slides.set(i, slides.get(i).withSource("page:" + (i + 1)));
+            Slide read = slides.get(i);
+            Slide kept = read.withSource("page:" + (i + 1));
+            kept.formParts = read.formParts;
+            kept.formIds = read.formIds;
+            kept.notesForms = read.notesForms;
+            slides.set(i, kept);
         }
         Presentation deck = new Presentation(w, h, slides, Theme.DEFAULT, title(), next, warnings);
         for (Slide s : deck.slides) {
@@ -814,6 +834,9 @@ final class OdpReader {
         xmlIds.clear();
         String id = adopt(name, 's');
         List<SlideElement> elements = new ArrayList<SlideElement>();
+        List<String> formParts = null;
+        List<String> formIds = null;
+        notesForms = null;
         if (m != null && !"false".equals(props.get("presentation:background-objects-visible"))) {
             for (SlideElement d : m.decoration) {
                 elements.add(renumber(d));
@@ -835,7 +858,9 @@ final class OdpReader {
             } else if ("par".equals(n) || "seq".equals(n)) {
                 timing(x, raw);
             } else if ("forms".equals(n)) {
-                x.skipElement();
+                formParts = new ArrayList<String>();
+                formIds = new ArrayList<String>();
+                forms(x, formParts, formIds);
             } else {
                 SlideElement el = element(x, 0);
                 if (el != null) {
@@ -868,8 +893,58 @@ final class OdpReader {
             builds.add(new Build(target, r.kind, r.effect, r.trigger, r.duration, r.delay,
                     r.direction));
         }
-        return new Slide(id, null, background, elements, notes, transition(props), builds,
+        Slide made = new Slide(id, null, background, elements, notes, transition(props), builds,
                 "hidden".equals(props.get("presentation:visibility")));
+        made.formParts = formParts;
+        made.formIds = formIds;
+        made.notesForms = notes == null ? null : notesForms;
+        return made;
+    }
+
+    /// Reads a page's `office:forms` block as markup pieces: every start and end tag of the
+    /// forms themselves, their properties and listeners kept whole, and each control kept
+    /// whole beside its `form:id` (or `xml:id`), so a writer can leave out the controls
+    /// whose `draw:control` shape is no longer on the page.
+    private static void forms(XmlScanner x, List<String> parts, List<String> ids)
+            throws IOException {
+        StringBuilder open = new StringBuilder();
+        open.append('<').append(x.qname);
+        for (int i = 0; i < x.attrCount(); i++) {
+            open.append(' ').append(x.attrName(i)).append("=\"");
+            escape(open, x.attrValue(i));
+            open.append('"');
+        }
+        open.append('>');
+        parts.add(open.toString());
+        ids.add(null);
+        String close = "</" + x.qname + ">";
+        while (true) {
+            int e = x.next();
+            if (e == XmlScanner.EOF || e == XmlScanner.END) {
+                break;
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            String n = x.name;
+            if ("form".equals(n)) {
+                forms(x, parts, ids);
+                continue;
+            }
+            String id = null;
+            if (!"properties".equals(n) && !"event-listeners".equals(n)) {
+                id = x.attr("form:id");
+                if (id == null) {
+                    id = x.attr("xml:id");
+                }
+            }
+            StringBuilder plain = new StringBuilder();
+            raw(x, plain, new StringBuilder(), new HashSet<String>(), new HashSet<String>());
+            parts.add(plain.toString());
+            ids.add(id);
+        }
+        parts.add(close);
+        ids.add(null);
     }
 
     private SlideElement renumber(SlideElement e) {
@@ -935,6 +1010,9 @@ final class OdpReader {
         return new Transition(kind, dur, dir, click, after);
     }
 
+    // the office:forms block of the notes page the last notes() call read, or null
+    private String notesForms;
+
     private List<Block> notes(XmlScanner x) throws IOException {
         List<Block> out = null;
         int depth = 1;
@@ -951,6 +1029,18 @@ final class OdpReader {
                         out = new ArrayList<Block>();
                     }
                     text(x, out, new HashMap<String, String>(), 1);
+                } else if ("forms".equals(x.name) && depth == 1) {
+                    // the notes page's forms, without its controls: the notes keep no shapes
+                    List<String> parts = new ArrayList<String>();
+                    List<String> ids = new ArrayList<String>();
+                    forms(x, parts, ids);
+                    StringBuilder f = new StringBuilder();
+                    for (int i = 0; i < parts.size(); i++) {
+                        if (ids.get(i) == null) {
+                            f.append(parts.get(i));
+                        }
+                    }
+                    notesForms = f.toString();
                 } else if (!"frame".equals(x.name)) {
                     x.skipElement();
                 } else {
@@ -1120,7 +1210,7 @@ final class OdpReader {
                     || "ellipse".equals(n) || "circle".equals(n)) {
                 return shape(x, n);
             }
-            if ("scene".equals(n) || "connector".equals(n)) {
+            if ("scene".equals(n) || "connector".equals(n) || "control".equals(n)) {
                 return kept(x, "connector".equals(n));
             }
             if ("line".equals(n)) {
@@ -2062,8 +2152,15 @@ final class OdpReader {
                     continue;
                 }
                 if ("p".equals(x.name) || "h".equals(x.name)) {
-                    paragraph(x, out, base, headerItem ? Paragraph.NO_LIST : k,
-                            Math.min(8, level), start, depth + 1);
+                    int first = out.size();
+                    paragraph(x, out, base, k, Math.min(8, level), start, depth + 1);
+                    // a list header keeps its place in the list and shows no label
+                    for (int i = first; headerItem && i < out.size(); i++) {
+                        Block b = out.get(i);
+                        if (b instanceof Paragraph) {
+                            out.set(i, ((Paragraph) b).withListHeader(true));
+                        }
+                    }
                     start = 1;
                 } else if ("list".equals(x.name)) {
                     list(x, out, base, k, level + 1, depth + 1);
@@ -2112,6 +2209,9 @@ final class OdpReader {
         List<TabStop> tabs = tabsOf(styleName);
         if (!tabs.isEmpty()) {
             para = para.withTabs(tabs);
+        } else if (statesNoTabs(styleName)) {
+            // an empty style:tab-stops clears the stops the paragraph would inherit
+            para = para.withClearedTabStops(true);
         }
         out.add(para);
     }

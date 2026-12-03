@@ -463,8 +463,50 @@ public final class Paragraph implements Block {
         return with(x);
     }
 
-    /// A copy that is, or is not, an unlabelled list paragraph; see `listHeader`.
-    Paragraph withListHeader(boolean value) {
+    /// Whether this is a list paragraph that keeps its place in the list but shows no label,
+    /// an OpenDocument `text:list-header`.
+    ///
+    /// #### Returns
+    ///
+    /// true for an unlabelled list paragraph
+    public boolean isListHeader() {
+        return listHeader;
+    }
+
+    /// Whether the paragraph states an empty tab stop list, clearing the stops its style
+    /// would give; it holds only while `tabs` is empty.
+    ///
+    /// #### Returns
+    ///
+    /// true when the paragraph clears its inherited tab stops
+    public boolean isClearedTabStops() {
+        return odfNoTabs && tabs.isEmpty();
+    }
+
+    /// A copy that does, or does not, clear the tab stops its style would give; see
+    /// `isClearedTabStops()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to clear the inherited stops
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withClearedTabStops(boolean value) {
+        return withOdfNoTabs(value);
+    }
+
+    /// A copy that is, or is not, a list paragraph that shows no label; see `isListHeader()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true for an unlabelled list paragraph
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withListHeader(boolean value) {
         Ext x = ext();
         x.listHeader = value;
         return with(x);

@@ -453,7 +453,7 @@ public final class DocumentLayout {
     }
 
     private String marker(Paragraph p) {
-        if (Paragraph.NO_LIST.equals(p.list)) {
+        if (Paragraph.NO_LIST.equals(p.list) || p.listHeader) {
             return null;
         }
         int level = Math.max(0, Math.min(8, p.listLevel));

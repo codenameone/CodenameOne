@@ -63,6 +63,7 @@ final class OdpWriter {
             + " xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\""
             + " xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\""
             + " xmlns:xlink=\"http://www.w3.org/1999/xlink\""
+            + " xmlns:form=\"urn:oasis:names:tc:opendocument:xmlns:form:1.0\""
             + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\""
             + " xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\""
             + " xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\""
@@ -567,13 +568,33 @@ final class OdpWriter {
                 .attr("draw:master-page-name", "Default").raw(">");
         pageIds.clear();
         collectIds(s.elements);
+        pageControls.clear();
+        if (s.formParts != null && s.formIds != null && s.formParts.size() == s.formIds.size()) {
+            Set<String> present = new HashSet<String>();
+            collectControls(s.elements, present);
+            StringBuilder f = new StringBuilder();
+            for (int i = 0; i < s.formParts.size(); i++) {
+                String cid = s.formIds.get(i);
+                if (cid == null || present.contains(cid)) {
+                    f.append(s.formParts.get(i));
+                    if (cid != null) {
+                        pageControls.add(cid);
+                    }
+                }
+            }
+            x.raw(f.toString());
+        }
         for (SlideElement e : s.elements) {
             element(x, e);
         }
         timing(x, s.builds);
         if (s.notes != null && !s.notes.isEmpty()) {
             float ratio = pres.width > 0 ? pres.height / pres.width : 0.5625f;
-            x.raw("<presentation:notes><draw:page-thumbnail")
+            x.raw("<presentation:notes>");
+            if (s.notesForms != null && s.isNotesUneditedSinceRead()) {
+                x.raw(s.notesForms);
+            }
+            x.raw("<draw:page-thumbnail")
                     .attr("draw:style-name", graphicStyle(" draw:fill=\"none\""))
                     .attr("draw:page-number", n).attr("presentation:class", "page")
                     .attr("svg:x", "60pt").attr("svg:y", "60pt").attr("svg:width", "475pt")
@@ -699,6 +720,39 @@ final class OdpWriter {
     /// The automatic styles kept elements name, written once each into content.xml.
     private final Set<String> keptMarkupStyles = new LinkedHashSet<String>();
 
+    // the form controls the page's office:forms block was written with; a draw:control
+    // naming any other falls back on its plain shape
+    private final Set<String> pageControls = new HashSet<String>();
+
+    private static void collectControls(List<SlideElement> elements, Set<String> into) {
+        for (SlideElement e : elements) {
+            if (e instanceof KeptMarkupElement) {
+                String c = controlOf(((KeptMarkupElement) e).getMarkup());
+                if (c != null) {
+                    into.add(c);
+                }
+            } else if (e instanceof GroupElement) {
+                collectControls(((GroupElement) e).children, into);
+            }
+        }
+    }
+
+    /// The `draw:control` a kept `draw:control` element names, or null for any other markup.
+    static String controlOf(String markup) {
+        if (!markup.startsWith("<draw:control ")) {
+            return null;
+        }
+        int end = markup.indexOf('>');
+        String key = " draw:control=\"";
+        int s = markup.indexOf(key);
+        if (s < 0 || end < 0 || s > end) {
+            return null;
+        }
+        int v = s + key.length();
+        int q = markup.indexOf('"', v);
+        return q < 0 ? null : markup.substring(v, q);
+    }
+
     private void collectIds(List<SlideElement> elements) {
         for (SlideElement e : elements) {
             pageIds.add(e.id);
@@ -714,6 +768,11 @@ final class OdpWriter {
             // a connector keeps its glue only while both shapes it is glued to are still here
             if (k.getStartShape() != null && !pageIds.contains(k.getStartShape())
                     || k.getEndShape() != null && !pageIds.contains(k.getEndShape())) {
+                element(x, k.getFallback());
+                return;
+            }
+            String control = controlOf(k.getMarkup());
+            if (control != null && !pageControls.contains(control)) {
                 element(x, k.getFallback());
                 return;
             }
@@ -1238,7 +1297,9 @@ final class OdpWriter {
         if (p.lineSpacing > 0) {
             props.append(attr("fo:line-height", Math.round(p.lineSpacing * 100) + "%"));
         }
-        if (p.tabs.isEmpty()) {
+        if (p.tabs.isEmpty() && p.isClearedTabStops()) {
+            props.append("><style:tab-stops/></style:paragraph-properties>");
+        } else if (p.tabs.isEmpty()) {
             props.append("/>");
         } else {
             props.append("><style:tab-stops>");
@@ -1263,8 +1324,9 @@ final class OdpWriter {
             if (i == 0) {
                 x.attr("text:style-name", bullet ? "L1" : "L2");
             }
-            x.raw("><text:list-item");
-            if (i == levels - 1 && numbered && p.listStart > 1) {
+            boolean header = i == levels - 1 && p.isListHeader();
+            x.raw(header ? "><text:list-header" : "><text:list-item");
+            if (i == levels - 1 && numbered && p.listStart > 1 && !header) {
                 x.attr("text:start-value", p.listStart);
             }
             x.raw(">");
@@ -1283,8 +1345,9 @@ final class OdpWriter {
             span(x, t.runText(i), s);
         }
         x.raw("</text:p>");
-        for (int i = 0; i < levels; i++) {
-            x.raw("</text:list-item></text:list>");
+        for (int i = levels - 1; i >= 0; i--) {
+            x.raw(i == levels - 1 && p.isListHeader() ? "</text:list-header></text:list>"
+                    : "</text:list-item></text:list>");
         }
     }
 

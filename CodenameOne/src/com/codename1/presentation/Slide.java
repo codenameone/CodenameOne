@@ -234,8 +234,13 @@ public final class Slide {
     ///
     /// the slide
     public Slide withElements(List<SlideElement> value) {
-        return new Slide(id, layout, background, value, notes, transition, builds, hidden,
+        Slide s = new Slide(id, layout, background, value, notes, transition, builds, hidden,
                 source, readBuilds, readNotes, colorMap);
+        // the forms go on with the page; a writer leaves out each control whose shape is gone
+        s.formParts = formParts;
+        s.formIds = formIds;
+        s.notesForms = notesForms;
+        return s;
     }
 
     /// This slide with one element replaced, inserted or removed.
@@ -496,6 +501,14 @@ public final class Slide {
     // how an OpenDocument writer wrote the slide when its file was read, when the reader took
     // one; every edit makes a new slide, which has none
     long readPrint;
+    // the page's office:forms block as an OpenDocument reader read it, in pieces, with the
+    // control id of each piece that is a control (null for the rest); a copy has none, and
+    // the writer then falls back on each control's plain shape
+    List<String> formParts;
+    List<String> formIds;
+    // the notes page's office:forms block as read, without controls, while the notes are
+    // the ones read
+    String notesForms;
     boolean printed;
     // whether readPrint is the PowerPoint writer's hash rather than the OpenDocument one
     boolean pptxPrint;
