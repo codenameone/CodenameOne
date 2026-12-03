@@ -527,6 +527,8 @@ public final class PackagePassthrough {
         if (srcMain != null && outMain != null) {
             continuationNotice(src, out, srcMain, outMain, "footnotes", result);
             continuationNotice(src, out, srcMain, outMain, "endnotes", result);
+            orphanNotes(src, out, srcMain, outMain, "footnotes", "footnote", result);
+            orphanNotes(src, out, srcMain, outMain, "endnotes", "endnote", result);
             typedNotes = typedNoteIds(out, outMain);
         }
         for (Map.Entry<String, byte[]> e : out.entrySet()) {
@@ -3765,6 +3767,109 @@ public final class PackagePassthrough {
             out.put(op, b);
             result.put(op, b);
         }
+    }
+
+    /// Puts the source's unreferenced notes into the written notes part. The model holds a note
+    /// only where a reference reads it, so a note nothing names would silently go; it is
+    /// still the source's content, so it is kept, under an id past every id the part uses. No edit can
+    /// reach it -- nothing in the document names it -- so the source's copy stays current.
+    private static void orphanNotes(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcMain, String outMain, String rel, String element, Map<String, byte[]> result) {
+        String sp = related(src, srcMain, rel);
+        String op = related(out, outMain, rel);
+        if (sp == null || op == null || src.get(sp) == null || out.get(op) == null
+                || src.get(srcMain) == null) {
+            return;
+        }
+        String o = str(out.get(op));
+        String r = orphanNotes(str(src.get(sp)), o, str(src.get(srcMain)), element);
+        if (!r.equals(o)) {
+            byte[] b = utf8(r);
+            out.put(op, b);
+            result.put(op, b);
+        }
+    }
+
+    /// `out`, a written notes part, with every normal note of `src` that no reference in
+    /// `main` names appended under unused ids, or `out` itself when there is none.
+    ///
+    /// #### Parameters
+    ///
+    /// - `src`: the source notes part
+    ///
+    /// - `out`: the written notes part
+    ///
+    /// - `main`: the source main document part
+    ///
+    /// - `element`: `footnote` or `endnote`
+    ///
+    /// #### Returns
+    ///
+    /// the notes part
+    public static String orphanNotes(String src, String out, String main, String element) {
+        Set<String> used = new HashSet<String>();
+        String ref = "<w:" + element + "Reference ";
+        for (int i = main.indexOf(ref); i >= 0; i = main.indexOf(ref, i + 1)) {
+            int gt = main.indexOf('>', i);
+            String id = gt < 0 ? null : attrValue(main.substring(i, gt + 1), "w:id");
+            if (id != null) {
+                used.add(id);
+            }
+        }
+        String open = "<w:" + element + ' ';
+        String close = "</w:" + element + '>';
+        List<String> orphans = new ArrayList<String>();
+        for (int i = src.indexOf(open); i >= 0; i = src.indexOf(open, i + 1)) {
+            int gt = src.indexOf('>', i);
+            if (gt < 0) {
+                break;
+            }
+            String tag = src.substring(i, gt + 1);
+            int end = tag.endsWith("/>") ? gt + 1 : src.indexOf(close, gt);
+            if (end < 0) {
+                break;
+            }
+            end = tag.endsWith("/>") ? end : end + close.length();
+            String type = attrValue(tag, "w:type");
+            String id = attrValue(tag, "w:id");
+            if (id == null || used.contains(id) || type != null && !"normal".equals(type)) {
+                continue;
+            }
+            String note = withoutAttr(withoutAttr(src.substring(i, end), "w14:paraId"), "w14:textId");
+            if (wordMarkupOnly(note)) {
+                orphans.add(note);
+            }
+        }
+        int last = out.lastIndexOf("</w:" + element + "s>");
+        if (orphans.isEmpty() || last < 0) {
+            return out;
+        }
+        int max = 0;
+        for (int i = out.indexOf(" w:id=\""); i >= 0; i = out.indexOf(" w:id=\"", i + 1)) {
+            int end = out.indexOf('"', i + 7);
+            if (end < 0) {
+                break;
+            }
+            try {
+                max = Math.max(max, Integer.parseInt(out.substring(i + 7, end)));
+            } catch (NumberFormatException ex) {
+                return out;
+            }
+        }
+        StringBuilder b = new StringBuilder(out.substring(0, last));
+        for (String note : orphans) {
+            int gt = note.indexOf('>');
+            String head = note.substring(0, gt);
+            String had = attrValue(note, "w:id");
+            int at = head.indexOf("w:id=\"" + had + "\"");
+            if (at < 0) {
+                continue;
+            }
+            max++;
+            b.append(head.substring(0, at)).append("w:id=\"").append(max).append('"')
+                    .append(head.substring(at + 7 + had.length())).append(note.substring(gt));
+        }
+        return b.append(out.substring(last)).toString();
     }
 
     /// `out`, a written notes part, with the continuation notice note of `src` put after its

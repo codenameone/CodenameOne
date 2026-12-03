@@ -147,6 +147,23 @@ class DocxCommentIdsAndSourcesTest extends UITestBase {
     }
 
     @Test
+    void unreferencedNotesAreKeptUnderUnusedIds() {
+        String src = "<w:footnotes" + NS + "><w:footnote w:type=\"separator\" w:id=\"-1\"/>"
+                + "<w:footnote w:id=\"1\"><w:p><w:r><w:t>used</w:t></w:r></w:p></w:footnote>"
+                + "<w:footnote w:id=\"5\"><w:p w14:paraId=\"7\"><w:r><w:t>orphan</w:t></w:r></w:p></w:footnote>"
+                + "</w:footnotes>";
+        String main = "<w:body><w:p><w:r><w:footnoteReference w:id=\"1\"/></w:r></w:p></w:body>";
+        String out = "<w:footnotes" + NS + "><w:footnote w:type=\"separator\" w:id=\"-1\"/>"
+                + "<w:footnote w:id=\"1\"><w:p><w:r><w:t>used</w:t></w:r></w:p></w:footnote></w:footnotes>";
+        String r = PackagePassthrough.orphanNotes(src, out, main, "footnote");
+        assertTrue(r.endsWith("<w:footnote w:id=\"2\"><w:p><w:r><w:t>orphan</w:t></w:r></w:p></w:footnote>"
+                + "</w:footnotes>"), r);
+        assertEquals(r.indexOf("used"), r.lastIndexOf("used"));
+        // every note referenced: nothing to add
+        assertEquals(out, PackagePassthrough.orphanNotes(out, out, main, "footnote"));
+    }
+
+    @Test
     void commentReferenceRunPropertiesAreKeptPerComment() throws IOException {
         String doc = "<w:body><w:p><w:r><w:t>A</w:t></w:r><w:r><w:rPr><w:u w:val=\"double\"/>"
                 + "</w:rPr><w:commentReference w:id=\"0\"/></w:r><w:r><w:rPr><w:b/></w:rPr>"
