@@ -378,6 +378,10 @@ final class DocxReader {
             first.typeXml = read.typeXml;
             first.pgNumTypeXml = read.pgNumTypeXml;
             first.formProtXml = read.formProtXml;
+            first.paperSrcXml = read.paperSrcXml;
+            first.noEndnoteXml = read.noEndnoteXml;
+            first.footnoteColumnsXml = read.footnoteColumnsXml;
+            first.sectPrChangeXml = read.sectPrChangeXml;
             first.pgBordersXml = read.pgBordersXml;
             first.colsXml = read.colsXml;
         }
@@ -1952,6 +1956,10 @@ final class DocxReader {
         String formProtXml = null;
         String pgBordersXml = null;
         String colsXml = null;
+        String paperSrcXml = null;
+        String noEndnoteXml = null;
+        String footnoteColumnsXml = null;
+        String sectPrChangeXml = null;
         for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
             if (e != XmlScanner.START) {
                 continue;
@@ -2006,6 +2014,25 @@ final class DocxReader {
             } else if ("type".equals(n)) {
                 newPage = !"continuous".equals(x.attr("val"));
                 typeXml = keptSectionChild(x);
+                continue;
+            } else if ("paperSrc".equals(n)) {
+                // the printer trays: nothing in the model stands for them
+                paperSrcXml = keptSectionChild(x);
+                continue;
+            } else if ("noEndnote".equals(n)) {
+                noEndnoteXml = keptSectionChild(x);
+                continue;
+            } else if ("footnoteColumns".equals(n)) {
+                // Word 2013's column count for the section's footnotes
+                String raw = x.rawElement();
+                footnoteColumnsXml = raw.startsWith("<w15:footnoteColumns ") && raw.indexOf("xmlns") < 0
+                        && raw.indexOf('<', 1) < 0 ? raw : null;
+                continue;
+            } else if ("sectPrChange".equals(n)) {
+                // the tracked change of the section's properties, the former ones inside it
+                String raw = x.rawElement();
+                sectPrChangeXml = raw.startsWith("<w:sectPrChange ") && raw.indexOf("xmlns") < 0
+                        ? raw : null;
                 continue;
             } else if ("formProt".equals(n)) {
                 // whether the section's form fields are protected: nothing in the model stands for it
@@ -2078,6 +2105,10 @@ final class DocxReader {
             spec.typeXml = typeXml;
             spec.pgNumTypeXml = pgNumTypeXml;
             spec.formProtXml = formProtXml;
+            spec.paperSrcXml = paperSrcXml;
+            spec.noEndnoteXml = noEndnoteXml;
+            spec.footnoteColumnsXml = footnoteColumnsXml;
+            spec.sectPrChangeXml = sectPrChangeXml;
             spec.pgBordersXml = pgBordersXml;
             spec.colsXml = colsXml;
         }
@@ -3721,7 +3752,14 @@ final class DocxReader {
                 }
                 continue;
             }
-            if ("tab".equals(n) || "ptab".equals(n)) {
+            if ("tab".equals(n) && st.fieldDepth == 1 && !st.fieldResult) {
+                // a tab among a field's code runs is part of the instruction (an INDEX's
+                // \e separator); the writer gives it back as a w:tab in the code run
+                st.instr.append('\t');
+            } else if ("ptab".equals(n)) {
+                st.append(new PositionalTab(x.attr("alignment"), x.attr("relativeTo"),
+                        x.attr("leader")), style);
+            } else if ("tab".equals(n)) {
                 st.append("\t", style);
             } else if ("br".equals(n)) {
                 String type = x.attr("type");
@@ -5160,6 +5198,7 @@ final class DocxReader {
                 }
                 int gridSpan = 1;
                 int vmerge = 0;
+                int hmerge = 0;
                 Table.CellFormat format = Table.CellFormat.DEFAULT;
                 List<Block> cell = new ArrayList<Block>();
                 for (int g = x.next(); g != XmlScanner.END; g = x.next()) {
@@ -5170,10 +5209,11 @@ final class DocxReader {
                         continue;
                     }
                     if ("tcPr".equals(x.name)) {
-                        int[] sm = {gridSpan, vmerge};
+                        int[] sm = {gridSpan, vmerge, hmerge};
                         format = cellProperties(x, format, sm);
                         gridSpan = sm[0];
                         vmerge = sm[1];
+                        hmerge = sm[2];
                     } else if ("p".equals(x.name)) {
                         paragraph(x, cell);
                     } else if ("tbl".equals(x.name)) {
@@ -5211,6 +5251,23 @@ final class DocxReader {
                         wrapWas = format;
                         format = format.withDocxWrapper(head);
                     }
+                }
+                int anchor = col - 1;
+                while (hmerge == 2 && anchor > 0 && kind[anchor] == 1) {
+                    anchor--;
+                }
+                if (hmerge == 2 && anchor >= 0 && kind[anchor] == 0) {
+                    // Word 2003's horizontal merge: the cell widens the one it continues, as a
+                    // gridSpan does, and its own columns are covered
+                    span[anchor] += gridSpan;
+                    for (int k = 0; k < gridSpan; k++) {
+                        row.add(k == 0 ? cell : new ArrayList<Block>());
+                        rowFormats.add(format);
+                        span[col] = 1;
+                        kind[col] = 1;
+                        col++;
+                    }
+                    continue;
                 }
                 row.add(cell);
                 rowFormats.add(format);
@@ -5337,6 +5394,8 @@ final class DocxReader {
                             x.intAttr("val", 1)));
                 } else if ("vMerge".equals(x.name)) {
                     sm[1] = "restart".equals(x.attr("val")) ? 1 : 2;
+                } else if ("hMerge".equals(x.name) && sm.length > 2) {
+                    sm[2] = "restart".equals(x.attr("val")) ? 1 : 2;
                 } else if ("cellIns".equals(x.name) || "cellDel".equals(x.name)) {
                     // the cell's own tracked insertion or deletion
                     format = format.withRevision(new Revision(x.attr("id"),

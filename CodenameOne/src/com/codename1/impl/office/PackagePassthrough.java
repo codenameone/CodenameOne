@@ -140,6 +140,8 @@ public final class PackagePassthrough {
         // a run's carriage return is read as a line break and written as w:br, which Word
         // lays out the same way
         {W, "cr"}, {W14, "docId"}, {W15, "docId"},
+        // Word 2003's horizontal cell merge is read as a merge and written as w:gridSpan
+        {W, "hMerge"},
         {W15, "chartTrackingRefBased"}, {P14, "creationId"}, {P14, "modId"}, {A16, "creationId"},
         {P15, "chartTrackingRefBased"}, {XR, "revisionPtr"}, {X15AC, "absPath"},
         // the style gallery's presentation of styles, not their formatting
@@ -8743,6 +8745,22 @@ public final class PackagePassthrough {
             if (bare) {
                 return true;
             }
+        }
+        if (empty && ("w:tcBorders".equals(name) || "w:tblBorders".equals(name))) {
+            // a border list with no sides states no border
+            return true;
+        }
+        if (empty && ("w:trackRevisions".equals(name) || "w:position".equals(name))) {
+            // revision tracking switched off, or a run raised by nothing: both the default
+            String v = attrs.get("w:val");
+            if ("false".equals(v) || "0".equals(v) || "off".equals(v)) {
+                return true;
+            }
+        }
+        if ("w:lnNumType".equals(name) && "0".equals(attrs.get("w:countBy"))) {
+            // numbering every 0th line numbers none: Word shows line numbers only for a
+            // positive countBy, so the element switches nothing on
+            return true;
         }
         if ("w:documentProtection".equals(name)) {
             // protection Word does not enforce restricts nothing: the editing it names is only

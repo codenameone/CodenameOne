@@ -254,6 +254,9 @@ final class DocxWriter {
                 .append("\" w:left=\"").append(tw(p.left)).append("\" w:header=\"")
                 .append(tw(p.headerEdge())).append("\" w:footer=\"")
                 .append(tw(p.footerEdge())).append("\" w:gutter=\"0\"/>");
+        if (p.paperSrcXml != null) {
+            b.append(p.paperSrcXml);
+        }
         if (p.pgBordersXml != null) {
             b.append(p.pgBordersXml);
         } else if (p.borderWidth > 0) {
@@ -297,6 +300,9 @@ final class DocxWriter {
             b.append("<w:vAlign w:val=\"").append(p.verticalAlign == PageSpec.VALIGN_CENTER ? "center" : "bottom")
                     .append("\"/>");
         }
+        if (p.noEndnoteXml != null) {
+            b.append(p.noEndnoteXml);
+        }
         HeaderFooters own = sectionOwn.get(index);
         if (own != null && own.hasFirst()) {
             b.append("<w:titlePg/>");
@@ -324,6 +330,14 @@ final class DocxWriter {
         } else {
             // no grid: Word's own spelling of it
             b.append("<w:docGrid w:linePitch=\"360\"/>");
+        }
+        if (p.footnoteColumnsXml != null) {
+            String tag = "<w15:footnoteColumns";
+            b.append(tag).append(W15_NS).append(p.footnoteColumnsXml.substring(tag.length()));
+        }
+        if (p.sectPrChangeXml != null) {
+            // CT_SectPr's last child
+            b.append(p.sectPrChangeXml);
         }
         b.append("</w:sectPr>");
     }
@@ -2313,6 +2327,22 @@ final class DocxWriter {
         b.append("</w:r></w:rubyBase></w:ruby></w:r>");
     }
 
+    /// A field instruction in its code run: each tab it holds is a `w:tab` between the
+    /// instruction's text elements, as the source spelled it.
+    private static void instrElement(StringBuilder b, String name, String s) {
+        int from = 0;
+        for (int tab = s.indexOf('\t'); tab >= 0; tab = s.indexOf('\t', from)) {
+            if (tab > from) {
+                textElement(b, name, s.substring(from, tab));
+            }
+            b.append("<w:tab/>");
+            from = tab + 1;
+        }
+        if (from < s.length()) {
+            textElement(b, name, s.substring(from));
+        }
+    }
+
     private static void textElement(StringBuilder b, String name, String s) {
         b.append("<w:").append(name);
         if (s.length() > 0 && (s.charAt(0) == ' ' || s.charAt(s.length() - 1) == ' '
@@ -2804,7 +2834,7 @@ final class DocxWriter {
                 }
                 b.append("<w:r>");
                 runProps(b, style, null);
-                textElement(b, instrTag(style), " " + m.instruction + " ");
+                instrElement(b, instrTag(style), " " + m.instruction + " ");
                 b.append("</w:r><w:r>");
                 runProps(b, style, null);
                 b.append("<w:fldChar w:fldCharType=\"separate\"/></w:r>");
@@ -2848,7 +2878,7 @@ final class DocxWriter {
                 b.append("/></w:r><w:r>");
             }
             runProps(b, code, null);
-            textElement(b, instrTag(style), " " + f.instruction + " ");
+            instrElement(b, instrTag(style), " " + f.instruction + " ");
             b.append("</w:r><w:r>");
             runProps(b, code, null);
             b.append("<w:fldChar w:fldCharType=\"separate\"/></w:r>");
@@ -2906,6 +2936,19 @@ final class DocxWriter {
             b.append("<w:r>");
             runProps(b, style, null);
             b.append("<w:br w:type=\"").append(((TextBreak) o).kind).append("\"/></w:r>");
+            close(b, style);
+        } else if (o instanceof PositionalTab) {
+            PositionalTab t = (PositionalTab) o;
+            open(b, style);
+            b.append("<w:r>");
+            runProps(b, style, null);
+            b.append("<w:ptab w:relativeTo=\"");
+            esc(b, t.relativeTo);
+            b.append("\" w:alignment=\"");
+            esc(b, t.alignment);
+            b.append("\" w:leader=\"");
+            esc(b, t.leader);
+            b.append("\"/></w:r>");
             close(b, style);
         } else if (o instanceof EmbeddedComponent) {
             Picture p = ((EmbeddedComponent) o).toPicture("component");
@@ -3448,7 +3491,10 @@ final class DocxWriter {
                         vmerge = m.row == r ? "restart" : "continue";
                     }
                     if (m.row != r) {
-                        cell = new ArrayList<Block>();
+                        // a vMerge continuation keeps the paragraphs the source gave it (Word
+                        // keeps them under the merge, and they return when it is split); the
+                        // grid holds them at the range's first column
+                        cell = t.cell(r, m.column);
                     }
                     c = m.column;
                 }

@@ -308,6 +308,12 @@ public final class PageSpec {
     String pgNumTypeXml;
     /// The section's `w:formProt` as read, written back while the section is unedited.
     String formProtXml;
+    /// The section's `w:paperSrc`, `w:noEndnote`, `w15:footnoteColumns` and `w:sectPrChange`
+    /// as read; null on every with- copy, like the ones above.
+    String paperSrcXml;
+    String noEndnoteXml;
+    String footnoteColumnsXml;
+    String sectPrChangeXml;
     // w:pgBorders as read, every side with its own line, space and offset; null on every
     // with- copy, so a border set afresh is written from the model's one box
     String pgBordersXml;

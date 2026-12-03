@@ -1644,6 +1644,9 @@ final class OdtWriter {
             DocxWriter.esc(b, c.valueText());
             b.append("</text:text-input></text:span>");
             lastSpace = false;
+        } else if (o instanceof PositionalTab) {
+            b.append("<text:tab/>");
+            lastSpace = false;
         } else if (o instanceof TextBreak) {
             // ODF has no break inline in a paragraph; until the writer splits the paragraph with
             // a break-before style, keep at least the line break the text had

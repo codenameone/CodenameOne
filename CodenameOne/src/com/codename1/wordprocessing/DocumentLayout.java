@@ -808,6 +808,12 @@ public final class DocumentLayout {
             p.pageBreak = ((TextBreak) obj).isPage() ? Piece.TO_PAGE : Piece.TO_COLUMN;
             return p;
         }
+        if (obj instanceof PositionalTab) {
+            // advances to the next stop as a tab character does
+            p.kind = Piece.TAB;
+            p.text = "\t";
+            return p;
+        }
         if (obj instanceof Equation && ((Equation) obj).professional) {
             Equation e = (Equation) obj;
             MathLayout.Box box = new MathLayout(measurer, st, e.display).layout(e.tree());
