@@ -1916,6 +1916,10 @@ final class OdtReader {
                 if ("span".equals(sx.name) && spanStyle == null) {
                     spanStyle = sx.attr("style-name");
                     text.append(sx.elementText());
+                } else if (isMark(sx.name)) {
+                    // the paragraph keeps a bookmark or reference mark by name, so one inside
+                    // the control (tdf148294) is read into it and the control stays a control
+                    sx.skipElement();
                 } else {
                     simple = false;
                 }
@@ -1927,6 +1931,7 @@ final class OdtReader {
             spans(sx, p, props);
             return;
         }
+        marksIn(raw, p);
         DocxReader.Props inner = props.copy();
         if (spanStyle != null) {
             inner.overlay(runOf(spanStyle));
@@ -2005,30 +2010,8 @@ final class OdtReader {
                 p.add("\n", props);
                 p.space = true;
                 x.skipElement();
-            } else if ("bookmark".equals(n) || "bookmark-start".equals(n)) {
-                String name = x.attr("name");
-                if (name != null && name.length() > 0) {
-                    p.bookmarks.add(name);
-                    if ("bookmark".equals(n)) {
-                        pointBookmarks.add(name);
-                    }
-                }
-                x.skipElement();
-            } else if ("reference-mark".equals(n) || "reference-mark-start".equals(n)) {
-                // a reference mark is a bookmark a reference-ref names; the writer writes it
-                // as a reference mark again
-                String name = x.attr("name");
-                if (name != null && name.length() > 0) {
-                    p.bookmarks.add(name);
-                    referenceMarks.add(name);
-                    if ("reference-mark".equals(n)) {
-                        pointBookmarks.add(name);
-                    }
-                }
-                x.skipElement();
-            } else if ("soft-page-break".equals(n) || "bookmark-end".equals(n)
-                    || "reference-mark-end".equals(n)) {
-                x.skipElement();
+            } else if (mark(x, p)) {
+                continue;
             } else if ("note".equals(n)) {
                 note(x, p, props);
             } else if ("custom-shape".equals(n) && x.attr("name") != null
@@ -2176,7 +2159,8 @@ final class OdtReader {
                     }
                     if (instruction == null && "note-ref".equals(n) && x.attr("ref-name") != null) {
                         instruction = "NOTEREF " + x.attr("ref-name");
-                    } else if (instruction == null && "user-field-get".equals(n) && x.attr("name") != null) {
+                    } else if (instruction == null && ("user-field-get".equals(n) || "user-field-input".equals(n))
+                            && x.attr("name") != null) {
                         instruction = "DOCVARIABLE " + x.attr("name");
                     }
                 }
@@ -2213,20 +2197,45 @@ final class OdtReader {
                 // the end of the range, which only OpenDocument writes
                 p.text.append(new Field("", "", false).withOdfElement(n, attrs),
                         style(props, p.link, p.revision));
-            } else if (("meta".equals(n) || "meta-field".equals(n)) && x.attr("id") != null) {
+            } else if ("toc-mark".equals(n) || "toc-mark-start".equals(n) || "toc-mark-end".equals(n)) {
+                // a table of contents entry the text marks, which Word has no field for here:
+                // kept as the empty element it was, its level, id and entry text with it
+                String attrs = fieldAttributes(x);
+                x.skipElement();
+                p.text.append(new Field("", "", false).withOdfElement(n, attrs),
+                        style(props, p.link, p.revision));
+            } else if (("meta".equals(n) || "meta-field".equals(n))
+                    && (x.attr("id") != null || "meta".equals(n) && rdfaMeta(x))) {
                 // in-content metadata: its xml:id is what manifest.rdf states facts about, so
                 // a plain-text one stays the element it was, by that id; one holding markup
                 // reads its content as before and loses only the anchor. Plain text includes
                 // the text:s and text:tab that spell its white space, which a text:meta-field
                 // (tdf160877, whitespace.odt) commonly holds.
+                // A text:meta with no xml:id but RDFa attributes (xhtml:about, xhtml:property)
+                // states its facts in place, so it is kept the same way by every attribute it
+                // has; the bookmarks and reference marks it holds go to the paragraph, which
+                // keeps those by name (test_rdfmeta).
                 String id = x.attr("id");
-                String raw = x.rawElement();
-                String plain = plainMetaText(raw);
-                if (plain != null) {
-                    StringBuilder a = new StringBuilder(" xml:id=\"");
+                StringBuilder a = new StringBuilder();
+                if (id != null) {
+                    a.append(" xml:id=\"");
                     DocxWriter.esc(a, id);
+                    a.append('"');
+                } else {
+                    for (int i = 0; i < x.attrCount(); i++) {
+                        a.append(' ').append(x.attrName(i)).append("=\"");
+                        DocxWriter.esc(a, x.attrValue(i));
+                        a.append('"');
+                    }
+                }
+                String raw = x.rawElement();
+                String plain = plainMetaText(raw, id == null);
+                if (plain != null) {
+                    if (id == null) {
+                        marksIn(raw, p);
+                    }
                     p.text.append(new Field("", plain, false)
-                            .withOdfElement(n, a.append('"').toString()),
+                            .withOdfElement(n, a.toString()),
                             style(props, p.link, p.revision));
                 } else {
                     XmlScanner inner = new XmlScanner(new ByteArrayInputStream(raw.getBytes("UTF-8")));
@@ -2246,9 +2255,75 @@ final class OdtReader {
         }
     }
 
+    /// Whether the `text:meta` the scanner is on carries RDFa attributes of its own.
+    private static boolean rdfaMeta(XmlScanner x) {
+        for (int i = 0; i < x.attrCount(); i++) {
+            if (x.attrName(i).startsWith("xhtml:")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Whether `n` is a bookmark or reference mark element, which the paragraph keeps by name.
+    static boolean isMark(String n) {
+        return "bookmark".equals(n) || "bookmark-start".equals(n) || "bookmark-end".equals(n)
+                || "reference-mark".equals(n) || "reference-mark-start".equals(n)
+                || "reference-mark-end".equals(n);
+    }
+
+    /// Reads the bookmark, reference mark or soft page break the scanner is on into the
+    /// paragraph (marks are kept per paragraph by name, their ends implied), or answers false
+    /// for any other element.
+    private boolean mark(XmlScanner x, Para p) throws IOException {
+        String n = x.name;
+        if ("bookmark".equals(n) || "bookmark-start".equals(n)) {
+            String name = x.attr("name");
+            if (name != null && name.length() > 0) {
+                p.bookmarks.add(name);
+                if ("bookmark".equals(n)) {
+                    pointBookmarks.add(name);
+                }
+            }
+        } else if ("reference-mark".equals(n) || "reference-mark-start".equals(n)) {
+            // a reference mark is a bookmark a reference-ref names; the writer writes it
+            // as a reference mark again
+            String name = x.attr("name");
+            if (name != null && name.length() > 0) {
+                p.bookmarks.add(name);
+                referenceMarks.add(name);
+                if ("reference-mark".equals(n)) {
+                    pointBookmarks.add(name);
+                }
+            }
+        } else if (!"soft-page-break".equals(n) && !"bookmark-end".equals(n)
+                && !"reference-mark-end".equals(n)) {
+            return false;
+        }
+        x.skipElement();
+        return true;
+    }
+
+    /// Reads every bookmark and reference mark inside the element written whole in `raw` into
+    /// the paragraph, and nothing else.
+    private void marksIn(String raw, Para p) throws IOException {
+        XmlScanner x = new XmlScanner(new ByteArrayInputStream(StringUtil.getBytes(raw)), budget);
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.START && isMark(x.name)) {
+                mark(x, p);
+            }
+        }
+    }
+
     /// The text of the `text:meta` or `text:meta-field` written whole in `raw`, with its
     /// `text:s` and `text:tab` spelled out, or null when it holds any other markup.
     static String plainMetaText(String raw) throws IOException {
+        return plainMetaText(raw, false);
+    }
+
+    /// As [#plainMetaText(String)], passing over bookmarks and reference marks when `marks` is
+    /// true: the paragraph keeps those by name, so they need not stay inside the element.
+    static String plainMetaText(String raw, boolean marks) throws IOException {
         XmlScanner x = new XmlScanner(new ByteArrayInputStream(raw.getBytes("UTF-8")));
         int ev = x.next();
         while (ev != XmlScanner.START && ev != XmlScanner.EOF) {
@@ -2278,7 +2353,7 @@ final class OdtReader {
                 }
             } else if ("tab".equals(x.name)) {
                 b.append('\t');
-            } else {
+            } else if (!marks || !isMark(x.name)) {
                 return null;
             }
             x.skipElement();
@@ -2560,7 +2635,8 @@ final class OdtReader {
         "placeholder", "MACROBUTTON NoMacro", "conditional-text", "IF", "template-name", "TEMPLATE",
         "note-ref", "NOTEREF", "user-field-get", "DOCVARIABLE", "database-name", "DATABASE",
         "database-row-number", "MERGEREC", "database-next", "NEXT", "hidden-text", "IF",
-        "dde-connection", "DDEAUTO", "execute-macro", "MACROBUTTON", "page-count-range", "SECTIONPAGES"};
+        "dde-connection", "DDEAUTO", "execute-macro", "MACROBUTTON", "page-count-range", "SECTIONPAGES",
+        "user-field-input", "DOCVARIABLE", "database-row-select", "NEXTIF"};
 
     /// Whether field element `n` is one the writer cannot name from the Word instruction alone
     /// (an OpenDocument-only field, or one Word folds into a field of another name), so it is
@@ -2572,7 +2648,8 @@ final class OdtReader {
                 || "database-name".equals(n) || "database-row-number".equals(n)
                 || "database-next".equals(n) || "hidden-text".equals(n)
                 || "dde-connection".equals(n) || "execute-macro".equals(n)
-                || "page-count-range".equals(n);
+                || "page-count-range".equals(n) || "user-field-input".equals(n)
+                || "database-row-select".equals(n);
     }
 
     /// The attributes of a variable field as the file wrote them -- its name, value type,

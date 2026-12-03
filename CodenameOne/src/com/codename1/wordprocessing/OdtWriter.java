@@ -54,6 +54,8 @@ final class OdtWriter {
             + " xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\""
             + " xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\""
             + " xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\""
+            // the RDFa attributes a text:meta keeps (xhtml:about, xhtml:property)
+            + " xmlns:xhtml=\"http://www.w3.org/1999/xhtml\""
             + " xmlns:cn1=\"https://www.codenameone.com/ns/wordprocessing\""
             + " xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\""
             + OdfFrames.EXTRA_NS + " office:version=\"1.3\"";
@@ -1274,11 +1276,16 @@ final class OdtWriter {
     }
 
     private boolean keepOdfMark(Field f) {
-        boolean start = "alphabetical-index-mark-start".equals(f.odfElement);
-        if (!start && !"alphabetical-index-mark-end".equals(f.odfElement)) {
+        boolean toc = "toc-mark-start".equals(f.odfElement) || "toc-mark-end".equals(f.odfElement);
+        boolean start = "alphabetical-index-mark-start".equals(f.odfElement)
+                || "toc-mark-start".equals(f.odfElement);
+        if (!start && !toc && !"alphabetical-index-mark-end".equals(f.odfElement)) {
             return true;
         }
-        String id = OdfFrames.attr(f.odfAttributes == null ? "" : f.odfAttributes, "text:id");
+        // a range end is written only after its start; toc ranges are keyed apart, since the
+        // two kinds of mark number their ids independently
+        String id = (toc ? "toc:" : "")
+                + OdfFrames.attr(f.odfAttributes == null ? "" : f.odfAttributes, "text:id");
         if (start) {
             indexRanges.add(id);
             return true;
