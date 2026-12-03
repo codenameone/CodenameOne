@@ -63,13 +63,17 @@ public class BarcodesAndCalendarRangeScreenshotTest extends DualAppearanceBaseTe
 
     @Override
     protected void populate(Form form, String suffix) {
-        int size = CN.convertToPixels(14);
+        // Millimetres alone leave a low-density device too few pixels for one
+        // pixel per module (PDF417 is about 120 modules wide, Code 128 about 100),
+        // and BarcodeImage refuses a scale below 1, so each code gets a floor.
+        int size = Math.max(CN.convertToPixels(14), 160);
+        int wide = Math.max(size, 260);
         Container codes = new Container(new GridLayout(1, 4));
         codes.add(code(BarcodeImage.QR_CODE, "https://www.codenameone.com", size, size));
-        codes.add(code(BarcodeImage.PDF417, "CN1-4242", size, size / 2));
+        codes.add(code(BarcodeImage.PDF417, "CN1-4242", wide, size / 2));
         codes.add(code(BarcodeImage.AZTEC, "CN1-4242", size, size));
         codes.add(code(BarcodeImage.DATA_MATRIX, "CN1-4242", size, size));
-        Label strip = code(BarcodeImage.CODE_128, "CN1-0042", size * 3, size / 2);
+        Label strip = code(BarcodeImage.CODE_128, "CN1-0042", Math.max(size * 3, 2 * wide), size / 2);
 
         Calendar cal = new Calendar(InputComponentsScreenshotTest.utc(2026, java.util.Calendar.JUNE, 1).getTime(),
                 TimeZone.getTimeZone("GMT"));
