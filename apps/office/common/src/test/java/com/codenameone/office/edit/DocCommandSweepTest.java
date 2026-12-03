@@ -58,6 +58,9 @@ public class DocCommandSweepTest {
             "file.print", "file.printMarkup",
             "insert.picture", "insert.textFromFile", "edit.cut", "edit.copy", "edit.paste", "edit.pasteText",
             "edit.pasteMerge", "edit.pasteFormat",
+            // read aloud speaks through the machine's own voice on the JavaSE port (macOS `say`): a
+            // test never talks, and a hung voice once held the test fork open for half an hour
+            "review.readAloud",
             // the command palette is a window over the editor, which would wait here for a person
             "tools.search",
             // compare and combine open the other version through the file chooser; DocCommandsTest

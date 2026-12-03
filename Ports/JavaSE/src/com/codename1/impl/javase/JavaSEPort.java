@@ -7062,7 +7062,19 @@ public class JavaSEPort extends CodenameOneImplementation {
                     cmd.add(text);
                 }
                 try {
-                    new ProcessBuilder(cmd).inheritIO().start().waitFor();
+                    // Never inheritIO: the voice would hold the parent's stdout, and a parent
+                    // that waits for its output to close (a test runner's fork, a launcher)
+                    // waits for the whole utterance -- or forever, when the voice hangs.
+                    // Its output is drained here and discarded instead.
+                    Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+                    p.getOutputStream().close();
+                    java.io.InputStream out = p.getInputStream();
+                    byte[] sink = new byte[512];
+                    while (out.read(sink) >= 0) {
+                        // discard
+                    }
+                    out.close();
+                    p.waitFor();
                 } catch (Throwable err) {
                     com.codename1.io.Log.p("TTS failed: " + err.getMessage());
                 }
