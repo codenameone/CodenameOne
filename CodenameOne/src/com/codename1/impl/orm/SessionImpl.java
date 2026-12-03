@@ -494,6 +494,13 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     private boolean transaction;
     private boolean rollbackOnly;
     private boolean flushing;
+    // A read-only unit of work: queries do not flush first and committing does
+    // not flush at all; an explicit flush() still writes. This is what Spring
+    // does with Hibernate for @Transactional(readOnly = true), and it matters
+    // for more than writes: every auto-flush dirty-checks every entity the
+    // session holds, so a read that loads N entities and runs M queries did
+    // N x M comparisons -- the larger part of a storefront page's CPU.
+    private boolean manualFlush;
 
     public SessionImpl(SqlAccess sql) {
         this(sql, Models.snapshot());
@@ -564,7 +571,9 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             throw new PersistenceException("Transaction requires rollback");
         }
         try {
-            flush();
+            if (!manualFlush) {
+                flush();
+            }
             sql.commit();
             transaction = false;
             pruneForwards();
@@ -660,6 +669,16 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     @Override
     public boolean isRollbackOnly() {
         return rollbackOnly;
+    }
+    /// Makes this a read-only unit of work: queries stop flushing first and
+    /// committing stops flushing, while [#flush()] called explicitly still
+    /// writes. The backend sets it for `@Transactional(readOnly = true)`.
+    public void setManualFlush(boolean manualFlush) {
+        this.manualFlush = manualFlush;
+    }
+    /// True when queries and commits do not flush; see [#setManualFlush(boolean)].
+    public boolean isManualFlush() {
+        return manualFlush;
     }
     @Override
     public boolean contains(Object entity) {
@@ -3480,7 +3499,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     }
     void autoFlush() {
         check();
-        if (transaction && !flushing && loading == 0 && mergeDepth == 0) {
+        if (transaction && !manualFlush && !flushing && loading == 0 && mergeDepth == 0) {
             flush();
         }
     }

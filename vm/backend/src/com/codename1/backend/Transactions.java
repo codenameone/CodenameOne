@@ -721,7 +721,10 @@ public final class Transactions {
     }
 
     private static void flushSession(Physical p) throws IOException {
-        if (p.session != null && p.session.isTransactionActive()) {
+        // A read-only transaction does not flush, as with Spring and Hibernate:
+        // what it changed in memory is not written. PostgreSQL and MySQL would
+        // refuse the write inside BEGIN READ ONLY anyway.
+        if (p.session != null && !p.readOnly && p.session.isTransactionActive()) {
             try {
                 p.session.flush();
             } catch (RuntimeException err) {
@@ -857,6 +860,9 @@ public final class Transactions {
         // Joins: the adapter under it sees the thread's transaction on its pool
         // and pins that connection instead of sending a BEGIN of its own.
         session.beginTransaction();
+        if (p.readOnly && session instanceof com.codename1.impl.orm.SessionImpl) {
+            ((com.codename1.impl.orm.SessionImpl) session).setManualFlush(true);
+        }
         p.session = session;
         return session;
     }

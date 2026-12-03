@@ -401,6 +401,35 @@ class ManagedSessionTest {
         } finally { db.close(); }
     }
 
+    /// A read-only transaction flushes neither before a query nor at commit, as
+    /// Spring with Hibernate; a read-write one does both. Before this, every
+    /// query in a read-only page dirty-checked every entity the session held.
+    @Test void readOnlyTransactionsDoNotFlush(@org.junit.jupiter.api.io.TempDir java.io.File dir) throws Exception {
+        Models.register(new Model());
+        com.codename1.backend.DataSource pool=com.codename1.backend.DataSource.open(new java.io.File(dir,"ro.db").getAbsolutePath(),1,1000,10000);
+        try {
+            final EntityManager em=EntityManager.open(pool);
+            Session setup=em.openSession();
+            final long id;
+            try { setup.createTables();setup.beginTransaction();Record r=new Record();r.name="kept";setup.persist(r);setup.commitTransaction();id=r.id; }
+            finally { setup.close(); }
+            final Session injected=new com.codename1.impl.backend.TransactionSession(em);
+            final String count="SELECT COUNT(*) FROM managed_record WHERE name=:n";
+            for(final boolean readOnly:new boolean[]{true,false}) {
+                final String name=readOnly?"read-only":"read-write";
+                Long seen=(Long)com.codename1.backend.Transactions.execute(com.codename1.backend.annotations.Propagation.REQUIRED,readOnly,-1,
+                        com.codename1.backend.annotations.Isolation.DEFAULT,()->{
+                    injected.find(Record.class,id).name=name;
+                    return injected.createNativeQuery(count,Long.class).setParameter("n",name).first();
+                });
+                assertEquals(Long.valueOf(readOnly?0:1),seen,name+": query before the end of the transaction");
+                Session check=em.openSession();
+                try { assertEquals(readOnly?"kept":"read-write",check.find(Record.class,id).name,name+": after commit"); }
+                finally { check.close(); }
+            }
+        } finally { pool.close(); }
+    }
+
     @Test void mergeDoesNotResurrectMissingAssignedVersionedRows() throws Exception {
         for(boolean composite:new boolean[]{false,true}) {
             Database db=Database.open(":memory:");
