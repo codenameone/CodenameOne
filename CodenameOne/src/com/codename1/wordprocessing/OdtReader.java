@@ -1234,7 +1234,10 @@ final class OdtReader {
                 // a deletion whose text is blank held markup the model has no run for (a
                 // placeholder): its region goes back as read
                 boolean blank = body.length() > 0 && text.plainText().trim().length() == 0;
-                if ((hasList || objects) && text.length() > 0 || blank) {
+                // a bookmark inside deleted text has no place in the model's deleted runs (marks
+                // are kept per paragraph): the region goes back as read, the marks inside it
+                boolean marks = body.indexOf("<text:bookmark") >= 0;
+                if ((hasList || objects || marks) && text.length() > 0 || blank) {
                     if (frames == null) {
                         frames = new OdfFrames(parts);
                     }

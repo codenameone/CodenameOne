@@ -95,6 +95,8 @@ final class DocxReader {
     private final Map<String, List<Block>> endnotes = new HashMap<String, List<Block>>();
     private final Map<String, String[]> commentData = new HashMap<String, String[]>();
     private final Map<String, String[]> commentStarts = new HashMap<String, String[]>();
+    // the tracked insertion around each comment's reference run, by comment id
+    private final Map<String, Revision> commentRevisions = new HashMap<String, Revision>();
     private final Map<String, String[]> commentEnds = new HashMap<String, String[]>();
     private final List<String> commentOrder = new ArrayList<String>();
     private String majorFont = "Calibri Light";
@@ -1680,6 +1682,10 @@ final class DocxReader {
                     : data[1], data == null ? null : data[2], ex != null && ex[0].length() > 0,
                     start[0], Integer.parseInt(start[1]), end[0], Integer.parseInt(end[1]),
                     ex == null || ex[1] == null ? null : "c" + ex[1]));
+            Revision inserted = commentRevisions.get(id);
+            if (inserted != null) {
+                out.set(out.size() - 1, out.get(out.size() - 1).withRevision(inserted));
+            }
             String durable = durableIds.get(id);
             if (durable != null) {
                 out.set(out.size() - 1, out.get(out.size() - 1).withDurableId(durable,
@@ -3948,6 +3954,10 @@ final class DocxReader {
                 // a comment anchored by its reference alone, with no range around any text:
                 // it marks the point where the reference sits
                 String id = x.attr("id");
+                if (id != null && st.revision != null && Revision.INSERT.equals(st.revision.kind)) {
+                    // the reference run sits in a w:ins: the comment is itself a tracked insertion
+                    commentRevisions.put(id, st.revision);
+                }
                 if (id != null && !commentStarts.containsKey(id)) {
                     String[] at = new String[] {st.id, String.valueOf(st.text.length())};
                     commentStarts.put(id, at);
