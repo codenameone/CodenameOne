@@ -23,6 +23,7 @@
 
 package com.codename1.gaming.platformer.view;
 
+import com.codename1.gaming.GameCamera;
 import com.codename1.gaming.platformer.WorldEvent;
 
 /// "Juice": what the player sees and hears when something happens, chosen per
@@ -30,7 +31,7 @@ import com.codename1.gaming.platformer.WorldEvent;
 ///
 /// A `Reaction` bundles a camera shake, a screen flash, a sound name and a
 /// particle burst. `PlatformView` runs every event of every tick through
-/// `#react`, which shakes its `PlatformCamera` and hands the sound and the burst
+/// `#react`, which shakes the `GameCamera` and hands the sound and the burst
 /// to a `Sink` the game supplies (a `com.codename1.gaming.SoundPool`, a
 /// `com.codename1.gaming.ParticleEmitter`, a haptic tap). The defaults make a
 /// level feel alive before any tuning: landings thud, stomps pop, hits shake.
@@ -220,7 +221,7 @@ public class Feedback {
     /// - `aboutPlayer`: whether the player is its subject
     /// - `camera`: shaken, may be null
     /// - `sink`: receives sounds and particles, may be null
-    public void react(WorldEvent e, boolean aboutPlayer, PlatformCamera camera, Sink sink) {
+    public void react(WorldEvent e, boolean aboutPlayer, GameCamera camera, Sink sink) {
         Reaction r = reactions[e.getType() & 31];
         if (r == null) {
             return;

@@ -271,7 +271,7 @@ plays every demo to the end. A level edit that breaks a demo fails the test.
 === Drawing the world
 
 `PlatformView` is a `GameView` that plays a world on screen. It bakes tiles
-into chunk images, follows the hero with a `PlatformCamera` and turns each
+into chunk images, follows the hero with `GameCamera`'s follow mode and turns each
 tick's `WorldEvent` into particles, sounds and screen shake through
 `Feedback`. A `PlatformArt` supplies every image. `ProceduralArt` draws
 placeholder art so a level runs before any art exists, and `ActorAnimator`

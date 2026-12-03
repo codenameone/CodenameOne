@@ -51,6 +51,27 @@ import com.codename1.gpu.Camera;
 /// `com.codename1.gpu` package uses), and sprite sizes are world units rather than
 /// pixels -- use `Sprite#setSize(float, float)` or `Sprite#setScale(float)` to pick a
 /// world-space size.
+///
+/// #### Following a target
+///
+/// In either mode the camera can also follow a moving target, as a
+/// side-scroller or a top-down game needs: it keeps the target inside a dead
+/// zone, leads in the direction the target faces, eases toward where it wants
+/// to be, stays inside bounds (normally the level) and shakes on demand. The
+/// follow state is plain arithmetic in world pixels: call `#follow` once per
+/// rendered frame with the target's center, then scroll the scene to
+/// `#getViewX()`/`#getViewY()` -- `Scene#setCamera(int, int)` in 2D, or derive
+/// the eye and target from them in perspective mode.
+///
+/// ```java
+/// GameCamera cam = getCamera();
+/// cam.setViewSize(getWidth(), getHeight());
+/// cam.setBounds(0, 0, levelWidth, levelHeight);
+/// cam.setDeadZone(0.15, 0.25);
+/// // every frame:
+/// cam.follow(heroX, heroY, heroFacing, deltaSeconds);
+/// getScene().setCamera((int) cam.getViewX(), (int) cam.getViewY());
+/// ```
 public class GameCamera {
     /// Orthographic, pixel-space 2D rendering (the default).
     public static final int MODE_ORTHO_2D = 0;
@@ -238,5 +259,213 @@ public class GameCamera {
     /// returned array is reused -- copy it if you need to keep it.
     float[] getBillboardBasis() {
         return basis;
+    }
+
+    // ---- Following a target ----------------------------------------------
+
+    private double viewX;
+    private double viewY;
+    private double viewWidth;
+    private double viewHeight;
+    private double minX;
+    private double minY;
+    private double maxX = Double.MAX_VALUE;
+    private double maxY = Double.MAX_VALUE;
+    private double deadZoneWidth = 0.15;
+    private double deadZoneHeight = 0.25;
+    private double lookAhead = 0.12;
+    private double smoothing = 8;
+    private double lead;
+    private double shakeAmplitude;
+    private double shakeTime;
+    private double shakeDuration;
+    private double offsetX;
+    private double offsetY;
+    private long shakeSeed = 0x2545F4914F6CDD1DL;
+    private boolean placed;
+
+    /// Sets the size of the view in world pixels.
+    ///
+    /// #### Parameters
+    ///
+    /// - `width`: the width
+    /// - `height`: the height
+    public void setViewSize(double width, double height) {
+        this.viewWidth = width;
+        this.viewHeight = height;
+    }
+
+    /// Keeps the view inside a rectangle, normally the level.
+    ///
+    /// #### Parameters
+    ///
+    /// - `left`: the left edge
+    /// - `top`: the top edge
+    /// - `right`: the right edge
+    /// - `bottom`: the bottom edge
+    public void setBounds(double left, double top, double right, double bottom) {
+        minX = left;
+        minY = top;
+        maxX = right;
+        maxY = bottom;
+    }
+
+    /// Sets the dead zone, as fractions of the view, inside which the target moves
+    /// without moving the camera.
+    ///
+    /// #### Parameters
+    ///
+    /// - `width`: fraction of the view width
+    /// - `height`: fraction of the view height
+    public void setDeadZone(double width, double height) {
+        deadZoneWidth = width;
+        deadZoneHeight = height;
+    }
+
+    /// How far ahead of the target the camera leads, as a fraction of the view
+    /// width.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fraction`: 0 for none
+    public void setLookAhead(double fraction) {
+        lookAhead = fraction;
+    }
+
+    /// How quickly the camera catches up; higher is snappier, 0 snaps at once.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rate`: per second
+    public void setSmoothing(double rate) {
+        smoothing = rate;
+    }
+
+    /// Starts a shake that fades out.
+    ///
+    /// #### Parameters
+    ///
+    /// - `amplitude`: the strongest offset in pixels
+    /// - `seconds`: how long it lasts
+    public void shake(double amplitude, double seconds) {
+        if (amplitude >= shakeAmplitude * remainingShake()) {
+            shakeAmplitude = amplitude;
+            shakeDuration = seconds;
+            shakeTime = seconds;
+        }
+    }
+
+    private double remainingShake() {
+        return shakeDuration <= 0 ? 0 : shakeTime / shakeDuration;
+    }
+
+    /// Jumps straight to a target, as at the start of a level or after a respawn.
+    ///
+    /// #### Parameters
+    ///
+    /// - `targetX`: the target's center
+    /// - `targetY`: the target's center
+    public void snapTo(double targetX, double targetY) {
+        viewX = targetX - viewWidth / 2;
+        viewY = targetY - viewHeight / 2;
+        lead = 0;
+        clamp();
+        placed = true;
+    }
+
+    /// Moves the camera for one frame.
+    ///
+    /// #### Parameters
+    ///
+    /// - `targetX`: the target's center
+    /// - `targetY`: the target's center
+    /// - `facing`: 1 right, -1 left
+    /// - `seconds`: time since the last frame
+    public void follow(double targetX, double targetY, int facing, double seconds) {
+        if (!placed) {
+            snapTo(targetX, targetY);
+        }
+        double wantLead = facing * lookAhead * viewWidth;
+        double k = smoothing <= 0 ? 1 : Math.min(1, smoothing * seconds);
+        lead += (wantLead - lead) * k * 0.5;
+        double cx = viewX + viewWidth / 2 - lead;
+        double cy = viewY + viewHeight / 2;
+        double hw = deadZoneWidth * viewWidth / 2;
+        double hh = deadZoneHeight * viewHeight / 2;
+        double wantX = viewX;
+        double wantY = viewY;
+        if (targetX > cx + hw) {
+            wantX += targetX - (cx + hw);
+        } else if (targetX < cx - hw) {
+            wantX += targetX - (cx - hw);
+        }
+        if (targetY > cy + hh) {
+            wantY += targetY - (cy + hh);
+        } else if (targetY < cy - hh) {
+            wantY += targetY - (cy - hh);
+        }
+        viewX += (wantX - viewX) * k;
+        viewY += (wantY - viewY) * k;
+        clamp();
+        offsetX = 0;
+        offsetY = 0;
+        if (shakeTime > 0) {
+            shakeTime = Math.max(0, shakeTime - seconds);
+            double a = shakeAmplitude * remainingShake();
+            offsetX = (nextUnit() * 2 - 1) * a;
+            offsetY = (nextUnit() * 2 - 1) * a;
+        }
+    }
+
+    private double nextUnit() {
+        shakeSeed ^= shakeSeed << 13;
+        shakeSeed ^= shakeSeed >>> 7;
+        shakeSeed ^= shakeSeed << 17;
+        return ((shakeSeed >>> 11) & 0xfffff) / (double) 0x100000;
+    }
+
+    private void clamp() {
+        double right = maxX - viewWidth;
+        double bottom = maxY - viewHeight;
+        viewX = right < minX ? (minX + maxX - viewWidth) / 2 : Math.max(minX, Math.min(right, viewX));
+        // A level shorter than the view keeps its floor on the bottom edge: the
+        // extra room goes to the sky above, never to a void under the ground.
+        viewY = bottom < minY ? bottom : Math.max(minY, Math.min(bottom, viewY));
+    }
+
+    /// The left edge of the view, shake included.
+    ///
+    /// #### Returns
+    ///
+    /// world pixels
+    public double getViewX() {
+        return viewX + offsetX;
+    }
+
+    /// The top edge of the view, shake included.
+    ///
+    /// #### Returns
+    ///
+    /// world pixels
+    public double getViewY() {
+        return viewY + offsetY;
+    }
+
+    /// The view width.
+    ///
+    /// #### Returns
+    ///
+    /// world pixels
+    public double getViewWidth() {
+        return viewWidth;
+    }
+
+    /// The view height.
+    ///
+    /// #### Returns
+    ///
+    /// world pixels
+    public double getViewHeight() {
+        return viewHeight;
     }
 }

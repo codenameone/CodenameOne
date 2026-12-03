@@ -23,6 +23,7 @@
 
 package com.codename1.gaming.platformer.view;
 
+import com.codename1.gaming.GameCamera;
 import com.codename1.gaming.platformer.MovementState;
 import com.codename1.gaming.platformer.WorldEvent;
 import org.junit.jupiter.api.Test;
@@ -36,56 +37,56 @@ class PlatformViewLogicTest {
 
     @Test
     void cameraStaysStillInsideTheDeadZoneAndFollowsOutsideIt() {
-        PlatformCamera cam = new PlatformCamera();
+        GameCamera cam = new GameCamera();
         cam.setViewSize(200, 100);
         cam.setBounds(0, 0, 2000, 500);
         cam.setLookAhead(0);
         cam.setSmoothing(0);
         cam.snapTo(500, 250);
-        double x0 = cam.getX();
-        cam.update(505, 250, 1, 1 / 60.0);
-        assertEquals(x0, cam.getX(), 1e-9, "inside the dead zone");
-        cam.update(700, 250, 1, 1 / 60.0);
-        assertTrue(cam.getX() > x0 + 150, "followed out of the dead zone");
+        double x0 = cam.getViewX();
+        cam.follow(505, 250, 1, 1 / 60.0);
+        assertEquals(x0, cam.getViewX(), 1e-9, "inside the dead zone");
+        cam.follow(700, 250, 1, 1 / 60.0);
+        assertTrue(cam.getViewX() > x0 + 150, "followed out of the dead zone");
     }
 
     @Test
     void cameraNeverLeavesTheLevel() {
-        PlatformCamera cam = new PlatformCamera();
+        GameCamera cam = new GameCamera();
         cam.setViewSize(200, 100);
         cam.setBounds(0, 0, 1000, 300);
         cam.snapTo(5, 5);
-        assertEquals(0, cam.getX(), 1e-9);
-        assertEquals(0, cam.getY(), 1e-9);
+        assertEquals(0, cam.getViewX(), 1e-9);
+        assertEquals(0, cam.getViewY(), 1e-9);
         cam.snapTo(5000, 5000);
-        assertEquals(800, cam.getX(), 1e-9);
-        assertEquals(200, cam.getY(), 1e-9);
+        assertEquals(800, cam.getViewX(), 1e-9);
+        assertEquals(200, cam.getViewY(), 1e-9);
         cam.setBounds(0, 0, 100, 50);
         cam.snapTo(0, 0);
-        assertEquals(-50, cam.getX(), 1e-9, "a level narrower than the view is centered");
-        assertEquals(-50, cam.getY(), 1e-9, "a level shorter than the view keeps its floor on the bottom edge");
+        assertEquals(-50, cam.getViewX(), 1e-9, "a level narrower than the view is centered");
+        assertEquals(-50, cam.getViewY(), 1e-9, "a level shorter than the view keeps its floor on the bottom edge");
     }
 
     @Test
     void shakeFadesOut() {
-        PlatformCamera cam = new PlatformCamera();
+        GameCamera cam = new GameCamera();
         cam.setViewSize(200, 100);
         cam.setBounds(-10000, -10000, 10000, 10000);
         cam.setSmoothing(0);
         cam.setLookAhead(0);
         cam.snapTo(0, 0);
-        double base = cam.getX();
+        double base = cam.getViewX();
         cam.shake(10, 0.5);
         boolean moved = false;
         for (int i = 0; i < 10; i++) {
-            cam.update(0, 0, 1, 1 / 60.0);
-            moved |= Math.abs(cam.getX() - base) > 0.01;
+            cam.follow(0, 0, 1, 1 / 60.0);
+            moved |= Math.abs(cam.getViewX() - base) > 0.01;
         }
         assertTrue(moved);
         for (int i = 0; i < 60; i++) {
-            cam.update(0, 0, 1, 1 / 60.0);
+            cam.follow(0, 0, 1, 1 / 60.0);
         }
-        assertEquals(base, cam.getX(), 1e-9);
+        assertEquals(base, cam.getViewX(), 1e-9);
     }
 
     @Test
@@ -136,7 +137,7 @@ class PlatformViewLogicTest {
             }
         };
         Feedback f = new Feedback();
-        PlatformCamera cam = new PlatformCamera();
+        GameCamera cam = new GameCamera();
         cam.setViewSize(100, 100);
         cam.setBounds(-1000, -1000, 1000, 1000);
         cam.setSmoothing(0);

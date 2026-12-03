@@ -34,7 +34,7 @@
   <text xml:space="preserve" x="434" y="168" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="start" fill="#4a6fa5">PlatformArt / SheetImport</text>
   <text xml:space="preserve" x="434" y="181" font-family="Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222222">tiles, sprite sheets, animation clips</text>
   <rect x="420" y="196" width="300" height="36" rx="4" fill="#ffffff" stroke="#4a6fa5" stroke-width="1.5"/>
-  <text xml:space="preserve" x="434" y="212" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="start" fill="#4a6fa5">PlatformCamera</text>
+  <text xml:space="preserve" x="434" y="212" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="start" fill="#4a6fa5">GameCamera, follow mode</text>
   <text xml:space="preserve" x="434" y="225" font-family="Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222222">dead zone, look ahead, shake</text>
   <rect x="420" y="240" width="300" height="36" rx="4" fill="#ffffff" stroke="#4a6fa5" stroke-width="1.5"/>
   <text xml:space="preserve" x="434" y="256" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="start" fill="#4a6fa5">Feedback</text>

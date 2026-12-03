@@ -44,7 +44,7 @@ import java.util.Map;
 /// entity (`Relic`), `GameRules`-style counters (relics found), enemies
 /// whose defeat opens a gate (`"opens"`), an aimed gun (`WeaponAbility`,
 /// eight-way), swimming and ladders, and the camera locked to the room the
-/// hero is in (`PlatformCamera.setBounds`), with a minimap of the rooms seen.
+/// hero is in (`GameCamera.setBounds`), with a minimap of the rooms seen.
 public class Hollowdeep extends Game {
     /// The counter holding the relics found.
     public static final int RELICS = 0;
@@ -168,7 +168,7 @@ public class Hollowdeep extends Game {
                 room = i;
                 seen[i] = true;
                 double px = ts >> 16;
-                view.getPlatformCamera().setBounds(r[0] * px, r[1] * px, (r[0] + r[2]) * px, (r[1] + r[3]) * px);
+                view.getCamera().setBounds(r[0] * px, r[1] * px, (r[0] + r[2]) * px, (r[1] + r[3]) * px);
             }
         }
     }

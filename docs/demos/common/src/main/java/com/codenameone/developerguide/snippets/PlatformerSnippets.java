@@ -178,8 +178,8 @@ public class PlatformerSnippets {
         // tag::platformer-view[]
         view.addBackground(clouds, 0.2f, 0);    // far: moves at a fifth of the camera
         view.addBackground(hills, 0.5f, 40);    // nearer: half speed
-        view.getPlatformCamera().setDeadZone(48, 32);
-        view.getPlatformCamera().setLookAhead(0.2);
+        view.getCamera().setDeadZone(48, 32);
+        view.getCamera().setLookAhead(0.2);
         view.setDepth(true);                    // the same world, drawn in 2.5D
         view.setDepthLook(40f, 0.25f, 1.5f);
         // end::platformer-view[]

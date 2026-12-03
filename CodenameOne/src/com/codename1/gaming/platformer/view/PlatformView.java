@@ -24,6 +24,7 @@
 package com.codename1.gaming.platformer.view;
 
 import com.codename1.gaming.AnimatedModel;
+import com.codename1.gaming.GameCamera;
 import com.codename1.gaming.GameView;
 import com.codename1.gaming.Model;
 import com.codename1.gaming.Sprite;
@@ -50,7 +51,7 @@ import java.util.Map;
 
 /// Plays a `PlatformWorld` on screen: steps it at a fixed 60 Hz from the player's
 /// input, draws it through a `PlatformArt`, follows the player with a
-/// `PlatformCamera` and plays each tick's events through `Feedback`.
+/// `GameCamera`'s follow mode and plays each tick's events through `Feedback`.
 ///
 /// ```java
 /// import com.codename1.gaming.platformer.*;
@@ -92,7 +93,7 @@ public class PlatformView extends GameView {
 
     private PlatformWorld world;
     private PlatformArt art;
-    private final PlatformCamera camera = new PlatformCamera();
+    private final GameCamera camera;
     private Feedback feedback = new Feedback();
     private InputMapper mapper = new InputMapper();
     private InputSource source;
@@ -202,6 +203,7 @@ public class PlatformView extends GameView {
     /// - `art`: draws it
     public PlatformView(PlatformWorld world, PlatformArt art) {
         setFixedTimestep(1.0 / PlatformWorld.TICKS_PER_SECOND);
+        camera = getCamera();
         Image white = Image.createImage(1, 1, 0xffffffff);
         flash = new Sprite(white);
         flash.setAnchor(0, 0);
@@ -570,15 +572,6 @@ public class PlatformView extends GameView {
     /// - `all`: true to frame every player
     public void setFrameAllPlayers(boolean all) {
         frameAllPlayers = all;
-    }
-
-    /// The camera, to tune its dead zone, look-ahead and smoothing.
-    ///
-    /// #### Returns
-    ///
-    /// the camera
-    public PlatformCamera getPlatformCamera() {
-        return camera;
     }
 
     /// The feedback, to change what events look and sound like.
@@ -1028,14 +1021,14 @@ public class PlatformView extends GameView {
         camera.setViewSize(vw / scale, vh / scale);
         Actor p = world.getPlayer();
         if (spread != null) {
-            camera.update((spread[0] + spread[2]) / 2, (spread[1] + spread[3]) / 2, 0, deltaSeconds);
+            camera.follow((spread[0] + spread[2]) / 2, (spread[1] + spread[3]) / 2, 0, deltaSeconds);
         } else if (p != null && p.isAlive()) {
             Shown ps = shown.get(p);
             Body b = p.getBody();
             double cx = ps == null ? (b.x + b.w / 2) / 65536.0 : ps.prevX + (ps.x - ps.prevX) * alpha;
             double cy = ps == null ? (b.y + b.h / 2) / 65536.0
                     : ps.prevY + (ps.y - ps.prevY) * alpha - (b.h / 65536.0) / 2;
-            camera.update(cx, cy, p.getFacing(), deltaSeconds);
+            camera.follow(cx, cy, p.getFacing(), deltaSeconds);
         }
         feedback.update(deltaSeconds);
         updateParticles(deltaSeconds);
@@ -1054,8 +1047,8 @@ public class PlatformView extends GameView {
             flash.setColor(f);
             if (depth) {
                 double ts = (g.getTileSize() >> 16);
-                double cx = (camera.getX() + camera.getViewWidth() / 2) / ts;
-                double cy = -(camera.getY() + camera.getViewHeight() / 2) / ts;
+                double cx = (camera.getViewX() + camera.getViewWidth() / 2) / ts;
+                double cy = -(camera.getViewY() + camera.getViewHeight() / 2) / ts;
                 double dist = cameraDistance();
                 double hh = 2 * (dist / 2) * Math.tan(Math.toRadians(fov / 2)) * 1.2;
                 flash.setAnchor(0.5, 0.5);
@@ -1181,8 +1174,8 @@ public class PlatformView extends GameView {
     }
 
     private void positionFlat(double alpha) {
-        double camX = camera.getX();
-        double camY = camera.getY();
+        double camX = camera.getViewX();
+        double camY = camera.getViewY();
         getScene().setCamera((int) Math.round(camX * scale), (int) Math.round(camY * scale));
         for (int i = 0; i < chunks.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             Sprite s = chunks[i];
@@ -1225,8 +1218,8 @@ public class PlatformView extends GameView {
 
     private void positionDepth(double alpha) {
         double ts = (world.getGrid().getTileSize() >> 16);
-        double cx = (camera.getX() + camera.getViewWidth() / 2) / ts;
-        double cy = -(camera.getY() + camera.getViewHeight() / 2) / ts;
+        double cx = (camera.getViewX() + camera.getViewWidth() / 2) / ts;
+        double cy = -(camera.getViewY() + camera.getViewHeight() / 2) / ts;
         double dist = cameraDistance();
         getCamera().setPosition((float) cx, (float) (cy + dist * depthTilt), (float) dist);
         getCamera().setTarget((float) cx, (float) cy, 0f);

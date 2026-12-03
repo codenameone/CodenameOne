@@ -27,7 +27,7 @@
 /// `PlatformView` is a `com.codename1.gaming.GameView` that steps the world at a
 /// fixed 60 Hz from an `InputMapper` (keyboard, gamepad, on-screen controls),
 /// interpolates drawing between ticks, follows the player with a
-/// `PlatformCamera` (dead zone, look-ahead, level bounds, shake) and plays each
+/// `GameCamera`'s follow mode (dead zone, look-ahead, level bounds, shake) and plays each
 /// tick's events through `Feedback`. What it draws comes from a `PlatformArt`;
 /// `ProceduralArt` draws everything from code so a level is playable before any
 /// art exists, and `ActorAnimator` maps movement states to sprite-sheet frames.

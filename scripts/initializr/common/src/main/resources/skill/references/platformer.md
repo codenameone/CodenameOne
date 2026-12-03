@@ -109,7 +109,7 @@ Nothing genre-specific is hard-wired; a game supplies it:
 - **Two players on one screen**: `world.step(int[] inputs)`, `view.setPlayerMappers(
   InputMapper.forPlayer(0), InputMapper.forPlayer(1))`, `view.setFrameAllPlayers(true)`.
 - **Camera**: `setVisibleRows`, `setMinVisibleColumns` (portrait phones), `setZoom`;
-  `PlatformCamera` has dead zone, look-ahead, bounds and shake.
+  The follow mode of `GameCamera` (`view.getCamera()`) has dead zone, look-ahead, bounds and shake.
 - **Weapons**: projectile, melee, hitscan, 8-way aim, ammo (`WeaponAbility`, tuning keys).
 - **2.5D**: `setDepth(true)`, `setDepthLook(fov, tilt, blockDepth)`, `setDepthTextures(...)`;
   `setModels(PlatformModels)` draws actors as skinned glTF models (`model`, `clip`, `height`
