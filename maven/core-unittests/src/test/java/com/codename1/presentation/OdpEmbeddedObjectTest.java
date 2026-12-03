@@ -167,4 +167,33 @@ class OdpEmbeddedObjectTest extends UITestBase {
         assertFalse(out.containsKey("Object 1/content.xml"));
         assertFalse(new String(out.get("content.xml"), "UTF-8").indexOf("draw:object") >= 0);
     }
+
+    /// A glTF model's poster sits under `Models/Fallbacks/` and is written back as a
+    /// `Pictures/` part: the same bytes under another name are no lost embedded object.
+    @Test
+    void aModelPosterWrittenUnderAnotherNameIsNotALoss() throws Exception {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        ZipOutputStream z = new ZipOutputStream(bo);
+        put(z, "mimetype", "application/vnd.oasis.opendocument.presentation".getBytes("UTF-8"));
+        put(z, "META-INF/manifest.xml", ("<manifest:manifest xmlns:manifest="
+                + "\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\"/>").getBytes("UTF-8"));
+        put(z, "content.xml", ("<office:document-content" + NS + "><office:body><office:presentation>"
+                + "<draw:page draw:name=\"p1\"><draw:frame svg:x=\"1cm\" svg:y=\"1cm\" svg:width=\"4cm\""
+                + " svg:height=\"2cm\"><draw:plugin xlink:href=\"Models/m/m.json\""
+                + " draw:mime-type=\"model/vnd.gltf+json\"><draw:param draw:name=\"Loop\""
+                + " draw:value=\"true\"/></draw:plugin>"
+                + "<draw:image xlink:href=\"Models/Fallbacks/m.png\"/></draw:frame></draw:page>"
+                + "</office:presentation></office:body></office:document-content>").getBytes("UTF-8"));
+        put(z, "Models/m/m.json", "{\"buffers\":{}}".getBytes("UTF-8"));
+        put(z, "Models/Fallbacks/m.png", PNG);
+        z.close();
+        byte[] src = bo.toByteArray();
+        Presentation p = Presentation.read(new ByteArrayInputStream(src), Presentation.Format.ODP);
+        byte[] written = p.toBytes(Presentation.Format.ODP);
+        Map<String, byte[]> out = entries(written);
+        assertNotNull(out.get("Models/m/m.json"));
+        assertFalse(out.containsKey("Models/Fallbacks/m.png"));
+        java.util.List<String> lost = com.codename1.impl.office.PackagePassthrough.losses(src, written);
+        assertFalse(lost.contains("an embedded object"), lost.toString());
+    }
 }

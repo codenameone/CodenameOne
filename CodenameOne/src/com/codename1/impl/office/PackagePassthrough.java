@@ -8197,13 +8197,42 @@ public final class PackagePassthrough {
         return false;
     }
 
+    /// True when a part missing from the output under its own name was written under
+    /// another one, byte for byte: a glTF model's `Models/Fallbacks` poster comes back as a
+    /// `Pictures/` part the frame then names, which is the same picture, not a lost object.
+    /// Only a match under `Pictures/` counts: two objects often share an identical
+    /// `styles.xml`, and one dropped must still be reported though its twin was kept.
+    private static boolean carriedUnderAnotherName(byte[] part, Map<String, byte[]> out) {
+        if (part == null || part.length == 0) {
+            return false;
+        }
+        for (Map.Entry<String, byte[]> e : out.entrySet()) {
+            byte[] o = e.getValue();
+            if (e.getKey().startsWith("Pictures/") && o != null && o.length == part.length
+                    && sameBytes(o, part)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean sameBytes(byte[] a, byte[] b) {
+        for (int i = 0; i < a.length; i++) {
+            if (a[i] != b[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static void odfLosses(Map<String, byte[]> src, Map<String, byte[]> out,
             Set<String> labels) {
         Set<String> objects = new HashSet<String>();
         for (String name : src.keySet()) {
             if (name.startsWith("META-INF/") && name.indexOf("signatures") >= 0) {
                 labels.add("the digital signature");
-            } else if (odfKeeps(name) && !out.containsKey(name)) {
+            } else if (odfKeeps(name) && !out.containsKey(name)
+                    && !carriedUnderAnotherName(src.get(name), out)) {
                 int slash = name.indexOf('/');
                 objects.add(slash > 0 ? name.substring(0, slash) : name);
             }
