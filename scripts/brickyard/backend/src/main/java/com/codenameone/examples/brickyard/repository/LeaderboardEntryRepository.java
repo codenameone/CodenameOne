@@ -48,12 +48,16 @@ public interface LeaderboardEntryRepository extends CrudRepository<LeaderboardEn
     List<Object[]> totals(@Param("e") String experienceId, @Param("s") String stat, @Param("from") long from,
             PageRequest page);
 
-    /// As [#totals], limited to `users`.
+    /// As [#totals], limited to `me` and the users `me` has as friends. The
+    /// friend set is a subquery rather than a bound `in` list: a list grows
+    /// with the friend count and hits the database's bind-parameter cap,
+    /// while chunking it would rank and limit per chunk, not over the set.
     @Query("select l.userId, sum(l.statValue) from LeaderboardEntry l where l.experienceId = :e and l.stat = :s "
-            + "and l.dayStart >= :from and l.userId in :u group by l.userId "
+            + "and l.dayStart >= :from and (l.userId = :me or l.userId in "
+            + "(select f.friend from Friend f where f.username = :me)) group by l.userId "
             + "order by sum(l.statValue) desc, l.userId asc")
-    List<Object[]> totalsOf(@Param("e") String experienceId, @Param("s") String stat, @Param("from") long from,
-            @Param("u") List<String> users, PageRequest page);
+    List<Object[]> totalsOfFriends(@Param("e") String experienceId, @Param("s") String stat, @Param("from") long from,
+            @Param("me") String me, PageRequest page);
 
     @Query("select l from LeaderboardEntry l where l.experienceId = :e and l.stat = :s and l.userId = :u and l.dayStart = :d")
     List<LeaderboardEntry> day(@Param("e") String experienceId, @Param("s") String stat, @Param("u") String userId, @Param("d") long day);

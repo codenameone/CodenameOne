@@ -126,7 +126,7 @@ public class Insights {
         for (int i = 0; i < n; i++) {
             // A bot is a match's second side, not a player.
             if (!fought.get(i).isEmpty()) {
-                fought.get(i).retainAll(new HashSet<String>(profiles.existing(new ArrayList<String>(fought.get(i)))));
+                fought.get(i).retainAll(existing(fought.get(i)));
             }
             active[i] = fought.get(i).size();
         }
@@ -252,6 +252,27 @@ public class Insights {
         List<Integer> out = new ArrayList<>();
         for (int v : values) {
             out.add(v);
+        }
+        return out;
+    }
+
+    /// The bound `in` list is chunked: a busy day's players can exceed the
+    /// database's bind-parameter cap. Membership is per name, so the union
+    /// of the chunks is exactly the unchunked answer.
+    private static final int IN_CHUNK = 500;
+
+    private Set<String> existing(Set<String> names) {
+        Set<String> out = new HashSet<String>();
+        List<String> chunk = new ArrayList<String>(Math.min(names.size(), IN_CHUNK));
+        for (String name : names) {
+            chunk.add(name);
+            if (chunk.size() == IN_CHUNK) {
+                out.addAll(profiles.existing(chunk));
+                chunk.clear();
+            }
+        }
+        if (!chunk.isEmpty()) {
+            out.addAll(profiles.existing(chunk));
         }
         return out;
     }

@@ -43,7 +43,8 @@ import java.util.List;
 @Component
 public class DataStores {
     /// The largest value a key may hold, in UTF-8 bytes.
-    /// The most keys one list answers, first by key: a store can hold far more.
+    /// The most keys one list page answers. A store can hold far more; the
+    /// rest are reached by passing the last key of a page as the next cursor.
     public static final int LIST_LIMIT = 1000;
 
     public static final int MAX_VALUE_BYTES = 4 * 1024 * 1024;
@@ -133,10 +134,24 @@ public class DataStores {
 
     @Transactional(readOnly = true)
     public List<DataValueDto> list(String experienceId, String store, String scope) {
+        return list(experienceId, store, scope, null, LIST_LIMIT);
+    }
+
+    /// One page in key order after the cursor `after` (null or empty for the
+    /// first page). Keyset, not offset: the next cursor is the last key
+    /// returned, so every key is reachable however large the store grows,
+    /// and a page shorter than `limit` is the end.
+    @Transactional(readOnly = true)
+    public List<DataValueDto> list(String experienceId, String store, String scope, String after, int limit) {
         guard(experienceId);
+        String s = name(store, 64, "the store name");
+        String c = name(scope, 64, "the scope");
+        PageRequest page = new PageRequest(0, limit <= 0 || limit > LIST_LIMIT ? LIST_LIMIT : limit);
+        List<DataStoreEntry> rows = after == null || after.isEmpty()
+                ? entries.list(experienceId, s, c, page)
+                : entries.listAfter(experienceId, s, c, after, page);
         List<DataValueDto> out = new ArrayList<DataValueDto>();
-        for (DataStoreEntry d : entries.list(experienceId, name(store, 64, "the store name"),
-                name(scope, 64, "the scope"), new PageRequest(0, LIST_LIMIT))) {
+        for (DataStoreEntry d : rows) {
             out.add(toDto(d));
         }
         return out;

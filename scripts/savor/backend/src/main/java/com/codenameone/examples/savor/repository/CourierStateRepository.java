@@ -40,7 +40,7 @@ public interface CourierStateRepository extends CrudRepository<CourierState, Str
     List<CourierState> onLineFirst();
 
     /// One page of [#onLineFirst()], for the admin list.
-    @Query("select d from CourierState d order by d.online desc, d.lastSeen desc")
+    @Query("select d from CourierState d order by d.online desc, d.lastSeen desc, d.username asc")
     List<CourierState> onLineFirst(PageRequest page);
 
     /// The couriers on line, heard from since `fresh`, inside a box of

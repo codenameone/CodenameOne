@@ -194,6 +194,7 @@ public class Accounts {
     public List<UserDto> all() throws IOException {
         List<UserDto> out = new ArrayList<UserDto>();
         // Capped: each row costs a user-store read, so the admin sees the newest 500.
+        // Intentional cap: the admin list shows the newest 500 accounts (createdAt desc, username asc).
         List<Profile> everyone = profiles.newestPage(new PageRequest(0, 500));
         for (int iter = 0; iter < everyone.size(); iter++) {
             Profile profile = everyone.get(iter);

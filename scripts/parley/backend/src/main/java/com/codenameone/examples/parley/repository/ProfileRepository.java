@@ -60,7 +60,7 @@ public interface ProfileRepository extends CrudRepository<Profile, String> {
     List<Profile> findByUsernameIn(List<String> usernames);
 
     /// Accounts whose name or e-mail starts with the text, for the directory.
-    @Query("select p from Profile p where p.displayName like :prefix or p.username like :prefix order by p.displayName asc")
+    @Query("select p from Profile p where p.displayName like :prefix or p.username like :prefix order by p.displayName asc, p.username asc")
     List<Profile> search(@Param("prefix") String prefix, PageRequest page);
 
     long countByFlaggedTrue();

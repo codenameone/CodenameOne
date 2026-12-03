@@ -300,6 +300,7 @@ public class Accounts {
     @Transactional(readOnly = true)
     public List<UserDto> all() throws IOException {
         // Sorted and capped by the database: each row costs a user-store read.
+        // Intentional cap: the admin list shows the newest 500 accounts (createdAt desc, username asc).
         List<Profile> everyone = profiles.newest(new PageRequest(0, 500));
         List<UserDto> out = new ArrayList<UserDto>();
         for (Profile profile : everyone) {

@@ -40,7 +40,7 @@ public interface DriverStateRepository extends CrudRepository<DriverState, Strin
     List<DriverState> onLineFirst();
 
     /// One page of [#onLineFirst()], for the admin list.
-    @Query("select d from DriverState d order by d.online desc, d.lastSeen desc")
+    @Query("select d from DriverState d order by d.online desc, d.lastSeen desc, d.username asc")
     List<DriverState> onLineFirst(PageRequest page);
 
     /// The drivers on line, heard from since `fresh`, inside a box of

@@ -20,6 +20,8 @@ package com.codenameone.examples.lingo.repository;
 
 import com.codename1.orm.repository.CrudRepository;
 import com.codename1.orm.repository.PageRequest;
+import com.codename1.orm.repository.Param;
+import com.codename1.orm.repository.Query;
 import com.codename1.orm.repository.Repository;
 import com.codenameone.examples.lingo.domain.Comment;
 import java.util.List;
@@ -29,6 +31,9 @@ public interface CommentRepository extends CrudRepository<Comment, String> {
     List<Comment> findByCourseIdOrderByCreatedAtAsc(String courseId);
 
     /// The newest comments of a course, a page at a time.
-    List<Comment> findByCourseIdOrderByCreatedAtDesc(String courseId, PageRequest page);
+    /// Newest first with id as the tie-break, so reversing it gives the same
+    /// order as oldest-first-then-id when two comments share a timestamp.
+    @Query("select c from Comment c where c.courseId = :c order by c.createdAt desc, c.id desc")
+    List<Comment> newestOf(@Param("c") String courseId, PageRequest page);
     int deleteByAuthor(String author);
 }

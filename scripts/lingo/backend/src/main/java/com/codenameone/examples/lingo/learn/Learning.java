@@ -129,8 +129,11 @@ public class Learning {
         List<String> creators = new ArrayList<String>();
         for (Course course : all) {
             ids.add(course.getId());
-            if (!creators.contains(course.getCreator())) {
-                creators.add(course.getCreator());
+            // A house course has no creator (nameOf answers "Lingo" for it);
+            // a null or empty id is no profile key, so it stays out of the lookup.
+            String creator = course.getCreator();
+            if (creator != null && creator.length() > 0 && !creators.contains(creator)) {
+                creators.add(creator);
             }
         }
         Map<String, Object[]> sizes = byFirst(lessons.sizes(ids));
@@ -138,8 +141,10 @@ public class Learning {
         Map<String, Object[]> done = byFirst(results.completedByCourse(username));
         java.util.Set<String> bought = new java.util.HashSet<String>(receipts.targetsOf(username, "course"));
         Map<String, String> names = new HashMap<String, String>();
-        for (Profile profile : profiles.findAllById(creators)) {
-            names.put(profile.getUsername(), profile.getDisplayName());
+        if (!creators.isEmpty()) {
+            for (Profile profile : profiles.findAllById(creators)) {
+                names.put(profile.getUsername(), profile.getDisplayName());
+            }
         }
         for (Course course : all) {
             String id = course.getId();
@@ -455,6 +460,18 @@ public class Learning {
     // ------------------------------------------------------------------
     // Standing
 
+    /// The running totals of `username`, or blank ones when there are none yet.
+    /// Never writes, so a read-only transaction can call it: the build rejects a
+    /// read-only method that can reach `stats(username, true)`'s save.
+    public LearnerStats currentStats(String username) {
+        LearnerStats stats = statsRepository.findById(username);
+        if (stats == null) {
+            stats = new LearnerStats();
+            stats.setUsername(username);
+        }
+        return stats;
+    }
+
     /// The running totals of `username`, made when `create` and missing.
     public LearnerStats stats(String username, boolean create) {
         LearnerStats stats = statsRepository.findById(username);
@@ -470,7 +487,7 @@ public class Learning {
 
     @Transactional(readOnly = true)
     public StatsDto stats(String username) {
-        return describe(username, stats(username, false));
+        return describe(username, currentStats(username));
     }
 
     StatsDto describe(String username, LearnerStats stats) {
@@ -519,7 +536,7 @@ public class Learning {
         for (EarnedBadge badge : badges.findByUsername(username)) {
             held.put(badge.getAchievementId(), Long.valueOf(badge.getUnlockedAt()));
         }
-        Badges.Counts counts = counts(username, stats(username, false));
+        Badges.Counts counts = counts(username, currentStats(username));
         List<AchievementDto> out = new ArrayList<AchievementDto>();
         for (Badges.Badge badge : Badges.ALL) {
             Long at = held.get(badge.id);
@@ -624,7 +641,7 @@ public class Learning {
             if (profile == null) {
                 continue;
             }
-            LearnerStats stats = stats(name, false);
+            LearnerStats stats = currentStats(name);
             out.add(new LeaderEntryDto(me ? myRank : iter + 1, profile.getDisplayName(),
                     xp.get(iter).intValue(), stats.getStreak(), me));
         }

@@ -172,8 +172,8 @@ public class Catalog {
         final Map<String, List<Bundles.Part>> bundleParts;
 
         Snapshot(String storeId, String status, boolean publicView) throws IOException {
-            list = status == null ? products.findByStoreIdOrderByTitleAsc(storeId)
-                    : products.findByStoreIdAndStatusOrderByTitleAsc(storeId, status);
+            list = status == null ? products.findByStoreIdOrderByTitleAscIdAsc(storeId)
+                    : products.findByStoreIdAndStatusOrderByTitleAscIdAsc(storeId, status);
             byProduct = Search.byProduct(variants.findByStoreId(storeId));
             Set<String> countedSet = countedLocations(storeId, publicView);
             stock(storeId, countedSet, null, available);
@@ -184,7 +184,7 @@ public class Catalog {
             }
             allCollections = collections.findByStoreIdOrderByPositionAsc(storeId);
             List<Product> everything = status == null ? list
-                    : products.findByStoreIdOrderByTitleAsc(storeId);
+                    : products.findByStoreIdOrderByTitleAscIdAsc(storeId);
             for (int iter = 0; iter < allCollections.size(); iter++) {
                 Collection collection = allCollections.get(iter);
                 List<String> ids = productIds(collection, everything, byProduct);
@@ -219,7 +219,7 @@ public class Catalog {
                     args[iter + 2] = distinct.get(iter);
                 }
                 List order = db.query("SELECT id FROM product WHERE store_id = ? AND status = ? "
-                        + "AND id IN (" + marks(distinct.size()) + ") ORDER BY title", args);
+                        + "AND id IN (" + marks(distinct.size()) + ") ORDER BY title, id", args);
                 Map<String, Product> loaded = new HashMap<String, Product>();
                 List<Product> found = products.findByIdIn(distinct);
                 for (int iter = 0; iter < found.size(); iter++) {
@@ -678,7 +678,7 @@ public class Catalog {
         List<String> mine = self.membership.get(productId);
         if (mine != null && !mine.isEmpty()) {
             List active = db.query("SELECT id, tags, product_type, vendor FROM product "
-                    + "WHERE store_id = ? AND status = ? ORDER BY title",
+                    + "WHERE store_id = ? AND status = ? ORDER BY title, id",
                     new Object[] {storeId, ACTIVE});
             Map<String, long[]> ranges = null;
             for (int c = 0; c < mine.size(); c++) {
@@ -789,7 +789,7 @@ public class Catalog {
             throws IOException {
         Store store = storeService.activeStore(handle);
         List rs = db.query("SELECT id, rating_total, rating_count FROM product "
-                + "WHERE store_id = ? AND status = ? ORDER BY title",
+                + "WHERE store_id = ? AND status = ? ORDER BY title, id",
                 new Object[] {store.getId(), ACTIVE});
         final Map<String, Integer> score = new HashMap<String, Integer>();
         List<String> ids = new ArrayList<String>();
@@ -822,7 +822,7 @@ public class Catalog {
         List rs = db.query("SELECT p.handle, p.updated_at FROM product p WHERE p.store_id = ? "
                 + "AND p.status = ? AND NOT EXISTS (SELECT s.product_id FROM channel_schedule s "
                 + "WHERE s.product_id = p.id AND s.store_id = ? AND s.channel = ? "
-                + "AND s.visible = 0) ORDER BY p.title",
+                + "AND s.visible = 0) ORDER BY p.title, p.id",
                 new Object[] {storeId, ACTIVE, storeId, Schedules.ONLINE});
         List<Object[]> out = new ArrayList<Object[]>(rs.size());
         for (int iter = 0; iter < rs.size(); iter++) {

@@ -22,6 +22,7 @@ import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
 import com.codename1.orm.repository.PageRequest;
+import com.codename1.orm.session.Session;
 import com.codenameone.examples.pulse.Days;
 import com.codenameone.examples.pulse.api.CoachStatDto;
 import com.codenameone.examples.pulse.api.InsightsDto;
@@ -95,12 +96,16 @@ public class Insights {
     private final Studio studio;
     private final Trainers trainers;
     private final Billing billing;
+    /// Used only to detach each swept page: a session keeps every entity it
+    /// loaded, so a keyset sweep would otherwise hold the whole table.
+    private final Session session;
 
     public Insights(MembershipRepository memberships, MembershipPlanRepository plans,
             InvoiceRepository invoices, ClassSessionRepository sessions, ClassTypeRepository types,
             BookingRepository bookings, CheckInRepository checkIns, MemberRepository members,
             LocationRepository locations, StaffRepository staff, Engagement engagement,
-            Studio studio, Trainers trainers, Billing billing) {
+            Studio studio, Trainers trainers, Billing billing, Session session) {
+        this.session = session;
         this.memberships = memberships;
         this.plans = plans;
         this.invoices = invoices;
@@ -236,6 +241,8 @@ public class Insights {
                     running++;
                 }
             }
+            // Read-only sweep: nothing is pending, so dropping the page is free.
+            detach(page);
         }
         List<WeekPointDto> weeks = new ArrayList<WeekPointDto>();
         for (int week = 0; week < WEEKS; week++) {
@@ -333,6 +340,8 @@ public class Insights {
                     ids.add(row.getMemberId());
                 }
             }
+            // Read-only sweep: nothing is pending, so dropping the page is free.
+            detach(rows);
         }
         Map<String, Member> names = new HashMap<String, Member>();
         if (!ids.isEmpty()) {
@@ -528,5 +537,11 @@ public class Insights {
             counts.put(key, count);
         }
         count[0]++;
+    }
+
+    private void detach(List<Membership> page) {
+        for (int i = 0; i < page.size(); i++) {
+            session.detach(page.get(i));
+        }
     }
 }

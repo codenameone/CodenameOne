@@ -133,6 +133,7 @@ public class Bookings {
 
     @Transactional(readOnly = true)
     public List<AppointmentDto> history(String client) {
+        // Intentional cap: the history screen shows the most recent 100 visits (startsAt desc, id desc).
         return dtos(appointments.history(client, Instant.now(), new PageRequest(0, 100)));
     }
 

@@ -249,6 +249,7 @@ public class Drivers {
         Map<String, Long> passed = Rows.counts(passes.countByDriver());
         // A page of drivers, then only their profiles and applications, so
         // the list does not load every driver the service has ever had.
+        // Intentional cap: the admin board shows 500 drivers, online and most recently seen first (username breaks ties).
         List<DriverState> states = drivers.onLineFirst(new PageRequest(0, 500));
         List<String> names = new ArrayList<String>();
         for (int iter = 0; iter < states.size(); iter++) {

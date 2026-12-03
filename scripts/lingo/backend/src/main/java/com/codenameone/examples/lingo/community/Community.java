@@ -95,9 +95,9 @@ public class Community {
     @Transactional(readOnly = true)
     public List<CommentDto> comments(String courseId) {
         Course course = published(courseId);
-        // The newest MAX_THREAD, still oldest first as the client shows them:
-        // a busy course's whole history would grow every read without bound.
-        List<Comment> newest = comments.findByCourseIdOrderByCreatedAtDesc(course.getId(),
+        // Intentional cap: the thread screen shows the newest MAX_THREAD, still
+        // oldest first; a busy course's whole history would grow every read.
+        List<Comment> newest = comments.newestOf(course.getId(),
                 new PageRequest(0, MAX_THREAD));
         List<CommentDto> out = new ArrayList<CommentDto>();
         for (int i = newest.size() - 1; i >= 0; i--) {
@@ -321,7 +321,7 @@ public class Community {
                 pending += receipt.getCreatorShareCents();
             }
         }
-        return new WalletDto(learning.stats(username, false).isPro(), earned, pending, bought,
+        return new WalletDto(learning.currentStats(username).isPro(), earned, pending, bought,
                 sold);
     }
 

@@ -124,7 +124,8 @@ public class Experiences {
                 ratings.add(r);
             }
         }
-        // A browse screen is a page, not the catalog: the most visited BROWSE_LIMIT.
+        // Intentional cap: the browse screen shows the most visited BROWSE_LIMIT
+        // (visits desc, id asc so ties are stable), not the catalog.
         PageRequest page = new PageRequest(0, BROWSE_LIMIT);
         return toDtos(genre == null || genre.length() == 0 ? experiences.browse(PUBLIC, ratings, page)
                 : experiences.browseGenre(PUBLIC, ratings, genre, page));

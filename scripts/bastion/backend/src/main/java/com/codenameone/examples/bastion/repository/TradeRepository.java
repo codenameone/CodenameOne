@@ -31,7 +31,7 @@ import java.util.List;
 @Repository(entity = Trade.class, key = String.class)
 public interface TradeRepository extends CrudRepository<Trade, String> {
     @Query("select t from Trade t where t.buyer = :who or t.seller = :who "
-            + "order by t.createdAt desc")
+            + "order by t.createdAt desc, t.id desc")
     List<Trade> of(@Param("who") String who, PageRequest page);
 
     /// `who`'s fills, on either side, since `since`: what the daily limit

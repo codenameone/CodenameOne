@@ -41,8 +41,9 @@ public class Manuals {
     private final ManualChunkRepository chunks;
 
     /// The tokenized corpus, built once instead of on every question. It is
-    /// rebuilt when the chunk count changes, after [#INDEX_TTL] (the manuals are
-    /// loaded by migrations, outside this class), or on [#invalidate()].
+    /// rebuilt when the chunk count or the largest id changes, after
+    /// [#INDEX_TTL] (the manuals are loaded by migrations, outside this class;
+    /// no main-source path writes a ManualChunk), or on [#invalidate()].
     private final AtomicReference<Index> cached = new AtomicReference<Index>();
 
     private static final long INDEX_TTL = 5 * 60 * 1000L;
@@ -57,14 +58,22 @@ public class Manuals {
     }
 
     private static final class Index {
+        /// Private copies, never handed out: the index is shared by every
+        /// request thread, so each [Hit] gets a copy of its own.
         final List<ManualChunk> all;
+        final String maxId;
         final List<List<String>> docs = new ArrayList<List<String>>();
         final Map<String, Integer> df = new HashMap<String, Integer>();
         final double avg;
         final long builtAt;
 
-        Index(List<ManualChunk> all, long builtAt) {
+        Index(List<ManualChunk> loaded, String maxId, long builtAt) {
+            List<ManualChunk> all = new ArrayList<ManualChunk>(loaded.size());
+            for (ManualChunk c : loaded) {
+                all.add(copy(c));
+            }
             this.all = all;
+            this.maxId = maxId;
             this.builtAt = builtAt;
             double total = 0;
             for (ManualChunk c : all) {
@@ -84,10 +93,12 @@ public class Manuals {
     private Index index() {
         long now = System.currentTimeMillis();
         Index current = cached.get();
-        if (current != null && now - current.builtAt < INDEX_TTL && chunks.count() == current.all.size()) {
+        String maxId = chunks.maxId();
+        if (current != null && now - current.builtAt < INDEX_TTL && chunks.count() == current.all.size()
+                && (maxId == null ? current.maxId == null : maxId.equals(current.maxId))) {
             return current;
         }
-        Index fresh = new Index(chunks.findAll(), now);
+        Index fresh = new Index(chunks.findAll(), maxId, now);
         cached.set(fresh);
         return fresh;
     }
@@ -142,7 +153,7 @@ public class Manuals {
             if (assetType != null && assetType.equals(c.getAssetType())) {
                 score *= 1.5;
             }
-            out.add(new Hit(c, score));
+            out.add(new Hit(copy(c), score));
         }
         if (assetType != null) {
             // The equipment in front of the technician is what they asked
@@ -159,6 +170,16 @@ public class Manuals {
         }
         sort(out);
         return out.size() > limit ? new ArrayList<Hit>(out.subList(0, limit)) : out;
+    }
+
+    private static ManualChunk copy(ManualChunk c) {
+        ManualChunk out = new ManualChunk();
+        out.setId(c.getId());
+        out.setAssetType(c.getAssetType());
+        out.setTitle(c.getTitle());
+        out.setBody(c.getBody());
+        out.setTerms(c.getTerms());
+        return out;
     }
 
     private static void sort(List<Hit> hits) {

@@ -23,6 +23,7 @@ import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Scheduled;
 import com.codename1.backend.annotations.Transactional;
 import com.codename1.orm.repository.PageRequest;
+import com.codename1.orm.session.Session;
 import com.codenameone.examples.dash.Clock;
 import com.codenameone.examples.dash.Ids;
 import com.codenameone.examples.dash.api.ConditionDto;
@@ -68,9 +69,13 @@ public class Pipelines {
     private final Insights insights;
     private final GamePushes pushes;
     private final AdminActionRepository audit;
+    /// Used to drop each swept page once it is flushed: a session keeps every
+    /// entity it loaded or inserted, so the sweep would otherwise hold the table.
+    private final Session session;
 
     public Pipelines(PipelineRepository pipelines, PipelineHitRepository hits, ProfileRepository profiles,
-            Insights insights, GamePushes pushes, AdminActionRepository audit) {
+            Insights insights, GamePushes pushes, AdminActionRepository audit, Session session) {
+        this.session = session;
         this.pipelines = pipelines;
         this.hits = hits;
         this.profiles = profiles;
@@ -113,6 +118,7 @@ public class Pipelines {
         List<Profile> page;
         while (!(page = profiles.after(cursor, new PageRequest(0, Insights.PAGE))).isEmpty()) {
             cursor = page.get(page.size() - 1).getUsername();
+            List<PipelineHit> inserted = new ArrayList<>();
             for (Profile player : audience.filter(page)) {
                 String key = p.getId() + ":" + player.getUsername();
                 PipelineHit hit = last.get(player.getUsername());
@@ -130,11 +136,21 @@ public class Pipelines {
                     hit.setUsername(player.getUsername());
                     hit.setHitAt(Instant.ofEpochMilli(now));
                     hits.insert(hit);
+                    inserted.add(hit);
                 } else {
                     hit.setHitAt(Instant.ofEpochMilli(now));
                     hits.save(hit);
                 }
                 due.add(player.getUsername());
+            }
+            // Read-write: flush the page's gems and hits first so detaching
+            // loses nothing, then drop only what this page loaded or inserted.
+            profiles.flush();
+            for (Profile player : page) {
+                session.detach(player);
+            }
+            for (PipelineHit hit : inserted) {
+                session.detach(hit);
             }
         }
         // "Reached" counts the players the pipeline acted on. A push goes to

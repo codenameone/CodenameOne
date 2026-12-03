@@ -40,7 +40,7 @@ public interface AppointmentRepository extends CrudRepository<Appointment, Strin
     List<Appointment> upcoming(@Param("client") String client, @Param("now") Instant now);
 
     @Query("select a from Appointment a where a.client = :client and (a.endsAt <= :now"
-            + " or a.state in ('CANCELLED', 'COMPLETED', 'NO_SHOW')) order by a.startsAt desc")
+            + " or a.state in ('CANCELLED', 'COMPLETED', 'NO_SHOW')) order by a.startsAt desc, a.id desc")
     List<Appointment> history(@Param("client") String client, @Param("now") Instant now, PageRequest page);
 
     /// Appointments that take time, overlapping `[from, to)` with buffers.

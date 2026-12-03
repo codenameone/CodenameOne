@@ -342,6 +342,7 @@ public class Calls {
     @Transactional(readOnly = true)
     public List<CallDto> history(String username) {
         List<CallDto> out = new ArrayList<>();
+        // Intentional cap: the recents screen shows the newest 100 calls (startedAt desc, id desc).
         for (CallRecord row : calls.historyOf(username, new PageRequest(0, 100))) {
             out.add(toDto(row));
             if (out.size() == 100) {

@@ -36,4 +36,9 @@ public interface DataStoreEntryRepository extends CrudRepository<DataStoreEntry,
     @Query("select d from DataStoreEntry d where d.experienceId = :e and d.storeName = :s and d.scope = :c order by d.entryKey asc")
     List<DataStoreEntry> list(@Param("e") String experienceId, @Param("s") String store, @Param("c") String scope,
             PageRequest page);
+
+    /// The keyset continuation of [#list]: keys strictly after the cursor.
+    @Query("select d from DataStoreEntry d where d.experienceId = :e and d.storeName = :s and d.scope = :c and d.entryKey > :a order by d.entryKey asc")
+    List<DataStoreEntry> listAfter(@Param("e") String experienceId, @Param("s") String store, @Param("c") String scope,
+            @Param("a") String after, PageRequest page);
 }

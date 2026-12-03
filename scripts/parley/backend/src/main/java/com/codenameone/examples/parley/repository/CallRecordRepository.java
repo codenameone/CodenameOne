@@ -41,7 +41,7 @@ public interface CallRecordRepository extends CrudRepository<CallRecord, String>
     @Query("update CallRecord c set c.startedAt = c.startedAt where c.id = :id")
     int hold(@Param("id") String id);
 
-    @Query("select c from CallRecord c where c.caller = :username or c.callee = :username order by c.startedAt desc")
+    @Query("select c from CallRecord c where c.caller = :username or c.callee = :username order by c.startedAt desc, c.id desc")
     List<CallRecord> historyOf(@Param("username") String username, PageRequest page);
 
     @Query("select c from CallRecord c where (c.caller = :username or c.callee = :username) and c.endedAt = :none")

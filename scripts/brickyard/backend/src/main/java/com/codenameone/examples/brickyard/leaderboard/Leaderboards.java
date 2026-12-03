@@ -155,9 +155,7 @@ public class Leaderboards {
     @Transactional(readOnly = true)
     public List<LeaderDto> friends(String experienceId, String stat, String period) {
         experiences.visible(experienceId);
-        List<String> who = new ArrayList<String>(accounts.friendsOf(Caller.name()));
-        who.add(Caller.name());
-        return rank(totals(experienceId, stat(stat), period, who, 100));
+        return rank(totals(experienceId, stat(stat), period, Caller.name(), 100));
     }
 
     @Transactional(rollbackFor = IOException.class)
@@ -194,7 +192,7 @@ public class Leaderboards {
         return b == null ? DEFAULT_MAX_PER_MINUTE : b.getMaxPerMinute();
     }
 
-    private List<Object[]> totals(String experienceId, String stat, String period, List<String> only, int limit) {
+    private List<Object[]> totals(String experienceId, String stat, String period, String friendsOf, int limit) {
         long today = Clock.dayOf(Clock.now());
         long from;
         if (period == null || period.length() == 0 || ALL_TIME.equals(period)) {
@@ -207,10 +205,10 @@ public class Leaderboards {
             throw new ResponseStatusException(400, "A period is daily, weekly or all");
         }
         PageRequest page = new PageRequest(0, limit);
-        if (only == null) {
+        if (friendsOf == null) {
             return entries.totals(experienceId, stat, from, page);
         }
-        return entries.totalsOf(experienceId, stat, from, only, page);
+        return entries.totalsOfFriends(experienceId, stat, from, friendsOf, page);
     }
 
     private List<LeaderDto> rank(List<Object[]> rows) {

@@ -287,6 +287,7 @@ public class Accounts {
     public List<UserDto> all() throws IOException {
         // Sorted and capped in SQL: the sign-in read below is one per row, so
         // the list costs ADMIN_LIST rows, not every account ever made.
+        // Intentional cap: the admin list shows the newest ADMIN_LIST accounts (createdAt desc, username asc).
         List<Profile> everyone = profiles.newest(new PageRequest(0, ADMIN_LIST));
         List<UserDto> out = new ArrayList<UserDto>();
         for (Profile profile : everyone) {

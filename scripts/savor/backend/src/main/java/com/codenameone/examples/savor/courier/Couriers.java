@@ -248,6 +248,7 @@ public class Couriers {
         Map<String, Long> passed = Rows.counts(passes.countByCourier());
         // A page of couriers, then only their profiles and applications, so
         // the list does not load every courier the service has ever had.
+        // Intentional cap: the admin board shows 500 couriers, online and most recently seen first (username breaks ties).
         List<CourierState> states = couriers.onLineFirst(new PageRequest(0, 500));
         List<String> names = new ArrayList<String>();
         for (int iter = 0; iter < states.size(); iter++) {

@@ -237,6 +237,7 @@ public class ExchangeEndpoint implements ExchangeApiServer {
     @Transactional(readOnly = true)
     private List<Trade> tradesOf(String owner) throws IOException {
         // Newest 200: the history screen, not an export.
+        // Intentional cap: the trade history screen shows the newest 200 fills (createdAt desc, id desc).
         return trades.of(owner, new PageRequest(0, 200));
     }
 
