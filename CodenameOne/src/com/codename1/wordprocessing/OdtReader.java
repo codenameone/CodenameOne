@@ -1484,6 +1484,9 @@ final class OdtReader {
         String link = "";
         Revision revision;
         boolean space = true;
+        // the text length after the last explicit `text:s` or `text:tab`: ODF makes those
+        // characters content, so only the collapsible source white space after it is trimmed
+        int explicitEnd;
         final List<String> bookmarks = new ArrayList<String>();
         // index marks opened in this paragraph and not yet closed: id, run, attributes
         List<Object> openMarks;
@@ -1548,7 +1551,7 @@ final class OdtReader {
         closeIndexMarks(p, null);
         // deleted text keeps its trailing spaces: a deletion of white space alone (a `text:s`)
         // is otherwise read as nothing, and its changed region is dropped on save
-        RichText text = readingDeletion ? p.text.build() : trimEnd(p.text.build());
+        RichText text = readingDeletion ? p.text.build() : trimEnd(p.text.build(), p.explicitEnd);
         // a heading holding only a picture stays a heading: the outline and the table of
         // contents count it, and a picture block would write it back as a plain paragraph
         if (text.length() == 1 && text.objectAt(0) instanceof Picture
@@ -1766,11 +1769,11 @@ final class OdtReader {
         return Math.max(0, Math.min(9, outline[0].intValue()));
     }
 
-    private static RichText trimEnd(RichText t) {
+    private static RichText trimEnd(RichText t, int keep) {
         int end = t.length();
         String s = t.plainText();
         // spaces inside a link are its text (a link may hold nothing else), so they stay
-        while (end > 0 && s.charAt(end - 1) == ' ' && t.objectAt(end - 1) == null
+        while (end > keep && s.charAt(end - 1) == ' ' && t.objectAt(end - 1) == null
                 && !linked(t, end - 1)) {
             end--;
         }
@@ -1975,10 +1978,12 @@ final class OdtReader {
                     b.append(' ');
                 }
                 p.add(b.toString(), props);
+                p.explicitEnd = p.text.length();
                 p.space = false;
                 x.skipElement();
             } else if ("tab".equals(n)) {
                 p.add("\t", props);
+                p.explicitEnd = p.text.length();
                 p.space = false;
                 x.skipElement();
             } else if ("line-break".equals(n)) {

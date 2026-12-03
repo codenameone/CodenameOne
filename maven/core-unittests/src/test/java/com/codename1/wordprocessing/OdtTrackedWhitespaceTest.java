@@ -102,4 +102,18 @@ class OdtTrackedWhitespaceTest extends UITestBase {
         int at = c.indexOf("<text:change ");
         assertTrue(at >= 0, c);
     }
+
+    @Test
+    void explicitTrailingSpacesAndTabsSurvive() throws IOException {
+        // ODF makes text:s and text:tab content; only collapsible source white space is trimmed
+        Document d = read(odt("", "<text:p>End<text:s text:c=\"2\"/></text:p><text:p>Tab<text:tab/></text:p>"
+                + "<text:p>Src   </text:p><text:p>Mix<text:s/>  </text:p>"), Document.Format.ODT);
+        String plain = d.plainText();
+        assertTrue(plain.indexOf("End  \n") >= 0, "[" + plain + "]");
+        assertTrue(plain.indexOf("Tab\t\n") >= 0, "[" + plain + "]");
+        assertTrue(plain.indexOf("Src\n") >= 0, "[" + plain + "]");
+        assertTrue(plain.indexOf("Mix \n") >= 0 || plain.endsWith("Mix "), "[" + plain + "]");
+        Document back = read(bytes(d, Document.Format.ODT), Document.Format.ODT);
+        assertTrue(back.plainText().indexOf("End  \n") >= 0, "[" + back.plainText() + "]");
+    }
 }
