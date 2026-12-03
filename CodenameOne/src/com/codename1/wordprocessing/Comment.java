@@ -64,6 +64,11 @@ public final class Comment {
     /// When the comment was made in UTC (`w16cex:dateUtc`), or null when the source did not say.
     public final String dateUtc;
 
+    // set by the OpenDocument reader on the copy that took an office:annotation-end, so a range
+    // that white space collapsing left empty (whitespace.odt) is still written as a range; any
+    // other copy starts without it and is written from its anchors alone
+    boolean odfRanged;
+
     /// Creates a comment.
     ///
     /// #### Parameters

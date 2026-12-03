@@ -81,6 +81,14 @@ class OdtMetaAndSharedDataStyleTest extends UITestBase {
     }
 
     @Test
+    void annotationRangeLeftEmptyByWhiteSpaceKeepsItsEnd() throws IOException {
+        String c = content(write(odt("", "<text:p>X <office:annotation office:name=\"a1\">"
+                + "<text:p>note</text:p></office:annotation> <office:annotation-end office:name=\"a1\"/>"
+                + "<text:s/>X</text:p>")));
+        assertTrue(c.indexOf("<office:annotation-end") >= 0, c);
+    }
+
+    @Test
     void rubyKeepsItsStyle() throws IOException {
         String styles = "<style:style style:name=\"Ru1\" style:family=\"ruby\">"
                 + "<style:ruby-properties style:ruby-align=\"left\" style:ruby-position=\"below\"/></style:style>";

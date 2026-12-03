@@ -1443,7 +1443,7 @@ final class OdtWriter {
         for (Comment c : doc.comments) {
             n++;
             String name = "__Annotation__" + n;
-            boolean ranged = !(c.startId.equals(c.endId) && c.start == c.end);
+            boolean ranged = c.odfRanged || !(c.startId.equals(c.endId) && c.start == c.end);
             if (paragraphId.equals(c.startId)) {
                 StringBuilder a = marker(out, c.start);
                 a.append("<office:annotation");

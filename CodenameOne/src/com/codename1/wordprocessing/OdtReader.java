@@ -2071,8 +2071,9 @@ final class OdtReader {
             } else if ("annotation-end".equals(n)) {
                 Comment c = openComments.remove(x.attr("name"));
                 if (c != null) {
-                    comments.set(comments.indexOf(c), c.withAnchors(c.startId, c.start,
-                            p.id, p.text.length()));
+                    Comment ranged = c.withAnchors(c.startId, c.start, p.id, p.text.length());
+                    ranged.odfRanged = true;
+                    comments.set(comments.indexOf(c), ranged);
                 }
                 x.skipElement();
             } else if ("change-start".equals(n)) {
