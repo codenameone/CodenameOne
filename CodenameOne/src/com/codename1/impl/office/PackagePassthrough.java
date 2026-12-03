@@ -9378,6 +9378,18 @@ public final class PackagePassthrough {
     }
 
     private static boolean emptyProperties(String name, Map<String, String> attrs) {
+        if (name.startsWith("style:") && name.endsWith("-properties")) {
+            // an ODF properties element whose every attribute is empty states nothing: an
+            // empty fo:background-color is no color at all (odfdom's copyPasteOOXMLTest
+            // output writes exactly that on a cell style), so a writer that drops it loses
+            // no format. One real value keeps it counted.
+            for (Map.Entry<String, String> a : attrs.entrySet()) {
+                if (!a.getKey().startsWith("xmlns") && a.getValue().length() > 0) {
+                    return false;
+                }
+            }
+            return true;
+        }
         if (!"w:trPr".equals(name) && !"w:rPr".equals(name) && !"w:pPr".equals(name)
                 && !"w:tcPr".equals(name) && !"w:tblPrEx".equals(name)
                 && !"w:t".equals(name)) {
@@ -9444,6 +9456,11 @@ public final class PackagePassthrough {
     private static boolean inert(String name, Map<String, String> attrs, boolean empty) {
         if (empty && ("table:named-expressions".equals(name) || "office:forms".equals(name))) {
             // an empty list of names, or of forms whose attributes only steer the editor
+            return true;
+        }
+        if (empty && "style:columns".equals(name) && "1".equals(attrs.get("fo:column-count"))) {
+            // one column with no column children is the page as it is without the element
+            // (tdf118702's page layout); its gap separates nothing
             return true;
         }
         String local = name.substring(name.indexOf(':') + 1);

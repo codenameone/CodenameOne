@@ -459,7 +459,11 @@ final class OdtReader {
                 String name = x.attr("name");
                 String raw = keptRaw(x.rawElement());
                 if (name != null && raw != null) {
-                    dataStyles.put(name, raw);
+                    // LibreOffice writes a date style and a time style under one name (an
+                    // odfdom fields round trip has both as N1); the second must not replace
+                    // the first, so both stay together under the name they share
+                    String had = dataStyles.get(name);
+                    dataStyles.put(name, had == null ? raw : had.indexOf(raw) >= 0 ? had : had + raw);
                 }
                 continue;
             }
@@ -2171,6 +2175,28 @@ final class OdtReader {
                 // the end of the range, which only OpenDocument writes
                 p.text.append(new Field("", "", false).withOdfElement(n, attrs),
                         style(props, p.link, p.revision));
+            } else if ("meta".equals(n) && x.attr("id") != null) {
+                // in-content metadata: its xml:id is what manifest.rdf states facts about, so
+                // a plain-text one stays the element it was, by that id; one holding markup
+                // reads its content as before and loses only the anchor
+                String id = x.attr("id");
+                String raw = x.rawElement();
+                XmlScanner inner = new XmlScanner(new ByteArrayInputStream(raw.getBytes("UTF-8")));
+                // to the meta element itself
+                int ev = inner.next();
+                while (ev != XmlScanner.START) {
+                    ev = inner.next();
+                }
+                int open = raw.indexOf('>');
+                if (raw.indexOf('<', open) == raw.lastIndexOf('<') || raw.endsWith("/>")) {
+                    StringBuilder a = new StringBuilder(" xml:id=\"");
+                    DocxWriter.esc(a, id);
+                    p.text.append(new Field("", inner.elementText(), false)
+                            .withOdfElement(n, a.append('"').toString()),
+                            style(props, p.link, p.revision));
+                } else {
+                    spans(inner, p, props);
+                }
             } else if ("ruby".equals(n) || "meta".equals(n) || "sequence".equals(n)
                     || "bibliography-mark".equals(n)) {
                 spans(x, p, props);
@@ -2453,7 +2479,8 @@ final class OdtReader {
         "variable-set", "SET", "variable-input", "ASK", "variable-get", "DOCVARIABLE",
         "placeholder", "MACROBUTTON NoMacro", "conditional-text", "IF", "template-name", "TEMPLATE",
         "note-ref", "NOTEREF", "user-field-get", "DOCVARIABLE", "database-name", "DATABASE",
-        "database-row-number", "MERGEREC", "database-next", "NEXT"};
+        "database-row-number", "MERGEREC", "database-next", "NEXT", "hidden-text", "IF",
+        "dde-connection", "DDEAUTO", "execute-macro", "MACROBUTTON"};
 
     /// Whether field element `n` is one the writer cannot name from the Word instruction alone
     /// (an OpenDocument-only field, or one Word folds into a field of another name), so it is
@@ -2463,7 +2490,8 @@ final class OdtReader {
                 || "template-name".equals(n) || "note-ref".equals(n) || "chapter".equals(n)
                 || "initial-creator".equals(n) || "user-field-get".equals(n)
                 || "database-name".equals(n) || "database-row-number".equals(n)
-                || "database-next".equals(n);
+                || "database-next".equals(n) || "hidden-text".equals(n)
+                || "dde-connection".equals(n) || "execute-macro".equals(n);
     }
 
     /// The attributes of a variable field as the file wrote them -- its name, value type,
