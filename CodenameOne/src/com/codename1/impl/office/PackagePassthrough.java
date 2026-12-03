@@ -7574,6 +7574,8 @@ public final class PackagePassthrough {
         }
         Map<String, int[]> tokens = autoStart >= 0 ? attributeTokens(s) : null;
         List<Map<String, String>> scopes = new ArrayList<Map<String, String>>();
+        // inside a cell style that inherits no indent, see [#plainCellParagraph]
+        boolean plainCell = false;
         int i = 0;
         int n = s.length();
         while (true) {
@@ -7603,6 +7605,9 @@ public final class PackagePassthrough {
             }
             i = gt + 1;
             if (c == '/') {
+                if (s.startsWith("</style:style>", lt) || s.startsWith("</style:default-style>", lt)) {
+                    plainCell = false;
+                }
                 if (!scopes.isEmpty()) {
                     scopes.remove(scopes.size() - 1);
                 }
@@ -7643,7 +7648,14 @@ public final class PackagePassthrough {
                 uri = scopes.get(k).get(prefix);
             }
             boolean closed = s.charAt(gt - 1) == '/';
-            if (!inert(name, attrs, closed) && !drawingNoOp(name, attrs, closed)
+            if (("style:style".equals(name) || "style:default-style".equals(name)) && !closed) {
+                String parent = attrs.get("style:parent-style-name");
+                plainCell = "table-cell".equals(attrs.get("style:family"))
+                        && (parent == null || "Default".equals(parent)
+                        || parent.startsWith("Excel_20_Built-in_20_"));
+            }
+            if (!(plainCell && plainCellParagraph(name, attrs))
+                    && !inert(name, attrs, closed) && !drawingNoOp(name, attrs, closed)
                     && !(emptyProperties(name, attrs)
                     && (closed || s.startsWith("</" + name + ">", gt + 1)))) {
                 set.add("{" + (uri == null ? prefix : transitional(uri)) + "}"
@@ -7734,6 +7746,54 @@ public final class PackagePassthrough {
             // an empty w:t (a custom footnote mark left blank) holds no character, whatever
             // its space handling says
             if (!k.startsWith("xmlns") && !("w:t".equals(name) && "xml:space".equals(k))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// Whether `name` is the paragraph properties of a cell style that inherits only the
+    /// default (or one of Excel's built-in cell styles as LibreOffice converts them, none of
+    /// which indents) and states nothing but what a cell assumes without them: no left
+    /// margin, the page's writing mode, automatic justification. LibreOffice writes exactly
+    /// that on every cell style it converts from Excel, and a cell written without it reads
+    /// the same. A cell style with another parent is not covered: there a zero margin
+    /// overrides the parent's.
+    static boolean plainCellParagraph(String name, Map<String, String> attrs) {
+        if (!"style:paragraph-properties".equals(name)) {
+            return false;
+        }
+        for (Map.Entry<String, String> a : attrs.entrySet()) {
+            String k = a.getKey();
+            String v = a.getValue();
+            boolean ok = k.startsWith("xmlns")
+                    || "fo:margin-left".equals(k) && zeroLength(v)
+                    || "style:writing-mode".equals(k) && "page".equals(v)
+                    || "css3t:text-justify".equals(k) && "auto".equals(v);
+            if (!ok) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// Whether `v` is a length of zero in any unit (`0cm`, `0in`, `0pt`, `0`).
+    private static boolean zeroLength(String v) {
+        if (v == null || v.length() == 0) {
+            return false;
+        }
+        int i = 0;
+        boolean digit = false;
+        while (i < v.length() && (v.charAt(i) == '0' || v.charAt(i) == '.')) {
+            digit |= v.charAt(i) == '0';
+            i++;
+        }
+        if (!digit) {
+            return false;
+        }
+        for (int k = i; k < v.length(); k++) {
+            char ch = v.charAt(k);
+            if (ch < 'a' || ch > 'z') {
                 return false;
             }
         }
