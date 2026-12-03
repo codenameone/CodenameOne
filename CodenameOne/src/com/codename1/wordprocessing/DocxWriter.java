@@ -1554,11 +1554,13 @@ final class DocxWriter {
     }
 
     /// Writes the paragraph toggle `elem` on when `value` is, and off when it is not but
-    /// the written style hierarchy of `style` would turn it on.
-    private void toggle(StringBuilder b, String elem, boolean value, String style) {
+    /// the written style hierarchy of `style` would turn it on -- unless the carried
+    /// `markup` already states it off.
+    private void toggle(StringBuilder b, String elem, boolean value, String style,
+            String markup) {
         if (value) {
             b.append("<w:").append(elem).append("/>");
-        } else {
+        } else if (markup.indexOf("<w:" + elem + " w:val=\"0\"") < 0) {
             if (styleToggle(style, elem) == 1) {
                 b.append("<w:").append(elem).append(" w:val=\"0\"/>");
             }
@@ -1670,9 +1672,9 @@ final class DocxWriter {
             esc(b, builtIn(p.style) ? p.style : styleId(p.style));
             b.append("\"/>");
         }
-        toggle(b, "keepNext", p.keepNext, p.style);
-        toggle(b, "pageBreakBefore", p.pageBreak, p.style);
-        toggle(b, "keepLines", p.keepLines, p.style);
+        toggle(b, "keepNext", p.keepNext, p.style, p.propMarkup);
+        toggle(b, "pageBreakBefore", p.pageBreak, p.style, p.propMarkup);
+        toggle(b, "keepLines", p.keepLines, p.style, p.propMarkup);
         // the model's default is widow control on; Word's, when nothing in the style
         // hierarchy names it, is off. The writer's own docDefaults turn it on, so only an
         // off paragraph needs saying -- unless the source's docDefaults are carried and
@@ -1813,6 +1815,22 @@ final class DocxWriter {
             if (p.pageBreak) {
                 // given a page break after it was read: the writer's own element says so
                 carried = dropCarried(carried, "<w:pageBreakBefore ");
+            }
+            if (p.keepNext) {
+                carried = dropCarried(carried, "<w:keepNext ");
+            }
+            if (p.keepLines) {
+                carried = dropCarried(carried, "<w:keepLines ");
+            }
+            if (p.borders != 0) {
+                // given a border after it was read: a carried "none" would contradict it
+                int at = carried.indexOf("<w:pBdr");
+                int end = at < 0 ? -1 : carried.indexOf("</w:pBdr>", at);
+                if (end >= 0) {
+                    carried = carried.substring(0, at) + carried.substring(end + 9);
+                } else if (at >= 0) {
+                    carried = dropCarried(carried, "<w:pBdr");
+                }
             }
             if (!Paragraph.LEFT.equals(p.align)) {
                 // realigned after it was read: its own jc is already written above
@@ -3282,6 +3300,8 @@ final class DocxWriter {
             b.setLength(inner);
             b.append(sorted);
         }
+        // the tracked property change, CT_TblPr's last child
+        b.append(t.propChange());
         b.append("</w:tblPr><w:tblGrid>");
         for (int c = 0; c < columns; c++) {
             b.append("<w:gridCol w:w=\"").append(width[c]).append("\"/>");
@@ -3304,8 +3324,21 @@ final class DocxWriter {
                 // trPr's children are a choice, in any order
                 rowKept = "<w:gridBefore w:val=\"" + skip + "\"/>" + t.gridBeforeMarkup(r) + rowKept;
             }
+            if (r < t.headerRows) {
+                // made a header row after it was read: a carried "not a header" goes
+                rowKept = dropCarried(rowKept, "<w:tblHeader ");
+            }
+            String rowChange = "";
+            int changeAt = rowKept.indexOf("<w:trPrChange");
+            if (changeAt >= 0) {
+                // the tracked change of the row's properties goes last, after its revision
+                int end = rowKept.indexOf("</w:trPrChange>", changeAt);
+                end = end < 0 ? rowKept.indexOf("/>", changeAt) + 2 : end + 15;
+                rowChange = rowKept.substring(changeAt, end);
+                rowKept = rowKept.substring(0, changeAt) + rowKept.substring(end);
+            }
             Revision rowRev = t.getRowRevision(r);
-            if (r < t.headerRows || t.rowHeight(r) > 0 || rowKept.length() > 0 || rowRev != null) {
+            if (rowChange.length() > 0 || r < t.headerRows || t.rowHeight(r) > 0 || rowKept.length() > 0 || rowRev != null) {
                 b.append("<w:trPr>").append(rowKept);
                 if (t.rowHeight(r) > 0) {
                     b.append("<w:trHeight w:val=\"").append(Math.round(t.rowHeight(r) * 20)).append("\"/>");
@@ -3317,7 +3350,7 @@ final class DocxWriter {
                     // after the choice of row properties, as CT_TrPr orders it
                     revisionMark(b, rowRev.isDeletion() ? "w:del" : "w:ins", rowRev);
                 }
-                b.append("</w:trPr>");
+                b.append(rowChange).append("</w:trPr>");
             }
             int c = skip;
             while (c < columns) {
@@ -3367,6 +3400,10 @@ final class DocxWriter {
                 if (cellRev != null) {
                     // after hideMark and headers, as CT_TcPr orders them
                     revisionMark(b, cellRev.isDeletion() ? "w:cellDel" : "w:cellIns", cellRev);
+                }
+                if (t.cellFormat(r, c).docxPrChange != null) {
+                    // CT_TcPr's last child
+                    b.append(t.cellFormat(r, c).docxPrChange);
                 }
                 b.append("</w:tcPr>");
                 blocks(b, cell);

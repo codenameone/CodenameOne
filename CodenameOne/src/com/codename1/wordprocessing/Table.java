@@ -849,6 +849,7 @@ public final class Table implements Block {
             n.docxHideMark = docxHideMark;
             n.docxNoWrap = docxNoWrap;
             n.revision = revision;
+            n.docxPrChange = docxPrChange;
             if (docxShd != null && n.shading == docxShdFor) {
                 n.docxShd = docxShd;
                 n.docxShdFor = docxShdFor;
@@ -917,6 +918,18 @@ public final class Table implements Block {
             CellFormat n = keepShd(new CellFormat(shading, borderWidth, borderColor, verticalAlign,
                     margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper));
             n.docxNoWrap = true;
+            return n;
+        }
+
+        // the cell's tracked property change (Word's w:tcPrChange) as read: the properties the
+        // cell had before, written back after its own and resolved like a paragraph's
+        String docxPrChange;
+
+        /// A copy carrying the cell's tracked property change as Word markup, or none (null).
+        CellFormat withDocxPrChange(String markup) {
+            CellFormat n = keepShd(new CellFormat(shading, borderWidth, borderColor, verticalAlign,
+                    margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper));
+            n.docxPrChange = markup;
             return n;
         }
 
@@ -1054,6 +1067,10 @@ public final class Table implements Block {
         // while the grid still has those widths
         String gridChange = "";
         List<Float> gridChangeFor;
+        // the table's tracked property change (a Word w:tblPrChange) and the properties it was
+        // read beside: kept while the style, look and carried properties are those
+        String propChange = "";
+        String propChangeFor = "";
 
         Extras copy() {
             Extras x = new Extras();
@@ -1081,6 +1098,8 @@ public final class Table implements Block {
             x.lookMarkupFor = lookMarkupFor;
             x.gridChange = gridChange;
             x.gridChangeFor = gridChangeFor;
+            x.propChange = propChange;
+            x.propChangeFor = propChangeFor;
             return x;
         }
 
@@ -1101,6 +1120,8 @@ public final class Table implements Block {
                 x.lookMarkupFor = in.lookMarkupFor;
                 x.gridChange = in.gridChange == null ? "" : in.gridChange;
                 x.gridChangeFor = in.gridChangeFor;
+                x.propChange = in.propChange == null ? "" : in.propChange;
+                x.propChangeFor = in.propChangeFor == null ? "" : in.propChangeFor;
             }
             List<List<CellFormat>> f = new ArrayList<List<CellFormat>>(rows);
             List<Float> h = new ArrayList<Float>(rows);
@@ -1527,6 +1548,25 @@ public final class Table implements Block {
     }
 
     /// The look element [#withLookMarkup(String)] gave, or empty once the look changed.
+    /// A copy carrying the table's tracked property change (a Word `w:tblPrChange`), kept
+    /// while the table's style, look and carried properties stay as they are now.
+    Table withPropChange(String markup) {
+        Extras x = ex.copy();
+        x.propChange = markup == null ? "" : markup;
+        x.propChangeFor = propKey();
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// The tracked change of the table's properties [#withPropChange(String)] gave, or empty
+    /// once the style, look or carried properties it was recorded beside changed.
+    String propChange() {
+        return ex.propChange.length() > 0 && ex.propChangeFor.equals(propKey()) ? ex.propChange : "";
+    }
+
+    private String propKey() {
+        return ex.style + "|" + ex.look + "|" + ex.propMarkup + "|" + ex.lookMarkup;
+    }
+
     /// A copy carrying the grid's tracked change (a Word `w:tblGridChange`), kept while the
     /// grid's widths stay those it has now; an empty string drops it.
     Table withGridChange(String markup) {

@@ -241,6 +241,9 @@ final class DocxReader {
         Boolean rtl;
         Integer shading;
         int[] border;
+        /// A stated pBdr whose every side is off, as read: the model holds no border, so
+        /// nothing else would say the paragraph has none.
+        String borderOff;
         Integer dropCap;
         Boolean dropCapMargin;
         /// The paragraph's own frame as the file wrote it, written back unless it became a
@@ -2573,7 +2576,11 @@ final class DocxReader {
                     p.shading = Integer.valueOf(themed);
                 }
             } else if ("pBdr".equals(n)) {
-                p.border = borders(x);
+                String raw = x.rawElement();
+                XmlScanner bx = new XmlScanner(new ByteArrayInputStream(raw.getBytes("UTF-8")));
+                bx.next();
+                p.border = borders(bx);
+                p.borderOff = p.border[0] == 0 && mainNamespaceOnly(raw) ? raw : null;
                 continue;
             } else if ("outlineLvl".equals(n)) {
                 p.outline = Integer.valueOf(x.intAttr("val", 9));
@@ -2617,6 +2624,18 @@ final class DocxReader {
             // an explicit "no page break" overrides a style that breaks (tdf148057's
             // Schedule-1Title); the model only says whether the paragraph breaks
             m = m + "<w:pageBreakBefore w:val=\"0\"/>";
+        }
+        // likewise an explicit "keep off" and a border stated as none (tdf157011): the model
+        // only says whether the paragraph keeps or has one, and the writer drops these
+        // again once the paragraph is given the property
+        if (Boolean.FALSE.equals(direct.keepNext)) {
+            m = m + "<w:keepNext w:val=\"0\"/>";
+        }
+        if (Boolean.FALSE.equals(direct.keepLines)) {
+            m = m + "<w:keepLines w:val=\"0\"/>";
+        }
+        if (direct.borderOff != null) {
+            m = m + direct.borderOff;
         }
         return m;
     }
@@ -4706,7 +4725,7 @@ final class DocxReader {
         List<Integer> rowBefore = new ArrayList<Integer>();
         List<String> rowBeforeWidth = new ArrayList<String>();
         boolean anyBefore = false;
-        String[] props = {"", "", "", "", "", ""};
+        String[] props = {"", "", "", "", "", "", ""};
         int look = Table.LOOK_DEFAULT;
         // rows a content control or custom XML wraps are rows of the table all the same: the
         // scan steps into the wrapper and counts it out again rather than skipping its rows
@@ -4847,6 +4866,14 @@ final class DocxReader {
                         if (g == XmlScanner.START) {
                             if ("tblHeader".equals(x.name)) {
                                 header = onOff(x);
+                                if (!header) {
+                                    // stated off: kept, the writer states only a header row
+                                    // and drops this once the row becomes one
+                                    if (kept == null) {
+                                        kept = new StringBuilder();
+                                    }
+                                    kept.append("<w:tblHeader w:val=\"0\"/>");
+                                }
                             } else if ("ins".equals(x.name) || "del".equals(x.name)) {
                                 // the row's own tracked insertion or deletion
                                 rowRevision = new Revision(x.attr("id"), "del".equals(x.name)
@@ -4856,7 +4883,7 @@ final class DocxReader {
                                 height = x.intAttr("val", 0) / 20f;
                             } else if (!"gridBefore".equals(x.name) && !"wBefore".equals(x.name)
                                     && !"ins".equals(x.name) && !"del".equals(x.name)
-                                    && !"trPrChange".equals(x.name)) {
+                                    ) {
                                 // a row property the model does not hold, repeated by the writer
                                 String raw = x.rawElement();
                                 if (wordOnly(raw)) {
@@ -4924,6 +4951,12 @@ final class DocxReader {
                                     format = format.withRevision(new Revision(x.attr("id"),
                                             "cellDel".equals(x.name) ? Revision.DELETE
                                             : Revision.INSERT, x.attr("author"), x.attr("date")));
+                                } else if ("tcPrChange".equals(x.name)) {
+                                    String raw = changeMarkup(x.rawElement());
+                                    if (raw != null) {
+                                        format = format.withDocxPrChange(raw);
+                                    }
+                                    continue;
                                 } else if ("tcBorders".equals(x.name) || "tcMar".equals(x.name)) {
                                     format = cellSides(x, format);
                                     continue;
@@ -5075,6 +5108,7 @@ final class DocxReader {
                 .withFormatting(formats, heights).withStyle(props[0]).withLook(look)
                 .withAltText(props[1], props[2]).withRtl(props[3].length() > 0)
                 .withPropMarkup(props[4]).withLookMarkup(props[5]);
+
         if (anyRowMarkup) {
             t = t.withRowMarkup(rowMarkup);
         }
@@ -5089,6 +5123,10 @@ final class DocxReader {
             t = t.withCustomStyle(props[0], named.tableFills[0], named.tableFills[1], named.tableFills[2]);
         }
         t = withGrid(t, grid);
+        if (props[6].length() > 0) {
+            // last, so it is keyed to the properties as read
+            t = t.withPropChange(props[6]);
+        }
         return gridChange.length() > 0 ? t.withGridChange(gridChange) : t;
     }
 
@@ -5112,6 +5150,13 @@ final class DocxReader {
                 String raw = x.rawElement();
                 if (mainNamespaceOnly(raw)) {
                     props[4] += raw;
+                }
+                continue;
+            } else if ("tblPrChange".equals(x.name)) {
+                // the table's tracked property change, kept whole for the writer
+                String raw = changeMarkup(x.rawElement());
+                if (raw != null && props.length > 6) {
+                    props[6] = raw;
                 }
                 continue;
             } else if ("tblLook".equals(x.name)) {

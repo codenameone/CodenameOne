@@ -1048,6 +1048,7 @@ public class DocumentModel {
                 }
             }
         }
+        out = resolvePropertyChanges(out, revisionId, accept, count);
         String grid = out.gridChange();
         if (grid.length() > 0 && (revisionId == null || revisionId.equals(attrValue(grid, "w:id")))) {
             count[0]++;
@@ -1069,6 +1070,73 @@ public class DocumentModel {
             out = out.withGridChange("");
         }
         return out;
+    }
+
+    /// Resolves the tracked property changes of the table (`w:tblPrChange`), its rows
+    /// (`w:trPrChange`) and its cells (`w:tcPrChange`). Accepted, the record goes. Rejected,
+    /// the earlier style and look of the table and the earlier vertical alignment of a cell
+    /// come back -- what the model holds of them -- and the record goes too.
+    static Table resolvePropertyChanges(Table t, String revisionId, boolean accept, int[] count) {
+        Table out = t;
+        String change = out.propChange();
+        if (formatMatches(change, revisionId)) {
+            count[0]++;
+            if (!accept) {
+                String style = attrValue(tagOf(change, "<w:tblStyle "), "w:val");
+                if (style != null) {
+                    out = out.withStyle(style);
+                }
+                String look = attrValue(tagOf(change, "<w:tblLook "), "w:val");
+                if (look != null && look.length() == 4) {
+                    int v = 0;
+                    for (int i = 0; i < 4; i++) {
+                        v = v * 16 + Character.digit(look.charAt(i), 16);
+                    }
+                    out = out.withLook(v);
+                }
+            }
+            out = out.withPropChange("");
+        }
+        List<String> rows = new ArrayList<String>();
+        boolean rowHit = false;
+        for (int r = 0; r < out.rows(); r++) {
+            String m = out.rowMarkup(r);
+            int at = m.indexOf("<w:trPrChange");
+            int end = at < 0 ? -1 : m.indexOf("</w:trPrChange>", at);
+            if (end >= 0 && formatMatches(m.substring(at, end), revisionId)) {
+                count[0]++;
+                rowHit = true;
+                m = m.substring(0, at) + m.substring(end + 15);
+            }
+            rows.add(m);
+        }
+        if (rowHit) {
+            out = out.withRowMarkup(rows);
+        }
+        for (int r = 0; r < out.rows(); r++) {
+            for (int c = 0; c < out.columns(); c++) {
+                Table.CellFormat f = out.cellFormat(r, c);
+                if (f.docxPrChange == null || !formatMatches(f.docxPrChange, revisionId)) {
+                    continue;
+                }
+                count[0]++;
+                Table.CellFormat g = f;
+                if (!accept) {
+                    String v = attrValue(tagOf(f.docxPrChange, "<w:vAlign "), "w:val");
+                    g = g.withVerticalAlign("center".equals(v) ? Table.CellFormat.CENTER
+                            : "bottom".equals(v) ? Table.CellFormat.BOTTOM : Table.CellFormat.TOP);
+                }
+                out = out.withCellFormat(r, c, g.withDocxPrChange(null));
+            }
+        }
+        return out;
+    }
+
+    /// The start tag in `markup` that begins with `open`, or empty.
+    private static String tagOf(String markup, String open) {
+        int at = markup.indexOf(open);
+        int end = at < 0 ? -1 : markup.indexOf('>', at);
+        return end < 0 ? "" : markup.substring(at, end);
     }
 
     private static boolean rowMerged(Table t, int row) {
