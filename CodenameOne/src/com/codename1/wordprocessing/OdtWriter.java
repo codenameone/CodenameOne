@@ -58,6 +58,12 @@ final class OdtWriter {
             + " xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\""
             + OdfFrames.EXTRA_NS + " office:version=\"1.3\"";
 
+    /// The namespace prefix of a field kept as its element: LibreOffice's page count of a
+    /// section is an extension element, every other one is ODF's own.
+    private static String odfPrefix(Field f) {
+        return "page-count-range".equals(f.odfElement) ? "loext:" : "text:";
+    }
+
     private static final String[] FIELDS = {"PAGE", "page-number", "NUMPAGES", "page-count",
         "DATE", "date", "TIME", "time", "TITLE", "title", "AUTHOR", "author-name",
         "FILENAME", "file-name", "NUMWORDS", "word-count", "SUBJECT", "subject",
@@ -1684,7 +1690,7 @@ final class OdtWriter {
             }
             linkOpen(b, style, f);
             b.append("<text:span text:style-name=\"").append(textStyleName(style))
-                    .append("\"><text:").append(f.odfElement);
+                    .append("\"><").append(odfPrefix(f)).append(f.odfElement);
             if (f.locked) {
                 b.append(" text:fixed=\"true\"");
             }
@@ -1700,7 +1706,7 @@ final class OdtWriter {
                 dropDownLabels(b, f.docxFormData);
             }
             DocxWriter.esc(b, f.result);
-            b.append("</text:").append(f.odfElement).append("></text:span>");
+            b.append("</").append(odfPrefix(f)).append(f.odfElement).append("></text:span>");
             linkClose(b, style, f);
             lastSpace = false;
         } else if (o instanceof Field && isFormField(((Field) o).type())) {

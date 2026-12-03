@@ -95,6 +95,18 @@ class OdtMetaAndSharedDataStyleTest extends UITestBase {
     }
 
     @Test
+    void sectionPageCountKeepsItsExtensionElement() throws IOException {
+        byte[] src = odt("", "<text:p>Pages: <loext:page-count-range"
+                + " xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\""
+                + " style:num-format=\"i\">iii</loext:page-count-range></text:p>");
+        byte[] out = write(src);
+        String c = content(out);
+        assertTrue(c.indexOf("<loext:page-count-range style:num-format=\"i\">iii</loext:page-count-range>") >= 0, c);
+        List<String> lost = PackagePassthrough.losses(src, out);
+        assertTrue(lost.isEmpty(), lost.toString());
+    }
+
+    @Test
     void emptyCellPropertiesAreNoLoss() throws IOException {
         byte[] src = odt("<style:style style:name=\"c\" style:family=\"table-cell\">"
                 + "<style:table-cell-properties fo:background-color=\"\"/></style:style>",

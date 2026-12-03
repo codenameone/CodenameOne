@@ -2154,6 +2154,13 @@ final class OdtReader {
                 if (odfAttributes == null && keepsOdfElement(n)) {
                     odfElement = n;
                     odfAttributes = fieldAttributes(x);
+                    String numFormat = x.attr("style:num-format");
+                    if ("page-count-range".equals(n) && numFormat != null) {
+                        // LibreOffice's page count of a section keeps its own numbering
+                        StringBuilder a = new StringBuilder(odfAttributes).append(" style:num-format=\"");
+                        DocxWriter.esc(a, numFormat);
+                        odfAttributes = a.append('"').toString();
+                    }
                     if (instruction == null && "note-ref".equals(n) && x.attr("ref-name") != null) {
                         instruction = "NOTEREF " + x.attr("ref-name");
                     } else if (instruction == null && "user-field-get".equals(n) && x.attr("name") != null) {
@@ -2498,7 +2505,7 @@ final class OdtReader {
         "placeholder", "MACROBUTTON NoMacro", "conditional-text", "IF", "template-name", "TEMPLATE",
         "note-ref", "NOTEREF", "user-field-get", "DOCVARIABLE", "database-name", "DATABASE",
         "database-row-number", "MERGEREC", "database-next", "NEXT", "hidden-text", "IF",
-        "dde-connection", "DDEAUTO", "execute-macro", "MACROBUTTON"};
+        "dde-connection", "DDEAUTO", "execute-macro", "MACROBUTTON", "page-count-range", "SECTIONPAGES"};
 
     /// Whether field element `n` is one the writer cannot name from the Word instruction alone
     /// (an OpenDocument-only field, or one Word folds into a field of another name), so it is
@@ -2509,7 +2516,8 @@ final class OdtReader {
                 || "initial-creator".equals(n) || "user-field-get".equals(n)
                 || "database-name".equals(n) || "database-row-number".equals(n)
                 || "database-next".equals(n) || "hidden-text".equals(n)
-                || "dde-connection".equals(n) || "execute-macro".equals(n);
+                || "dde-connection".equals(n) || "execute-macro".equals(n)
+                || "page-count-range".equals(n);
     }
 
     /// The attributes of a variable field as the file wrote them -- its name, value type,
