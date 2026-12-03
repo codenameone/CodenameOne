@@ -251,7 +251,9 @@ final class DocxWriter {
                 .append("\" w:left=\"").append(tw(p.left)).append("\" w:header=\"")
                 .append(tw(p.headerEdge())).append("\" w:footer=\"")
                 .append(tw(p.footerEdge())).append("\" w:gutter=\"0\"/>");
-        if (p.borderWidth > 0) {
+        if (p.pgBordersXml != null) {
+            b.append(p.pgBordersXml);
+        } else if (p.borderWidth > 0) {
             b.append("<w:pgBorders w:offsetFrom=\"page\">");
             String[] sides = {"top", "left", "bottom", "right"};
             float[] space = {p.top * 0.5f, p.left * 0.5f, p.bottom * 0.5f, p.right * 0.5f};

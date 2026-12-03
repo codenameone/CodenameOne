@@ -7726,6 +7726,14 @@ public final class PackagePassthrough {
             String on = attrs.get("w:enforcement");
             return !"1".equals(on) && !"true".equals(on) && !"on".equals(on);
         }
+        if (empty && ("w:vanish".equals(name) || "w:specVanish".equals(name)
+                || "w:webHidden".equals(name))) {
+            // a hiding toggle switched off is the default: the text it names shows either way
+            String v = attrs.get("w:val");
+            if ("false".equals(v) || "0".equals(v) || "off".equals(v)) {
+                return true;
+            }
+        }
         if (empty && "text:span".equals(name)) {
             // a span with no content formats no character, whatever style it names
             return true;

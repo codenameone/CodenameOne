@@ -306,6 +306,9 @@ public final class PageSpec {
     // built; every with- copy leaves them null, so an edited section writes its own
     String typeXml;
     String pgNumTypeXml;
+    // w:pgBorders as read, every side with its own line, space and offset; null on every
+    // with- copy, so a border set afresh is written from the model's one box
+    String pgBordersXml;
     // w:cols with columns of unequal widths, as read; null on every with- copy too
     String colsXml;
 

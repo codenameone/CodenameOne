@@ -371,6 +371,7 @@ final class DocxReader {
             first = first.withTextFlags(first.textFlags | textFlags);
             first.typeXml = read.typeXml;
             first.pgNumTypeXml = read.pgNumTypeXml;
+            first.pgBordersXml = read.pgBordersXml;
             first.colsXml = read.colsXml;
         }
         Document d = new Document(body, first, title, ids.peek(), buildComments(), track);
@@ -1859,6 +1860,7 @@ final class DocxReader {
         boolean rtlGutter = false;
         String typeXml = null;
         String pgNumTypeXml = null;
+        String pgBordersXml = null;
         String colsXml = null;
         for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
             if (e != XmlScanner.START) {
@@ -1923,20 +1925,29 @@ final class DocxReader {
                 pgNumTypeXml = keptSectionChild(x);
                 continue;
             } else if ("pgBorders".equals(n)) {
-                // the model has one box: the top edge speaks for all four
-                for (int b = x.next(); b != XmlScanner.END && b != XmlScanner.EOF; b = x.next()) {
+                // the model has one box: the top edge speaks for all four. The element itself
+                // is kept as read, so the other sides and their spacing are written back
+                String raw = x.rawElement();
+                if (raw.startsWith("<w:pgBorders") && raw.indexOf("xmlns") < 0) {
+                    pgBordersXml = raw;
+                }
+                XmlScanner y = new XmlScanner(new ByteArrayInputStream(raw.getBytes("UTF-8")));
+                if (y.next() != XmlScanner.START) {
+                    continue;
+                }
+                for (int b = y.next(); b != XmlScanner.END && b != XmlScanner.EOF; b = y.next()) {
                     if (b == XmlScanner.START) {
-                        if ("top".equals(x.name) && !"none".equals(x.attr("val"))
-                                && !"nil".equals(x.attr("val"))) {
-                            borderWidth = x.intAttr("sz", 4) / 8f;
-                            String bc = x.attr("color");
+                        if ("top".equals(y.name) && !"none".equals(y.attr("val"))
+                                && !"nil".equals(y.attr("val"))) {
+                            borderWidth = y.intAttr("sz", 4) / 8f;
+                            String bc = y.attr("color");
                             borderColor = bc == null || "auto".equals(bc) ? 0 : hex(bc, 0);
-                            int themed = themeRgb(x, "themeColor", "themeTint", "themeShade");
+                            int themed = themeRgb(y, "themeColor", "themeTint", "themeShade");
                             if (themed >= 0) {
                                 borderColor = themed;
                             }
                         }
-                        x.skipElement();
+                        y.skipElement();
                     }
                 }
                 continue;
@@ -1972,6 +1983,7 @@ final class DocxReader {
         if (spec != null && spec != page) { // NOPMD CompareObjectsWithEquals - built here
             spec.typeXml = typeXml;
             spec.pgNumTypeXml = pgNumTypeXml;
+            spec.pgBordersXml = pgBordersXml;
             spec.colsXml = colsXml;
         }
         page = spec;

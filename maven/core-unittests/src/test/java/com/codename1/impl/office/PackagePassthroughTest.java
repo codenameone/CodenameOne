@@ -110,7 +110,8 @@ class PackagePassthroughTest {
         Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
         replace(p, "word/document.xml", "<w:body>", "<w:body><w:tbl><w:tblGrid><w:gridCol w:w=\"2000\"/>"
                 + "</w:tblGrid><w:tr><w:trPr></w:trPr><w:tc><w:p><w:r><w:rPr><w:rtl w:val=\"0\"/></w:rPr>"
-                + "<w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>");
+                + "<w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+                + "<w:p><w:r><w:rPr><w:vanish w:val=\"false\"/></w:rPr><w:t>shown</w:t></w:r></w:p>");
         String settings = str(p.get("word/settings.xml"));
         int close = settings.lastIndexOf("</w:settings>");
         p.put("word/settings.xml", (settings.substring(0, close) + "<w:documentProtection w:edit=\"forms\"/>"
@@ -121,6 +122,7 @@ class PackagePassthroughTest {
         assertFalse(lost.indexOf("trPr") >= 0, lost);
         assertFalse(lost.indexOf("rtl") >= 0, lost);
         assertFalse(lost.indexOf("documentProtection") >= 0, lost);
+        assertFalse(lost.indexOf("vanish") >= 0, lost);
         assertTrue(str(unzip(saved).get("word/document.xml")).indexOf("<w:rtl w:val=\"0\"/>") > 0);
     }
 

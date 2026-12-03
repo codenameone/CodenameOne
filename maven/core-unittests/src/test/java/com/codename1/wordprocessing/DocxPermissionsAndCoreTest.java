@@ -148,6 +148,23 @@ class DocxPermissionsAndCoreTest extends UITestBase {
     }
 
     @Test
+    void aPageBorderOnOneSideComesBackAsRead() throws IOException {
+        String borders = "<w:pgBorders w:offsetFrom=\"page\"><w:bottom w:val=\"single\" w:sz=\"4\" "
+                + "w:space=\"24\" w:color=\"auto\"/></w:pgBorders>";
+        Document d = DocxFormatTest.read(source("<w:p><w:r><w:t>x</w:t></w:r></w:p><w:sectPr>"
+                + "<w:pgSz w:w=\"12240\" w:h=\"15840\"/>" + borders + "</w:sectPr>", CORE));
+        String doc = DocxWidowControlTest.part(DocxWidowControlTest.save(d, Document.Format.DOCX),
+                "word/document.xml");
+        assertEquals(1, count(doc, borders), doc);
+        // a border set afresh is the model's box
+        Document boxed = d.withPage(d.page.withBorder(2, 0xff0000));
+        doc = DocxWidowControlTest.part(DocxWidowControlTest.save(boxed, Document.Format.DOCX),
+                "word/document.xml");
+        assertEquals(0, count(doc, borders), doc);
+        assertTrue(doc.indexOf("<w:top w:val=\"single\" w:sz=\"16\"") > 0, doc);
+    }
+
+    @Test
     void aDefaultNamespaceCorePartKeepsItsCreationDate() throws IOException {
         String core = "<coreProperties xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms="
                 + "\"http://purl.org/dc/terms/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" "
