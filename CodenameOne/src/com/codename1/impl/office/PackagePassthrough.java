@@ -8582,7 +8582,8 @@ public final class PackagePassthrough {
         String[] names = {"content.xml", "styles.xml"};
         for (String p : names) {
             if (src.containsKey(p) && out.containsKey(p)) {
-                elements(src.get(p), se, p, true);
+                elements("content.xml".equals(p) ? withoutUnanchoredChanges(src.get(p))
+                        : src.get(p), se, p, true);
                 elements(out.get(p), oe, p, false);
             }
         }
@@ -8596,6 +8597,52 @@ public final class PackagePassthrough {
             }
         }
         elementLosses(se, oe, labels);
+    }
+
+    /// `data`, a `content.xml`, without the `text:changed-region` elements no mark in the
+    /// text outside the change log names, for the loss check only. Such a region marks no
+    /// place in the document (tdf152710's deletion names itself only from inside its own
+    /// deleted paragraph), so LibreOffice shows nothing for it and a save that leaves it
+    /// out loses nothing a reader could see or accept. A region named anywhere in the text
+    /// is kept and checked as before.
+    static byte[] withoutUnanchoredChanges(byte[] data) {
+        String s = str(data);
+        int log = s.indexOf("<text:tracked-changes");
+        if (log < 0) {
+            return data;
+        }
+        int logEnd = s.indexOf("</text:tracked-changes>", log);
+        if (logEnd < 0) {
+            return data;
+        }
+        logEnd += "</text:tracked-changes>".length();
+        String text = s.substring(0, log) + s.substring(logEnd);
+        StringBuilder b = new StringBuilder();
+        int copied = 0;
+        String open = "<text:changed-region";
+        String close = "</text:changed-region>";
+        for (int at = s.indexOf(open, log); at >= 0 && at < logEnd; at = s.indexOf(open, at + 1)) {
+            int gt = s.indexOf('>', at);
+            int end = s.indexOf(close, at);
+            int idAt = s.indexOf(" text:id=\"", at);
+            if (gt < 0 || end < 0 || idAt < 0 || idAt > gt) {
+                continue;
+            }
+            int q = s.indexOf('"', idAt + 10);
+            String id = s.substring(idAt + 10, Math.max(idAt + 10, q));
+            if (id.length() == 0 || text.indexOf("change-id=\"" + id + "\"") >= 0) {
+                continue;
+            }
+            end += close.length();
+            b.append(s, copied, at);
+            copied = end;
+            at = end - 1;
+        }
+        if (copied == 0) {
+            return data;
+        }
+        b.append(s.substring(copied));
+        return utf8(b.toString());
     }
 
     /// Whether the qualified `{uri}local` name is in no namespace an office application
