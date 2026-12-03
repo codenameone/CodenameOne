@@ -32,7 +32,6 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 /// An immutable word-processing document: a list of `Block`s (paragraphs, tables and pictures),
 /// the page they are laid out on and a title.
@@ -293,7 +292,7 @@ public final class Document {
     // with. The chunk itself rides in #sourceSdt as an empty wrapper of its placeholder; a writer
     // writes the chunk in the placeholder's place while the text is unchanged, the paragraph
     // after the chunk once it is edited, and neither once it is deleted. Carried by every copy.
-    Map<String, String> sourceAltChunks;
+    java.util.Map<String, String> sourceAltChunks;
 
     // The styles of the file this document was read from, by style name, each as {id, its
     // customStyle attribute or null, its basedOn/next/link/qFormat markup, the whole
