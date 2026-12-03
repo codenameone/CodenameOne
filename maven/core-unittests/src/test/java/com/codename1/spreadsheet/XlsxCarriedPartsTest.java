@@ -236,6 +236,30 @@ class XlsxCarriedPartsTest {
     }
 
     @Test
+    void frozenPaneThatFreezesNothingIsKept() throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ZipOutputStream zip = new ZipOutputStream(bytes);
+        put(zip, "[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>");
+        put(zip, "xl/workbook.xml", "<workbook " + NS + " xmlns:r=\"" + REL + "\"><sheets><sheet name=\"S\" "
+                + "sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
+        put(zip, "xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/"
+                + "2006/relationships\"><Relationship Id=\"rId1\" Type=\"" + REL + "/worksheet\" Target=\"worksheets/"
+                + "sheet1.xml\"/></Relationships>");
+        put(zip, "xl/worksheets/sheet1.xml", "<worksheet " + NS + "><sheetViews><sheetView workbookViewId=\"0\">"
+                + "<pane topLeftCell=\"A1\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews>"
+                + "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row></sheetData></worksheet>");
+        zip.close();
+        Workbook book = read(bytes.toByteArray());
+        assertEquals(0, book.getSheet(0).getFrozenRows());
+        String sheet = part(write(book), "xl/worksheets/sheet1.xml");
+        assertTrue(sheet.indexOf("<pane topLeftCell=\"A1\" activePane=\"bottomLeft\" state=\"frozen\"/>") >= 0, sheet);
+        // a real freeze is the model's
+        book.getSheet(0).setFrozenPanes(2, 0);
+        sheet = part(write(book), "xl/worksheets/sheet1.xml");
+        assertTrue(sheet.indexOf("ySplit=\"2\"") >= 0, sheet);
+    }
+
+    @Test
     void codeNameSplitPaneAndCommentBoxAreKept() throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         ZipOutputStream zip = new ZipOutputStream(bytes);

@@ -1720,9 +1720,14 @@ final class XlsxReader {
                 }
             } else if ("pane".equals(tag)) {
                 String state = x.attr("state");
-                if ("frozen".equals(state) || "frozenSplit".equals(state)) {
-                    sheet.setFrozenPanes(split(x, "ySplit", Node.MAX_ROW), split(x, "xSplit", Node.MAX_COL));
-                } else if (state == null || "split".equals(state)) {
+                int ys = split(x, "ySplit", Node.MAX_ROW);
+                int xs = split(x, "xSplit", Node.MAX_COL);
+                boolean frozen = "frozen".equals(state) || "frozenSplit".equals(state);
+                if (frozen && (ys > 0 || xs > 0)) {
+                    sheet.setFrozenPanes(ys, xs);
+                } else if (frozen || state == null || "split".equals(state)) {
+                    // (a frozen pane that freezes nothing freezes nothing in the model either,
+                    // and goes back as written while nothing else is frozen)
                     // a split window: its positions are in twips, not cells, so they hold
                     // whatever the sheet holds; kept as written
                     String[] kept = new String[x.attrCount() * 2];
