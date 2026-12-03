@@ -63,10 +63,15 @@ class ScaleTest {
         // books still balance once the order row and its market are gone. The
         // customer's account and deposit stay: they are a funded, balanced
         // customer, and deleting one leg of a journal entry would unbalance it.
-        if (order != null) {
-            exchange.cancel(owner, order);
+        try {
+            if (order != null) {
+                exchange.cancel(owner, order);
+            }
+        } finally {
+            order = null;
+            owner = null;
+            Scale.cleanup(db);
         }
-        Scale.cleanup(db);
     }
 
     @Test

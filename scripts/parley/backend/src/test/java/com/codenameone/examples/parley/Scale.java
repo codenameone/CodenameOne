@@ -127,12 +127,21 @@ final class Scale implements Tracer {
     static void cleanup(DataSource db) throws Exception {
         // Cleared whatever happens, so one failed delete never replays into the
         // next test's cleanup.
-        try {
-            for (int i = UNDO.size() - 1; i >= 0; i--) {
+        // Every delete is attempted even when one fails, so one bad statement
+        // doesn't leave the older seeds behind; the first failure is rethrown.
+        Exception first = null;
+        for (int i = UNDO.size() - 1; i >= 0; i--) {
+            try {
                 db.execute(UNDO.get(i), new Object[0]);
+            } catch (Exception err) {
+                if (first == null) {
+                    first = err;
+                }
             }
-        } finally {
-            UNDO.clear();
+        }
+        UNDO.clear();
+        if (first != null) {
+            throw first;
         }
     }
 

@@ -65,9 +65,10 @@ import org.objectweb.asm.Opcodes;
 /// - `@Transactional` method that is read-write and joins the caller's
 ///   transaction (REQUIRED, SUPPORTS, MANDATORY, NESTED),
 /// - write method of a repository: the inherited `save`, `saveAll`, `insert`,
-///   `delete*`, `flush`, a `@Modifying` or `@Lock` method, a derived
+///   `delete*`, a `@Modifying` or `@Lock` method, a derived
 ///   `deleteBy`/`removeBy`,
-/// - write call on a `Session` or `Dao`, or `executeUpdate`.
+/// - write call on a `Session` or `Dao` (a `find` with a lock mode included),
+///   or `executeUpdate`. `flush` is not one: it writes only what's already dirty.
 ///
 /// The walk stops at a method that starts its own transaction or none
 /// (REQUIRES_NEW, NOT_SUPPORTED, NEVER), at another read-only method (checked
