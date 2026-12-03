@@ -1407,7 +1407,7 @@ final class XlsxWriter {
                 continue;
             }
             for (Cell c : cells) {
-                if (c != null && (c.comment != null || c.link != null)) {
+                if (c != null && (c.comment != null || c.link != null || c.linkAttributes != null)) {
                     out.add(c);
                 }
             }
@@ -1709,16 +1709,21 @@ final class XlsxWriter {
         boolean comments = false;
         for (Cell c : notes) {
             comments |= c.comment != null;
-            if (c.link != null) {
+            if (c.link != null || c.linkAttributes != null) {
                 if (!links) {
                     x.raw("<hyperlinks>");
                     links = true;
                 }
                 x.raw("<hyperlink").attr("ref", ref(c.row, c.col));
-                if (c.link.startsWith("#")) {
+                // a link with no target shows only its tooltip and text
+                if (c.link != null && c.link.startsWith("#")) {
                     x.attr("location", c.link.substring(1));
-                } else {
+                } else if (c.link != null) {
                     x.attr("r:id", "rIdh" + c.row + "_" + c.col);
+                }
+                String[] shown = c.linkAttributes;
+                for (int i = 0; shown != null && i + 1 < shown.length; i += 2) {
+                    x.attr(shown[i], shown[i + 1]);
                 }
                 x.raw("/>");
             }

@@ -63,6 +63,9 @@ final class Cell {
     // a note on the cell and where the cell links to; both move with the cell
     String comment;
     String link;
+    // a link's tooltip and display text as read, name and value pairs, or a link with no
+    // target that only shows them; dropped when the link changes
+    String[] linkAttributes;
     // the comment as the XLSX source wrote it: its text element with the formatting runs, the
     // plain text that was read from it and its author; used while comment still equals it
     String commentRich;

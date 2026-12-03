@@ -140,6 +140,26 @@ class SpreadsheetHostileFileTest extends UITestBase {
         assertTrue(strings.contains(">_x005F_x0041_</t>"), strings);
     }
 
+    /// A link's tooltip and display text are kept, also on a link with no target, and go
+    /// when the link is changed.
+    @Test
+    void aLinkKeepsItsTooltip() throws Exception {
+        String sheet = "<row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"B1\"><v>2</v></c></row></sheetData><hyperlinks>"
+                + "<hyperlink ref=\"A1\" tooltip=\"Open it\" display=\"View\"/>"
+                + "<hyperlink ref=\"B1\" location=\"S!A1\" tooltip=\"Back\"/></hyperlinks><sheetData>";
+        Workbook wb = Workbook.read(new ByteArrayInputStream(xlsx(sheet, null)), Workbook.Format.XLSX);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        wb.write(out, Workbook.Format.XLSX);
+        String xml = new String(unzip(out.toByteArray(), "xl/worksheets/sheet1.xml"), "UTF-8");
+        assertTrue(xml.contains("<hyperlink ref=\"A1\" tooltip=\"Open it\" display=\"View\"/>"), xml);
+        assertTrue(xml.contains("<hyperlink ref=\"B1\" location=\"S!A1\" tooltip=\"Back\"/>"), xml);
+        wb.getSheet(0).setCellLink(0, 1, "#S!C3");
+        out.reset();
+        wb.write(out, Workbook.Format.XLSX);
+        xml = new String(unzip(out.toByteArray(), "xl/worksheets/sheet1.xml"), "UTF-8");
+        assertTrue(xml.contains("<hyperlink ref=\"B1\" location=\"S!C3\"/>"), xml);
+    }
+
     /// A part declared Latin-1 is read as Latin-1, not as broken UTF-8.
     @Test
     void aLatin1PartReadsAsDeclared() throws Exception {

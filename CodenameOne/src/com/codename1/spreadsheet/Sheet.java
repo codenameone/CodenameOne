@@ -3106,6 +3106,11 @@ public final class Sheet extends AbstractTableModel {
         annotate(row, column, PROP_LINK, target == null || target.length() == 0 ? null : target);
     }
 
+    // a link's tooltip and display text just read, kept until the link changes
+    void keepLinkAttributes(int row, int column, String[] attributes) {
+        ensure(row, column).linkAttributes = attributes;
+    }
+
     // the source markup of a comment just read, kept for a save while the text stays the same
     void keepCommentSource(int row, int column, String rich, String text, String author, String tail) {
         Cell c = ensure(row, column);
@@ -3131,6 +3136,7 @@ public final class Sheet extends AbstractTableModel {
                 c.comment = text;
             } else {
                 c.link = text;
+                c.linkAttributes = null;
             }
             fire(row, column);
             workbook.styleChanged(this, row, column);

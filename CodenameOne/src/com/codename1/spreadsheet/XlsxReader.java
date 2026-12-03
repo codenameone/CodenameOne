@@ -1527,8 +1527,22 @@ final class XlsxReader {
                 int[] at = range(x.attr("ref"));
                 String id = x.attr("r:id");
                 String place = x.attr("location");
-                if (at != null && (id != null || place != null)) {
-                    links.add(new Object[]{at, id != null ? id : "#" + place});
+                String[] shown = null;
+                for (int i = 0; i < x.attrCount(); i++) {
+                    String an = x.attrName(i);
+                    if ("tooltip".equals(an) || "display".equals(an)) {
+                        String[] grown = new String[shown == null ? 2 : shown.length + 2];
+                        if (shown != null) {
+                            System.arraycopy(shown, 0, grown, 0, shown.length);
+                        }
+                        grown[grown.length - 2] = an;
+                        grown[grown.length - 1] = x.attrValue(i);
+                        shown = grown;
+                    }
+                }
+                if (at != null && (id != null || place != null || shown != null)) {
+                    // one with no target (a macro's) still shows its tooltip and text
+                    links.add(new Object[]{at, id != null ? id : place != null ? "#" + place : null, shown});
                 }
             } else if ("sheetPr".equals(tag)) {
                 // the VBA code name and the flags that do not follow the sheet's content; the
@@ -2343,12 +2357,15 @@ final class XlsxReader {
         if (list != null) {
             for (Object[] l : list) {
                 String t = (String) l[1];
-                if (!t.startsWith("#")) {
+                if (t != null && !t.startsWith("#")) {
                     t = outside == null ? null : outside.get(t);
                 }
                 int[] at = (int[]) l[0];
                 if (t != null) {
                     sheet.setCellLink(at[0], at[1], t);
+                }
+                if (l[2] != null && (t != null || l[1] == null)) {
+                    sheet.keepLinkAttributes(at[0], at[1], (String[]) l[2]);
                 }
             }
         }
