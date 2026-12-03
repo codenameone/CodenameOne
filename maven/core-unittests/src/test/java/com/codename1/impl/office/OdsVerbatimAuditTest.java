@@ -282,6 +282,63 @@ class OdsVerbatimAuditTest {
     }
 
     @Test
+    void databaseRangesTravelOnlyWithTheirUneditedSheets() {
+        String src = "<office:document-content><office:automatic-styles></office:automatic-styles>"
+                + "<office:body><office:spreadsheet><table:table table:name=\"A\"><table:table-row/></table:table>"
+                + "<table:table table:name=\"B b\"><table:table-row/></table:table>"
+                + "<table:database-ranges><table:database-range table:name=\"r1\""
+                + " table:target-range-address=\"A.A1:A.B4\"/><table:database-range table:name=\"r2\""
+                + " table:target-range-address=\"'B b'.A1:'B b'.C2\"/></table:database-ranges>"
+                + "</office:spreadsheet></office:body></office:document-content>";
+        // B is edited (its cells were rewritten): only A's range comes back
+        String out = "<office:document-content><office:automatic-styles></office:automatic-styles>"
+                + "<office:body><office:spreadsheet><table:table table:name=\"A\"><table:table-row/></table:table>"
+                + "<table:table table:name=\"B b\"><table:table-row><table:table-cell/></table:table-row></table:table>"
+                + "<table:named-expressions/></office:spreadsheet></office:body></office:document-content>";
+        Set<String> a = new HashSet<String>();
+        a.add("A");
+        String r = PackagePassthrough.odsSheets(src, out, a, null);
+        assertTrue(r.indexOf("<table:named-expressions/><table:database-ranges><table:database-range"
+                + " table:name=\"r1\"") > 0, r);
+        assertTrue(r.indexOf("\"r2\"") < 0, r);
+        // the quoted sheet is matched by its name, so with both unedited both come back
+        a.add("B b");
+        r = PackagePassthrough.odsSheets(src, out.replace("<table:table-row><table:table-cell/></table:table-row>",
+                "<table:table-row/>"), a, null);
+        assertTrue(r.indexOf("\"r1\"") > 0 && r.indexOf("\"r2\"") > 0, r);
+        // a renamed sheet is no longer the range's sheet: its range is dropped, never stale
+        Set<String> renamed = new HashSet<String>();
+        renamed.add("A2");
+        r = PackagePassthrough.odsSheets(src, out.replace("table:name=\"A\"", "table:name=\"A2\""), renamed, null);
+        assertTrue(r.indexOf("database-range") < 0, r);
+    }
+
+    @Test
+    void anExternalLinksCachedSheetTravelsWithItsSource() {
+        String linked = "<table:table table:name=\"'file:///x.ods'#S\" table:style-name=\"ta3\">"
+                + "<table:table-source xlink:href=\"file:///x.ods\" table:table-name=\"S\"/>"
+                + "<table:table-row><table:table-cell office:value=\"3\"/></table:table-row></table:table>";
+        String src = "<office:document-content><office:automatic-styles><style:style style:name=\"ta3\""
+                + " style:family=\"table\"/></office:automatic-styles>"
+                + "<office:body><office:spreadsheet><table:table table:name=\"A\"><table:table-row/></table:table>"
+                + linked + "</office:spreadsheet></office:body></office:document-content>";
+        String out = "<office:document-content><office:automatic-styles></office:automatic-styles>"
+                + "<office:body><office:spreadsheet><table:table table:name=\"A\"><table:table-row>"
+                + "<table:table-cell/></table:table-row></table:table>"
+                + "</office:spreadsheet></office:body></office:document-content>";
+        Set<String> none = new HashSet<String>();
+        none.add("Other");
+        String r = PackagePassthrough.odsSheets(src, out, none, null);
+        assertTrue(r.indexOf("</table:table><table:table table:name=\"'file:///x.ods'#S\""
+                + " table:style-name=\"cn1sta3\"><table:table-source") > 0, r);
+        assertTrue(r.indexOf("<style:style style:name=\"cn1sta3\"") > 0, r);
+        // written once, even when the writer already holds a table of that name
+        String twice = PackagePassthrough.odsSheets(src, r, none, null);
+        assertEquals(r.indexOf("table-source"), twice.indexOf("table-source"));
+        assertEquals(-1, twice.indexOf("table-source", twice.indexOf("table-source") + 20));
+    }
+
+    @Test
     void aSheetWhoseCommonStyleIsGoneStaysTheModels() {
         String src = "<office:document-content><office:automatic-styles><style:style style:name=\"ce1\""
                 + " style:family=\"table-cell\" style:parent-style-name=\"Heading\"/></office:automatic-styles>"

@@ -7054,6 +7054,186 @@ public final class PackagePassthrough {
     /// saved; null to skip the check) does not define: the source's page and cell look would
     /// otherwise fall back to defaults, which is worse than the model's own copy.
     static String odsSheets(String src, String out, Set<String> unedited, String common) {
+        String tables = odsTables(src, out, unedited, common);
+        return odsDatabaseRanges(src, odsLinkedTables(src, tables, common), unedited);
+    }
+
+    /// `out` with the source's cached copies of external links' sheets (the top-level tables
+    /// holding a `table:table-source`, with their `table:table-properties`) after its last
+    /// table, styles renamed as [#odsTables] does. The model holds no such sheet, and formulas
+    /// name them by their table name: without the copy a reference to another file has no
+    /// value until the link is refreshed. A copy is the other file's results, which no edit
+    /// of this workbook changes, so it travels whatever was edited; one whose name the writer
+    /// already used, or whose styles `common` cannot resolve, stays out.
+    static String odsLinkedTables(String src, String out, String common) {
+        int o = out.indexOf("<office:spreadsheet");
+        if (o < 0 || out.indexOf("</office:spreadsheet>") < 0) {
+            return out;
+        }
+        Set<String> have = new HashSet<String>(tableNames(out, false));
+        StringBuilder add = new StringBuilder();
+        StringBuilder styles = new StringBuilder();
+        Set<String> copied = new HashSet<String>();
+        String mark = "style:name=\"cn1s";
+        for (int i = out.indexOf(mark); i >= 0; i = out.indexOf(mark, i + 1)) {
+            int q = out.indexOf('"', i + mark.length());
+            if (q > 0) {
+                copied.add(out.substring(i + mark.length(), q));
+            }
+        }
+        for (int i = nextTable(src, 0); i >= 0; i = nextTable(src, i + 1)) {
+            int gt = tagEnd(src, i);
+            int end = tableEnd(src, i);
+            if (gt < 0 || end < 0) {
+                break;
+            }
+            int link = src.indexOf("<table:table-source", gt);
+            int inner = nextTable(src, gt);
+            String name = attrValue(src.substring(i, gt + 1), "table:name");
+            if (link >= 0 && link < end && (inner < 0 || inner > link) && name != null
+                    && !have.contains(name)) {
+                StringBuilder own = new StringBuilder();
+                Set<String> mine = new HashSet<String>(copied);
+                String table = renameStyles(src, src.substring(i, end), own, mine);
+                if (commonResolves(own, common) && commonResolves(table, common)) {
+                    copied.addAll(mine);
+                    styles.append(own);
+                    add.append(table);
+                    have.add(name);
+                }
+            }
+            i = end - 1;
+        }
+        if (add.length() == 0) {
+            return out;
+        }
+        int at = afterTables(out, o);
+        String r = out.substring(0, at) + add + out.substring(at);
+        if (styles.length() > 0) {
+            int close = r.indexOf("</office:automatic-styles>");
+            if (close < 0) {
+                return out;
+            }
+            r = r.substring(0, close) + styles + r.substring(close);
+        }
+        return r;
+    }
+
+    /// `out` with each of the source's database ranges whose range addresses name only
+    /// sheets that are unedited (by the name they are saved under), when the writer wrote no
+    /// database ranges of its own. The model holds none: a range on an edited sheet may no
+    /// longer frame its rows, and one on a sheet deleted or renamed names a sheet that is not
+    /// there (the name is the only link the saved file keeps to the source's sheet), so both
+    /// are dropped rather than written stale.
+    static String odsDatabaseRanges(String src, String out, Set<String> unedited) {
+        String open = "<table:database-ranges";
+        String close = "</table:database-ranges>";
+        int s = src.indexOf(open);
+        int se = s < 0 ? -1 : src.indexOf(close, s);
+        int o = out.indexOf("<office:spreadsheet");
+        int oe = out.indexOf("</office:spreadsheet>");
+        if (se < 0 || o < 0 || oe < 0 || out.indexOf(open) >= 0) {
+            return out;
+        }
+        StringBuilder keep = new StringBuilder();
+        String one = "<table:database-range";
+        for (int i = src.indexOf(one, s); i >= 0 && i < se; i = src.indexOf(one, i + 1)) {
+            char c = src.charAt(i + one.length());
+            if (c != ' ' && c != '>' && c != '/') {
+                continue;
+            }
+            int[] span = elementSpan(src, i);
+            if (span == null || span[1] > se) {
+                break;
+            }
+            String range = src.substring(span[0], span[1]);
+            if (rangeSheetsIn(range, unedited)) {
+                keep.append(range);
+            }
+            i = span[1] - 1;
+        }
+        if (keep.length() == 0) {
+            return out;
+        }
+        // after the workbook's names, which follow the last table, and before the pivot
+        // tables, consolidations and DDE links ODF puts after them
+        int at = afterTables(out, o);
+        String nOpen = "<table:named-expressions";
+        int n = out.indexOf(nOpen, at);
+        if (n >= 0 && n < oe && out.substring(at, n).trim().length() == 0) {
+            int[] names = elementSpan(out, n);
+            if (names != null) {
+                at = names[1];
+            }
+        }
+        if (at > oe) {
+            return out;
+        }
+        return out.substring(0, at) + "<table:database-ranges>" + keep + close + out.substring(at);
+    }
+
+    /// Whether every sheet the `...range-address` attributes of `xml` name is in `sheets`,
+    /// and at least one is named.
+    private static boolean rangeSheetsIn(String xml, Set<String> sheets) {
+        String mark = "range-address=\"";
+        boolean any = false;
+        for (int i = xml.indexOf(mark); i >= 0; i = xml.indexOf(mark, i + 1)) {
+            int v = i + mark.length();
+            int q = xml.indexOf('"', v);
+            if (q < 0) {
+                return false;
+            }
+            String value = unescape(xml.substring(v, q));
+            int k = 0;
+            int len = value.length();
+            while (k < len) {
+                char c = value.charAt(k);
+                if (c == ' ' || c == ':' || c == '$') {
+                    k++;
+                    continue;
+                }
+                String sheet = null;
+                if (c == '\'') {
+                    StringBuilder b = new StringBuilder();
+                    int j = k + 1;
+                    while (j < len) {
+                        if (value.charAt(j) == '\'') {
+                            if (j + 1 < len && value.charAt(j + 1) == '\'') {
+                                b.append('\'');
+                                j += 2;
+                                continue;
+                            }
+                            break;
+                        }
+                        b.append(value.charAt(j));
+                        j++;
+                    }
+                    sheet = b.toString();
+                    k = j + 1;
+                } else {
+                    int j = k;
+                    while (j < len && value.charAt(j) != ' ' && value.charAt(j) != ':') {
+                        j++;
+                    }
+                    int dot = value.lastIndexOf('.', j - 1);
+                    if (dot > k) {
+                        sheet = value.substring(k, dot);
+                    }
+                }
+                // the cell part after the sheet
+                while (k < len && value.charAt(k) != ' ' && value.charAt(k) != ':') {
+                    k++;
+                }
+                if (sheet == null || !sheets.contains(sheet)) {
+                    return false;
+                }
+                any = true;
+            }
+        }
+        return any;
+    }
+
+    private static String odsTables(String src, String out, Set<String> unedited, String common) {
         String whole = odsBody(src, out, unedited, common);
         if (whole != null) {
             return whole;
@@ -7986,6 +8166,28 @@ public final class PackagePassthrough {
         if (empty && ("table:named-expressions".equals(name) || "office:forms".equals(name))) {
             // an empty list of names, or of forms whose attributes only steer the editor
             return true;
+        }
+        String local = name.substring(name.indexOf(':') + 1);
+        if (empty && "definedNames".equals(local)) {
+            // an empty list of names is not even valid SpreadsheetML (one name at least), and
+            // names nothing; the writer leaves it out
+            return true;
+        }
+        if (("row".equals(name) || "x:row".equals(name))
+                || (empty && ("c".equals(name) || "x:c".equals(name)))) {
+            // a row stating only its number, the cell span Excel caches for loading and the
+            // descent it measured, holds nothing a writer must keep: its cells are checked as
+            // elements of their own. A cell with no style, type or value is no cell at all.
+            boolean bare = true;
+            for (String k : attrs.keySet()) {
+                if (!k.startsWith("xmlns") && !"r".equals(k)
+                        && !("row".equals(local) && ("spans".equals(k) || k.endsWith(":dyDescent")))) {
+                    bare = false;
+                }
+            }
+            if (bare) {
+                return true;
+            }
         }
         if ("w:documentProtection".equals(name)) {
             // protection Word does not enforce restricts nothing: the editing it names is only

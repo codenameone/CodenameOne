@@ -1442,6 +1442,11 @@ final class XlsxReader {
         ArrayList<Integer> conditionalLooks = new ArrayList<Integer>();
         int row = -1;
         int col = -1;
+        // a height a row states without customHeight is the one Excel last fitted to its
+        // cells, which a cell-less row cannot be fitted to again: such a row keeps it (an
+        // image anchored below it stands where the file put it), decided when the row ends
+        int fittedRow = -1;
+        double fittedHeight = 0;
         // the root's prefixed namespaces, which kept markup naming a prefix carries with it
         // (the scanner stands on the worksheet element when called)
         StringBuilder rootNs = new StringBuilder();
@@ -1456,6 +1461,10 @@ final class XlsxReader {
                 continue;
             }
             String tag = x.name;
+            if ("row".equals(tag) && fittedRow >= 0) {
+                sheet.setRowHeight(fittedRow, fittedHeight);
+                fittedRow = -1;
+            }
             if ("row".equals(tag)) {
                 String r = x.attr("r");
                 if (r == null) {
@@ -1480,7 +1489,17 @@ final class XlsxReader {
                     pending(pendingRowStyles, sheet).add(new int[] {row, x.count("s", 0, 0, Integer.MAX_VALUE)});
                 }
                 String ht = x.attr("ht");
-                if (ht != null && x.boolAttr("customHeight")) {
+                if (ht != null && !x.boolAttr("customHeight") && sheet.getRowHeight(row) <= 0) {
+                    try {
+                        double h = Double.parseDouble(ht);
+                        if (h > 0 && h <= 409) {
+                            fittedRow = row;
+                            fittedHeight = h;
+                        }
+                    } catch (NumberFormatException err) {
+                        // not a height; the row keeps the default
+                    }
+                } else if (ht != null && x.boolAttr("customHeight")) {
                     // a height no file can hold is the default, not a damaged file: Excel
                     // writes customHeight with odd values and opens them all
                     try {
@@ -1549,6 +1568,7 @@ final class XlsxReader {
                 }
                 sheet.protectionAttributes = kept;
             } else if ("c".equals(tag)) {
+                fittedRow = -1;
                 String ref = x.attr("r");
                 if (ref == null || ref.length() == 0 || !FormulaParser.isLetter(ref.charAt(0))) {
                     // no reference, or one that does not even start as A1 does ("1_1"): Excel
@@ -1667,6 +1687,9 @@ final class XlsxReader {
             } else if ("extLst".equals(tag)) {
                 x.skipElement();
             }
+        }
+        if (fittedRow >= 0) {
+            sheet.setRowHeight(fittedRow, fittedHeight);
         }
         if (!conditionals.isEmpty()) {
             pendingConditionals.add(new Object[] {sheet, conditionals, conditionalLooks});

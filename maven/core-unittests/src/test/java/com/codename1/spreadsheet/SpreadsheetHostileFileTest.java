@@ -91,6 +91,19 @@ class SpreadsheetHostileFileTest extends UITestBase {
         return (int) ((seed >>> 33) % bound);
     }
 
+    /// A height stated without customHeight is Excel's last fit: a row with no cells keeps it
+    /// (nothing could fit it again), a row with cells is fitted to them.
+    @Test
+    void aCellLessRowKeepsTheHeightExcelFittedIt() throws Exception {
+        byte[] src = xlsx("<row r=\"1\" ht=\"12.75\" customHeight=\"0\"/><row r=\"2\" ht=\"85.5\"/>"
+                + "<row r=\"3\" ht=\"40\"><c r=\"A3\"><v>1</v></c></row><row r=\"4\" ht=\"30\" customHeight=\"1\"/>", null);
+        Sheet s = Workbook.read(new ByteArrayInputStream(src), Workbook.Format.XLSX).getSheet(0);
+        assertEquals(12.75, s.getRowHeight(0), 0.001);
+        assertEquals(85.5, s.getRowHeight(1), 0.001);
+        assertTrue(s.getRowHeight(2) <= 0);
+        assertEquals(30, s.getRowHeight(3), 0.001);
+    }
+
     private static byte[] zip(String... namesAndParts) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         ZipOutputStream zip = new ZipOutputStream(bytes);
