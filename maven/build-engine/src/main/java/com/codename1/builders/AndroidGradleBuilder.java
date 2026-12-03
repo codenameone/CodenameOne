@@ -1651,17 +1651,22 @@ public class AndroidGradleBuilder extends Executor {
     ///
     /// whisper.cpp / llama.cpp AARs (PlatformFeatureCatalog) live only in the
     /// Codename One repository, listed only when one is used so every other
-    /// project resolves exactly as before. It goes BEFORE mavenCentral(): Gradle
-    /// asks repositories in order and stops at an error that is not "not found",
-    /// so Central throttling the lookup (a 429) failed the build without ever
-    /// asking the one repository that has the artifact. The content filter
-    /// (Gradle 5.1+) keeps every other dependency from being looked up there.
+    /// project resolves exactly as before. Order cannot protect them: the root
+    /// build.gradle's allprojects block and the lines ahead of this one already
+    /// list mavenCentral() (or jcenter()), and Gradle stops at an error that is
+    /// not "not found", so a throttled Central (a 429) failed the build without
+    /// ever asking the one repository that has the artifact. exclusiveContent
+    /// makes Gradle look the group up there and nowhere else, whatever the order,
+    /// across every repository of the project. It needs Gradle 6.2, and the
+    /// version here is the major alone, so 7 and later; older builds keep the
+    /// plain listing.
     static String defaultRepositories(boolean cn1Natives, String nativesUrl, int gradleVersionInt) {
         String out = "";
         if (cn1Natives) {
-            out += gradleVersionInt >= 6
-                    ? "      maven {\n        url '" + nativesUrl + "'\n"
-                            + "        content { includeGroup '" + PlatformFeatureCatalog.AI_NATIVES_GROUP + "' }\n"
+            out += gradleVersionInt >= 7
+                    ? "      exclusiveContent {\n"
+                            + "        forRepository { maven { url '" + nativesUrl + "' } }\n"
+                            + "        filter { includeGroup '" + PlatformFeatureCatalog.AI_NATIVES_GROUP + "' }\n"
                             + "      }\n"
                     : "      maven { url '" + nativesUrl + "' }\n";
         }

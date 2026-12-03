@@ -28,25 +28,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /// The Codename One natives repository is the only home of the
-/// com.codenameone.natives AARs, so it must be asked before Maven Central: a
-/// throttled Central (429) is an error Gradle does not fall through, and a
-/// nightly Android build of an AI sample failed on it.
+/// com.codenameone.natives AARs, so Gradle must never ask Maven Central for
+/// them: a throttled Central (429) is an error Gradle does not fall through, and
+/// a nightly Android build of an AI sample failed on it. Central is listed ahead
+/// of this block elsewhere, so only exclusiveContent protects the group.
 class NativesRepositoryOrderTest {
     private static final String URL = "https://repo.codenameone.com/maven2";
 
     @Test
-    void nativesRepositoryComesBeforeCentralAndOnlyServesItsGroup() {
+    void theNativesGroupIsExclusiveToItsRepository() {
         String block = AndroidGradleBuilder.defaultRepositories(true, URL, 8);
-        int natives = block.indexOf(URL);
-        assertTrue(natives >= 0, block);
-        assertTrue(natives < block.indexOf("mavenCentral()"), block);
-        assertTrue(natives < block.indexOf("google()"), block);
-        assertTrue(block.indexOf("includeGroup 'com.codenameone.natives'") > natives, block);
+        assertTrue(block.startsWith("      exclusiveContent {\n"
+                + "        forRepository { maven { url '" + URL + "' } }\n"
+                + "        filter { includeGroup 'com.codenameone.natives' }\n"
+                + "      }\n"), block);
+        assertTrue(block.endsWith("      google()\n     mavenLocal()\n      mavenCentral()\n"), block);
     }
 
     @Test
-    void oldGradleGetsThePlainRepositoryWithoutAContentFilter() {
-        String block = AndroidGradleBuilder.defaultRepositories(true, URL, 5);
+    void gradleBeforeSevenGetsThePlainRepository() {
+        String block = AndroidGradleBuilder.defaultRepositories(true, URL, 6);
         assertTrue(block.startsWith("      maven { url '" + URL + "' }\n"), block);
     }
 
