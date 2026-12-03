@@ -1581,7 +1581,7 @@ class SpreadsheetHostileFileTest extends UITestBase {
 
     @Test
     void roundTwentyLosses() throws IOException {
-        // a name only a sheet defines is kept; one the workbook also defines takes the workbook's
+        // a name only a sheet defines is kept; on its own sheet it hides the workbook's, as in Excel
         Workbook w = Workbook.read(new ByteArrayInputStream(zip("[Content_Types].xml", "<Types/>",
                 "xl/workbook.xml", "<workbook xmlns=\"" + MAIN + "\" xmlns:r=\"" + REL + "\"><sheets><sheet name=\"S\""
                         + " sheetId=\"1\" r:id=\"rId1\"/></sheets><definedNames>"
@@ -1594,7 +1594,7 @@ class SpreadsheetHostileFileTest extends UITestBase {
                         + "<c r=\"B1\"><v>5</v></c></row></sheetData></worksheet>")), Workbook.Format.XLSX);
         Sheet s = w.getSheet(0);
         s.setCellFormula("C1", "=Loc+Both");
-        same(Double.valueOf(10), s.getCellValue("C1"), "a sheet's own name, and the workbook's over a sheet's");
+        same(Double.valueOf(6), s.getCellValue("C1"), "a sheet's own name hides the workbook's on that sheet");
         // NaN and infinity are #NUM! the moment they are stored, as every file writes them
         s.setCellValue("D1", Double.valueOf(Double.NaN));
         same(CellError.NUM, s.getCellValue("D1"), "NaN");
