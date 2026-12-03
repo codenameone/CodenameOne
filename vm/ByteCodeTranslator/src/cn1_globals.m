@@ -5650,10 +5650,39 @@ static int cn1GcBuildGraceList(void) {
     atomic_store_explicit(&cn1GcGraceListNext, 0, memory_order_release);
     return 1;
 }
+// THE GRACE WALK IS BOUNDED, AND A WALK THAT BREAKS ITS BOUND SKIPS THE SWEEP.
+//
+// One AWFY Storage run in about four hundred livelocked here: all four markers spent two
+// hours inside this walk with the mutators parked, and neither a 390-run stress loop
+// nor -DCN1_GC_VERIFY reproduced it. The registry is append-only and a page holds at
+// most slotCount slots, so a walk that claims more pages than were ever registered,
+// or reads a bump index outside its page, is looking at a state that cannot occur --
+// a corrupted link or header. Neither can be repaired here, and stopping the walk is
+// NOT sound by itself: the fresh subtrees it did not trace would be swept from under
+// live holders. So the walk stops AND raises cn1GcGraceAborted, which the collector
+// turns into cn1GcRootsIncomplete -- the existing "skip this sweep" path, which frees
+// nothing. Restarting a marker instead would leave a half-traced heap that the sweep
+// then trusts. The message on stderr is the evidence to chase the cause with.
+static _Atomic int cn1GcGraceAborted;
+static _Atomic long long bibopAllPagesCount;
+__attribute__((unused)) static void cn1GcGraceAbort(const char* why, long long a, long long b) {
+    if(atomic_exchange_explicit(&cn1GcGraceAborted, 1, memory_order_acq_rel) == 0) {
+        fprintf(stderr, "[GC] grace walk aborted (%s: %lld, %lld); skipping this sweep\n", why, a, b);
+    }
+}
 static void gcMarkGraceWalkPages(CODENAME_ONE_THREAD_STATE) {
     struct ThreadLocalData* d = threadStateData;
+    long long graceClaimLimit = atomic_load_explicit(&bibopAllPagesCount, memory_order_acquire) * 2 + 64;
+    long long graceClaimed = 0;
     for(;;) {
         CN1BibopPage* gp;
+        if(atomic_load_explicit(&cn1GcGraceAborted, memory_order_relaxed)) {
+            return;
+        }
+        if(++graceClaimed > graceClaimLimit) {
+            cn1GcGraceAbort("pages claimed", graceClaimed, graceClaimLimit);
+            return;
+        }
         if(cn1GcGraceListN >= 0) {
             long gi = atomic_fetch_add_explicit(&cn1GcGraceListNext, 1, memory_order_acq_rel);
             if(gi >= cn1GcGraceListN) {
@@ -5690,6 +5719,10 @@ static void gcMarkGraceWalkPages(CODENAME_ONE_THREAD_STATE) {
                                       memory_order_relaxed);
 #endif
             int gn = atomic_load_explicit(&gp->bumpIndex, memory_order_acquire);
+            if(gn < 0 || gn > gp->slotCount) {
+                cn1GcGraceAbort("bump index outside its page", gn, gp->slotCount);
+                return;
+            }
 #ifdef CN1_GC_CONFORM
             atomic_fetch_add_explicit(&cn1GracePagesWalked, 1, memory_order_relaxed);
             atomic_fetch_add_explicit(&cn1GraceSlotsWalked, (long long)gn, memory_order_relaxed);
@@ -7019,6 +7052,10 @@ void codenameOneGCMark() {
             gcMarkProducerEnd(d);
         }
         cn1GcGraceListN = -1;
+        // Every marker has left the walk (gcMarkProducerEnd), so the flag is final.
+        if(atomic_exchange_explicit(&cn1GcGraceAborted, 0, memory_order_acq_rel)) {
+            cn1GcRootsIncomplete = JAVA_TRUE;
+        }
         gcMarkDrain(d);
 #ifdef CN1_GC_CONFORM
         cn1GcGraceNs += cn1GcNowNs();
