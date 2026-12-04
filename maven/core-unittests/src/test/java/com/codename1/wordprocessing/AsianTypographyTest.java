@@ -212,7 +212,7 @@ class AsianTypographyTest extends UITestBase {
         assertEquals(3, LineBreaking.hyphenPoints("better", true)[0]);
         assertEquals(0, LineBreaking.hyphenPoints("paperwork", false).length);
         assertEquals(0, LineBreaking.hyphenPoints("teaching", true).length > 0
-                && contains(LineBreaking.hyphenPoints("teaching", true), 5) ? 1 : 0,
+                && contains(LineBreaking.hyphenPoints("teaching", true), 4) ? 1 : 0,
                 "never inside ch");
         int[] soft = LineBreaking.hyphenPoints("pa\u00adperwork", false);
         assertEquals(1, soft.length);

@@ -25,11 +25,9 @@ package com.codename1.wordprocessing;
 /// The rules the layout breaks lines by beyond spaces: East Asian line breaking (kinsoku)
 /// and the hyphenation of words.
 ///
-/// Hyphenation is a small pattern-free heuristic for English: a word may break between two
-/// consonants that sit between vowels (`bet-ter`, `win-dow`) or before a single consonant
-/// that follows a vowel (`pa-per`), never inside a consonant pair that sounds as one
-/// (`ch`, `ck`, `ph`, `sh`, `th`, `wh`, `qu`), and always leaves two letters before the
-/// break and three after it. A soft hyphen in the text is always a break point.
+/// Hyphenation follows Liang's patterns with Knuth's TeX set for English (`Hyphenator`),
+/// which find `pa-per-work`, `bet-ter` and `teach-ing`, and always leave two letters before
+/// the break and three after it. A soft hyphen in the text is always a break point.
 public final class LineBreaking {
     /// The soft hyphen, a break point the user placed by hand.
     public static final char SOFT_HYPHEN = 0xad;
@@ -128,7 +126,7 @@ public final class LineBreaking {
     ///
     /// - `word`: the word, possibly ending in spaces
     ///
-    /// - `auto`: true to add the heuristic's break points
+    /// - `auto`: true to add the break points the English patterns allow
     ///
     /// #### Returns
     ///
@@ -156,43 +154,12 @@ public final class LineBreaking {
             System.arraycopy(out, 0, r, 0, count);
             return r;
         }
-        for (int i = 2; i <= n - 3; i++) {
-            if (breaksBefore(word, i)) {
-                out[count++] = i;
-            }
+        // Liang's patterns (Knuth's TeX set) on the folded word
+        StringBuilder folded = new StringBuilder(n);
+        for (int i = 0; i < n; i++) {
+            folded.append(fold(word.charAt(i)));
         }
-        int[] r = new int[count];
-        System.arraycopy(out, 0, r, 0, count);
-        return r;
-    }
-
-    private static boolean breaksBefore(String w, int i) {
-        char prev = fold(w.charAt(i - 1));
-        char c = fold(w.charAt(i));
-        char next = fold(w.charAt(i + 1));
-        if (isVowel(prev, w, i - 1) && !isVowel(c, w, i) && isVowel(next, w, i + 1)) {
-            // V-CV: pa-per
-            return true;
-        }
-        if (!isVowel(prev, w, i - 1) && !isVowel(c, w, i) && isVowel(next, w, i + 1)
-                && i >= 2 && isVowel(fold(w.charAt(i - 2)), w, i - 2)) {
-            // VC-CV: bet-ter, win-dow; never inside a digraph
-            return !isDigraph(prev, c) && !(i == w.length() - 3 && c == 'l' && next == 'e');
-        }
-        return false;
-    }
-
-    private static boolean isDigraph(char a, char b) {
-        return b == 'h' && (a == 'c' || a == 'p' || a == 's' || a == 't' || a == 'w' || a == 'g')
-                || a == 'c' && b == 'k' || a == 'q' && b == 'u';
-    }
-
-    private static boolean isVowel(char c, String w, int i) {
-        if (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u') {
-            return true;
-        }
-        // y is a vowel after a consonant (ty-pist), a consonant at the start (yel-low)
-        return c == 'y' && i > 0 && !isVowel(fold(w.charAt(i - 1)), w, i - 1);
+        return Hyphenator.points(folded.toString());
     }
 
     private static boolean isLetter(char c) {

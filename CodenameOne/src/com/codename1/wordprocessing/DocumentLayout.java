@@ -716,21 +716,180 @@ public final class DocumentLayout {
         if (k < 0) {
             return null;
         }
+        return splitAt(q, at[k]);
+    }
+
+    /// The head of `q` up to `offset`, drawn with a hyphen; `q` keeps the rest.
+    private Piece splitAt(Piece q, int offset) {
         Piece head = new Piece();
         head.kind = Piece.WORD;
         head.style = q.style;
         head.start = q.start;
         head.ascent = q.ascent;
         head.descent = q.descent;
-        head.text = q.text.substring(0, at[k]);
+        head.text = q.text.substring(0, offset);
         head.width = measurer.width(visible(head.text) + "-", q.style);
         head.hyphen = true;
-        q.text = q.text.substring(at[k]);
-        q.start += at[k];
+        q.text = q.text.substring(offset);
+        q.start += offset;
         float word = measurer.width(q.text.trim(), q.style);
         q.width = measurer.width(q.text, q.style);
         q.spaceWidth = q.width - word;
         return head;
+    }
+
+    /// Paragraphs with more pieces than this are broken greedily: total fit costs a pass
+    /// over every pair of break candidates a line apart.
+    static final int TOTAL_FIT_LIMIT = 400;
+
+    /// Knuth and Plass's total-fit line breaking: the break points, hyphenation points
+    /// included, that minimise the summed demerits of every line of the paragraph rather
+    /// than filling each line in turn. Lines never shrink below their natural width, so a
+    /// planned line always fits where the greedy breaker would have put it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pieces`: the paragraph's pieces, no tab or break among them
+    ///
+    /// - `firstAvail`: the width of the first line
+    ///
+    /// - `avail`: the width of every other line
+    ///
+    /// #### Returns
+    ///
+    /// `{pieceIndex, offset}` pairs, one per line but the last: the line ends before piece
+    /// `pieceIndex` when `offset` is 0 and inside it, hyphenated, otherwise; null when no
+    /// break sequence fits
+    int[][] totalFit(List<Piece> pieces, float firstAvail, float avail) {
+        int n = pieces.size();
+        float[] cum = new float[n + 1];
+        float[] spaces = new float[n + 1];
+        for (int i = 0; i < n; i++) {
+            cum[i + 1] = cum[i] + pieces.get(i).width;
+            spaces[i + 1] = spaces[i] + pieces.get(i).spaceWidth;
+        }
+        List<int[]> cands = new ArrayList<int[]>();
+        List<float[]> sizes = new ArrayList<float[]>();
+        cands.add(new int[] {0, 0});
+        sizes.add(new float[] {0, 0});
+        boolean auto = spec.has(PageSpec.HYPHENATE);
+        for (int e = 0; e < n; e++) {
+            Piece q = pieces.get(e);
+            if (e > 0 && pieces.get(e - 1).spaceWidth > 0) {
+                cands.add(new int[] {e, 0});
+                sizes.add(new float[] {0, 0});
+            }
+            if (q.kind == Piece.WORD) {
+                int[] at = LineBreaking.hyphenPoints(q.text, auto);
+                for (int off : at) {
+                    float head = measurer.width(visible(q.text.substring(0, off)) + "-", q.style);
+                    float rest = measurer.width(q.text.substring(off), q.style);
+                    cands.add(new int[] {e, off});
+                    sizes.add(new float[] {head, rest});
+                }
+            }
+        }
+        cands.add(new int[] {n, 0});
+        sizes.add(new float[] {0, 0});
+        int m = cands.size();
+        float[] best = new float[m];
+        int[] prev = new int[m];
+        for (int c = 1; c < m; c++) {
+            best[c] = Float.MAX_VALUE;
+        }
+        for (int a = 0; a < m - 1; a++) {
+            if (best[a] == Float.MAX_VALUE) {
+                continue;
+            }
+            int[] ca = cands.get(a);
+            float room = a == 0 ? firstAvail : avail;
+            boolean aHyphen = ca[1] > 0;
+            for (int b = a + 1; b < m; b++) {
+                int[] cb = cands.get(b);
+                float nat;
+                float stretch;
+                if (cb[0] == ca[0]) {
+                    if (cb[1] == 0) {
+                        continue;
+                    }
+                    Piece q = pieces.get(cb[0]);
+                    nat = measurer.width(visible(q.text.substring(ca[1], cb[1])) + "-", q.style);
+                    stretch = 0;
+                } else {
+                    nat = (ca[1] > 0 ? sizes.get(a)[1] : pieces.get(ca[0]).width)
+                            + cum[cb[0]] - cum[ca[0] + 1];
+                    stretch = spaces[cb[0]] - spaces[ca[0]];
+                    if (cb[1] > 0) {
+                        nat += sizes.get(b)[0];
+                    } else {
+                        float trailing = pieces.get(cb[0] - 1).spaceWidth;
+                        nat -= trailing;
+                        stretch -= trailing;
+                    }
+                }
+                if (nat > room + 0.01f) {
+                    if (cb[1] == 0) {
+                        // every later candidate is wider still
+                        break;
+                    }
+                    continue;
+                }
+                float total = best[a] + demerits(b == m - 1, room - nat, stretch,
+                        cb[1] > 0, aHyphen);
+                if (total < best[b]) {
+                    best[b] = total;
+                    prev[b] = a;
+                }
+            }
+        }
+        if (best[m - 1] == Float.MAX_VALUE) {
+            return null;
+        }
+        int lines = 0;
+        for (int c = prev[m - 1]; c != 0; c = prev[c]) {
+            lines++;
+        }
+        int[][] plan = new int[lines][];
+        int k = lines;
+        for (int c = prev[m - 1]; c != 0; c = prev[c]) {
+            plan[--k] = cands.get(c);
+        }
+        return plan;
+    }
+
+    /// TeX's demerits for one line: the cube of how far its spaces stretch, squared with the
+    /// line penalty, plus a penalty for a hyphen and more for a second in a row. The last
+    /// line is set ragged and costs nothing for its slack.
+    private static float demerits(boolean lastLine, float slack, float stretch,
+            boolean hyphen, boolean afterHyphen) {
+        if (lastLine) {
+            return 1;
+        }
+        float badness;
+        if (stretch <= 0.01f) {
+            badness = slack > 0.5f ? 10000 : 0;
+        } else {
+            float r = slack / (stretch * 0.5f);
+            badness = Math.min(10000, 100 * r * r * r);
+        }
+        float d = (10 + badness) * (10 + badness);
+        if (hyphen) {
+            d += 2500;
+            if (afterHyphen) {
+                d += 3000;
+            }
+        }
+        return d;
+    }
+
+    private static boolean hasTabOrBreak(List<Piece> pieces) {
+        for (Piece q : pieces) {
+            int k = q.kind;
+            if (k == Piece.TAB || k == Piece.BREAK) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String visible(String part) {
@@ -941,6 +1100,16 @@ public final class DocumentLayout {
         int lineNo = 0;
         int pendingBreak = 0;
         List<Integer> breakLines = new ArrayList<Integer>();
+        int[][] plan = null;
+        if (Paragraph.JUSTIFY.equals(p.align) && cap == null && floats.isEmpty()
+                && pieces.size() > 1 && pieces.size() <= TOTAL_FIT_LIMIT && !hasTabOrBreak(pieces)) {
+            float firstLeft = Math.max(0, Math.min(width * 0.8f, left + p.firstLine * scale));
+            plan = totalFit(pieces, Math.max(10, width - right - firstLeft),
+                    Math.max(10, width - right - left));
+        }
+        // the piece the last planned hyphen split, and the offset its remainder starts at
+        int splitPiece = -1;
+        int splitBase = 0;
         do {
             float lineLeft = left;
             if (first) {
@@ -972,8 +1141,23 @@ public final class DocumentLayout {
             int breakAfter = 0;
             boolean narrowed = fr[1] - fr[0] < hi - lineLeft - 0.01f;
             boolean pushDown = false;
+            if (narrowed) {
+                // a float narrows the line: the plan assumed the full measure
+                plan = null;
+            }
+            int[] planned = plan != null && out.size() < plan.length ? plan[out.size()] : null;
             while (i < pieces.size()) {
                 Piece q = pieces.get(i);
+                if (planned != null && i == planned[0]
+                        && (planned[1] > 0 || !line.isEmpty())) {
+                    if (planned[1] > 0) {
+                        int off = planned[1] - (splitPiece == i ? splitBase : 0);
+                        line.add(splitAt(q, off));
+                        splitPiece = i;
+                        splitBase = planned[1];
+                    }
+                    break;
+                }
                 if (q.kind == Piece.BREAK) {
                     line.add(q);
                     i++;
@@ -986,6 +1170,8 @@ public final class DocumentLayout {
                 }
                 float w = q.width;
                 if (x + w - q.spaceWidth > avail + 0.01f && !line.isEmpty()) {
+                    // the plan no longer matches the room: break greedily from here on
+                    plan = null;
                     Piece head = q.kind == Piece.WORD ? hyphenate(q, avail - x) : null;
                     if (head != null) {
                         line.add(head);

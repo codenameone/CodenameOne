@@ -441,3 +441,14 @@ thin-mode protocol layer of python-oracledb
 (https://github.com/oracle/python-oracledb), Copyright (c) 2020, 2024, Oracle
 and/or its affiliates, dual-licensed under the Universal Permissive License
 1.0 and the Apache License 2.0. The file keeps that notice verbatim.
+
+-------------------------------------------------------------------------------
+
+CodenameOne/src/com/codename1/wordprocessing/Hyphenator.java embeds the English
+hyphenation patterns of Knuth and Liang's hyphen.tex as carried by hyph-en-us.tex
+from the hyph-utf8 package (http://www.hyphenation.org/tex):
+
+  Copyright (C) 1990, 2004, 2005 Gerard D.C. Kuiken
+  Copying and distribution of this file, with or without modification, are
+  permitted in any medium without royalty provided the copyright notice and
+  this notice are preserved.
