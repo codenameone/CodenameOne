@@ -46,7 +46,7 @@ flowchart LR
 
 ## A run is a few kilobytes
 
-Input is ten bits per tick: left, right, up, down, jump, run, dash, fire, activate and alt. Because the world is deterministic, the whole run is those bits and nothing else. An `InputLog` stores them and encodes them as compact text for upload.
+Input is ten bits per tick: left, right, up, down, jump, run, dash, fire, activate, and alt. Because the world is deterministic, the whole run is those bits and nothing else. An `InputLog` stores them and encodes them as compact text for upload.
 
 The simulation classes are marked `@SharedWithBackend`, so the server compiles the exact same source as the app. Verifying a run is four lines:
 

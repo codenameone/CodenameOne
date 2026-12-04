@@ -25,7 +25,7 @@ A learner says the phrase. Lingo scores each word separately and colors it, so "
 
 ## An AI tutor that can run on the phone
 
-Role-play conversations are with an AI tutor that plays the waiter, the landlord or the border officer. The tutor runs wherever it can: the operating system's own model, Apple Intelligence or Gemini Nano, when the phone has one, a downloadable on-device model of about 470 MB on phones that can run it, the server when the learner opts into the cloud tutor, or a scripted tutor when none of those are available.
+Role-play conversations are with an AI tutor that plays the waiter, the hotel clerk or the border officer. The tutor runs wherever it can: the operating system's own model, Apple Intelligence or Gemini Nano, when the phone has one, a downloadable on-device model of about 470 MB on phones that can run it, the server when the learner opts into the cloud tutor, or a scripted tutor when none of those are available.
 
 That order matters for your costs. A tutor on the phone costs you nothing per conversation. The cloud is off until the learner turns it on.
 

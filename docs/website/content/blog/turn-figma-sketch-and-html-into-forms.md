@@ -33,7 +33,7 @@ Run it from the root of your app:
 mvn cn1:import-design        # or: ./gradlew importDesign
 ```
 
-That opens a four step wizard: Design, Screens, Review and Write. For CI or a script, skip the window:
+That opens a four step wizard: Design, Screens, Review, and Write. For CI or a script, skip the window:
 
 ```bash
 mvn cn1:import-design -Dcn1.design=designs/login.fig -Dcn1.design.class=LoginForm
