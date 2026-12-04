@@ -53,6 +53,7 @@ public final class EditorTools {
         private String title;
         private com.codenameone.office.model.OfficeFile file;
         private com.codenameone.office.commands.CommandSet commands;
+        private byte[] source;
 
         /// Sets the commands of the open file: the editor's and the host's.
         ///
@@ -81,6 +82,20 @@ public final class EditorTools {
         /// - `f`: the file, or null when nothing is open
         public void setFile(com.codenameone.office.model.OfficeFile f) {
             file = f;
+        }
+
+        /// Records the open document's bytes as they were read, which the legacy macro tools read
+        /// when they are given no path.
+        ///
+        /// #### Parameters
+        ///
+        /// - `data`: the package as opened, or null when it was not read from a file
+        public void setSource(byte[] data) {
+            source = data == null ? null : data.clone();
+        }
+
+        byte[] getSource() {
+            return source;
         }
 
         com.codenameone.office.model.OfficeFile getFile() {

@@ -127,6 +127,15 @@ public final class SaveTarget {
         source = data == null ? null : data.clone();
     }
 
+    /// The file as it was opened, as given to [#setSource(byte[])].
+    ///
+    /// #### Returns
+    ///
+    /// the bytes, or null
+    public byte[] getSource() {
+        return source == null ? null : source.clone();
+    }
+
     /// The formats a kind can be saved back in, the default first.
     ///
     /// #### Parameters

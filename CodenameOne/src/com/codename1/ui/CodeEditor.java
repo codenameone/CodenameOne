@@ -67,6 +67,8 @@ public class CodeEditor extends AbstractEditorComponent {
     private boolean showLineNumbers = true;
     private int tabSize = 4;
     private CodeCompletionProvider completionProvider;
+    private CodeHoverProvider hoverProvider;
+    private CodeSignatureHelpProvider signatureHelpProvider;
     private final EventDispatcher protectedEditListeners = new EventDispatcher();
     private final EventDispatcher keyListeners = new EventDispatcher();
     private boolean singleLine;
@@ -96,7 +98,7 @@ public class CodeEditor extends AbstractEditorComponent {
     /// #### Parameters
     ///
     /// - `language`: the language id used for syntax highlighting (e.g. `"java"`, `"javascript"`,
-    ///   `"kotlin"`, `"css"`, `"xml"`, `"json"`, `"python"`)
+    ///   `"kotlin"`, `"css"`, `"xml"`, `"json"`, `"python"`, `"vb"` for VBA and StarBasic)
     ///
     /// - `text`: the initial source code
     public CodeEditor(String language, String text) {
@@ -439,6 +441,71 @@ public class CodeEditor extends AbstractEditorComponent {
         keyListeners.removeListener(l);
     }
 
+    /// Retrieves the selection: its start and end offsets and the selected text. With nothing
+    /// selected both offsets are the caret's and the text is empty. The callback is invoked on the
+    /// EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `callback`: receives the selection
+    public void getSelection(final SuccessCallback<CodeSelection> callback) {
+        query("getSelection", null, new SelectionCallback(callback));
+    }
+
+    private static final class SelectionCallback implements SuccessCallback<String> {
+        private final SuccessCallback<CodeSelection> delegate;
+
+        SelectionCallback(SuccessCallback<CodeSelection> delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public void onSucess(String value) {
+            delegate.onSucess(CodeSelection.parse(value));
+        }
+    }
+
+    /// Sets the provider of hover documentation: resting the mouse on a word, or long-pressing it
+    /// on a touch screen, shows the text the provider gives for that offset in a popup. Passing
+    /// null turns hover documentation off.
+    ///
+    /// #### Parameters
+    ///
+    /// - `provider`: the hover provider, or null
+    public void setHoverProvider(CodeHoverProvider provider) {
+        this.hoverProvider = provider;
+        command("setHoverEnabled", provider != null ? "1" : "0");
+    }
+
+    /// Returns the hover documentation provider, or null if none is set.
+    ///
+    /// #### Returns
+    ///
+    /// the provider
+    public CodeHoverProvider getHoverProvider() {
+        return hoverProvider;
+    }
+
+    /// Sets the provider of signature help: while the caret is inside the parentheses of a call,
+    /// the signature the provider gives is shown above the line. Passing null turns it off.
+    ///
+    /// #### Parameters
+    ///
+    /// - `provider`: the signature help provider, or null
+    public void setSignatureHelpProvider(CodeSignatureHelpProvider provider) {
+        this.signatureHelpProvider = provider;
+        command("setSignatureHelpEnabled", provider != null ? "1" : "0");
+    }
+
+    /// Returns the signature help provider, or null if none is set.
+    ///
+    /// #### Returns
+    ///
+    /// the provider
+    public CodeSignatureHelpProvider getSignatureHelpProvider() {
+        return signatureHelpProvider;
+    }
+
     /// Returns the current completion provider, or null if none is set.
     public CodeCompletionProvider getCompletionProvider() {
         return completionProvider;
@@ -448,6 +515,10 @@ public class CodeEditor extends AbstractEditorComponent {
     void onEditorEvent(String type, String value) {
         if ("complete".equals(type)) {
             handleCompletionRequest(value);
+            return;
+        }
+        if ("hover".equals(type) || "signature".equals(type)) {
+            handleDocRequest("hover".equals(type), value);
             return;
         }
         if ("key".equals(type)) {
@@ -465,6 +536,42 @@ public class CodeEditor extends AbstractEditorComponent {
             return;
         }
         super.onEditorEvent(type, value);
+    }
+
+    private void handleDocRequest(final boolean hover, String value) {
+        if (value == null || (hover ? hoverProvider == null : signatureHelpProvider == null)) {
+            return;
+        }
+        int colon = value.indexOf(':');
+        if (colon < 0) {
+            return;
+        }
+        final String reqId = value.substring(0, colon);
+        int c;
+        try {
+            c = Integer.parseInt(value.substring(colon + 1).trim());
+        } catch (NumberFormatException err) {
+            c = 0;
+        }
+        final int offset = c;
+        getText(new SuccessCallback<String>() {
+            @Override
+            public void onSucess(String code) {
+                final String safeCode = code == null ? "" : code;
+                SuccessCallback<String> answer = new SuccessCallback<String>() {
+                    @Override
+                    public void onSucess(String text) {
+                        command(hover ? "showHover" : "showSignature", reqId + ":" + (text == null ? "" : text));
+                    }
+                };
+                if (hover) {
+                    hoverProvider.getHover(CodeEditor.this, safeCode, offset, answer);
+                } else {
+                    signatureHelpProvider.getSignatureHelp(CodeEditor.this, safeCode, offset,
+                            com.codename1.ui.editor.CodeView.callArgumentIndex(safeCode, offset), answer);
+                }
+            }
+        });
     }
 
     private void handleCompletionRequest(String value) {

@@ -220,6 +220,31 @@ public final class LegacyMacroTools {
         }
     }
 
+    /// The bytes a tool reads: the file at `path`, or with no path the open document as it was
+    /// opened, so a macro in the file being edited can be listed without knowing where it lives.
+    static byte[] source(EditorTools.Current current, String path) throws IOException {
+        if (path != null && path.length() > 0) {
+            return readFile(path);
+        }
+        byte[] open = current == null ? null : current.getSource();
+        if (open == null) {
+            throw new IOException("path is required: no open document was read from a file");
+        }
+        return open;
+    }
+
+    static List<LegacyMacros.Module> modules(EditorTools.Current current, String path) throws IOException {
+        return LegacyMacros.read(source(current, path));
+    }
+
+    static LegacyMacros.Module module(EditorTools.Current current, String path, String name)
+            throws IOException {
+        if (name == null || name.length() == 0) {
+            throw new IOException("module is required");
+        }
+        return find(modules(current, path), name);
+    }
+
     static List<LegacyMacros.Module> modules(String path) throws IOException {
         return LegacyMacros.read(readFile(path));
     }
@@ -228,7 +253,10 @@ public final class LegacyMacroTools {
         if (name == null || name.length() == 0) {
             throw new IOException("module is required");
         }
-        List<LegacyMacros.Module> all = modules(path);
+        return find(modules(path), name);
+    }
+
+    private static LegacyMacros.Module find(List<LegacyMacros.Module> all, String name) throws IOException {
         for (LegacyMacros.Module m : all) {
             if (m.getName().equals(name)) {
                 return m;
@@ -315,15 +343,15 @@ public final class LegacyMacroTools {
     /// - `t`: the suite's tools
     /// - `current`: the open file, which a converted draft is saved into
     static void add(List<Tool> t, final EditorTools.Current current) {
-        final String pathProp = "\"path\":{\"type\":\"string\",\"description\":\"the legacy file's path on the device\"}";
+        final String pathProp = "\"path\":{\"type\":\"string\",\"description\":\"the legacy file's path on the device; leave it out to read the open document's original bytes\"}";
         t.add(new Tool("listLegacyMacros", "Lists the legacy macro modules (VBA or LibreOffice Basic) in an office file "
                 + "without running them: name, kind, language and size.",
-                "{\"type\":\"object\",\"properties\":{" + pathProp + "},\"required\":[\"path\"]}",
+                "{\"type\":\"object\",\"properties\":{" + pathProp + "}}",
                 new ToolHandler() {
                     @Override
                     public String invoke(String args) {
                         try {
-                            List<LegacyMacros.Module> all = modules(EditorTools.arg(args, "path"));
+                            List<LegacyMacros.Module> all = modules(current, EditorTools.arg(args, "path"));
                             StringBuilder b = new StringBuilder("{\"modules\":[");
                             for (int i = 0; i < all.size(); i++) {
                                 LegacyMacros.Module m = all.get(i);
@@ -342,12 +370,12 @@ public final class LegacyMacroTools {
                 }));
         t.add(new Tool("readLegacyMacro", "Returns the source of one legacy macro module. The code is only read, never run.",
                 "{\"type\":\"object\",\"properties\":{" + pathProp + ",\"module\":{\"type\":\"string\"}},"
-                        + "\"required\":[\"path\",\"module\"]}",
+                        + "\"required\":[\"module\"]}",
                 new ToolHandler() {
                     @Override
                     public String invoke(String args) {
                         try {
-                            LegacyMacros.Module m = module(EditorTools.arg(args, "path"), EditorTools.arg(args, "module"));
+                            LegacyMacros.Module m = module(current, EditorTools.arg(args, "path"), EditorTools.arg(args, "module"));
                             return "{\"name\":\"" + EditorTools.esc(m.getName()) + "\",\"language\":\"" + m.getLanguage()
                                     + "\",\"source\":\"" + EditorTools.esc(m.getSource()) + "\"}";
                         } catch (IOException e) {
@@ -372,9 +400,9 @@ public final class LegacyMacroTools {
                             String name = EditorTools.arg(args, "module");
                             List<LegacyMacros.Module> all = new ArrayList<LegacyMacros.Module>();
                             if (name != null) {
-                                all.add(module(path, name));
+                                all.add(module(current, path, name));
                             } else {
-                                all.addAll(modules(path));
+                                all.addAll(modules(current, path));
                             }
                             StringBuilder b = new StringBuilder("{\"findings\":[");
                             boolean first = true;
@@ -400,12 +428,12 @@ public final class LegacyMacroTools {
                 "{\"type\":\"object\",\"properties\":{" + pathProp + ",\"module\":{\"type\":\"string\"},"
                         + "\"language\":{\"type\":\"string\",\"enum\":[\"javascript\",\"python\"]},"
                         + "\"draft\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"}},"
-                        + "\"required\":[\"path\",\"module\"]}",
+                        + "\"required\":[\"module\"]}",
                 EditorTools.onEdt(new ToolHandler() {
                     @Override
                     public String invoke(String args) {
                         try {
-                            LegacyMacros.Module m = module(EditorTools.arg(args, "path"), EditorTools.arg(args, "module"));
+                            LegacyMacros.Module m = module(current, EditorTools.arg(args, "path"), EditorTools.arg(args, "module"));
                             boolean python = "python".equalsIgnoreCase(EditorTools.arg(args, "language"));
                             String report = findingsJson(m.getName(), analyze(m.getSource()));
                             String draft = EditorTools.arg(args, "draft");

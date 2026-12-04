@@ -87,11 +87,135 @@ public final class MacroAssist {
         try {
             (python ? ScriptEngine.python() : ScriptEngine.javascript()).compile(code);
         } catch (ScriptException e) {
-            // our parsers report a line, not a column, so the whole line is marked
-            int line = Math.max(1, e.getLine());
-            out.add(new CodeDiagnostic(line, 1, line, lineLength(code, line) + 1, e.getMessage()));
+            out.add(errorMarker(code, e));
         }
         return out;
+    }
+
+    /// Marks exactly the text a parse error names: the parsers report the offending token's
+    /// offsets, and only an error without them (a runtime one) falls back to its whole line.
+    static CodeDiagnostic errorMarker(String code, ScriptException e) {
+        int start = e.getStartOffset();
+        int end = e.getEndOffset();
+        if (start < 0 || start > code.length()) {
+            int line = Math.max(1, e.getLine());
+            return new CodeDiagnostic(line, 1, line, lineLength(code, line) + 1, e.getMessage());
+        }
+        if (end <= start) {
+            end = start + 1;
+        }
+        int[] s = lineCol(code, start);
+        // the end is placed after the last marked character, so a marked newline stays on its line
+        int[] f = lineCol(code, Math.min(end, code.length() + 1) - 1);
+        return new CodeDiagnostic(s[0], s[1], f[0], f[1] + 1, e.getMessage());
+    }
+
+    /// The 1-based line and column of a source offset.
+    static int[] lineCol(String code, int offset) {
+        int line = 1;
+        int lineAt = 0;
+        int limit = Math.min(offset, code.length());
+        for (int i = 0; i < limit; i++) {
+            if (code.charAt(i) == '\n') {
+                line++;
+                lineAt = i + 1;
+            }
+        }
+        return new int[] {line, offset - lineAt + 1};
+    }
+
+    /// The documentation shown when the pointer rests on a word: an `office` call's signature and
+    /// what it does, from the same reference Ask AI and the Reference dialog use.
+    ///
+    /// #### Parameters
+    ///
+    /// - `code`: the macro
+    /// - `offset`: the offset under the pointer
+    ///
+    /// #### Returns
+    ///
+    /// the documentation, or null for a word that has none
+    public static String hoverDoc(String code, int offset) {
+        if (code == null || offset < 0 || offset >= code.length() || !ident(code.charAt(offset))) {
+            return null;
+        }
+        int start = offset;
+        while (start > 0 && ident(code.charAt(start - 1))) {
+            start--;
+        }
+        int end = offset;
+        while (end < code.length() && ident(code.charAt(end))) {
+            end++;
+        }
+        String word = code.substring(start, end);
+        if ("office".equals(word)) {
+            return "office\nThe open document: every macro reaches the file through it. Type office. to list its calls.";
+        }
+        if (!afterOffice(code, start)) {
+            return null;
+        }
+        String[] call = apiCall(word);
+        return call.length == 0 ? null : "office." + call[0] + "\n" + call[1];
+    }
+
+    /// The signature shown while the caret is inside the parentheses of an `office` call.
+    ///
+    /// #### Parameters
+    ///
+    /// - `code`: the macro
+    /// - `offset`: the caret offset
+    ///
+    /// #### Returns
+    ///
+    /// the signature and what the call does, or null outside an `office` call
+    public static String signatureHelp(String code, int offset) {
+        if (code == null) {
+            return null;
+        }
+        int at = Math.min(offset, code.length()) - 1;
+        int depth = 0;
+        while (at >= 0 && code.charAt(at) != '\n') {
+            char c = code.charAt(at);
+            if (c == ')' || c == ']' || c == '}') {
+                depth++;
+            } else if (c == '(' || c == '[' || c == '{') {
+                if (depth == 0) {
+                    break;
+                }
+                depth--;
+            }
+            at--;
+        }
+        if (at < 0 || code.charAt(at) != '(') {
+            return null;
+        }
+        int end = at;
+        int start = end;
+        while (start > 0 && ident(code.charAt(start - 1))) {
+            start--;
+        }
+        if (start == end || !afterOffice(code, start)) {
+            return null;
+        }
+        String[] call = apiCall(code.substring(start, end));
+        return call.length == 0 ? null : "office." + call[0] + " - " + call[1];
+    }
+
+    private static boolean afterOffice(String code, int nameStart) {
+        return nameStart >= 7 && code.charAt(nameStart - 1) == '.'
+                && code.startsWith("office", nameStart - 7)
+                && (nameStart == 7 || !ident(code.charAt(nameStart - 8)));
+    }
+
+    private static String[] apiCall(String name) {
+        for (String[] call : OfficeScripting.apiReference()) {
+            String sig = call[0];
+            int paren = sig.indexOf('(');
+            if ((paren < 0 ? sig : sig.substring(0, paren)).equals(name)) {
+                return call;
+            }
+        }
+        return new String[0];
     }
 
     static int lineLength(String code, int line) {

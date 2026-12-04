@@ -173,6 +173,30 @@ public class Tokenizer implements SyntaxHighlighter {
                 i = end + 1;
                 continue;
             }
+            // Basic: ' and Rem comment to the end of the line, and only " quotes a string
+            if (def.isBasic()) {
+                if (c == '\'' || isRem(line, i)) {
+                    tokens.add(new SyntaxToken(i, n - i, COMMENT));
+                    break;
+                }
+                if (c == '"') {
+                    int j = i + 1;
+                    while (j < n) {
+                        if (line.charAt(j) == '"') {
+                            if (j + 1 < n && line.charAt(j + 1) == '"') {
+                                j += 2;
+                                continue;
+                            }
+                            j++;
+                            break;
+                        }
+                        j++;
+                    }
+                    tokens.add(new SyntaxToken(i, j - i, STRING));
+                    i = j;
+                    continue;
+                }
+            }
             // string / char literal
             if (c == '"' || c == '\'') {
                 int end = scanString(line, i + 1, c);
@@ -204,6 +228,17 @@ public class Tokenizer implements SyntaxHighlighter {
             i++;
         }
         return new SyntaxHighlightResult(tokens, state);
+    }
+
+    /// True when a Basic `Rem` comment starts at `i`: the word alone, in any case.
+    private static boolean isRem(String line, int i) {
+        if (!line.regionMatches(true, i, "rem", 0, 3)) {
+            return false;
+        }
+        if (i > 0 && isIdentPart(line.charAt(i - 1))) {
+            return false;
+        }
+        return i + 3 >= line.length() || !isIdentPart(line.charAt(i + 3));
     }
 
     private static int scanNumber(String line, int start) {

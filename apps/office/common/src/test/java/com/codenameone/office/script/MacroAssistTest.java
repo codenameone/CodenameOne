@@ -59,6 +59,22 @@ public class MacroAssistTest {
     }
 
     @Test
+    public void hoverAndSignatureHelpComeFromTheApiReference() {
+        String js = "office.setCell(\"A1\", 1);";
+        String doc = MacroAssist.hoverDoc(js, 9);
+        assertTrue(doc != null && doc.startsWith("office.setCell(") && doc.contains("\n"), doc);
+        assertTrue(MacroAssist.hoverDoc(js, 2).startsWith("office\n"));
+        assertEquals(null, MacroAssist.hoverDoc("var setCell = 1;", 6), "only office's own calls");
+        String sig = MacroAssist.signatureHelp(js, 16);
+        assertTrue(sig != null && sig.startsWith("office.setCell("), sig);
+        assertEquals(null, MacroAssist.signatureHelp(js, js.length()), "past the call");
+        assertEquals(null, MacroAssist.signatureHelp("print(", 6));
+        String brief = ScriptConsole.askSelectionBrief("a.js", js, "office.setCell");
+        assertTrue(brief.startsWith("Focus on") && brief.contains(MacroGuidelines.TEXT), brief);
+        assertEquals(ScriptConsole.askBrief("a.js", js), ScriptConsole.askSelectionBrief("a.js", js, ""));
+    }
+
+    @Test
     public void syntaxErrorsAreMarkedOnTheirLine() {
         assertTrue(MacroAssist.diagnose(false, "var a = 1;\nprint(a);\n").isEmpty());
         List<CodeDiagnostic> js = MacroAssist.diagnose(false, "var a = 1;\nvar b = (;\nprint(b);\n");
@@ -66,10 +82,13 @@ public class MacroAssistTest {
         assertEquals(2, js.get(0).getLine());
         assertEquals(CodeDiagnostic.ERROR, js.get(0).getSeverity());
         assertEquals(11, js.get(0).getEndColumn());
+        assertEquals(10, js.get(0).getColumn(), "the parser names the column, not just the line");
         assertTrue(MacroAssist.diagnose(true, "x = 1\nif x:\n    print(x)\n").isEmpty());
         List<CodeDiagnostic> py = MacroAssist.diagnose(true, "x = 1\nif x\n    print(x)\n");
         assertEquals(1, py.size());
         assertEquals(2, py.get(0).getLine());
+        assertEquals(5, py.get(0).getColumn(), "the missing ':' is marked where the line ends");
+        assertEquals(2, py.get(0).getEndLine());
     }
 
     @Test

@@ -119,6 +119,9 @@ public final class ScriptConsole {
         source.setTheme(Boolean.TRUE.equals(CN.isDarkMode()) ? "dark" : "light");
         source.setCompletionProvider((ed, code, cursor, results) ->
                 results.onSucess(complete(name.getText(), code, cursor)));
+        source.setHoverProvider((ed, code, offset, result) -> result.onSucess(MacroAssist.hoverDoc(code, offset)));
+        source.setSignatureHelpProvider((ed, code, offset, argument, result) ->
+                result.onSucess(MacroAssist.signatureHelp(code, offset)));
         name.addDataChangedListener((type, index) -> source.setLanguage(language(name.getText())));
         source.setDiagnostics(MacroAssist.diagnose(MacroAssist.isPython(current), text));
         liveDiagnostics(source, name, f);
@@ -212,6 +215,9 @@ public final class ScriptConsole {
                 })));
         f.getToolbar().addCommandToOverflowMenu(command("Ask AI", FontImage.MATERIAL_AUTO_AWESOME, () ->
                 source.getText(code -> new AiPanel(host.tools()).ask(askBrief(name.getText(), code)).show(f))));
+        f.getToolbar().addCommandToOverflowMenu(command("Ask AI about selection", FontImage.MATERIAL_AUTO_AWESOME, () ->
+                source.getSelection(sel -> source.getText(code -> new AiPanel(host.tools())
+                        .ask(askSelectionBrief(name.getText(), code, sel.getText())).show(f)))));
         f.getToolbar().addCommandToOverflowMenu(command("Legacy macros", FontImage.MATERIAL_HISTORY_EDU,
                 () -> LegacyMacroView.pick(f, file)));
         f.getToolbar().addCommandToOverflowMenu(command("Reference", FontImage.MATERIAL_HELP_OUTLINE,
@@ -244,6 +250,16 @@ public final class ScriptConsole {
             b.append("- office.").append(call[0]).append(": ").append(call[1]).append('\n');
         }
         return b.append("\nMacro:\n").append(code).toString();
+    }
+
+    /// What Ask AI about selection sends: the brief for the whole macro, pointed at the selected
+    /// lines. With nothing selected it is the plain brief.
+    static String askSelectionBrief(String name, String code, String selection) {
+        String brief = askBrief(name, code);
+        if (selection == null || selection.trim().length() == 0) {
+            return brief;
+        }
+        return "Focus on this part of the macro and explain or fix only it:\n" + selection + "\n\n" + brief;
     }
 
     // re-parses the macro a moment after typing stops; the timer runs on the EDT

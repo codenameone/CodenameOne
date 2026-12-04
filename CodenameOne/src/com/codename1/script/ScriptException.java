@@ -26,6 +26,9 @@ package com.codename1.script;
 /// limit on steps or call depth.
 public class ScriptException extends RuntimeException {
     private final int line;
+    private final int column;
+    private final int startOffset;
+    private final int endOffset;
     private final transient Object value;
 
     /// An error.
@@ -38,9 +41,59 @@ public class ScriptException extends RuntimeException {
     ///
     /// - `value`: the value the script threw, or null
     public ScriptException(String message, int line, Object value) {
+        this(message, line, 0, -1, -1, value);
+    }
+
+    /// An error at an exact place in the source, as the parsers report syntax errors.
+    ///
+    /// #### Parameters
+    ///
+    /// - `message`: what went wrong
+    ///
+    /// - `line`: the 1-based source line, or 0 when unknown
+    ///
+    /// - `column`: the 1-based column on that line, or 0 when unknown
+    ///
+    /// - `startOffset`: the 0-based source offset where the offending text starts, or -1
+    ///
+    /// - `endOffset`: the 0-based source offset just past the offending text, or -1
+    ///
+    /// - `value`: the value the script threw, or null
+    public ScriptException(String message, int line, int column, int startOffset, int endOffset,
+                           Object value) {
         super(line > 0 ? message + " (line " + line + ")" : message);
         this.line = line;
+        this.column = column;
+        this.startOffset = startOffset;
+        this.endOffset = endOffset;
         this.value = value;
+    }
+
+    /// The 1-based column on [#getLine()], or 0 when unknown.
+    ///
+    /// #### Returns
+    ///
+    /// the column
+    public int getColumn() {
+        return column;
+    }
+
+    /// The 0-based source offset where the offending text starts, or -1 when unknown.
+    ///
+    /// #### Returns
+    ///
+    /// the offset
+    public int getStartOffset() {
+        return startOffset;
+    }
+
+    /// The 0-based source offset just past the offending text, or -1 when unknown.
+    ///
+    /// #### Returns
+    ///
+    /// the offset
+    public int getEndOffset() {
+        return endOffset;
     }
 
     /// The 1-based source line, or 0 when unknown.

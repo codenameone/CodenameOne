@@ -45,13 +45,22 @@ final class Lexer {
         final Object value;
         final int line;
         final boolean nl;
+        /// The 1-based column of the token's first character.
+        final int col;
+        /// The 0-based source offset of the token's first character.
+        final int pos;
+        /// The 0-based source offset just past the token.
+        final int end;
 
-        Token(int type, String text, Object value, int line, boolean nl) {
+        Token(int type, String text, Object value, int line, boolean nl, int pos, int end, int col) {
             this.type = type;
             this.text = text;
             this.value = value;
             this.line = line;
             this.nl = nl;
+            this.pos = pos;
+            this.end = end;
+            this.col = col;
         }
 
         boolean is(String op) {
@@ -84,6 +93,7 @@ final class Lexer {
     private final List<Token> out = new ArrayList<Token>();
     private int at;
     private int line = 1;
+    private int tokStart;
     private int depth;
     private boolean nl = true;
     private final List<Integer> indents = new ArrayList<Integer>();
@@ -101,12 +111,30 @@ final class Lexer {
     }
 
     private ScriptException error(String m) {
-        return new ScriptException("SyntaxError: " + m, line,
-                new ScriptError("SyntaxError", m));
+        int c = column(src, at);
+        return new ScriptException("SyntaxError: " + m, line, c, at, Math.min(src.length(), at + 1),
+                new ScriptError("SyntaxError", m, line, c));
+    }
+
+    /// The 1-based column of a source offset.
+    static int column(String src, int pos) {
+        int p = Math.min(pos, src.length());
+        return p - (src.lastIndexOf('\n', p - 1) + 1) + 1;
+    }
+
+    private Token token(int type, String text, Object value, int tokLine, boolean tokNl) {
+        int s = Math.min(tokStart, at);
+        return new Token(type, text, value, tokLine, tokNl, s, at, column(src, s));
     }
 
     private void add(int type, String text, Object value) {
-        out.add(new Token(type, text, value, line, nl));
+        if (type == NEWLINE && at > 0 && src.charAt(at - 1) == '\n') {
+            // the end of a line is reported at the newline, on the line it ends
+            tokStart = at - 1;
+        } else if (type == NEWLINE || type == INDENT || type == DEDENT || type == EOF) {
+            tokStart = at;
+        }
+        out.add(token(type, text, value, line, nl));
         nl = false;
     }
 
@@ -120,6 +148,7 @@ final class Lexer {
                 }
             }
             char ch = src.charAt(at);
+            tokStart = at;
             if (ch == '\n') {
                 at++;
                 if (py && depth == 0) {
@@ -432,14 +461,14 @@ final class Lexer {
             if (last != null && last.type == STR && !nl) {
                 // adjacent literals concatenate
                 out.set(out.size() - 1, new Token(STR, last.text, (String) last.value
-                        + sb, last.line, last.nl));
+                        + sb, last.line, last.nl, last.pos, at, last.col));
                 return;
             }
-            out.add(new Token(STR, "", sb.toString(), startLine, nl));
+            out.add(token(STR, "", sb.toString(), startLine, nl));
             nl = false;
             return;
         }
-        out.add(new Token(TEMPLATE, "", fParts(sb.toString(), startLine), startLine, nl));
+        out.add(token(TEMPLATE, "", fParts(sb.toString(), startLine), startLine, nl));
         nl = false;
     }
 
@@ -563,7 +592,7 @@ final class Lexer {
             }
         }
         parts.text.add(text.toString());
-        out.add(new Token(TEMPLATE, "", parts, startLine, nl));
+        out.add(token(TEMPLATE, "", parts, startLine, nl));
         nl = false;
     }
 

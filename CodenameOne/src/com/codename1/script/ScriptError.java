@@ -27,10 +27,18 @@ package com.codename1.script;
 final class ScriptError implements ScriptObject {
     final String type;
     final String message;
+    final int line;
+    final int column;
 
     ScriptError(String type, String message) {
+        this(type, message, 0, 0);
+    }
+
+    ScriptError(String type, String message, int line, int column) {
         this.type = type;
         this.message = message == null ? "" : message;
+        this.line = line;
+        this.column = column;
     }
 
     @Override
@@ -40,6 +48,12 @@ final class ScriptError implements ScriptObject {
         }
         if ("message".equals(n)) {
             return message;
+        }
+        if (line > 0 && ("lineno".equals(n) || "lineNumber".equals(n))) {
+            return Long.valueOf(line);
+        }
+        if (column > 0 && ("offset".equals(n) || "columnNumber".equals(n))) {
+            return Long.valueOf(column);
         }
         if ("args".equals(n)) {
             java.util.List<Object> l = new java.util.ArrayList<Object>();

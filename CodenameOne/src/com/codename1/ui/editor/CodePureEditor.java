@@ -102,7 +102,45 @@ public class CodePureEditor extends PureEditor {
             handleShowCompletions(arg);
             return;
         }
+        if ("setHoverEnabled".equals(name)) {
+            codeView.setHoverEnabled("1".equals(arg));
+            return;
+        }
+        if ("setSignatureHelpEnabled".equals(name)) {
+            codeView.setSignatureHelpEnabled("1".equals(arg));
+            return;
+        }
+        if ("showHover".equals(name) || "showSignature".equals(name)) {
+            int colon = arg == null ? -1 : arg.indexOf(':');
+            if (colon > 0) {
+                int reqId = parseInt(arg.substring(0, colon), -1);
+                String text = arg.substring(colon + 1);
+                if ("showHover".equals(name)) {
+                    codeView.showHover(reqId, text);
+                } else {
+                    codeView.showSignature(reqId, text);
+                }
+            }
+            return;
+        }
         super.cmd(name, arg);
+    }
+
+    @Override
+    public String query(String name, String arg) {
+        if ("getSelection".equals(name)) {
+            int start = codeView.getSelectionStart();
+            int end = codeView.getSelectionEnd();
+            if (start < 0 || end < start) {
+                start = codeView.getCaretOffset();
+                end = start;
+            }
+            String text = codeView.getText();
+            end = Math.min(end, text.length());
+            start = Math.min(start, end);
+            return start + ":" + end + ":" + text.substring(start, end);
+        }
+        return super.query(name, arg);
     }
 
     private void handleShowCompletions(String arg) {

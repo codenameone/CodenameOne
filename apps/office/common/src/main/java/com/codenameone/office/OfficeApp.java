@@ -719,6 +719,7 @@ public class OfficeApp extends Lifecycle {
                 }
                 current.set(null, null);
                 current.setFile(null);
+                current.setSource(null);
                 showFiles();
             };
             if (live != null) {
@@ -743,6 +744,8 @@ public class OfficeApp extends Lifecycle {
         Embeds.bind(file);
         current.set(editor, file.getTitle());
         current.setFile(file);
+        SaveTarget openedFrom = targets.get(file);
+        current.setSource(openedFrom == null ? null : openedFrom.getSource());
         final Form f = new Form(file.getTitle(), new BorderLayout());
         final OpenDoc doc = new OpenDoc(id, file, editor, f);
         doc.target = targets.remove(file);

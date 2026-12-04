@@ -122,6 +122,20 @@ public class LegacyMacroToolsTest {
     }
 
     @Test
+    public void theToolsReadTheOpenDocumentWhenGivenNoPath() throws Exception {
+        byte[] bytes = Files.readAllBytes(new File(new java.net.URI(odsWithBasic())).toPath());
+        EditorTools.Current c = new EditorTools.Current();
+        c.setFile(new OfficeFile(PartKind.SHEET, "Book"));
+        List<Tool> l = EditorTools.create(c);
+        assertTrue(tool(l, "listLegacyMacros").invoke("{}").contains("error"), "nothing open was read from a file");
+        c.setSource(bytes);
+        String list = tool(l, "listLegacyMacros").invoke("{}");
+        assertTrue(list.contains("\"name\":\"Module1\""), list);
+        assertTrue(tool(l, "readLegacyMacro").invoke("{\"module\":\"Module1\"}").contains("GetTickCount"));
+        assertTrue(tool(l, "analyzeMacroRisk").invoke("{\"module\":\"Module1\"}").contains("\"rule\":\"shell\""));
+    }
+
+    @Test
     public void listsReadsAndConvertsToADisabledDraft() throws Exception {
         String path = odsWithBasic();
         EditorTools.Current c = new EditorTools.Current();
