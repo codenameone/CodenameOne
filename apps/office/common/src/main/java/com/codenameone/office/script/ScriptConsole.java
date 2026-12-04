@@ -176,6 +176,11 @@ public final class ScriptConsole {
                     f.revalidate();
                 })));
         final ScriptDebugger debugger = new ScriptDebugger();
+        // clicking or tapping a line number toggles its breakpoint, as in an IDE
+        source.addBreakpointListener(e -> {
+            debugger.toggleBreakpoint(e.getKeyEvent());
+            showBreakpoints(source, debugger, 0);
+        });
         f.getToolbar().addCommandToRightBar(command("Debug", FontImage.MATERIAL_BUG_REPORT, () ->
                 source.getText(code -> {
                     debugger.setListener((d, line) -> debugPause(source, debugger, d, line));

@@ -34,6 +34,7 @@ import com.codenameone.office.commands.Ask;
 import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.PartKind;
 import com.codenameone.office.storage.StorageProvider;
+import com.codenameone.office.workflow.ApprovalPart;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -65,6 +66,8 @@ public final class SaveTarget {
     private String accepted;
     // the file as it was opened, whose parts the writers do not know are carried into each save
     private byte[] source;
+    // the file whose signed approvals each DOCX or XLSX save writes as a custom XML part
+    private java.util.function.Supplier<List<String>> approvals;
 
     /// A file that saves back to where it was opened from.
     ///
@@ -128,6 +131,17 @@ public final class SaveTarget {
     /// - `data`: the unencrypted package the file was opened from, or null
     public void setSource(byte[] data) {
         source = data == null ? null : data.clone();
+    }
+
+    /// Names the file whose signed approval records a DOCX or XLSX save writes into the
+    /// package as a custom XML part, which Word and Excel keep, so the approval banner
+    /// verifies when the saved file is opened again.
+    ///
+    /// #### Parameters
+    ///
+    /// - `file`: the open file, or null to write no approval part
+    public void setApprovals(OfficeFile file) {
+        approvals = file == null ? null : file::getApprovals;
     }
 
     /// The file as it was opened, as given to [#setSource(byte[])].
@@ -281,11 +295,20 @@ public final class SaveTarget {
     ///
     /// - `IOException`: when writing fails, or the format cannot carry the password
     public void save(PartEditor editor, String title, String password) throws IOException {
-        byte[] data = carried(editor, writeToCarry(editor));
+        byte[] data = withApprovals(carried(editor, writeToCarry(editor)));
         if (password != null && password.length() > 0) {
             data = Imports.protect(data, format, password);
         }
         id = provider.saveAs(id, title + "." + ext, data);
+    }
+
+    /// The package with the approval records written in; a part carried from the source is
+    /// replaced, so a revoked or stale record never survives the save.
+    byte[] withApprovals(byte[] data) throws IOException {
+        if (approvals == null || !("docx".equalsIgnoreCase(format) || "xlsx".equalsIgnoreCase(format))) {
+            return data;
+        }
+        return ApprovalPart.embed(data, approvals.get());
     }
 
     /// The file as written in the target format, ready for [#carried]: a deck saved over its own

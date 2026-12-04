@@ -295,6 +295,7 @@ public class OfficeApp extends Lifecycle {
                         // a Word, Excel or other office file is saved back to itself, in its format
                         OfficeFile opened = Imports.read(fe.getTitle() + "." + ext, data);
                         SaveTarget back = new SaveTarget(storage, fe.getId(), opened.getRoot().getKind(), ext);
+                        back.setApprovals(opened);
                         if (opened.getPassword() == null) {
                             back.setSource(data);
                         }
@@ -435,6 +436,7 @@ public class OfficeApp extends Lifecycle {
                 LocalStorageProvider device = deviceStorage();
                 SaveTarget target = new SaveTarget(device, path, opened.getRoot().getKind(), ext);
                 target.setSource(data);
+                target.setApprovals(opened);
                 if (!target.needsName()) {
                     device.remember(path);
                 }

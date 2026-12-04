@@ -241,7 +241,7 @@ public final class Imports {
             Document doc = Document.read(new ByteArrayInputStream(data), f);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             doc.write(out, Document.Format.NATIVE);
-            return wrap(PartKind.DOCUMENT, title, out.toByteArray());
+            return withApprovals(wrap(PartKind.DOCUMENT, title, out.toByteArray()), data);
         }
         if (in(ext, SHEET_EXT)) {
             byte[] head = new byte[Math.min(8, data.length)];
@@ -249,7 +249,7 @@ public final class Imports {
             Workbook wb = Workbook.read(new ByteArrayInputStream(data), Workbook.Format.detect(path, head));
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             wb.write(out, Workbook.Format.XLSX);
-            return wrap(PartKind.SHEET, title, out.toByteArray());
+            return withApprovals(wrap(PartKind.SHEET, title, out.toByteArray()), data);
         }
         if (in(ext, DECK_EXT)) {
             return wrap(PartKind.DECK, title, Presentation.read(data).toBytes(Presentation.Format.NATIVE));
@@ -260,6 +260,15 @@ public final class Imports {
             return wrap(PartKind.DRAWING, title, out.toByteArray());
         }
         throw new IOException("Office cannot open ." + ext + " files");
+    }
+
+    /// The file with the signed approval records its DOCX or XLSX package carries, so the
+    /// banner verifies them on open.
+    private static OfficeFile withApprovals(OfficeFile f, byte[] data) {
+        for (String r : com.codenameone.office.workflow.ApprovalPart.extract(data)) {
+            f.addApproval(r);
+        }
+        return f;
     }
 
     private static OfficeFile wrap(PartKind kind, String title, byte[] data) {

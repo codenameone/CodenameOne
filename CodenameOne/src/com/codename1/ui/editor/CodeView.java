@@ -1294,6 +1294,15 @@ public class CodeView extends EditorView {
             }
             return;
         }
+        // a click or tap on the line-number gutter toggles a breakpoint on that line, unless it
+        // landed on a diagnostic icon, which keeps showing its message below
+        if (showLineNumbers && !singleLine && lx >= 0 && lx < getStyle().getPaddingLeftNoRTL() + gutterWidth()) {
+            int off = offsetAtPoint(x, y);
+            if (diagnostics == null || diagnosticMessageAt(off, lx) == null) {
+                host().fireEditorEvent("gutter", String.valueOf(getDocument().lineOfOffset(off) + 1));
+                return;
+            }
+        }
         // tap on a squiggle / gutter icon shows its diagnostic (no hover on touch devices)
         if (diagnostics != null) {
             int off = offsetAtPoint(x, y);

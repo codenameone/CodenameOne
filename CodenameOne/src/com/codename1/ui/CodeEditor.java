@@ -71,6 +71,7 @@ public class CodeEditor extends AbstractEditorComponent {
     private CodeSignatureHelpProvider signatureHelpProvider;
     private final EventDispatcher protectedEditListeners = new EventDispatcher();
     private final EventDispatcher keyListeners = new EventDispatcher();
+    private final EventDispatcher breakpointListeners = new EventDispatcher();
     private boolean singleLine;
 
     /// Enter or the keyboard's action key, in an editor of one line. See `#setSingleLine(boolean)`.
@@ -432,6 +433,28 @@ public class CodeEditor extends AbstractEditorComponent {
         keyListeners.addListener(l);
     }
 
+    /// Adds a listener told when the person clicks or taps the line-number gutter, the
+    /// gesture that toggles a breakpoint in an IDE. The editor keeps no breakpoints itself:
+    /// the listener toggles its own and shows them, typically with
+    /// `#setLineHighlights(List)`. The event's `getKeyEvent()` is the 1-based line.
+    /// A tap on a diagnostic icon in the gutter shows the diagnostic instead.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addBreakpointListener(ActionListener l) {
+        breakpointListeners.addListener(l);
+    }
+
+    /// Removes a listener added with `#addBreakpointListener(ActionListener)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeBreakpointListener(ActionListener l) {
+        breakpointListeners.removeListener(l);
+    }
+
     /// Removes a listener added with `#addKeyListener(ActionListener)`.
     ///
     /// #### Parameters
@@ -528,6 +551,20 @@ public class CodeEditor extends AbstractEditorComponent {
                     : "f4".equals(value) ? KEY_F4 : 0;
             if (key != 0) {
                 keyListeners.fireActionEvent(new ActionEvent(this, key));
+            }
+            return;
+        }
+        if ("gutter".equals(type)) {
+            int line = 0;
+            for (int i = 0; value != null && i < value.length(); i++) {
+                char c = value.charAt(i);
+                if (c < '0' || c > '9') {
+                    return;
+                }
+                line = line * 10 + (c - '0');
+            }
+            if (line > 0) {
+                breakpointListeners.fireActionEvent(new ActionEvent(this, line));
             }
             return;
         }
