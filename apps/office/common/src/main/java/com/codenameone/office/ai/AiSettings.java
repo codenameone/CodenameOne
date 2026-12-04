@@ -26,6 +26,7 @@ import com.codename1.ai.LlmClient;
 import com.codename1.ai.ModelManager;
 import com.codename1.ai.SystemLlmClient;
 import com.codename1.io.Preferences;
+import com.codenameone.office.server.OrgPolicy;
 
 /// Which model the assistant talks to, kept in `Preferences`. Nothing leaves the device
 /// unless the user picks an endpoint: the default is the operating system's own model
@@ -119,7 +120,13 @@ public final class AiSettings {
         clientOverride = client;
     }
 
-    /// A client for the chosen model.
+    /// Why the organization policy refuses the chosen model, or null.
+    public static String policyRefusal() {
+        return OrgPolicy.aiRefusal(getKind(), getEndpointUrl());
+    }
+
+    /// A client for the chosen model, or null when the organization policy
+    /// refuses it ([#policyRefusal()] says why).
     ///
     /// #### Returns
     ///
@@ -130,6 +137,9 @@ public final class AiSettings {
             return clientOverride;
         }
         String kind = getKind();
+        if (OrgPolicy.aiRefusal(kind, getEndpointUrl()) != null) {
+            return null;
+        }
         if (SYSTEM.equals(kind)) {
             return SystemLlmClient.isSupported() ? LlmClient.system() : null;
         }

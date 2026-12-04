@@ -1,0 +1,125 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.server;
+
+import com.codenameone.office.api.PolicyDto;
+
+/// The organization policy of the server the app is signed in to, as the
+/// commands enforce it. With no server, or before the policy arrives, nothing
+/// is restricted: an app that is not managed behaves exactly as it always did.
+///
+/// Each check answers null when the action may go ahead, else the message to
+/// show. The server enforces sharing and legal hold itself; the checks here
+/// are for what only the client can see (running a macro, which AI is used).
+public final class OrgPolicy {
+    private static PolicyDto current;
+
+    private OrgPolicy() {
+    }
+
+    /// The policy in force, or null when the app is not managed.
+    public static PolicyDto get() {
+        return current;
+    }
+
+    /// Replaces the policy (null when signing out).
+    public static void set(PolicyDto policy) {
+        current = policy;
+    }
+
+    /// Whether a macro may run; `signed` is whether its source carries a
+    /// signature the app verified.
+    public static String macroRefusal(boolean signed) {
+        String m = current == null ? null : current.macros();
+        if ("disabled".equals(m)) {
+            return "Your organization has turned macros off.";
+        }
+        if ("signed".equals(m) && !signed) {
+            return "Your organization only allows signed macros, and this one is not signed.";
+        }
+        return null;
+    }
+
+    /// Whether the AI assistant may use a model of `kind` (`system`,
+    /// `downloaded`, `endpoint`) at `endpointUrl`.
+    public static String aiRefusal(String kind, String endpointUrl) {
+        String a = current == null ? null : current.ai();
+        if ("none".equals(a)) {
+            return "Your organization has turned the AI assistant off.";
+        }
+        if ("local".equals(a) && "endpoint".equals(kind)) {
+            return "Your organization only allows AI that runs on this device.";
+        }
+        if ("org".equals(a)) {
+            String allowed = current.aiEndpoint();
+            if (!"endpoint".equals(kind) || endpointUrl == null || allowed == null
+                    || !endpointUrl.startsWith(allowed)) {
+                return "Your organization only allows its own AI service, " + allowed + ".";
+            }
+        }
+        return null;
+    }
+
+    /// Whether new documents should be end-to-end encrypted by default.
+    public static boolean endToEndByDefault() {
+        return current != null && current.endToEndDefault();
+    }
+
+    /// The organization's name for the shell header, or null.
+    public static String orgName() {
+        String n = current == null ? null : current.orgName();
+        return n == null || n.length() == 0 ? null : n;
+    }
+
+    /// The primary brand color as `0xRRGGBB`, or -1 when none is set.
+    public static int primaryColor() {
+        return color(current == null ? null : current.primaryColor());
+    }
+
+    /// The accent brand color as `0xRRGGBB`, or -1 when none is set.
+    public static int accentColor() {
+        return color(current == null ? null : current.accentColor());
+    }
+
+    static int color(String hex) {
+        if (hex == null || hex.length() != 7 || hex.charAt(0) != '#') {
+            return -1;
+        }
+        int v = 0;
+        for (int i = 1; i < 7; i++) {
+            char c = hex.charAt(i);
+            int d;
+            if (c >= '0' && c <= '9') {
+                d = c - '0';
+            } else if (c >= 'a' && c <= 'f') {
+                d = c - 'a' + 10;
+            } else if (c >= 'A' && c <= 'F') {
+                d = c - 'A' + 10;
+            } else {
+                return -1;
+            }
+            v = v * 16 + d;
+        }
+        return v;
+    }
+}

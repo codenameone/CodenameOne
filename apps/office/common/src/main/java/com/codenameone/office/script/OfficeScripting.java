@@ -85,6 +85,12 @@ public final class OfficeScripting {
         output.setLength(0);
         errorLine = 0;
         errorMessage = null;
+        String refused = com.codenameone.office.server.OrgPolicy.macroRefusal(false);
+        if (refused != null) {
+            // no macro carries a verified signature yet, so "signed only" refuses them all
+            errorMessage = refused;
+            return errorMessage + "\n";
+        }
         if (MacroGuidelines.isDisabled(source)) {
             // a converted draft waits for the user's review; it never runs, not even when asked
             errorMessage = "This macro is a draft awaiting review. Delete its first line to enable it.";

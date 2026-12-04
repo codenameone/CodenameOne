@@ -106,6 +106,11 @@ public final class AiPanel {
 
     private void step(final int n) {
         LlmClient client = AiSettings.client();
+        String refused = AiSettings.policyRefusal();
+        if (refused != null) {
+            view.addMessage(ChatMessage.assistant(refused));
+            return;
+        }
         if (client == null) {
             view.addMessage(ChatMessage.assistant("No model is set up. Choose one under Assistant settings."));
             return;

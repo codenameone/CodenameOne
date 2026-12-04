@@ -92,11 +92,13 @@ public final class OfficeStorage {
         storage.putObject(bucket, key, content, "application/octet-stream");
     }
 
-    /// The bytes under `key`, or null when there are none.
+    /// Whether there is an object under `key`.
+    public boolean exists(String key) throws IOException {
+        return storage.headObject(bucket, key) != null;
+    }
+
+    /// The bytes under `key`; an IOException when there are none.
     public byte[] get(String key) throws IOException {
-        if (storage.headObject(bucket, key) == null) {
-            return null;
-        }
         return storage.getObject(bucket, key);
     }
 

@@ -40,6 +40,7 @@ import com.codename1.ui.CN;
 import com.codenameone.office.api.AccountApi;
 import com.codenameone.office.api.DocumentApi;
 import com.codenameone.office.api.KeyApi;
+import com.codenameone.office.api.PolicyApi;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -87,6 +88,7 @@ public final class OfficeServer {
     private static DocumentApi documents;
     private static AccountApi account;
     private static KeyApi keys;
+    private static PolicyApi policy;
 
     private OfficeServer() {
     }
@@ -206,6 +208,23 @@ public final class OfficeServer {
         documents = RestClients.create(DocumentApi.class, base);
         account = RestClients.create(AccountApi.class, base);
         keys = RestClients.create(KeyApi.class, base);
+        policy = RestClients.create(PolicyApi.class, base);
+        OrgPolicy.set(null);
+        refreshPolicy();
+    }
+
+    /// Fetches the organization policy into [OrgPolicy]. Until it arrives, or
+    /// when the server cannot be reached, the app is unrestricted; the server
+    /// still refuses what its policy forbids (sharing, deleting under hold).
+    public static void refreshPolicy() {
+        if (policy == null || !isSignedIn()) {
+            return;
+        }
+        policy.policy(resp -> {
+            if (resp != null && resp.getResponseCode() == 200 && resp.getResponseData() != null) {
+                CN.callSerially(() -> OrgPolicy.set(resp.getResponseData()));
+            }
+        });
     }
 
     static String storeKey(String server) {
