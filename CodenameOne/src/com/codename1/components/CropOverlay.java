@@ -335,7 +335,7 @@ final class CropOverlay {
     private void keepCropForResize() {
         if (imgScale > 0f && image != null && host.getWidth() > 0 && host.getHeight() > 0) {
             float fit = Math.min(host.getWidth() / (float) Math.max(1, image.getWidth()),
-                host.getHeight() / (float) Math.max(1, image.getHeight()));
+                    host.getHeight() / (float) Math.max(1, image.getHeight()));
             keptCrop = new float[]{(cropX - imgX) / imgScale, (cropY - imgY) / imgScale,
                 cropW / imgScale, cropH / imgScale};
             keptZoom = imgScale / fit;

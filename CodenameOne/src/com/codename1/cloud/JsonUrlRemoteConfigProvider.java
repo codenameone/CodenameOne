@@ -79,18 +79,18 @@ public class JsonUrlRemoteConfigProvider implements RemoteConfigProvider {
         }
 
         @Override
-            public void onResponse(int status, byte[] bodyBytes, Map<String, String> headers) {
-                String body = bodyBytes == null ? "" : StringUtil.newString(bodyBytes);
-                if (status < 200 || status >= 300) {
-                    out.error(new FirestoreException(status, body));
-                    return;
-                }
-                try {
-                    Map m = CloudHttp.parseTyped(bodyBytes);
-                    out.complete(RemoteConfig.flatten(m));
-                } catch (java.io.IOException ex) {
-                    out.error(ex);
-                }
+        public void onResponse(int status, byte[] bodyBytes, Map<String, String> headers) {
+            String body = bodyBytes == null ? "" : StringUtil.newString(bodyBytes);
+            if (status < 200 || status >= 300) {
+                out.error(new FirestoreException(status, body));
+                return;
+            }
+            try {
+                Map m = CloudHttp.parseTyped(bodyBytes);
+                out.complete(RemoteConfig.flatten(m));
+            } catch (java.io.IOException ex) {
+                out.error(ex);
+            }
         }
     }
 }

@@ -361,7 +361,7 @@ public class FirebaseStorage {
         private final CloudHttpTransport.Handler handler;
 
         Reauth(FirebaseStorage s, String method, String url, Map<String, String> headers, byte[] body,
-               CloudHttpTransport.Handler handler) {
+                CloudHttpTransport.Handler handler) {
             this.s = s;
             this.method = method;
             this.url = url;

@@ -197,14 +197,14 @@ public class FirebaseRemoteConfigProvider implements RemoteConfigProvider {
         @Override
         public void onResponse(int status, byte[] textBytes, Map<String, String> h) {
             String text = textBytes == null ? "" : StringUtil.newString(textBytes);
-                if (status == 401 || status == 403) {
-                    Preferences.delete(PREF + "token");
-                }
-                if (status < 200 || status >= 300) {
-                    out.error(new FirestoreException(status, text));
-                    return;
-                }
-                out.complete(RemoteConfig.flatten(CloudHttp.parseJson(textBytes).get("entries")));
+            if (status == 401 || status == 403) {
+                Preferences.delete(PREF + "token");
+            }
+            if (status < 200 || status >= 300) {
+                out.error(new FirestoreException(status, text));
+                return;
+            }
+            out.complete(RemoteConfig.flatten(CloudHttp.parseJson(textBytes).get("entries")));
         }
     }
 

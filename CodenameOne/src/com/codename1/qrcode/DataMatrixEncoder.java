@@ -212,19 +212,19 @@ final class DataMatrixEncoder {
         do {
             if (row == nrow && col == 0) {
                 corner(cw[chr++], new int[] {nrow - 1, 0, nrow - 1, 1, nrow - 1, 2, 0, ncol - 2,
-                    0, ncol - 1, 1, ncol - 1, 2, ncol - 1, 3, ncol - 1});
+                        0, ncol - 1, 1, ncol - 1, 2, ncol - 1, 3, ncol - 1});
             }
             if (row == nrow - 2 && col == 0 && ncol % 4 != 0) {
                 corner(cw[chr++], new int[] {nrow - 3, 0, nrow - 2, 0, nrow - 1, 0, 0, ncol - 4,
-                    0, ncol - 3, 0, ncol - 2, 0, ncol - 1, 1, ncol - 1});
+                        0, ncol - 3, 0, ncol - 2, 0, ncol - 1, 1, ncol - 1});
             }
             if (row == nrow - 2 && col == 0 && ncol % 8 == 4) {
                 corner(cw[chr++], new int[] {nrow - 3, 0, nrow - 2, 0, nrow - 1, 0, 0, ncol - 2,
-                    0, ncol - 1, 1, ncol - 1, 2, ncol - 1, 3, ncol - 1});
+                        0, ncol - 1, 1, ncol - 1, 2, ncol - 1, 3, ncol - 1});
             }
             if (row == nrow + 4 && col == 2 && ncol % 8 == 0) {
                 corner(cw[chr++], new int[] {nrow - 1, 0, nrow - 1, ncol - 1, 0, ncol - 3, 0, ncol - 2,
-                    0, ncol - 1, 1, ncol - 3, 1, ncol - 2, 1, ncol - 1});
+                        0, ncol - 1, 1, ncol - 3, 1, ncol - 2, 1, ncol - 1});
             }
             do {
                 if (row < nrow && col >= 0 && grid[row * ncol + col] < 0) {

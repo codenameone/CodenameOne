@@ -191,7 +191,7 @@ public class Supabase {
         private final boolean retry;
 
         Resend(Supabase sb, String method, String url, Map<String, String> headers, byte[] body,
-               CloudHttpTransport.Handler handler, boolean retry) {
+                CloudHttpTransport.Handler handler, boolean retry) {
             this.sb = sb;
             this.method = method;
             this.url = url;
@@ -226,7 +226,7 @@ public class Supabase {
         private final Supabase sb;
 
         Reauth(Supabase sb, String method, String url, Map<String, String> headers, byte[] body,
-               CloudHttpTransport.Handler handler) {
+                CloudHttpTransport.Handler handler) {
             this.sb = sb;
             resend = new Resend(sb, method, url, headers, body, handler, false);
         }

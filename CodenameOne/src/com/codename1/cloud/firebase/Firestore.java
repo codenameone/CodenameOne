@@ -513,11 +513,11 @@ public class Firestore {
                       String token, final boolean mayRetry) {
         getTransport().send(method, url, headers(token, body != null),
                 body == null ? null : StringUtil.getBytes(body), new CloudHttpTransport.Handler() {
-            @Override
-            public void onResponse(int status, byte[] textBytes, Map<String, String> respHeaders) {
-                String text = textBytes == null ? "" : StringUtil.newString(textBytes);
-                if ((status == 401 || status == 403) && mayRetry) {
-                    tokenProvider.refreshIdToken().ready(new SuccessCallback<String>() {
+                    @Override
+                    public void onResponse(int status, byte[] textBytes, Map<String, String> respHeaders) {
+                        String text = textBytes == null ? "" : StringUtil.newString(textBytes);
+                        if ((status == 401 || status == 403) && mayRetry) {
+                            tokenProvider.refreshIdToken().ready(new SuccessCallback<String>() {
                         @Override
                         public void onSucess(String t) {
                             send(method, url, body, h, t, false);
@@ -528,15 +528,15 @@ public class Firestore {
                             h.fail(401, String.valueOf(t));
                         }
                     });
-                    return;
-                }
-                if (status >= 200 && status < 300) {
-                    h.ok(status, CloudHttp.parseJson(textBytes));
-                } else {
-                    h.fail(status, text);
-                }
-            }
-        });
+                            return;
+                        }
+                        if (status >= 200 && status < 300) {
+                            h.ok(status, CloudHttp.parseJson(textBytes));
+                        } else {
+                            h.fail(status, text);
+                        }
+                    }
+                });
     }
 
     abstract static class Handler {
