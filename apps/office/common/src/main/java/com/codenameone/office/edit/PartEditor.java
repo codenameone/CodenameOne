@@ -103,8 +103,24 @@ public interface PartEditor {
     /// - `r`: what to call
     void addEditListener(Runnable r);
 
+    /// Moves to the passage a search hit names, as [com.codenameone.office.search.DocumentText]
+    /// recorded it: the caret to the paragraph, the selection to the cell, the view to the slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `field`: the hit's field
+    /// - `location`: the hit's location
+    /// - `text`: the passage text
+    ///
+    /// #### Returns
+    ///
+    /// false when this editor cannot find it
+    default boolean reveal(String field, String location, String text) {
+        return false;
+    }
+
     /// Who is where in this part while it is shared: null when the editor does not
-    /// show other people's positions.
+    /// show other people's positions. (See [#reveal] for opening a search hit.)
     ///
     /// #### Parameters
     ///

@@ -121,6 +121,7 @@ public final class OneDriveProvider extends CloudProvider {
     @Override
     public void delete(String id) throws IOException {
         call("DELETE", DRIVE + "/items/" + enc(id), null, null);
+        com.codenameone.office.search.LocalSearch.get().remove(id);
     }
 
     /// OneDrive refuses these characters in a name; they become `_`.

@@ -323,6 +323,17 @@ public final class PartEditors {
         }
 
         @Override
+        public boolean reveal(String field, String location, String text) {
+            Paragraph p = com.codenameone.office.search.SearchJump.paragraph(model.getDocument(), text);
+            if (p == null) {
+                return false;
+            }
+            view.setCaret(new TextPosition(p.id, Math.max(0, p.plainText().indexOf(text))));
+            view.revealCaret();
+            return true;
+        }
+
+        @Override
         public boolean undo() {
             return model.undo();
         }
@@ -652,6 +663,21 @@ public final class PartEditors {
         }
 
         @Override
+        public boolean reveal(String field, String location, String text) {
+            String name = com.codenameone.office.search.SearchJump.sheet(location);
+            int[] rc = com.codenameone.office.search.SearchJump.cell(location);
+            for (int i = 0; name != null && i < workbook.getSheetCount(); i++) {
+                if (name.equals(workbook.getSheet(i).getName())) {
+                    showSheet(i);
+                    grid.selectCells(rc[0], rc[1], rc[0], rc[1]);
+                    grid.scrollToCell(rc[0], rc[1]);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override
         public boolean undo() {
             WorkbookHistory h = workbook.getHistory();
             if (!h.canUndo()) {
@@ -696,6 +722,16 @@ public final class PartEditors {
         DeckEditor(Presentation deck) {
             model = new PresentationModel(deck);
             view = new SlideView(model);
+        }
+
+        @Override
+        public boolean reveal(String field, String location, String text) {
+            int i = com.codenameone.office.search.SearchJump.slide(location);
+            if (i < 0 || i >= model.getPresentation().getSlides().size()) {
+                return false;
+            }
+            view.setSlideIndex(i);
+            return true;
         }
 
         PresentationModel getModel() {

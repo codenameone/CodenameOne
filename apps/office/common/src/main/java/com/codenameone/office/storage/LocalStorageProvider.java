@@ -208,6 +208,8 @@ public final class LocalStorageProvider implements StorageProvider {
 
     @Override
     public void delete(String id) {
+        // a deleted file's passages must not keep turning up in search
+        com.codenameone.office.search.LocalSearch.get().remove(id);
         if (isExternal(id)) {
             // the person's own file stays where it is; it only leaves the list
             forget(id);

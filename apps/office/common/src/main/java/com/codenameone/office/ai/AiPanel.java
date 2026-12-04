@@ -84,7 +84,22 @@ public final class AiPanel {
         Form f = new Form("Assistant", new BorderLayout());
         f.add(BorderLayout.CENTER, view);
         f.getToolbar().setBackCommand("", e -> back.showBack());
+        f.getToolbar().addCommandToOverflowMenu("Ask your documents", null, e -> askDocuments());
         f.show();
+    }
+
+    /// Answers the typed question from the person's files (see [DocumentAsk]) instead
+    /// of the open document's tools.
+    void askDocuments() {
+        String q = view.getInput().getText();
+        if (q == null || q.trim().length() == 0) {
+            view.addMessage(ChatMessage.assistant("Type a question about your files, then choose Ask your documents."));
+            return;
+        }
+        view.getInput().setText("");
+        view.addMessage(ChatMessage.user(q));
+        DocumentAsk.ask(q, (text, passages) -> CN.callSerially(
+                () -> view.addMessage(ChatMessage.assistant(DocumentAsk.withSources(text, passages)))));
     }
 
     /// Sends a message for the user, as if typed and sent, and starts the model on it.

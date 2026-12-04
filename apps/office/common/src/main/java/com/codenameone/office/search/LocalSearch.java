@@ -147,20 +147,40 @@ public final class LocalSearch {
     /// - `id`: the file id
     /// - `file`: the file as saved
     public void update(String id, OfficeFile file) {
+        update(id, file, false);
+    }
+
+    /// Re-indexes one saved file, flagging it confidential when it is end-to-end
+    /// encrypted: its passages then never go to a cloud model.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the file id
+    /// - `file`: the file as saved
+    /// - `confidential`: true for an end-to-end encrypted document
+    public void update(String id, OfficeFile file, boolean confidential) {
         if (id == null) {
             return;
         }
         SearchIndex ix = index();
         try {
             com.codename1.search.SearchDocument d = DocumentText.extract(id, file);
+            if (confidential) {
+                d.setConfidential(true);
+            }
             ix.put(d);
             if (embedder != null) {
                 List<com.codename1.search.SearchDocument.Passage> ps = ix.getIndexedPassages(id);
                 float[][] v = new float[ps.size()][];
-                for (int i = 0; i < v.length; i++) {
+                boolean all = true;
+                for (int i = 0; i < v.length && all; i++) {
                     v[i] = embedder.embed(ps.get(i).getText());
+                    all = v[i] != null;
                 }
-                ix.setVectors(id, v);
+                // a model that cannot embed leaves the file keyword searchable only
+                if (all) {
+                    ix.setVectors(id, v);
+                }
             }
         } catch (IOException ex) {
             // a file that cannot be read is dropped rather than left with stale text

@@ -102,6 +102,7 @@ public final class GoogleDriveProvider extends CloudProvider {
     @Override
     public void delete(String id) throws IOException {
         call("DELETE", API + "/" + enc(id), null, null);
+        com.codenameone.office.search.LocalSearch.get().remove(id);
     }
 
     @Override

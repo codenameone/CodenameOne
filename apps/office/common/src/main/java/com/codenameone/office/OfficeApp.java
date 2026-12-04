@@ -256,8 +256,15 @@ public class OfficeApp extends Lifecycle {
 
             @Override
             public void searchContents(String query) {
-                com.codenameone.office.search.SearchView.show(query,
-                        hit -> open(new FileEntry(hit.getDocumentId(), hit.getTitle(), 0)));
+                com.codenameone.office.search.SearchView.show(query, hit -> {
+                    open(new FileEntry(hit.getDocumentId(), hit.getTitle(), 0));
+                    // land on the passage, not the top of the file
+                    OpenDoc d = openDoc;
+                    if (d != null && (hit.getDocumentId().equals(d.fileId[0])
+                            || d.target != null && hit.getDocumentId().equals(d.target.getId()))) {
+                        d.editor.reveal(hit.getField(), hit.getLocation(), hit.getText());
+                    }
+                });
             }
 
             @Override
@@ -652,6 +659,9 @@ public class OfficeApp extends Lifecycle {
                 if (target.prepare(file, editor, file.getTitle(), interactive)) {
                     // written back to its own file, in its format; no native copy is kept
                     target.save(editor, file.getTitle(), file.getPassword());
+                    // a Word, Excel, PowerPoint or ODF save is searchable like a native one
+                    file.setPartData(file.getRoot().getId(), editor.save());
+                    com.codenameone.office.search.LocalSearch.get().update(target.getId(), file, false);
                     edited = false;
                     shell.setSaveStatus("Saved to " + target.getStorageName());
                     return;
@@ -670,7 +680,8 @@ public class OfficeApp extends Lifecycle {
             }
             fileId[0] = storage.save(fileId[0], file.getTitle(), file.toBytes());
             // only this file is re-indexed, on the device and sealed under its key
-            com.codenameone.office.search.LocalSearch.get().update(fileId[0], file);
+            com.codenameone.office.search.LocalSearch.get().update(fileId[0], file,
+                    storage instanceof ServerStorageProvider && ((ServerStorageProvider) storage).isEndToEnd(fileId[0]));
             // a live document's edits are safe only once the relay confirms them
             // (RelayTransport's ack); saving the content does not reach the peers
             if (session[0] != null && relay == null) {

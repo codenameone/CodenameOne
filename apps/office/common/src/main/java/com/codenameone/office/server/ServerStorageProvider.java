@@ -450,6 +450,7 @@ public final class ServerStorageProvider implements StorageProvider {
     @Override
     public void delete(final String id) throws IOException {
         this.<DocumentDto>await((a, d) -> a.delete(id, d));
+        com.codenameone.office.search.LocalSearch.get().remove(id);
         sealed.remove(id);
         cryptos.remove(id);
     }
