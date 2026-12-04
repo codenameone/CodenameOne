@@ -58,9 +58,7 @@ public class Breadcrumbs extends Container {
     ///
     /// - `path`: the items, from the top
     public Breadcrumbs(String... path) {
-        // Each row centred on its own height: a separator or a plain current item is shorter than
-        // a pill, and top alignment left it riding above the pills' text.
-        super(new FlowLayout(LEFT, CENTER, true), "Container");
+        super(new FlowLayout(), "Container");
         setUIID(Palette.uiid(this, "Breadcrumbs", "Container"));
         setItems(path);
     }

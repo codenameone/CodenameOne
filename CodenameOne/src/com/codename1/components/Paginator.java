@@ -63,9 +63,7 @@ public class Paginator extends Container {
     ///
     /// - `pageCount`: how many pages there are
     public Paginator(int pageCount) {
-        // Each row centred on its own height, so the ellipsis lines up with the page pills
-        // rather than riding at their top edge.
-        super(new FlowLayout(CENTER, CENTER, true));
+        super(new FlowLayout(CENTER));
         setUIID(Palette.uiid(this, "Paginator", "Container"));
         this.pageCount = Math.max(1, pageCount);
         rebuild();
