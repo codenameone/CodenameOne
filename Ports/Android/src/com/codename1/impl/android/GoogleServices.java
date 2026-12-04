@@ -318,12 +318,12 @@ public final class GoogleServices {
         if (cachedCloudProject >= 0) {
             return cachedCloudProject;
         }
-        cachedCloudProject = readCloudProjectNumber(context);
-        return cachedCloudProject;
+        return readCloudProjectNumber(context);
     }
 
     /// The project number once read, -1 before. It comes from the APK's manifest,
-    /// so it cannot change while the process lives.
+    /// so it cannot change while the process lives. Only a successful read is
+    /// cached: a PackageManager failure is retried on the next call.
     private static long cachedCloudProject = -1;
 
     private static long readCloudProjectNumber(Context context) {
@@ -331,6 +331,7 @@ public final class GoogleServices {
             ApplicationInfo info = context.getPackageManager().getApplicationInfo(
                     context.getPackageName(), PackageManager.GET_META_DATA);
             if (info.metaData == null) {
+                cachedCloudProject = 0;
                 return 0;
             }
             Object v = info.metaData.get(CLOUD_PROJECT_META);
@@ -339,8 +340,10 @@ public final class GoogleServices {
                 if (str.startsWith(CLOUD_PROJECT_PREFIX)) {
                     str = str.substring(CLOUD_PROJECT_PREFIX.length());
                 }
-                return Long.parseLong(str.trim());
+                cachedCloudProject = Long.parseLong(str.trim());
+                return cachedCloudProject;
             }
+            cachedCloudProject = 0;
         } catch(Throwable t) {
             // Missing package info or a malformed number: the flow is not configured.
         }
