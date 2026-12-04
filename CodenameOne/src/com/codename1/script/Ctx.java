@@ -37,6 +37,7 @@ final class Ctx {
     long maxSteps;
     int depth;
     int maxDepth;
+    ScriptDebugger debugger;
 
     Ctx(ScriptEngine engine, boolean py, long maxSteps, int maxDepth) {
         this.engine = engine;

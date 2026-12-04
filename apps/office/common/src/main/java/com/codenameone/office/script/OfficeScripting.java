@@ -24,6 +24,7 @@ package com.codenameone.office.script;
 
 import com.codename1.ai.Tool;
 import com.codename1.io.JSONParser;
+import com.codename1.script.ScriptDebugger;
 import com.codename1.script.ScriptEngine;
 import com.codename1.script.ScriptException;
 import com.codename1.script.ScriptFunction;
@@ -97,6 +98,22 @@ public final class OfficeScripting {
     ///
     /// what it printed, then the error if it failed
     public String run(String name, String source, String signature) {
+        return run(name, source, signature, null);
+    }
+
+    /// Runs a script under a debugger, with the same policy checks and sandbox as a plain run.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the macro name; `.py` runs Python, anything else JavaScript
+    /// - `source`: the script
+    /// - `signature`: its Base64 signature, or null when unsigned
+    /// - `debugger`: the debugger, or null to run at full speed
+    ///
+    /// #### Returns
+    ///
+    /// what it printed, then the error if it failed
+    public String run(String name, String source, String signature, ScriptDebugger debugger) {
         output.setLength(0);
         errorLine = 0;
         errorMessage = null;
@@ -110,6 +127,21 @@ public final class OfficeScripting {
             errorMessage = "This macro is a draft awaiting review. Delete its first line to enable it.";
             return errorMessage + "\n";
         }
+        ScriptEngine e = engine(name);
+        e.setDebugger(debugger);
+        try {
+            e.eval(source);
+        } catch (ScriptException ex) {
+            errorLine = ex.getLine();
+            errorMessage = ex.getMessage();
+            output.append("Error on line ").append(ex.getLine()).append(": ").append(ex.getMessage()).append('\n');
+        }
+        return output.toString();
+    }
+
+    /// A sandboxed engine for a macro: the language its name says, the step limit, the
+    /// output captured and the `office` global installed.
+    ScriptEngine engine(String name) {
         ScriptEngine e = name != null && name.endsWith(".py") ? ScriptEngine.python() : ScriptEngine.javascript();
         e.setMaxSteps(MAX_STEPS);
         e.setOutput((line, partial) -> {
@@ -119,13 +151,15 @@ public final class OfficeScripting {
             }
         });
         e.set("office", new Office());
-        try {
-            e.eval(source);
-        } catch (ScriptException ex) {
-            errorLine = ex.getLine();
-            errorMessage = ex.getMessage();
-            output.append("Error on line ").append(ex.getLine()).append(": ").append(ex.getMessage()).append('\n');
-        }
+        return e;
+    }
+
+    /// What the last run printed.
+    ///
+    /// #### Returns
+    ///
+    /// the output so far
+    String output() {
         return output.toString();
     }
 

@@ -59,6 +59,10 @@ final class Closure extends Callable {
             int line) {
         c.step(line);
         c.depth++;
+        ScriptDebugger dbg = c.debugger;
+        if (dbg != null) {
+            dbg.enter(name, line);
+        }
         if (c.depth > c.maxDepth) {
             c.depth = 0;
             throw c.error(c.py ? "RecursionError" : "RangeError",
@@ -110,6 +114,9 @@ final class Closure extends Callable {
             return r;
         } finally {
             c.depth--;
+            if (dbg != null) {
+                dbg.exit();
+            }
         }
     }
 

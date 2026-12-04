@@ -160,6 +160,10 @@ public final class ScriptEngine {
         ctx.flow = Ctx.NORMAL;
         ctx.depth = 0;
         Object last = null;
+        ScriptDebugger dbg = ctx.debugger;
+        if (dbg != null) {
+            dbg.begin(ctx);
+        }
         try {
             last = program.eval(ctx, globals);
         } catch (StackOverflowError e) {
@@ -167,8 +171,25 @@ public final class ScriptEngine {
                     new ScriptError("RecursionError", "maximum recursion depth exceeded"));
         } finally {
             ctx.flow = Ctx.NORMAL;
+            if (dbg != null) {
+                dbg.end();
+            }
         }
         return toHost(last);
+    }
+
+    /// Attaches a debugger to the scripts this engine runs, or detaches it.
+    ///
+    /// The debugger pauses on the thread running the script: its listener is called
+    /// synchronously at a breakpoint or step, and the script resumes when the listener
+    /// returns. No thread or lock is involved, so a UI shows its paused state with a
+    /// modal (`invokeAndBlock`) loop on the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `debugger`: the debugger, or null to run at full speed
+    public void setDebugger(ScriptDebugger debugger) {
+        ctx.debugger = debugger;
     }
 
     /// Sets a global.

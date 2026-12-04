@@ -23,11 +23,13 @@
 package com.codenameone.office.script;
 
 import com.codename1.components.SpanLabel;
+import com.codename1.script.ScriptDebugger;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.CodeCompletion;
 import com.codename1.ui.CodeDiagnostic;
 import com.codename1.ui.CodeEditor;
+import com.codename1.ui.CodeLineHighlight;
 import com.codename1.ui.Command;
 import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
@@ -44,6 +46,7 @@ import com.codenameone.office.edit.LegacyMacroView;
 import com.codenameone.office.edit.MacroRecorder;
 import com.codenameone.office.edit.PartEditor;
 import com.codenameone.office.model.OfficeFile;
+import com.codenameone.office.model.PartKind;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -172,6 +175,60 @@ public final class ScriptConsole {
                     }
                     f.revalidate();
                 })));
+        final ScriptDebugger debugger = new ScriptDebugger();
+        f.getToolbar().addCommandToRightBar(command("Debug", FontImage.MATERIAL_BUG_REPORT, () ->
+                source.getText(code -> {
+                    debugger.setListener((d, line) -> debugPause(source, debugger, d, line));
+                    String said = host.run(name.getText(), code, file.getMacroSignature(name.getText()), debugger);
+                    showBreakpoints(source, debugger, 0);
+                    status.setText(host.getErrorMessage() != null ? "Failed" : "Ran");
+                    out.setText(said.length() == 0 ? "Finished, nothing printed." : said);
+                    if (afterRun != null) {
+                        afterRun.run();
+                    }
+                    f.revalidate();
+                })));
+        f.getToolbar().addCommandToOverflowMenu(command("Toggle breakpoint", FontImage.MATERIAL_RADIO_BUTTON_CHECKED, () ->
+                source.getText(code -> source.getCursorPosition(pos -> {
+                    int line = 1;
+                    for (int i = 0; i < Math.min(pos.intValue(), code.length()); i++) {
+                        if (code.charAt(i) == '\n') {
+                            line++;
+                        }
+                    }
+                    debugger.toggleBreakpoint(line);
+                    showBreakpoints(source, debugger, 0);
+                }))));
+        f.getToolbar().addCommandToOverflowMenu(command("Run tests", FontImage.MATERIAL_CHECKLIST, () ->
+                source.getText(code -> {
+                    String n = name.getText();
+                    if (!MacroTests.isTestName(n)) {
+                        Dialog.show("Tests", "Name the macro <name>.test.js or <name>.test.py, then declare "
+                                + "cases with test(name, function) and check with expect / assertEqual.", "OK", null);
+                        return;
+                    }
+                    StringBuilder b = new StringBuilder();
+                    int failed = 0;
+                    List<CodeDiagnostic> marks = new ArrayList<CodeDiagnostic>();
+                    try {
+                        for (MacroTests.Result r : MacroTests.run(editor == null ? PartKind.SHEET : editor.getKind(), n, code)) {
+                            b.append(r).append('\n');
+                            if (!r.isPassed()) {
+                                failed++;
+                                if (r.getLine() > 0) {
+                                    marks.add(new CodeDiagnostic(r.getLine(), 1, r.getName() + ": " + r.getMessage()));
+                                }
+                            }
+                        }
+                    } catch (java.io.IOException ex) {
+                        b.append(ex.getMessage());
+                        failed++;
+                    }
+                    status.setText(failed == 0 ? "Tests passed" : failed + " failed");
+                    source.setDiagnostics(marks);
+                    out.setText(b.length() == 0 ? "No test(...) cases declared." : b.toString());
+                    f.revalidate();
+                })));
         f.getToolbar().addCommandToOverflowMenu(command("Save", FontImage.MATERIAL_SAVE, () ->
                 source.getText(code -> {
                     String n = name.getText();
@@ -284,6 +341,67 @@ public final class ScriptConsole {
         }
         return "Focus on this part of the macro and explain or fix only it:\n" + selection + "\n\n" + brief;
     }
+
+    // breakpoints red, the line the debugger stopped on amber
+    private static void showBreakpoints(CodeEditor source, ScriptDebugger debugger, int current) {
+        List<CodeLineHighlight> marks = new ArrayList<CodeLineHighlight>();
+        for (int line = 1; line <= 2000; line++) {
+            if (debugger.hasBreakpoint(line)) {
+                marks.add(new CodeLineHighlight(line, line, 0xd32f2f));
+            }
+        }
+        if (current > 0) {
+            marks.add(new CodeLineHighlight(current, current, 0xffb300, 110));
+        }
+        source.setLineHighlights(marks);
+    }
+
+    // the paused state: a modal dialog keeps the EDT serving events while the script waits,
+    // with no thread and no lock; the button picked is how the script resumes
+    private static int debugPause(CodeEditor source, ScriptDebugger owner, ScriptDebugger d, int line) {
+        showBreakpoints(source, owner, line);
+        source.scrollToLine(line);
+        Container c = new Container(BoxLayout.y());
+        c.add(new Label("Call stack", "PanelTitle"));
+        for (int i = 0; i < d.getFrameCount(); i++) {
+            c.add(new Label(d.getFrameName(i) + " : line " + d.getFrameLine(i), "MenuItem"));
+        }
+        c.add(new Label("Variables", "PanelTitle"));
+        for (Map.Entry<String, String> v : d.getVariables(0, true).entrySet()) {
+            c.add(new Label(v.getKey() + " = " + v.getValue(), "MenuHint"));
+        }
+        c.add(new Label("Watch", "PanelTitle"));
+        final TextField watch = new TextField(WATCH[0], "Expression", 20, TextField.ANY);
+        final Label value = new Label(WATCH[0].length() == 0 ? " " : d.evaluate(WATCH[0], 0), "MenuHint");
+        final ScriptDebugger dbg = d;
+        watch.addActionListener(e -> {
+            WATCH[0] = watch.getText();
+            value.setText(dbg.evaluate(watch.getText(), 0));
+            value.getParent().revalidate();
+        });
+        c.add(watch).add(value);
+        Command over = new Command("Step over");
+        Command into = new Command("Step into");
+        Command out = new Command("Step out");
+        Command cont = new Command("Continue");
+        Command stop = new Command("Stop");
+        Command picked = Dialog.show("Paused on line " + line, c, new Command[] {cont, over, into, out, stop});
+        WATCH[0] = watch.getText();
+        String n = picked == null ? "" : picked.getCommandName();
+        if ("Step over".equals(n)) {
+            return ScriptDebugger.STEP_OVER;
+        }
+        if ("Step into".equals(n)) {
+            return ScriptDebugger.STEP_INTO;
+        }
+        if ("Step out".equals(n)) {
+            return ScriptDebugger.STEP_OUT;
+        }
+        return "Stop".equals(n) ? ScriptDebugger.STOP : ScriptDebugger.CONTINUE;
+    }
+
+    // the watch expression, kept from one stop to the next; EDT only
+    private static final String[] WATCH = {""};
 
     // re-parses the macro a moment after typing stops; the timer runs on the EDT
     private static void liveDiagnostics(final CodeEditor source, final TextField name, Form f) {

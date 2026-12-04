@@ -699,6 +699,9 @@ abstract class Node {
                 if (n instanceof Decl && ((Decl) n).hoist) {
                     continue;
                 }
+                if (c.debugger != null) {
+                    c.debugger.statement(c, n, inner);
+                }
                 last = n.eval(c, inner);
                 if (c.flow != Ctx.NORMAL) {
                     break;

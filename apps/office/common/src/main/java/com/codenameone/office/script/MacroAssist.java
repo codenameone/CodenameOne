@@ -264,7 +264,25 @@ public final class MacroAssist {
             }
             return out;
         }
-        if (start > 0 && code.charAt(start - 1) == '.' || prefix.length() == 0) {
+        if (start > 0 && code.charAt(start - 1) == '.') {
+            int ve = start - 1;
+            int vs = ve;
+            while (vs > 0 && ident(code.charAt(vs - 1))) {
+                vs--;
+            }
+            String type = vs < ve ? inferType(python, code, code.substring(vs, ve), vs, 0) : null;
+            String[] members = members(python, type);
+            for (String m : members) {
+                if (m.startsWith(prefix)) {
+                    boolean call = m.endsWith("()");
+                    String bare = call ? m.substring(0, m.length() - 2) : m;
+                    out.add(new CodeCompletion(m, call ? bare + "(" : bare).setType(call ? "function" : "property")
+                            .setDetail(type));
+                }
+            }
+            return out;
+        }
+        if (prefix.length() == 0) {
             return out;
         }
         Set<String> seen = new LinkedHashSet<String>();
@@ -291,5 +309,146 @@ public final class MacroAssist {
             i = j;
         }
         return out;
+    }
+
+    static final String[] JS_STRING = {"length", "charAt()", "endsWith()", "includes()", "indexOf()",
+        "lastIndexOf()", "padEnd()", "padStart()", "repeat()", "replace()", "replaceAll()", "slice()", "split()",
+        "startsWith()", "substring()", "toLowerCase()", "toUpperCase()", "trim()", "trimEnd()", "trimStart()"};
+    static final String[] JS_LIST = {"length", "concat()", "every()", "filter()", "find()", "findIndex()",
+        "forEach()", "includes()", "indexOf()", "join()", "map()", "pop()", "push()", "reduce()", "reverse()",
+        "shift()", "slice()", "some()", "sort()", "splice()", "unshift()"};
+    static final String[] JS_NUMBER = {"toFixed()", "toString()"};
+    static final String[] JS_OBJECT = {"hasOwnProperty()"};
+    static final String[] PY_STRING = {"capitalize()", "count()", "endswith()", "find()", "format()", "isalpha()",
+        "isdigit()", "join()", "lower()", "lstrip()", "replace()", "rfind()", "rstrip()", "split()",
+        "splitlines()", "startswith()", "strip()", "title()", "upper()", "zfill()"};
+    static final String[] PY_LIST = {"append()", "clear()", "copy()", "count()", "extend()", "index()", "insert()",
+        "pop()", "remove()", "reverse()", "sort()"};
+    static final String[] PY_DICT = {"clear()", "copy()", "get()", "items()", "keys()", "pop()", "setdefault()",
+        "update()", "values()"};
+
+    /// What an `office.*` call returns, for completing the variable it is assigned to.
+    static String apiType(String call) {
+        if ("read".equals(call) || "commands".equals(call) || "run".equals(call)) {
+            return "string";
+        }
+        if ("cell".equals(call)) {
+            return "value";
+        }
+        return null;
+    }
+
+    private static String[] members(boolean python, String type) {
+        if (type == null) {
+            return new String[0];
+        }
+        if ("string".equals(type)) {
+            return python ? PY_STRING : JS_STRING;
+        }
+        if ("list".equals(type)) {
+            return python ? PY_LIST : JS_LIST;
+        }
+        if ("number".equals(type)) {
+            return python ? new String[0] : JS_NUMBER;
+        }
+        if ("object".equals(type)) {
+            return python ? PY_DICT : JS_OBJECT;
+        }
+        // a cell is a number or its text
+        String[] a = python ? PY_STRING : JS_STRING;
+        String[] b = python ? new String[0] : JS_NUMBER;
+        String[] r = new String[a.length + b.length];
+        System.arraycopy(a, 0, r, 0, a.length);
+        System.arraycopy(b, 0, r, a.length, b.length);
+        return r;
+    }
+
+    /// The type of a variable at an offset, from the last assignment to it before there:
+    /// `string`, `number`, `list`, `object`, `value` (a cell: number or text) or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `python`: the language
+    /// - `code`: the macro
+    /// - `var`: the variable
+    /// - `before`: the offset the type is wanted at
+    /// - `depth`: how many assignments were followed to get here
+    static String inferType(boolean python, String code, String var, int before, int depth) {
+        if (depth > 8 || "office".equals(var)) {
+            return null;
+        }
+        int at = before;
+        while (true) {
+            int i = code.lastIndexOf(var, at - 1);
+            if (i < 0) {
+                return null;
+            }
+            at = i;
+            int e = i + var.length();
+            if (i > 0 && ident(code.charAt(i - 1)) || e < code.length() && ident(code.charAt(e))) {
+                continue;
+            }
+            while (e < code.length() && (code.charAt(e) == ' ' || code.charAt(e) == '\t')) {
+                e++;
+            }
+            if (e >= code.length() || code.charAt(e) != '=' || e + 1 < code.length() && code.charAt(e + 1) == '=') {
+                continue;
+            }
+            e++;
+            while (e < code.length() && (code.charAt(e) == ' ' || code.charAt(e) == '\t')) {
+                e++;
+            }
+            return rhsType(python, code, e, depth); //NOPMD AvoidBranchingStatementAsLastInLoop - the first real assignment answers
+        }
+    }
+
+    private static String rhsType(boolean python, String code, int e, int depth) {
+        if (e >= code.length()) {
+            return null;
+        }
+        char c = code.charAt(e);
+        if (c == '"' || c == '\'' || c == '`') {
+            return "string";
+        }
+        if (c == '[') {
+            return "list";
+        }
+        if (c == '{') {
+            return "object";
+        }
+        if (c >= '0' && c <= '9' || c == '-') {
+            return "number";
+        }
+        int j = e;
+        while (j < code.length() && ident(code.charAt(j))) {
+            j++;
+        }
+        String word = code.substring(e, j);
+        if ("office".equals(word) && j < code.length() && code.charAt(j) == '.') {
+            int k = j + 1;
+            while (k < code.length() && ident(code.charAt(k))) {
+                k++;
+            }
+            return apiType(code.substring(j + 1, k));
+        }
+        if (j < code.length() && code.charAt(j) == '(') {
+            if ("str".equals(word) || "String".equals(word)) {
+                return "string";
+            }
+            if ("len".equals(word) || "int".equals(word) || "float".equals(word) || "Number".equals(word)) {
+                return "number";
+            }
+            if ("list".equals(word) || "sorted".equals(word)) {
+                return "list";
+            }
+            if ("dict".equals(word)) {
+                return "object";
+            }
+            return null;
+        }
+        if (word.length() > 0 && (j >= code.length() || code.charAt(j) != '.')) {
+            return inferType(python, code, word, e, depth + 1);
+        }
+        return null;
     }
 }
