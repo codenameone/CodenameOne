@@ -103,8 +103,8 @@ public class SupabaseStorage {
     public AsyncResource<Boolean> remove(String bucket, String... paths) {
         final AsyncResource<Boolean> out = new AsyncResource<Boolean>();
         List<Object> l = new ArrayList<Object>();
-        for (int i = 0; i < paths.length; i++) {
-            l.add(paths[i]);
+        for (String p : paths) {
+            l.add(p);
         }
         Map<String, Object> body = new HashMap<String, Object>();
         body.put("prefixes", l);

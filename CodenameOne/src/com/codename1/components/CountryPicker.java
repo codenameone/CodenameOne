@@ -193,8 +193,8 @@ public class CountryPicker extends Picker {
         String label = null;
         if (i >= 0) {
             String[] shown = getStrings();
-            for (int k = 0; k < shown.length; k++) {
-                if (LABELS[i].equals(shown[k])) {
+            for (String e : shown) {
+                if (LABELS[i].equals(e)) {
                     label = LABELS[i];
                     break;
                 }
@@ -246,8 +246,8 @@ public class CountryPicker extends Picker {
                 } else {
                     // no space: strip only the longest known dialing code
                     int best = 0;
-                    for (int i = 0; i < COUNTRIES.length; i++) {
-                        String d = COUNTRIES[i].getDialCode();
+                    for (PhoneNumberField.Country e : COUNTRIES) {
+                        String d = e.getDialCode();
                         if (d.length() > best && rest.startsWith(d, 1)) {
                             best = d.length();
                         }

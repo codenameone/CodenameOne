@@ -23,7 +23,6 @@
 package com.codename1.desktop;
 
 import com.codename1.impl.CodenameOneImplementation;
-import com.codename1.ui.Display;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 

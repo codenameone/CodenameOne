@@ -66,8 +66,7 @@ public final class QuerySnapshot {
         List<DocumentSnapshot> modified = new ArrayList<DocumentSnapshot>();
         List<DocumentSnapshot> removed = new ArrayList<DocumentSnapshot>();
         Map<String, DocumentSnapshot> seen = new LinkedHashMap<String, DocumentSnapshot>();
-        for (int i = 0; i < current.size(); i++) {
-            DocumentSnapshot d = current.get(i);
+        for (DocumentSnapshot d : current) {
             seen.put(d.getName(), d);
             DocumentSnapshot old = previous.get(d.getName());
             if (old == null) {

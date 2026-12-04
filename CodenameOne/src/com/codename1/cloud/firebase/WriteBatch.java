@@ -89,8 +89,7 @@ public final class WriteBatch {
 
     List<Object> toWrites(String documentsRoot) {
         List<Object> writes = new ArrayList<Object>();
-        for (int i = 0; i < ops.size(); i++) {
-            Object[] op = ops.get(i);
+        for (Object[] op : ops) {
             String name = documentsRoot + "/" + op[1];
             Map<String, Object> w = new LinkedHashMap<String, Object>();
             if ("delete".equals(op[0])) {

@@ -168,8 +168,8 @@ public class SupabaseAuth {
                 // the stored session: the refreshed one, or -- when a sign in or
                 // sign out replaced it meanwhile -- that newer one
                 SupabaseSession answer = getSession();
-                for (int i = 0; i < l.size(); i++) {
-                    l.get(i).complete(answer);
+                for (AsyncResource<SupabaseSession> e : l) {
+                    e.complete(answer);
                 }
             }
         }).except(new com.codename1.util.SuccessCallback<Throwable>() {
@@ -184,8 +184,8 @@ public class SupabaseAuth {
                         setSession(null);
                     }
                 }
-                for (int i = 0; i < l.size(); i++) {
-                    l.get(i).error(t);
+                for (AsyncResource<SupabaseSession> e : l) {
+                    e.error(t);
                 }
             }
         });

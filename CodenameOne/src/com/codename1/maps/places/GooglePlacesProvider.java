@@ -196,8 +196,7 @@ public class GooglePlacesProvider implements PlacesProvider {
             return out;
         }
         List l = (List) s;
-        for (int i = 0; i < l.size(); i++) {
-            Object o = l.get(i);
+        for (Object o : l) {
             if (!(o instanceof Map)) {
                 continue;
             }

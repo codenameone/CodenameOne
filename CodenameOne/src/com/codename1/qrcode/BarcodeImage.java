@@ -322,8 +322,8 @@ public final class BarcodeImage {
 
     private static boolean[] code128Modules(int[] values) {
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < values.length; i++) {
-            String w = C128[values[i]];
+        for (int e : values) {
+            String w = C128[e];
             for (int k = 0; k < w.length(); k++) {
                 appendRun(sb, k % 2 == 0 ? '1' : '0', w.charAt(k) - '0');
             }

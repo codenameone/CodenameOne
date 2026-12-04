@@ -42,7 +42,6 @@ import com.codename1.util.CallbackAdapter;
 import com.codename1.util.EasyThread;
 import com.codename1.util.FailureCallback;
 import com.codename1.util.OnComplete;
-import com.codename1.util.StringUtil;
 import com.codename1.util.SuccessCallback;
 import com.codename1.util.Wrapper;
 

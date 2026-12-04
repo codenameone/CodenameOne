@@ -183,6 +183,7 @@ public class RatingBar extends Component {
     /// #### Returns
     ///
     /// true unless `#setEditable(boolean)` turned it off
+    @Override
     public boolean isEditable() {
         return editable;
     }

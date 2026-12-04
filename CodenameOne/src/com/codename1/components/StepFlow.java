@@ -229,8 +229,8 @@ public class StepFlow extends Container {
         // a vertical flow parents the navigation and the step bodies' content
         // inside the old step rows; detach them so they can be added again
         navigation.remove();
-        for (int i = 0; i < steps.size(); i++) {
-            Component c = steps.get(i).content;
+        for (Step e : steps) {
+            Component c = e.content;
             if (c != null) {
                 c.remove();
             }
@@ -587,7 +587,7 @@ public class StepFlow extends Container {
             if (old == null) {
                 contentHolder.add(BorderLayout.CENTER, content);
                 revalidateLater();
-            } else if (old != content) {
+            } else if (old != content) { //NOPMD CompareObjectsWithEquals - the same component instance, not an equal one
                 if (canAnimate()) {
                     contentHolder.replace(old, content, CommonTransitions.createSlide(
                             CommonTransitions.SLIDE_HORIZONTAL, backwards, 250));

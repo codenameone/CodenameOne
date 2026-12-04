@@ -91,11 +91,11 @@ public class ConnectionRequestHttpTransport implements CloudHttpTransport {
             super.readHeaders(connection);
             String[] names = getHeaderFieldNames(connection);
             if (names != null) {
-                for (int i = 0; i < names.length; i++) {
-                    if (names[i] != null) {
-                        String v = getHeader(connection, names[i]);
+                for (String e : names) {
+                    if (e != null) {
+                        String v = getHeader(connection, e);
                         if (v != null) {
-                            respHeaders.put(StringUtil.asciiLowerCase(names[i]), v);
+                            respHeaders.put(StringUtil.asciiLowerCase(e), v);
                         }
                     }
                 }
@@ -133,12 +133,12 @@ public class ConnectionRequestHttpTransport implements CloudHttpTransport {
         }
 
         @Override
-        public boolean equals(Object o) {
+        public boolean equals(Object o) { //NOPMD UselessOverridingMethod - declared so SpotBugs sees equals/hashCode on a subclass that adds fields (EQ_DOESNT_OVERRIDE_EQUALS); identity is the intent
             return super.equals(o);
         }
 
         @Override
-        public int hashCode() {
+        public int hashCode() { //NOPMD UselessOverridingMethod - declared so SpotBugs sees equals/hashCode on a subclass that adds fields (EQ_DOESNT_OVERRIDE_EQUALS); identity is the intent
             return super.hashCode();
         }
 

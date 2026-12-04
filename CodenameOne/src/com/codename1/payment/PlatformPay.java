@@ -25,7 +25,6 @@ package com.codename1.payment;
 import com.codename1.impl.CodenameOneImplementation;
 import com.codename1.io.JSONParser;
 import com.codename1.ui.CN;
-import com.codename1.ui.Display;
 import com.codename1.util.SuccessCallback;
 
 import java.util.ArrayList;
@@ -287,8 +286,8 @@ public final class PlatformPay {
             auth.add("PAN_ONLY");
             auth.add("CRYPTOGRAM_3DS");
             List<Object> nets = new ArrayList<Object>();
-            for (int i = 0; i < networks.length; i++) {
-                nets.add(networks[i]);
+            for (String e : networks) {
+                nets.add(e);
             }
             Map<String, Object> params = new LinkedHashMap<String, Object>();
             params.put("allowedAuthMethods", auth);

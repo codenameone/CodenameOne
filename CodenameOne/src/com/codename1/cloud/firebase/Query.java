@@ -178,8 +178,8 @@ public final class Query {
     ///
     /// this query
     public Query select(String... fields) {
-        for (int i = 0; i < fields.length; i++) {
-            select.add(fields[i]);
+        for (String f : fields) {
+            select.add(f);
         }
         return this;
     }
@@ -191,8 +191,8 @@ public final class Query {
         Map<String, Object> q = new LinkedHashMap<String, Object>();
         if (!select.isEmpty()) {
             List<Object> fs = new ArrayList<Object>();
-            for (int i = 0; i < select.size(); i++) {
-                fs.add(fieldRef(select.get(i)));
+            for (String e : select) {
+                fs.add(fieldRef(e));
             }
             Map<String, Object> s = new LinkedHashMap<String, Object>();
             s.put("fields", fs);

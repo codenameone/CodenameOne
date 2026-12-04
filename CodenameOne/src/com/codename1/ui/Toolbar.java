@@ -3348,7 +3348,7 @@ public class Toolbar extends Container {
             }
             // Deferred from initComponent: throwing here would surface in a later EDT
             // cycle with no link to the call that caused it, so report and skip.
-            com.codename1.io.Log.e(new IllegalStateException(problem + "; the large title / collapsing "
+            Log.e(new IllegalStateException(problem + "; the large title / collapsing "
                     + "header was not installed"));
             return;
         }
@@ -3381,17 +3381,17 @@ public class Toolbar extends Container {
         topScrollListener = new ScrollListener() {
             @Override
             public void scrollChanged(int scrollX, int scrollY, int oldscrollX, int oldscrollY) {
-                updateTopOfContent(content, scrollY);
+                updateTopOfContent(scrollY);
             }
         };
         content.addScrollListener(topScrollListener);
         content.revalidateLater();
-        updateTopOfContent(content, content.getScrollY());
+        updateTopOfContent(content.getScrollY());
     }
 
     /// Fades the bar title in as the large title or the header scrolls away, and moves
     /// the header at half the scroll speed.
-    private void updateTopOfContent(Container content, int scrollY) {
+    private void updateTopOfContent(int scrollY) {
         Component last = largeTitleLabel != null ? largeTitleLabel : collapsingHeader;
         if (last == null) {
             return;

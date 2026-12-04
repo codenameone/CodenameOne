@@ -2083,7 +2083,7 @@ public class Picker extends Button {
     /// #### Returns
     ///
     /// the hint, or null for the default
-    public String getHint() {
+    public String getHint() { //NOPMD MissingOverride - Component.getHint is package private in com.codename1.ui and cannot be overridden from here
         return hint;
     }
 
@@ -2269,7 +2269,7 @@ public class Picker extends Button {
         final com.codename1.ui.Calendar cal = new com.codename1.ui.Calendar();
         cal.setRangeSelectionEnabled(true);
         if (rangeStart != null) {
-            java.util.List<Date> ends = new java.util.ArrayList<Date>();
+            List<Date> ends = new ArrayList<Date>();
             ends.add(rangeStart);
             if (rangeEnd != null) {
                 ends.add(rangeEnd);

@@ -111,8 +111,8 @@ public final class FirestoreValues {
             List<Object> values = new ArrayList<Object>();
             if (v instanceof Object[]) {
                 Object[] arr = (Object[]) v;
-                for (int i = 0; i < arr.length; i++) {
-                    values.add(encode(arr[i]));
+                for (Object e : arr) {
+                    values.add(encode(e));
                 }
             } else {
                 Iterator it = ((Collection) v).iterator();

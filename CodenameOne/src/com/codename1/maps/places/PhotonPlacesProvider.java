@@ -91,8 +91,7 @@ public class PhotonPlacesProvider implements PlacesProvider {
                 List<PlaceDetails> details = parseFeatures(CloudHttp.parseJson(body));
                 List<PlacePrediction> preds = new ArrayList<PlacePrediction>();
                 recent.clear();
-                for (int i = 0; i < details.size(); i++) {
-                    PlaceDetails d = details.get(i);
+                for (PlaceDetails d : details) {
                     recent.put(d.getPlaceId(), d);
                     preds.add(new PlacePrediction(d.getPlaceId(), d.getName(), d.getAddress()));
                 }
@@ -130,11 +129,11 @@ public class PhotonPlacesProvider implements PlacesProvider {
             return out;
         }
         List l = (List) f;
-        for (int i = 0; i < l.size(); i++) {
-            if (!(l.get(i) instanceof Map)) {
+        for (Object o : l) {
+            if (!(o instanceof Map)) {
                 continue;
             }
-            Map feature = (Map) l.get(i);
+            Map feature = (Map) o;
             Map<String, Object> props = JsonValues.getMap(feature, "properties");
             Object coords = JsonValues.getMap(feature, "geometry") == null ? null
                     : JsonValues.getMap(feature, "geometry").get("coordinates");
@@ -149,8 +148,8 @@ public class PhotonPlacesProvider implements PlacesProvider {
             String name = JsonValues.getString(props, "name");
             StringBuilder addr = new StringBuilder();
             String[] keys = {"street", "city", "state", "country"};
-            for (int k = 0; k < keys.length; k++) {
-                String v = JsonValues.getString(props, keys[k]);
+            for (String e : keys) {
+                String v = JsonValues.getString(props, e);
                 if (v != null && !v.equals(name)) {
                     if (addr.length() > 0) {
                         addr.append(", ");

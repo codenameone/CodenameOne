@@ -189,8 +189,8 @@ public class SupabaseRealtime {
             return;
         }
         open = true;
-        for (int i = 0; i < channels.size(); i++) {
-            sendJoin(channels.get(i));
+        for (Channel e : channels) {
+            sendJoin(e);
         }
         startHeartbeat();
     }
@@ -250,10 +250,10 @@ public class SupabaseRealtime {
         if (connection == null || !open) {
             return;
         }
-        for (int i = 0; i < channels.size(); i++) {
+        for (Channel e : channels) {
             Map<String, Object> payload = new HashMap<String, Object>();
             payload.put("access_token", supabase.bearer());
-            connection.send(message(channels.get(i).topic(), "access_token", payload));
+            connection.send(message(e.topic(), "access_token", payload));
         }
     }
 
@@ -347,8 +347,7 @@ public class SupabaseRealtime {
             return;
         }
         List<?> ids = (List<?>) list;
-        for (int i = 0; i < channels.size(); i++) {
-            Channel c = channels.get(i);
+        for (Channel c : channels) {
             if (!c.topic().equals(topic) || !r.equals(c.joinRef)) {
                 continue;
             }
@@ -383,8 +382,8 @@ public class SupabaseRealtime {
             if (b.id == null) {
                 return false;
             }
-            for (int k = 0; k < ids.size(); k++) {
-                if (b.id.equals(idString(ids.get(k)))) {
+            for (Object e : ids) {
+                if (b.id.equals(idString(e))) {
                     return true;
                 }
             }
@@ -435,7 +434,7 @@ public class SupabaseRealtime {
         if (old == null) {
             old = new HashMap<String, Object>();
         }
-        for (int i = 0; i < channels.size(); i++) {
+        for (int i = 0; i < channels.size(); i++) { //NOPMD ForLoopCanBeForeach - a change listener may unsubscribe; a for-each would throw
             Channel c = channels.get(i);
             if (!c.topic().equals(topic)) {
                 continue;

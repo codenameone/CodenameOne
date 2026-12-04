@@ -138,8 +138,8 @@ final class Pdf417Encoder {
     static int[] errorCorrection(int[] data, int k) {
         int[] coef = generator(k);
         int[] e = new int[k];
-        for (int i = 0; i < data.length; i++) {
-            int t1 = (data[i] + e[k - 1]) % 929;
+        for (int item : data) {
+            int t1 = (item + e[k - 1]) % 929;
             for (int j = k - 1; j >= 1; j--) {
                 int t3 = 929 - (t1 * coef[j]) % 929;
                 e[j] = (e[j - 1] + t3) % 929;

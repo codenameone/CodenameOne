@@ -64,9 +64,9 @@ final class DataMatrixEncoder {
     static boolean[][] encode(String data) {
         int[] cw = asciiCodewords(data);
         int[] size = null;
-        for (int i = 0; i < SIZES.length; i++) {
-            if (SIZES[i][3] >= cw.length) {
-                size = SIZES[i];
+        for (int[] e : SIZES) {
+            if (e[3] >= cw.length) {
+                size = e;
                 break;
             }
         }
@@ -161,8 +161,8 @@ final class DataMatrixEncoder {
         }
         // gen[k] is the coefficient of x^k; gen[n] == 1
         int[] rem = new int[n];
-        for (int i = 0; i < data.length; i++) {
-            int f = data[i] ^ rem[0];
+        for (int e : data) {
+            int f = e ^ rem[0];
             for (int j = 0; j < n - 1; j++) {
                 rem[j] = rem[j + 1] ^ mul(f, gen[n - 1 - j]);
             }

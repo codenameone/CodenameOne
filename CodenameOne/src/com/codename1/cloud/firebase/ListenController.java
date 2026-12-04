@@ -316,8 +316,7 @@ final class ListenController implements ListenerRegistration {
             // then retries with backoff; nothing escapes to the transport.
             return false;
         }
-        for (int i = 0; i < entries.size(); i++) {
-            WebChannelParser.Entry e = entries.get(i);
+        for (WebChannelParser.Entry e : entries) {
             String control = e.getControl();
             if ("c".equals(control)) {
                 List p = e.getPayload();
@@ -492,8 +491,8 @@ final class ListenController implements ListenerRegistration {
         }
         delivered = true;
         Map<String, DocumentSnapshot> next = new LinkedHashMap<String, DocumentSnapshot>();
-        for (int i = 0; i < docs.size(); i++) {
-            next.put(docs.get(i).getName(), docs.get(i));
+        for (DocumentSnapshot e : docs) {
+            next.put(e.getName(), e);
         }
         lastDelivered = next;
         if (view != docs) { //NOPMD CompareObjectsWithEquals

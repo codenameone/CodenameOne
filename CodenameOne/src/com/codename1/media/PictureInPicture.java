@@ -23,7 +23,6 @@
 package com.codename1.media;
 
 import com.codename1.impl.CodenameOneImplementation;
-import com.codename1.ui.Display;
 import com.codename1.util.SuccessCallback;
 
 import java.util.ArrayList;

@@ -23,7 +23,6 @@
 package com.codename1.media;
 
 import com.codename1.impl.CodenameOneImplementation;
-import com.codename1.ui.Display;
 import com.codename1.util.SuccessCallback;
 
 import java.util.ArrayList;
@@ -262,9 +261,9 @@ public class Cast {
         state = newState;
         Integer v = Integer.valueOf(newState);
         Object[] copy = listeners.toArray();
-        for (int i = 0; i < copy.length; i++) {
-            if (copy[i] instanceof SuccessCallback) {
-                ((SuccessCallback) copy[i]).onSucess(v);
+        for (Object e : copy) {
+            if (e instanceof SuccessCallback) {
+                ((SuccessCallback) e).onSucess(v);
             }
         }
     }

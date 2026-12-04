@@ -23,7 +23,6 @@
 package com.codename1.ui.plaf;
 
 import com.codename1.impl.CodenameOneImplementation;
-import com.codename1.ui.Display;
 
 /// The system's dynamic color palette: Material You on Android 12 and newer,
 /// the accent color on platforms that have one. On every other platform the

@@ -101,8 +101,7 @@ public final class CloudHttp {
     }
 
     private static boolean isBlank(byte[] body) {
-        for (int i = 0; i < body.length; i++) {
-            byte b = body[i];
+        for (byte b : body) {
             if (b != ' ' && b != '\t' && b != '\n' && b != '\r') {
                 return false;
             }
@@ -125,8 +124,7 @@ public final class CloudHttp {
         Object root = m.get("root");
         if (root instanceof List) {
             List l = (List) root;
-            for (int i = 0; i < l.size(); i++) {
-                Object o = l.get(i);
+            for (Object o : l) {
                 if (o instanceof Map) {
                     out.add((Map<String, Object>) o);
                 }

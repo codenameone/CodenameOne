@@ -98,10 +98,10 @@ public final class JsonValues {
     ///
     /// - `IllegalArgumentException`: when `json` is not an object
     public static Object object(Mapper mapper, Object json) {
-        if (!(json instanceof java.util.Map) || mapper == null) {
+        if (!(json instanceof Map) || mapper == null) {
             throw new IllegalArgumentException("expected a JSON object");
         }
-        return mapper.fromMap((java.util.Map) json);
+        return mapper.fromMap((Map) json);
     }
 
     /// A JSON number, or a string holding one, as a `double`.

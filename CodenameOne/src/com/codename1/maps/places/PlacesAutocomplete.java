@@ -217,8 +217,7 @@ public class PlacesAutocomplete extends Container {
             return;
         }
         results.removeAll();
-        for (int i = 0; i < predictions.size(); i++) {
-            PlacePrediction p = predictions.get(i);
+        for (PlacePrediction p : predictions) {
             Button b = new Button(p.toString(), "PlacesAutocompleteItem");
             b.addActionListener(new Pick(this, p));
             results.add(b);
@@ -257,7 +256,7 @@ public class PlacesAutocomplete extends Container {
             Log.e(t);
             return;
         }
-        for (int i = 0; i < errorListeners.size(); i++) {
+        for (int i = 0; i < errorListeners.size(); i++) { //NOPMD ForLoopCanBeForeach - a callback may remove itself; a for-each would throw
             errorListeners.get(i).onSucess(t);
         }
     }
@@ -278,7 +277,7 @@ public class PlacesAutocomplete extends Container {
     }
 
     void fireSelected(PlaceDetails d) {
-        for (int i = 0; i < listeners.size(); i++) {
+        for (int i = 0; i < listeners.size(); i++) { //NOPMD ForLoopCanBeForeach - a callback may remove itself; a for-each would throw
             listeners.get(i).onSucess(d);
         }
     }

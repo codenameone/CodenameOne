@@ -24,7 +24,6 @@ package com.codename1.media;
 
 import com.codename1.impl.CodenameOneImplementation;
 import com.codename1.ui.CN;
-import com.codename1.ui.Display;
 import com.codename1.util.SuccessCallback;
 
 /// Saves images and videos to the device photo gallery: Photos on iOS and the

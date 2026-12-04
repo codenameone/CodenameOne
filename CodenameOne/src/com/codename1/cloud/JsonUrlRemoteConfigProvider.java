@@ -23,7 +23,6 @@
 package com.codename1.cloud;
 
 import com.codename1.cloud.firebase.FirestoreException;
-import com.codename1.io.JSONParser;
 import com.codename1.util.AsyncResource;
 import com.codename1.util.StringUtil;
 

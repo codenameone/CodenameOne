@@ -402,8 +402,7 @@ public class PostgrestQuery {
             sb.append(sep).append("on_conflict=").append(Util.encodeUriComponent(onConflict));
             sep = '&';
         }
-        for (int i = 0; i < params.size(); i++) {
-            String[] p = params.get(i);
+        for (String[] p : params) {
             sb.append(sep).append(Util.encodeUriComponent(p[0])).append('=')
                     .append(Util.encodeUriComponent(p[1]));
             sep = '&';

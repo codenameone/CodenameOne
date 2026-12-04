@@ -42,7 +42,7 @@ public final class WebChannelParser {
     /// The largest frame accepted, in characters. A longer one is treated as
     /// a broken channel rather than buffered without bound.
     static final int MAX_FRAME = 8 * 1024 * 1024;
-    private final StringBuilder buffer = new StringBuilder();
+    private final StringBuilder buffer = new StringBuilder(); //NOPMD AvoidStringBufferField - bounded by MAX_FRAME, and emptied as each frame is parsed
     private long lastArrayId = -1;
 
     /// One `[arrayId, payload]` entry of a frame.
@@ -134,8 +134,7 @@ public final class WebChannelParser {
                 throw new IllegalStateException("WebChannel frame is not an array");
             }
             List frame = (List) root;
-            for (int i = 0; i < frame.size(); i++) {
-                Object e = frame.get(i);
+            for (Object e : frame) {
                 if (e instanceof List && ((List) e).size() >= 2 && ((List) e).get(0) instanceof Number) {
                     long aid = ((Number) ((List) e).get(0)).longValue();
                     Object p = ((List) e).get(1);

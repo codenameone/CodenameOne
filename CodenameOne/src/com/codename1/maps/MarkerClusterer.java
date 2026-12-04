@@ -173,8 +173,8 @@ public class MarkerClusterer implements CameraChangeListener {
     }
 
     private void removeShown() {
-        for (int i = 0; i < shown.size(); i++) {
-            map.removeMarker(shown.get(i));
+        for (Marker e : shown) {
+            map.removeMarker(e);
         }
         shown.clear();
     }
@@ -194,18 +194,17 @@ public class MarkerClusterer implements CameraChangeListener {
         dirty = false;
         removeShown();
         if (z > maxZoom) {
-            for (int i = 0; i < items.size(); i++) {
-                shown.add(map.addMarker(items.get(i)));
+            for (MarkerOptions e : items) {
+                shown.add(map.addMarker(e));
             }
             return;
         }
         List<LatLng> points = new ArrayList<LatLng>();
-        for (int i = 0; i < items.size(); i++) {
-            points.add(items.get(i).getPosition());
+        for (MarkerOptions e : items) {
+            points.add(e.getPosition());
         }
         List<Cluster> clusters = cluster(points, z, gridSize);
-        for (int i = 0; i < clusters.size(); i++) {
-            Cluster c = clusters.get(i);
+        for (Cluster c : clusters) {
             if (c.getSize() < minClusterSize) {
                 for (int j = 0; j < c.getSize(); j++) {
                     shown.add(map.addMarker(items.get(c.getIndices().get(j).intValue())));
