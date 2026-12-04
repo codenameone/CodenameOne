@@ -158,8 +158,8 @@ public class TouchControls {
             VirtualButton b = (VirtualButton) buttons.get(i);
             boolean held = false;
             if (heldKeys != null) {
-                for (int k = 0; k < heldKeys.length; k++) {
-                    held |= heldKeys[k] == b.getKeyCode();
+                for (int key : heldKeys) {
+                    held |= key == b.getKeyCode();
                 }
             }
             b.setPressed(held);

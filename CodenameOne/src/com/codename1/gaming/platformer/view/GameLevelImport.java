@@ -29,7 +29,6 @@ import com.codename1.gaming.level.Layer;
 import com.codename1.gaming.platformer.LevelData;
 import com.codename1.gaming.platformer.LevelJson;
 
-import java.util.Iterator;
 import java.util.Map;
 
 /// Turns a `GameLevel` -- what the game builder and `com.codename1.gaming.level`
@@ -129,8 +128,7 @@ public final class GameLevelImport {
             sb.append("{\"type\":");
             LevelJson.quote(sb, type);
             sb.append(",\"at\":[").append(col).append(',').append(row).append(']');
-            for (Iterator<Map.Entry<String, Object>> it = el.properties().entrySet().iterator(); it.hasNext();) {
-                Map.Entry<String, Object> p = it.next();
+            for (Map.Entry<String, Object> p : el.properties().entrySet()) {
                 if ("type".equals(p.getKey()) || "at".equals(p.getKey())) {
                     continue;
                 }
