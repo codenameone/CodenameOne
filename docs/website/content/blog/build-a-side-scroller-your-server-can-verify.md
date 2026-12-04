@@ -13,7 +13,7 @@ series: ["release-2026-12-04"]
 
 Every online leaderboard has the same problem. The client says "I finished in 41 seconds" and the server has to take its word for it. Within a week the top ten is full of zeros.
 
-The fix is old and well known: don't send the score, send the inputs, and let the server play the run again. It only works if both machines get exactly the same answer from the same inputs, on every frame, for minutes at a time. That's the hard part. So we built an engine where it's guaranteed.
+The fix is old and well known: don't send the score, send the inputs, and let the server play the run again. It only works if both machines get exactly the same answer from the same inputs, on every frame, for minutes at a time. That's the hard part. So we built an engine where it's guaranteed. A replay proves a run is possible inside the rules: no edited score, no wall clipping, no speed hack. It can't prove a human played it, and neither can anyone else's.
 
 <video controls playsinline preload="metadata" poster="/blog/media-1204/platformer-11-phone-touch-hollowdeep.jpg" style="width:100%;max-width:420px;height:auto;display:block;margin:16px auto" aria-label="Playing Hollowdeep with touch controls on a phone"><source src="/blog/media-1204/platformer-11-phone-touch-hollowdeep.mp4" type="video/mp4"><a href="/blog/media-1204/platformer-11-phone-touch-hollowdeep.mp4">Download the Hollowdeep video</a>.</video>
 

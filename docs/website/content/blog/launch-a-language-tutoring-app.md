@@ -59,7 +59,7 @@ flowchart LR
 
 ## Certificates anyone can check
 
-The last lesson of a course issues a PDF certificate signed by the server. Its QR code opens the server's verification page, so an employer or a school can confirm it's genuine without calling anyone. That's a feature learners will pay for, and it's a few lines of the template you don't have to write.
+The last lesson of a course issues a PDF certificate signed by the server. Its QR code opens the server's verification page, so an employer or a school can confirm it's genuine without calling anyone. Learners want proof they can show an employer, and this is that proof, already built.
 
 ![A signed certificate with its verification result](/blog/media-1204/lingo-certificate.png)
 

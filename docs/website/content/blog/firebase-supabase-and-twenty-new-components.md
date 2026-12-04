@@ -52,11 +52,11 @@ supabase.realtime().channel("room1")
         .subscribe();
 ```
 
-A chat app's backend is those two calls. If the app takes off and you outgrow the free tier, that's a good problem, and the move to your own Codename One backend is a weekend because both sides are Java.
+A chat app's backend is those two calls. If the app takes off and you outgrow the free tier, that's a good problem, and moving to your own Codename One backend keeps your app in Java and swaps only the data calls.
 
 ## Twenty new components
 
-These are the components I kept seeing developers build by hand, badly, in every other app:
+The components most apps end up writing by hand:
 
 | Component | What it's for |
 | --- | --- |

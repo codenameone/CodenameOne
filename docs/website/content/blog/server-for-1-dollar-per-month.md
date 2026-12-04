@@ -4,16 +4,16 @@ slug: server-for-1-dollar-per-month
 url: /blog/server-for-1-dollar-per-month/
 date: '2026-12-04'
 author: Shai Almog
-description: "Five Codename One backends fit on one 1 GB, one CPU server, the kind Linode and Hetzner rent for about $5 a month. That's a Java backend for a dollar a month per app. Start on Firebase or Supabase for free, move to your own server for a dollar when the idea works, and know exactly when it has outgrown the box."
+description: "Five Codename One backends fit in 1 GB and one CPU, the size of server Linode and Hetzner rent for about $5 a month. That's a Java backend for a dollar a month per app. Start on Firebase or Supabase for free, move to your own server for a dollar when the idea works, and know exactly when it has outgrown the box."
 feed_html: "<img src=\"https://www.codenameone.com/blog/server-for-1-dollar-per-month.jpg\" alt=\"A Java server for one dollar per month\" /> Five Java backends on one $5 server, 20 MB each at idle. Plus Firebase and Supabase clients, read-only transactions the build enforces, gRPC, a deterministic platformer engine, Design Import, the Code Visualizer and a language tutoring template."
 series: ["release-2026-12-04"]
 ---
 
 ![A Java server for one dollar per month](/blog/server-for-1-dollar-per-month.jpg)
 
-A Java backend now costs a dollar a month. Five Codename One backends run side by side on a 1 GB, one CPU server, the size Linode sells as the Nanode for $5 and Hetzner's entry plans match. Each one idles at 20 to 23 MB of memory. Six of them served 50 active users each, and failed 3 requests out of 10,000.
+A Java backend now costs a dollar a month. Five Codename One backends run side by side in 1 GB of memory and one CPU, the size of Linode's $5 Nanode and of Hetzner's entry plans. We measured it in a container capped at exactly that. Each one idles at 20 to 23 MB of memory. Six of them served 50 active users each, and failed 3 requests out of 10,000.
 
-Java got a reputation for being expensive to host. That reputation is deserved, and it's a choice, not a law of nature. We made a different choice.
+Java got a reputation for being expensive to host. That reputation is deserved. Most of it comes from the JVM, and our backend doesn't ship one.
 
 ## TL;DR
 
@@ -67,7 +67,7 @@ We measured our sample apps on SQLite inside a container limited to 1 GB of memo
 | Six backends, 100 active users each | over 1 GB | CPU saturated, one backend killed |
 | One storefront, 52 stores, 1,560 products, 120 shoppers | 360 MB | product pages under 60 ms |
 
-The test core was a fast laptop core, and a cloud host's shared core is usually slower. So we say five, not six. Fifty users active at the same moment is an app with hundreds or thousands of installs. Five of those on a $5 server is a dollar per app.
+The test core was a fast laptop core, and a cloud host's shared core is usually slower. So we say five, not six. A few dozen users active at the same moment is an app with hundreds or thousands of installs. Five of those on a $5 server is a dollar per app.
 
 The CPU runs out before the memory does, which is the right way around. When a box is overloaded, it gets slower before it falls over, and the guide adds a swap file so a burst turns into a slow minute instead of a killed process. I'll take a slow minute over a surprise invoice every time.
 
@@ -105,21 +105,21 @@ Read paths are where a small box lives or dies, so this week read-only transacti
 
 ## Lambda is a bad deal once anyone shows up
 
-AWS Lambda's free tier is a million requests and 400,000 GB-seconds a month. That sounds like a lot. A million requests over a 30 day month is 0.39 requests per second. Datadog's median Java service already does more than that.
+AWS Lambda's free tier is a million requests and 400,000 GB-seconds a month. That sounds like a lot. A million requests over a 30 day month is 0.39 requests per second. Half of Datadog's Java services handle under one request per second, and that range runs right through the free tier's limit.
 
-So let's price the box we just measured. Bazaar on one CPU served 41 requests per second. Kept up all month, that's about 106 million requests. On Lambda, at AWS's published x86 rates, with a modest 512 MB Java function averaging 100 ms:
+So let's price the box we just measured. Six backends with 50 active users each, pausing three to eight seconds between requests, is about 50 requests per second, and the box handled it with 3 failures in 10,000. Kept up all month, that's about 130 million requests. On Lambda, at AWS's published x86 rates, with a modest 512 MB Java function averaging 100 ms:
 
 | Item | Math | Monthly |
 | --- | --- | --- |
-| Requests | 105M billable x $0.20 per million | $21 |
-| Compute | (5.3M GB-s - 400k free) x $0.0000166667 | $82 |
-| HTTP API Gateway in front | 106M x $1.00 per million | $106 |
-| **Total** | | **about $209** |
+| Requests | 129M billable x $0.20 per million | $26 |
+| Compute | (6.5M GB-s - 400k free) x $0.0000166667 | $101 |
+| HTTP API Gateway in front | 130M x $1.00 per million | $130 |
+| **Total** | | **about $257** |
 | The server | | **$5** |
 
-You won't run at peak all month, and Lambda's bill will shrink when you don't. That's the point of it. But the box's price never moves, and the box has 40 times the free tier's capacity sitting there waiting for the day somebody posts your app on Reddit. On Lambda, that day is an invoice. On the server, it's a slower afternoon.
+You won't run at peak all month, and Lambda's bill will shrink when you don't. That's the point of it. But the box's price never moves, and the box has over a hundred times the free tier's capacity sitting there waiting for the day somebody posts your app on Reddit. On Lambda, that day is an invoice. On the server, it's a slower afternoon.
 
-I'd rather degrade performance a bit than pay for scale I don't need. If your app gets a burst, a few requests take 200 ms instead of 40. Nobody leaves an app over that. Plenty of indie developers have shut down an app over a cloud bill.
+I'd rather degrade performance a bit than pay for scale I don't need. If your app gets a burst, some requests get slower for a while. Nobody leaves an app over that. Plenty of indie developers have shut down an app over a cloud bill.
 
 Lambda still has its place. Our backend ships `LambdaRuntime` for exactly that reason, and if you need to scale to zero across forty regions, use it. We support it and we still tell you not to start there. Start on a box you understand, with a price you can read.
 
@@ -158,7 +158,7 @@ The developer guide spells out the signals in [Knowing when an app has outgrown 
 
 A five minute cron script in the guide logs every one of those per app, so you know which app grew. When one grows, move that one: lower the DNS time to live a day ahead, stop it, copy its database file, start it on the new server. A minute of downtime. When they all grow, resize the box, which every provider does in minutes with the same address and disk.
 
-That's the order of operations I'd want if I were starting today. Free while you're guessing. A dollar while you're proving it. Real money only when your users are paying for it.
+That's the order of operations I'd want if I were starting today. Pay real money only once your users are paying you.
 
 ### The fine print
 

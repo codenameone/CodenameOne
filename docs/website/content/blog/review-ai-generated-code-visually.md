@@ -13,7 +13,7 @@ series: ["release-2026-12-04"]
 
 Your agent worked all afternoon. The branch has 51 commits, 120 changed files and 33,000 new lines. The tests pass. Now what?
 
-You can't read 33,000 lines. Nobody can, not carefully. So the real options today are to skim the diff and approve it, which is how bugs ship, or to ask the agent whether its own code is good, which is how bugs ship with confidence. Code review was built for humans reviewing humans, a few hundred lines at a time. Agents broke that, and a longer diff view doesn't fix it.
+You won't read 33,000 lines carefully. Nobody does. So the real options today are to skim the diff and approve it, which is how bugs ship, or to ask the agent whether its own code is good, which is how bugs ship with confidence. Code review was built for humans reviewing humans, a few hundred lines at a time. Agents broke that, and a longer diff view doesn't fix it.
 
 What does fix it is the same thing that works for any big system: pictures first, then the details that matter.
 
@@ -69,6 +69,6 @@ Press **Approve** on a highlight, a method or a file and it's recorded as review
 
 ## Why this is built in
 
-We wrote it because we needed it. Codename One has a lot of agent written code going through review every week, and reading diffs top to bottom stopped working long ago. AI didn't remove the need for review. It moved the bottleneck to it. The answer isn't to review less. It's to make review fast enough to keep up, and pictures are faster than text.
+We wrote it because we needed it. Codename One has a lot of agent written code going through review every week, and reading diffs top to bottom stopped working long ago. Agents made writing code cheap and left review as the expensive step, so we built a tool for that step. Pictures are faster than text.
 
 It works on any branch of a Codename One project, and it reads C, C++ and Objective-C natives too, linked to the Java methods they implement. Generate a project from the [Initializr](https://start.codenameone.com/), let your agent make a big change, and then make it explain itself. Tomorrow: {{< post-link path="/blog/launch-a-language-tutoring-app" text="a language tutoring app template" >}}.
