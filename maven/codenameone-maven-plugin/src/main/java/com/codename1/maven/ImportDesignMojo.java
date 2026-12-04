@@ -146,7 +146,7 @@ public class ImportDesignMojo extends AbstractCN1Mojo {
             cmd.add("-Ddesignimport.mcp.port=" + port);
             portFile = new File(project.getBasedir(), "target/cn1-design-import.port");
             try {
-                portFile.getParentFile().mkdirs();
+                java.nio.file.Files.createDirectories(portFile.getParentFile().toPath());
                 java.nio.file.Files.write(portFile.toPath(), String.valueOf(port).getBytes(StandardCharsets.UTF_8));
             } catch (IOException ex) {
                 throw new MojoExecutionException("Could not write " + portFile, ex);

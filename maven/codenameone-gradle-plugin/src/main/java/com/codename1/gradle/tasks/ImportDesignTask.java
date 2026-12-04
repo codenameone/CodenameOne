@@ -133,7 +133,7 @@ public abstract class ImportDesignTask extends Cn1Task {
             jvm.add("-Ddesignimport.mcp.port=" + port);
             portFile = new File(getBuildDirectory().get().getAsFile(), "cn1-design-import.port");
             try {
-                portFile.getParentFile().mkdirs();
+                java.nio.file.Files.createDirectories(portFile.getParentFile().toPath());
                 java.nio.file.Files.write(portFile.toPath(),
                         String.valueOf(port).getBytes(java.nio.charset.StandardCharsets.UTF_8));
             } catch (java.io.IOException ex) {
