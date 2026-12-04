@@ -30,6 +30,7 @@ import com.codename1.backend.annotations.Bean;
 import com.codename1.backend.annotations.Configuration;
 import com.codename1.backend.annotations.Order;
 import com.codename1.backend.annotations.Value;
+import com.codename1.backend.security.AnonymousAuthenticationFilter;
 import com.codename1.backend.security.AntPathRequestMatcher;
 import com.codename1.backend.security.HttpSecurity;
 import com.codename1.backend.security.LogoutFilter;
@@ -47,6 +48,8 @@ import com.codename1.backend.security.ratelimit.InMemoryRateLimiter;
 import com.codename1.backend.security.ratelimit.RateLimitKeys;
 import com.codename1.backend.security.saml2.RelyingPartyRegistrations;
 import com.codenameone.office.server.account.FederatedAccounts;
+import com.codenameone.office.server.apikeys.ApiKeyFilter;
+import com.codenameone.office.server.apikeys.ApiKeys;
 
 import java.io.IOException;
 
@@ -75,6 +78,10 @@ public class SecurityConfig {
     public static final String SAML_AUTHENTICATE = "/login/saml2/authenticate";
     public static final String SAML_SSO = "/login/saml2/sso";
     public static final String SAML_METADATA = "/login/saml2/metadata";
+    /// The OpenAPI document the build writes from the endpoint declarations
+    /// (`cn1.openapi.path`), and its docs page (`cn1.openapi.ui.path`); public.
+    public static final String OPENAPI = "/api/openapi.json";
+    public static final String API_DOCS = "/api/docs";
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -122,7 +129,7 @@ public class SecurityConfig {
     @Bean
     @Order(0)
     public SecurityFilterChain discovery(HttpSecurity http) throws IOException {
-        http.securityMatcher(WellKnown.PATH, Pages.REGISTER)
+        http.securityMatcher(WellKnown.PATH, Pages.REGISTER, OPENAPI, API_DOCS)
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
@@ -169,8 +176,25 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /// Requests that present an API key (`X-API-Key`, or a `cn1o_` bearer value):
+    /// a chain without the token decoder, where [ApiKeyFilter] signs the key in,
+    /// enforces its scopes and limits its rate (a token bucket per key).
     @Bean
     @Order(2)
+    public SecurityFilterChain apiKeyChain(HttpSecurity http, ApiKeys keys,
+            @Value("${office.apikey.per-minute:120}") int perMinute) throws IOException {
+        http.securityMatcher(request -> ApiKeyFilter.presents(request)
+                        && request.getTarget().startsWith("/api/"))
+                .sessionManagement(session ->
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .addFilterBefore(new ApiKeyFilter(keys, new InMemoryRateLimiter(perMinute, 60)),
+                        AnonymousAuthenticationFilter.class)
+                .authorizeHttpRequests(auth -> auth.anyRequest().authenticated());
+        return http.build();
+    }
+
+    @Bean
+    @Order(3)
     public SecurityFilterChain api(HttpSecurity http, JwkSource signingKeys,
             @Value("${" + AccountSecurity.ISSUER_KEY + ":}") String issuer,
             JdbcUserDetailsManager users) throws IOException {
