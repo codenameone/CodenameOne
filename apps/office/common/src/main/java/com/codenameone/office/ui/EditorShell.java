@@ -175,6 +175,10 @@ public final class EditorShell {
         Container top = new Container(new BorderLayout(), narrow ? "TopBarNarrow" : "TopBar");
         top.add(narrow ? BorderLayout.CENTER : BorderLayout.WEST, west);
         top.add(BorderLayout.EAST, east);
+        Container brand = Branding.header();
+        if (brand != null && !narrow) {
+            top.add(BorderLayout.CENTER, brand);
+        }
 
         // every editor but the drawing one (which carries its own tool bar) has a command bar
         Component bar = tools.size() == 1 ? tools.get(0) : new Container();

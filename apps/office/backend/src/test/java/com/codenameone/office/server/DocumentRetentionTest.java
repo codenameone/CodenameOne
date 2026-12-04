@@ -24,6 +24,7 @@ package com.codenameone.office.server;
 
 import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
+import com.codenameone.office.api.AuditDto;
 import com.codenameone.office.api.ContentDto;
 import com.codenameone.office.api.DocumentDto;
 import com.codenameone.office.api.PolicyDto;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.time.Instant;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -76,9 +78,47 @@ class DocumentRetentionTest {
         assertEquals(0, documents.purgeBefore(later), "legal hold suspends the purge");
         policy(30, false, false);
         assertEquals(0, documents.purgeBefore(Instant.now()), "nothing is old yet");
+        assertEquals("d29ybGQ=", documents.content(alice, doc.id()).data(),
+                "an untouched live document outlives retention");
+        documents.purgeBefore(later);
+        assertTrue(blob.isFile(), "retention never purges a live document");
+        assertEquals("d29ybGQ=", documents.content(alice, doc.id()).data());
+
+        documents.delete(alice, doc.id());
+        assertTrue(blob.isFile(), "deleting moves to the trash and keeps the content");
+        assertTrue(contains(documents.trash(alice), doc.id()));
+        assertFalse(contains(documents.list(alice), doc.id()), "the listing excludes the trash");
+        documents.restore(alice, doc.id());
+        assertTrue(contains(documents.list(alice), doc.id()));
+        assertFalse(contains(documents.trash(alice), doc.id()));
+
+        documents.delete(alice, doc.id());
+        policy(30, true, false);
+        assertEquals(0, documents.purgeBefore(later), "legal hold keeps the trash too");
+        policy(30, false, false);
+        assertEquals(0, documents.purgeBefore(Instant.now()), "trashed just now");
         assertTrue(documents.purgeBefore(later) >= 1);
         assertFalse(blob.exists(), "the purge removes the stored content");
+        assertFalse(contains(documents.trash(alice), doc.id()));
+        boolean trashed = false;
+        boolean restored = false;
+        boolean purged = false;
+        for (AuditDto e : policies.audit()) {
+            trashed |= Policies.TRASHED.equals(e.action()) && doc.id().equals(e.subject());
+            restored |= Policies.RESTORED.equals(e.action()) && doc.id().equals(e.subject());
+            purged |= Policies.PURGED.equals(e.action()) && doc.id().equals(e.subject());
+        }
+        assertTrue(trashed && restored && purged, "trash, restore and purge are audited");
         policy(0, false, false);
+    }
+
+    private static boolean contains(List<DocumentDto> list, String id) {
+        for (DocumentDto d : list) {
+            if (d.id().equals(id)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Test

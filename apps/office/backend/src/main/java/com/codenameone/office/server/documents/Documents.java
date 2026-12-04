@@ -156,9 +156,12 @@ public class Documents {
 
     private static final String STORED = "@";
 
-    /// Deletes every document not changed within the policy's `retentionDays`,
-    /// with its shares and stored content. Nothing is purged while retention is
-    /// 0 (keep forever) or the organization is under legal hold.
+    /// Permanently deletes every document that has been in the trash for longer
+    /// than the policy's `retentionDays`, with its shares and stored content.
+    /// A live document is never purged, however long it has gone untouched:
+    /// retention applies to the trash, not to work people still have. Nothing is
+    /// purged while retention is 0 (keep the trash forever) or the organization
+    /// is under legal hold.
     ///
     /// #### Returns
     ///
@@ -179,11 +182,11 @@ public class Documents {
         Instant cutoff = now.minusSeconds(policy.retentionDays() * 86400L);
         int purged = 0;
         for (OfficeDocument document : documents.findAll()) {
-            if (document.getUpdatedAt().isBefore(cutoff)) {
+            if (document.isTrashed() && document.getTrashedAt().isBefore(cutoff)) {
                 removeData(document);
                 shares.deleteByDocumentId(document.getId());
                 documents.deleteById(document.getId());
-                policies.record("system", Policies.DELETED, document.getId(),
+                policies.record("system", Policies.PURGED, document.getId(),
                         "retention " + policy.retentionDays() + " days");
                 purged++;
             }
@@ -203,7 +206,7 @@ public class Documents {
     /// 404 when they have none.
     public String role(String username, String id) throws IOException {
         OfficeDocument document = id == null ? null : documents.findById(id);
-        if (document == null || username == null) {
+        if (document == null || username == null || document.isTrashed()) {
             throw notFound();
         }
         if (document.getOwner().equals(username)) {
@@ -226,12 +229,14 @@ public class Documents {
         List<DocumentDto> out = new ArrayList<DocumentDto>();
         List<OfficeDocument> own = documents.findByOwner(username);
         for (OfficeDocument document : own) {
-            out.add(describe(document, OWNER));
+            if (!document.isTrashed()) {
+                out.add(describe(document, OWNER));
+            }
         }
         List<DocumentShare> given = shares.findByUsername(username);
         for (DocumentShare share : given) {
             OfficeDocument document = documents.findById(share.getDocumentId());
-            if (document != null) {
+            if (document != null && !document.isTrashed()) {
                 out.add(describe(document, share.getRole()));
             }
         }
@@ -323,13 +328,46 @@ public class Documents {
         return describe(document, OWNER);
     }
 
+    /// Moves the document to the owner's trash. Its content and shares are kept,
+    /// so [#restore] brings it back exactly; until then nobody can open it and it
+    /// is listed only by [#trash]. [#purgeExpired] removes it for good once it
+    /// has been in the trash for the retention period.
     @Transactional(rollbackFor = IOException.class)
     public DocumentDto delete(String username, String id) throws IOException {
         owner(username, id);
         OfficeDocument document = documents.findById(id);
-        removeData(document);
-        shares.deleteByDocumentId(id);
-        documents.deleteById(id);
+        document.setTrashedAt(Instant.now());
+        documents.save(document);
+        policies.record(username, Policies.TRASHED, id, document.getTitle());
+        return describe(document, OWNER);
+    }
+
+    /// The caller's trashed documents.
+    public List<DocumentDto> trash(String username) throws IOException {
+        List<DocumentDto> out = new ArrayList<DocumentDto>();
+        if (username == null) {
+            return out;
+        }
+        for (OfficeDocument document : documents.findByOwner(username)) {
+            if (document.isTrashed()) {
+                out.add(describe(document, OWNER));
+            }
+        }
+        return out;
+    }
+
+    /// Takes one of the caller's documents out of the trash. 404 for a
+    /// document that is not theirs or not trashed.
+    @Transactional(rollbackFor = IOException.class)
+    public DocumentDto restore(String username, String id) throws IOException {
+        OfficeDocument document = id == null ? null : documents.findById(id);
+        if (document == null || username == null || !document.isTrashed()
+                || !document.getOwner().equals(username)) {
+            throw notFound();
+        }
+        document.setTrashedAt(Instant.EPOCH);
+        documents.save(document);
+        policies.record(username, Policies.RESTORED, id, document.getTitle());
         return describe(document, OWNER);
     }
 

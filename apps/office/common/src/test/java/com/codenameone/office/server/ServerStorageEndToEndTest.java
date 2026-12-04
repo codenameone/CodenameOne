@@ -156,6 +156,14 @@ public class ServerStorageEndToEndTest {
                 answer(c, s.docs.remove(id) != null, null);
             }
 
+            public void trash(OnComplete<Response<List<DocumentDto>>> c) {
+                answer(c, true, new java.util.ArrayList<DocumentDto>());
+            }
+
+            public void restore(String id, OnComplete<Response<DocumentDto>> c) {
+                answer(c, false, null);
+            }
+
             public void shares(String id, OnComplete<Response<List<ShareDto>>> c) {
                 List<ShareDto> out = new ArrayList<ShareDto>();
                 for (String u : s.docs.get(id).shared) {

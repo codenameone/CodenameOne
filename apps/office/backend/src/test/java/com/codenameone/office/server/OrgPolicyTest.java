@@ -118,7 +118,7 @@ class OrgPolicyTest {
             for (Object o : log) {
                 Map e = (Map) o;
                 shared |= Policies.SHARED.equals(e.get("action")) && alice.equals(e.get("actor"));
-                deleted |= Policies.DELETED.equals(e.get("action")) && "Held".equals(e.get("detail"));
+                deleted |= Policies.TRASHED.equals(e.get("action")) && "Held".equals(e.get("detail"));
                 changed |= Policies.POLICY_CHANGED.equals(e.get("action")) && ADMIN.equals(e.get("actor"));
             }
             assertTrue(shared, log.toString());

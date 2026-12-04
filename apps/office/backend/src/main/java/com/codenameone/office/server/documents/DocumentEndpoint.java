@@ -87,10 +87,20 @@ public class DocumentEndpoint implements DocumentApiServer {
     @Override
     public DocumentDto delete(String id) throws Exception {
         policies.checkDelete();
+        // a soft delete: Documents.delete records the move to the trash
         DocumentDto gone = documents.delete(Caller.name(), id);
-        policies.record(Caller.name(), Policies.DELETED, id, gone == null ? "" : gone.title());
         hub.dropDocument(id);
         return gone;
+    }
+
+    @Override
+    public List<DocumentDto> trash() throws Exception {
+        return documents.trash(Caller.name());
+    }
+
+    @Override
+    public DocumentDto restore(String id) throws Exception {
+        return documents.restore(Caller.name(), id);
     }
 
     @Override

@@ -324,6 +324,8 @@ public final class OfficeServer {
             if (user != null) {
                 Preferences.set(USER_KEY, user);
             }
+            // a first-time sign-in has no policy yet: fetch it now, not on the next launch
+            refreshPolicy();
             done.run();
         }).except(err -> failed.failed(0, "Signing in did not finish. Try again."));
     }
@@ -423,6 +425,8 @@ public final class OfficeServer {
                     Step end = new Step("POST", server + "/logout");
                     end.addRequestHeader("Cookie", login.session);
                     end.send(() -> { });
+                    // a first-time sign-in has no policy yet: fetch it now
+                    refreshPolicy();
                     done.run();
                 });
             });
@@ -435,6 +439,7 @@ public final class OfficeServer {
         if (authorizer != null) {
             authorizer.signOut();
         }
+        OrgPolicy.set(null);
     }
 
     // an e-mail address is the account name, which the server folds the same way

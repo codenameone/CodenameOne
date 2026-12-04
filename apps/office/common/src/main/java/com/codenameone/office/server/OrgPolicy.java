@@ -45,6 +45,9 @@ public final class OrgPolicy {
     /// Replaces the policy (null when signing out).
     public static void set(PolicyDto policy) {
         current = policy;
+        // the organization's look goes with its policy: applied when it arrives,
+        // reverted when signing out sets null
+        com.codenameone.office.ui.Branding.apply(policy);
     }
 
     /// Whether the named macro may run, verifying its detached `signature`
@@ -120,7 +123,8 @@ public final class OrgPolicy {
         return color(current == null ? null : current.accentColor());
     }
 
-    static int color(String hex) {
+    /// Parses `#rrggbb` to `0xRRGGBB`; -1 when it is not one.
+    public static int color(String hex) {
         if (hex == null || hex.length() != 7 || hex.charAt(0) != '#') {
             return -1;
         }

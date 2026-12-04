@@ -121,12 +121,16 @@ public final class SheetApps {
     /// - `macroName`: the name reported in errors
     ///
     /// - `source`: the macro source
+    ///
+    /// - `signature`: the macro's detached signature from the file
+    ///   (`macros/<name>.sig`), or null when it is unsigned. It is passed on so a
+    ///   signed-only organization runs a signed hook instead of refusing it.
     public static void runMacroOnSubmit(SheetTable table, final OfficeScripting scripting, final String macroName,
-            final String source) {
+            final String source, final String signature) {
         table.addSubmitListener(new SheetTable.SubmitListener() {
             @Override
             public void submitted(SheetTable t, int row) {
-                scripting.run(macroName, source);
+                scripting.run(macroName, source, signature);
             }
         });
     }

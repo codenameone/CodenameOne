@@ -50,6 +50,12 @@ public class OfficeDocument {
     @Column(nullable = false)
     private Instant updatedAt = Instant.EPOCH;
 
+    /// When the owner moved the document to the trash; [Instant#EPOCH] while it
+    /// is live. A trashed document is listed only in the owner's trash, and only
+    /// a trashed one is ever purged.
+    @Column(nullable = false)
+    private Instant trashedAt = Instant.EPOCH;
+
     @Column(nullable = false)
     private String data = "";
 
@@ -102,6 +108,19 @@ public class OfficeDocument {
 
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public Instant getTrashedAt() {
+        return trashedAt;
+    }
+
+    public void setTrashedAt(Instant trashedAt) {
+        this.trashedAt = trashedAt;
+    }
+
+    /// Whether the document is in the trash.
+    public boolean isTrashed() {
+        return !Instant.EPOCH.equals(trashedAt);
     }
 
     public String getData() {

@@ -27,7 +27,10 @@ import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.SheetTable;
 import com.codename1.testing.junit.CodenameOneTest;
 import com.codenameone.office.model.PartKind;
+import com.codenameone.office.api.PolicyDto;
+import com.codenameone.office.script.MacroSigning;
 import com.codenameone.office.script.OfficeScripting;
+import com.codenameone.office.server.OrgPolicy;
 import com.codenameone.office.ui.SheetAppForm;
 
 import org.junit.jupiter.api.Test;
@@ -61,7 +64,13 @@ public class SheetAppsTest {
         assertEquals(SheetTable.CHOICE, table.getColumn("Stage").getType());
         assertTrue(table.getColumn("Name").isRequired());
 
-        SheetApps.runMacroOnSubmit(table, new OfficeScripting(tools), "hook.js", "office.setCell('F1', 'hooked');");
+        // a signed-only organization must still run a hook signed by its key
+        String[] org = MacroSigning.generateKeyPair();
+        OrgPolicy.set(new PolicyDto("Acme", "", "", "", "", "", "open", "", true, "signed", "local",
+                "", false, 0, false, "", org[0]));
+        String hook = "office.setCell('F1', 'hooked');";
+        SheetApps.runMacroOnSubmit(table, new OfficeScripting(tools), "hook.js", hook,
+                MacroSigning.sign(org[1], "hook.js", hook));
         SheetAppForm form = new SheetAppForm(table, null, null);
         form.edit(-1);
         form.getValues().put("Stage", "Won");
@@ -74,5 +83,6 @@ public class SheetAppsTest {
         assertEquals(Double.valueOf(1200), sheet.getCellValue(1, 2));
         assertEquals("hooked", sheet.getCellValue(0, 5));
         assertEquals(1, table.getRowCount());
+        OrgPolicy.set(null);
     }
 }

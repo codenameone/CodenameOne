@@ -89,6 +89,17 @@ public class OfficeApp extends Lifecycle {
     private final List<com.codename1.ai.Tool> tools = EditorTools.create(current, this::openPath);
 
     @Override
+    public void start() {
+        // coming back from the background: the administrator may have changed the
+        // policy meanwhile, so fetch it again (a first start fetches it on restore)
+        boolean resuming = CN.getCurrentForm() != null;
+        super.start();
+        if (resuming) {
+            OfficeServer.refreshPolicy();
+        }
+    }
+
+    @Override
     public void stop() {
         // the app may be killed in the background: what was typed is written now
         if (openDoc != null && openDoc.edited) {

@@ -52,6 +52,9 @@ public class Policies {
     public static final String SHARED = "share";
     public static final String UNSHARED = "unshare";
     public static final String DELETED = "delete";
+    public static final String TRASHED = "trash";
+    public static final String RESTORED = "restore";
+    public static final String PURGED = "purge";
     public static final String INVITED = "invite";
 
     private static final String[] SHARINGS = {SHARING_INTERNAL, SHARING_DOMAINS, SHARING_OPEN};

@@ -57,6 +57,14 @@ public interface DocumentApi {
     @DELETE("/api/documents/{id}")
     void delete(@Path("id") String id, OnComplete<Response<DocumentDto>> callback);
 
+    /// The caller's trashed documents.
+    @GET("/api/trash")
+    void trash(OnComplete<Response<List<DocumentDto>>> callback);
+
+    /// Takes a document out of the trash; owner only.
+    @POST("/api/trash/{id}/restore")
+    void restore(@Path("id") String id, OnComplete<Response<DocumentDto>> callback);
+
     @GET("/api/documents/{id}/shares")
     void shares(@Path("id") String id, OnComplete<Response<List<ShareDto>>> callback);
 
