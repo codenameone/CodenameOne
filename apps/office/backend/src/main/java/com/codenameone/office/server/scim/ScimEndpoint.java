@@ -122,7 +122,7 @@ public class ScimEndpoint {
         if (userName.length() == 0 || userName.indexOf('@') < 1) {
             return error(400, "userName must be an e-mail address");
         }
-        if (!scimUsers.findByUserName(userName).isEmpty()) {
+        if (!scimUsers.findByLogin(userName).isEmpty()) {
             return error(409, "That userName is already provisioned");
         }
         if (!accounts.exists(userName)) {
@@ -130,7 +130,7 @@ public class ScimEndpoint {
         }
         ScimUser row = new ScimUser();
         row.setId(Ids.next());
-        row.setUserName(userName);
+        row.setLogin(userName);
         row.setActive(true);
         scimUsers.insert(row);
         if (Boolean.FALSE.equals(in.get("active"))) {
@@ -157,10 +157,10 @@ public class ScimEndpoint {
         }
         List<Object> out = new ArrayList<Object>();
         String[] f = filter(filter);
-        if (f != null && !"username".equals(f[0])) {
+        if (f.length > 0 && !"username".equals(f[0])) {
             return error(400, "Only userName eq is supported");
         }
-        List<ScimUser> rows = f == null ? scimUsers.findAll() : scimUsers.findByUserName(Accounts.email(f[1]));
+        List<ScimUser> rows = f.length == 0 ? scimUsers.findAll() : scimUsers.findByLogin(Accounts.email(f[1]));
         for (ScimUser row : rows) {
             out.add(user(row));
         }
@@ -204,19 +204,19 @@ public class ScimEndpoint {
             return error(404, "No such user");
         }
         setActive(row, false);
-        members.deleteByUsername(row.getUserName());
+        members.deleteByUsername(row.getLogin());
         scimUsers.deleteById(id);
         return HttpServer.Response.empty(204, CONTENT, null);
     }
 
     /// Enables or disables the account; disabling ends every session it holds.
     private void setActive(ScimUser row, boolean active) throws IOException {
-        if (users.userExists(row.getUserName())) {
-            UserDetails existing = users.loadUserByUsername(row.getUserName());
+        if (users.userExists(row.getLogin())) {
+            UserDetails existing = users.loadUserByUsername(row.getLogin());
             users.updateUser(User.withUserDetails(existing).disabled(!active).build());
         }
         if (!active) {
-            grants.endAll(row.getUserName());
+            grants.endAll(row.getLogin());
         }
         row.setActive(active);
         scimUsers.save(row);
@@ -263,11 +263,11 @@ public class ScimEndpoint {
             return refused();
         }
         String[] f = filter(filter);
-        if (f != null && !"displayname".equals(f[0])) {
+        if (f.length > 0 && !"displayname".equals(f[0])) {
             return error(400, "Only displayName eq is supported");
         }
         List<Object> out = new ArrayList<Object>();
-        List<ScimGroup> rows = f == null ? scimGroups.findAll() : scimGroups.findByDisplayName(f[1]);
+        List<ScimGroup> rows = f.length == 0 ? scimGroups.findAll() : scimGroups.findByDisplayName(f[1]);
         for (ScimGroup g : rows) {
             out.add(group(g));
         }
@@ -350,12 +350,12 @@ public class ScimEndpoint {
             if (u == null) {
                 continue;
             }
-            String key = groupId + "/" + u.getUserName();
+            String key = groupId + "/" + u.getLogin();
             if (!members.existsById(key)) {
                 GroupMember m = new GroupMember();
                 m.setId(key);
                 m.setGroupId(groupId);
-                m.setUsername(u.getUserName());
+                m.setUsername(u.getLogin());
                 members.insert(m);
             }
         }
@@ -364,7 +364,7 @@ public class ScimEndpoint {
     private void removeMember(String groupId, String userId) throws IOException {
         ScimUser u = scimUsers.findById(userId);
         if (u != null) {
-            String key = groupId + "/" + u.getUserName();
+            String key = groupId + "/" + u.getLogin();
             if (members.existsById(key)) {
                 members.deleteById(key);
             }
@@ -477,7 +477,7 @@ public class ScimEndpoint {
         Map<String, Object> out = new LinkedHashMap<String, Object>();
         out.put("schemas", one(USER_SCHEMA));
         out.put("id", row.getId());
-        out.put("userName", row.getUserName());
+        out.put("userName", row.getLogin());
         out.put("active", row.isActive());
         out.put("meta", meta("User", "/Users/" + row.getId()));
         return out;
@@ -490,7 +490,7 @@ public class ScimEndpoint {
         out.put("displayName", g.getDisplayName());
         List<Object> list = new ArrayList<Object>();
         for (GroupMember m : members.findByGroupId(g.getId())) {
-            List<ScimUser> u = scimUsers.findByUserName(m.getUsername());
+            List<ScimUser> u = scimUsers.findByLogin(m.getUsername());
             if (!u.isEmpty()) {
                 Map<String, Object> ref = new LinkedHashMap<String, Object>();
                 ref.put("value", u.get(0).getId());
@@ -532,10 +532,10 @@ public class ScimEndpoint {
     }
 
     /// `attr eq "value"` as the attribute folded to lower case and the value, or
-    /// null for no filter. Anything else is refused by the caller.
+    /// empty for no filter. Anything else is refused by the caller.
     static String[] filter(String filter) {
         if (filter == null || filter.trim().length() == 0) {
-            return null;
+            return new String[0];
         }
         String f = filter.trim();
         int sp = f.indexOf(' ');

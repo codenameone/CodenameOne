@@ -27,8 +27,6 @@ import com.codename1.backend.annotations.Component;
 import com.codenameone.office.api.KeyDto;
 import com.codenameone.office.api.WrapDto;
 import com.codenameone.office.server.account.Accounts;
-import com.codenameone.office.server.documents.DocumentShare;
-import com.codenameone.office.server.documents.DocumentShareRepository;
 import com.codenameone.office.server.documents.Documents;
 import com.codenameone.office.server.documents.OfficeDocument;
 import com.codenameone.office.server.documents.OfficeDocumentRepository;
@@ -50,16 +48,14 @@ public class KeyService {
     private final DocumentWrapRepository wraps;
     private final Documents documents;
     private final OfficeDocumentRepository docs;
-    private final DocumentShareRepository shares;
 
     /// The key service.
     public KeyService(DeviceKeyRepository keys, DocumentWrapRepository wraps, Documents documents,
-            OfficeDocumentRepository docs, DocumentShareRepository shares) {
+            OfficeDocumentRepository docs) {
         this.keys = keys;
         this.wraps = wraps;
         this.documents = documents;
         this.docs = docs;
-        this.shares = shares;
     }
 
     /// Publishes `text` as `username`'s keys; the text must name the caller.

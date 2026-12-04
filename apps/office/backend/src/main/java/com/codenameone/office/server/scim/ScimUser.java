@@ -34,7 +34,7 @@ public class ScimUser {
     private String id = "";
 
     @Column(nullable = false, type = "VARCHAR(190)")
-    private String userName = "";
+    private String login = "";
 
     @Column(nullable = false)
     private boolean active;
@@ -47,12 +47,12 @@ public class ScimUser {
         this.id = id;
     }
 
-    public String getUserName() {
-        return userName;
+    public String getLogin() {
+        return login;
     }
 
-    public void setUserName(String userName) {
-        this.userName = userName;
+    public void setLogin(String login) {
+        this.login = login;
     }
 
     public boolean isActive() {

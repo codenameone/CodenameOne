@@ -30,5 +30,5 @@ import java.util.List;
 /// The provisioned accounts.
 @Repository(entity = ScimUser.class, key = String.class)
 public interface ScimUserRepository extends CrudRepository<ScimUser, String> {
-    List<ScimUser> findByUserName(String userName);
+    List<ScimUser> findByLogin(String login);
 }
