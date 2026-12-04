@@ -86,9 +86,10 @@ public class DeviceServicesApiTest extends BaseTest {
         }
         float brightness = ScreenBrightness.get();
         assertBool(brightness <= 1f, "brightness at most 1: " + brightness);
-        if (ScreenBrightness.isSupported()) {
-            assertBool(brightness >= 0f, "supported brightness at least 0: " + brightness);
-        }
+        // A negative value is a valid answer even where brightness is supported: the contract
+        // (ScreenBrightness.get) returns one while the window follows the system brightness, which
+        // is the Android window's default (BRIGHTNESS_OVERRIDE_NONE) until an app sets a level. Any
+        // non-negative answer is held to the fraction range by the line above.
         log("brightness=" + brightness + " supported=" + ScreenBrightness.isSupported());
         int[] palette = DynamicColors.getPalette();
         if (DynamicColors.isSupported()) {

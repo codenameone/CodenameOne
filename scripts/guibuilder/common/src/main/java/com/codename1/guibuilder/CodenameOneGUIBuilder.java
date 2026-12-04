@@ -9746,7 +9746,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
             + "ConicGradient|Container|ContextMenu|CoordinateLayout|Desktop|DevicePosture|Dialog|Dimension|"
             + "Display|DoubleProperty|DynamicImage|EditField|Editable|EncodedImage|FloatProperty|FlowLayout|"
             + "Font|FontImage|Form|GeneratedSVGImage|Gradient|Graphics|GridBagConstraints|GridBagLayout|"
-            + "GridLayout|GroupLayout|IconHolder|Image|ImageFactory|InfiniteContainer|InputComponent|Insets|"
+            + "GridLayout|GroupLayout|Haptics|IconHolder|Image|ImageFactory|InfiniteContainer|InputComponent|InputMask|Insets|"
             + "InstantUI|IntProperty|InterFormContainer|Label|LayeredLayout|Layout|LayoutStyle|LinearGradient|MasonryLayout|"
             + "LinearGradientPaint|List|ListProperty|LongProperty|MapAdapter|MapProperty|MenuBar|Monitor|"
             + "MultipleGradientPaint|NativeDragAndDrop|NativeDragOperation|NativeDropEvent|NavigationCommand|"
@@ -9754,7 +9754,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
             + "PropertyBase|PropertyBusinessObject|PropertyChangeListener|PropertyIndex|RGBImage|"
             + "RadialGradient|RadioButton|ReleasableComponent|RichTextArea|RichTextClipboardData|"
             + "RichTextComponent|RichTextFormat|SQLMap|ScrollSurface|SelectableIconHolder|SetProperty|Sheet|SideMenuBar|"
-            + "Slider|SpanLabel|Stroke|SwipeableContainer|TableLayout|Tabs|TextArea|TextComponent|"
+            + "Slider|SpanLabel|Stroke|SwipeableContainer|SystemBars|TableLayout|Tabs|TextArea|TextComponent|"
             + "TextComponentPassword|TextField|TextHolder|TextInputClient|TextInputConfig|TextInputGeometry|"
             + "TextInputState|TextModeLayout|TextSelection|Toolbar|TooltipManager|TopLevelContainer|Transform|"
             + "UIFragment|URLImage|UiBinding|VirtualInputDevice|Window|";
