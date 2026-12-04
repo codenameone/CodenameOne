@@ -340,7 +340,7 @@ public final class OfficeServer {
     /// the account, lower case, or null when there is no id token
     static String userOf(OidcTokens tokens) {
         String jwt = tokens == null ? null : tokens.getIdToken();
-        java.util.Map<String, Object> claims = jwt == null ? null : OidcTokens.decodeIdTokenClaims(jwt);
+        Map<String, Object> claims = jwt == null ? null : OidcTokens.decodeIdTokenClaims(jwt);
         if (claims == null) {
             return null;
         }

@@ -126,11 +126,11 @@ public final class DocumentAsk {
         return text -> {
             try {
                 EmbeddingResponse resp = client.embed(EmbeddingRequest.of(null, text)).get(EMBED_TIMEOUT);
-                return resp == null || resp.getData().isEmpty() ? null : resp.getData().get(0).getVector();
+                return resp == null || resp.getData().isEmpty() ? new float[0] : resp.getData().get(0).getVector();
             } catch (InterruptedException ex) {
-                return null;
+                return new float[0];
             } catch (RuntimeException ex) { //NOPMD AvoidCatchingGenericException - a model without embeddings leaves search keyword only
-                return null;
+                return new float[0];
             }
         };
     }

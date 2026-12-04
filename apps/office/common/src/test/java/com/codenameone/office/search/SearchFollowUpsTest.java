@@ -68,7 +68,7 @@ class SearchFollowUpsTest {
         assertArrayEquals(new int[] {1, 2}, SearchJump.cell("Budget!C2"));
         assertArrayEquals(new int[] {9, 26}, SearchJump.cell("My!Sheet!AA10"));
         assertEquals("Budget", SearchJump.sheet("Budget!C2"));
-        assertNull(SearchJump.cell("Budget"));
+        assertEquals(0, SearchJump.cell("Budget").length);
         assertNull(SearchJump.sheet("Budget!"));
         assertEquals(2, SearchJump.slide("Slide 3 notes"));
         assertEquals(-1, SearchJump.slide("Drawing"));

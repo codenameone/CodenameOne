@@ -74,7 +74,7 @@ public final class SearchJump {
     /// the name, or null when it is not a cell
     public static String sheet(String location) {
         int bang = location == null ? -1 : location.lastIndexOf('!');
-        return bang > 0 && cell(location) != null ? location.substring(0, bang) : null;
+        return bang > 0 && cell(location).length == 2 ? location.substring(0, bang) : null;
     }
 
     /// The zero based row and column of a cell location `Sheet!B7`.
@@ -85,11 +85,11 @@ public final class SearchJump {
     ///
     /// #### Returns
     ///
-    /// `{row, column}`, or null when it is not a cell
+    /// `{row, column}`, or an empty array when it is not a cell
     public static int[] cell(String location) {
         int bang = location == null ? -1 : location.lastIndexOf('!');
         if (bang < 0) {
-            return null;
+            return new int[0];
         }
         int at = bang + 1;
         int col = 0;
@@ -105,7 +105,7 @@ public final class SearchJump {
             digits++;
         }
         if (col == 0 || digits == 0 || row == 0 || at != location.length()) {
-            return null;
+            return new int[0];
         }
         return new int[] {row - 1, col - 1};
     }

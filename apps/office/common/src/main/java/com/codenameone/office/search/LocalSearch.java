@@ -175,7 +175,7 @@ public final class LocalSearch {
                 boolean all = true;
                 for (int i = 0; i < v.length && all; i++) {
                     v[i] = embedder.embed(ps.get(i).getText());
-                    all = v[i] != null;
+                    all = v[i] != null && v[i].length > 0;
                 }
                 // a model that cannot embed leaves the file keyword searchable only
                 if (all) {
@@ -189,7 +189,13 @@ public final class LocalSearch {
         persist();
     }
 
-    /// Drops a deleted file.
+    /// The embedding of `text`, or null when there is no embedder or it gave none.
+    private float[] vector(String text) {
+        float[] v = embedder == null ? null : embedder.embed(text);
+        return v == null || v.length == 0 ? null : v;
+    }
+
+    /// Drops a file from the index, after it was deleted.
     ///
     /// #### Parameters
     ///
@@ -222,7 +228,7 @@ public final class LocalSearch {
     ///
     /// one hit per file, best first
     public List<SearchHit> search(String query, int max) {
-        float[] qv = embedder == null ? null : embedder.embed(query);
+        float[] qv = vector(query);
         return index().search(query, qv, qv == null ? 0 : 0.35, max);
     }
 
@@ -233,7 +239,7 @@ public final class LocalSearch {
     /// - `question`: the question
     /// - `answer`: receives the answer
     public void ask(String question, final Answer answer) {
-        float[] qv = embedder == null ? null : embedder.embed(question);
+        float[] qv = vector(question);
         final List<SearchHit> passages = index().searchPassages(question, qv, qv == null ? 0 : 0.35, 6);
         if (passages.isEmpty()) {
             answer.done("Nothing in your files matches the question.", passages);
