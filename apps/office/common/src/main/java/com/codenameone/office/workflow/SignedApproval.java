@@ -32,8 +32,10 @@ import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
 import java.util.List;
 
-/// One approval decision, signed with the approver's device key over the SHA-256 of the
-/// exact document version decided on. The record is a single tab separated line, so it
+/// One approval decision, signed with the approver's device key over the [ContentDigest] of
+/// the document version decided on, so a save through Word or Excel that changes only the
+/// packaging still verifies. Records of the first version (`a1`) signed the SHA-256 of the
+/// exact bytes and still verify that way. The record is a single tab separated line, so it
 /// travels inside the file (the `.cn1office` manifest, or the custom XML part of a DOCX
 /// or XLSX, see [ApprovalPart]) and verifies with no server: the public key is in the
 /// record, and the caller compares it with the member's pinned key when it has one.
@@ -45,8 +47,12 @@ public final class SignedApproval {
     /// The record is malformed, the signature fails, or the key is not the pinned one.
     public static final int INVALID = 2;
 
-    private static final String VERSION = "a1";
+    private static final String VERSION_BYTES = "a1";
+    private static final String VERSION = "a2";
     private static final String CONTEXT = "cn1office-approval\n";
+    private static final String CONTEXT_CONTENT = "cn1office-approval-content\n";
+
+    private final String version;
 
     private final String documentHash;
     private final String approver;
@@ -57,8 +63,9 @@ public final class SignedApproval {
     private final byte[] publicKey;
     private final byte[] signature;
 
-    private SignedApproval(String documentHash, String approver, String decision, int step, String at,
+    private SignedApproval(String version, String documentHash, String approver, String decision, int step, String at,
             int algorithm, byte[] publicKey, byte[] signature) {
+        this.version = version;
         this.documentHash = documentHash;
         this.approver = approver;
         this.decision = decision;
@@ -98,12 +105,12 @@ public final class SignedApproval {
     public static SignedApproval sign(DeviceIdentity identity, byte[] document, String decision, int step,
             String at) {
         Signer s = identity.getSigner();
-        String h = hash(document);
+        String h = ContentDigest.of(document);
         String who = clean(identity.getMember());
         String d = clean(decision);
         String when = clean(at);
-        byte[] sig = s.sign(message(h, who, d, step, when));
-        return new SignedApproval(h, who, d, step, when, s.algorithm(), s.publicKey(), sig);
+        byte[] sig = s.sign(message(VERSION, h, who, d, step, when));
+        return new SignedApproval(VERSION, h, who, d, step, when, s.algorithm(), s.publicKey(), sig);
     }
 
     /// Checks the record against the document as it is now.
@@ -121,11 +128,12 @@ public final class SignedApproval {
         if (pinnedKey != null && !same(pinnedKey, publicKey)) {
             return INVALID;
         }
-        if (!HybridSigner.verify(algorithm, publicKey, message(documentHash, approver, decision, step, at),
+        if (!HybridSigner.verify(algorithm, publicKey, message(version, documentHash, approver, decision, step, at),
                 signature)) {
             return INVALID;
         }
-        return hash(document).equals(documentHash) ? VERIFIED : MODIFIED;
+        String now = VERSION_BYTES.equals(version) ? hash(document) : ContentDigest.of(document);
+        return now.equals(documentHash) ? VERIFIED : MODIFIED;
     }
 
     /// The record as one line.
@@ -134,7 +142,7 @@ public final class SignedApproval {
     ///
     /// the line
     public String serialize() {
-        return VERSION + '\t' + documentHash + '\t' + approver + '\t' + decision + '\t' + step + '\t' + at
+        return version + '\t' + documentHash + '\t' + approver + '\t' + decision + '\t' + step + '\t' + at
                 + '\t' + algorithm + '\t' + Base64.encodeNoNewline(publicKey) + '\t'
                 + Base64.encodeNoNewline(signature);
     }
@@ -163,7 +171,7 @@ public final class SignedApproval {
             f.add(line.substring(from, tab));
             from = tab + 1;
         }
-        if (f.size() != 9 || !VERSION.equals(f.get(0))) {
+        if (f.size() != 9 || !VERSION.equals(f.get(0)) && !VERSION_BYTES.equals(f.get(0))) {
             return null;
         }
         try {
@@ -172,7 +180,7 @@ public final class SignedApproval {
             if (pk == null || sig == null) {
                 return null;
             }
-            return new SignedApproval(f.get(1), f.get(2), f.get(3), Integer.parseInt(f.get(4)), f.get(5),
+            return new SignedApproval(f.get(0), f.get(1), f.get(2), f.get(3), Integer.parseInt(f.get(4)), f.get(5),
                     Integer.parseInt(f.get(6)), pk, sig);
         } catch (NumberFormatException | UnsupportedEncodingException bad) {
             return null;
@@ -238,18 +246,20 @@ public final class SignedApproval {
         return decision;
     }
 
-    /// The hash of the version signed.
+    /// The digest of the version signed: the [ContentDigest], or for an `a1` record the
+    /// SHA-256 of the bytes.
     ///
     /// #### Returns
     ///
-    /// the hexadecimal SHA-256
+    /// the hexadecimal digest
     public String getDocumentHash() {
         return documentHash;
     }
 
-    private static byte[] message(String hash, String who, String decision, int step, String at) {
+    private static byte[] message(String version, String hash, String who, String decision, int step,
+            String at) {
         try {
-            return (CONTEXT + hash + '\n' + who + '\n' + decision + '\n' + step + '\n' + at).getBytes("UTF-8");
+            return ((VERSION_BYTES.equals(version) ? CONTEXT : CONTEXT_CONTENT) + hash + '\n' + who + '\n' + decision + '\n' + step + '\n' + at).getBytes("UTF-8");
         } catch (UnsupportedEncodingException impossible) {
             throw new IllegalStateException(impossible.getMessage()); //NOPMD PreserveStackTrace - UTF-8 is always present
         }

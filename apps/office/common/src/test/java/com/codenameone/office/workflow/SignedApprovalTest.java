@@ -73,4 +73,22 @@ class SignedApprovalTest {
         assertEquals(Arrays.asList(r1, r2), parsed);
         assertNull(SignedApproval.banner(Collections.<String>emptyList(), doc));
     }
+
+    @Test
+    void byteHashRecordsStillVerify() throws Exception {
+        DeviceIdentity id = DeviceIdentity.generate("old@o.test");
+        byte[] doc = "<doc>total 1250</doc>".getBytes("UTF-8");
+        String h = SignedApproval.hash(doc);
+        com.codenameone.office.e2ee.Signer s = id.getSigner();
+        byte[] sig = s.sign(("cn1office-approval\n" + h + "\nold@o.test\napprove\n0\nt").getBytes("UTF-8"));
+        String line = "a1\t" + h + "\told@o.test\tapprove\t0\tt\t" + s.algorithm() + '\t'
+                + com.codename1.util.Base64.encodeNoNewline(s.publicKey()) + '\t'
+                + com.codename1.util.Base64.encodeNoNewline(sig);
+        assertEquals(SignedApproval.VERIFIED, SignedApproval.parse(line).verify(doc, null));
+        assertEquals(SignedApproval.MODIFIED, SignedApproval.parse(line).verify("x".getBytes("UTF-8"), null));
+        // a new record is over the content digest, not the bytes
+        SignedApproval a = SignedApproval.sign(id, doc, "approve", 0, "t");
+        assertEquals(ContentDigest.of(doc), a.getDocumentHash());
+        assertTrue(a.serialize().startsWith("a2\t"));
+    }
 }

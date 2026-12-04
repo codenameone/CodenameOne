@@ -118,7 +118,7 @@ public final class ApprovalsUi {
         if (answer != go) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
             return;
         }
-        String hash = SignedApproval.hash(doc.content());
+        String hash = ContentDigest.of(doc.content());
         api.start(new StartWorkflowDto(doc.id(), type.getText().trim(), fields.getText(), hash), r -> {
             if (!failed(r, "Start approval")) {
                 WorkflowDto w = r.getResponseData();
@@ -199,7 +199,7 @@ public final class ApprovalsUi {
         String record = "";
         if (doc != null && !"delegate".equals(decision)) {
             byte[] content = doc.content();
-            if (!SignedApproval.hash(content).equals(w.versionHash())) {
+            if (!ContentDigest.of(content).equals(w.versionHash())) {
                 Ask.tell("Approval", "This is not the version sent for approval.");
                 return;
             }
