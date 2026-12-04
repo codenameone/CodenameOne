@@ -53,6 +53,7 @@ public final class E2eeClient {
     private final Exchange exchange;
     private final KeyPins pins;
     private final List<String> changed = new ArrayList<String>();
+    private final List<String> rotated = new ArrayList<String>();
     private final java.util.Map<String, MemberKeys> changedKeys = new java.util.HashMap<String, MemberKeys>();
 
     /// A client for `identity`, pinning keys in `pins`.
@@ -103,6 +104,21 @@ public final class E2eeClient {
         if (k == null || changed.contains(member)) {
             return false;
         }
+        if (rotated.contains(member)) {
+            // A replaced device: hand the new key every epoch, then start a new one so
+            // the retired key's epochs end (see DocumentCrypto's floor).
+            int ep = 1;
+            for (String line : c.shareHistory(k)) {
+                String[] f = Envelope.fields(line, 7);
+                List<String> w = new ArrayList<String>();
+                w.add(line);
+                exchange.store(documentId, f != null ? Envelope.parseInt(f[1]) : ep, w);
+                ep++;
+            }
+            exchange.store(documentId, c.getEpoch() + 1, c.rotate(Collections.<String>emptyList()));
+            rotated.remove(member);
+            return true;
+        }
         List<String> one = new ArrayList<String>();
         one.add(c.share(k));
         exchange.store(documentId, c.getEpoch(), one);
@@ -124,7 +140,13 @@ public final class E2eeClient {
             if (k == null) {
                 continue;
             }
-            if (pins.check(k) == KeyPins.CHANGED) {
+            int seen = pins.check(k);
+            if (seen == KeyPins.CHANGED && pins.continues(k)) {
+                pins.accept(k);
+                if (!rotated.contains(k.getMember())) {
+                    rotated.add(k.getMember());
+                }
+            } else if (seen == KeyPins.CHANGED) {
                 changed.add(k.getMember());
                 changedKeys.put(k.getMember(), k);
                 continue;

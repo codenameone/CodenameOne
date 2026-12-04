@@ -31,6 +31,11 @@ public final class MemberKeys {
     final int signAlgorithm;
     final byte[] signPublic;
     final byte[] kemPublic;
+    /// Keys this member used before, oldest first. Each carries `successorSig`: its own
+    /// signature over the key that replaced it, so the chain leads from a pinned key to
+    /// the current one and content those keys signed still verifies.
+    final java.util.List<MemberKeys> retired = new java.util.ArrayList<MemberKeys>();
+    byte[] successorSig;
 
     /// The keys of a member.
     ///
@@ -62,6 +67,21 @@ public final class MemberKeys {
     ///
     /// the line
     public String serialize() {
+        StringBuilder sb = new StringBuilder(serializeBase());
+        for (MemberKeys r : retired) {
+            sb.append('\t').append(r.signAlgorithm).append('\t').append(Base64.encodeNoNewline(r.signPublic))
+                    .append('\t').append(Base64.encodeNoNewline(r.kemPublic)).append('\t')
+                    .append(Base64.encodeNoNewline(r.successorSig));
+        }
+        return sb.toString();
+    }
+
+    /// The current keys alone, without the history: what pins and safety numbers cover.
+    ///
+    /// #### Returns
+    ///
+    /// the line
+    public String serializeBase() {
         return member + "\t" + signAlgorithm + "\t" + Base64.encodeNoNewline(signPublic) + "\t"
                 + Base64.encodeNoNewline(kemPublic);
     }
@@ -90,10 +110,81 @@ public final class MemberKeys {
     ///
     /// the keys, or null when the line is not valid
     public static MemberKeys parse(String line) {
-        String[] f = Envelope.fields(line, 4);
+        int tabs = 0;
+        for (int i = 0; line != null && i < line.length(); i++) {
+            if (line.charAt(i) == '\t') {
+                tabs++;
+            }
+        }
+        int count = tabs + 1;
+        if (count < 4 || (count - 4) % 4 != 0) {
+            return null;
+        }
+        String[] f = Envelope.fields(line, count);
         if (f == null) {
             return null;
         }
+        MemberKeys out = parseOne(f[0], f[1], f[2], f[3]);
+        for (int at = 4; out != null && at < count; at += 4) {
+            MemberKeys r = parseOne(f[0], f[at], f[at + 1], f[at + 2]);
+            byte[] sig = Envelope.b64(f[at + 3]);
+            if (r == null || sig == null) {
+                return null;
+            }
+            r.successorSig = sig;
+            out.retired.add(r);
+        }
+        return out;
+    }
+
+    /// These keys with `previous` (and its own history) retired behind them, the
+    /// retirement signed by the previous device's `previousSigner`. A retired key keeps
+    /// verifying what it signed before, and can sign nothing new (see [DocumentCrypto]).
+    ///
+    /// #### Parameters
+    ///
+    /// - `previous`: the keys being replaced, for the same member
+    /// - `previousSigner`: the signing key of `previous`
+    ///
+    /// #### Returns
+    ///
+    /// the keys with the history attached
+    public MemberKeys succeeding(MemberKeys previous, Signer previousSigner) {
+        MemberKeys out = base();
+        for (MemberKeys r : previous.retired) {
+            out.retired.add(r);
+        }
+        MemberKeys last = previous.base();
+        last.successorSig = previousSigner.sign(Envelope.utf8(statement(this)));
+        out.retired.add(last);
+        return out;
+    }
+
+    /// True when every retired key signed the key that followed it.
+    boolean verifyHistory() {
+        for (int i = 0; i < retired.size(); i++) {
+            MemberKeys r = retired.get(i);
+            MemberKeys next = i + 1 < retired.size() ? retired.get(i + 1) : this;
+            if (!member.equals(r.member)
+                    || !HybridSigner.verify(r.signAlgorithm, r.signPublic, Envelope.utf8(statement(next)),
+                            r.successorSig)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// These keys without history.
+    MemberKeys base() {
+        return new MemberKeys(member, signAlgorithm, signPublic, kemPublic);
+    }
+
+    private static String statement(MemberKeys next) {
+        return "K1\n" + next.serializeBase();
+    }
+
+    private static MemberKeys parseOne(String member, String algText, String spText, String kpText) {
+        String[] f = {member, algText, spText, kpText};
         int alg = Envelope.parseInt(f[1]);
         byte[] sp = Envelope.b64(f[2]);
         byte[] kp = Envelope.b64(f[3]);

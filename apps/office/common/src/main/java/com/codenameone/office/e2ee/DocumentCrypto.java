@@ -74,6 +74,10 @@ public final class DocumentCrypto {
     private final Map<Integer, byte[]> keys = new HashMap<Integer, byte[]>();
     private final Map<String, Long> lastSeq = new HashMap<String, Long>();
     private int epoch = -1;
+    /// The highest epoch whose key arrived under a member's current signing key. A
+    /// retired key verifies only content of epochs below it: what it signed before the
+    /// member moved, never anything new.
+    private int floor;
     private long nextSeq = 1;
     private int rejected;
 
@@ -95,7 +99,7 @@ public final class DocumentCrypto {
     ///
     /// - `keys`: the member's keys
     public void addMember(MemberKeys keys) {
-        members.put(keys.member, keys);
+        members.put(keys.member, keys.verifyHistory() ? keys : keys.base());
     }
 
     /// Starts the document's first epoch with a fresh random key.
@@ -152,6 +156,37 @@ public final class DocumentCrypto {
         return wrap(recipient, epoch, keys.get(Integer.valueOf(epoch)));
     }
 
+    /// The wrap of every epoch key this device holds for `recipient`, a member who
+    /// replaced a device; follow it with [#rotate] so the retired key's epochs end.
+    ///
+    /// #### Parameters
+    ///
+    /// - `recipient`: the member's new keys
+    ///
+    /// #### Returns
+    ///
+    /// the wrap lines, oldest epoch first
+    public List<String> shareHistory(MemberKeys recipient) {
+        addMember(recipient);
+        List<String> out = new ArrayList<String>();
+        for (int ep = 1; ep <= epoch; ep++) {
+            byte[] k = keys.get(Integer.valueOf(ep));
+            if (k != null) {
+                out.add(wrap(recipient, ep, k));
+            }
+        }
+        return out;
+    }
+
+    private static boolean retiredVerify(MemberKeys sender, int alg, byte[] message, byte[] sig) {
+        for (MemberKeys r : sender.retired) {
+            if (r.signAlgorithm == alg && HybridSigner.verify(alg, r.signPublic, message, sig)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static String wrapInfo(String documentId, int ep, String sender, String recipient) {
         return "W1\n" + documentId + "\n" + ep + "\n" + sender + "\n" + recipient;
     }
@@ -188,11 +223,13 @@ public final class DocumentCrypto {
         byte[] body = Envelope.b64(f[5]);
         byte[] sig = Envelope.b64(f[6]);
         int head = HybridKem.CIPHERTEXT_BYTES + 12;
-        if (ep < 1 || sender == null || alg != sender.signAlgorithm || body == null || body.length <= head) {
+        if (ep < 1 || sender == null || alg < 0 || body == null || body.length <= head) {
             return reject();
         }
         byte[] info = Envelope.utf8(wrapInfo(documentId, ep, f[2], f[3]));
-        if (!HybridSigner.verify(alg, sender.signPublic, Envelope.concat(info, body), sig)) {
+        boolean current = alg == sender.signAlgorithm
+                && HybridSigner.verify(alg, sender.signPublic, Envelope.concat(info, body), sig);
+        if (!current && !retiredVerify(sender, alg, Envelope.concat(info, body), sig)) {
             return reject();
         }
         byte[] ct = new byte[HybridKem.CIPHERTEXT_BYTES];
@@ -207,8 +244,13 @@ public final class DocumentCrypto {
             return reject();
         }
         keys.put(Integer.valueOf(ep), key);
-        if (ep > epoch) {
-            epoch = ep;
+        if (current) {
+            if (ep > epoch) {
+                epoch = ep;
+            }
+            if (ep > floor) {
+                floor = ep;
+            }
         }
         return true;
     }
@@ -313,12 +355,14 @@ public final class DocumentCrypto {
         byte[] ct = Envelope.b64(f[7]);
         byte[] sig = Envelope.b64(f[8]);
         byte[] key = keys.get(Integer.valueOf(ep));
-        if (seq < 0 || replica.length() == 0 || sender == null || alg != sender.signAlgorithm || iv == null
+        if (seq < 0 || replica.length() == 0 || sender == null || alg < 0 || iv == null
                 || iv.length != 12 || ct == null || key == null) {
             return refuse();
         }
         byte[] aad = Envelope.utf8(aad(documentId, ep, kind, f[3], replica, seq));
-        if (!HybridSigner.verify(alg, sender.signPublic, Envelope.concat(Envelope.concat(aad, iv), ct), sig)) {
+        byte[] signed = Envelope.concat(Envelope.concat(aad, iv), ct);
+        boolean current = alg == sender.signAlgorithm && HybridSigner.verify(alg, sender.signPublic, signed, sig);
+        if (!current && (ep >= floor || !retiredVerify(sender, alg, signed, sig))) {
             return refuse();
         }
         String slot = f[3] + "\n" + replica + "\n" + kind;

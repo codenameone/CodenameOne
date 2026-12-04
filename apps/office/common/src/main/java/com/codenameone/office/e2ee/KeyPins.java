@@ -54,6 +54,22 @@ public final class KeyPins {
         return pinned.equals(fp) ? SAME : CHANGED;
     }
 
+    /// True when `keys` differ from the pin only because the member replaced a device:
+    /// the pinned keys are in their signed history, so continuity is proven by the old
+    /// key itself rather than by the server.
+    public boolean continues(MemberKeys keys) {
+        String pinned = pins.get(keys.getMember());
+        if (pinned == null || !keys.verifyHistory()) {
+            return false;
+        }
+        for (MemberKeys r : keys.retired) {
+            if (pinned.equals(digest(r))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Pins `keys` after the user accepted a change.
     public void accept(MemberKeys keys) {
         pins.put(keys.getMember(), digest(keys));
@@ -93,8 +109,8 @@ public final class KeyPins {
     /// same whichever side computes it, that changes when either side's keys
     /// change.
     public static String safetyNumber(MemberKeys a, MemberKeys b) {
-        String x = a.serialize();
-        String y = b.serialize();
+        String x = a.serializeBase();
+        String y = b.serializeBase();
         String joined = x.compareTo(y) <= 0 ? x + "\n" + y : y + "\n" + x;
         byte[] h = Hash.sha256(Envelope.utf8(joined));
         StringBuilder sb = new StringBuilder();
@@ -110,7 +126,7 @@ public final class KeyPins {
     }
 
     private static String digest(MemberKeys keys) {
-        byte[] h = Hash.sha256(Envelope.utf8(keys.serialize()));
+        byte[] h = Hash.sha256(Envelope.utf8(keys.serializeBase()));
         StringBuilder sb = new StringBuilder();
         for (byte x : h) {
             int b = x & 0xff;

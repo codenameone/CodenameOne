@@ -36,6 +36,7 @@ public final class DeviceIdentity {
     private final boolean migrated;
     private final byte[] kemPublic;
     private final byte[] kemPrivate;
+    private MemberKeys published;
 
     private DeviceIdentity(String member, HybridSigner signer, byte[] kemPublic, byte[] kemPrivate,
             boolean migrated) {
@@ -88,7 +89,29 @@ public final class DeviceIdentity {
     ///
     /// the public keys
     public MemberKeys publicKeys() {
+        if (published != null) {
+            MemberKeys k = MemberKeys.parse(published.serialize());
+            if (k != null) {
+                return k;
+            }
+        }
         return new MemberKeys(member, signer.algorithm(), signer.publicKey(), Ed25519Signer.copy(kemPublic));
+    }
+
+    /// Makes this device the successor of `previous` (the same member's old device,
+    /// or the account's attestation identity): [#publicKeys()] then carries the old key
+    /// in a history the old key signed, so members' pins follow the change and what the
+    /// old device signed keeps verifying. Store the identity again afterwards.
+    ///
+    /// #### Parameters
+    ///
+    /// - `previous`: the identity being replaced
+    public void succeed(DeviceIdentity previous) {
+        if (!member.equals(previous.member)) {
+            throw new IllegalArgumentException("another member");
+        }
+        MemberKeys mine = new MemberKeys(member, signer.algorithm(), signer.publicKey(), kemPublic);
+        published = mine.succeeding(previous.publicKeys(), previous.signer);
     }
 
     /// The private keys as text, for this device's secure storage only.
@@ -105,7 +128,14 @@ public final class DeviceIdentity {
 
     /// The stored form: `2 TAB member TAB signPublic TAB signPrivate TAB kemPublic TAB kemPrivate`.
     public String serialize() {
-        return "2\t" + member + "\t" + Base64.encodeNoNewline(signer.publicKey()) + "\t"
+        if (published != null && !published.retired.isEmpty()) {
+            return "3" + serializeKeys() + "\t" + Base64.encodeNoNewline(Envelope.utf8(published.serialize()));
+        }
+        return "2" + serializeKeys();
+    }
+
+    private String serializeKeys() {
+        return "\t" + member + "\t" + Base64.encodeNoNewline(signer.publicKey()) + "\t"
                 + Base64.encodeNoNewline(signer.privateKey()) + "\t"
                 + Base64.encodeNoNewline(kemPublic) + "\t" + Base64.encodeNoNewline(kemPrivate);
     }
@@ -115,6 +145,20 @@ public final class DeviceIdentity {
     /// still open, and gets a fresh hybrid signing key; [#isMigrated()] is
     /// then true.
     public static DeviceIdentity parse(String text) {
+        String[] v3 = Envelope.fields(text, 7);
+        if (v3 != null && "3".equals(v3[0])) {
+            int cut = text.lastIndexOf('\t');
+            DeviceIdentity id = parse("2" + text.substring(1, cut));
+            byte[] hist = Envelope.b64(v3[6]);
+            MemberKeys k = hist == null ? null : MemberKeys.parse(Envelope.text(hist));
+            if (id == null || k == null || !k.verifyHistory()
+                    || !k.serializeBase().equals(new MemberKeys(id.member, id.signer.algorithm(),
+                            id.signer.publicKey(), id.kemPublic).serializeBase())) {
+                return id;
+            }
+            id.published = k;
+            return id;
+        }
         String[] v2 = Envelope.fields(text, 6);
         if (v2 != null && "2".equals(v2[0])) {
             HybridSigner signer = HybridSigner.fromKeys(Envelope.b64(v2[2]), Envelope.b64(v2[3]));
