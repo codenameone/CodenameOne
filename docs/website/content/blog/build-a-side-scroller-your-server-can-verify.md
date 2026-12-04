@@ -19,7 +19,7 @@ The fix is old and well known: don't send the score, send the inputs, and let th
 
 ## Why there are no floats
 
-Floating point math isn't the same everywhere. A compiler can fuse a multiply and an add into one instruction with different rounding. x87, SSE and ARM disagree about intermediate precision. JavaScript has no 32 bit float at all. Each difference is one bit in the last place, and a platformer amplifies that bit: a jump that lands one hundred-thousandth of a pixel lower catches a ledge on one machine and misses it on the other. A few hundred frames later the two runs are in different rooms.
+Floating point math isn't the same everywhere. A compiler can fuse a multiplication and an addition into one instruction with different rounding. x87, SSE and ARM disagree about intermediate precision. JavaScript has no 32-bit float at all. Each difference is one bit in the last place, and a platformer amplifies it: a jump that lands one hundred-thousandth of a pixel lower catches a ledge on one machine and misses it on the other. A few hundred frames later the two runs are in different rooms.
 
 `com.codename1.gaming.platformer` doesn't use `float` or `double` anywhere in the simulation. Positions and speeds are 16.16 fixed point integers, `Fx`. Integer math gives the same answer on an iPhone, an Android tablet, a Windows desktop, a browser and a Linux server.
 
@@ -119,9 +119,9 @@ Art comes in through importers: sprite sheets, Tiled maps and glTF models.
 
 ## Why a second game engine?
 
-Codename One already has `com.codename1.gaming`: a game loop, sprites, scenes, Box2D physics and the Game Builder's level model, `GameLevel`. That API is general. It drives a puzzle game, a top down shooter or a physics toy, and it uses floats and decimal positions because Box2D does and because authoring tools think in decimals.
+Codename One already has `com.codename1.gaming`: a game loop, sprites, scenes, Box2D physics and the Game Builder's level model, `GameLevel`. That API is general. It drives a puzzle game, a top-down shooter or a physics toy, and it uses floats and decimal positions because Box2D does and because authoring tools think in decimals.
 
-The platformer engine overlaps with it on purpose, in exactly one place: both can describe a level. They don't share a base class, and that's deliberate. A `GameLevel` is authoring data for any game, with sprites at decimal positions. A platformer `LevelData` feeds a simulation the server must replay bit for bit, so it holds whole tiles with collision meaning, fixed point numbers, and no images at all. A base class that served both would hold neither. Instead `GameLevelImport` converts one to the other when the level loads: you name which painted assets are ground, platforms and ladders, and which elements are the spawn, the goal and the coins.
+The platformer engine overlaps with it on purpose, in exactly one place: both can describe a level. They don't share a base class, and that's deliberate. A `GameLevel` is authoring data for any game, with sprites at decimal positions. A platformer `LevelData` feeds a simulation the server must replay exactly, so it holds whole tiles with collision meaning, fixed point numbers, and no images at all. A base class that served both would hold neither. Instead `GameLevelImport` converts one to the other when the level loads: you name which painted assets are ground, platforms and ladders, and which elements are the spawn, the goal and the coins.
 
 So use `com.codename1.gaming` when you want physics and freedom. Use the platformer engine when the genre is a side scroller and you want the server to trust the result. Many games will use both: the platformer for the run, the gaming API for the menus and the boss fight cutscene.
 

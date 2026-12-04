@@ -4,7 +4,7 @@ slug: read-only-transactions-grpc-and-more
 url: /blog/read-only-transactions-grpc-and-more/
 date: '2026-12-05'
 author: Shai Almog
-description: "Read-only transactions in the Codename One backend now skip the flush before every query, and the build fails when a read-only method can reach a write, so a SQLite test can't hide a bug PostgreSQL would catch. The backend also gained gRPC in all four call shapes, GraphQL, compiled @PreAuthorize expressions, Argon2 and scrypt, IMAP, POP3 and DKIM, and Flyway undo."
+description: "Read-only transactions in the Codename One backend now skip the flush before every query, and the build fails when a read-only method can reach a database write, so a SQLite test can't hide a bug PostgreSQL would catch. The backend also gained gRPC in all four call shapes, GraphQL, compiled @PreAuthorize expressions, Argon2 and scrypt, IMAP, POP3 and DKIM, and Flyway undo."
 feed_html: "<img src=\"https://www.codenameone.com/blog/read-only-transactions-grpc-and-more.jpg\" alt=\"Read-only transactions and gRPC in the Java backend\" /> Read-only transactions that skip query flushes, a build check that rejects writes from read-only code, gRPC server and client, GraphQL, compiled security expressions and more."
 series: ["release-2026-12-04"]
 ---
@@ -13,7 +13,7 @@ series: ["release-2026-12-04"]
 
 Yesterday I showed [five Java backends on a $5 server](/blog/server-for-1-dollar-per-month/). Small servers punish slow read paths first, because reads are most of what an app does. So the first thing we fixed was reads, and the second was making sure nobody can quietly break them again.
 
-## Every query was paying for a write
+## Every query was paying for writes
 
 An ORM session collects your changes in memory and writes them out before each query, so the query sees them. That flush is correct, and on a read path it's pure waste: there's nothing to write, but the session still walks every loaded entity to find out.
 
@@ -30,16 +30,16 @@ Combined with a sweep through the request paths of fifteen sample apps (N+1 quer
 
 ## SQLite lies about read-only
 
-Here's the trap. PostgreSQL and MySQL refuse a write inside a read-only transaction. SQLite accepts the flag and enforces nothing. So you develop on SQLite, mark a method read-only, call something three levels down that saves an audit row, and every test passes. Then you deploy to PostgreSQL and the method fails in production.
+Here's the trap. PostgreSQL and MySQL refuse writes inside a read-only transaction. SQLite accepts the flag and enforces nothing. So you develop on SQLite, mark a method read-only, call something three levels down that saves an audit row, and every test passes. Then you deploy to PostgreSQL and the method fails in production.
 
-We don't think that bug should be possible. The build now follows every call a read-only method makes through your own classes and fails when it can reach a write: a repository `save` or `delete`, a `@Modifying` query, a `Session` update, or a read-write `@Transactional` method that joins the transaction.
+We don't think that bug should be possible. The build now follows every call a read-only method makes through your own classes and fails when it can reach a write operation: a repository `save` or `delete`, a `@Modifying` query, a `Session` update, or a read-write `@Transactional` method that joins the transaction.
 
 {{< mermaid >}}
 flowchart LR
     V["CartService.view()<br/>readOnly = true"] --> P[PricingService.quote]
     P --> A[AuditLog.record]
     A --> S["auditRepository.save()"]
-    S -. build fails .-> X[[error: reaches a write]]
+    S -. build fails .-> X[[error: write reached]]
 {{< /mermaid >}}
 
 The error names the chain and tells you what to do:
@@ -51,7 +51,7 @@ PricingService.quote -> AuditLog.record -> AuditRepository.save. Mark the
 method read-write, or call the write through a REQUIRES_NEW method.
 ```
 
-When the write truly can't happen at run time, `@SuppressWarnings("cn1:readonly-write")` on the method says so. A chain that leaves your module becomes a warning, because the check can't read a suppression in somebody else's source.
+When that write path truly can't run at run time, `@SuppressWarnings("cn1:readonly-write")` on the method says so. A chain that leaves your module becomes a warning, because the check can't read a suppression in somebody else's source.
 
 When we turned it on, it found five real violations in our own sample apps. Code we wrote, reviewed and tested. That's the argument for the check in one sentence.
 
@@ -88,7 +88,7 @@ flowchart LR
     B -->|gRPC client| O[Other microservice]
 {{< /mermaid >}}
 
-One limit worth knowing: calls on a single HTTP/2 connection are served one at a time. Many clients means many connections, which is what clients do anyway.
+One limit worth knowing: calls on a single HTTP/2 connection are served one at a time. Many clients open many connections, which is what clients do anyway.
 
 ## GraphQL, schema first
 

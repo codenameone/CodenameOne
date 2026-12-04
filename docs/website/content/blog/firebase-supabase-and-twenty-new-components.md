@@ -4,7 +4,7 @@ slug: firebase-supabase-and-twenty-new-components
 url: /blog/firebase-supabase-and-twenty-new-components/
 date: '2026-12-10'
 author: Shai Almog
-description: "Codename One now talks to Firebase (Firestore, Storage, Auth, Remote Config) and Supabase (auth, Postgres queries, storage, realtime) over REST on every platform, with no native SDK. Core also gained twenty components such as SwipeDeck, SlideToConfirm and CreditCardField, plus haptics, battery, picture in picture, casting, Apple Pay and Google Pay, map clustering and desktop tray icons."
+description: "Codename One now talks to Firebase (Firestore, Storage, Auth, Remote Config) and Supabase (auth, Postgres queries, storage, live updates) over REST on every platform, with no native SDK. Core also gained twenty components such as SwipeDeck, SlideToConfirm and CreditCardField, plus haptics, battery, picture in picture, casting, Apple Pay and Google Pay, map clustering and desktop tray icons."
 feed_html: "<img src=\"https://www.codenameone.com/blog/firebase-supabase-and-twenty-new-components.jpg\" alt=\"Firebase, Supabase and twenty new components\" /> Firebase and Supabase clients for every platform, twenty new components and a batch of device and desktop services."
 series: ["release-2026-12-04"]
 ---
@@ -38,7 +38,7 @@ What's covered:
 
 ## Supabase, Postgres included
 
-`com.codename1.cloud.supabase` covers the Supabase stack: auth, PostgREST queries against your Postgres tables, storage buckets, and realtime channels.
+`com.codename1.cloud.supabase` covers the Supabase stack: auth, PostgREST queries against your Postgres tables, storage buckets, and live channels.
 
 ```java {class="cn1-no-try"}
 Supabase supabase = new Supabase("https://xyzcompany.supabase.co", "public-anon-key");

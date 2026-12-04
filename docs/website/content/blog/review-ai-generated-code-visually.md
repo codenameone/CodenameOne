@@ -37,7 +37,7 @@ The highlights view ranks methods by how much their control flow changed: steps 
 
 ![A highlight: the method's flowchart before and after the change, next to the code](/blog/media-1204/code-visualizer-highlights.png)
 
-A flowchart makes certain bugs obvious that are invisible in a diff. A branch that used to return early now falls through. A loop gained a second exit. A null check moved below the dereference. You see the shape change before you read a single line. Unchanged steps are folded away, and when the agent moved a method's body into a new helper, the before view pairs the old body with its new home, so a refactor doesn't look like a deletion.
+A flowchart makes certain bugs obvious that are invisible in a diff. A branch that used to return early now falls through. A loop gained a second exit. A null check moved below the line that uses the value. You see the shape change before you read a single line. Unchanged steps are folded away, and when the agent moved a method's body into a new helper, the before view pairs the old body with its new home, so a refactor doesn't look like a deletion.
 
 The change graph shows which classes changed, green for new and amber for modified, with their unchanged neighbors in gray. Arrows are calls. Click an arrow and you see exactly which calls cross it.
 
@@ -71,4 +71,4 @@ Approve a method and it's remembered per repository. Flip on **Unapproved Only**
 
 We wrote it because we needed it. Codename One has a lot of agent written code going through review every week, and reading diffs top to bottom stopped working long ago. AI didn't remove the need for review. It moved the bottleneck to it. The answer isn't to review less. It's to make review fast enough to keep up, and pictures are faster than text.
 
-It works on any branch of a Codename One project, and on a GitHub pull request in a worktree without pushing anything. Generate a project from the [Initializr](https://start.codenameone.com/), let your agent make a big change, and then make it explain itself. Tomorrow: {{< post-link path="/blog/launch-a-language-tutoring-app" text="a language tutoring app template" >}}.
+It works on any branch of a Codename One project, and on a GitHub pull request checked out locally without pushing anything. Generate a project from the [Initializr](https://start.codenameone.com/), let your agent make a big change, and then make it explain itself. Tomorrow: {{< post-link path="/blog/launch-a-language-tutoring-app" text="a language tutoring app template" >}}.

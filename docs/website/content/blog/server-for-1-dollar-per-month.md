@@ -134,7 +134,7 @@ supabase.from("countries").select("id,name").eq("continent", "Europe")
         .execute().ready(rows -> Log.p("Got " + rows.size() + " countries"));
 ```
 
-Firestore works the same way, with documents, queries, batches, live snapshot listeners and resumable uploads to Firebase Storage. Supabase brings auth, Postgres queries, storage and realtime. Thursday's post covers both, along with twenty new components.
+Firestore works the same way, with documents, queries, batches, live snapshot listeners and resumable uploads to Firebase Storage. Supabase brings auth, Postgres queries, storage and live updates. Thursday's post covers both, along with twenty new components.
 
 ## Spend money on the apps that earned it
 
@@ -168,7 +168,7 @@ SQLite writes one transaction at a time, and five apps on one box is one machine
 
 ### Faster reads, enforced by the build
 
-`@Transactional(readOnly = true)` now skips the flush that runs before every query, which was most of the cost of a read path. The catch with read-only transactions has always been that SQLite ignores the flag, so code that writes by mistake passes every test and fails on the first PostgreSQL deployment. The build now follows every call a read-only method makes through your code and fails when it can reach a write:
+`@Transactional(readOnly = true)` now skips the flush that runs before every query, which was most of the cost of a read path. The catch with read-only transactions has always been that SQLite ignores the flag, so code that writes by mistake passes every test and fails on the first PostgreSQL deployment. The build now follows every call a read-only method makes through your code and fails when it can reach a write operation:
 
 ```text
 @Transactional(readOnly = true) CartService.view reaches a write, which
@@ -176,7 +176,7 @@ PostgreSQL and MySQL reject in a read-only transaction: ... Mark the method
 read-write, or call the write through a REQUIRES_NEW method.
 ```
 
-The same release adds gRPC in all four call shapes, server and client, generated from your `.proto` files, plus GraphQL handlers, `@PreAuthorize` expressions compiled to plain Java, Argon2 and scrypt password hashes, IMAP, POP3 and DKIM, and Flyway undo and callbacks. Saturday's {{< post-link path="/blog/read-only-transactions-grpc-and-more" text="article" >}} has the details.
+The same release adds gRPC in all four call shapes, server and client, generated from your `.proto` files, plus GraphQL handlers, `@PreAuthorize` expressions compiled to plain Java, Argon2 and `scrypt` password hashes, IMAP, POP3 and DKIM, and Flyway undo and callbacks. Saturday's {{< post-link path="/blog/read-only-transactions-grpc-and-more" text="article" >}} has the details.
 
 ### A platformer engine that never uses a float
 

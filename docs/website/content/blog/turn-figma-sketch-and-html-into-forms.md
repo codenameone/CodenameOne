@@ -4,7 +4,7 @@ slug: turn-figma-sketch-and-html-into-forms
 url: /blog/turn-figma-sketch-and-html-into-forms/
 date: '2026-12-07'
 author: Shai Almog
-description: "Design Import turns a Figma link or .fig file, a Sketch file, a PSD, an SVG or a React or HTML prototype into a Codename One form, a stylesheet and a unit test. Every guess it makes is listed as an issue you can fix in a workbench, or your agent can drive the same steps through MCP tools."
+description: "Design Import turns a Figma link or .fig file, a Sketch file, a PSD, an SVG or a React or HTML prototype into a Codename One form, a stylesheet and a unit test. Every guess it makes is listed as an issue to fix in a workbench, or your agent can drive the same steps through MCP tools."
 feed_html: "<img src=\"https://www.codenameone.com/blog/turn-figma-sketch-and-html-into-forms.jpg\" alt=\"Figma to working forms\" /> Figma, Sketch, Photoshop, SVG and HTML prototypes become Codename One forms with a stylesheet and a test, reviewed in a workbench or driven by your agent."
 series: ["release-2026-12-04"]
 ---
@@ -56,7 +56,7 @@ flowchart LR
     Y --> E[Emit<br/>form, stylesheet, test]
 {{< /mermaid >}}
 
-Draw a phone frame and a tablet frame with the same name, `Login / Phone` and `Login / Tablet`, and you get one adaptive form that switches layouts at a width breakpoint. Draw just one, and the form still adapts: wide components stretch, and on a big screen the content is capped and centered instead of a login field stretched across a 27 inch monitor.
+Draw a phone frame and a tablet frame with the same name, `Login / Phone` and `Login / Tablet`, and you get one adaptive form that switches layouts at a width breakpoint. Draw just one, and the form still adapts: wide components stretch, and on a big screen the content is capped and centered instead of a login field stretched across a 27-inch monitor.
 
 ![The same grid of buttons as a running Codename One form](/blog/media-1204/design-import-grid-after.png)
 
