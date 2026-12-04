@@ -11,7 +11,7 @@ series: ["release-2026-12-04"]
 
 ![Figma to working forms](/blog/turn-figma-sketch-and-html-into-forms.jpg)
 
-The designer hands you a Figma link. You spend the next two days measuring paddings with a ruler tool and guessing which gray is `#8E8E93` and which is `#8A8A8E`. Then the designer moves a button, and you do it again.
+The designer sends over a Figma link. You spend the next two days measuring paddings with a ruler tool and guessing which gray is `#8E8E93` and which is `#8A8A8E`. Then the designer moves a button, and you do it again.
 
 That job is mechanical, and mechanical jobs belong to the computer. Design Import reads the design and writes the form.
 
