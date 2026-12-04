@@ -423,10 +423,11 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         boolean rides = template == Template.WAYLINE;
         boolean bank = template == Template.BASTION;
         boolean game = template == Template.SKIRMISH || template == Template.DASH || template == Template.SPLAT
-                || template == Template.PAPERCUT;
+                || template == Template.PAPERCUT || template == Template.LEDGE;
         boolean runner = template == Template.DASH;
         boolean paintball = template == Template.SPLAT;
         boolean arena = template == Template.PAPERCUT;
+        boolean platformer = template == Template.LEDGE;
         boolean video = template == Template.REEL;
         boolean studio = template == Template.PULSE;
         boolean booking = template == Template.SLATE;
@@ -447,7 +448,7 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         // project once got the ride-hailing accounts and chapters.
         String readme = getText(entries, "README.md");
         boolean chat = template == Template.PARLEY;
-        assertContains(readme, game ? (runner ? "endless runner" : paintball ? "paintball shooter" : arena ? "arena shooter" : "card battler") : rides ? "ride-hailing app" : chat ? "messaging app" : bank ? "working bank" : studio ? "fitness studio app" : field ? "field service app" : lingo ? "language learning app" : shop ? "commerce platform" : booking ? "appointment booking app" : video ? "video streaming service" : "food-delivery app",
+        assertContains(readme, game ? (runner ? "endless runner" : paintball ? "paintball shooter" : arena ? "arena shooter" : platformer ? "platformer" : "card battler") : rides ? "ride-hailing app" : chat ? "messaging app" : bank ? "working bank" : studio ? "fitness studio app" : field ? "field service app" : lingo ? "language learning app" : shop ? "commerce platform" : booking ? "appointment booking app" : video ? "video streaming service" : "food-delivery app",
                 label + "README names the app");
         if (!game) {
             assertContains(readme, (rides ? "`rider@" : chat ? "`alice@" : bank ? "`customer2@" : studio ? "`member@" : field ? "`tech@" : lingo ? "`learner@" : shop ? "`shopper@" : booking ? "`client@" : video ? "`viewer@" : "`customer@") + artifact + ".example`",
@@ -475,7 +476,7 @@ public class GeneratorModelMatrixTest extends AbstractTest {
                 "package " + packageName + ";", label + "the server moves to the project's package");
         assertNotNull(entries.get("backend/src/main/resources/db/migration/" + (game ? "V1__game.sql" : bank ? "V4__accounts.sql" : studio || booking ? "V2__accounts.sql" : "V1__accounts.sql")),
                 label + "the server keeps its migrations");
-        assertNotNull(entries.get("backend/src/test/java/" + packagePath + (arena ? "/RunTest.java" : game ? "/GameSocketTest.java" : rides ? "/RideFlowTest.java" : chat ? "/MessagingTest.java" : bank ? "/LedgerTest.java" : video ? "/PlaybackTest.java" : studio ? "/StudioTest.java" : field ? "/FieldTest.java" : lingo ? "/LearningTest.java" : shop ? "/AccountTest.java" : booking ? "/booking/BookingFlowTest.java" : "/OrderFlowTest.java")),
+        assertNotNull(entries.get("backend/src/test/java/" + packagePath + (arena || platformer ? "/RunTest.java" : game ? "/GameSocketTest.java" : rides ? "/RideFlowTest.java" : chat ? "/MessagingTest.java" : bank ? "/LedgerTest.java" : video ? "/PlaybackTest.java" : studio ? "/StudioTest.java" : field ? "/FieldTest.java" : lingo ? "/LearningTest.java" : shop ? "/AccountTest.java" : booking ? "/booking/BookingFlowTest.java" : "/OrderFlowTest.java")),
                 label + "the server keeps its tests");
         assertNotNull(entries.get("common/src/main/java/" + packagePath + (game ? "/ui/HomeForm.java" : rides ? "/rider/RiderForm.java" : chat ? "/ui/ChatForm.java" : bank ? "/ui/HomeForm.java" : video ? "/ui/WelcomeForm.java" : studio ? "/member/MemberForm.java" : field ? "/field/TodayForm.java" : lingo ? "/learn/LearnHome.java" : shop ? "/shop/CheckoutForm.java" : booking ? "/client/ClientForm.java" : "/customer/CustomerForm.java")),
                 label + "the app's screens move to the project's package");
@@ -512,6 +513,11 @@ public class GeneratorModelMatrixTest extends AbstractTest {
                 // for busy time and writes appointments into them.
                 assertContains(settings, "codename1.arg.ios.NSCalendarsFullAccessUsageDescription=",
                         label + "the template's iOS calendar prompt");
+            } else if (lingo) {
+                // Lingo asks for no location; it listens to the learner's speech
+                // to score pronunciation, and records video lessons.
+                assertContains(settings, "codename1.arg.ios.NSMicrophoneUsageDescription=",
+                        label + "the template's iOS microphone prompt");
             } else if (shop) {
                 // The shop asks for no location; the camera scans product codes.
                 assertContains(settings, "codename1.arg.ios.NSCameraUsageDescription=",

@@ -116,7 +116,26 @@ public class TestExecuter {
                         public void run() {
                             TestReporting.getInstance().logMessage("Test timeout occured: " + timeout + " milliseconds");
                             failed = true;
-                            currentThread.stop();
+                            try {
+                                currentThread.stop();
+                                return;
+                            } catch (UnsupportedOperationException noStop) {
+                                // JDK 20 and later refuse Thread.stop. Interrupt
+                                // instead: a test waiting in sleep or wait ends.
+                                currentThread.interrupt();
+                            }
+                            try {
+                                currentThread.join(10000);
+                            } catch (InterruptedException ignored) {
+                                Thread.currentThread().interrupt();
+                            }
+                            if (currentThread.isAlive()) {
+                                // A test that ignores the interrupt would hang
+                                // the whole run with no verdict; end it failed.
+                                TestReporting.getInstance().logMessage("Test did not stop after its timeout; exiting");
+                                TestReporting.getInstance().finishedTestCase(test.getClass().getName(), false);
+                                System.exit(1);
+                            }
                         }
                     };
                     try {

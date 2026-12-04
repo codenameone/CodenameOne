@@ -111,6 +111,16 @@ public enum Template {
             "The arena shooter template is an app, a server and the contract module they share; "
                     + "an Initializr Gradle project is a single project.",
             new String[0], "/papercut-modules.zip", "/papercut-settings.properties"),
+    // A platformer with a level editor, AI-generated and solver-proven levels, ghosts
+    // and leaderboards whose runs the server replays. It is the project in
+    // scripts/ledge; its resources come from
+    // `scripts/sync-initializr-template.py ledge`. Its look is drawn art, so it has
+    // no colour scheme to choose.
+    LEDGE(false, "/ledge-src.zip", "/ledge-css.zip", "/ledge-pom.xml",
+            "com.codenameone.examples.ledge", "Ledge", "/ledge-preview.jpg",
+            "The platformer template is an app, a server and the contract module they share; "
+                    + "an Initializr Gradle project is a single project.",
+            new String[0], "/ledge-modules.zip", "/ledge-settings.properties"),
     // The same kind of template as WAYLINE: an end-to-end encrypted messaging app
     // (chats, groups, media, calls) and its server. It is the project in
     // scripts/parley, and its resources come from
@@ -230,7 +240,7 @@ public enum Template {
     /// Whether the developer can choose a colour scheme for the template: false for
     /// one whose look is art and not a palette its stylesheet declares.
     public boolean hasColorScheme() {
-        return this != SKIRMISH && this != DASH && this != SPLAT && this != PAPERCUT;
+        return this != SKIRMISH && this != DASH && this != SPLAT && this != PAPERCUT && this != LEDGE;
     }
 
     public boolean supportsGradle() {

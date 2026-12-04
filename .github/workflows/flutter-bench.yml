@@ -348,6 +348,32 @@ jobs:
         if: ${{ runner.os == 'Linux' }}
         run: bash scripts/ci/apt-get-install.sh xvfb
 
+      # Build the Codename One side with the toolchain a shipped Linux build
+      # uses: zig cc (clang) against an old glibc, as LinuxNativeBuilder picks
+      # by default and linux-build-run.yml installs. Without zig the builder
+      # falls back to the runner's gcc, which none of the translator's code-size
+      # settings reach (the inline threshold, -O2 and ThinLTO are clang's), and
+      # the first nightly measured that gcc binary 6% larger than Flutter's
+      # clang-built code: a comparison of compilers, not of the two stacks.
+      - name: Install zig toolchain (the shipped Linux compiler)
+        if: ${{ matrix.platform == 'linux' }}
+        run: |
+          set -e
+          ZV=0.14.1
+          A=$(uname -m)
+          curl -fsSL --retry 3 -o /tmp/zig.tar.xz "https://ziglang.org/download/${ZV}/zig-${A}-linux-${ZV}.tar.xz"
+          sudo mkdir -p /opt/zig && sudo tar -xf /tmp/zig.tar.xz -C /opt/zig --strip-components=1
+          sudo ln -sf /opt/zig/zig /usr/local/bin/zig
+          sudo tee /usr/local/bin/cn1-zig-cc >/dev/null << 'WRAP'
+          #!/bin/sh
+          ARCH=$(uname -m)
+          exec zig cc -target ${ARCH}-linux-gnu.2.28 -D_DEFAULT_SOURCE -Wno-macro-redefined \
+            -L/usr/lib/${ARCH}-linux-gnu -L/lib/${ARCH}-linux-gnu "$@"
+          WRAP
+          sudo chmod +x /usr/local/bin/cn1-zig-cc
+          zig version
+          echo "CN1_CC=/usr/local/bin/cn1-zig-cc" >> "$GITHUB_ENV"
+
       - name: Prepare both applications from one source
         shell: bash
         run: |

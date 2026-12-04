@@ -34,7 +34,6 @@ import com.codenameone.examples.reel.domain.AdEvent;
 import com.codenameone.examples.reel.domain.Invoice;
 import com.codenameone.examples.reel.domain.Plan;
 import com.codenameone.examples.reel.domain.Playback;
-import com.codenameone.examples.reel.domain.Profile;
 import com.codenameone.examples.reel.domain.Subscription;
 import com.codenameone.examples.reel.domain.Title;
 import com.codenameone.examples.reel.moderation.Reviews;
@@ -98,12 +97,16 @@ public class Stats {
     public AdminStatsDto now() {
         Instant now = Instant.now();
         Instant today = Instant.ofEpochMilli(now.toEpochMilli() - now.toEpochMilli() % DAY);
-        List<Subscription> active = subscriptions.findByStatus(Entitlements.ACTIVE);
+        // Active subscriptions counted per plan by the database; each plan's
+        // monthly price times its count is the same sum as adding it per row.
+        int activeCount = 0;
         long mrr = 0;
-        for (int iter = 0; iter < active.size(); iter++) {
-            Plan p = plans.findById(active.get(iter).getPlanCode());
+        for (Map.Entry<String, Long> e : Rows.counts(subscriptions.plansIn(Entitlements.ACTIVE)).entrySet()) {
+            activeCount += e.getValue().intValue();
+            Plan p = plans.findById(e.getKey());
             if (p != null) {
-                mrr += Billing.YEAR.equals(p.getBillingInterval()) ? p.getPriceCents() / 12 : p.getPriceCents();
+                mrr += e.getValue().longValue()
+                        * (Billing.YEAR.equals(p.getBillingInterval()) ? p.getPriceCents() / 12 : p.getPriceCents());
             }
         }
         List<Playback> sinceMidnight = playbacks.findByStartedAtGreaterThan(today);
@@ -116,7 +119,7 @@ public class Stats {
         }
         streams = (int) playbacks.countByEndedAt(Instant.EPOCH);
         long impressions = Rows.number(adEvents.countSince(Ads.IMPRESSION, today));
-        return new AdminStatsDto((int) profiles.count(), active.size(),
+        return new AdminStatsDto((int) profiles.count(), activeCount,
                 (int) subscriptions.countByStatus(Entitlements.TRIALING), mrr, settings.currency(), streams,
                 seconds / 60L, (int) titles.countByStatus(Kinds.PUBLISHED), reviews.pending(),
                 jobs.count(Kinds.QUEUED), jobs.count(Kinds.FAILED), alerts.findByStatusOrderByCreatedAtDesc(Kinds.OPEN).size(),
@@ -133,9 +136,10 @@ public class Stats {
         Map<String, Long> minutes = buckets(firstMillis, n);
         Map<String, Long> revenue = buckets(firstMillis, n);
         Map<String, Long> churn = buckets(firstMillis, n);
-        List<Profile> people = profiles.findAll();
-        for (int iter = 0; iter < people.size(); iter++) {
-            add(signups, people.get(iter).getCreatedAt().toEpochMilli(), 1);
+        // Only the window's sign-ups, and only their dates: add() drops the rest anyway.
+        List<Instant> joined = profiles.signUps(first);
+        for (int iter = 0; iter < joined.size(); iter++) {
+            add(signups, joined.get(iter).toEpochMilli(), 1);
         }
         Map<String, Integer> plays = new HashMap<String, Integer>();
         List<Playback> sessions = playbacks.findByStartedAtGreaterThan(first);

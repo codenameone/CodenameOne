@@ -111,6 +111,8 @@ include::Game-Builder.asciidoc[]
 
 include::Game-Assets.asciidoc[]
 
+include::Platformer-Games.asciidoc[]
+
 include::Flutter-Interop.asciidoc[]
 
 = Data, media and networking
@@ -199,6 +201,8 @@ include::Dash-Implementors-Guide.asciidoc[]
 include::Splat-Implementors-Guide.asciidoc[]
 
 include::Papercut-Implementors-Guide.asciidoc[]
+
+include::Ledge-Implementors-Guide.asciidoc[]
 
 include::Brickyard-Implementors-Guide.asciidoc[]
 

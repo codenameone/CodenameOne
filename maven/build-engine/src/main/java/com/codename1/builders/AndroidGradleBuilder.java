@@ -1738,6 +1738,34 @@ public class AndroidGradleBuilder extends Executor {
     private boolean usesDatabase;
     private boolean visionSupport;
     private boolean inferenceSupport;
+    /// The repositories every generated block lists after the application's own.
+    ///
+    /// whisper.cpp / llama.cpp AARs (PlatformFeatureCatalog) live only in the
+    /// Codename One repository, listed only when one is used so every other
+    /// project resolves exactly as before. Order cannot protect them: the root
+    /// build.gradle's allprojects block and the lines ahead of this one already
+    /// list mavenCentral() (or jcenter()), and Gradle stops at an error that is
+    /// not "not found", so a throttled Central (a 429) failed the build without
+    /// ever asking the one repository that has the artifact. exclusiveContent
+    /// makes Gradle look the group up there and nowhere else, whatever the order,
+    /// across every repository of the project. It needs Gradle 6.2, and the
+    /// version here is the major alone, so 7 and later; older builds keep the
+    /// plain listing.
+    static String defaultRepositories(boolean cn1Natives, String nativesUrl, int gradleVersionInt) {
+        String out = "";
+        if (cn1Natives) {
+            out += gradleVersionInt >= 7
+                    ? "      exclusiveContent {\n"
+                            + "        forRepository { maven { url '" + nativesUrl + "' } }\n"
+                            + "        filter { includeGroup '" + PlatformFeatureCatalog.AI_NATIVES_GROUP + "' }\n"
+                            + "      }\n"
+                    : "      maven { url '" + nativesUrl + "' }\n";
+        }
+        return out + "      google()\n"
+                + "     mavenLocal()\n"
+                + "      mavenCentral()\n";
+    }
+
     /// Default home of the `com.codenameone.natives` artifacts.
     static final String CN1_NATIVES_REPOSITORY = "https://repo.codenameone.com/maven2";
     /// A catalog hit names an artifact in `com.codenameone.natives`.
@@ -8806,16 +8834,8 @@ public class AndroidGradleBuilder extends Executor {
                         "     mavenLocal()\n" +
                         "      mavenCentral()\n";
 
-        injectRepo += "      google()\n" +
-                "     mavenLocal()\n" +
-                "      mavenCentral()\n";
-        if (usesCodenameOneNatives) {
-            // whisper.cpp / llama.cpp AARs (PlatformFeatureCatalog) live only
-            // in the Codename One repository. Listed only when one is used,
-            // so every other project resolves exactly as before.
-            injectRepo += "      maven { url '" + request.getArg("android.cn1NativesRepository",
-                    CN1_NATIVES_REPOSITORY) + "' }\n";
-        }
+        injectRepo += defaultRepositories(usesCodenameOneNatives,
+                request.getArg("android.cn1NativesRepository", CN1_NATIVES_REPOSITORY), gradleVersionInt);
         if(!androidAppBundle && gradleVersionInt < 6 && buildToolsVersionInt < 30){
             gradlePropertiesObject.put("android.enableAapt2", "false");
         }

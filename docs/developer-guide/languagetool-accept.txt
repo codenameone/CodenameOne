@@ -962,6 +962,7 @@ artboard
 artboards
 leaderstat
 Papercut
+Ledge
 Gochi
 Pillow
 ffmpeg
@@ -1002,3 +1003,5 @@ Firestore
 Supabase
 upserts
 Realtime
+Hollowdeep
+Aseprite

@@ -543,7 +543,8 @@ final class MvcTemplates {
                 String encoding = e.attr(attribute);
                 if (!encoding.isEmpty()
                         && !encoding.equalsIgnoreCase("application/x-www-form-urlencoded")
-                        && !encoding.equalsIgnoreCase("multipart/form-data"))
+                        && !encoding.equalsIgnoreCase("multipart/form-data")
+                        && !encoding.equalsIgnoreCase("text/plain"))
                     throw new IllegalArgumentException("Unsupported form encoding: " + encoding);
             }
             String code = value == null ? q(e.attr(attribute)) : value.code;

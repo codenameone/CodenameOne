@@ -128,9 +128,13 @@ public class Catalog {
                     kept.contains(restaurant.getId())));
         }
         sort(out, sort);
-        return out;
+        // A dense city answers the first MAX_NEARBY in the chosen order, not
+        // every restaurant in the delivery radius.
+        return out.size() > MAX_NEARBY ? new ArrayList<RestaurantSummaryDto>(out.subList(0, MAX_NEARBY)) : out;
     }
     // end::savor-nearby[]
+
+    static final int MAX_NEARBY = 200;
 
     private static void sort(List<RestaurantSummaryDto> list, String sort) {
         String by = sort == null ? SORTS[0] : sort;

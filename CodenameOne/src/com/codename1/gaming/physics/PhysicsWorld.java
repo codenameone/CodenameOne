@@ -225,15 +225,51 @@ public class PhysicsWorld {
         if (bodies.remove(body)) {
             world.destroyBody(body.getNativeBody());
         }
+        if (contactDispatcher != null) {
+            contactDispatcher.oneWay.remove(body);
+        }
     }
 
     /// Registers a contact listener notified when bodies start and stop touching.
     public void addContactListener(ContactListener listener) {
+        dispatcher().add(listener);
+    }
+
+    private ContactDispatcher dispatcher() {
         if (contactDispatcher == null) {
             contactDispatcher = new ContactDispatcher();
             world.setContactListener(contactDispatcher);
         }
-        contactDispatcher.add(listener);
+        return contactDispatcher;
+    }
+
+    /// Installs a filter that can let touching bodies pass through each other,
+    /// asked on every step of every contact. Runs after the one-way rule of
+    /// `#setOneWay(PhysicsBody, boolean)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `filter`: the filter, or null for none
+    public void setContactFilter(ContactFilter filter) {
+        dispatcher().filter = filter;
+    }
+
+    /// Makes a body a one-way platform: others land on its top and pass through
+    /// it from below and from the sides, as a jump-through ledge does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `body`: the platform, normally static or kinematic
+    /// - `oneWay`: true to make it one-way, false to make it solid again
+    public void setOneWay(PhysicsBody body, boolean oneWay) {
+        ContactDispatcher d = dispatcher();
+        if (oneWay) {
+            if (!d.oneWay.contains(body)) {
+                d.oneWay.add(body);
+            }
+        } else {
+            d.oneWay.remove(body);
+        }
     }
 
     public void removeContactListener(ContactListener listener) {
@@ -396,6 +432,10 @@ public class PhysicsWorld {
     /// needed.
     private static final class ContactDispatcher implements com.codename1.gaming.physics.box2d.callbacks.ContactListener {
         private final List listeners = new ArrayList();
+        private final List oneWay = new ArrayList();
+        private final com.codename1.gaming.physics.box2d.collision.WorldManifold manifold =
+                new com.codename1.gaming.physics.box2d.collision.WorldManifold();
+        private ContactFilter filter;
 
         void add(ContactListener l) {
             listeners.add(l);
@@ -423,6 +463,38 @@ public class PhysicsWorld {
 
         @Override
         public void preSolve(com.codename1.gaming.physics.box2d.dynamics.contacts.Contact contact, com.codename1.gaming.physics.box2d.collision.Manifold oldManifold) {
+            if (filter == null && oneWay.isEmpty()) {
+                return;
+            }
+            Object ua = contact.getFixtureA().getBody().getUserData();
+            Object ub = contact.getFixtureB().getBody().getUserData();
+            if (!(ua instanceof PhysicsBody) || !(ub instanceof PhysicsBody)) {
+                return;
+            }
+            PhysicsBody a = (PhysicsBody) ua;
+            PhysicsBody b = (PhysicsBody) ub;
+            contact.getWorldManifold(manifold);
+            // Box2D's normal points from A to B with y up; the API is y down.
+            float nx = manifold.normal.x;
+            float ny = -manifold.normal.y;
+            // A one-way platform holds a body only when the body is above it
+            // (the normal from platform to body points up the screen) and is not
+            // rising through it: mid-jump the normal can already point up once
+            // the body's centre passes the platform's, so velocity decides too.
+            // Box2D velocities are y up, so rising is a positive relative y.
+            float rise = contact.getFixtureB().getBody().getLinearVelocity().y
+                    - contact.getFixtureA().getBody().getLinearVelocity().y;
+            if (oneWay.contains(a) && (ny > -0.5f || rise > 0.01f)) {
+                contact.setEnabled(false);
+                return;
+            }
+            if (oneWay.contains(b) && (ny < 0.5f || rise < -0.01f)) {
+                contact.setEnabled(false);
+                return;
+            }
+            if (filter != null && !filter.shouldCollide(a, b, nx, ny)) {
+                contact.setEnabled(false);
+            }
         }
 
         @Override

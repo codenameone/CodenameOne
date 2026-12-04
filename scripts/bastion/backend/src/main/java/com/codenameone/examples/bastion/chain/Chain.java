@@ -720,7 +720,8 @@ public class Chain {
         transfers.save(t);
     }
 
-    @Transactional(readOnly = true)
+    // Read-write: the wallet is opened on first use.
+    @Transactional
     private LedgerAccount wallet(String owner) throws IOException {
         for (LedgerAccount a : ledger.accountsOf(owner)) {
             if (ASSET.equals(a.getAsset()) && AccountKinds.WALLET.equals(a.getKind())) {

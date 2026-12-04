@@ -288,6 +288,57 @@ public class JSONParser implements JSONParseCallback {
         useBooleanDefault = aUseBooleanDefault;
     }
 
+    /// Reports one number token to `callback`: as its literal text when a
+    /// `JSONParser` subclass converts it in `#numberValue(String)`, otherwise
+    /// as a long or a double.
+    private static void number(JSONParseCallback callback, String text) {
+        if (callback instanceof JSONParser) {
+            JSONParser parser = (JSONParser) callback;
+            Object value = parser.numberValue(text);
+            if (value != null) {
+                parser.addValue(value);
+                return;
+            }
+        }
+        if (useLongs(callback) && text.indexOf('.') < 0) {
+            callback.longToken(Long.parseLong(text));
+        } else {
+            callback.numericToken(Double.parseDouble(text));
+        }
+    }
+
+    /// Offered every number as the text the document spells it with, before it
+    /// is converted. A subclass that needs the exact value -- a decimal read
+    /// into fixed point, where going through `double` could round it
+    /// differently on another runtime -- converts the text itself and answers
+    /// the object to store in its place. The default answers null, and the
+    /// number is converted as `#setUseLongsInstance(boolean)` says.
+    ///
+    /// A `NumberFormatException` thrown here reads as "not a number", as it
+    /// does for the built-in conversion; any other exception ends the parse.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the number as written
+    ///
+    /// #### Returns
+    ///
+    /// the value to store, or null to convert the number as usual
+    protected Object numberValue(String text) {
+        return null;
+    }
+
+    /// Stores one value at the current position: under the pending key in an
+    /// object, or at the end of an array.
+    private void addValue(Object value) {
+        if (isStackHash()) {
+            getStackHash().put(currentKey, value);
+            currentKey = null;
+        } else {
+            getStackVec().add(value);
+        }
+    }
+
     private static boolean useLongs(JSONParseCallback callback) {
         if (callback instanceof JSONParser) {
             return ((JSONParser) callback).isUseLongsInstance();
@@ -473,16 +524,7 @@ public class JSONParser implements JSONParseCallback {
                         case '}':
                             if (currentToken.length() > 0) {
                                 try {
-                                    String ct = currentToken.toString();
-                                    if (useLongs(callback)) {
-                                        if (ct.indexOf('.') > -1) {
-                                            callback.numericToken(Double.parseDouble(ct));
-                                        } else {
-                                            callback.longToken(Long.parseLong(ct));
-                                        }
-                                    } else {
-                                        callback.numericToken(Double.parseDouble(ct));
-                                    }
+                                    number(callback, currentToken.toString());
                                     if (lastKey != null) {
                                         callback.keyValue(lastKey, currentToken.toString());
                                         lastKey = null;
@@ -507,16 +549,7 @@ public class JSONParser implements JSONParseCallback {
                         case ']':
                             if (currentToken.length() > 0) {
                                 try {
-                                    String ct = currentToken.toString();
-                                    if (useLongs(callback)) {
-                                        if (ct.indexOf('.') > -1) {
-                                            callback.numericToken(Double.parseDouble(ct));
-                                        } else {
-                                            callback.longToken(Long.parseLong(ct));
-                                        }
-                                    } else {
-                                        callback.numericToken(Double.parseDouble(ct));
-                                    }
+                                    number(callback, currentToken.toString());
                                     if (lastKey != null) {
                                         callback.keyValue(lastKey, currentToken.toString());
                                         lastKey = null;
@@ -545,16 +578,7 @@ public class JSONParser implements JSONParseCallback {
                         case ',':
                             if (currentToken.length() > 0) {
                                 try {
-                                    String ct = currentToken.toString();
-                                    if (useLongs(callback)) {
-                                        if (ct.indexOf('.') > -1) {
-                                            callback.numericToken(Double.parseDouble(ct));
-                                        } else {
-                                            callback.longToken(Long.parseLong(ct));
-                                        }
-                                    } else {
-                                        callback.numericToken(Double.parseDouble(ct));
-                                    }
+                                    number(callback, currentToken.toString());
                                     if (lastKey != null) {
                                         callback.keyValue(lastKey, currentToken.toString());
                                         lastKey = null;

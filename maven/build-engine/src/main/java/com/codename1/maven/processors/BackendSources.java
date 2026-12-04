@@ -94,7 +94,7 @@ final class BackendSources {
             if (aspect.timed != null || aspect.counted != null) {
                 layers.add("metrics");
             }
-            boolean secured = aspect.security != null;
+            boolean secured = aspect.secured();
             for (int i = 0; i < layers.size(); i++) {
                 boolean outermost = i == layers.size() - 1 && aspect.async == null && !secured;
                 String name = outermost ? m.getName() : m.getName() + "$cn1" + layers.get(i);
@@ -124,12 +124,34 @@ final class BackendSources {
                 sb.append("        com.codename1.backend.security.Authentication ")
                   .append(MethodSecurityCompiler.AUTH).append(" = ")
                   .append(MethodSecurityCompiler.RUNTIME).append(".authentication();\n");
-                sb.append("        if (!(").append(aspect.security).append(")) {\n");
-                sb.append("            throw ").append(MethodSecurityCompiler.RUNTIME)
-                  .append(".denied(").append(MethodSecurityCompiler.AUTH).append(", ")
-                  .append(quote(cls.getBinaryName() + "." + m.getName())).append(");\n");
-                sb.append("        }\n");
-                sb.append("        ").append(isVoid ? "" : "return ").append(inner).append(";\n");
+                String denied = "            throw " + MethodSecurityCompiler.RUNTIME + ".denied("
+                        + MethodSecurityCompiler.AUTH + ", "
+                        + quote(cls.getBinaryName() + "." + m.getName()) + ");\n";
+                // Spring's order: @PreFilter, @PreAuthorize, the call,
+                // @PostFilter, then @PostAuthorize on what is left.
+                if (aspect.preFilter != null) {
+                    filter(sb, "a" + aspect.preFilterIndex, args[aspect.preFilterIndex],
+                            aspect.preFilterElement, aspect.preFilter);
+                }
+                if (aspect.security != null) {
+                    sb.append("        if (!(").append(aspect.security).append(")) {\n")
+                      .append(denied).append("        }\n");
+                }
+                if (aspect.postAuthorize == null && aspect.postFilter == null) {
+                    sb.append("        ").append(isVoid ? "" : "return ").append(inner)
+                      .append(";\n");
+                } else {
+                    sb.append("        ").append(retType).append(" cn1Ret = ").append(inner)
+                      .append(";\n");
+                    if (aspect.postFilter != null) {
+                        filter(sb, "cn1Ret", ret, aspect.postFilterElement, aspect.postFilter);
+                    }
+                    if (aspect.postAuthorize != null) {
+                        sb.append("        if (!(").append(aspect.postAuthorize).append(")) {\n")
+                          .append(denied).append("        }\n");
+                    }
+                    sb.append("        return cn1Ret;\n");
+                }
                 sb.append("    }\n\n");
                 for (Map.Entry<String, String> bean : aspect.securityBeans.entrySet()) {
                     beanAccessor(bean.getKey(), bean.getValue());
@@ -138,6 +160,52 @@ final class BackendSources {
         }
         sb.append("}\n");
         out.put(a.helperBinary, flushMembers(sb.toString()));
+    }
+
+    /// Filters `var` -- a collection in place through its iterator, as Spring
+    /// does, or an array into a shorter copy -- keeping the elements for which
+    /// `test`, over the typed local `cn1Item`, holds.
+    private void filter(StringBuilder sb, String var, Type type, String element, String test) {
+        sb.append("        if (").append(var).append(" != null) {\n");
+        if (type.getSort() == Type.ARRAY) {
+            sb.append("            boolean[] cn1Keep = new boolean[").append(var)
+              .append(".length];\n");
+            sb.append("            int cn1Kept = 0;\n");
+            sb.append("            for (int cn1I = 0; cn1I < ").append(var).append(".length; cn1I++) {\n");
+            sb.append("                ").append(element).append(" cn1Item = ").append(var)
+              .append("[cn1I];\n");
+            sb.append("                if (").append(test).append(") {\n");
+            sb.append("                    cn1Keep[cn1I] = true;\n                    cn1Kept++;\n");
+            sb.append("                }\n            }\n");
+            sb.append("            if (cn1Kept != ").append(var).append(".length) {\n");
+            String alloc = element.indexOf('[') < 0 ? element + "[cn1Kept]"
+                    : element.substring(0, element.indexOf('[')) + "[cn1Kept]"
+                            + element.substring(element.indexOf('['));
+            sb.append("                ").append(element).append("[] cn1Out = new ").append(alloc)
+              .append(";\n");
+            sb.append("                int cn1At = 0;\n");
+            sb.append("                for (int cn1I = 0; cn1I < ").append(var).append(".length; cn1I++) {\n");
+            sb.append("                    if (cn1Keep[cn1I]) {\n                        cn1Out[cn1At++] = ")
+              .append(var).append("[cn1I];\n                    }\n                }\n");
+            sb.append("                ").append(var).append(" = cn1Out;\n            }\n");
+        } else {
+            boolean object = "Object".equals(element) || "java.lang.Object".equals(element);
+            sb.append("            for (java.util.Iterator cn1It = ((java.util.Collection) ")
+              .append(var).append(").iterator(); cn1It.hasNext();) {\n");
+            sb.append("                Object cn1Raw = cn1It.next();\n");
+            if (!object) {
+                // Never a bare cast: on the translated runtime a failed one does
+                // not throw. An element of another type is removed.
+                sb.append("                if (cn1Raw != null && !(cn1Raw instanceof ").append(element)
+                  .append(")) {\n                    cn1It.remove();\n                    continue;\n")
+                  .append("                }\n");
+            }
+            sb.append("                ").append(element).append(" cn1Item = ")
+              .append(object ? "" : "(" + element + ") ").append("cn1Raw;\n");
+            sb.append("                if (!(").append(test).append(")) {\n")
+              .append("                    cn1It.remove();\n                }\n            }\n");
+        }
+        sb.append("        }\n");
     }
 
     private void transaction(StringBuilder sb, BackendBeans.Aspect aspect, String inner,

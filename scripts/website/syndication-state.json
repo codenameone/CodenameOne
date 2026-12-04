@@ -3701,6 +3701,31 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-03T01:09:24+00:00"
+      },
+      "devto": {
+        "id": 5176714,
+        "url": "https://dev.to/codenameone/brickyard-launch-your-own-game-platform-with-the-studio-inside-the-app-1ak5",
+        "syndicated_at": "2026-12-03T14:41:09+00:00"
+      }
+    },
+    "full-shopify-clone-in-three-days": {
+      "hashnode": {
+        "url": "https://debugagent.com/we-built-a-full-shopify-clone-in-three-days",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b12109f26429305d61798ac",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-04T01:01:09+00:00"
+      },
+      "foojay": {
+        "id": 527,
+        "url": "https://github.com/foojayio/website/pull/527",
+        "pull_request_url": "https://github.com/foojayio/website/pull/527",
+        "status": "submitted",
+        "published": false,
+        "syndicated_at": "2026-12-04T01:01:41+00:00"
       }
     }
   }
