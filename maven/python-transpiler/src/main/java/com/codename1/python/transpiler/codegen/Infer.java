@@ -10449,7 +10449,7 @@ final class Infer {
     /// arguments through a door, whose generic body stored them and
     /// guarded every field of the vectors and the tree.
     private Ty anyField(Ty r, String attr) {
-        if (shadow || p.done || r.k != Ty.K.OBJECT || !closedName(attr)) {
+        if (shadow || !r.wide() || !p.closed || facts == null || facts.javaAnswers(attr)) {
             return null;
         }
         List<Layouts.Cls> owners = p.fieldOwners.get(attr);
@@ -10465,6 +10465,16 @@ final class Infer {
         for (Layouts.Cls o : owners) {
             if (!classLive(o)) {
                 continue;
+            }
+            Infer h = p.home.get(o);
+            if (h == null || h.facts == null || h.facts.computedStoreReaches(o.def)) {
+                // A setattr by a computed name may put anything there.
+                return null;
+            }
+            Set<String> u = p.unknownStores.get(o);
+            if (u != null && u.contains(attr)) {
+                // A guarded field holds values its slot type does not say.
+                return null;
             }
             t = mix(t, fieldType(o, attr));
         }
@@ -13192,6 +13202,8 @@ final class Infer {
         return b.toString();
     }
 }
+
+
 
 
 
