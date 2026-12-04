@@ -48,6 +48,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import com.codenameone.office.storage.FileEntry;
 import java.util.Map;
 import java.util.Set;
 
@@ -76,6 +77,7 @@ public class ServerStorageEndToEndTest {
 
     static final class Server {
         final Map<String, Doc> docs = new HashMap<String, Doc>();
+        final Map<String, Doc> trashed = new HashMap<String, Doc>();
         final Map<String, String> keys = new HashMap<String, String>();
         final List<String[]> wraps = new ArrayList<String[]>();
         final List<String> bodies = new ArrayList<String>();
@@ -153,15 +155,30 @@ public class ServerStorageEndToEndTest {
             }
 
             public void delete(String id, OnComplete<Response<DocumentDto>> c) {
-                answer(c, s.docs.remove(id) != null, null);
+                Doc gone = s.docs.remove(id);
+                if (gone != null) {
+                    s.trashed.put(id, gone);
+                }
+                answer(c, gone != null, null);
             }
 
             public void trash(OnComplete<Response<List<DocumentDto>>> c) {
-                answer(c, true, new java.util.ArrayList<DocumentDto>());
+                List<DocumentDto> out = new ArrayList<DocumentDto>();
+                for (Map.Entry<String, Doc> e : s.trashed.entrySet()) {
+                    if (e.getValue().owner.equals(user)) {
+                        out.add(new DocumentDto(e.getKey(), e.getValue().title, user, "owner", 0L, 0L, false));
+                    }
+                }
+                answer(c, true, out);
             }
 
             public void restore(String id, OnComplete<Response<DocumentDto>> c) {
-                answer(c, false, null);
+                Doc d = s.trashed.get(id);
+                boolean ok = d != null && d.owner.equals(user);
+                if (ok) {
+                    s.docs.put(id, s.trashed.remove(id));
+                }
+                answer(c, ok, ok ? s.describe(id) : null);
             }
 
             public void shares(String id, OnComplete<Response<List<ShareDto>>> c) {
@@ -283,6 +300,22 @@ public class ServerStorageEndToEndTest {
         } catch (IOException expected) {
             assertTrue(expected.getMessage() != null);
         }
+    }
+
+    @Test
+    public void deleteMovesToTrashAndRestoreBringsItBack() throws Exception {
+        Server s = new Server();
+        ServerStorageProvider alice = client(s, DeviceIdentity.generate("alice"), new KeyPins());
+        String id = alice.save(null, "Draft", utf8("notes"));
+        alice.delete(id);
+        assertTrue(alice.list().isEmpty());
+        List<FileEntry> trash = alice.trash();
+        assertEquals(1, trash.size());
+        assertEquals("Draft", trash.get(0).getTitle());
+        alice.restore(id);
+        assertTrue(alice.trash().isEmpty());
+        assertEquals(id, alice.list().get(0).getId());
+        assertEquals("notes", new String(alice.load(id), StandardCharsets.UTF_8));
     }
 
     @Test

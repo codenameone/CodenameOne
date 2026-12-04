@@ -75,6 +75,27 @@ public final class HomeScreen {
         /// - `query`: what was typed
         default void searchContents(String query) {
         }
+
+        /// Deletes a listed file. On an Office server that moves it to the trash.
+        ///
+        /// #### Parameters
+        ///
+        /// - `entry`: the file
+        default void delete(FileEntry entry) {
+        }
+
+        /// Whether the place being shown keeps a trash [#showTrash()] can open.
+        ///
+        /// #### Returns
+        ///
+        /// true for an Office server
+        default boolean hasTrash() {
+            return false;
+        }
+
+        /// Shows the trash of the place being shown.
+        default void showTrash() {
+        }
     }
 
     /// One place in the sidebar.
@@ -188,6 +209,11 @@ public final class HomeScreen {
         main.add(templates);
 
         main.add(Shell.label("Recent", "SectionHeading"));
+        if (host.hasTrash()) {
+            Button trash = Shell.button("Trash", FontImage.MATERIAL_DELETE, "SectionAction", ev -> host.showTrash());
+            trash.setName("trash");
+            main.add(FlowLayout.encloseIn(trash));
+        }
         final Container recent = new Container(new FlowLayout());
         final List<Component> cards = new ArrayList<Component>();
         final List<String> titles = new ArrayList<String>();
@@ -206,7 +232,13 @@ public final class HomeScreen {
         } else {
             long now = System.currentTimeMillis();
             for (final FileEntry fe : files) {
-                Component card = fileCard(fe, now, () -> host.open(fe));
+                Button delete = new Button("", "CardMeta");
+                delete.setMaterialIcon(FontImage.MATERIAL_DELETE, 3.4f);
+                delete.setName("delete-" + fe.getId());
+                delete.setAccessibilityText("Delete " + fe.getTitle());
+                delete.addActionListener(ev -> host.delete(fe));
+                Component card = BoxLayout.encloseY(fileCard(fe, now, () -> host.open(fe)),
+                        FlowLayout.encloseRight(delete));
                 cards.add(card);
                 titles.add(fe.getTitle() == null ? "" : fe.getTitle());
                 recent.add(card);

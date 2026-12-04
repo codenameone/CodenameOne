@@ -309,6 +309,33 @@ public class OfficeApp extends Lifecycle {
             public void openFile() {
                 OfficeApp.this.openFile();
             }
+
+            @Override
+            public void delete(FileEntry fe) {
+                String note = storage instanceof ServerStorageProvider
+                        ? "Move \"" + fe.getTitle() + "\" to the trash?"
+                        : "Delete \"" + fe.getTitle() + "\" from this device? This cannot be undone.";
+                if (!Dialog.show("Delete", note, "Delete", "Cancel")) {
+                    return;
+                }
+                try {
+                    // the provider also drops the file from the private search index
+                    storage.delete(fe.getId());
+                } catch (IOException ex) {
+                    Dialog.show("Cannot delete", ex.getMessage(), "OK", null);
+                }
+                showFiles();
+            }
+
+            @Override
+            public boolean hasTrash() {
+                return storage instanceof ServerStorageProvider;
+            }
+
+            @Override
+            public void showTrash() {
+                showTrashOf((ServerStorageProvider) storage);
+            }
         }, places, key, storage.getName(), files, error);
         AppMenus m = new AppMenus();
         appMenu(m, f);
@@ -321,6 +348,25 @@ public class OfficeApp extends Lifecycle {
         helpMenu(m);
         m.install(f);
         f.show();
+    }
+
+    /// Shows a server's trash; restoring a file refreshes it.
+    void showTrashOf(final ServerStorageProvider server) {
+        List<FileEntry> trashed;
+        try {
+            trashed = server.trash();
+        } catch (IOException ex) {
+            Dialog.show("Cannot list the trash", ex.getMessage(), "OK", null);
+            return;
+        }
+        com.codenameone.office.ui.TrashView.show(trashed, fe -> {
+            try {
+                server.restore(fe.getId());
+            } catch (IOException ex) {
+                Dialog.show("Cannot restore", ex.getMessage(), "OK", null);
+            }
+            showTrashOf(server);
+        }, this::showFiles);
     }
 
     // where a file opened in another format is saved back to, handed from opening to its editor

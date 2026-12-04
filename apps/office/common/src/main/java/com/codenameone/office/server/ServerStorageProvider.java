@@ -455,6 +455,40 @@ public final class ServerStorageProvider implements StorageProvider {
         cryptos.remove(id);
     }
 
+    /// The caller's trashed documents, which [#delete(String)] moved there.
+    ///
+    /// #### Returns
+    ///
+    /// the trashed files
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the server cannot be reached
+    public List<FileEntry> trash() throws IOException {
+        List<DocumentDto> docs = await((a, d) -> a.trash(d));
+        List<FileEntry> out = new ArrayList<FileEntry>();
+        if (docs != null) {
+            for (DocumentDto doc : docs) {
+                out.add(new FileEntry(doc.id(), doc.title(), doc.updatedAt()));
+            }
+        }
+        return out;
+    }
+
+    /// Takes a document out of the trash.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when it cannot be restored
+    public void restore(final String id) throws IOException {
+        DocumentDto doc = this.<DocumentDto>await((a, d) -> a.restore(id, d));
+        remember(doc);
+    }
+
     private <T> T await(Call<DocumentApi, T> call) throws IOException {
         if (api == null) {
             throw new IOException("Not connected to an Office server");
