@@ -227,13 +227,13 @@ Sunday's {{< post-link path="/blog/build-a-side-scroller-your-server-can-verify"
 
 ### Design files become forms
 
-`mvn cn1:import-design` turns a Figma link, a `.fig` or Sketch file, a PSD, an SVG or a React or HTML prototype into a Codename One form: a generated base class, a subclass you own, a stylesheet and a unit test. You review it in a workbench, or let your agent drive the same steps through MCP tools. Monday's {{< post-link path="/blog/turn-figma-sketch-and-html-into-forms" text="article" >}} walks through it.
+`mvn cn1:import-design` turns a Figma link, a `.fig` or Sketch file, a PSD, an SVG or a React or HTML prototype into a Codename One form: a generated base class, a subclass you own, a stylesheet and a unit test. You review it in a workbench, or let your agent drive the same steps through MCP tools. It isn't a language model guessing at your design: the import is deterministic, and every guess it makes is listed as an issue. Monday's {{< post-link path="/blog/turn-figma-sketch-and-html-into-forms" text="article" >}} walks through it.
 
 <video controls playsinline preload="metadata" poster="/blog/media-1204/design-import-tour.jpg" style="width:100%;height:auto;display:block;margin:16px auto" aria-label="A tour of Design Import"><source src="/blog/media-1204/design-import-tour.mp4" type="video/mp4"><a href="/blog/media-1204/design-import-tour.mp4">Download the Design Import tour</a>.</video>
 
 ### Review agent code with pictures
 
-Your agent just changed 120 files. `mvn cn1:visualize` opens a window that shows where the change is, which methods matter most, and a before and after flowchart of each one. Click Ask on any box or line and your agent explains it right there, step by step. Tuesday's {{< post-link path="/blog/review-ai-generated-code-visually" text="article" >}} shows a real review.
+Your agent just changed 120 files. Ask it to walk you through them, and it opens the Code Visualizer and connects to it: a window that shows where the change is, which methods matter most, and a before and after flowchart of each one. Click Ask on any box or line and your agent explains it right there, step by step. The charts come from the Java compiler, not a model, so the agent explains what was measured rather than guessing at it. Tuesday's {{< post-link path="/blog/review-ai-generated-code-visually" text="article" >}} shows a real review.
 
 ![The Code Visualizer highlights view with before and after flowcharts](/blog/media-1204/code-visualizer-highlights.png)
 

@@ -70,11 +70,9 @@ My favorite issue is `flattened`. Hand it a screenshot or a PSD with every layer
 
 ## Or let your agent do it
 
-Everything the workbench does is also an MCP tool: open a design, list its screens, run the stages, read the tree and the issues, override a layer's role or layout, render a preview at any width, score it against the design, and write the sources.
+Everything the workbench does is also an MCP tool: open a design, list its screens, run the stages, read the tree and the issues, override a layer's role or layout, render a preview at any width, score it against the design, and write the sources. You don't wire any of that up yourself. The Codename One agent skill that every Initializr project ships with tells your coding agent the tool exists and how to use it, so you ask for the screen and the agent runs the import.
 
-```bash
-./design-import.sh --mcp-stdio
-```
+Note what the agent is and isn't doing. Design Import itself is not a language model. It's a deterministic pipeline: the same design gives the same form every time, and every guess it makes is written down as an issue. The agent decides what to do about those issues, but it never makes up the layout, the colors or the spacing. Those come from the design file.
 
 So the loop becomes: you paste the Figma link into your agent, it imports, renders the preview next to the design, sees that "Forgot password?" came in as a label instead of a link, sets the role, scores again, and writes the form. You review the diff, not the pixels.
 

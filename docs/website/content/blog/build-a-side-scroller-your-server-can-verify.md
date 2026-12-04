@@ -91,8 +91,6 @@ Here's level 1-2 of Ledge, "Ladder Hill", trimmed to nine of its sixteen rows an
 
 `#` is solid ground, `=` is a one-way platform you can jump up through, `H` is a ladder, `^` is a hazard, `/` and `\` are slopes, and `~` is water. You can see the level before you run it. You can diff it in a pull request. And you can ask a language model to write one, because it's text, which is exactly what Ledge's on-device editor does when a model is configured.
 
-![The level code on the left and the running game on the right](/blog/media-1204/platformer-code.png)
-
 ## The solver proves a level can be finished
 
 A generated level, or one a player drew on the bus, might be impossible. `Solver` searches for an input log that reaches the goal, keeping the shortest input to every place the hero has reached and exploring outward from the places nearest the goal.
