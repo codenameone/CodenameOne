@@ -4,7 +4,7 @@ slug: server-for-1-dollar-per-month
 url: /blog/server-for-1-dollar-per-month/
 date: '2026-12-04'
 author: Shai Almog
-description: "An indie developer has two cheap ways to put a backend behind a new app: a serverless platform such as Firebase, Supabase or Lambda, or a server of their own. Five Codename One backends fit on one $5 server, so your own server now costs about a dollar a month per app. The real difference is the bill you can't predict: a busy server gets slower, a busy serverless app gets an invoice."
+description: "A new app's backend is either serverless or a server of your own. Five Codename One backends fit on one $5 server, so your own server now costs about a dollar a month per app. The real difference is the bill you can't predict: a busy server gets slower, a busy serverless app gets an invoice."
 feed_html: "<img src=\"https://www.codenameone.com/blog/server-for-1-dollar-per-month.jpg\" alt=\"A Java server for one dollar per month\" /> Five Java backends on one $5 server, 20 MB each at idle, deployed by your agent. Or start on Firebase or Supabase with the new REST clients. Plus read-only transactions, gRPC, a deterministic platformer engine, Design Import, the Code Visualizer, a tutoring template and twenty new components."
 series: ["release-2026-12-04"]
 ---
@@ -124,14 +124,14 @@ Every project from the [Initializr](https://start.codenameone.com/) ships an age
 
 | Template | What it does |
 | --- | --- |
-| `build-linux.sh` | Packages the backend for Linux in a container, from macOS or Windows |
+| `build-linux.sh` | Packages the backend for Linux inside a Podman or Docker container, so a Mac can build the binary a Linux server runs |
 | `server-setup.sh` | Prepares the server once, with a separate user to run the app and one to deploy it |
 | `myapp.service` and `env.example` | The systemd unit, and secrets kept on the server, never in git |
 | `Caddyfile` | HTTPS with automatic certificates |
 | `deploy.sh` and `rollback.sh` | A release, and the way back when one goes wrong |
 | `deploy.yml` | Optional GitHub Actions, so every push to `main` redeploys |
 
-The skill also knows the traps that eat an evening. The backend compiles for the machine it runs on, so a Mac produces a Mac binary, and the skill packages on Linux instead. The binary links against the system's OpenSSL, so it builds on the same distribution the server runs and checks with `ldd` that nothing is missing. And it verifies the deployment before it reports success, then switches your apps to the HTTPS address.
+The skill also knows the traps that eat an evening. The backend compiles for the machine it runs on, so a Mac produces a Mac binary, and the skill packages inside a Linux container or on a Linux CI runner instead. The binary links against the system's OpenSSL, so it builds on the same distribution the server runs and checks with `ldd` that nothing is missing. And it verifies the deployment before it reports success, then switches your apps to the HTTPS address.
 
 So in practice you rent a $5 server, give your agent SSH access and a domain, and say "deploy this." When a second app is ready, it goes on the same box.
 
@@ -212,7 +212,7 @@ The same release adds gRPC in all four call shapes, server and client, generated
 
 ### A platformer engine that never uses a float
 
-`com.codename1.gaming.platformer` is a new 2D and 2.5D side scroller engine in core. It's deterministic: 16.16 fixed point math, a fixed 60 ticks per second and a seeded random generator. That's what lets the server replay a player's run tick for tick from 10 bits of input per frame and reject a fake high score. Levels are plain text you can read:
+`com.codename1.gaming.platformer` is a new 2D and 2.5D side scroller engine in core. It's deterministic: 16.16 fixed point math, a fixed 60 ticks per second and a seeded random generator. That's what lets the server replay a player's run tick for tick from 10 bits of input per frame and reject a fake high score. Levels are plain text, one character per tile. In this slice of a level, `#` is solid ground, `=` a platform you can jump up through, `H` a ladder and `^` spikes, so you can see the ladders and the spikes before you ever run it:
 
 ```text
 "............................=======.....H.................H...",
@@ -239,7 +239,11 @@ Your agent just changed 120 files. `mvn cn1:visualize` opens a window that shows
 
 ### Lingo, a tutoring business in a template
 
-Lingo is a language learning app with an AI tutor that can run on the phone, pronunciation scored word by word, teachers who publish courses and teach live classes, and certificates anyone can verify. It's a template in the Initializr, MIT-0 licensed. Wednesday's {{< post-link path="/blog/launch-a-language-tutoring-app" text="article" >}} has the tour.
+Lingo is a language learning app with an AI tutor that can run on the phone, pronunciation scored word by word, teachers who publish courses and teach live classes, and certificates anyone can verify. It's a template in the Initializr, MIT-0 licensed.
+
+<video controls playsinline preload="metadata" poster="/blog/media-1204/lingo-1-pronunciation-lesson.jpg" style="width:100%;max-width:420px;height:auto;display:block;margin:16px auto" aria-label="A Lingo pronunciation lesson scored word by word"><source src="/blog/media-1204/lingo-1-pronunciation-lesson.mp4" type="video/mp4"><a href="/blog/media-1204/lingo-1-pronunciation-lesson.mp4">Download the Lingo lesson video</a>.</video>
+
+Wednesday's {{< post-link path="/blog/launch-a-language-tutoring-app" text="article" >}} has the tour.
 
 ### Twenty components you won't have to write
 
@@ -251,6 +255,8 @@ Core gained `SwipeDeck`, `SlideToConfirm`, `CreditCardField`, `CountryPicker`, `
 
 The simulator's skins menu used to be a pile. It's now grouped into Phone, Tablet, Watch and Desktop, and ships 49 device skins out of the box: 10 iPhones, 10 Android phones, 5 foldables, 10 iPads, 10 Android tablets and 4 watches, plus Mac, Windows and Linux desktop frames. Every skin is drawn in code from the device's screen size, density, cutout, safe areas and hinge, so there's nothing to download and nothing to go stale. Your own skins and the Skin Designer sit right under the built-in groups.
 
+![The 49 built-in simulator skins: phones, foldables, tablets and watches](/blog/media-1204/simulator-skins.png)
+
 ### StoreKit 2, opt-in
 
 iOS and Mac builds can now use StoreKit 2 with one build hint:
@@ -259,7 +265,7 @@ iOS and Mac builds can now use StoreKit 2 with one build hint:
 codename1.arg.ios.storeKit2=true
 ```
 
-Your purchase code doesn't change. `Purchase` and the callbacks you already use work as before, and two new callbacks report Ask to Buy approvals and refunds. Transactions are verified on the device, and one isn't finished until its receipt is saved. One thing does change: `Receipt.getOrderData()` becomes a signed JWS transaction instead of the old base64 receipt, and Apple's deprecated `verifyReceipt` endpoint rejects it. If your server validates receipts that way, move it to JWS or App Store Server API verification first. Commerce accepts both already. Apple adds new features only to StoreKit 2, so plan on turning it on.
+Your purchase code doesn't change. `Purchase` and the callbacks you already use work as before, and two new callbacks report Ask to Buy approvals and refunds. Transactions are verified on the device, and one isn't finished until its receipt is saved. One thing does change: `Receipt.getOrderData()` becomes a signed JWS transaction instead of the old base64 receipt, and Apple's deprecated `verifyReceipt` endpoint rejects it. If your server validates receipts that way, move it to JWS or App Store Server API verification first. Commerce accepts both already. Apple adds new features only to StoreKit 2, so plan on turning it on. [StoreKit 2 on iOS and macOS](/developer-guide/#storekit-2) in the developer guide covers the switch and testing with StoreKit configuration files.
 
 ## Pick the bill you can live with
 
