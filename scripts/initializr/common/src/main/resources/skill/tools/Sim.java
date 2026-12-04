@@ -56,6 +56,11 @@
 /// e.g. `java Sim.java --visualizer call visualizer_listen` (see
 /// references/code-visualizer.md).
 ///
+/// --design-import talks to the Design Import wizard (`./mvnw cn1:import-design`): its port is
+/// CN1_DESIGN_IMPORT_PORT, else what it wrote to target/cn1-design-import.port (Gradle:
+/// build/cn1-design-import.port). Use `tools` and `call` with it (see
+/// references/mockup-comparison.md).
+///
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -72,19 +77,24 @@ import java.util.regex.Pattern;
 public class Sim {
     private static int port = 8765;
     private static boolean visualizer;
+    private static boolean designImport;
     private static int nextId = 1;
 
     public static void main(String[] argv) throws Exception {
         List<String> args = new ArrayList<>(List.of(argv));
         visualizer = args.remove("--visualizer");
-        String env = System.getenv(visualizer ? "CN1_VISUALIZER_PORT" : "CN1_MCP_PORT");
+        designImport = args.remove("--design-import");
+        String env = System.getenv(designImport ? "CN1_DESIGN_IMPORT_PORT"
+                : visualizer ? "CN1_VISUALIZER_PORT" : "CN1_MCP_PORT");
         boolean found = false;
         if (env != null && !env.isBlank()) {
             port = Integer.parseInt(env.trim());
             found = true;
         } else {
             // cn1:agent records the port it chose (8765, or a free one when 8765 is taken).
-            String[] files = visualizer
+            String[] files = designImport
+                    ? new String[] {"target/cn1-design-import.port", "build/cn1-design-import.port"}
+                    : visualizer
                     ? new String[] {"target/cn1-visualizer.port", "build/cn1-visualizer.port"}
                     : new String[] {"common/target/cn1-agent.port", "target/cn1-agent.port", "build/cn1-agent.port"};
             for (String f : files) {
@@ -103,6 +113,12 @@ public class Sim {
             args.remove(p);
             found = true;
         }
+        if (designImport && !found) {
+            System.err.println("The Design Import wizard is not open: no target/cn1-design-import.port"
+                    + " (Gradle: build/cn1-design-import.port) here. Start `./mvnw cn1:import-design &`"
+                    + " (Gradle: ./gradlew importDesign &) from the project root, or pass --port.");
+            System.exit(1);
+        }
         if (visualizer && !found) {
             // The window writes the file once it serves; without it there is nothing to
             // reach, and a guessed port may belong to some other program.
@@ -118,7 +134,10 @@ public class Sim {
         try {
             dispatch(args);
         } catch (java.net.SocketException ex) {
-            System.err.println(visualizer
+            System.err.println(designImport
+                    ? "The Design Import wizard is not answering on 127.0.0.1:" + port + ". If it is still opening,"
+                    + " try again in a few seconds; otherwise start `./mvnw cn1:import-design &` again."
+                    : visualizer
                     ? "The Code Visualizer is not answering on 127.0.0.1:" + port + ". If it is still opening, try"
                     + " again in a few seconds; otherwise a window that was killed left target/cn1-visualizer.port"
                     + " behind: delete it and start `./mvnw cn1:visualize &` (Gradle: ./gradlew visualize &)."
