@@ -221,7 +221,7 @@ public class Workflows {
         for (WorkflowEvent e : all) {
             allowed |= actor.equals(e.getActor());
             out.add(new WorkflowEventDto(e.getAt().toString(), e.getActor(), e.getDecision(), e.getStep(),
-                    e.getComment(), e.getSignature()));
+                    e.getComment(), e.getSignature(), ""));
         }
         if (!allowed) {
             throw new ResponseStatusException(403, "Not your approval");

@@ -61,6 +61,23 @@ public class LtiLaunchRecord {
     @Column(nullable = false)
     private String deepLinkData = "";
 
+    @Column(nullable = false, type = "VARCHAR(32)")
+    private String documentId = "";
+
+    @Column(nullable = false)
+    private String fileName = "";
+
+    @Column(nullable = false)
+    private String fileType = "";
+
+    /// The file last submitted through deep linking, Base64, served by [LtiFileEndpoint].
+    @Column(nullable = false)
+    private String fileData = "";
+
+    /// Bumped by every deep-linking submission, so a link to an earlier file stops working.
+    @Column(nullable = false)
+    private int fileVersion;
+
     /// The id.
     public String getId() {
         return id;
@@ -159,5 +176,55 @@ public class LtiLaunchRecord {
     /// Sets the value of [#getDeepLinkData].
     public void setDeepLinkData(String v) {
         this.deepLinkData = v == null ? "" : v;
+    }
+
+    /// The Office document the submitted file was exported from, or empty.
+    public String getDocumentId() {
+        return documentId;
+    }
+
+    /// Sets the value of [#getDocumentId].
+    public void setDocumentId(String v) {
+        this.documentId = v == null ? "" : v;
+    }
+
+    /// The submitted file's name.
+    public String getFileName() {
+        return fileName;
+    }
+
+    /// Sets the value of [#getFileName].
+    public void setFileName(String v) {
+        this.fileName = v == null ? "" : v;
+    }
+
+    /// The submitted file's media type.
+    public String getFileType() {
+        return fileType;
+    }
+
+    /// Sets the value of [#getFileType].
+    public void setFileType(String v) {
+        this.fileType = v == null ? "" : v;
+    }
+
+    /// The submitted file, Base64.
+    public String getFileData() {
+        return fileData;
+    }
+
+    /// Sets the value of [#getFileData].
+    public void setFileData(String v) {
+        this.fileData = v == null ? "" : v;
+    }
+
+    /// The version of the submitted file that a download link must name.
+    public int getFileVersion() {
+        return fileVersion;
+    }
+
+    /// Sets the value of [#getFileVersion].
+    public void setFileVersion(int v) {
+        this.fileVersion = v;
     }
 }

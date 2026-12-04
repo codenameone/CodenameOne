@@ -147,17 +147,21 @@ public class WorkflowEndpoint implements WorkflowApiServer {
         String name = in.fileName() == null ? "document" : in.fileName();
         String type = in.contentType() == null ? "application/octet-stream" : in.contentType();
         String receipt;
+        String returnPage = "";
         if ("email".equals(t.getKind())) {
             MailSender.current().send(Mail.to(t.getUrl()).subject("Submission: " + name)
                     .text(Caller.name() + " submitted " + name + ".").attach(name, type, file).build());
             receipt = "mailed";
         } else if ("lti".equals(t.getKind())) {
-            // an AGS score for the user's recorded launch, never a webhook post to the platform
-            receipt = lti.submit(Caller.name(), t, name);
+            // an AGS score for the user's recorded launch, or for a deep-linking launch the
+            // file as a signed link in the response the client opens; never a webhook post
+            LtiSubmissions.Result r = lti.submit(Caller.name(), t, name, type, file, in.documentId());
+            receipt = r.getReceipt();
+            returnPage = r.getReturnPage();
         } else {
             receipt = post(t, name, type, file, in.documentId());
         }
-        return new WorkflowEventDto(Instant.now().toString(), Caller.name(), "submit", 0, receipt, "");
+        return new WorkflowEventDto(Instant.now().toString(), Caller.name(), "submit", 0, receipt, "", returnPage);
     }
 
     /// Webhook: the file is the body, the

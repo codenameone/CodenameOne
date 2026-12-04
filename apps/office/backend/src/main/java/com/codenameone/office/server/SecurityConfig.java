@@ -131,7 +131,8 @@ public class SecurityConfig {
     @Order(0)
     public SecurityFilterChain discovery(HttpSecurity http) throws IOException {
         http.securityMatcher(WellKnown.PATH, Pages.REGISTER, OPENAPI, API_DOCS,
-                com.codenameone.office.server.workflow.LtiJwksEndpoint.PATH)
+                com.codenameone.office.server.workflow.LtiJwksEndpoint.PATH,
+                com.codenameone.office.server.workflow.LtiFileEndpoint.PREFIX + "**")
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());

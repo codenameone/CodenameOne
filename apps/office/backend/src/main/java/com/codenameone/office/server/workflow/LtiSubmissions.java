@@ -22,11 +22,14 @@
  */
 package com.codenameone.office.server.workflow;
 
+import com.codename1.backend.Base64;
+import com.codename1.backend.Crypto;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Value;
 import com.codename1.backend.security.oauth2.jwt.Jwt;
 import com.codenameone.office.server.Ids;
+import com.codenameone.office.server.documents.Documents;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -43,8 +46,8 @@ import java.util.Map;
 /// each `issuer|clientId|tokenUrl|jwksUrl`.
 ///
 /// The file itself does not travel in a score; AGS has no field for it. A deep-linking
-/// launch's return URL and data are kept on the record for the deep-linking path, which
-/// needs a public URL for the file that Office does not serve yet.
+/// launch instead gets the file back as a content item whose URL is a signed, time-limited
+/// link served by [LtiFileEndpoint] without sign-in.
 @Component
 public class LtiSubmissions {
     /// Makes the tool that signs as a client id.
@@ -88,17 +91,53 @@ public class LtiSubmissions {
         }
     }
 
+    /// What a submission produced: the receipt for the workflow event and, for a deep-linking
+    /// launch, the page that returns the file to the course (empty otherwise).
+    public static final class Result {
+        private final String receipt;
+        private final String returnPage;
+
+        Result(String receipt, String returnPage) {
+            this.receipt = receipt;
+            this.returnPage = returnPage;
+        }
+
+        /// The receipt.
+        public String getReceipt() {
+            return receipt;
+        }
+
+        /// The auto-posting form the client opens to finish a deep-linking submission, or empty.
+        public String getReturnPage() {
+            return returnPage;
+        }
+    }
+
+    /// How long a file link handed to a platform stays valid.
+    static final long LINK_SECONDS = 24L * 3600L;
+
     private final Map<String, Platform> platforms;
     private final LtiLaunchRecordRepository launches;
+    private final Documents documents;
+    private final byte[] linkSecret;
+    private final String publicUrl;
     private ToolFactory tools;
 
     /// The submissions for the configured platforms, signing with the tool key that
-    /// `LtiJwksEndpoint` publishes.
+    /// `LtiJwksEndpoint` publishes. File links are signed with `office.lti.file-secret`;
+    /// when it is unset a random secret is drawn, so links stop working on a restart.
     public LtiSubmissions(@Value("${office.lti.platforms:}") String config, LtiLaunchRecordRepository launches,
-            LtiJwksEndpoint keys) {
+            LtiJwksEndpoint keys, Documents documents,
+            @Value("${office.lti.file-secret:}") String fileSecret,
+            @Value("${cn1.security.authorizationserver.issuer:}") String publicUrl) throws IOException {
         this.platforms = parse(config);
         this.launches = launches;
+        this.documents = documents;
         this.tools = keys::tool;
+        this.linkSecret = fileSecret == null || fileSecret.isEmpty() ? Crypto.randomBytes(32)
+                : fileSecret.getBytes("UTF-8");
+        String base = publicUrl == null ? "" : publicUrl.trim();
+        this.publicUrl = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
     }
 
     /// Replaces how tools are made, for a deployment that keeps its key elsewhere or a test
@@ -166,11 +205,103 @@ public class LtiSubmissions {
     ///   launch carried no AGS line item with the score scope, or its platform or the tool key
     ///   is not configured; 502 when the platform refuses
     public String submit(String username, SubmitTarget target, String fileName) throws IOException {
+        return submit(username, target, fileName, null, null, null).getReceipt();
+    }
+
+    /// Submits a file for the user's last launch from `target`. A deep-linking launch keeps
+    /// the file, signs a time-limited link to it and answers the `LtiDeepLinkingResponse`
+    /// page; any other launch posts a PendingManual score as [#submit(String, SubmitTarget, String)].
+    ///
+    /// #### Throws
+    ///
+    /// - `ResponseStatusException`: 409 as the score path, or when the file comes from an
+    ///   end-to-end encrypted document, which the server must not publish
+    public Result submit(String username, SubmitTarget target, String fileName, String contentType, byte[] file,
+            String documentId) throws IOException {
         LtiLaunchRecord r = find(username, target.getId());
         if (r == null) {
             throw new ResponseStatusException(409,
                     "Open this assignment from the course first; Office has no LTI launch for it");
         }
+        if (!r.getDeepLinkReturnUrl().isEmpty() && file != null) {
+            return deepLink(username, r, fileName, contentType, file, documentId);
+        }
+        return new Result(score(r, fileName), "");
+    }
+
+    private Result deepLink(String username, LtiLaunchRecord r, String fileName, String contentType, byte[] file,
+            String documentId) throws IOException {
+        if (documentId != null && !documentId.isEmpty()) {
+            // An end-to-end encrypted document never leaves the server readable; there is no
+            // policy that lets the server process one, so this refuses it outright.
+            documents.requireProcessable(username, documentId);
+        }
+        Platform p = platform(r.getIssuer());
+        if (p == null) {
+            throw new ResponseStatusException(409, "No LTI platform is configured for " + r.getIssuer());
+        }
+        LtiTool tool = tools.tool(p.getClientId());
+        if (tool == null) {
+            throw new ResponseStatusException(409, "No LTI tool key is configured");
+        }
+        String type = contentType == null || contentType.isEmpty() ? "application/octet-stream" : contentType;
+        r.setDocumentId(documentId);
+        r.setFileName(fileName);
+        r.setFileType(type);
+        r.setFileData(Base64.encode(file));
+        r.setFileVersion(r.getFileVersion() + 1);
+        launches.save(r);
+        String url = publicUrl + LtiFileEndpoint.PREFIX
+                + token(r, System.currentTimeMillis() / 1000L + LINK_SECONDS);
+        String jwt = tool.deepLinkingResponse(p.getIssuer(), r.getDeploymentId(),
+                r.getDeepLinkData().isEmpty() ? null : r.getDeepLinkData(), url, fileName, type);
+        return new Result("deep-linked", LtiTool.autoPostForm(r.getDeepLinkReturnUrl(), jwt));
+    }
+
+    /// The signed link token for the record's current file: `id.version.expiry.hmac`, the
+    /// HMAC-SHA256 under the link secret covering the record (and so the document), the
+    /// file version and the expiry.
+    String token(LtiLaunchRecord r, long expiresAt) throws IOException {
+        String payload = r.getId() + "." + r.getFileVersion() + "." + expiresAt;
+        return payload + "." + Ids.hex(Crypto.hmacSha256(linkSecret, payload.getBytes("UTF-8")));
+    }
+
+    /// The record whose file `token` names, when the token is authentic, unexpired and for
+    /// the current file version; otherwise null.
+    public LtiLaunchRecord file(String token, long nowSeconds) throws IOException {
+        if (token == null) {
+            return null;
+        }
+        int a = token.indexOf('.');
+        int b = a < 0 ? -1 : token.indexOf('.', a + 1);
+        int c = b < 0 ? -1 : token.indexOf('.', b + 1);
+        if (c < 0) {
+            return null;
+        }
+        String payload = token.substring(0, c);
+        byte[] expected = Ids.hex(Crypto.hmacSha256(linkSecret, payload.getBytes("UTF-8"))).getBytes("UTF-8");
+        if (!Crypto.equalsConstantTime(expected, token.substring(c + 1).getBytes("UTF-8"))) {
+            return null;
+        }
+        long expiry;
+        int version;
+        try {
+            version = Integer.parseInt(token.substring(a + 1, b));
+            expiry = Long.parseLong(token.substring(b + 1, c));
+        } catch (NumberFormatException bad) {
+            return null;
+        }
+        if (nowSeconds > expiry) {
+            return null;
+        }
+        LtiLaunchRecord r = launches.findById(token.substring(0, a));
+        if (r == null || r.getFileVersion() != version || r.getFileData().isEmpty()) {
+            return null;
+        }
+        return r;
+    }
+
+    private String score(LtiLaunchRecord r, String fileName) throws IOException {
         if (r.getLineItem().isEmpty() || !hasScope(r.getScopes(), LtiTool.SCORE_SCOPE)) {
             throw new ResponseStatusException(409, "The course did not grant Assignment and Grade Services "
                     + "for this assignment (no line item with the score scope), so Office cannot submit to it");

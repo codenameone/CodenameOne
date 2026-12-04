@@ -24,8 +24,10 @@ package com.codenameone.office.api;
 
 import com.codename1.annotations.Mapped;
 
-/// One entry of an approval's history, or the receipt of a submission.
+/// One entry of an approval's history, or the receipt of a submission. `returnPage`, empty
+/// unless a submission went to an LTI deep-linking launch, is the page the client opens to
+/// hand the file back to the course.
 @Mapped
 public record WorkflowEventDto(String at, String actor, String decision, int step, String comment,
-        String signature) {
+        String signature, String returnPage) {
 }
