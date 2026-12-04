@@ -105,6 +105,76 @@ public final class DocumentCompare {
                 .withProtection(mine.protection);
     }
 
+    /// The blocks of a newer copy that an older one does not have as they are: added since,
+    /// or changed in content or formatting. Blocks are matched by id, which survives edits,
+    /// so a version history can say which paragraphs a later version touched.
+    ///
+    /// #### Parameters
+    ///
+    /// - `older`: the earlier copy
+    ///
+    /// - `newer`: the later copy
+    ///
+    /// #### Returns
+    ///
+    /// the ids of the changed blocks, in the newer copy's order
+    public static List<String> changedBlocks(Document older, Document newer) {
+        java.util.Map<String, Block> was = new java.util.HashMap<String, Block>();
+        for (Block b : older.blocks) {
+            was.put(b.id(), b);
+        }
+        List<String> out = new ArrayList<String>();
+        for (Block b : newer.blocks) {
+            Block o = was.get(b.id());
+            if (o == null || !o.equals(b)) {
+                out.add(b.id());
+            }
+        }
+        return out;
+    }
+
+    /// Puts one block of an older copy back into a document, leaving the rest of the document
+    /// as it is. The block replaces its namesake when the document still has it; otherwise it
+    /// is inserted after the nearest block that preceded it in the older copy and still exists.
+    /// It is one undoable edit of the model.
+    ///
+    /// #### Parameters
+    ///
+    /// - `model`: the document being edited
+    ///
+    /// - `older`: the copy to take the block from
+    ///
+    /// - `blockId`: the block's id
+    ///
+    /// #### Returns
+    ///
+    /// false when the older copy has no such block
+    public static boolean restoreBlock(DocumentModel model, Document older, String blockId) {
+        int at = older.indexOf(blockId);
+        if (at < 0) {
+            return false;
+        }
+        Block b = older.blocks.get(at);
+        Document now = model.getDocument();
+        int here = now.indexOf(blockId);
+        if (here >= 0) {
+            if (!now.blocks.get(here).equals(b)) {
+                model.setBlock(here, b);
+            }
+            return true;
+        }
+        int pos = 0;
+        for (int i = at - 1; i >= 0; i--) {
+            int p = now.indexOf(older.blocks.get(i).id());
+            if (p >= 0) {
+                pos = p + 1;
+                break;
+            }
+        }
+        model.insertBlock(pos, b);
+        return true;
+    }
+
     private List<Block> blocks(List<Block> a, List<Block> b) {
         int n = a.size();
         int m = b.size();

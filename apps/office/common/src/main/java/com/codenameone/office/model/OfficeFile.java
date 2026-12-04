@@ -61,6 +61,9 @@ public final class OfficeFile implements VersionStore {
     private int nextId = 1;
     private String password;
     private final List<Version> versions = new ArrayList<Version>();
+    // while reading: the manifest number of each entry of versions, which a damaged or
+    // skipped entry makes differ from its position
+    private final List<Integer> versionIndex = new ArrayList<Integer>();
     static final String VERSIONS = "versions/";
 
     /// A part: its kind and its bytes in the kind's native format.
@@ -355,6 +358,13 @@ public final class OfficeFile implements VersionStore {
             Version v = versions.get(i);
             manifest.append("version ").append(i).append(' ').append(v.time).append(' ')
                     .append(v.name.replace('\n', ' ')).append('\n');
+            manifest.append("versionkind ").append(i).append(' ').append(v.kind).append('\n');
+            if (v.author != null) {
+                manifest.append("versionby ").append(i).append(' ').append(v.author.replace('\n', ' ')).append('\n');
+            }
+            if (v.clock != null) {
+                manifest.append("versionclock ").append(i).append(' ').append(v.clock).append('\n');
+            }
         }
         zip.putNextEntry(new ZipEntry(MANIFEST));
         zip.write(manifest.toString().getBytes(StandardCharsets.UTF_8));
@@ -473,6 +483,7 @@ public final class OfficeFile implements VersionStore {
         }
         OfficeFile f = new OfficeFile();
         List<String> lines = StringUtil.tokenize(new String(m, StandardCharsets.UTF_8), '\n');
+        List<String> meta = new ArrayList<String>();
         for (String line : lines) {
             if (line.startsWith("title ")) {
                 f.title = line.substring(6);
@@ -480,6 +491,11 @@ public final class OfficeFile implements VersionStore {
             }
             if (line.startsWith("version ")) {
                 readVersion(f, line.substring(8), entries);
+                continue;
+            }
+            if (line.startsWith("versionkind ") || line.startsWith("versionby ")
+                    || line.startsWith("versionclock ")) {
+                meta.add(line);
                 continue;
             }
             if (line.startsWith("markup ")) {
@@ -504,6 +520,9 @@ public final class OfficeFile implements VersionStore {
                     // an id this version did not issue; addPart skips taken ids
                 }
             }
+        }
+        for (String line : meta) {
+            readVersionMeta(f, line);
         }
         for (Map.Entry<String, byte[]> e : entries.entrySet()) {
             String n = e.getKey();
@@ -584,5 +603,47 @@ public final class OfficeFile implements VersionStore {
             return;
         }
         f.versions.add(new Version(rest.substring(b + 1), time, data));
+        f.versionIndex.add(Integer.valueOf(a > 0 ? parseIndex(rest.substring(0, a)) : -1));
+    }
+
+    private static int parseIndex(String s) {
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException ex) {
+            return -1;
+        }
+    }
+
+    // versionkind/versionby/versionclock N VALUE: what a version is beyond its name and time;
+    // a file written before they existed has none and its versions read as manual ones
+    private static void readVersionMeta(OfficeFile f, String line) {
+        int a = line.indexOf(' ');
+        int b = line.indexOf(' ', a + 1);
+        if (b < 0) {
+            return;
+        }
+        int at = f.versionIndex.indexOf(Integer.valueOf(parseIndex(line.substring(a + 1, b))));
+        if (at < 0) {
+            return;
+        }
+        String value = line.substring(b + 1);
+        Version v = f.versions.get(at);
+        String tag = line.substring(0, a);
+        if ("versionkind".equals(tag)) {
+            v = new Version(v.name, v.time, v.data, v.author, value, v.clock);
+        } else if ("versionby".equals(tag)) {
+            v = new Version(v.name, v.time, v.data, value, v.kind, v.clock);
+        } else {
+            v = new Version(v.name, v.time, v.data, v.author, v.kind, value);
+        }
+        f.versions.set(at, v);
+    }
+
+    @Override
+    public List<com.codename1.collab.Op> getHistory() {
+        if (collabLog == null || collabLog.length() == 0) {
+            return new ArrayList<com.codename1.collab.Op>();
+        }
+        return com.codename1.collab.OpCodec.decodeAll(collabLog);
     }
 }

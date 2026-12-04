@@ -455,8 +455,21 @@ public class OfficeApp extends Lifecycle {
 
         @Override
         public void addVersion(Version v) {
+            CollabSession live = doc.session[0];
+            if (live != null && v.clock == null) {
+                // the version's place in the operation history, so a later comparison can say
+                // in which version each edit was first saved
+                v = v.stamped(v.author != null ? v.author : live.getDocument().getReplica(),
+                        com.codenameone.office.model.VersionHistory.encodeClock(live.getDocument().getVersion()));
+            }
             file.addVersion(v);
             doc.edited();
+        }
+
+        @Override
+        public List<com.codename1.collab.Op> getHistory() {
+            CollabSession live = doc.session[0];
+            return live != null ? live.getDocument().getLog() : file.getHistory();
         }
     }
 
@@ -530,6 +543,28 @@ public class OfficeApp extends Lifecycle {
             }
         }
 
+        /// Keeps a version automatically when the file is saved, shared or exported, unless
+        /// the document is unchanged since the last version.
+        void autoVersion(String name, String kind) {
+            DocumentView page = documentView();
+            if (page == null) {
+                return;
+            }
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            try {
+                page.getModel().getDocument().write(bo, Document.Format.NATIVE);
+            } catch (IOException ex) {
+                return;
+            }
+            byte[] data = bo.toByteArray();
+            List<com.codenameone.office.model.VersionStore.Version> all = file.getVersions();
+            if (!all.isEmpty() && java.util.Arrays.equals(all.get(all.size() - 1).data, data)) {
+                return;
+            }
+            new FileVersions(file, this).addVersion(new com.codenameone.office.model.VersionStore.Version(
+                    name, System.currentTimeMillis(), data, null, kind, null));
+        }
+
         void autosaveNow() {
             if (pending != null) {
                 pending.cancel();
@@ -570,6 +605,7 @@ public class OfficeApp extends Lifecycle {
         }
 
         void save() {
+            autoVersion("Saved", com.codenameone.office.model.VersionStore.SAVE);
             if (pending != null) {
                 pending.cancel();
                 pending = null;
@@ -664,6 +700,7 @@ public class OfficeApp extends Lifecycle {
         }
 
         private void writeExport(final String format) {
+            autoVersion("Exported as ." + format, com.codenameone.office.model.VersionStore.EXPORT);
             // slide images download as one zip of PNGs
             final String ext = "images".equals(format) ? "zip" : format;
             final byte[] data;
@@ -694,6 +731,7 @@ public class OfficeApp extends Lifecycle {
             if (session[0] == null) {
                 session[0] = startSession(fileId[0], file, editor);
             }
+            autoVersion("Shared", com.codenameone.office.model.VersionStore.SHARE);
             Dialog.show("Share", OfficeServer.isSignedIn()
                     ? "Live editing is on. Save the file to " + OfficeServer.name()
                     + " to share it with others."

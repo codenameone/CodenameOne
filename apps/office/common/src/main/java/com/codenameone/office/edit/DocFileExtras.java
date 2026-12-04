@@ -28,12 +28,14 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Display;
 import com.codename1.ui.FontImage;
 import com.codename1.wordprocessing.Document;
+import com.codename1.wordprocessing.DocumentCompare;
 import com.codename1.wordprocessing.DocumentView;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.TextPosition;
 import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.OfficeCommand;
+import com.codenameone.office.model.VersionHistory;
 import com.codenameone.office.model.VersionStore;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -286,7 +288,7 @@ final class DocFileExtras {
 
     private void versionPane(Component a) {
         List<VersionStore.Version> versions = store().getVersions();
-        String[] labels = new String[versions.size() + 1];
+        String[] labels = new String[versions.size() * 2 + 1];
         Runnable[] acts = new Runnable[labels.length];
         labels[0] = "Save this version";
         acts[0] = () -> {
@@ -296,10 +298,52 @@ final class DocFileExtras {
         for (int i = 0; i < versions.size(); i++) {
             final int n = i;
             VersionStore.Version v = versions.get(i);
-            labels[i + 1] = "Restore " + v.name + " (" + new java.util.Date(v.time) + ")";
+            String by = v.author == null ? "" : ", " + v.author;
+            labels[i + 1] = "Restore " + v.name + " (" + new java.util.Date(v.time) + by + ")";
             acts[i + 1] = () -> tellError("Version history", restoreVersion(n));
+            labels[versions.size() + i + 1] = "Compare " + v.name + " with now";
+            acts[versions.size() + i + 1] = () -> comparePane(a, n);
         }
         Ask.choose(a, "Version history", labels, -1, acts);
+    }
+
+    /// What changed since a version, a paragraph per entry with who changed it last and in
+    /// which version that change was first saved; choosing one puts that paragraph back as it
+    /// was in the version, as one undoable edit, and leaves the rest of the document alone.
+    private void comparePane(Component a, int n) {
+        final Document older;
+        try {
+            older = Document.read(new ByteArrayInputStream(store().getVersions().get(n).data), Document.Format.NATIVE);
+        } catch (IOException ex) {
+            Ask.tell("Compare", "Cannot read the version: " + ex.getMessage());
+            return;
+        }
+        List<VersionHistory.Change> changes = VersionHistory.compare(older, doc(), store().getHistory(),
+                store().getVersions());
+        if (changes.isEmpty()) {
+            Ask.tell("Compare", "No paragraph changed since this version.");
+            return;
+        }
+        String[] labels = new String[changes.size()];
+        Runnable[] acts = new Runnable[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            final VersionHistory.Change c = changes.get(i);
+            String who = c.author == null ? "unknown" : c.author;
+            String when = c.when < 0 ? "not in a version yet" : String.valueOf(new java.util.Date(c.when));
+            labels[i] = (c.before == null ? "Added: " : "Changed: ") + clip(c.after) + " - " + who + ", " + when;
+            acts[i] = () -> {
+                if (c.before == null) {
+                    Ask.tell("Compare", "This paragraph is new since the version.");
+                } else {
+                    DocumentCompare.restoreBlock(view.getModel(), older, c.blockId);
+                }
+            };
+        }
+        Ask.choose(a, "Restore a paragraph", labels, -1, acts);
+    }
+
+    private static String clip(String s) {
+        return s.length() > 40 ? s.substring(0, 40) + "..." : s;
     }
 
     String versionArg(String v) {
@@ -351,6 +395,11 @@ final class DocFileExtras {
         @Override
         public void addVersion(Version v) {
             list.add(v);
+        }
+
+        @Override
+        public List<com.codename1.collab.Op> getHistory() {
+            return new ArrayList<com.codename1.collab.Op>();
         }
     }
 
