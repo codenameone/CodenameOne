@@ -39,6 +39,7 @@ import com.codename1.io.rest.RestClients;
 import com.codename1.ui.CN;
 import com.codenameone.office.api.AccountApi;
 import com.codenameone.office.api.DocumentApi;
+import com.codenameone.office.api.KeyApi;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -85,6 +86,7 @@ public final class OfficeServer {
     private static TokenStore store;
     private static DocumentApi documents;
     private static AccountApi account;
+    private static KeyApi keys;
 
     private OfficeServer() {
     }
@@ -203,6 +205,7 @@ public final class OfficeServer {
         authorizer.install(base + "/api");
         documents = RestClients.create(DocumentApi.class, base);
         account = RestClients.create(AccountApi.class, base);
+        keys = RestClients.create(KeyApi.class, base);
     }
 
     static String storeKey(String server) {
@@ -263,6 +266,15 @@ public final class OfficeServer {
     /// the client, or `null` before [#connect]
     public static DocumentApi documents() {
         return documents;
+    }
+
+    /// The key contract end-to-end encryption exchanges public and wrapped keys over.
+    ///
+    /// #### Returns
+    ///
+    /// the client, or `null` before [#connect]
+    public static KeyApi keys() {
+        return keys;
     }
 
     /// The account contract, bound to the current server.

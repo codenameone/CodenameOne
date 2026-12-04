@@ -53,6 +53,7 @@ public final class E2eeClient {
     private final Exchange exchange;
     private final KeyPins pins;
     private final List<String> changed = new ArrayList<String>();
+    private final java.util.Map<String, MemberKeys> changedKeys = new java.util.HashMap<String, MemberKeys>();
 
     /// A client for `identity`, pinning keys in `pins`.
     public E2eeClient(DeviceIdentity identity, Exchange exchange, KeyPins pins) {
@@ -117,6 +118,7 @@ public final class E2eeClient {
     private java.util.Map<String, MemberKeys> loadMembers(DocumentCrypto c, String documentId) throws IOException {
         java.util.Map<String, MemberKeys> out = new java.util.HashMap<String, MemberKeys>();
         changed.clear();
+        changedKeys.clear();
         for (String line : exchange.members(documentId)) {
             MemberKeys k = MemberKeys.parse(line);
             if (k == null) {
@@ -124,11 +126,53 @@ public final class E2eeClient {
             }
             if (pins.check(k) == KeyPins.CHANGED) {
                 changed.add(k.getMember());
+                changedKeys.put(k.getMember(), k);
                 continue;
             }
             out.put(k.getMember(), k);
             c.addMember(k);
         }
         return out;
+    }
+
+
+    /// A member's public keys as the server lists them now, including keys that differ
+    /// from the pin (see [#getChangedMembers], refreshed by this call).
+    ///
+    /// #### Parameters
+    ///
+    /// - `documentId`: a document both share
+    /// - `member`: the member
+    ///
+    /// #### Returns
+    ///
+    /// the keys, or `null` when the member published none
+    public MemberKeys memberKeys(String documentId, String member) throws IOException {
+        MemberKeys k = loadMembers(new DocumentCrypto(documentId, identity), documentId).get(member);
+        return k != null ? k : changedKeys.get(member);
+    }
+
+    /// The safety number of this device and `keys`, for the two people to compare.
+    ///
+    /// #### Parameters
+    ///
+    /// - `keys`: the other member's keys
+    ///
+    /// #### Returns
+    ///
+    /// the number
+    public String safetyNumber(MemberKeys keys) {
+        return KeyPins.safetyNumber(identity.publicKeys(), keys);
+    }
+
+    /// Trusts `keys` after the user re-verified them, replacing the old pin.
+    ///
+    /// #### Parameters
+    ///
+    /// - `keys`: the member's new keys
+    public void accept(MemberKeys keys) {
+        pins.accept(keys);
+        changed.remove(keys.getMember());
+        changedKeys.remove(keys.getMember());
     }
 }

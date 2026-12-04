@@ -57,6 +57,8 @@ import com.codenameone.office.server.OfficeServer;
 import com.codenameone.office.server.LiveEditing;
 import com.codenameone.office.server.RelayTransport;
 import com.codenameone.office.server.ServerStorageProvider;
+import com.codenameone.office.server.ShareDialog;
+import com.codenameone.office.e2ee.DocumentCrypto;
 import com.codenameone.office.storage.CloudAccounts;
 import com.codenameone.office.storage.FileEntry;
 import com.codenameone.office.storage.LocalStorageProvider;
@@ -749,6 +751,13 @@ public class OfficeApp extends Lifecycle {
         }
 
         void share() {
+            if (live != null && storage instanceof ServerStorageProvider && fileId[0] != null) {
+                ShareDialog.show((ServerStorageProvider) storage, fileId[0], file.getTitle(), () -> {
+                    file.setPartData(file.getRoot().getId(), editor.save());
+                    return file.toBytes();
+                });
+                return;
+            }
             if (live != null) {
                 Dialog.show("Share", "This file is on " + storage.getName()
                         + " and everyone with access edits it live.", "OK", null);
@@ -957,7 +966,18 @@ public class OfficeApp extends Lifecycle {
         }
         doc.live = id != null && storage instanceof ServerStorageProvider
                 ? new LiveEditing(f, doc.shell.getLiveSlot(), editor, doc.session) : null;
-        doc.relay = doc.live == null ? null : startRelay(id, file, editor, doc.live);
+        DocumentCrypto crypto = null;
+        if (doc.live != null && storage instanceof ServerStorageProvider) {
+            try {
+                // an end-to-end encrypted document's operations and presence are sealed
+                // with its key; the load already proved this device holds one
+                crypto = ((ServerStorageProvider) storage).liveCrypto(id);
+            } catch (IOException ex) {
+                doc.live = null;
+                Dialog.show("Live editing is off", ex.getMessage(), "OK", null);
+            }
+        }
+        doc.relay = doc.live == null ? null : startRelay(id, file, editor, doc.live, crypto);
         if (doc.relay == null && file.getCollabLog() != null) {
             doc.session[0] = startSession(id, file, editor);
         }
@@ -1178,7 +1198,7 @@ public class OfficeApp extends Lifecycle {
     // a server document is always live: the relay starts the session once the server has
     // said whether anyone seeded it (see CollabSession.join)
     private static RelayTransport startRelay(String id, final OfficeFile file, final PartEditor editor,
-            final LiveEditing live) {
+            final LiveEditing live, DocumentCrypto crypto) {
         final String replica = newReplica();
         // every edit is written here before it is sent, and leaves only when the server
         // confirms it stored it; edits from an earlier visit that never got through are
@@ -1199,6 +1219,9 @@ public class OfficeApp extends Lifecycle {
                 Dialog.show("Cannot save", ex.getMessage(), "OK", null);
             }
         });
+        if (crypto != null) {
+            relay.setCrypto(crypto, replica);
+        }
         live.start(relay);
         return relay;
     }

@@ -1,0 +1,349 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.server;
+
+import com.codename1.io.rest.Response;
+import com.codename1.io.rest.TestResponses;
+import com.codename1.testing.junit.CodenameOneTest;
+import com.codename1.util.Base64;
+import com.codename1.util.OnComplete;
+import com.codenameone.office.api.ContentDto;
+import com.codenameone.office.api.DocumentApi;
+import com.codenameone.office.api.DocumentDto;
+import com.codenameone.office.api.KeyApi;
+import com.codenameone.office.api.KeyDto;
+import com.codenameone.office.api.NewDocumentDto;
+import com.codenameone.office.api.RotateDto;
+import com.codenameone.office.api.ShareDto;
+import com.codenameone.office.api.TicketDto;
+import com.codenameone.office.api.WrapDto;
+import com.codenameone.office.e2ee.DeviceIdentity;
+import com.codenameone.office.e2ee.E2eeClient;
+import com.codenameone.office.e2ee.KeyPins;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+/// End-to-end encryption through [ServerStorageProvider] and [KeyApiExchange], against
+/// an in-memory server that answers the REST contracts the way the backend does: it
+/// keeps what it is sent, checks membership, and never sees a key.
+@CodenameOneTest
+public class ServerStorageEndToEndTest {
+    static final class Doc {
+        String title;
+        String data;
+        boolean endToEnd;
+        final String owner;
+        final Set<String> shared = new HashSet<String>();
+
+        Doc(String owner) {
+            this.owner = owner;
+        }
+    }
+
+    static final class Server {
+        final Map<String, Doc> docs = new HashMap<String, Doc>();
+        final Map<String, String> keys = new HashMap<String, String>();
+        final List<String[]> wraps = new ArrayList<String[]>();
+        final List<String> bodies = new ArrayList<String>();
+        int next;
+
+        boolean member(String user, String id) {
+            Doc d = docs.get(id);
+            return d != null && (d.owner.equals(user) || d.shared.contains(user));
+        }
+
+        int epoch(String id) {
+            int max = 0;
+            for (String[] w : wraps) {
+                if (w[0].equals(id)) {
+                    max = Math.max(max, Integer.parseInt(w[1]));
+                }
+            }
+            return max;
+        }
+
+        DocumentDto describe(String id) {
+            Doc d = docs.get(id);
+            return new DocumentDto(id, d.title, d.owner, "owner", 0L, 0L, d.endToEnd);
+        }
+    }
+
+    static <T> void answer(OnComplete<Response<T>> c, boolean ok, T body) {
+        c.completed(TestResponses.of(ok ? 200 : 403, body));
+    }
+
+    static String field(String line, int n) {
+        int at = 0;
+        for (int i = 0; i < n; i++) {
+            at = line.indexOf('\t', at) + 1;
+        }
+        int end = line.indexOf('\t', at);
+        return line.substring(at, end < 0 ? line.length() : end);
+    }
+
+    static DocumentApi docs(final Server s, final String user) {
+        return new DocumentApi() {
+            public void list(OnComplete<Response<List<DocumentDto>>> c) {
+                List<DocumentDto> out = new ArrayList<DocumentDto>();
+                for (String id : s.docs.keySet()) {
+                    if (s.member(user, id)) {
+                        out.add(s.describe(id));
+                    }
+                }
+                answer(c, true, out);
+            }
+
+            public void create(NewDocumentDto d, OnComplete<Response<DocumentDto>> c) {
+                String id = "doc" + (++s.next);
+                Doc doc = new Doc(user);
+                doc.title = d.title();
+                doc.data = d.data();
+                doc.endToEnd = d.endToEnd();
+                s.bodies.add(d.data());
+                s.docs.put(id, doc);
+                answer(c, true, s.describe(id));
+            }
+
+            public void content(String id, OnComplete<Response<ContentDto>> c) {
+                boolean ok = s.member(user, id);
+                answer(c, ok, ok ? new ContentDto(s.docs.get(id).title, s.docs.get(id).data) : null);
+            }
+
+            public void save(String id, ContentDto d, OnComplete<Response<DocumentDto>> c) {
+                boolean ok = s.member(user, id);
+                if (ok) {
+                    s.docs.get(id).data = d.data();
+                    s.bodies.add(d.data());
+                }
+                answer(c, ok, ok ? s.describe(id) : null);
+            }
+
+            public void delete(String id, OnComplete<Response<DocumentDto>> c) {
+                answer(c, s.docs.remove(id) != null, null);
+            }
+
+            public void shares(String id, OnComplete<Response<List<ShareDto>>> c) {
+                List<ShareDto> out = new ArrayList<ShareDto>();
+                for (String u : s.docs.get(id).shared) {
+                    out.add(new ShareDto(u, "editor"));
+                }
+                answer(c, s.member(user, id), out);
+            }
+
+            public void share(String id, ShareDto d, OnComplete<Response<List<ShareDto>>> c) {
+                s.docs.get(id).shared.add(d.username());
+                answer(c, true, new ArrayList<ShareDto>());
+            }
+
+            public void unshare(String id, ShareDto d, OnComplete<Response<List<ShareDto>>> c) {
+                s.docs.get(id).shared.remove(d.username());
+                for (int i = s.wraps.size() - 1; i >= 0; i--) {
+                    if (s.wraps.get(i)[0].equals(id) && s.wraps.get(i)[2].equals(d.username())) {
+                        s.wraps.remove(i);
+                    }
+                }
+                answer(c, true, new ArrayList<ShareDto>());
+            }
+
+            public void ticket(String id, OnComplete<Response<TicketDto>> c) {
+                answer(c, false, null);
+            }
+
+            public void convert(String id, NewDocumentDto d, OnComplete<Response<DocumentDto>> c) {
+                Doc doc = s.docs.get(id);
+                boolean ok = doc.owner.equals(user);
+                if (ok) {
+                    doc.endToEnd = d.endToEnd();
+                    doc.data = d.data();
+                    s.bodies.add(d.data());
+                    for (int i = s.wraps.size() - 1; i >= 0; i--) {
+                        if (s.wraps.get(i)[0].equals(id)) {
+                            s.wraps.remove(i);
+                        }
+                    }
+                }
+                answer(c, ok, ok ? s.describe(id) : null);
+            }
+        };
+    }
+
+    static KeyApi keys(final Server s, final String user) {
+        return new KeyApi() {
+            public void publish(KeyDto k, OnComplete<Response<KeyDto>> c) {
+                boolean ok = user.equals(k.username());
+                if (ok) {
+                    s.keys.put(user, k.keys());
+                }
+                answer(c, ok, k);
+            }
+
+            public void members(String id, OnComplete<Response<List<KeyDto>>> c) {
+                List<KeyDto> out = new ArrayList<KeyDto>();
+                Doc d = s.docs.get(id);
+                if (s.member(user, id)) {
+                    List<String> all = new ArrayList<String>(d.shared);
+                    all.add(d.owner);
+                    for (String m : all) {
+                        if (s.keys.containsKey(m)) {
+                            out.add(new KeyDto(m, s.keys.get(m)));
+                        }
+                    }
+                }
+                answer(c, s.member(user, id), out);
+            }
+
+            public void wraps(String id, OnComplete<Response<List<WrapDto>>> c) {
+                List<WrapDto> out = new ArrayList<WrapDto>();
+                for (String[] w : s.wraps) {
+                    if (w[0].equals(id) && w[2].equals(user)) {
+                        out.add(new WrapDto(Integer.parseInt(w[1]), w[2], w[3]));
+                    }
+                }
+                answer(c, s.member(user, id), out);
+            }
+
+            public void rotate(String id, RotateDto r, OnComplete<Response<List<WrapDto>>> c) {
+                int cur = s.epoch(id);
+                boolean ok = s.docs.get(id).owner.equals(user) && (r.epoch() == cur || r.epoch() == cur + 1);
+                String lines = r.lines();
+                int at = 0;
+                while (ok && at < lines.length()) {
+                    int end = lines.indexOf('\n', at);
+                    end = end < 0 ? lines.length() : end;
+                    String line = lines.substring(at, end);
+                    String to = field(line, 3);
+                    if (!s.member(to, id)) {
+                        ok = false;
+                    } else {
+                        s.wraps.add(new String[]{id, String.valueOf(r.epoch()), to, line});
+                    }
+                    at = end + 1;
+                }
+                answer(c, ok, new ArrayList<WrapDto>());
+            }
+        };
+    }
+
+    static ServerStorageProvider client(Server s, DeviceIdentity id, KeyPins pins) {
+        String user = id.getMember();
+        return new ServerStorageProvider(docs(s, user), new E2eeClient(id, new KeyApiExchange(keys(s, user), user),
+                pins));
+    }
+
+    static byte[] utf8(String text) {
+        return text.getBytes(StandardCharsets.UTF_8);
+    }
+
+    static void refused(ServerStorageProvider p, String id) {
+        try {
+            p.load(id);
+            fail("expected the load to be refused");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage() != null);
+        }
+    }
+
+    @Test
+    public void createShareConvergeKeyChangeUnshareAndConvert() throws Exception {
+        Server s = new Server();
+        DeviceIdentity aliceId = DeviceIdentity.generate("alice");
+        KeyPins alicePins = new KeyPins();
+        ServerStorageProvider alice = client(s, aliceId, alicePins);
+        byte[] secret = utf8("the merger closes friday");
+        String id = alice.save(null, "Plan", secret);
+
+        assertTrue(s.docs.get(id).endToEnd, "a new document is end-to-end encrypted by default");
+        assertTrue(alice.isEndToEnd(id));
+        for (String body : s.bodies) {
+            String plain = new String(Base64.decode(body.getBytes(StandardCharsets.US_ASCII)),
+                    StandardCharsets.UTF_8);
+            assertFalse(plain.indexOf("merger") >= 0, "the server saw the content");
+            assertFalse(body.equals(Base64.encodeNoNewline(secret)));
+        }
+        assertArrayEquals(secret, client(s, aliceId, new KeyPins()).load(id));
+
+        DeviceIdentity bobId = DeviceIdentity.generate("bob");
+        ServerStorageProvider bob = client(s, bobId, new KeyPins());
+        assertEquals(ServerStorageProvider.NO_KEYS, alice.shareWith(id, "bob", "editor"));
+        bob.list();
+        refused(bob, id);
+        assertEquals(ServerStorageProvider.SHARED, alice.shareWith(id, "bob", "editor"));
+        assertEquals(KeyPins.safetyNumber(aliceId.publicKeys(), bobId.publicKeys()), alice.safetyNumber(id, "bob"));
+        assertArrayEquals(secret, bob.load(id));
+
+        byte[] edited = utf8("the merger closes monday");
+        bob.save(id, "Plan", edited);
+        assertArrayEquals(edited, alice.load(id));
+
+        // bob on a new device: the keys differ from the pin, and nothing is sent until
+        // alice confirms she compared the new safety number
+        DeviceIdentity bobNew = DeviceIdentity.generate("bob");
+        ServerStorageProvider bob2 = client(s, bobNew, new KeyPins());
+        bob2.list();
+        refused(bob2, id);
+        assertEquals(ServerStorageProvider.KEY_CHANGED, alice.shareWith(id, "bob", "editor"));
+        assertTrue(alice.isKeyChanged(id, "bob"));
+        assertEquals(KeyPins.safetyNumber(aliceId.publicKeys(), bobNew.publicKeys()), alice.safetyNumber(id, "bob"));
+        refused(bob2, id);
+        assertEquals(ServerStorageProvider.SHARED, alice.acceptKeys(id, "bob"));
+        assertFalse(alice.isKeyChanged(id, "bob"));
+        // a snapshot signed by the replaced device no longer verifies; the owner re-seals it
+        alice.save(id, "Plan", edited);
+        assertArrayEquals(edited, bob2.load(id));
+
+        alice.unshareWith(id, "bob");
+        refused(bob2, id);
+
+        // a server that hands back an encrypted document unencrypted is not believed
+        String sealedData = s.docs.get(id).data;
+        s.docs.get(id).data = Base64.encodeNoNewline(utf8("forged"));
+        refused(alice, id);
+        s.docs.get(id).data = sealedData;
+
+        alice.setServerProcessing(id, "Plan", true, edited);
+        assertFalse(s.docs.get(id).endToEnd);
+        assertEquals(Base64.encodeNoNewline(edited), s.docs.get(id).data);
+        assertArrayEquals(edited, alice.load(id));
+
+        alice.shareWith(id, "bob", "editor");
+        alice.setServerProcessing(id, "Plan", false, edited);
+        assertTrue(s.docs.get(id).endToEnd);
+        assertFalse(Base64.encodeNoNewline(edited).equals(s.docs.get(id).data));
+        assertArrayEquals(edited, client(s, aliceId, new KeyPins()).load(id));
+        assertArrayEquals(edited, bob2.load(id), "re-encrypting sends the new key to trusted members");
+    }
+}

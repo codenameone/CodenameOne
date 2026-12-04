@@ -30,6 +30,7 @@ import com.codename1.collab.CollabDocument;
 import com.codename1.collab.Op;
 import com.codename1.collab.OpCodec;
 import com.codenameone.office.api.ContentDto;
+import com.codenameone.office.api.NewDocumentDto;
 import com.codenameone.office.api.DocumentDto;
 import com.codenameone.office.api.ShareDto;
 import com.codenameone.office.server.Ids;
@@ -176,6 +177,39 @@ public class Documents {
         document.setUpdatedAt(Instant.now());
         documents.save(document);
         return describe(document, role);
+    }
+
+    /// Switches a document between end-to-end encrypted and server processed.
+    ///
+    /// Only the owner may: consenting to the server reading a document is the owner's
+    /// call. The content is replaced by `mode.data()` and the log and snapshot are
+    /// dropped, since they are in the old form.
+    ///
+    /// #### Parameters
+    ///
+    /// - `username`: the caller
+    /// - `id`: the document
+    /// - `mode`: the new form, and the content in it
+    ///
+    /// #### Returns
+    ///
+    /// the document as it now is
+    @Transactional(rollbackFor = IOException.class)
+    public DocumentDto convert(String username, String id, NewDocumentDto mode) throws IOException {
+        owner(username, id);
+        if (mode == null) {
+            throw new ResponseStatusException(400, "Send the new mode");
+        }
+        OfficeDocument document = documents.findById(id);
+        document.setEndToEnd(mode.endToEnd());
+        document.setTitle(title(mode.title(), document.getTitle()));
+        document.setData(data(mode.data()));
+        document.setOps("");
+        document.setSnapshot("");
+        document.setSnapshotVersion("");
+        document.setUpdatedAt(Instant.now());
+        documents.save(document);
+        return describe(document, OWNER);
     }
 
     @Transactional(rollbackFor = IOException.class)

@@ -169,6 +169,17 @@ public class KeyService {
         }
     }
 
+    /// Drops every wrap of the document, so its next key starts again at epoch 1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    public void forgetAll(String id) throws IOException {
+        for (DocumentWrap w : wraps.findByDocumentId(id)) {
+            wraps.deleteById(w.getId());
+        }
+    }
+
     /// Drops every wrap addressed to `user`, as after an unshare.
     public void forget(String id, String user) throws IOException {
         String u = Accounts.email(user);

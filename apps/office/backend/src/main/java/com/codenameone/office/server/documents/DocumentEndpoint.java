@@ -109,6 +109,16 @@ public class DocumentEndpoint implements DocumentApiServer {
     }
 
     @Override
+    public DocumentDto convert(String id, NewDocumentDto mode) throws Exception {
+        DocumentDto out = documents.convert(Caller.name(), id, mode);
+        // keys of the old form open nothing of the new one, and peers holding the old
+        // form reconnect and load the new content
+        keys.forgetAll(id);
+        hub.dropDocument(id);
+        return out;
+    }
+
+    @Override
     public TicketDto ticket(String id) throws Exception {
         documents.role(Caller.name(), id);
         return tickets.issue(Caller.name(), id);

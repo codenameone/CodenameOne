@@ -70,6 +70,14 @@ public interface DocumentApi {
     void unshare(@Path("id") String id, @Body ShareDto share,
             OnComplete<Response<List<ShareDto>>> callback);
 
+    /// Switches the document between end-to-end encrypted and server processed, owner
+    /// only. The body's `data` replaces the content (sealed when `endToEnd`, plain
+    /// otherwise), and the server drops the operation log, the snapshot and every key
+    /// wrap, because none of them is in the new form.
+    @PUT("/api/documents/{id}/mode")
+    void convert(@Path("id") String id, @Body NewDocumentDto mode,
+            OnComplete<Response<DocumentDto>> callback);
+
     /// A ticket for the document's live channel, `/ws/doc`.
     @POST("/api/documents/{id}/ticket")
     void ticket(@Path("id") String id, OnComplete<Response<TicketDto>> callback);

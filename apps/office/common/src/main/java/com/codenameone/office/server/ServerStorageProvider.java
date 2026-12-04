@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.server;
 
+import com.codename1.io.Preferences;
 import com.codename1.io.rest.Response;
 import com.codename1.util.AsyncResource;
 import com.codename1.util.Base64;
@@ -30,40 +31,121 @@ import com.codenameone.office.api.ContentDto;
 import com.codenameone.office.api.DocumentApi;
 import com.codenameone.office.api.DocumentDto;
 import com.codenameone.office.api.NewDocumentDto;
+import com.codenameone.office.api.ShareDto;
+import com.codenameone.office.e2ee.DeviceIdentity;
+import com.codenameone.office.e2ee.DocumentCrypto;
+import com.codenameone.office.e2ee.E2eeClient;
+import com.codenameone.office.e2ee.KeyPins;
+import com.codenameone.office.e2ee.MemberKeys;
 import com.codenameone.office.storage.FileEntry;
 import com.codenameone.office.storage.StorageProvider;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /// The documents an Office server stores for the signed-in account, its own and those
 /// shared with it. Content travels Base64 in the contract's `data` field.
 ///
+/// A new document is end-to-end encrypted by default: the server is sent its title and
+/// a sealed `E1` snapshot line (Base64 of its text), never the content, and keeps the
+/// document key only wrapped for each member's device. The owner can allow server
+/// processing per document ([#setServerProcessing]), which re-uploads it in the clear.
+/// A document listed as end-to-end encrypted whose content comes back unsealed is
+/// refused, so the server cannot downgrade one.
+///
 /// [StorageProvider] is synchronous, so each call waits for the REST answer the way
 /// `AsyncResource.get` does, without blocking the EDT.
 public final class ServerStorageProvider implements StorageProvider {
-    /// A call on the contract, given the callback it completes.
-    interface Call<T> {
-        void run(DocumentApi api, OnComplete<Response<T>> done);
+    /// [#shareWith] stored the share and a key for the member.
+    public static final int SHARED = 0;
+    /// The member has no device keys on the server yet; the share is stored, the key is
+    /// sent once they sign in and someone shares again.
+    public static final int NO_KEYS = 1;
+    /// The member's keys differ from the ones this device pinned; no key is sent until
+    /// the user compares safety numbers and calls [#acceptKeys].
+    public static final int KEY_CHANGED = 2;
+
+    private static final String SNAPSHOT_REPLICA = "snapshot";
+    private static final String PINS_KEY = "office.e2ee.pins.";
+
+    /// A call on a contract, given the callback it completes.
+    interface Call<A, T> {
+        void run(A api, OnComplete<Response<T>> done);
     }
 
     private final DocumentApi api;
+    private final E2eeClient e2ee;
+    private final Set<String> sealed = new HashSet<String>();
+    private final Map<String, DocumentCrypto> cryptos = new HashMap<String, DocumentCrypto>();
+    private boolean published;
 
     /// A provider over the server [OfficeServer] is connected to.
     public ServerStorageProvider() {
-        this(OfficeServer.documents());
+        this(OfficeServer.documents(), defaultClient());
     }
 
     ServerStorageProvider(DocumentApi api) {
+        this(api, null);
+    }
+
+    /// A provider over `api`, sealing new documents with `e2ee` when it is not null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `api`: the document contract
+    /// - `e2ee`: this device's end-to-end client, or `null` when it has no identity
+    ServerStorageProvider(DocumentApi api, E2eeClient e2ee) {
         this.api = api;
+        this.e2ee = e2ee;
+    }
+
+    private static E2eeClient defaultClient() {
+        String user = OfficeServer.user();
+        if (user == null || OfficeServer.keys() == null) {
+            // a browser sign-in records no account name, and the server files keys
+            // under the account: without one there is nothing to publish them as
+            return null;
+        }
+        DeviceIdentity id = DeviceIdentity.loadOrCreate(user);
+        if (id == null) {
+            return null;
+        }
+        KeyPins pins = KeyPins.parse(Preferences.get(PINS_KEY + user, ""));
+        return new E2eeClient(id, new KeyApiExchange(OfficeServer.keys(), user), pins);
     }
 
     @Override
     public String getName() {
         String n = OfficeServer.name();
         return n == null ? "Office server" : n;
+    }
+
+    /// Whether new documents are created end-to-end encrypted.
+    ///
+    /// #### Returns
+    ///
+    /// true when this device has keys to seal with
+    public boolean isEndToEndAvailable() {
+        return e2ee != null;
+    }
+
+    /// Whether the document is end-to-end encrypted, as the server last listed it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    ///
+    /// #### Returns
+    ///
+    /// true when only members' devices can read it
+    public boolean isEndToEnd(String id) {
+        return sealed.contains(id);
     }
 
     @Override
@@ -73,9 +155,22 @@ public final class ServerStorageProvider implements StorageProvider {
         if (docs != null) {
             for (DocumentDto doc : docs) {
                 out.add(new FileEntry(doc.id(), doc.title(), doc.updatedAt()));
+                remember(doc);
             }
         }
         return out;
+    }
+
+    private void remember(DocumentDto doc) {
+        if (doc == null || doc.id() == null) {
+            return;
+        }
+        if (doc.endToEnd()) {
+            sealed.add(doc.id());
+        } else {
+            sealed.remove(doc.id());
+            cryptos.remove(doc.id());
+        }
     }
 
     @Override
@@ -84,13 +179,98 @@ public final class ServerStorageProvider implements StorageProvider {
         if (c == null || c.data() == null) {
             throw new IOException("The server sent no content");
         }
-        return Base64.decode(c.data().getBytes(StandardCharsets.US_ASCII));
+        byte[] raw = Base64.decode(c.data().getBytes(StandardCharsets.US_ASCII));
+        boolean isSealed = isSealedLine(raw);
+        if (!isSealed && !sealed.contains(id)) {
+            return raw;
+        }
+        if (!isSealed) {
+            throw new IOException("The server sent this encrypted document unencrypted; it was not opened");
+        }
+        sealed.add(id);
+        // a fresh key state per load: the replay check refuses a sequence number it saw
+        DocumentCrypto crypto = openCrypto(id);
+        byte[] plain = crypto.open(new String(raw, StandardCharsets.UTF_8), DocumentCrypto.SNAPSHOT);
+        if (plain == null) {
+            throw new IOException("This document did not decrypt; it may have been tampered with");
+        }
+        cryptos.put(id, crypto);
+        return plain;
+    }
+
+    private static boolean isSealedLine(byte[] raw) {
+        return raw != null && raw.length > 3 && raw[0] == 'E' && raw[1] == '1' && raw[2] == '\t';
+    }
+
+    private DocumentCrypto openCrypto(String id) throws IOException {
+        if (e2ee == null) {
+            throw new IOException("This document is end-to-end encrypted; sign in with your e-mail to open it");
+        }
+        publishOnce();
+        DocumentCrypto crypto = e2ee.open(id);
+        if (crypto == null) {
+            throw new IOException("This document's key has not been shared with this device yet");
+        }
+        return crypto;
+    }
+
+    private DocumentCrypto cryptoFor(String id) throws IOException {
+        DocumentCrypto c = cryptos.get(id);
+        if (c == null) {
+            c = openCrypto(id);
+            cryptos.put(id, c);
+        }
+        return c;
+    }
+
+    /// The key state live editing seals operations with.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    ///
+    /// #### Returns
+    ///
+    /// a fresh key state, or `null` when the document is not end-to-end encrypted
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when it is encrypted and this device holds no key for it
+    public DocumentCrypto liveCrypto(String id) throws IOException {
+        return sealed.contains(id) ? openCrypto(id) : null;
+    }
+
+    private void publishOnce() throws IOException {
+        if (!published && e2ee != null) {
+            e2ee.publish();
+            published = true;
+        }
+    }
+
+    private String sealContent(String id, byte[] data) throws IOException {
+        String line = cryptoFor(id).seal(DocumentCrypto.SNAPSHOT, SNAPSHOT_REPLICA, data);
+        return Base64.encodeNoNewline(line.getBytes(StandardCharsets.UTF_8));
     }
 
     @Override
     public String save(final String id, final String title, byte[] data) throws IOException {
-        final String b64 = Base64.encodeNoNewline(data);
         DocumentDto doc;
+        if (id == null && e2ee != null) {
+            publishOnce();
+            // the document key's associated data names the document, so the id comes
+            // first, from an empty document; the content is never sent unsealed
+            DocumentDto created = await((a, d) -> a.create(new NewDocumentDto(title, "", true), d));
+            if (created == null || created.id() == null) {
+                throw new IOException("The server did not create the document");
+            }
+            final String nid = created.id();
+            sealed.add(nid);
+            cryptos.put(nid, e2ee.create(nid));
+            final String body = sealContent(nid, data);
+            this.<DocumentDto>await((a, d) -> a.save(nid, new ContentDto(title, body), d));
+            return nid;
+        }
+        final String b64 = id != null && sealed.contains(id) ? sealContent(id, data) : Base64.encodeNoNewline(data);
         if (id == null) {
             doc = await((a, d) -> a.create(new NewDocumentDto(title, b64, false), d));
         } else {
@@ -99,12 +279,203 @@ public final class ServerStorageProvider implements StorageProvider {
         return doc == null || doc.id() == null ? id : doc.id();
     }
 
+    /// Switches a document between end-to-end encrypted and server processed; owner only.
+    ///
+    /// Allowing processing re-uploads `data` in the clear, so call it only with the
+    /// owner's consent. Refusing it seals `data` under a new key and wraps that key for
+    /// every member whose keys this device can trust.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    /// - `title`: its title
+    /// - `allow`: true to let the server read and process it
+    /// - `data`: the document as it is now
+    public void setServerProcessing(final String id, final String title, boolean allow, byte[] data)
+            throws IOException {
+        if (allow) {
+            final String b64 = Base64.encodeNoNewline(data);
+            DocumentDto doc = await((a, d) -> a.convert(id, new NewDocumentDto(title, b64, false), d));
+            sealed.remove(id);
+            cryptos.remove(id);
+            remember(doc);
+            return;
+        }
+        if (e2ee == null) {
+            throw new IOException("Sign in with your e-mail to encrypt documents");
+        }
+        publishOnce();
+        // the server drops every old wrap, so the first key of the new form is epoch 1
+        DocumentDto doc = await((a, d) -> a.convert(id, new NewDocumentDto(title, "", true), d));
+        sealed.add(id);
+        cryptos.put(id, e2ee.create(id));
+        final String body = sealContent(id, data);
+        this.<DocumentDto>await((a, d) -> a.save(id, new ContentDto(title, body), d));
+        for (ShareDto s : members(id)) {
+            if (s != null && s.username() != null && !"owner".equals(s.role())) {
+                e2ee.share(cryptoFor(id), id, s.username());
+            }
+        }
+        remember(doc);
+    }
+
+    /// The people the document is shared with.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    ///
+    /// #### Returns
+    ///
+    /// the shares, as the server lists them
+    public List<ShareDto> members(final String id) throws IOException {
+        List<ShareDto> out = await((a, d) -> a.shares(id, d));
+        return out == null ? new ArrayList<ShareDto>() : out;
+    }
+
+    /// Shares the document with `user`, and for an encrypted one sends them its key.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    /// - `user`: the account to share with
+    /// - `role`: `editor` or `viewer`
+    ///
+    /// #### Returns
+    ///
+    /// [#SHARED], [#NO_KEYS] or [#KEY_CHANGED]
+    public int shareWith(final String id, final String user, final String role) throws IOException {
+        this.<List<ShareDto>>await((a, d) -> a.share(id, new ShareDto(user, role), d));
+        return sendKey(id, user);
+    }
+
+    private int sendKey(String id, String user) throws IOException {
+        if (!sealed.contains(id)) {
+            return SHARED;
+        }
+        DocumentCrypto c = cryptoFor(id);
+        boolean sent = e2ee.share(c, id, user);
+        // first sightings were pinned by that call; keep them, or a swap between two
+        // visits would read as a first sighting again
+        savePins();
+        if (sent) {
+            return SHARED;
+        }
+        return e2ee.getChangedMembers().contains(user) ? KEY_CHANGED : NO_KEYS;
+    }
+
+    /// The safety number this device and `user` should both see, or `null` when the
+    /// document is not encrypted or `user` has no keys yet. For a member whose keys
+    /// changed it is the number for the NEW keys, which is what to compare.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    /// - `user`: the member
+    ///
+    /// #### Returns
+    ///
+    /// the digits, grouped
+    public String safetyNumber(String id, String user) throws IOException {
+        if (!sealed.contains(id) || e2ee == null) {
+            return null;
+        }
+        MemberKeys k = e2ee.memberKeys(id, user);
+        return k == null ? null : e2ee.safetyNumber(k);
+    }
+
+    /// Whether `user`'s keys differ from those this device pinned.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    /// - `user`: the member
+    ///
+    /// #### Returns
+    ///
+    /// true until the user re-verifies them with [#acceptKeys]
+    public boolean isKeyChanged(String id, String user) throws IOException {
+        if (!sealed.contains(id) || e2ee == null) {
+            return false;
+        }
+        e2ee.memberKeys(id, user);
+        return e2ee.getChangedMembers().contains(user);
+    }
+
+    /// Trusts `user`'s new keys after the safety numbers were compared, and sends them
+    /// the document key.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    /// - `user`: the member
+    ///
+    /// #### Returns
+    ///
+    /// [#SHARED], [#NO_KEYS] or [#KEY_CHANGED]
+    public int acceptKeys(String id, String user) throws IOException {
+        if (e2ee == null) {
+            return NO_KEYS;
+        }
+        MemberKeys k = e2ee.memberKeys(id, user);
+        if (k == null) {
+            return NO_KEYS;
+        }
+        e2ee.accept(k);
+        savePins();
+        return sendKey(id, user);
+    }
+
+    private void savePins() {
+        String me = OfficeServer.user();
+        if (me != null && e2ee != null) {
+            Preferences.set(PINS_KEY + me, e2ee.getPins().serialize());
+        }
+    }
+
+    /// Takes the document back from `user`; an encrypted one moves to a new key that
+    /// `user` never receives.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    /// - `user`: the member
+    public void unshareWith(final String id, final String user) throws IOException {
+        this.<List<ShareDto>>await((a, d) -> a.unshare(id, new ShareDto(user, null), d));
+        if (sealed.contains(id)) {
+            e2ee.unshare(cryptoFor(id), id, user);
+        }
+    }
+
     @Override
     public void delete(final String id) throws IOException {
         this.<DocumentDto>await((a, d) -> a.delete(id, d));
+        sealed.remove(id);
+        cryptos.remove(id);
     }
 
-    private <T> T await(Call<T> call) throws IOException {
+    private <T> T await(Call<DocumentApi, T> call) throws IOException {
+        if (api == null) {
+            throw new IOException("Not connected to an Office server");
+        }
+        return await(api, call);
+    }
+
+    /// Runs `call` on `api` and waits for the answer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `api`: a REST contract
+    /// - `call`: the request
+    ///
+    /// #### Returns
+    ///
+    /// the answer's body
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: for an answer outside 2xx, worded for the user
+    static <A, T> T await(A api, Call<A, T> call) throws IOException {
         if (api == null) {
             throw new IOException("Not connected to an Office server");
         }
@@ -116,6 +487,7 @@ public final class ServerStorageProvider implements StorageProvider {
             throw new IOException(code == 0 ? "Could not reach the server"
                     : code == 401 ? "Sign in to the server again"
                     : code == 403 ? "You do not have access to that document"
+                    : code == 409 ? "The server cannot process an end-to-end encrypted document"
                     : "The server answered " + code);
         }
         return resp.getResponseData();
