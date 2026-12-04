@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.codenameone.office</groupId>
+        <artifactId>office</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+    <artifactId>office-e2e-tests</artifactId>
+    <packaging>jar</packaging>
+    <name>office-e2e-tests</name>
+
+    <!--
+      End-to-end encryption against the REAL backend: the server is forked on a
+      random port with its own SQLite file and blob directory, and two app clients
+      (the common module's ServerStorageProvider and E2eeClient on the JavaSE port)
+      talk to it over HTTP. Only in the office-e2e profile, so no normal build runs it:
+
+        mvn -Doffice.e2e -Dcodename1.platform=backend -pl shared,common,backend,e2e-tests -am verify
+
+      The backend's class path comes from backend/target/e2e-classpath.txt, which the
+      same profile writes. This module does not depend on the backend: its classes
+      must not share a JVM with the client's.
+    -->
+
+    <properties>
+        <maven.compiler.source>11</maven.compiler.source>
+        <maven.compiler.target>11</maven.compiler.target>
+    </properties>
+    <dependencies>
+        <dependency>
+            <groupId>${project.groupId}</groupId>
+            <artifactId>office-common</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.codenameone</groupId>
+            <artifactId>codenameone-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.codenameone</groupId>
+            <artifactId>codenameone-javase</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.9.3</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.apache.maven.surefire</groupId>
+                        <artifactId>surefire-junit-platform</artifactId>
+                        <version>3.0.0-M5</version>
+                    </dependency>
+                </dependencies>
+                <configuration>
+                    <systemPropertyVariables>
+                        <office.backend.classes>${project.basedir}/../backend/target/classes</office.backend.classes>
+                        <office.backend.classpath>${project.basedir}/../backend/target/e2e-classpath.txt</office.backend.classpath>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

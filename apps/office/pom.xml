@@ -331,6 +331,23 @@
     </profile>
     <profile>
       <!--
+              The real-backend end-to-end test: two clients over HTTP against a
+              forked backend. Off by default; -Doffice.e2e turns it on. See
+              e2e-tests/pom.xml for the command.
+            -->
+      <id>office-e2e</id>
+      <activation>
+        <property>
+          <name>office.e2e</name>
+        </property>
+      </activation>
+      <modules>
+        <module>backend</module>
+        <module>e2e-tests</module>
+      </modules>
+    </profile>
+    <profile>
+      <!--
               The server side. Not built by default: a client-only app should not
               pay for it, and `mvn -Dcodename1.platform=backend package` is what
               asks for it. `mvn -pl backend -Dcodename1.platform=backend cn1:backend`

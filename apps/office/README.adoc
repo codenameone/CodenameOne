@@ -26,6 +26,14 @@ mvn verify                                     # needs a display (xvfb-run on Li
 mvn -Dcodename1.platform=backend -pl shared,backend test -Dcn1.backend.compiledTests=true
 ----
 
+End-to-end encryption against the real backend (a forked server on a random port, two app
+clients over HTTP, and a scan of its database and blobs for plaintext) runs only on request:
+
+[source,bash]
+----
+mvn -Doffice.e2e -Dcodename1.platform=backend -pl shared,common,backend,e2e-tests -am verify
+----
+
 The user's and implementor's guides are chapters of the developer guide,
 `docs/developer-guide/Office-Users-Guide.asciidoc` and
 `Office-Implementors-Guide.asciidoc`.
