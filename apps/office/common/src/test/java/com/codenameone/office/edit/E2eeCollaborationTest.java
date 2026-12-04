@@ -28,6 +28,8 @@ import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.TextPosition;
 import com.codenameone.office.e2ee.DeviceIdentity;
 import com.codenameone.office.e2ee.DocumentCrypto;
+import com.codenameone.office.e2ee.Ed25519Signer;
+import com.codenameone.office.e2ee.HybridSigner;
 import com.codenameone.office.e2ee.MemberKeys;
 import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.PartKind;
@@ -153,5 +155,43 @@ public class E2eeCollaborationTest {
         assertNotNull(pub);
         assertEquals(id.publicKeys().fingerprint(), pub.fingerprint());
         assertNull(DeviceIdentity.parse("1\tx\tnot base64!\ta\tb"));
+    }
+
+    @Test
+    public void identitySignsWithHybridKeys() {
+        DeviceIdentity id = DeviceIdentity.generate("erin");
+        assertEquals(HybridSigner.ALGORITHM, id.getSigner().algorithm());
+        assertEquals(com.codename1.security.HybridSignature.PUBLIC_KEY_BYTES, id.getSigner().publicKey().length);
+        byte[] msg = "m".getBytes();
+        byte[] sig = id.getSigner().sign(msg);
+        assertTrue(HybridSigner.verify(HybridSigner.ALGORITHM, id.getSigner().publicKey(), msg, sig));
+        assertFalse(HybridSigner.verify(Ed25519Signer.ALGORITHM, id.getSigner().publicKey(), msg, sig));
+    }
+
+    @Test
+    public void ed25519IdentityMigratesKeepingKemKeys() {
+        DeviceIdentity fresh = DeviceIdentity.generate("finn");
+        String[] f = fresh.serialize().split("\t");
+        String v1 = "1\tfinn\t" + com.codename1.util.Base64.encodeNoNewline(new byte[32]) + "\t" + f[4] + "\t" + f[5];
+        DeviceIdentity m = DeviceIdentity.parse(v1);
+        assertNotNull(m);
+        assertTrue(m.isMigrated());
+        assertEquals(HybridSigner.ALGORITHM, m.getSigner().algorithm());
+        DeviceIdentity again = DeviceIdentity.parse(m.serialize());
+        assertFalse(again.isMigrated());
+        assertEquals(m.serialize(), again.serialize());
+        // a wrap addressed to the pre-migration KEM key still opens
+        DeviceIdentity alice = DeviceIdentity.generate("alice");
+        DocumentCrypto owner = new DocumentCrypto(DOC, alice);
+        owner.addMember(fresh.publicKeys());
+        DocumentCrypto mc = new DocumentCrypto(DOC, m);
+        mc.addMember(alice.publicKeys());
+        boolean accepted = false;
+        for (String wrap : owner.createFirstEpoch()) {
+            if (wrap.indexOf("\tfinn\t") > 0) {
+                accepted = mc.acceptWrap(wrap);
+            }
+        }
+        assertTrue(accepted);
     }
 }

@@ -27,5 +27,5 @@ import com.codename1.annotations.Mapped;
 /// A document to create: its title and, optionally, its first content as the
 /// Base64 of a `.cn1office` file.
 @Mapped
-public record NewDocumentDto(String title, String data) {
+public record NewDocumentDto(String title, String data, boolean endToEnd) {
 }

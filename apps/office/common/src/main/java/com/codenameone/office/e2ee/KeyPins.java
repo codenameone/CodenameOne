@@ -1,0 +1,121 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.e2ee;
+
+import com.codename1.security.Hash;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/// Trust on first use for members' published keys, and the safety number two
+/// people compare to verify each other. The first keys seen for a member are
+/// pinned; a later fetch with different keys is reported as [#CHANGED] and is
+/// not re-pinned until the user accepts it with [#accept]. The pins persist as
+/// the text of [#serialize()], which the app keeps in local storage.
+public final class KeyPins {
+    /// Keys seen for the first time, now pinned.
+    public static final int NEW = 0;
+    /// The pinned keys.
+    public static final int SAME = 1;
+    /// Keys that differ from the pinned ones: a new device, or a server
+    /// substituting keys of its own.
+    public static final int CHANGED = 2;
+
+    private final Map<String, String> pins = new HashMap<String, String>();
+
+    /// Checks `keys` against the pin for its member, pinning first sightings.
+    public int check(MemberKeys keys) {
+        String fp = digest(keys);
+        String pinned = pins.get(keys.getMember());
+        if (pinned == null) {
+            pins.put(keys.getMember(), fp);
+            return NEW;
+        }
+        return pinned.equals(fp) ? SAME : CHANGED;
+    }
+
+    /// Pins `keys` after the user accepted a change.
+    public void accept(MemberKeys keys) {
+        pins.put(keys.getMember(), digest(keys));
+    }
+
+    /// One `member TAB digest` line per pin.
+    public String serialize() {
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, String> e : pins.entrySet()) {
+            sb.append(e.getKey()).append('\t').append(e.getValue()).append('\n');
+        }
+        return sb.toString();
+    }
+
+    /// Pins read back from [#serialize()]; malformed lines are skipped.
+    public static KeyPins parse(String text) {
+        KeyPins p = new KeyPins();
+        if (text == null) {
+            return p;
+        }
+        int at = 0;
+        while (at < text.length()) {
+            int end = text.indexOf('\n', at);
+            if (end < 0) {
+                end = text.length();
+            }
+            int tab = text.indexOf('\t', at);
+            if (tab > at && tab < end) {
+                p.pins.put(text.substring(at, tab), text.substring(tab + 1, end));
+            }
+            at = end + 1;
+        }
+        return p;
+    }
+
+    /// The safety number of two members: 60 digits in groups of five, the
+    /// same whichever side computes it, that changes when either side's keys
+    /// change.
+    public static String safetyNumber(MemberKeys a, MemberKeys b) {
+        String x = a.serialize();
+        String y = b.serialize();
+        String joined = x.compareTo(y) <= 0 ? x + "\n" + y : y + "\n" + x;
+        byte[] h = Hash.sha256(Envelope.utf8(joined));
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 12; i++) {
+            int v = ((h[i * 2] & 0xff) << 8 | (h[i * 2 + 1] & 0xff)) % 100000;
+            if (i > 0) {
+                sb.append(' ');
+            }
+            String s = String.valueOf(v + 100000);
+            sb.append(s.substring(1));
+        }
+        return sb.toString();
+    }
+
+    private static String digest(MemberKeys keys) {
+        byte[] h = Hash.sha256(Envelope.utf8(keys.serialize()));
+        StringBuilder sb = new StringBuilder();
+        for (byte x : h) {
+            int b = x & 0xff;
+            sb.append(Character.forDigit(b >> 4, 16)).append(Character.forDigit(b & 15, 16));
+        }
+        return sb.toString();
+    }
+}

@@ -31,5 +31,5 @@ import com.codename1.annotations.Mapped;
 /// in bytes.
 @Mapped
 public record DocumentDto(String id, String title, String owner, String role, long updatedAt,
-        long size) {
+        long size, boolean endToEnd) {
 }

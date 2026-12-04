@@ -32,12 +32,15 @@ public final class DeviceIdentity {
     private static final String STORAGE_ACCOUNT = "office.e2ee.identity";
 
     private final String member;
-    private final Ed25519Signer signer;
+    private final HybridSigner signer;
+    private final boolean migrated;
     private final byte[] kemPublic;
     private final byte[] kemPrivate;
 
-    private DeviceIdentity(String member, Ed25519Signer signer, byte[] kemPublic, byte[] kemPrivate) {
+    private DeviceIdentity(String member, HybridSigner signer, byte[] kemPublic, byte[] kemPrivate,
+            boolean migrated) {
         this.member = member;
+        this.migrated = migrated;
         this.signer = signer;
         this.kemPublic = kemPublic;
         this.kemPrivate = kemPrivate;
@@ -54,7 +57,7 @@ public final class DeviceIdentity {
     /// the identity
     public static DeviceIdentity generate(String member) {
         byte[][] kem = HybridKem.generateKeyPair();
-        return new DeviceIdentity(member, Ed25519Signer.generate(), kem[0], kem[1]);
+        return new DeviceIdentity(member, HybridSigner.generate(), kem[0], kem[1], false);
     }
 
     /// The member id.
@@ -93,21 +96,35 @@ public final class DeviceIdentity {
     /// #### Returns
     ///
     /// the serialized identity
+    /// True when [#parse] upgraded a stored Ed25519-only identity: the caller
+    /// stores it again and republishes [#publicKeys()], since members pinned
+    /// the old signing key.
+    public boolean isMigrated() {
+        return migrated;
+    }
+
+    /// The stored form: `2 TAB member TAB signPublic TAB signPrivate TAB kemPublic TAB kemPrivate`.
     public String serialize() {
-        return "1\t" + member + "\t" + Base64.encodeNoNewline(signer.seed()) + "\t"
+        return "2\t" + member + "\t" + Base64.encodeNoNewline(signer.publicKey()) + "\t"
+                + Base64.encodeNoNewline(signer.privateKey()) + "\t"
                 + Base64.encodeNoNewline(kemPublic) + "\t" + Base64.encodeNoNewline(kemPrivate);
     }
 
-    /// Reads what [#serialize()] wrote.
-    ///
-    /// #### Parameters
-    ///
-    /// - `text`: the serialized identity
-    ///
-    /// #### Returns
-    ///
-    /// the identity, or null when the text is not one
+    /// Parses [#serialize()] output, or null. A version 1 identity (Ed25519
+    /// signing only) keeps its KEM keys, so wraps already addressed to it
+    /// still open, and gets a fresh hybrid signing key; [#isMigrated()] is
+    /// then true.
     public static DeviceIdentity parse(String text) {
+        String[] v2 = Envelope.fields(text, 6);
+        if (v2 != null && "2".equals(v2[0])) {
+            HybridSigner signer = HybridSigner.fromKeys(Envelope.b64(v2[2]), Envelope.b64(v2[3]));
+            byte[] pub = Envelope.b64(v2[4]);
+            byte[] priv = Envelope.b64(v2[5]);
+            if (signer == null || !kemOk(pub, priv)) {
+                return null;
+            }
+            return new DeviceIdentity(v2[1], signer, pub, priv, false);
+        }
         String[] f = Envelope.fields(text, 5);
         if (f == null || !"1".equals(f[0])) {
             return null;
@@ -115,18 +132,35 @@ public final class DeviceIdentity {
         byte[] seed = Envelope.b64(f[2]);
         byte[] pub = Envelope.b64(f[3]);
         byte[] priv = Envelope.b64(f[4]);
-        if (seed == null || seed.length != 32 || pub == null || pub.length != HybridKem.PUBLIC_KEY_BYTES
-                || priv == null || priv.length != HybridKem.PRIVATE_KEY_BYTES) {
+        if (seed == null || seed.length != 32 || !kemOk(pub, priv)) {
             return null;
         }
-        return new DeviceIdentity(f[1], Ed25519Signer.fromSeed(seed), pub, priv);
+        return new DeviceIdentity(f[1], HybridSigner.generate(), pub, priv, true);
     }
 
-    /// Keeps the private keys in the platform's secure storage (keychain, keystore).
-    ///
-    /// #### Returns
-    ///
-    /// false when the platform has no secure storage or refused the write
+    private static boolean kemOk(byte[] pub, byte[] priv) {
+        return pub != null && pub.length == HybridKem.PUBLIC_KEY_BYTES
+                && priv != null && priv.length == HybridKem.PRIVATE_KEY_BYTES;
+    }
+
+    /// The identity kept in secure storage for `member`, created (or migrated
+    /// from Ed25519-only) and stored again when needed; null when the platform
+    /// has no secure storage.
+    public static DeviceIdentity loadOrCreate(String member) {
+        SecureStorage s = SecureStorage.getInstance();
+        if (s == null) {
+            return null;
+        }
+        DeviceIdentity id = parse(s.get(STORAGE_ACCOUNT));
+        if (id == null || !member.equals(id.member)) {
+            id = generate(member);
+            id.store();
+        } else if (id.migrated) {
+            id.store();
+        }
+        return id;
+    }
+
     public boolean store() {
         SecureStorage s = SecureStorage.getInstance();
         return s != null && s.set(STORAGE_ACCOUNT, serialize());

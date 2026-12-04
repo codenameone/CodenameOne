@@ -192,7 +192,7 @@ public final class DocumentCrypto {
             return reject();
         }
         byte[] info = Envelope.utf8(wrapInfo(documentId, ep, f[2], f[3]));
-        if (!Ed25519Signer.verify(alg, sender.signPublic, Envelope.concat(info, body), sig)) {
+        if (!HybridSigner.verify(alg, sender.signPublic, Envelope.concat(info, body), sig)) {
             return reject();
         }
         byte[] ct = new byte[HybridKem.CIPHERTEXT_BYTES];
@@ -318,7 +318,7 @@ public final class DocumentCrypto {
             return refuse();
         }
         byte[] aad = Envelope.utf8(aad(documentId, ep, kind, f[3], replica, seq));
-        if (!Ed25519Signer.verify(alg, sender.signPublic, Envelope.concat(Envelope.concat(aad, iv), ct), sig)) {
+        if (!HybridSigner.verify(alg, sender.signPublic, Envelope.concat(Envelope.concat(aad, iv), ct), sig)) {
             return refuse();
         }
         String slot = f[3] + "\n" + replica + "\n" + kind;

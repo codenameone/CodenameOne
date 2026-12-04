@@ -30,6 +30,7 @@ import com.codenameone.office.api.DocumentDto;
 import com.codenameone.office.api.NewDocumentDto;
 import com.codenameone.office.api.ShareDto;
 import com.codenameone.office.api.TicketDto;
+import com.codenameone.office.server.keys.KeyService;
 import com.codenameone.office.server.relay.DocTickets;
 import com.codenameone.office.server.relay.RelayHub;
 
@@ -43,8 +44,10 @@ public class DocumentEndpoint implements DocumentApiServer {
     private final Documents documents;
     private final DocTickets tickets;
     private final RelayHub hub;
+    private final KeyService keys;
 
-    public DocumentEndpoint(Documents documents, DocTickets tickets, RelayHub hub) {
+    public DocumentEndpoint(Documents documents, DocTickets tickets, RelayHub hub, KeyService keys) {
+        this.keys = keys;
         this.documents = documents;
         this.tickets = tickets;
         this.hub = hub;
@@ -58,7 +61,7 @@ public class DocumentEndpoint implements DocumentApiServer {
     @Override
     public DocumentDto create(NewDocumentDto document) throws Exception {
         return documents.create(Caller.name(), document == null ? null : document.title(),
-                document == null ? null : document.data());
+                document == null ? null : document.data(), document != null && document.endToEnd());
     }
 
     @Override
@@ -98,6 +101,9 @@ public class DocumentEndpoint implements DocumentApiServer {
     public List<ShareDto> unshare(String id, ShareDto share) throws Exception {
         String with = share == null ? null : share.username();
         List<ShareDto> out = documents.unshare(Caller.name(), id, with);
+        // The revoked member loses its wraps here; the owner client then rotates
+        // to a new epoch, so keys it already holds open nothing written later.
+        keys.forget(id, with);
         hub.dropUser(id, with);
         return out;
     }

@@ -92,7 +92,7 @@ public final class ServerStorageProvider implements StorageProvider {
         final String b64 = Base64.encodeNoNewline(data);
         DocumentDto doc;
         if (id == null) {
-            doc = await((a, d) -> a.create(new NewDocumentDto(title, b64), d));
+            doc = await((a, d) -> a.create(new NewDocumentDto(title, b64, false), d));
         } else {
             doc = await((a, d) -> a.save(id, new ContentDto(title, b64), d));
         }

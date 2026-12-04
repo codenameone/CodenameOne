@@ -426,7 +426,7 @@ public class Documents {
 
     private static DocumentDto describe(OfficeDocument document, String role) {
         return new DocumentDto(document.getId(), document.getTitle(), document.getOwner(), role,
-                document.getUpdatedAt().toEpochMilli(), document.getData().length() / 4L * 3L);
+                document.getUpdatedAt().toEpochMilli(), document.getData().length() / 4L * 3L, document.isEndToEnd());
     }
 
     private static String title(String title, String otherwise) {

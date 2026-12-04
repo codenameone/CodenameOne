@@ -1,0 +1,148 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.testing.junit.CodenameOneTest;
+import com.codenameone.office.e2ee.DeviceIdentity;
+import com.codenameone.office.e2ee.DocumentCrypto;
+import com.codenameone.office.e2ee.E2eeClient;
+import com.codenameone.office.e2ee.KeyPins;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// The key exchange end to end, against an in-memory server that enforces what
+/// the backend's KeyService does: members only, own wraps only.
+@CodenameOneTest
+public class E2eeKeyExchangeTest {
+    private static final String DOC = "d1";
+
+    static final class Server {
+        final Map<String, String> keys = new HashMap<String, String>();
+        final Set<String> members = new HashSet<String>();
+        final List<String[]> wraps = new ArrayList<String[]>();
+
+        E2eeClient.Exchange as(final String user) {
+            return new E2eeClient.Exchange() {
+                public void publish(String k) {
+                    keys.put(user, k);
+                }
+
+                public List<String> members(String id) throws IOException {
+                    require(user);
+                    List<String> out = new ArrayList<String>();
+                    for (String m : members) {
+                        if (keys.containsKey(m)) {
+                            out.add(keys.get(m));
+                        }
+                    }
+                    return out;
+                }
+
+                public List<String> wraps(String id) throws IOException {
+                    require(user);
+                    List<String> out = new ArrayList<String>();
+                    for (String[] w : wraps) {
+                        if (w[0].equals(user)) {
+                            out.add(w[1]);
+                        }
+                    }
+                    return out;
+                }
+
+                public void store(String id, int epoch, List<String> lines) {
+                    for (String l : lines) {
+                        int a = l.indexOf('\t', l.indexOf('\t', l.indexOf('\t') + 1) + 1);
+                        wraps.add(new String[] {l.substring(a + 1, l.indexOf('\t', a + 1)), l});
+                    }
+                }
+            };
+        }
+
+        void require(String user) throws IOException {
+            if (!members.contains(user)) {
+                throw new IOException("404");
+            }
+        }
+    }
+
+    @Test
+    public void shareConvergeUnshareRotateAndKeyChange() throws Exception {
+        Server s = new Server();
+        DeviceIdentity alice = DeviceIdentity.generate("alice");
+        DeviceIdentity bob = DeviceIdentity.generate("bob");
+        E2eeClient a = new E2eeClient(alice, s.as("alice"), new KeyPins());
+        E2eeClient b = new E2eeClient(bob, s.as("bob"), new KeyPins());
+        a.publish();
+        b.publish();
+        s.members.add("alice");
+        DocumentCrypto ac = a.create(DOC);
+        s.members.add("bob");
+        assertTrue(a.share(ac, DOC, "bob"));
+        DocumentCrypto bc = b.open(DOC);
+        assertNotNull(bc);
+        String line = ac.seal(DocumentCrypto.SNAPSHOT, "ra", "hello".getBytes());
+        assertEquals("hello", new String(bc.open(line, DocumentCrypto.SNAPSHOT)));
+
+        // safety numbers agree on both sides
+        assertEquals(KeyPins.safetyNumber(alice.publicKeys(), bob.publicKeys()),
+                KeyPins.safetyNumber(bob.publicKeys(), alice.publicKeys()));
+        assertEquals(71, KeyPins.safetyNumber(alice.publicKeys(), bob.publicKeys()).length());
+
+        // unshare: the server drops bob, alice rotates; bob cannot fetch or read
+        s.members.remove("bob");
+        a.unshare(ac, DOC, "bob");
+        assertEquals(2, ac.getEpoch());
+        String after = ac.seal(DocumentCrypto.SNAPSHOT, "ra", "secret".getBytes());
+        assertNull(bc.open(after, DocumentCrypto.SNAPSHOT));
+        boolean refused = false;
+        try {
+            b.open(DOC);
+        } catch (IOException expected) {
+            refused = true;
+        }
+        assertTrue(refused);
+
+        // bob's published keys change (or the server swaps them): detected, not shared to
+        s.members.add("bob");
+        DeviceIdentity bob2 = DeviceIdentity.generate("bob");
+        new E2eeClient(bob2, s.as("bob"), new KeyPins()).publish();
+        assertFalse(a.share(ac, DOC, "bob"));
+        assertEquals(1, a.getChangedMembers().size());
+        KeyPins restored = KeyPins.parse(a.getPins().serialize());
+        assertEquals(KeyPins.CHANGED, restored.check(bob2.publicKeys()));
+        assertEquals(KeyPins.SAME, restored.check(alice.publicKeys()));
+    }
+}
