@@ -1073,17 +1073,16 @@ final class Infer {
         if (!p.closed) {
             return facts.calledByName(n);
         }
-        // Closed, a mention elsewhere still counts -- the pass does not
-        // follow every read (a bound method kept in a global, `randint =
-        // _inst.randint`, or a `tz.fromutc(...)` on a receiver it has no
-        // class for) -- except where it cannot reach this method: a plain
-        // positional call with a count its parameters do not take, and a
-        // call on a method's own `self`, which the pass follows. The
-        // runtime's calls by name bind the same way. Every mention counting
-        // entered Richards' staticmethod `append(packet, queue_head)` for
-        // every `.append(x)` on a list: its generic body, walked with
-        // untyped parameters, stored through `mouse.link` and boxed the
-        // `link` of every class, and with it every queue of the benchmark.
+        // Closed, the pass follows a method read as a value; what it may
+        // miss is a literal or computed name, and a call by name on a
+        // receiver it does not resolve -- which binds to the method only
+        // with an argument count its parameters take (calls on the method's
+        // own `self` it follows, and are not counted). The runtime's calls
+        // by name bind the same way. Every mention counting entered
+        // Richards' staticmethod `append(packet, queue_head)` for every
+        // `.append(x)` on a list: its generic body, walked with untyped
+        // parameters, stored through `mouse.link` and boxed the `link` of
+        // every class, and with it every queue of the benchmark.
         if (facts.calledByNameClosed(n)) {
             return true;
         }
