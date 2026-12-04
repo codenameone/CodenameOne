@@ -57,6 +57,12 @@ import java.util.List;
 /// test, and prints the issues the import raised. Importing again rewrites the base class and
 /// the stylesheet and leaves your subclass alone.
 ///
+/// The wizard also serves its `designimport_*` tools over MCP on a loopback port, so a coding
+/// agent can watch and drive the session the user sees: `cn1.design.mcp.port`, else 8767,
+/// else a free port when 8767 is taken. The port is written to
+/// `target/cn1-design-import.port` while the window is open; the agent skill's
+/// `Sim.java --design-import` reads it from there.
+///
 /// The tool is `com.codenameone:codenameone-design-import`, resolved at this plugin's own
 /// version the first time it is needed and forked: the plugin does not depend on it, so a
 /// project that never imports a design never downloads it.
@@ -88,6 +94,13 @@ public class ImportDesignMojo extends AbstractCN1Mojo {
     /// Opens the wizard even though a design is named.
     @Parameter(property = "cn1.design.gui", defaultValue = "false")
     private boolean gui;
+
+    /// The loopback port the wizard serves MCP on; 8767, or a free one, by default.
+    @Parameter(property = "cn1.design.mcp.port")
+    private Integer mcpPort;
+
+    /// The port the wizard serves MCP on when none is asked for.
+    static final int DEFAULT_MCP_PORT = 8767;
 
     @Override
     protected void executeImpl() throws MojoExecutionException, MojoFailureException {
@@ -125,10 +138,21 @@ public class ImportDesignMojo extends AbstractCN1Mojo {
         List<File> cp = resolveTool(version);
         List<String> cmd = new ArrayList<String>();
         cmd.add(new File(new File(System.getProperty("java.home"), "bin"), "java").getPath());
+        File portFile = null;
         if (!window) {
             cmd.add("-Djava.awt.headless=true");
         } else {
-            getLog().info("[design-import] opening the import wizard; close its window to stop");
+            int port = mcpPort != null ? mcpPort : pickPort(DEFAULT_MCP_PORT);
+            cmd.add("-Ddesignimport.mcp.port=" + port);
+            portFile = new File(project.getBasedir(), "target/cn1-design-import.port");
+            try {
+                portFile.getParentFile().mkdirs();
+                java.nio.file.Files.write(portFile.toPath(), String.valueOf(port).getBytes(StandardCharsets.UTF_8));
+            } catch (IOException ex) {
+                throw new MojoExecutionException("Could not write " + portFile, ex);
+            }
+            getLog().info("[design-import] opening the import wizard; close its window to stop."
+                    + " Its designimport_* MCP tools are on 127.0.0.1:" + port);
         }
         cmd.add("-cp");
         StringBuilder sb = new StringBuilder();
@@ -155,6 +179,10 @@ public class ImportDesignMojo extends AbstractCN1Mojo {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new MojoExecutionException("Interrupted", ex);
+        } finally {
+            if (portFile != null && !portFile.delete()) {
+                portFile.deleteOnExit();
+            }
         }
         if (window && status == CLOSED_WITHOUT_IMPORT) {
             getLog().info("The wizard was closed before it wrote anything; nothing was imported.");
@@ -163,6 +191,20 @@ public class ImportDesignMojo extends AbstractCN1Mojo {
         if (status != 0) {
             throw new MojoFailureException("Design Import failed (exit status " + status + "); see above.");
         }
+    }
+
+    /// `preferred` when nothing listens on it, else a free port the system picks.
+    static int pickPort(int preferred) {
+        for (int candidate : new int[] {preferred, 0}) {
+            try (java.net.ServerSocket s = new java.net.ServerSocket()) {
+                s.setReuseAddress(true);
+                s.bind(new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), candidate));
+                return s.getLocalPort();
+            } catch (IOException ex) {
+                // Taken; fall through to a port the system picks.
+            }
+        }
+        return preferred;
     }
 
     /// The command line DesignImportCli takes: its project mode, or its wizard (`--gui`),

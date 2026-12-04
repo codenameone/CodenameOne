@@ -41,7 +41,10 @@ import java.util.List;
 /// the Gradle twin of `cn1:import-design`. With no design, or with `cn1.design.gui`, it opens
 /// the import wizard in a window. Forks `codenameone-design-import`, which the `cn1DesignImport`
 /// configuration resolves at the plugin's version the first time this task runs; its steps
-/// are printed as they happen.
+/// are printed as they happen. The wizard serves its `designimport_*` tools over MCP on
+/// `cn1.design.mcp.port`, else 8767, else a free port, and writes the port to
+/// `build/cn1-design-import.port` while it is open, for the agent skill's
+/// `Sim.java --design-import`.
 public abstract class ImportDesignTask extends Cn1Task {
     /// The tool and its runtime dependencies.
     @Classpath
@@ -68,6 +71,11 @@ public abstract class ImportDesignTask extends Cn1Task {
     @Input
     @Optional
     public abstract Property<String> getGui();
+
+    /// The loopback port the wizard serves MCP on; 8767, or a free one, by default.
+    @Input
+    @Optional
+    public abstract Property<String> getMcpPort();
 
     @Inject
     protected abstract ExecOperations getExecOperations();
@@ -117,22 +125,60 @@ public abstract class ImportDesignTask extends Cn1Task {
             args.add("--preview");
             args.add(new File(getBuildDirectory().get().getAsFile(), "design-import").getAbsolutePath());
         }
-        int status = getExecOperations().javaexec(spec -> {
+        final List<String> jvm = new ArrayList<String>();
+        File portFile = null;
+        if (window) {
+            String asked = getMcpPort().getOrNull();
+            int port = asked != null && asked.trim().length() > 0 ? Integer.parseInt(asked.trim()) : pickPort(8767);
+            jvm.add("-Ddesignimport.mcp.port=" + port);
+            portFile = new File(getBuildDirectory().get().getAsFile(), "cn1-design-import.port");
+            try {
+                portFile.getParentFile().mkdirs();
+                java.nio.file.Files.write(portFile.toPath(),
+                        String.valueOf(port).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch (java.io.IOException ex) {
+                throw new GradleException("Could not write " + portFile, ex);
+            }
+            getLogger().lifecycle("[design-import] its designimport_* MCP tools are on 127.0.0.1:" + port);
+        }
+        int status;
+        try {
+        status = getExecOperations().javaexec(spec -> {
             spec.classpath(getToolClasspath());
             spec.getMainClass().set("com.codename1.designimport.DesignImportCli");
             if (!window) {
                 spec.jvmArgs("-Djava.awt.headless=true");
             }
+            spec.jvmArgs(jvm);
             spec.args(args);
             spec.setWorkingDir(dir);
             spec.setIgnoreExitValue(true);
         }).getExitValue();
+        } finally {
+            if (portFile != null && !portFile.delete()) {
+                portFile.deleteOnExit();
+            }
+        }
         // 4 is DesignImportWindow.CLOSED_WITHOUT_IMPORT: the tool is forked, not linked.
         if (window && status == 4) {
             getLogger().lifecycle("The wizard was closed before it wrote anything; nothing was imported.");
         } else if (status != 0) {
             throw new GradleException("Design Import failed (exit status " + status + "); see above.");
         }
+    }
+
+    /// `preferred` when nothing listens on it, else a free port the system picks.
+    static int pickPort(int preferred) {
+        for (int candidate : new int[] {preferred, 0}) {
+            try (java.net.ServerSocket s = new java.net.ServerSocket()) {
+                s.setReuseAddress(true);
+                s.bind(new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), candidate));
+                return s.getLocalPort();
+            } catch (java.io.IOException ex) {
+                // Taken; fall through to a port the system picks.
+            }
+        }
+        return preferred;
     }
 
     private static void add(List<String> args, String flag, String value) {
