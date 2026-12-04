@@ -25,7 +25,9 @@ package com.codenameone.office.edit;
 import com.codename1.io.Preferences;
 import com.codename1.ui.Component;
 import com.codename1.ui.FontImage;
+import com.codename1.wordprocessing.DesignSystem;
 import com.codename1.wordprocessing.DocTheme;
+import com.codename1.wordprocessing.DocumentDesigner;
 import com.codename1.wordprocessing.Document;
 import com.codename1.wordprocessing.DocumentView;
 import com.codenameone.office.commands.Ask;
@@ -51,6 +53,8 @@ final class DocThemes {
     void register(CommandSet set) {
         String[] fonts = fontLabels();
         set.add(pick("design.theme", "Themes", FontImage.MATERIAL_STYLE, DocTheme.presetNames(), this::theme));
+        set.add(pick("design.wizard", "Design wizard", FontImage.MATERIAL_AUTO_FIX_HIGH, designNames(),
+                this::design));
         set.add(pick("design.themeColors", "Colors", FontImage.MATERIAL_PALETTE, DocTheme.presetNames(),
                 this::colors));
         set.add(pick("design.themeFonts", "Fonts", FontImage.MATERIAL_FONT_DOWNLOAD, fonts, this::fonts));
@@ -106,6 +110,26 @@ final class DocThemes {
             out[i] = pairs[i][0] + " / " + pairs[i][1];
         }
         return out;
+    }
+
+    private static String[] designNames() {
+        DesignSystem[] all = DesignSystem.builtIn();
+        String[] out = new String[all.length];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = all[i].name;
+        }
+        return out;
+    }
+
+    /// Restyles the whole document by a built-in design, as one undoable edit.
+    private String design(String name) {
+        for (DesignSystem d : DesignSystem.builtIn()) {
+            if (d.name.equalsIgnoreCase(name)) {
+                DocumentDesigner.apply(view.getModel(), d);
+                return null;
+            }
+        }
+        return "Unknown design " + name + "; one of " + join(designNames());
     }
 
     private DocTheme current() {

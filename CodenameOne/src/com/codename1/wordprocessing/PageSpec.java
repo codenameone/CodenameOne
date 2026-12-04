@@ -448,6 +448,27 @@ public final class PageSpec {
                 verticalAlign, linesPerPage, charsPerLine, textFlags);
     }
 
+    /// A copy with different margins and every other setting kept.
+    ///
+    /// #### Parameters
+    ///
+    /// - `top`: the top margin
+    ///
+    /// - `right`: the right margin
+    ///
+    /// - `bottom`: the bottom margin
+    ///
+    /// - `left`: the left margin
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public PageSpec withMargins(float top, float right, float bottom, float left) {
+        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
+                borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers,
+                verticalAlign, linesPerPage, charsPerLine, textFlags);
+    }
+
     /// A copy turned to the other orientation, margins rotating with the paper.
     ///
     /// #### Returns
