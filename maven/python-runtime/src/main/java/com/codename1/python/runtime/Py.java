@@ -1109,7 +1109,7 @@ public final class Py {
             ((PyDict) d).count(k, dflt, inc);
             return;
         }
-        Object v = add(call(getattr(d, "get"), k, dflt), inc);
+        Object v = add(callMethod(d, "get", k, dflt), inc);
         setitem(d, k, v);
     }
 

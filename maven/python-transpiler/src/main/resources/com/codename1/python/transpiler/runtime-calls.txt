@@ -25,7 +25,7 @@ decode 2
 default_factory -1
 derive 1
 flush 0
-get -1
+get 2
 groupindex -1
 insert 2
 items -1

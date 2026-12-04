@@ -1094,8 +1094,15 @@ final class Infer {
         if (facts.calledByNameClosed(n)) {
             return true;
         }
+        // A call by name the pass walks is followed to every method of the
+        // name a live class has ([#duckCall] for a receiver of no one type,
+        // the resolved method otherwise), so it is no unseen caller: only
+        // code the pass does not walk counts here. Counted by spelling,
+        // `seen.get(k)` on CD's own tree and `v.remove(c)` on a som Vector
+        // entered `_RedBlackTree.get` and `remove`, whose generic bodies
+        // guarded every field of the tree and its vectors.
         for (Integer a : facts.calledArities(n)) {
-            if (bindsArity(f, a.intValue())) {
+            if (bindsArity(f, a.intValue()) && !p.closed) {
                 return true;
             }
         }
@@ -3340,7 +3347,8 @@ final class Infer {
             return null;
         }
         FunctionDef d = bodyDef(Layouts.resolver(k, attr), attr);
-        if (d == null || d.isAsync || !"staticmethod".equals(((Name) d.decorators.get(0)).id)) {
+        // A classmethod too: the call site hands it the class first.
+        if (d == null || d.isAsync || !classOrStatic(d, Layouts.resolver(k, attr))) {
             return null;
         }
         Fn f = p.fns.get(d);
@@ -8908,6 +8916,17 @@ final class Infer {
         if (k != null) {
             mod.escapeClass(k);
         }
+        for (Layouts.Cls c : mod.layouts.all().values()) {
+            // A top-level class of the name the global may still hold when
+            // it is not stable: dateutil's `res.tzoffset = ...` stores
+            // through a parameter, which might be the module, so
+            // `tz.tzoffset` is not stable -- and `tz.tzoffset(None, 60)`
+            // made no instance the pass knew of, so tzoffset's methods
+            // were left out of the build.
+            if (k == null && c.def.name.equals(a.attr) && c.def.scope.parent == mod.moduleScope) { //NOPMD CompareObjectsWithEquals - identity is meant
+                mod.escapeClass(c);
+            }
+        }
         Fn f = mod.globalFns.get(a.attr);
         if (f != null) {
             mod.escapeFn(f);
@@ -10401,8 +10420,48 @@ final class Infer {
         escape(r);
         if (r.wide()) {
             escapeMethods(attr);
+            Ty f = anyField(r, attr);
+            if (f != null) {
+                return f;
+            }
         }
         return Ty.UNSEEN;
+    }
+
+    /// Field `attr` read off a receiver of no known type in a closed
+    /// program, as a guess (checked where it is read, computed the generic
+    /// way when it misses): what every live class's field of the name
+    /// holds, when the name is nothing but a field -- no method, class
+    /// attribute or `__getattr__` answer of the program, and nothing the
+    /// runtime or a setattr by name may answer. Null otherwise. AWFY CD
+    /// reads `motion.pos_one` off the elements of som's Vector, which every
+    /// benchmark shares; read as unseen, each such read sent untyped
+    /// arguments through a door, whose generic body stored them and
+    /// guarded every field of the vectors and the tree.
+    private Ty anyField(Ty r, String attr) {
+        if (shadow || p.done || r.k != Ty.K.OBJECT || !closedName(attr)) {
+            return null;
+        }
+        List<Layouts.Cls> owners = p.fieldOwners.get(attr);
+        if (owners == null || owners.isEmpty()) {
+            return null;
+        }
+        for (Layouts.Cls k : p.home.keySet()) {
+            if (Layouts.resolver(k, attr) != null || k.bodyNames.contains(attr)) {
+                return null;
+            }
+        }
+        Ty t = Ty.BOT;
+        for (Layouts.Cls o : owners) {
+            if (!classLive(o)) {
+                continue;
+            }
+            t = mix(t, fieldType(o, attr));
+        }
+        if (t.k == Ty.K.BOT || t.unseen() || t.wide() || !guessable(t)) {
+            return null;
+        }
+        return guessRead(t);
     }
 
     /// A float `**` whose answer is real: `binop` cannot see the operands,
@@ -11486,6 +11545,12 @@ final class Infer {
                 }
                 Fn sf = m == null && !open.contains(k) ? staticFn(k, a.attr) : null;
                 if (sf != null) {
+                    if (!staticDef(sf.def, sf.cls)) {
+                        // `datetime.fromtimestamp(t, tz)`: a classmethod
+                        // takes the class first. Escaped instead, the tz it
+                        // was given reached no `fromutc`.
+                        args.add(0, classValue(k));
+                    }
                     return staticCall(c, sf, args, simple);
                 }
                 for (Ty t : args) {
@@ -11500,7 +11565,28 @@ final class Infer {
                 // `module.name(...)` of a name no direct call resolved: the
                 // value is called as any value is. The module itself is not
                 // passed anywhere, so it does not escape.
-                moduleMember(a, sc);
+                Ty mv = moduleMember(a, sc);
+                if (mv != null && mv.k == Ty.K.CLS && !mv.opt && mv.sites.length > 0) {
+                    // `tz.tzoffset("IST", 19800)`: a class of a module of the
+                    // program, constructed as a class named here would be.
+                    // Read as an opaque value, nothing made one, the class
+                    // was dead and its methods left out of the build.
+                    return constructAny(c, mv, fn, sc, simple);
+                }
+                if (mv != null && callables(mv.nonNone(), new ArrayList<Fn>(), new ArrayList<Integer>())) {
+                    // A global bound once to functions or bound methods
+                    // (random's `randint = _inst.randint`): each runs, as
+                    // through any other value. Its type was read and dropped,
+                    // so `random.randint(1, 6)` ran a method nothing reached.
+                    Ty t = callThrough(c, mv, fn, sc);
+                    if (t != null) {
+                        return t;
+                    }
+                }
+                if (mv != null) {
+                    // Called where the pass does not follow it.
+                    escapeFuncs(mv);
+                }
                 for (Expr x : c.args) {
                     escape(x instanceof Starred ? type(((Starred) x).value, fn, sc) : type(x, fn, sc));
                 }
@@ -11694,6 +11780,9 @@ final class Infer {
                 // untyped.
                 Fn sf = staticFn(r.cls, a.attr);
                 if (sf != null) {
+                    if (!staticDef(sf.def, sf.cls)) {
+                        args.add(0, classValue(r.cls));
+                    }
                     return staticCall(c, sf, args, simple);
                 }
                 for (Ty t : args) {
@@ -13093,3 +13182,6 @@ final class Infer {
         return b.toString();
     }
 }
+
+
+

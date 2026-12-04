@@ -628,7 +628,7 @@ public final class Typed {
     /// `d.get(k, def)` on a plain `PyDict`: no attribute lookup, no call.
     public static Object dgetd(Object d, Object k, Object def) {
         if (!(d instanceof PyDict)) {
-            return Py.call(Py.getattr(d, "get"), k, def);
+            return Py.callMethod(d, "get", k, def);
         }
         Object v = ((PyDict) d).getOrNull(k);
         return v != null ? v : def;

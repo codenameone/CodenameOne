@@ -10658,9 +10658,10 @@ final class TypedEmit {
             }
         }
         for (Infer.Fn f : fs) {
+            // No dependency on f staying typed: a closure dropped to generic
+            // gets a plain body, the test below fails and the call goes the
+            // generic way.
             entryOf.put(f, n);
-            // Dropped to generic, the closure has no typed entry.
-            calls.add(f);
         }
         StringBuilder al = new StringBuilder();
         for (int i = 0; i < args.size(); i++) {
