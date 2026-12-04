@@ -165,12 +165,16 @@ public final class LtiTool {
         return path + "/scores" + query;
     }
 
-    /// The JSON body of an AGS score for a submitted file.
+    /// The JSON body of an AGS score for a submitted file. A `given` that is NaN leaves
+    /// `scoreGiven` out, as a submission awaiting manual grading should: a 0 would show in
+    /// the gradebook as a grade.
     public static String scoreBody(String userId, double given, double maximum, String comment,
             String timestamp) {
         Map<String, Object> score = new LinkedHashMap<>();
         score.put("userId", userId);
-        score.put("scoreGiven", Double.valueOf(given));
+        if (!Double.isNaN(given)) {
+            score.put("scoreGiven", Double.valueOf(given));
+        }
         score.put("scoreMaximum", Double.valueOf(maximum));
         score.put("comment", comment);
         score.put("timestamp", timestamp);

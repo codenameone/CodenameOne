@@ -50,10 +50,12 @@ import java.util.List;
 public class WorkflowEndpoint implements WorkflowApiServer {
     private final Workflows workflows;
     private final SubmitTargetRepository targets;
+    private final LtiSubmissions lti;
 
-    public WorkflowEndpoint(Workflows workflows, SubmitTargetRepository targets) {
+    public WorkflowEndpoint(Workflows workflows, SubmitTargetRepository targets, LtiSubmissions lti) {
         this.workflows = workflows;
         this.targets = targets;
+        this.lti = lti;
     }
 
     @Override
@@ -149,13 +151,16 @@ public class WorkflowEndpoint implements WorkflowApiServer {
             MailSender.current().send(Mail.to(t.getUrl()).subject("Submission: " + name)
                     .text(Caller.name() + " submitted " + name + ".").attach(name, type, file).build());
             receipt = "mailed";
+        } else if ("lti".equals(t.getKind())) {
+            // an AGS score for the user's recorded launch, never a webhook post to the platform
+            receipt = lti.submit(Caller.name(), t, name);
         } else {
             receipt = post(t, name, type, file, in.documentId());
         }
         return new WorkflowEventDto(Instant.now().toString(), Caller.name(), "submit", 0, receipt, "");
     }
 
-    /// Webhook (and the LTI platform's configured return URL): the file is the body, the
+    /// Webhook: the file is the body, the
     /// metadata travels in headers, and the HMAC signature covers the body.
     private static String post(SubmitTarget t, String name, String type, byte[] file, String documentId)
             throws IOException {
