@@ -2750,6 +2750,9 @@ final class XlsxReader {
                 p.xlsxAnchorHead = pics.get(i)[8];
                 p.xlsxAnchorPlace = new int[] {p.getRow(), p.getColumn(), p.getRows(), p.getColumns()};
             }
+            if (pics.get(i).length > 9) {
+                p.xlsxMacro = pics.get(i)[9];
+            }
             String link = pics.get(i)[3];
             HashMap<String, String> outside = link == null ? null
                     : externals.get(dirOf(drawingPath) + "_rels/"
@@ -2829,6 +2832,7 @@ final class XlsxReader {
         String picCrop = null;
         String picEffects = null;
         String picLink = null;
+        String picMacro = null;
         String picSvg = null;
         // a one-cell or absolute anchor: its kind, its own xdr:pos and xdr:ext as written
         // again, and whether its head (before the shape) is still being read
@@ -2861,7 +2865,7 @@ final class XlsxReader {
                         anchor[3] = anchor[1] + (int) Math.max(1, (ext[0] + COL_EMU - 1) / COL_EMU);
                         picAnchors.add(anchor);
                         pics.add(new String[] {picId, picName, picStyle, picLink, picCrop, picEffects, picSvg,
-                                kind, head});
+                                kind, head, picMacro});
                     }
                     anchor = null;
                     kind = null;
@@ -2874,7 +2878,8 @@ final class XlsxReader {
                         chartKinds.add(null);
                     } else if (placed && picId != null) {
                         picAnchors.add(anchor);
-                        pics.add(new String[] {picId, picName, picStyle, picLink, picCrop, picEffects, picSvg});
+                        pics.add(new String[] {picId, picName, picStyle, picLink, picCrop, picEffects, picSvg,
+                                null, null, picMacro});
                     }
                     anchor = null;
                 } else if ("pic".equals(x.name)) {
@@ -2910,6 +2915,7 @@ final class XlsxReader {
                 picEffects = null;
                 picLink = null;
                 picSvg = null;
+                picMacro = null;
             } else if (inHead && "pos".equals(tag)) {
                 pos = new long[] {emu(x.attr("x")), emu(x.attr("y"))};
             } else if (inHead && "ext".equals(tag)) {
@@ -2924,6 +2930,7 @@ final class XlsxReader {
                 picEffects = null;
                 picLink = null;
                 picSvg = null;
+                picMacro = null;
             } else if (anchor == null) {
                 continue;
             } else if ("from".equals(tag)) {
@@ -2940,6 +2947,9 @@ final class XlsxReader {
                 }
             } else if ("pic".equals(tag)) {
                 inPicture = true;
+                // the macro the picture runs when clicked, kept as its name; never run here
+                String macro = x.attr("macro");
+                picMacro = macro == null || macro.length() == 0 ? null : macro;
             } else if (inPicture && "spPr".equals(tag)) {
                 picStyle = shapeStyle(x.rawElement());
             } else if (inPicture && "cNvPr".equals(tag)) {

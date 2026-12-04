@@ -142,6 +142,25 @@ class XlsxDrawingReadTest {
     }
 
     @Test
+    void aPicturesMacroBindingIsKept() throws IOException {
+        Workbook book = sample();
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 0};
+        book.getSheet(0).setPictures(Arrays.asList(new SheetPicture(png, "image/png", 2, 3, 4, 2)));
+        Map<String, String> p = parts(write(book));
+        String d = p.get("xl/drawings/drawing1.xml");
+        assertTrue(d.indexOf("<xdr:pic>") >= 0, d);
+        p.put("xl/drawings/drawing1.xml", d.replace("<xdr:pic>", "<xdr:pic macro=\"Report.Run\">"));
+        Workbook back = read(p);
+        // the binding is written back as text; nothing runs it
+        String again = parts(write(back)).get("xl/drawings/drawing1.xml");
+        assertTrue(again.indexOf("<xdr:pic macro=\"Report.Run\">") >= 0, again);
+        // and follows the picture when it moves
+        back.getSheet(0).setPictures(Arrays.asList(back.getSheet(0).getPictures().get(0).withPlace(0, 0, 1, 1)));
+        String moved = parts(write(back)).get("xl/drawings/drawing1.xml");
+        assertTrue(moved.indexOf("macro=\"Report.Run\"") >= 0, moved);
+    }
+
+    @Test
     void oneCellAndAbsoluteAnchoredChartsAreReadAndKept() throws IOException {
         Workbook book = sample();
         book.getSheet(0).setCharts(Arrays.asList(new SheetChart(SheetChart.LINE, 0, 0, 5, 1).withPlace(2, 3, 4, 2),

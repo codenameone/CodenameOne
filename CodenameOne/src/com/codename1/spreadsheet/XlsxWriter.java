@@ -1936,7 +1936,12 @@ final class XlsxWriter {
                 anchor(x, "from", p.getColumn(), p.getRow());
                 anchor(x, "to", p.getColumn() + p.getColumns(), p.getRow() + p.getRows());
             }
-            x.raw("<xdr:pic><xdr:nvPicPr><xdr:cNvPr").attr("id", charts.size() + k + 2).attr("name", name);
+            x.raw("<xdr:pic");
+            if (p.xlsxMacro != null) {
+                // the macro binding the source picture carried, as read
+                x.attr("macro", p.xlsxMacro);
+            }
+            x.raw("><xdr:nvPicPr><xdr:cNvPr").attr("id", charts.size() + k + 2).attr("name", name);
             if (p.xlsxLink != null) {
                 // the address the source picture opened when clicked, after the images' relations
                 links++;

@@ -69,6 +69,10 @@ public final class SheetPicture {
     /// The address the XLSX source's `a:hlinkClick` opened, `#Sheet!A1` for a place in the
     /// workbook, null for none.
     String xlsxLink;
+    /// The macro the XLSX source's `xdr:pic` named in its `macro` attribute, run by Excel when
+    /// the picture is clicked; null for none. A binding kept as text and written back, never
+    /// run; kept by every copy, since it belongs to the picture wherever it sits.
+    String xlsxMacro;
     /// The XLSX source's `a:srcRect`, the part of the image shown, as written; null for none.
     /// Kept by every copy but one with another image, whose crop it would not be.
     String xlsxCrop;
@@ -104,6 +108,7 @@ public final class SheetPicture {
         p.xlsxSvg = xlsxSvg;
         p.xlsxShapeStyle = xlsxShapeStyle;
         p.xlsxLink = xlsxLink;
+        p.xlsxMacro = xlsxMacro;
         p.xlsxCrop = xlsxCrop;
         p.xlsxBlipEffects = xlsxBlipEffects;
         return p;

@@ -1768,6 +1768,10 @@ final class OdtWriter {
                 b.append(f.odfAttributes);
             }
             b.append('>');
+            if (f.odfContent != null) {
+                // the macro binding of an execute-macro field, as read; never run here
+                b.append(f.odfContent);
+            }
             if ("drop-down".equals(f.odfElement)) {
                 dropDownLabels(b, f.docxFormData);
             }

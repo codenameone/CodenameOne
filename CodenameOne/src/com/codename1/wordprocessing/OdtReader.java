@@ -2191,13 +2191,22 @@ final class OdtReader {
                         instruction = "DOCVARIABLE " + x.attr("name");
                     }
                 }
-                String shown = x.elementText();
+                String shown;
+                String listeners = null;
+                if ("execute-macro".equals(odfElement)) {
+                    // its macro binding is kept as markup and written back; nothing runs it
+                    String[] parts = macroFieldContent(x);
+                    shown = parts[0];
+                    listeners = parts[1];
+                } else {
+                    shown = x.elementText();
+                }
                 Field field = new Field(instruction != null ? instruction : fieldInstruction(n), shown, fixed);
                 if (dataStyle != null) {
                     field = field.withOdfDataStyle(dataStyle, dataStyles.get(dataStyle));
                 }
                 if (odfElement != null) {
-                    field = field.withOdfElement(odfElement, odfAttributes);
+                    field = field.withOdfElement(odfElement, odfAttributes, listeners);
                 } else if (odfAttributes != null) {
                     field = field.withOdfAttributes(odfAttributes);
                 }
@@ -2664,6 +2673,33 @@ final class OdtReader {
         "database-row-number", "MERGEREC", "database-next", "NEXT", "hidden-text", "IF",
         "dde-connection", "DDEAUTO", "execute-macro", "MACROBUTTON", "page-count-range", "SECTIONPAGES",
         "user-field-input", "DOCVARIABLE", "database-row-select", "NEXTIF"};
+
+    /// The text of a text:execute-macro field and its office:event-listeners child as markup
+    /// (null when it has none), reading to the field's end tag. The binding is data: it names
+    /// the macro the field would run, and is written back as it was read.
+    private static String[] macroFieldContent(XmlScanner x) throws IOException {
+        StringBuilder text = new StringBuilder();
+        String listeners = null;
+        int depth = 1;
+        while (depth > 0) {
+            int e = x.next();
+            if (e == XmlScanner.EOF) {
+                break;
+            }
+            if (e == XmlScanner.START) {
+                if (depth == 1 && "event-listeners".equals(x.name) && listeners == null) {
+                    listeners = x.rawElement();
+                } else {
+                    depth++;
+                }
+            } else if (e == XmlScanner.END) {
+                depth--;
+            } else {
+                text.append(x.text);
+            }
+        }
+        return new String[] {text.toString(), listeners};
+    }
 
     /// Whether field element `n` is one the writer cannot name from the Word instruction alone
     /// (an OpenDocument-only field, or one Word folds into a field of another name), so it is

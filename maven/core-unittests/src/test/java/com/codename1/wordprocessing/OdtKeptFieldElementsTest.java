@@ -101,6 +101,32 @@ class OdtKeptFieldElementsTest extends UITestBase {
     }
 
     @Test
+    void aMacroFieldKeepsItsBinding() throws IOException {
+        String listeners = "<office:event-listeners><script:event-listener script:language=\"ooo:script\""
+                + " script:event-name=\"dom:click\" xlink:href=\"vnd.sun.star.script:Standard.Module1.Main"
+                + "?language=Basic&amp;location=document\" xlink:type=\"simple\"/></office:event-listeners>";
+        String content = "<office:document-content" + NS
+                + " xmlns:script=\"urn:oasis:names:tc:opendocument:xmlns:script:1.0\"><office:body><office:text>"
+                + "<text:p><text:execute-macro>" + listeners + "Run it</text:execute-macro></text:p>"
+                + "</office:text></office:body></office:document-content>";
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        com.codename1.io.zip.ZipArchiveOutputStream zip = new com.codename1.io.zip.ZipArchiveOutputStream(out);
+        put(zip, "mimetype", "application/vnd.oasis.opendocument.text".getBytes("UTF-8"));
+        put(zip, "content.xml", content.getBytes("UTF-8"));
+        zip.finish();
+        Document d = Document.read(new ByteArrayInputStream(out.toByteArray()), Document.Format.ODT);
+        String c = content(d);
+        // the binding is carried as markup, the result stays the text shown; nothing runs
+        assertTrue(c.indexOf("<text:execute-macro>" + listeners + "Run it</text:execute-macro>") >= 0, c);
+        assertTrue(c.indexOf("xmlns:script=") >= 0, c);
+        assertEquals(c, content(Document.read(new ByteArrayInputStream(write(d)), Document.Format.ODT)));
+        // a field given a new instruction is written from the model, without the binding
+        Field f = new Field("MACROBUTTON Main Run it", "Run it", false)
+                .withOdfElement("execute-macro", "", listeners);
+        assertNull(f.withInstruction("MACROBUTTON Other Go").odfContent);
+    }
+
+    @Test
     void anEditedFieldFallsBackToTheModel() throws IOException {
         Field f = new Field("XE \"apple\"", "", false)
                 .withOdfElement("alphabetical-index-mark-start", " text:id=\"M1\"");
