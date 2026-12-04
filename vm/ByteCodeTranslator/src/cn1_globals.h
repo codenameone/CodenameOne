@@ -3387,6 +3387,18 @@ extern JAVA_OBJECT cn1BibopFastNew(CODENAME_ONE_THREAD_STATE, int size, struct c
     if(__cn1io == JAVA_NULL) __cn1io = CN1_FAST_NEW(X); \
     __cn1io; })
 
+/// CN1_ITER_NEW inside an `Iterator iterator()` body. The translator withdrew the offer
+/// on entry into the local __cn1OfferedIter (BytecodeMethod.appendMethodC), so nested
+/// calls made before this NEW -- `elements.iterator()` in a wrapper -- cannot take a
+/// buffer whose holder would then be a heap object outliving the loop's frame. Here the
+/// offer is put back for exactly this allocation, and spent either way.
+#define CN1_ITER_NEW_OFFERED(X) ({ \
+    threadStateData->pendingStackIter = __cn1OfferedIter; \
+    __cn1OfferedIter = 0; \
+    JAVA_OBJECT __cn1ioo = CN1_ITER_NEW(X); \
+    threadStateData->pendingStackIter = 0; \
+    __cn1ioo; })
+
 #define CN1_THREAD_STATE_SINGLE_ARG CODENAME_ONE_THREAD_STATE
 #define CN1_THREAD_STATE_MULTI_ARG CODENAME_ONE_THREAD_STATE,
 #define CN1_THREAD_STATE_PASS_ARG threadStateData,
