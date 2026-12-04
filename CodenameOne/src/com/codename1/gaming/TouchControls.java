@@ -59,6 +59,7 @@ public class TouchControls {
     private final GameInput input;
     private VirtualJoystick joystick;
     private final List buttons = new ArrayList();
+    private boolean replay;
     private boolean visible = true;
 
     // current digital state of the joystick's four directions
@@ -139,12 +140,80 @@ public class TouchControls {
         }
     }
 
+    /// Shows input that came from somewhere other than a finger -- a recorded
+    /// run playing back -- so a viewer sees what is being pressed. While
+    /// replaying, real touches are ignored and nothing reaches `GameInput`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `axisX`: the joystick's horizontal axis, -1 to 1
+    /// - `axisY`: the joystick's vertical axis, -1 to 1
+    /// - `heldKeys`: the key codes of the buttons held, or null for none
+    public void showReplayed(float axisX, float axisY, int[] heldKeys) {
+        replay = true;
+        if (joystick != null) {
+            joystick.showAxis(axisX, axisY);
+        }
+        for (int i = 0; i < buttons.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
+            VirtualButton b = (VirtualButton) buttons.get(i);
+            boolean held = false;
+            if (heldKeys != null) {
+                for (int key : heldKeys) {
+                    held |= key == b.getKeyCode();
+                }
+            }
+            b.setPressed(held);
+        }
+    }
+
+    /// Ends `#showReplayed(float, float, int[])`: touches drive the controls again.
+    public void stopReplay() {
+        if (replay) {
+            replay = false;
+            if (joystick != null) {
+                joystick.release();
+            }
+            for (int i = 0; i < buttons.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
+                ((VirtualButton) buttons.get(i)).setPressed(false);
+            }
+        }
+    }
+
+    /// Whether the controls are showing a replay rather than touches.
+    ///
+    /// #### Returns
+    ///
+    /// true between `#showReplayed(float, float, int[])` and `#stopReplay()`
+    public boolean isReplaying() {
+        return replay;
+    }
+
     public boolean isVisible() {
         return visible;
     }
 
     public VirtualJoystick getJoystick() {
         return joystick;
+    }
+
+    /// The button that holds `keyCode`, to place a hint beside it or to press
+    /// it from a test.
+    ///
+    /// #### Parameters
+    ///
+    /// - `keyCode`: the key code the button was added with
+    ///
+    /// #### Returns
+    ///
+    /// the button, or null when there is none
+    public VirtualButton findButton(int keyCode) {
+        for (int i = 0; i < buttons.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
+            Object o = buttons.get(i);
+            if (o instanceof VirtualButton && ((VirtualButton) o).getKeyCode() == keyCode) {
+                return (VirtualButton) o;
+            }
+        }
+        return null;
     }
 
     int getButtonCount() {
@@ -162,7 +231,7 @@ public class TouchControls {
     /// Routes the current set of touch points (view-local pixels) into the controls
     /// and on into `GameInput`. Called by `GameView` for every pointer event.
     void onTouches(int[] xs, int[] ys, boolean anyDown) {
-        if (!visible) {
+        if (!visible || replay) {
             return;
         }
         if (joystick != null) {
@@ -218,6 +287,10 @@ public class TouchControls {
     }
 
     private void reset() {
+        if (replay) {
+            stopReplay();
+            return;
+        }
         if (joystick != null) {
             joystick.release();
             applyJoystick();

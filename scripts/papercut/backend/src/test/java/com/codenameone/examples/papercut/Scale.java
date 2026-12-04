@@ -150,7 +150,19 @@ final class Scale implements Tracer {
 
     /// The real name of an entity's table, matched without case or underscores.
     static String resolve(DataSource db, String table) throws Exception {
-        List all = db.query("SELECT name FROM sqlite_master WHERE type = 'table'", new Object[0]);
+        List all;
+        try {
+            all = db.query("SELECT name FROM sqlite_master WHERE type = 'table'", new Object[0]);
+        } catch (Exception notSqlite) {
+            // The seeding below is SQLite's (sqlite_master, PRAGMA table_info,
+            // a recursive CTE in a DELETE). What these tests measure -- how many
+            // statements and rows a request costs -- does not depend on the
+            // engine, and the sample's own run covers it on SQLite; on PostgreSQL,
+            // MySQL, SQL Server and Oracle (sample-server-tests-on-database.sh)
+            // the test is skipped, not ported four times.
+            org.junit.jupiter.api.Assumptions.abort("scale seeding needs SQLite: " + notSqlite.getMessage());
+            throw notSqlite;
+        }
         List<String> seen = new ArrayList<String>();
         for (Object o : all) {
             String name = String.valueOf(((Map) o).get("name"));

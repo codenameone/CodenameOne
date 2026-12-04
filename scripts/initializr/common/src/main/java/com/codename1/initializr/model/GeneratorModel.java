@@ -96,6 +96,11 @@ public class GeneratorModel {
     /// addition, so it is neither offered nor generated before then.
     static final String PAPERCUT_SINCE = "7.0.284";
 
+    /// The first release whose build plugin and core carry everything the platformer
+    /// template is built on. It is gated on the release that follows its addition, so it
+    /// is neither offered nor generated before then.
+    static final String LEDGE_SINCE = "7.0.286";
+
     /// The first release whose framework has what the banking template's app calls:
     /// timed clipboard clearing, the P-256 key and signature API it signs requests
     /// with, and the `BigDecimal` arithmetic its ledger rounds with. Against an
@@ -140,6 +145,7 @@ public class GeneratorModel {
                 : template == Template.REEL ? REEL_SINCE
                 : template == Template.SPLAT ? SPLAT_SINCE
                 : template == Template.PAPERCUT ? PAPERCUT_SINCE
+                : template == Template.LEDGE ? LEDGE_SINCE
                 : template == Template.SLATE ? SLATE_SINCE
                 : template == Template.FIELDLINE ? FIELDLINE_SINCE
                 : template == Template.LINGO ? LINGO_SINCE
@@ -168,6 +174,9 @@ public class GeneratorModel {
 
     /// The arena shooter template's accent, used for its icon: it has no `--brand`.
     public static final int PAPERCUT_BRAND = 0x2b3a67;
+
+    /// The platformer template's accent, used for its icon: it has no `--brand`.
+    public static final int LEDGE_BRAND = 0xff7648;
 
     /// The messaging template's `--brand`, held to its theme.css the same way.
     public static final int PARLEY_BRAND = 0x0a7d6b;
@@ -221,7 +230,8 @@ public class GeneratorModel {
                 : template == Template.SKIRMISH ? SKIRMISH_BRAND
                 : template == Template.DASH ? DASH_BRAND
                 : template == Template.SPLAT ? SPLAT_BRAND
-                : template == Template.PAPERCUT ? PAPERCUT_BRAND : FULL_STACK_BRAND;
+                : template == Template.PAPERCUT ? PAPERCUT_BRAND
+                : template == Template.LEDGE ? LEDGE_BRAND : FULL_STACK_BRAND;
     }
 
     /// Whether `template` can be generated at [CN1_PLUGIN_VERSION]: the UI offers
@@ -2188,6 +2198,21 @@ public class GeneratorModel {
                     .append("bounds the server holds a score to.\n")
                     .append("- `backend/` is the server.\n")
                     .append("- `common/` is the app, and the game: the arena runs there.\n\n")
+                    .append("Start the server, then, in a second terminal, the app:\n\n```\n")
+                    .append("./run-server.sh\n")
+                    .append("./run.sh\n```\n\n")
+                    .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
+                    .append("\"Run Server\" and the simulator.\n\n")
+                    .append("`./mvnw -pl backend -am -Dcodename1.platform=backend test` runs the server's tests.\n\n");
+        } else if (template == Template.LEDGE) {
+            out.append("## The game and its server\n\n")
+                    .append("This project is a working platformer: hand-made and AI-generated levels, a level editor, ")
+                    .append("leaderboards whose runs the server replays to verify, ghosts, daily seeds, a shop, ")
+                    .append("achievements and an admin console, and the server they talk to.\n\n")
+                    .append("- `shared/` is the contract and the levels: the REST interfaces, the objects they carry, ")
+                    .append("and the level format the app plays and the server replays.\n")
+                    .append("- `backend/` is the server.\n")
+                    .append("- `common/` is the app, and the game.\n\n")
                     .append("Start the server, then, in a second terminal, the app:\n\n```\n")
                     .append("./run-server.sh\n")
                     .append("./run.sh\n```\n\n")

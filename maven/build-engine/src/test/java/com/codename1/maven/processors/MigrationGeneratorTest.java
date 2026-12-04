@@ -453,6 +453,8 @@ public class MigrationGeneratorTest {
                 "com.codename1.backend.security.SecuritySchema.V12__remember_me_devices"));
         assertTrue(migrated, names.contains(
                 "com.codename1.backend.security.SecuritySchema.V13__mail_tokens"));
+        assertTrue(migrated, names.contains(
+                "com.codename1.backend.security.SecuritySchema.V14__oauth2_token_claims"));
         assertTrue(migrated, migrated.contains("cn1: security: 14 applied, schema at version 14"));
 
         String info = goal(database, "info");

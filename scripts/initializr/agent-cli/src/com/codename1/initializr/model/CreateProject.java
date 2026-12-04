@@ -72,6 +72,7 @@ public final class CreateProject {
             case DASH: return "Endless runner game.";
             case SPLAT: return "3D first-person team paintball shooter with authoritative server, voice and replays.";
             case PAPERCUT: return "Twin-stick arena shooter in cut paper and ink, with leaderboards, daily seed and shop.";
+            case LEDGE: return "2D/2.5D platformer with replay-verified leaderboards, ghosts, a level editor and AI-generated levels.";
             case PARLEY: return "End-to-end encrypted messaging: chats, groups, WebRTC calls, Java backend.";
             case BASTION: return "Mobile banking: accounts, transfers, cards, biometric sign-in, security showcase, Java backend.";
             case REEL: return "Video streaming: catalogue, player, downloads, DRM, profiles, Java backend.";
