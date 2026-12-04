@@ -44,6 +44,14 @@ jobs:
         shell: bash
         run: scripts/check-control-characters.py
 
+      # The Android port's optional-package excludes live in three files; PR CI
+      # builds with Maven only, so an Ant copy left behind breaks the cloud
+      # builder at release (7.0.286). See scripts/check-android-port-excludes.py.
+      - name: Android port excludes agree across Maven and Ant
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/check-android-port-excludes.py
+
       # @author and @version swallow the text after them into the tag body,
       # which the doclet then drops. See scripts/check-author-tags.py.
       # Every skip the screenshot suite can report needs an erratum in
