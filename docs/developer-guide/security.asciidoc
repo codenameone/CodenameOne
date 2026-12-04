@@ -481,7 +481,7 @@ TIP: The block-the-transfer decision lives in *your backend*, gated on the verif
 
 ===== Classic and Standard requests on Android
 
-Google Play Integrity has two request types, and Codename One supports both. `requestIntegrityToken(nonce)` makes a *Classic* request. Each call goes to Google, takes a few seconds and counts against a smaller daily quota, so use it for occasional checks such as sign-in. It's also the call that works on iOS.
+Google Play Integrity has two request types, and Codename One supports both. `requestIntegrityToken(nonce)` makes a *Classic* request. Each call goes to Google and takes a few seconds, so use it for occasional checks such as sign-in. It's also the call that works on iOS.
 
 `DeviceIntegrity.requestStandardIntegrityToken(requestHash)` makes a *Standard* request, which Google recommends for checking individual actions such as a payment. Codename One prepares the token provider in the background when the app starts, so each request answers in a fraction of a second. Instead of a nonce you pass a request hash: a digest of the action, for example a hex SHA-256 of the account, amount and time of a transfer. Your backend decodes the token with the same Google endpoint, recomputes the hash and compares it with `requestDetails.requestHash` in the verdict. Google also guards Standard tokens against replay, so your server doesn't need to keep a list of used nonces.
 

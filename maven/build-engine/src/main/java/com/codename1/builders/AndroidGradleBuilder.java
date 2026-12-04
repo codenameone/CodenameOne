@@ -2852,6 +2852,11 @@ public class AndroidGradleBuilder extends Executor {
         if (playServicesAds) {
             minSDK = maxInt("21", minSDK);
         }
+        if (!playIntegrity && request.getArg("android.playIntegrity.cloudProjectNumber", "").trim().length() > 0) {
+            // Without the SDK the meta-data would be useless and the run-time error
+            // ("needs the cloudProjectNumber hint") would blame the hint that is set.
+            throw new BuildException("android.playIntegrity.cloudProjectNumber needs android.playIntegrity=true");
+        }
         if (playIntegrity) {
             // com.google.android.play:integrity declares minSdk 21 in its own manifest, so
             // an application left at the default floor of 19 failed the manifest merger
@@ -8272,6 +8277,11 @@ public class AndroidGradleBuilder extends Executor {
                 || localLlmSupport || systemLlmSupport
                 ? "-keep class com.codename1.impl.android.ai.** { *; }\n\n"
                 : "";
+        // The port reaches Play Integrity only by reflection (GoogleServices), so R8
+        // sees no reference and would strip or rename every class it looks up.
+        String keepIntegrity = playIntegrity
+                ? "-keep class com.google.android.play.core.integrity.** { *; }\n\n"
+                : "";
         String keepInferenceRuntime =
                 androidInferenceProguardRules(inferenceSupport);
         // workaround broken optimizer in proguard
@@ -8284,6 +8294,7 @@ public class AndroidGradleBuilder extends Executor {
                 + "\n"
                 + "-dontwarn com.google.android.gms.**\n"
                 + keepFirebase
+                + keepIntegrity
                 + keepAi
                 + keepInferenceRuntime
                 + "-keep class com.codename1.impl.android.AndroidBrowserComponentCallback {\n"

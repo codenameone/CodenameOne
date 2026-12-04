@@ -127,8 +127,8 @@ public final class DeviceIntegrity {
     /// Requests a Google Play Integrity token through the **Standard** request flow.
     ///
     /// Play Integrity has two request types. [#requestIntegrityToken(String)] makes a *Classic*
-    /// request: every call goes to Google's servers, takes seconds, and counts against a smaller
-    /// daily quota, so it suits occasional checks such as sign-in. A *Standard* request is what
+    /// request: every call goes to Google's servers and takes seconds, so it suits occasional
+    /// checks such as sign-in. A *Standard* request is what
     /// Google recommends for checking individual actions: the token provider is prepared once, ahead
     /// of time, and each request then answers in a few hundred milliseconds. Instead of a nonce the
     /// verdict carries the `requestHash` you pass, typically a SHA-256 of the action's parameters
@@ -142,7 +142,7 @@ public final class DeviceIntegrity {
     ///
     /// ```java
     /// String transfer = "IL620108000000099999999|250.00|" + System.currentTimeMillis();
-    /// String hash = Hash.toHex(Hash.sha256(transfer.getBytes()));
+    /// String hash = Hash.toHex(Hash.sha256(StringUtil.getBytes(transfer)));
     /// DeviceIntegrity.requestStandardIntegrityToken(hash).onResult((token, err) -> {
     ///     if (err != null) {
     ///         // attestation unavailable -- treat as untrusted / require step-up

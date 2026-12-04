@@ -284,6 +284,12 @@ public final class GoogleServices {
     /// See [#CLOUD_PROJECT_META].
     static final String CLOUD_PROJECT_PREFIX = "p";
 
+    /// The error for a build whose Play Integrity SDK lacks the Standard API: either
+    /// the SDK is not bundled, or `android.playIntegrityVersion` pins one too old.
+    private static final String STANDARD_NOT_BUNDLED = "Standard Play Integrity requests are not available "
+            + "in this build. Enable the android.playIntegrity build hint, and if android.playIntegrityVersion "
+            + "is set, remove it or raise it to a version with StandardIntegrityManager.";
+
     /// Play Core's `StandardIntegrityErrorCode.INTEGRITY_TOKEN_PROVIDER_INVALID`:
     /// the prepared provider expired and must be prepared again.
     private static final int PROVIDER_INVALID = -19;
@@ -309,6 +315,18 @@ public final class GoogleServices {
     ///
     /// the project number, or 0
     static long cloudProjectNumber(Context context) {
+        if (cachedCloudProject >= 0) {
+            return cachedCloudProject;
+        }
+        cachedCloudProject = readCloudProjectNumber(context);
+        return cachedCloudProject;
+    }
+
+    /// The project number once read, -1 before. It comes from the APK's manifest,
+    /// so it cannot change while the process lives.
+    private static long cachedCloudProject = -1;
+
+    private static long readCloudProjectNumber(Context context) {
         try {
             ApplicationInfo info = context.getPackageManager().getApplicationInfo(
                     context.getPackageName(), PackageManager.GET_META_DATA);
@@ -438,7 +456,7 @@ public final class GoogleServices {
             });
         } catch(ClassNotFoundException notBundled) {
             result.error(new UnsupportedOperationException(
-                    "Google Play Integrity is not bundled. Enable the android.playIntegrity build hint."));
+                    STANDARD_NOT_BUNDLED));
         } catch(Throwable t) {
             result.error(t);
         }
@@ -481,7 +499,7 @@ public final class GoogleServices {
             });
         } catch(ClassNotFoundException notBundled) {
             lastPrepareError = new UnsupportedOperationException(
-                    "Google Play Integrity is not bundled. Enable the android.playIntegrity build hint.");
+                    STANDARD_NOT_BUNDLED);
             finishPrepare();
         } catch(Throwable t) {
             lastPrepareError = t;
@@ -517,6 +535,19 @@ public final class GoogleServices {
         void failure(Throwable err);
     }
 
+    /// Answers `equals`, `hashCode` and `toString` on a listener proxy, which
+    /// must never be mistaken for the task completing.
+    private static Object objectMethod(Object proxy, java.lang.reflect.Method method, Object[] args) {
+        String name = method.getName();
+        if ("equals".equals(name)) {
+            return Boolean.valueOf(args != null && args.length == 1 && args[0] == proxy);
+        }
+        if ("hashCode".equals(name)) {
+            return Integer.valueOf(System.identityHashCode(proxy));
+        }
+        return "PlayIntegrityListener@" + Integer.toHexString(System.identityHashCode(proxy));
+    }
+
     /// Attaches success and failure listeners to a Play services `Task` by name.
     private static void listen(Object task, final Callback cb) throws Exception {
         Class taskClass = Class.forName("com.google.android.gms.tasks.Task");
@@ -526,6 +557,9 @@ public final class GoogleServices {
                 onSuccessClass.getClassLoader(), new Class[] { onSuccessClass },
                 new java.lang.reflect.InvocationHandler() {
                     public Object invoke(Object proxy, java.lang.reflect.Method method, Object[] args) {
+                        if (method.getDeclaringClass() == Object.class) {
+                            return objectMethod(proxy, method, args);
+                        }
                         cb.success(args != null && args.length > 0 ? args[0] : null);
                         return null;
                     }
@@ -534,6 +568,9 @@ public final class GoogleServices {
                 onFailureClass.getClassLoader(), new Class[] { onFailureClass },
                 new java.lang.reflect.InvocationHandler() {
                     public Object invoke(Object proxy, java.lang.reflect.Method method, Object[] args) {
+                        if (method.getDeclaringClass() == Object.class) {
+                            return objectMethod(proxy, method, args);
+                        }
                         cb.failure(args != null && args.length > 0 && args[0] instanceof Throwable
                                 ? (Throwable) args[0] : new RuntimeException("Play Integrity request failed"));
                         return null;
