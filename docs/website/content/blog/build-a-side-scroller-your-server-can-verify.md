@@ -19,7 +19,7 @@ The fix is old and well known: don't send the score, send the inputs, and let th
 
 ## Why there are no floats
 
-Floating point math isn't the same everywhere. A compiler can fuse a multiplication and an addition into one instruction with different rounding. x87, SSE and ARM disagree about intermediate precision. JavaScript has no 32-bit float at all. Each difference is one bit in the last place, and a platformer amplifies it: a jump that lands one hundred-thousandth of a pixel lower catches a ledge on one machine and misses it on the other. A few hundred frames later the two runs are in different rooms.
+Floating point math isn't the same everywhere. A compiler can fuse a multiplication and an addition into one instruction with different rounding. x87, SSE and ARM disagree about intermediate precision. In JavaScript every number is a double. Each difference is one bit in the last place, and a platformer amplifies it: a jump that lands one hundred-thousandth of a pixel lower catches a ledge on one machine and misses it on the other. A few hundred frames later the two runs are in different rooms.
 
 `com.codename1.gaming.platformer` doesn't use `float` or `double` anywhere in the simulation. Positions and speeds are 16.16 fixed point integers, `Fx`. Integer math gives the same answer on an iPhone, an Android tablet, a Windows desktop, a browser and a Linux server.
 

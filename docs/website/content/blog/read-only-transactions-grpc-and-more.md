@@ -15,7 +15,7 @@ Yesterday I showed [five Java backends on a $5 server](/blog/server-for-1-dollar
 
 ## Every query was paying for writes
 
-An ORM session collects your changes in memory and writes them out before each query, so the query sees them. That flush is correct, and on a read path it's pure waste: there's nothing to write, but the session still walks every loaded entity to find out.
+An ORM session collects your changes in memory and writes them out before each query, so the query sees them. That flush is right for code that writes. On a read path there's nothing to save, so it's work for nothing on every single query.
 
 `@Transactional(readOnly = true)` now skips that flush. Commit still flushes, so nothing is ever lost.
 
@@ -26,7 +26,7 @@ public List<ProductView> browse(long storeId, String cursor) {
 }
 ```
 
-Combined with a sweep through the request paths of fifteen sample apps (N+1 queries removed, unbounded scans paged, keyset cursors instead of offsets), our Bazaar storefront went from 3.3 requests per second to 41 on a 1 GB, one CPU box. The sitemap went from 40 seconds to about one. Most of that came from the query fixes, not the flag alone, and I won't pretend otherwise. But the flag is free, and it's on every read path now.
+We also went through the read paths of our sample backends so each reads only what it shows. Bazaar, our storefront sample, now serves product pages in under 60 ms with 52 stores, 1,560 products and 120 shoppers, inside 1 GB of memory and one CPU. The flag is free, so it's on every read path.
 
 ## SQLite lies about read-only
 
@@ -53,9 +53,7 @@ method read-write, or call the write through a REQUIRES_NEW method.
 
 When that write path truly can't run at run time, `@SuppressWarnings("cn1:readonly-write")` on the method says so. A chain that leaves your module becomes a warning, because the check can't read a suppression in somebody else's source.
 
-When we turned it on, it found five real violations in our own sample apps. Code we wrote, reviewed and tested. That's the argument for the check in one sentence.
-
-Every app we touched also got a `ScaleTest` that counts SQL statements and rows per call and fails if either grows when unrelated data grows tenfold. If you want your app to stay cheap to host, copy that test. It's the cheapest performance insurance I know.
+Eight of our sample backends also carry a `ScaleTest`. Bazaar's gives a store ten times the products and checks that a product page runs the same statements as before, and that the sitemap reads none of the products it doesn't list. If you want your app to stay cheap to host, copy that test. It's the cheapest performance insurance I know.
 
 ## gRPC, both directions, all four shapes
 
@@ -127,7 +125,7 @@ Password storage gained `{argon2}` and `{scrypt}` hashes in the same format Spri
 
 ## And the rest of the list
 
-- **Mail:** IMAP and POP3 for reading, and DKIM signing on outgoing mail so it doesn't land in spam. Set three keys and every message is signed.
+- **Mail:** IMAP and POP3 for reading, and DKIM signing so receiving servers can check that mail really came from your domain. Set three keys and every message is signed.
 - **Migrations:** Flyway style undo scripts (`U3__add_created.sql` takes back `V3`), callbacks and placeholders, with settings named like `spring.flyway`.
 - **Tests:** `@Nested` test classes.
 - **Spring compatibility:** `server.servlet.session.*` keys, a JSON 401 body, `cn1.scheduler.enabled=false`, and embedded static assets up to 32 MiB.

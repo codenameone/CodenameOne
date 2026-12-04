@@ -25,7 +25,7 @@ What does fix it is the same thing that works for any big system: pictures first
 ./mvnw cn1:visualize -Dcodevisualizer.base=master     # Gradle: ./gradlew visualize -Pcodevisualizer.base=master
 ```
 
-A desktop window opens over your branch compared with `master`. The summary is a treemap of where the change landed, a chart of change per commit, the commit list, and a ranked list of the methods most worth your attention.
+A desktop window opens over your branch compared with `master`. The summary opens with a sentence naming where most of the change is, then the counts of files, lines, methods and commits, a treemap of change by module and file, lines added and removed per commit, and the methods with the most new or changed lines.
 
 ![The branch summary: a treemap of where the change is, change per commit and the highlights](/blog/media-1204/code-visualizer-summary.png)
 
@@ -33,13 +33,13 @@ In ten seconds you know things the diff would take an hour to tell you. Most of 
 
 ## The highlights are where bugs hide
 
-The highlights view ranks methods by how much their control flow changed: steps and decisions added and removed, calls that are new or dropped, and callers outside the change that still depend on the old behavior. Each one opens as a flowchart before the change, a flowchart after it, and the code, side by side.
+The highlights view walks through the methods most worth studying, most important first, with a line saying why each one matters, for example "4 steps added, decisions 6 -> 2". A method whose control flow changed shows its flowchart before and after, next to the diff. The side panel shows the commit that made the change, the comment it added, and the untouched callers that now run the new code.
 
 ![A highlight: the method's flowchart before and after the change, next to the code](/blog/media-1204/code-visualizer-highlights.png)
 
-A flowchart makes certain bugs obvious that are invisible in a diff. A branch that used to return early now falls through. A loop gained a second exit. A null check moved below the line that uses the value. You see the shape change before you read a single line. Unchanged steps are folded away, and when the agent moved a method's body into a new helper, the before view pairs the old body with its new home, so a refactor doesn't look like a deletion.
+A flowchart makes certain bugs obvious that are invisible in a diff. A branch that used to return early now falls through. A loop gained a second exit. A null check moved below the line that uses the value. You see the shape change before you read a single line. Removed steps are red, added ones green, and selecting a box scrolls the code to its line.
 
-The change graph shows which classes changed, green for new and amber for modified, with their unchanged neighbors in gray. Arrows are calls. Click an arrow and you see exactly which calls cross it.
+The graph shows the classes the branch changed and the classes they call, green for new and amber for changed. Select an arrow and you get every call the branch added along it, grouped by commit, each with its diff.
 
 ![The change graph: new and modified classes and the calls between them](/blog/media-1204/code-visualizer-graph.png)
 
@@ -65,10 +65,10 @@ The agent drives it through MCP tools the window serves from the moment it opens
 
 ## Track what you've actually read
 
-Approve a method and it's remembered per repository. Flip on **Unapproved Only** and every view, and every answer the agent gives, leaves out what you've already signed off. Any view can be narrowed to a single commit. Back and Forward work like a browser. UML for a class and its relatives, a file outline and a code view that opens at the exact line are one click away.
+Press **Approve** on a highlight, a method or a file and it's recorded as reviewed. Flip on **Unapproved Only** and the views leave out what you've already signed off. Approvals keep a fingerprint of the code, so when a later commit changes an approved method again, after review feedback for example, it comes back marked "Changed Since Approval". Any view can be narrowed to a single commit, and UML for a class, call graphs and the source at the exact line are a double click away.
 
 ## Why this is built in
 
 We wrote it because we needed it. Codename One has a lot of agent written code going through review every week, and reading diffs top to bottom stopped working long ago. AI didn't remove the need for review. It moved the bottleneck to it. The answer isn't to review less. It's to make review fast enough to keep up, and pictures are faster than text.
 
-It works on any branch of a Codename One project, and on a GitHub pull request checked out locally without pushing anything. Generate a project from the [Initializr](https://start.codenameone.com/), let your agent make a big change, and then make it explain itself. Tomorrow: {{< post-link path="/blog/launch-a-language-tutoring-app" text="a language tutoring app template" >}}.
+It works on any branch of a Codename One project, and it reads C, C++ and Objective-C natives too, linked to the Java methods they implement. Generate a project from the [Initializr](https://start.codenameone.com/), let your agent make a big change, and then make it explain itself. Tomorrow: {{< post-link path="/blog/launch-a-language-tutoring-app" text="a language tutoring app template" >}}.

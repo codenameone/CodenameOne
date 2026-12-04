@@ -101,7 +101,7 @@ Restart=on-failure
 
 Each app gets a two line environment file with its port and its database, `PORT=8081` and `DATABASE_URL=sqlite:/var/lib/shop/shop.db`. Enable it by name, `systemctl enable --now cn1app@shop`, and Caddy routes its host name and gets its certificate. Back up each SQLite file nightly with `sqlite3 ... ".backup"` and ship the copy off the machine. That's the whole operations story for an app with a thousand users.
 
-What made this possible this week was the read paths. Read-only transactions now skip the flush before every query, and we went through the request paths of fifteen sample apps so they read only what they show. Our Shopify clone, [Bazaar](/blog/full-shopify-clone-in-three-days/), went from 3.3 requests per second to 41 on the same box, and 60 shoppers went from a 14 second p95 with 20% failures to 40 ms with none. Saturday's post covers the read-only work and why the build now refuses code that breaks it.
+Read paths are where a small box lives or dies, so this week read-only transactions stopped flushing before every query, and our sample backends now read only what each screen shows. That storefront row above is our Shopify clone, [Bazaar](/blog/full-shopify-clone-in-three-days/). Saturday's post covers the read-only work and why the build now refuses code that breaks it.
 
 ## Lambda is a bad deal once anyone shows up
 
@@ -168,7 +168,7 @@ SQLite writes one transaction at a time, and five apps on one box is one machine
 
 ### Faster reads, enforced by the build
 
-`@Transactional(readOnly = true)` now skips the flush that runs before every query, which was most of the cost of a read path. The catch with read-only transactions has always been that SQLite ignores the flag, so code that writes by mistake passes every test and fails on the first PostgreSQL deployment. The build now follows every call a read-only method makes through your code and fails when it can reach a write operation:
+`@Transactional(readOnly = true)` now skips the flush that runs before every query. The catch with read-only transactions has always been that SQLite ignores the flag, so code that writes by mistake passes every test and fails on the first PostgreSQL deployment. The build now follows every call a read-only method makes through your code and fails when it can reach a write operation:
 
 ```text
 @Transactional(readOnly = true) CartService.view reaches a write, which

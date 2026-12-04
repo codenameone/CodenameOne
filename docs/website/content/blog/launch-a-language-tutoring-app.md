@@ -25,7 +25,7 @@ A learner says the phrase. Lingo scores each word separately and colors it, so "
 
 ## An AI tutor that can run on the phone
 
-Role-play conversations are with an AI tutor that plays the waiter, the landlord or the border officer. The tutor runs wherever it can: the phone's own model when the platform has one, a downloadable on-device model of about 470 MB on phones that can run it, the server when the learner opts into the cloud tutor, or a scripted tutor when none of those are available.
+Role-play conversations are with an AI tutor that plays the waiter, the landlord or the border officer. The tutor runs wherever it can: the operating system's own model, Apple Intelligence or Gemini Nano, when the phone has one, a downloadable on-device model of about 470 MB on phones that can run it, the server when the learner opts into the cloud tutor, or a scripted tutor when none of those are available.
 
 That order matters for your costs. A tutor on the phone costs you nothing per conversation. The cloud is off until the learner turns it on.
 
@@ -65,7 +65,7 @@ The last lesson of a course issues a PDF certificate signed by the server. Its Q
 
 ## Every device, both themes
 
-It's one Codename One app: iPhone, Android, tablets, desktop and the browser, in light and dark mode, in English, Spanish, French, German and Hebrew, right to left included.
+It's one Codename One app on phones, tablets and the desktop, where it lays itself out for a wide window, in light and dark mode, in English, Spanish, French, German and Hebrew, right to left included.
 
 <video controls playsinline preload="metadata" poster="/blog/media-1204/lingo-3-tour-light-and-dark.jpg" style="width:100%;max-width:420px;height:auto;display:block;margin:16px auto" aria-label="A tour of Lingo in light and dark mode"><source src="/blog/media-1204/lingo-3-tour-light-and-dark.mp4" type="video/mp4"><a href="/blog/media-1204/lingo-3-tour-light-and-dark.mp4">Download the light and dark tour</a>.</video>
 
