@@ -6761,7 +6761,17 @@ final class Infer {
             r = mix(r, siteElem.get(s));
         }
         r = loc(r);
-        if (g) {
+        if (g && !shadow && !callableSet(r) && r.k == Ty.K.INST && anyLost(list.sites)) {
+            // A store the pass lost went into these lists: what it saw is a
+            // part of what they hold, not a guess of it. AWFY's som Vector
+            // holds every benchmark's elements; guessed as havlak's
+            // BasicBlock, the lambda CD hands its for_each was typed for
+            // one, its body read `aircraft.call_sign` off a BasicBlock as
+            // unreachable, the Motions it appends were never seen -- which
+            // kept the guess -- and every call missed into generic code.
+            escapeFuncs(r);
+            r = Ty.OBJECT;
+        } else if (g) {
             r = guessRead(r);
         }
         if (r.wide() && !p.done) {
@@ -13182,6 +13192,7 @@ final class Infer {
         return b.toString();
     }
 }
+
 
 
 
