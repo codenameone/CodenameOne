@@ -518,16 +518,16 @@ public class Firestore {
                         String text = textBytes == null ? "" : StringUtil.newString(textBytes);
                         if ((status == 401 || status == 403) && mayRetry) {
                             tokenProvider.refreshIdToken().ready(new SuccessCallback<String>() {
-                        @Override
-                        public void onSucess(String t) {
-                            send(method, url, body, h, t, false);
-                        }
-                    }).except(new SuccessCallback<Throwable>() {
-                        @Override
-                        public void onSucess(Throwable t) {
-                            h.fail(401, String.valueOf(t));
-                        }
-                    });
+                                @Override
+                                public void onSucess(String t) {
+                                    send(method, url, body, h, t, false);
+                                }
+                            }).except(new SuccessCallback<Throwable>() {
+                                @Override
+                                public void onSucess(Throwable t) {
+                                    h.fail(401, String.valueOf(t));
+                                }
+                            });
                             return;
                         }
                         if (status >= 200 && status < 300) {
