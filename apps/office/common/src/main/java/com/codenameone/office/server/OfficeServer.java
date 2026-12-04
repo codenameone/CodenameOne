@@ -38,6 +38,7 @@ import com.codename1.io.oidc.TokenStore;
 import com.codename1.io.rest.RestClients;
 import com.codename1.ui.CN;
 import com.codenameone.office.api.AccountApi;
+import com.codenameone.office.api.ApiKeysApi;
 import com.codenameone.office.api.DocumentApi;
 import com.codenameone.office.api.KeyApi;
 import com.codenameone.office.api.PolicyApi;
@@ -88,6 +89,7 @@ public final class OfficeServer {
     private static TokenStore store;
     private static DocumentApi documents;
     private static AccountApi account;
+    private static ApiKeysApi apiKeys;
     private static KeyApi keys;
     private static PolicyApi policy;
     private static WorkflowApi workflows;
@@ -209,6 +211,7 @@ public final class OfficeServer {
         authorizer.install(base + "/api");
         documents = RestClients.create(DocumentApi.class, base);
         account = RestClients.create(AccountApi.class, base);
+        apiKeys = RestClients.create(ApiKeysApi.class, base);
         keys = RestClients.create(KeyApi.class, base);
         policy = RestClients.create(PolicyApi.class, base);
         workflows = RestClients.create(WorkflowApi.class, base);
@@ -306,6 +309,15 @@ public final class OfficeServer {
     /// the client, or `null` before [#connect]
     public static AccountApi account() {
         return account;
+    }
+
+    /// The API key contract, bound to the current server.
+    ///
+    /// #### Returns
+    ///
+    /// the client, or `null` before [#connect]
+    public static ApiKeysApi apiKeys() {
+        return apiKeys;
     }
 
     /// The approval and submission API.

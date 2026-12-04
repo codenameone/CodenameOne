@@ -469,4 +469,5 @@ tools.templates	yes
 insert.photoText	yes
 file.startApproval	yes
 file.approvals	yes
+file.apiKeys	yes
 file.submit	yes

@@ -125,4 +125,5 @@ insert.photoTable	yes
 insert.receipt	yes
 file.startApproval	yes
 file.approvals	yes
+file.apiKeys	yes
 file.submit	yes

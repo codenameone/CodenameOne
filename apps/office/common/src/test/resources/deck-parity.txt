@@ -94,4 +94,5 @@ edit.repeat	yes
 file.saveAs	yes
 file.startApproval	yes
 file.approvals	yes
+file.apiKeys	yes
 file.submit	yes

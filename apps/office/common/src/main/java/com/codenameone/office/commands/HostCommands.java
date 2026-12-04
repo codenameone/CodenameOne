@@ -191,6 +191,9 @@ public final class HostCommands {
         set.add(new OfficeCommand("file.approvals", "File", "File", "My approvals", FontImage.MATERIAL_TASK_ALT,
                 a -> com.codenameone.office.workflow.ApprovalsUi.inbox(host.approvalDoc()))
                 .hide().keywords("workflow inbox pending approve reject"));
+        set.add(new OfficeCommand("file.apiKeys", "File", "File", "API keys", FontImage.MATERIAL_KEY,
+                a -> com.codenameone.office.server.ApiKeysUi.show())
+                .hide().keywords("account settings token integration automation"));
         set.add(new OfficeCommand("file.submit", "File", "File", "Submit", FontImage.MATERIAL_SEND, a -> {
             com.codenameone.office.workflow.ApprovalsUi.Doc d = host.approvalDoc();
             if (d == null) {

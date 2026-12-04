@@ -1,0 +1,52 @@
+# Codename One Office API over GraphQL. Every field an API key reads is checked
+# against the key's scopes; a signed-in session has them all. The content of an
+# end-to-end encrypted document is never readable here: the server holds only
+# ciphertext, so `content` answers an error while the metadata answers normally.
+type Query {
+  documents: [Document!]!
+  document(id: ID!): Document
+  myApprovals: [Workflow!]!
+}
+
+type Mutation {
+  createDocument(title: String!, content: String): Document!
+  updateText(id: ID!, content: String!): Document!
+  startApproval(documentId: ID!, documentType: String, fields: String): Workflow!
+  decide(id: ID!, decision: String!, comment: String): Workflow!
+}
+
+type Document {
+  id: ID!
+  title: String!
+  kind: String!
+  owner: String!
+  role: String!
+  endToEnd: Boolean!
+  updated: String!
+  members: [Member!]!
+  content: String
+}
+
+type Member {
+  username: String!
+  role: String!
+}
+
+type Workflow {
+  id: ID!
+  documentId: ID!
+  state: String!
+  step: Int!
+  stepName: String
+  assignee: String
+  due: String
+  history: [WorkflowEvent!]!
+}
+
+type WorkflowEvent {
+  at: String
+  actor: String
+  decision: String
+  step: Int
+  comment: String
+}
