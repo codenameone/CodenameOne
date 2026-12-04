@@ -183,7 +183,7 @@ public final class PartEditors {
         Document.Format mf = markupFormat(markup);
         if (kind == PartKind.DOCUMENT && mf == Document.Format.TEX && bib != null) {
             DocEditor ed = new DocEditor(Document.fromTex(new String(data, "UTF-8"), bib, null), mf);
-            ed.bib = bib;
+            ed.setBib(bib);
             return ed;
         }
         if (kind == PartKind.DOCUMENT && mf != null) {
@@ -316,6 +316,15 @@ public final class PartEditors {
             }
             String now = model.getDocument().toBib(bib);
             return now.equals(bib) ? null : now;
+        }
+
+        /// Records the BibTeX database the document now stands on: the one it was opened
+        /// with, or the one a save just wrote, which the source pane reparses against.
+        void setBib(String value) {
+            bib = value;
+            if (pane != null) {
+                pane.setBib(value);
+            }
         }
 
         /// The page/source panes of a markup document, or null.

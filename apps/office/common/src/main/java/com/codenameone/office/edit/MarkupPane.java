@@ -71,6 +71,8 @@ public final class MarkupPane extends Container {
     private boolean fromSource;
     private boolean settingText;
     private boolean dirty;
+    // the BibTeX database a LaTeX source is reparsed against, or null
+    private String bib;
     private boolean stale;
     private UITimer pending;
     private Runnable modeListener;
@@ -132,6 +134,15 @@ public final class MarkupPane extends Container {
             }
         }
         return LatexSyntax.validate(text, keys);
+    }
+
+    /// Sets the BibTeX database a LaTeX source is reparsed against.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the BibTeX source, or null for none
+    void setBib(String value) {
+        bib = value;
     }
 
     /// The markup format the source is written in.
@@ -244,7 +255,7 @@ public final class MarkupPane extends Container {
         source.getText(text -> applySource(text));
     }
 
-    private void applySource(String text) {
+    void applySource(String text) {
         dirty = false;
         source.setDiagnostics(diagnostics(text, format, model.getDocument()));
         if (text.equals(lastText)) {
@@ -253,7 +264,9 @@ public final class MarkupPane extends Container {
         lastText = text;
         Document parsed;
         try {
-            parsed = Document.fromString(text, format);
+            // LaTeX keeps its database, so citations and the references stay resolved
+            parsed = format == Document.Format.TEX && bib != null
+                    ? Document.fromTex(text, bib, null) : Document.fromString(text, format);
         } catch (java.io.IOException ex) {
             // the diagnostics above say what is wrong; the page keeps its last good state
             return;

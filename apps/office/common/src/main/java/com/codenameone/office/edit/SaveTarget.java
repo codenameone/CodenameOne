@@ -300,6 +300,33 @@ public final class SaveTarget {
             data = Imports.protect(data, format, password);
         }
         id = provider.saveAs(id, title + "." + ext, data);
+        saveBib(editor, data);
+    }
+
+    /// Writes the BibTeX database of a LaTeX document beside it when a source changed; an
+    /// unchanged database is never touched. Only a device file has a beside: a cloud id
+    /// names no folder, so a changed database there is refused by name rather than lost.
+    void saveBib(PartEditor editor, byte[] tex) throws IOException {
+        if (!(editor instanceof PartEditors.DocEditor) || !"tex".equals(format)) {
+            return;
+        }
+        PartEditors.DocEditor ed = (PartEditors.DocEditor) editor;
+        String bib = ed.changedBib();
+        if (bib == null) {
+            return;
+        }
+        if (!(provider instanceof com.codenameone.office.storage.LocalStorageProvider) || id == null) {
+            throw new IOException("The document was saved, but its bibliography could not be: "
+                    + provider.getName() + " has no folder to write the .bib file beside it");
+        }
+        String path = Imports.bibPath(id, new String(tex, "UTF-8"));
+        java.io.OutputStream out = com.codename1.io.FileSystemStorage.getInstance().openOutputStream(path);
+        try {
+            out.write(bib.getBytes("UTF-8"));
+        } finally {
+            out.close();
+        }
+        ed.setBib(bib);
     }
 
     /// The package with the approval records written in; a part carried from the source is
