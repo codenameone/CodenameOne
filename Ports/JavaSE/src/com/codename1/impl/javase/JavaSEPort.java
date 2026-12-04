@@ -13138,6 +13138,69 @@ public class JavaSEPort extends CodenameOneImplementation {
         System.out.println("vibrate(" + duration + ")");
     }
 
+    // Simulator stand-ins for the device services: haptics are logged, the
+    // brightness is remembered, the battery reads full and every permission
+    // reads granted, so application code paths run in the simulator.
+    private float simulatedBrightness = -1f;
+
+    private TrayIcon appTray;
+    private String[] appTrayLabels = new String[0];
+
+    private final Map<Integer, int[]> hotkeys = new HashMap<Integer, int[]>();
+    private KeyEventDispatcher hotkeyDispatcher;
+
+    // set when a hotkey consumed a KEY_PRESSED: the KEY_TYPED that follows it
+    // (Shift+A types "A") must not reach the focused text field either
+    private boolean swallowHotkeyTyped;
+
+    private boolean dispatchHotkey(java.awt.event.KeyEvent e) {
+        if (e.getID() == java.awt.event.KeyEvent.KEY_TYPED) {
+            if (swallowHotkeyTyped) {
+                swallowHotkeyTyped = false;
+                return true;
+            }
+            return false;
+        }
+        if (e.getID() != java.awt.event.KeyEvent.KEY_PRESSED) {
+            if (e.getID() == java.awt.event.KeyEvent.KEY_RELEASED) {
+                swallowHotkeyTyped = false;
+            }
+            return false;
+        }
+        swallowHotkeyTyped = false;
+        int mods = 0;
+        if (e.isControlDown()) {
+            mods |= com.codename1.desktop.GlobalHotkeys.MOD_CTRL;
+        }
+        if (e.isShiftDown()) {
+            mods |= com.codename1.desktop.GlobalHotkeys.MOD_SHIFT;
+        }
+        if (e.isAltDown()) {
+            mods |= com.codename1.desktop.GlobalHotkeys.MOD_ALT;
+        }
+        if (e.isMetaDown()) {
+            mods |= com.codename1.desktop.GlobalHotkeys.MOD_META;
+        }
+        // VK_A..VK_Z and VK_0..VK_9 equal their upper case ASCII codes
+        int code = e.getKeyCode();
+        synchronized (hotkeys) {
+            for (Map.Entry<Integer, int[]> en : hotkeys.entrySet()) {
+                int[] v = en.getValue();
+                if (v[0] == code && v[1] == mods) {
+                    final int id = en.getKey().intValue();
+                    Display.getInstance().callSerially(new Runnable() {
+                        public void run() {
+                            com.codename1.desktop.GlobalHotkeys.fireHotkey(id);
+                        }
+                    });
+                    swallowHotkeyTyped = true;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /**
      * @inheritDoc
      */
@@ -26504,6 +26567,202 @@ public class JavaSEPort extends CodenameOneImplementation {
             return ka.generateSecret();
         } catch (java.security.GeneralSecurityException e) {
             throw new RuntimeException("ECDH failed: " + e.getMessage());
+        }
+    }
+
+    @Override
+    protected com.codename1.impl.FeaturePlatforms createFeaturePlatforms() {
+        return new com.codename1.impl.FeaturePlatforms(new JavaSEDeviceServicesPlatform(), new JavaSEDesktopIntegrationPlatform(), null, null);
+    }
+
+    private final class JavaSEDeviceServicesPlatform extends com.codename1.impl.DeviceServicesPlatform {
+
+        @Override
+        public boolean isHapticsSupported() {
+            return true;
+        }
+
+        @Override
+        public void hapticFeedback(int type) {
+            System.out.println("haptic(" + type + ")");
+        }
+
+        @Override
+        public boolean isScreenBrightnessSupported() {
+            return true;
+        }
+
+        @Override
+        public float getScreenBrightness() {
+            return simulatedBrightness;
+        }
+
+        @Override
+        public boolean setScreenBrightness(float level) {
+            simulatedBrightness = level < 0f ? -1f : level;
+            return true;
+        }
+
+        @Override
+        public int getBatteryLevel() {
+            return 100;
+        }
+
+        @Override
+        public boolean isMediaLibrarySupported() {
+            return true;
+        }
+
+        // The simulator's gallery is a "gallery" folder in the app home, with the
+        // album as a subfolder, so a developer can see what an app saved.
+        @Override
+        public void saveToMediaLibrary(String path, String album, boolean video,
+                com.codename1.util.SuccessCallback<Boolean> callback) {
+            com.codename1.io.FileSystemStorage fs = com.codename1.io.FileSystemStorage.getInstance();
+            String dir = fs.getAppHomePath() + "gallery";
+            if (album != null && album.length() > 0) {
+                dir += "/" + album;
+            }
+            InputStream in = null;
+            OutputStream out = null;
+            boolean ok = false;
+            try {
+                fs.mkdir(fs.getAppHomePath() + "gallery");
+                fs.mkdir(dir);
+                in = fs.openInputStream(path);
+                out = fs.openOutputStream(dir + "/" + path.substring(path.lastIndexOf('/') + 1));
+                com.codename1.io.Util.copyNoClose(in, out, 8192);
+                ok = true;
+                System.out.println("MediaLibrary: saved " + path + " to " + dir);
+            } catch (IOException err) {
+                com.codename1.io.Log.e(err);
+            } finally {
+                com.codename1.io.Util.cleanup(in);
+                com.codename1.io.Util.cleanup(out);
+            }
+            callback.onSucess(Boolean.valueOf(ok));
+        }
+
+        @Override
+        public int getBatteryState() {
+            return com.codename1.system.Battery.STATE_FULL;
+        }
+
+        @Override
+        public int checkPermission(String permission) {
+            return com.codename1.system.Permissions.GRANTED;
+        }
+    }
+
+    private final class JavaSEDesktopIntegrationPlatform extends com.codename1.impl.DesktopIntegrationPlatform {
+
+        @Override
+        public boolean isSystemTraySupported() {
+            return !GraphicsEnvironment.isHeadless() && SystemTray.isSupported();
+        }
+
+        @Override
+        public boolean isDesktopNotificationSupported() {
+            return isSystemTraySupported();
+        }
+
+        /// The tray icon is an application tray (com.codename1.desktop.SystemTray). It is kept
+        /// apart from the notification tray so the notification click routing is unchanged.
+        @Override
+        public void setSystemTray(final com.codename1.ui.Image icon, final String tooltip, final String[] menuLabels) {
+            EventQueue.invokeLater(new Runnable() {
+                public void run() {
+                    try {
+                        SystemTray sys = SystemTray.getSystemTray();
+                        if (icon == null) {
+                            if (appTray != null) {
+                                sys.remove(appTray);
+                                appTray = null;
+                            }
+                            return;
+                        }
+                        Object nat = icon.getImage();
+                        java.awt.Image awt = nat instanceof java.awt.Image ? (java.awt.Image) nat
+                                : new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+                        if (appTray == null) {
+                            appTray = new TrayIcon(awt, tooltip);
+                            appTray.setImageAutoSize(true);
+                            appTray.addActionListener(new ActionListener() {
+                                @Override
+                                public void actionPerformed(ActionEvent e) {
+                                    Display.getInstance().callSerially(new Runnable() {
+                                        public void run() {
+                                            com.codename1.desktop.SystemTray.fireClicked();
+                                        }
+                                    });
+                                }
+                            });
+                            sys.add(appTray);
+                        } else {
+                            appTray.setImage(awt);
+                            appTray.setToolTip(tooltip);
+                        }
+                        if (!java.util.Arrays.equals(appTrayLabels, menuLabels)) {
+                            appTrayLabels = menuLabels;
+                            PopupMenu menu = new PopupMenu();
+                            for (int i = 0; i < menuLabels.length; i++) {
+                                final int index = i;
+                                MenuItem item = new MenuItem(menuLabels[i]);
+                                item.addActionListener(new ActionListener() {
+                                    @Override
+                                    public void actionPerformed(ActionEvent e) {
+                                        Display.getInstance().callSerially(new Runnable() {
+                                            public void run() {
+                                                com.codename1.desktop.SystemTray.fireMenuItem(index);
+                                            }
+                                        });
+                                    }
+                                });
+                                menu.add(item);
+                            }
+                            appTray.setPopupMenu(menuLabels.length == 0 ? null : menu);
+                        }
+                    } catch (Exception ex) {
+                        Log.e(ex);
+                    }
+                }
+            });
+        }
+
+        @Override
+        public boolean isHotkeySupported() {
+            return !GraphicsEnvironment.isHeadless();
+        }
+
+        /// Java SE has no system wide hotkey API without natives: the hotkeys
+        /// registered here fire while any window of the application has the focus.
+        @Override
+        public boolean isHotkeyGlobal() {
+            return false;
+        }
+
+        @Override
+        public boolean registerHotkey(int id, int key, int modifiers) {
+            synchronized (hotkeys) {
+                hotkeys.put(Integer.valueOf(id), new int[]{key, modifiers});
+                if (hotkeyDispatcher == null) {
+                    hotkeyDispatcher = new KeyEventDispatcher() {
+                        @Override
+                        public boolean dispatchKeyEvent(java.awt.event.KeyEvent e) {
+                            return dispatchHotkey(e);
+                        }
+                    };
+                    KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(hotkeyDispatcher);
+                }
+            }
+            return true;
+        }
+
+        @Override
+        public void unregisterHotkey(int id) {
+            synchronized (hotkeys) {
+                hotkeys.remove(Integer.valueOf(id));
+            }
         }
     }
 }

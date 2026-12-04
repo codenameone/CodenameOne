@@ -23,14 +23,17 @@
  */
 package com.codename1.appreview;
 
+import com.codename1.components.RatingBar;
 import com.codename1.components.SpanLabel;
 import com.codename1.messaging.Message;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
+import com.codename1.ui.Component;
 import com.codename1.ui.Container;
-import com.codename1.ui.FontImage;
+import com.codename1.ui.Display;
 import com.codename1.ui.Sheet;
 import com.codename1.ui.TextArea;
+import com.codename1.ui.accessibility.AccessibilityAction;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.layouts.BoxLayout;
@@ -59,24 +62,39 @@ final class RatingDialog {
         prompt.setUIID("DialogBody");
         content.add(prompt);
 
-        // A horizontal box keeps the stars together at the leading edge
-        // (left, or right under RTL) on a single row -- a grid would space
-        // them across the full width and a flow layout would wrap them.
-        Container stars = new Container(BoxLayout.x());
-        for (int i = 1; i <= MAX_STARS; i++) {
-            final int value = i;
-            Button star = new Button();
-            star.setUIID("Label");
-            FontImage.setMaterialIcon(star, FontImage.MATERIAL_STAR_BORDER, 5);
-            star.addActionListener(new ActionListener() {
-                @Override
-                public void actionPerformed(ActionEvent evt) {
-                    sheet.back();
-                    onRating(config, value);
+        // The one star control of the framework: RatingBar paints, hit-tests
+        // and keys the stars. Whole stars only, and the rating is committed
+        // when the finger lifts, so dragging across the
+        // row previews a value before it is sent. From the keyboard the arrows
+        // move the value and Fire sends it.
+        final RatingBar stars = new RatingBar(MAX_STARS) {
+            @Override
+            public void keyReleased(int keyCode) {
+                if (Display.getInstance().getGameAction(keyCode) == Display.GAME_FIRE) {
+                    commit(sheet, config, this);
+                    return;
                 }
-            });
-            stars.add(star);
-        }
+                super.keyReleased(keyCode);
+            }
+        };
+        stars.setStep(1f);
+        stars.setValue(0f);
+        // A screen reader adjusts the stars with increment/decrement and sends
+        // the rating with a double tap, as Fire does from the keyboard.
+        stars.getSemantics().addAction(new AccessibilityAction(AccessibilityAction.ACTIVATE, null,
+                new AccessibilityAction.Handler() {
+                    @Override
+                    public boolean perform(Component source, Object argument) {
+                        commit(sheet, config, stars);
+                        return true;
+                    }
+                }));
+        stars.addPointerReleasedListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                commit(sheet, config, stars);
+            }
+        });
         content.add(stars);
 
         Button never = new Button("Don't ask again");
@@ -91,6 +109,16 @@ final class RatingDialog {
         content.add(never);
 
         sheet.show();
+    }
+
+    private static void commit(Sheet sheet, AppReview config, RatingBar stars) {
+        int value = Math.round(stars.getValue());
+        if (value < 1 || !stars.isEditable()) {
+            return;
+        }
+        stars.setEditable(false);
+        sheet.back();
+        onRating(config, value);
     }
 
     private static void onRating(AppReview config, int rating) {

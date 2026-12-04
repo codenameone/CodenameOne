@@ -23,6 +23,7 @@
  */
 package com.codename1.io;
 
+
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;

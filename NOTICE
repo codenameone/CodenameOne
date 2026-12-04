@@ -89,6 +89,19 @@ Duke was created by Joe Palrang and open-sourced by Sun Microsystems, Inc. on
   OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
+ZXing
+================================================================================
+
+CodenameOne/src/com/codename1/qrcode/Pdf417Encoder.java and AztecEncoder.java
+are rewrites for Codename One of the PDF417 and Aztec encoders of ZXing
+(https://github.com/zxing/zxing), Copyright 2006 Jeremias Maerki in part and
+ZXing authors in part. The PDF417 codeword pattern table is ZXing's. The
+original copyright and license notices are retained in each source file.
+
+ZXing is distributed under the Apache License, Version 2.0:
+http://www.apache.org/licenses/LICENSE-2.0
+
+================================================================================
 ASM
 ================================================================================
 

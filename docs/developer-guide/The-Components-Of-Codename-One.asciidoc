@@ -3588,6 +3588,152 @@ Pass `true` to the constructor for a horizontal timeline, the step indicator of 
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=activity-timeline-horizontal,indent=0]
 ----
 
+[[input-mask-section]]
+=== Input masks and card numbers
+
+image::img/generated/components-input-mask.png[A phone field formatted by an input mask above a credit card field showing the card brand,scaledwidth=30%]
+
+`TextField.setInputMask` formats text as the user types it. In the pattern `9` is a digit, `a` a letter and `*` either, and every other character is inserted by the mask. `CreditCardField` groups a card number the way its brand prints it, detects the brand and checks the Luhn digit:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=input-mask,indent=0]
+----
+
+`getText()` answers the formatted text, and `InputMask.unmask` takes the inserted characters back out. The card field only formats: hand its number to the payment provider's own API.
+
+[[rating-avatars-section]]
+=== Ratings, avatars and searchable pickers
+
+image::img/generated/components-rating-avatars.png[A half filled five star rating bar above initials avatars and a searchable fruit picker,scaledwidth=30%]
+
+`RatingBar` shows a rating as stars and lets the user pick one. `Avatar` shows a round picture, or initials on a color derived from the name, and `AvatarGroup` overlaps several with a "+N" for the rest. A `Picker` of strings with `setSearchable(true)` picks one value from a long list through a sheet with a search field:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=rating-avatars,indent=0]
+----
+
+[[date-range-section]]
+=== Date ranges
+
+image::img/generated/components-date-range.png[A date range picker showing June 8 to June 14 above a calendar with that week highlighted,scaledwidth=30%]
+
+A `Picker` with `setRangeSelection(true)` picks a range of days, such as a hotel stay. A tap opens a calendar in a sheet: the first day tapped is the start, the second the end, and Done closes it:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=date-range,indent=0]
+----
+
+The calendar inside is an ordinary `Calendar` with `setRangeSelectionEnabled(true)`, which a form can also show inline. That makes its multiple selection a contiguous range: `getSelectedDays` answers every day of it in order, `setSelectedDays` with the first and last day selects one from code, and the days use the UIID `CalendarRangeDay`.
+
+[[barcode-image-section]]
+=== Barcode images
+
+image::img/generated/components-barcode-image.png[QR and Aztec and Data Matrix codes above a PDF417 code and a Code 128 strip,scaledwidth=30%]
+
+`BarcodeImage` draws a barcode as an `Image`, in pure Java, so a label, a ticket or a receipt can carry one on every platform. It writes Code 128, EAN-13, EAN-8, UPC-A, Code 39, Interleaved 2 of 5, Data Matrix, QR, PDF417 and Aztec codes:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=barcodes,indent=0]
+----
+
+The image keeps the quiet zone the format needs and uses a whole number of pixels per module, so make it wide enough for the data. A 1D code fills the height you ask for, and a 2D code stays square. Data the format can't hold, such as a letter in an EAN or a wrong check digit, throws `IllegalArgumentException`. `BarcodeImage.encode` answers the module grid itself, for a printer driver or a custom painter, and `checkDigit` computes the EAN and UPC check digit.
+
+PDF417 and Aztec are the 2D codes of boarding passes, identity cards and transit tickets. Both take any text, encoded as UTF-8:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=stacked-barcodes,indent=0]
+----
+
+PDF417 stacks rows of codewords. Each row is three modules tall in the grid `encode` answers, and the error correction level follows the size of the data. Aztec picks the smallest compact or full symbol that fits, with about a third of it spent on error correction. It needs no quiet zone, so it fits tight layouts.
+
+[[country-picker-section]]
+=== Country picker
+
+image::img/generated/components-country-picker.png[A country picker above a phone number field it fills with the dialing code,scaledwidth=30%]
+
+`CountryPicker` is a searchable `Picker` of countries, sharing the country table of `PhoneNumberField`. Each row shows the flag, the English name and the dialing code, and the search matches any of them. `bindPhoneField` keeps a phone field's dialing code in step with the country:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=country-picker,indent=0]
+----
+
+Countries go by their ISO 3166-1 two-letter code. The static `getCountryName`, `getDialingCode` and `getFlag` methods answer the same data for any code. A flag is a pair of Unicode regional indicators, so it shows as an emoji where the font has one and as two letters elsewhere.
+
+[[icon-morph-section]]
+=== Icon morph
+
+image::img/generated/components-icon-morph.png["Two IconMorph pairs before and after the morph: play turns into pause and the menu icon turns into a back arrow",scaledwidth=30%]
+
+`IconMorph` morphs between two material icons, such as play and pause or menu and back. A tap turns the old icon out and the new one in, then notifies listeners:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=icon-morph,indent=0]
+----
+
+`setMorphed(value, false)` switches without the animation, for state restored from elsewhere. `setDuration` sets the length and `setRotation(0)` leaves a plain cross-fade. The UIID is `IconMorph`, and the icon uses its foreground color.
+
+[[large-title-section]]
+=== Large titles and collapsing headers
+
+image::img/generated/components-large-title.png["An inbox form at rest with its large Inbox title above the first messages and an empty title bar",scaledwidth=30%]
+
+`Toolbar.setLargeTitle(true)` shows the form title in large text at the top of the content, as iOS does. The large title scrolls away with the content, and the title in the bar fades in as it goes:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=large-title,indent=0]
+----
+
+`setCollapsingHeader` places a header, usually a wide image, at the top of the content. It scrolls at half the speed of the content, and the bar title fades in once the header has gone:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=collapsing-header,indent=0]
+----
+
+Both need a content pane that scrolls vertically, which a `BoxLayout.y()` form has by default. A themed large title uses the UIID `TitleLarge`.
+
+[[sheet-detents-section]]
+=== Sheet heights
+
+image::img/generated/components-sheet-detents.png["A Directions sheet resting at its middle height over a list of stops",scaledwidth=30%]
+
+A https://www.codenameone.com/javadoc/com/codename1/ui/Sheet.html[Sheet] at the bottom of the screen normally takes its preferred height. `setDetents` gives it several heights to rest at instead, as fractions of the screen, like the sheets in iOS Maps:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=sheet-detents,indent=0]
+----
+
+Dragging the title bar up grows the sheet to the next height, and dragging it down shrinks it. A quick flick moves one height in its direction. Below the smallest height the sheet is dismissed, as before. `setDetentIndex` moves the sheet from code, and sheets in other positions ignore the heights.
+
+[[step-flow-section]]
+=== StepFlow
+
+image::img/generated/components-step-flow.png[A three step checkout flow on its second step with the first step done,scaledwidth=30%]
+
+https://www.codenameone.com/javadoc/com/codename1/components/StepFlow.html[StepFlow] walks the user through a task in steps: a checkout, a sign-up or a setup wizard. Each step has a title, an optional subtitle and a body. Numbered markers show the progress, and Back and Continue buttons move between the steps:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=step-flow,indent=0]
+----
+
+The validator runs before the user leaves a step forwards. When it returns false, the flow stays on that step and marks it as an error. Going back never validates. On the last step the Continue button reads Finish and notifies the finish listeners.
+
+Steps before the current one show a check. Call `setError(index, true)` to mark a step yourself, and `setStepEnabled(index, false)` to skip one. A tap on a step's marker moves to it; moving forwards that way validates every step between, and `setTapToJump(false)` turns the taps off.
+
+Pass `true` to the constructor to stack the steps in a column. The current step's body and buttons then open under its title. For a progress display with no bodies, such as order tracking, use <<activity-timeline-section,ActivityTimeline>>.
+
+The UIIDs are `StepFlow`, `StepFlowHeader`, `StepFlowTitle`, `StepFlowSubtitle`, `StepFlowContent`, `StepFlowNavigation`, `StepFlowBackButton`, `StepFlowNextButton`, `StepFlowMarker` and `StepFlowMarkerError`.
+
 [[emoji-picker-section]]
 === EmojiPicker
 
@@ -3618,6 +3764,62 @@ image::img/generated/components-mention-field.png[A text field suggesting names 
 
 A name matches when it, or any word in it, starts with what follows the `@`, ignoring case. An `@` inside a word, as in an email address, doesn't start a mention. `setTrigger('#')` makes it a tag field. For a directory too large to pass up front, override `suggest(String)` and return the matches for the query.
 
+[[swipe-deck-section]]
+=== SwipeDeck
+
+image::img/generated/components-swipe-deck.png["A deck of three city cards with the Lisbon card on top and the next two cards peeking out below it",scaledwidth=30%]
+
+https://www.codenameone.com/javadoc/com/codename1/components/SwipeDeck.html[SwipeDeck] is a stack of cards the user swipes away one at a time. The top card follows the finger and tilts as it moves. Past a third of the width it flies off, and the listener learns the direction.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=swipe-deck,indent=0]
+----
+
+The next two cards show behind the top one, a little smaller. `swipeLeft()`, `swipeRight()` and `swipeUp()` dismiss the top card from code. `undo()` brings back the last card. An upward swipe is off until you call `setUpEnabled(true)`. The deck takes the pointer events over its area, so buttons inside a card don't respond.
+
+[[zoom-container-section]]
+=== ZoomContainer
+
+image::img/generated/components-zoom-container.png["A ZoomContainer showing a striped picture at twice its size, so only the middle stripes fill the view",scaledwidth=30%]
+
+https://www.codenameone.com/javadoc/com/codename1/components/ZoomContainer.html[ZoomContainer] shows one component that the user can zoom with a pinch or a double tap. While zoomed, a drag pans it, and the content can't leave the viewport.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=zoom-container,indent=0]
+----
+
+The content is laid out once and drawn scaled, so text grows instead of reflowing. `getScale()` and `setScale(float)` read and set the zoom, within `setMinScale` and `setMaxScale`. A double tap goes to the `setDoubleTapScale` zoom and back.
+
+[[image-cropper-section]]
+=== Cropping Images
+
+image::img/generated/components-image-cropper.png["An ImageViewer in crop mode over a striped picture with a square crop frame, a round outline inside it and the area outside the frame dimmed",scaledwidth=30%]
+
+https://www.codenameone.com/javadoc/com/codename1/components/ImageViewer.html[ImageViewer] has a crop mode: `setCropMode(true)` shows the image under a crop rectangle. A drag inside the rectangle moves it, and a drag on a corner resizes it. A drag outside it pans the image, and a pinch zooms the image.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=image-cropper,indent=0]
+----
+
+`setCropAspectRatio(1f)` keeps the rectangle square, the usual choice for a profile picture. With `setCropCircle(true)` the viewer draws a round outline, and `getCroppedImage()` makes the corners transparent. `getCropBounds()` returns the rectangle in pixels of the source image.
+
+[[circular-slider-section]]
+=== CircularSlider
+
+image::img/generated/components-circular-slider.png[A circular thermostat slider set to 22,scaledwidth=30%]
+
+https://www.codenameone.com/javadoc/com/codename1/components/CircularSlider.html[CircularSlider] picks a value by dragging a thumb along an arc, like a thermostat dial. A tap anywhere on it moves the thumb to the nearest point of the arc.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=circular-slider,indent=0]
+----
+
+By default the arc starts at the lower left and runs clockwise over the top to the lower right. `setArc(start, sweep)` changes it, with angles in degrees as `Graphics.drawArc` uses them. The arrow keys change the value by `setStep`, and screen readers announce the value and the range.
+
 [[masonry-layout-section]]
 === MasonryLayout
 
@@ -3636,4 +3838,68 @@ To let the number of columns follow the screen width, set a minimum column width
 [source,java]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=masonry-adaptive,indent=0]
+----
+
+[[paginator-section]]
+=== Paginator and Paged Grids
+
+image::img/generated/components-paginator.png[Breadcrumbs for Home and Settings and Privacy above a paginator for twelve pages,scaledwidth=30%]
+
+https://www.codenameone.com/javadoc/com/codename1/components/Paginator.html[Paginator] is a row of page numbers with previous and next arrows. The first page, the last page and the pages next to the current one show as numbers, and an ellipsis replaces the rest. `setCompact(true)` shows "3 / 20" instead, for narrow screens.
+
+`DataGrid.setPageSize` splits the rows of a grid into pages. Filtering, sorting and grouping still apply to all the rows, and the grid shows the current page of the result:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=paginator,indent=0]
+----
+
+Pages count from 0 in both classes. A tree grid isn't paged.
+
+[[linkify-section]]
+=== Linkify
+
+image::img/generated/components-linkify.png[A span label whose email address and phone number and web address are tappable links,scaledwidth=30%]
+
+https://www.codenameone.com/javadoc/com/codename1/util/Linkify.html[Linkify] finds web addresses, email addresses and phone numbers in plain text. `SpanLabel.setAutoLink(true)` uses it to make the links of a label tappable:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=linkify,indent=0]
+----
+
+A web address must start with `http://`, `https://` or `www.`, in any case. A bare name such as `report.pdf` isn't a link. Tapping a label with one link opens it. A label with several links offers them in an action sheet. To handle a link yourself, for example to open it in a `BrowserComponent`, call `setLinkListener`.
+
+[[action-sheet-section]]
+=== Action Sheets
+
+image::img/generated/components-action-sheet.png["An action sheet titled Photo at the bottom of the screen with Share, Duplicate and Delete actions and a Cancel button",scaledwidth=30%]
+
+An action sheet is a list of actions that slides up from the bottom of the screen, with a cancel button under it. Any https://www.codenameone.com/javadoc/com/codename1/ui/Sheet.html[Sheet] becomes one when you call `addAction` on it:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=action-sheet,indent=0]
+----
+
+Picking an action closes the sheet, then calls the listener. A destructive action uses the UIID `ActionSheetDestructive`, which the native themes draw in red. `setCancelText(null)` removes the cancel button.
+
+[[small-widgets-section]]
+=== Small Widgets
+
+image::img/generated/components-small-widgets.png[A dismissible banner and a split button above an animated total and typed text and a slide to confirm control,scaledwidth=30%]
+
+A few small components cover common patterns:
+
+* `Banner` is a message strip inside the page, with optional actions and a close button. It stays until dismissed, so it suits a lasting state such as being offline.
+* `Breadcrumbs` shows the trail of places above the current one. Tapping an item goes back there and drops the items after it.
+* `SplitButton` is a button with a main action and an arrow that opens more actions.
+* `TypewriterLabel` types its text one character at a time.
+* `AnimatedNumber` counts up or down to each new value.
+* `SlideToConfirm` asks the user to drag a knob to the end, so a stray tap can't trigger the action.
+* `Confetti.burst(form)` shoots confetti over a form for a moment.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=small-widgets,indent=0]
 ----

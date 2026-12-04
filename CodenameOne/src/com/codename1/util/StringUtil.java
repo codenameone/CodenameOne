@@ -377,4 +377,40 @@ public abstract class StringUtil {
             throw new RuntimeException(e.toString(), e);
         }
     }
+
+    /// Lower-cases the ASCII letters `A`-`Z` of a string and leaves every
+    /// other character as it is.
+    ///
+    /// Use it for tokens that are ASCII by specification -- header names, MIME
+    /// types, URI schemes -- where `String.toLowerCase()` is wrong: that
+    /// method follows the device locale, and on a Turkish device it folds `I`
+    /// to a dotless i.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the string, may be null
+    ///
+    /// #### Returns
+    ///
+    /// the folded string, or null when `s` is null
+    public static String asciiLowerCase(String s) {
+        if (s == null) {
+            return null;
+        }
+        int len = s.length();
+        for (int i = 0; i < len; i++) {
+            char c = s.charAt(i);
+            if (c >= 'A' && c <= 'Z') {
+                StringBuilder sb = new StringBuilder(len);
+                // substring, not append(CharSequence, int, int): CLDC11 lacks that overload.
+                sb.append(s.substring(0, i));
+                for (int j = i; j < len; j++) {
+                    char d = s.charAt(j);
+                    sb.append(d >= 'A' && d <= 'Z' ? (char) (d + 32) : d);
+                }
+                return sb.toString();
+            }
+        }
+        return s;
+    }
 }

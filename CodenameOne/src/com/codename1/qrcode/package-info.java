@@ -25,6 +25,9 @@
 /// and [QrCodeImage] draws it. A device shows one so a phone can pair with it
 /// by scanning, and a printed label carries one to an enrolment page.
 ///
+/// [BarcodeImage] draws the common 1D codes (Code 128, EAN, UPC, Code 39,
+/// Interleaved 2 of 5) and Data Matrix the same way.
+///
 /// [QrCode] is shared with the backend, where [QrCode#toSvg()] puts a code on
 /// a web page.
 package com.codename1.qrcode;

@@ -479,6 +479,29 @@ public abstract class CodenameOneImplementation {
     public void vibrate(int duration) {
     }
 
+    // ---- Device services, desktop integration, platform pay and casting
+    // live in their own classes, grouped by FeaturePlatforms, so this base
+    // class stays small.
+
+    private FeaturePlatforms featurePlatforms;
+
+    /// Returns the per-feature platform objects (device services, desktop
+    /// integration, platform pay, casting), never `null`. Ports supply their
+    /// own by overriding `createFeaturePlatforms()`.
+    public final FeaturePlatforms getFeaturePlatforms() {
+        if (featurePlatforms == null) {
+            FeaturePlatforms p = createFeaturePlatforms();
+            featurePlatforms = p != null ? p : new FeaturePlatforms(null, null, null, null);
+        }
+        return featurePlatforms;
+    }
+
+    /// Ports override to return their feature platform objects; `null`
+    /// selects the unsupported defaults.
+    protected FeaturePlatforms createFeaturePlatforms() {
+        return null;
+    }
+
     /// Rumbles game controller `index`; motors are 0 to 1. A port with
     /// controller force feedback overrides this, the rest ignore it.
     public void rumbleGamepad(int index, float strong, float weak, int durationMillis) {

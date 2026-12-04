@@ -511,6 +511,10 @@ public class AndroidGradleBuilder extends Executor {
     private boolean usesAppleSignIn;
     private boolean usesWebauthn;
     private boolean usesAppReview;
+    private boolean usesAppUpdates;
+    private boolean usesGoogleCast;
+    private boolean usesPlatformPay;
+    private boolean usesPictureInPicture;
     private boolean vibratePermission;
     private boolean smsPermission;
     private boolean gpsPermission;
@@ -783,6 +787,29 @@ public class AndroidGradleBuilder extends Executor {
     /// #### Returns
     ///
     /// the same value with precise location left effective on every version
+    /// Whether a Google Cast receiver application id is safe to splice into a
+    /// Java string literal: Cast ids are short runs of letters and digits.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id from the build hint
+    ///
+    /// #### Returns
+    ///
+    /// true when every character is an ASCII letter or digit
+    static boolean isCastReceiverAppId(String id) {
+        if (id == null || id.length() == 0) {
+            return false;
+        }
+        for (int i = 0; i < id.length(); i++) {
+            char c = id.charAt(i);
+            if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     static String uncapFineLocation(String xPermissions) {
         if (xPermissions == null
                 || xPermissions.indexOf("ACCESS_FINE_LOCATION") < 0) {
@@ -918,6 +945,70 @@ public class AndroidGradleBuilder extends Executor {
     }
 
     /// Whether a compile SDK can express `onlyForLocationButton` at all.
+    /// Deletes the source package of each optional Google Play provider the
+    /// application does not use. Each compiles only against a dependency the
+    /// platform feature catalog adds for its API class (`PlatformPay`,
+    /// `AppUpdates`, `GoogleCast`), so a package kept without its dependency
+    /// would fail the Gradle compile.
+    ///
+    /// #### Parameters
+    ///
+    /// - `srcDir`: the generated project's Java source root
+    /// - `pay`: whether the application references `PlatformPay`
+    /// - `updates`: whether it references `AppUpdates`
+    /// - `cast`: whether it references `GoogleCast`
+    static void pruneOptionalPlayProviders(File srcDir, boolean pay, boolean updates, boolean cast) {
+        if (!pay) {
+            deleteProviderPackage(new File(srcDir, "com/codename1/impl/android/wallet"));
+        }
+        if (!updates) {
+            deleteProviderPackage(new File(srcDir, "com/codename1/impl/android/appupdate"));
+        }
+        if (!cast) {
+            deleteProviderPackage(new File(srcDir, "com/codename1/impl/android/cast"));
+        }
+    }
+
+    private static void deleteProviderPackage(File dir) {
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                f.delete();
+            }
+        }
+        dir.delete();
+    }
+
+    /// The statements the generated stub runs to install each optional Google
+    /// Play provider the application uses.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pay`: whether the application references `PlatformPay`
+    /// - `updates`: whether it references `AppUpdates`
+    /// - `cast`: whether it references `GoogleCast`
+    ///
+    /// #### Returns
+    ///
+    /// Java statements, empty when none is used
+    static String optionalPlayProviderRegistrations(boolean pay, boolean updates, boolean cast) {
+        StringBuilder out = new StringBuilder();
+        if (pay) {
+            out.append("            com.codename1.payment.PlatformPay.setProvider(new "
+                    + "com.codename1.impl.android.wallet.GooglePayProvider());\n");
+        }
+        if (updates) {
+            out.append("            com.codename1.system.AppUpdates.setProvider(new "
+                    + "com.codename1.impl.android.appupdate.PlayAppUpdateProvider());\n");
+        }
+        if (cast) {
+            out.append("            com.codename1.media.GoogleCast.setProvider(new "
+                    + "com.codename1.impl.android.cast.GoogleCastProvider());\n");
+        }
+        return out.toString();
+    }
+
+
     static boolean compileSdkSupportsExclusiveLocation(int compileSdk) {
         return compileSdk >= EXCLUSIVE_LOCATION_MIN_COMPILE_SDK;
     }
@@ -1869,6 +1960,22 @@ public class AndroidGradleBuilder extends Executor {
         // R8 remains the sole renamer on Android; the engine only encrypts strings here and
         // exports its keep rules to the generated proguard.cfg.
         return false;
+    }
+
+    /// Adds the main activity attributes PictureInPicture.enter needs, each only
+    /// when `android.xactivity` does not set it already: a second
+    /// `android:resizeableActivity` on the element fails the manifest parse.
+    /// The activity's configChanges already include screenSize,
+    /// smallestScreenSize and screenLayout, so entering does not restart it.
+    static String addPictureInPictureAttributes(String xActivity) {
+        String out = xActivity;
+        if (!out.contains("android:supportsPictureInPicture")) {
+            out += " android:supportsPictureInPicture=\"true\"";
+        }
+        if (!out.contains("android:resizeableActivity")) {
+            out += " android:resizeableActivity=\"true\"";
+        }
+        return out;
     }
 
     @Override
@@ -3002,7 +3109,13 @@ public class AndroidGradleBuilder extends Executor {
                         }
                     }
                     contactsScan.usesClass(cls);
-                    if (cls.indexOf("com/codename1/payment") > -1) {
+                    // PlatformPay (Google Pay through play-services-wallet) shares
+                    // the payment package but is not in-app billing: it needs no
+                    // billing library, BILLING permission or android.licenseKey.
+                    // Without this exclusion an app that only calls PlatformPay
+                    // failed the build demanding a license key.
+                    if (cls.indexOf("com/codename1/payment") > -1
+                            && !cls.startsWith("com/codename1/payment/PlatformPay")) {
                         purchasePermissions = true;
                     }
                     // App review API -> pull in the Play In-App Review library
@@ -3010,6 +3123,23 @@ public class AndroidGradleBuilder extends Executor {
                     // actual usage so apps that never review stay lean.
                     if (!usesAppReview && cls.indexOf("com/codename1/appreview") == 0) {
                         usesAppReview = true;
+                    }
+                    // AppUpdates keeps the Play in-app update provider (its
+                    // dependency comes from PlatformFeatureCatalog); PictureInPicture
+                    // adds supportsPictureInPicture to the main activity.
+                    if ("com/codename1/system/AppUpdates".equals(cls)) {
+                        usesAppUpdates = true;
+                    }
+                    // GoogleCast keeps the Cast framework provider; Cast alone
+                    // (AirPlay on iOS) does not.
+                    if ("com/codename1/media/GoogleCast".equals(cls)) {
+                        usesGoogleCast = true;
+                    }
+                    if ("com/codename1/payment/PlatformPay".equals(cls)) {
+                        usesPlatformPay = true;
+                    }
+                    if ("com/codename1/media/PictureInPicture".equals(cls)) {
+                        usesPictureInPicture = true;
                     }
                     if (cls.indexOf("com/codename1/location/Geofence") > -1) {
                         if (!"true".equals(playServicesValue)) {
@@ -3647,6 +3777,11 @@ public class AndroidGradleBuilder extends Executor {
         // additionalDependencies is written to build.gradle below.
         StringBuilder aiExtraGradleDependencies = new StringBuilder();
         String aiApplicationMetaData = "";
+        // MediaLibrary writes through MediaStore from Android 10, which needs no
+        // permission; older versions copy into the public folder and need
+        // WRITE_EXTERNAL_STORAGE. The base permissions below already declare it
+        // up to API 32 (unless android.blockExternalStoragePermission), so it is
+        // not added here: a second declaration fails the manifest merger.
         for (PlatformFeatureCatalog.Entry entry : aiAcc.hits()) {
             for (String perm : entry.androidPermissions()) {
                 String addString = "    <uses-permission android:name=\"" + perm + "\" />\n";
@@ -5543,6 +5678,25 @@ public class AndroidGradleBuilder extends Executor {
             cipherPackage.delete();
         }
 
+        pruneOptionalPlayProviders(srcDir, usesPlatformPay, usesAppUpdates, usesGoogleCast);
+        File castPackage = new File(srcDir, "com/codename1/impl/android/cast");
+        if (usesGoogleCast) {
+            String receiver = request.getArg("android.googleCastReceiverAppId", "").trim();
+            File options = new File(castPackage, "CastOptionsProvider.java");
+            if (receiver.length() > 0 && options.exists()) {
+                if (!isCastReceiverAppId(receiver)) {
+                    throw new BuildException("android.googleCastReceiverAppId must be letters and digits, got "
+                            + receiver);
+                }
+                try {
+                    replaceInFile(options, "\"CC1AD845\"; // CN1_CAST_RECEIVER_APP_ID",
+                            "\"" + receiver + "\"; // CN1_CAST_RECEIVER_APP_ID");
+                } catch (IOException ex) {
+                    throw new BuildException("Failed to set the Google Cast receiver id", ex);
+                }
+            }
+        }
+
         if (!usesInvites) {
             // The Play Install Referrer implementation compiles against
             // com.android.installreferrer, which is only on the classpath when
@@ -6733,6 +6887,9 @@ public class AndroidGradleBuilder extends Executor {
 
         String launchMode = request.getArg("android.activity.launchMode", "singleTop");
         String xActivity = request.getArg("android.xactivity", "");
+        if (usesPictureInPicture) {
+            xActivity = addPictureInPictureAttributes(xActivity);
+        }
         if (!xActivity.contains("android:exported")) {
             xActivity += " android:exported=\"true\"";
         }
@@ -7168,6 +7325,8 @@ public class AndroidGradleBuilder extends Executor {
                     + ".registerInstallReferrerSource(new "
                     + "com.codename1.impl.android.referrer.AndroidInstallReferrer());\n";
         }
+        inviteRegisterInstall += optionalPlayProviderRegistrations(usesPlatformPay, usesAppUpdates,
+                usesGoogleCast);
 
         String consumableCode;
         consumableCode = "public boolean isConsumable(String sku) {\n"

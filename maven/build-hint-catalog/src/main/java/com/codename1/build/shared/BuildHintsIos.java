@@ -1046,6 +1046,15 @@ final class BuildHintsIos {
                         + "response's `token` is stored in the App Group for the provisioning request. Required "
                         + "when `ios.wallet.includeUI=true`."));
 
+        h.add(new Hint("ios.applePayMerchantIds")
+                .group(HintGroup.IOS)
+                .type(HintType.STRING)
+                .platform("ios")
+                .doc("Comma separated Apple Pay merchant ids, such as `merchant.com.example.shop`. When the app "
+                        + "uses `com.codename1.payment.PlatformPay` the build writes them into the "
+                        + "`com.apple.developer.in-app-payments` entitlement. Without it the Apple Pay sheet "
+                        + "doesn't open."));
+
         h.add(new Hint("ios.wallet.extension")
                 .group(HintGroup.IOS)
                 .type(HintType.BOOLEAN)

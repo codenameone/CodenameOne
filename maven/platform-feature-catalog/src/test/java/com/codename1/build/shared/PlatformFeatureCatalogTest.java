@@ -765,7 +765,11 @@ class PlatformFeatureCatalogTest {
         // The meta-data field is new; make sure the existing entries did not
         // accidentally gain one.
         for (PlatformFeatureCatalog.Entry e : PlatformFeatureCatalog.entries()) {
-            if (!e.classPrefix().startsWith("com/codename1/ar/")) {
+            // Google Pay and Google Cast declare theirs on purpose: the
+            // wallet API switch and the Cast OptionsProvider class name.
+            if (!e.classPrefix().startsWith("com/codename1/ar/")
+                    && !"com/codename1/payment/PlatformPay".equals(e.classPrefix())
+                    && !"com/codename1/media/GoogleCast".equals(e.classPrefix())) {
                 assertTrue(e.androidMetaDataEntries().isEmpty(),
                         e.classPrefix() + " should carry no manifest meta-data");
             }

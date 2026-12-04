@@ -277,6 +277,7 @@ public class IOSNative {
 
     native void vibrate(int duration);
 
+
     native boolean isMotionSensorSupported(int type);
 
     native void startMotionSensor(int type, int rateMillis);

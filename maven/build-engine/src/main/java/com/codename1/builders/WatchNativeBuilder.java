@@ -192,6 +192,10 @@ class WatchNativeBuilder {
             // CarPlay.framework is iOS-only (absent on watchOS); it is linked on the iOS slice when
             // the app references com.codename1.car, so weak-link it for the watch slice.
             + "CarPlay.framework;"
+            // PassKit backs com.codename1.payment.PlatformPay (Apple Pay), linked on the iOS
+            // slice by the catalog. It is present on watchOS, but the watch never uses it, so
+            // weak-link it for the watch slice.
+            + "PassKit.framework;"
             // CoreSpotlight backs the indexing half of com.codename1.intents and is linked on the
             // iOS slice when the app references that package. The watch never uses it: the
             // CN1_USE_INTENTS define is explicitly undone for TARGET_OS_WATCH, so the intent

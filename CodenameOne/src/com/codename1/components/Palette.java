@@ -36,6 +36,52 @@ final class Palette {
     private Palette() {
     }
 
+    /// The UIID to use for a part of a component: `uiid` when the installed
+    /// theme styles it, otherwise `fallback`. New components keep working on
+    /// every native theme this way, and pick up a theme's own entry as soon as
+    /// it defines one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the component whose UI manager is asked
+    /// - `uiid`: the component's own UIID
+    /// - `fallback`: a UIID every theme defines
+    ///
+    /// #### Returns
+    ///
+    /// the UIID to set
+    static String uiid(Component c, String uiid, String fallback) {
+        return c.getUIManager().isThemeStyleDefined(uiid) ? uiid : fallback;
+    }
+
+    /// `#uiid(Component, String, String)` against the global theme, for
+    /// builders that are not components themselves.
+    ///
+    /// #### Parameters
+    ///
+    /// - `uiid`: the component's own UIID
+    /// - `fallback`: a UIID every theme defines
+    ///
+    /// #### Returns
+    ///
+    /// the UIID to set
+    static String uiid(String uiid, String fallback) {
+        return UIManager.getInstance().isThemeStyleDefined(uiid) ? uiid : fallback;
+    }
+
+    /// The UIID of a primary button: `RaisedButton` where the theme has one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the component whose UI manager is asked
+    ///
+    /// #### Returns
+    ///
+    /// `RaisedButton` or `Button`
+    static String raised(Component c) {
+        return c.getUIManager().isThemeStyleDefined("RaisedButton") ? "RaisedButton" : "Button";
+    }
+
     /// The accent colour: the component's UIID foreground when themed, otherwise
     /// the theme's `SliderFull` background.
     static int accent(Component c, String uiid) {

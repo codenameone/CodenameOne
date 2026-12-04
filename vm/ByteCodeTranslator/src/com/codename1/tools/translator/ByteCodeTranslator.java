@@ -1133,6 +1133,12 @@ public class ByteCodeTranslator {
         // compile under (IPhoneBuilder, beside ios.add_libs).
         if (!platform.hasIosDeviceIdioms()) {
             includeFrameworks.add("Contacts.framework");
+            // RegisterEventHotKey (CN1MacTray.m) lives in Carbon's HIToolbox. Unlike an
+            // NSEvent global monitor it needs no accessibility permission. Linked into
+            // every macOS app on purpose: Carbon ships with every macOS release, so it
+            // adds no dependency, and linking a system framework costs only a load
+            // command -- not worth a class-reference scan to make it conditional.
+            includeFrameworks.add("Carbon.framework");
         }
         includeFrameworks.add("SystemConfiguration.framework");
         includeFrameworks.add("AudioToolbox.framework");

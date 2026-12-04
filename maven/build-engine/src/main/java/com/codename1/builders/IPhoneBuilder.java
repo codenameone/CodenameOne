@@ -208,6 +208,7 @@ public class IPhoneBuilder extends Executor {
     private boolean usesPurchaseAPI;
     private boolean usesAppReview;
     private boolean usesWalletApi;
+    private boolean usesPlatformPay;
     private boolean usesCryptoAPI;
 
     /// Whether the APPLICATION uses com.codename1.security.vault, attributed by
@@ -2871,6 +2872,11 @@ public class IPhoneBuilder extends Executor {
                     if (!usesWalletApi && cls.indexOf("com/codename1/payment/Wallet") == 0) {
                         usesWalletApi = true;
                     }
+                    // Apple Pay natives, PassKit and the in-app-payments
+                    // entitlement only for apps that reference PlatformPay.
+                    if (!usesPlatformPay && cls.indexOf("com/codename1/payment/PlatformPay") == 0) {
+                        usesPlatformPay = true;
+                    }
                     if (cls.indexOf("com/codename1/security/") == 0) {
                         // com.codename1.security contains two distinct API
                         // families that toggle different bits of the iOS
@@ -4565,6 +4571,33 @@ public class IPhoneBuilder extends Executor {
                 replaceInFile(new File(buildinRes, "IOSNative.m"), "//#define CN1_INCLUDE_WALLET", "#define CN1_INCLUDE_WALLET");
             } catch (IOException ex) {
                 throw new BuildException("Failed to update Objective-C source files to activate the wallet flag", ex);
+            }
+        }
+
+        // Apple Pay (com.codename1.payment.PlatformPay): compile the PassKit
+        // natives in and write the merchant ids into the in-app-payments
+        // entitlement, an array, one id per line. The catalog links PassKit.
+        if (usesPlatformPay) {
+            try {
+                replaceInFile(new File(buildinRes, "IOSNative.m"), "//#define CN1_INCLUDE_APPLEPAY", "#define CN1_INCLUDE_APPLEPAY");
+            } catch (IOException ex) {
+                throw new BuildException("Failed to update Objective-C source files to activate the Apple Pay flag", ex);
+            }
+            // The value is the newline-separated list the entitlement writer
+            // splits. That writer is the cloud builder's (BuildDaemon
+            // IPhoneBuilder), which emits an <array> for a multi-line value and
+            // XML-escapes each entry; a ONE-id list has no newline, so the key
+            // must be in its ARRAY_VALUED_ENTITLEMENTS set too or a single
+            // merchant id is written as a <string> Apple rejects. That set
+            // lives in the BuildDaemon repository, not here.
+            String merchants = request.getArg("ios.applePayMerchantIds", null);
+            String ids = applePayMerchantEntitlement(merchants);
+            boolean explicit = request.getArg("ios.entitlements.com.apple.developer.in-app-payments", null) != null;
+            if (ids != null && !explicit) {
+                request.putArgument("ios.entitlements.com.apple.developer.in-app-payments", ids);
+            } else if (ids == null && !explicit) {
+                log("PlatformPay is used but ios.applePayMerchantIds is not set or lists no id: Apple Pay "
+                        + "needs the com.apple.developer.in-app-payments entitlement to show its sheet");
             }
         }
 
@@ -9914,6 +9947,26 @@ public class IPhoneBuilder extends Executor {
     /// be rejected for; and the same string sitting in a comment, or in some unrelated value, is
     /// not a granted entitlement -- taking it for one pushes an extension to iOS 14 and drops it
     /// off the 12 and 13 devices it would have run on.
+    /// The `com.apple.developer.in-app-payments` entitlement value for the
+    /// `ios.applePayMerchantIds` hint: the comma-separated ids trimmed, blanks
+    /// dropped, one per line. Null when the hint is unset or lists no id.
+    static String applePayMerchantEntitlement(String merchants) {
+        if (merchants == null) {
+            return null;
+        }
+        StringBuilder ids = new StringBuilder();
+        for (String id : merchants.split(",")) {
+            String t = id.trim();
+            if (t.length() > 0) {
+                if (ids.length() > 0) {
+                    ids.append('\n');
+                }
+                ids.append(t);
+            }
+        }
+        return ids.length() == 0 ? null : ids.toString();
+    }
+
     static boolean entitlementIsTrue(File entitlements, String key) {
         if (entitlements == null || !entitlements.isFile()) {
             return false;

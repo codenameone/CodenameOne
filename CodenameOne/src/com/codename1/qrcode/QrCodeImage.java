@@ -43,18 +43,12 @@ public final class QrCodeImage {
         }
         int modules = code.getSize() + 8;
         int side = modules * scale;
-        int[] argb = new int[side * side];
+        boolean[][] m = new boolean[modules][modules];
         for (int my = 0; my < modules; my++) {
             for (int mx = 0; mx < modules; mx++) {
-                int color = code.isDark(mx - 4, my - 4) ? dark : light;
-                for (int py = my * scale, endY = py + scale; py < endY; py++) {
-                    int row = py * side;
-                    for (int px = mx * scale, endX = px + scale; px < endX; px++) {
-                        argb[row + px] = color;
-                    }
-                }
+                m[my][mx] = code.isDark(mx - 4, my - 4);
             }
         }
-        return Image.createImage(argb, side, side);
+        return ModuleRenderer.render(m, side, side, scale, false, dark, light);
     }
 }

@@ -116,6 +116,11 @@ public class WindowsImplementation extends CodenameOneImplementation {
     /// setNativeCommands handed out. Must match CN1_EVENT_MENU_COMMAND in cn1_windows.h.
     private static final int EVENT_MENU_COMMAND = 23;
     private static final int EVENT_THEME_SETTINGS_CHANGED = 24;
+    /// The application tray icon and hotkeys. Must match CN1_EVENT_TRAY_CLICK,
+    /// CN1_EVENT_TRAY_MENU and CN1_EVENT_HOTKEY in cn1_windows.h.
+    private static final int EVENT_TRAY_CLICK = 25;
+    private static final int EVENT_TRAY_MENU = 26;
+    private static final int EVENT_HOTKEY = 27;
     private static final int EVENT_PINCH_BEGIN = 20;
     private static final int EVENT_PINCH_END = 21;
     private static final int EVENT_ROTATE = 11;
@@ -1012,6 +1017,15 @@ public class WindowsImplementation extends CodenameOneImplementation {
                     break;
                 case EVENT_MENU_COMMAND:
                     fireNativeMenuCommand(key);
+                    break;
+                case EVENT_TRAY_CLICK:
+                    com.codename1.desktop.SystemTray.fireClicked();
+                    break;
+                case EVENT_TRAY_MENU:
+                    com.codename1.desktop.SystemTray.fireMenuItem(key);
+                    break;
+                case EVENT_HOTKEY:
+                    com.codename1.desktop.GlobalHotkeys.fireHotkey(key);
                     break;
                 default:
                     break;
@@ -4301,5 +4315,73 @@ public class WindowsImplementation extends CodenameOneImplementation {
             hardware = new WindowsHardware();
         }
         return hardware;
+    }
+
+
+    @Override
+    protected com.codename1.impl.FeaturePlatforms createFeaturePlatforms() {
+        return new com.codename1.impl.FeaturePlatforms(null, new WindowsDesktopIntegrationPlatform(), null, null);
+    }
+
+    private final class WindowsDesktopIntegrationPlatform extends com.codename1.impl.DesktopIntegrationPlatform {
+
+        /// @inheritDoc
+        @Override
+        public boolean isSystemTraySupported() {
+            return true;
+        }
+
+        /// @inheritDoc
+        @Override
+        public void setSystemTray(Image icon, String tooltip, String[] menuLabels) {
+            if (icon == null) {
+                WindowsNative.traySet(null, 0, 0, null, null);
+                return;
+            }
+            String labels = null;
+            if (menuLabels != null && menuLabels.length > 0) {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < menuLabels.length; i++) {
+                    if (i > 0) {
+                        sb.append('\n');
+                    }
+                    String l = menuLabels[i];
+                    sb.append(l == null ? "" : l.replace('\n', ' '));
+                }
+                labels = sb.toString();
+            }
+            WindowsNative.traySet(icon.getRGB(), icon.getWidth(), icon.getHeight(), tooltip, labels);
+        }
+
+        /// @inheritDoc
+        @Override
+        public boolean isHotkeySupported() {
+            return true;
+        }
+
+        /// @inheritDoc
+        @Override
+        public boolean isHotkeyGlobal() {
+            return true;
+        }
+
+        /// @inheritDoc
+        @Override
+        public boolean registerHotkey(int id, int key, int modifiers) {
+            return WindowsNative.hotkeyRegister(id, key, modifiers);
+        }
+
+        /// @inheritDoc
+        @Override
+        public void unregisterHotkey(int id) {
+            WindowsNative.hotkeyUnregister(id);
+        }
+
+        /// @inheritDoc
+        @Override
+        public boolean isDesktopNotificationSupported() {
+            // Local notifications are shown as Shell_NotifyIcon balloons (cn1_windows_notify.c).
+            return true;
+        }
     }
 }

@@ -1,0 +1,10 @@
+# This figure draws 2 FontImage glyphs (the two Paginator chevrons). Java2D rasterizes
+# a glyph's antialiased edges differently on macOS and on the Linux runner for
+# the same bundled font at the same size; the glyph's size and position match.
+# The one runner measurement, badge-floating-button.tolerance, is 66 differing
+# pixels for one glyph. Scaled by this figure's glyph count and area that is
+# 0.2227% of the pixels; the bound below adds 40% headroom. Two renders on
+# one machine are byte identical, so nothing else in the figure may move.
+# Tighten from the runner's published output if it differs less.
+maxChannelDelta=84
+maxMismatchPercent=0.32

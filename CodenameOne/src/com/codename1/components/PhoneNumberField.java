@@ -25,17 +25,18 @@ package com.codename1.components;
 import com.codename1.l10n.L10NManager;
 import com.codename1.ui.Button;
 import com.codename1.ui.Container;
-import com.codename1.ui.Dialog;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.TextField;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.events.DataChangedListener;
 import com.codename1.ui.layouts.BorderLayout;
-import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.spinner.Picker;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /// A phone number entry field: a country selector holding the calling code and
 /// a field for the rest of the number, producing one E.164 string.
@@ -546,45 +547,32 @@ public class PhoneNumberField extends Container {
     }
 
     private void showCountryPicker() {
-        final Dialog dlg = new Dialog(getUIManager().localize("PhoneNumberField.CountryTitle", "Country"));
-        dlg.setLayout(new BorderLayout());
-        final Container list = new Container(BoxLayout.y());
-        list.setScrollableY(true);
+        // The searchable Picker's sheet, as CountryPicker uses; only the rows
+        // (localized names) and the match rule (name, ISO or calling code) are ours.
         final Country[] offered = getCountries();
-        final TextField search = new TextField("",
-                getUIManager().localize("PhoneNumberField.Search", "Search"), 20, TextArea.ANY);
-        search.addDataChangedListener(new DataChangedListener() {
+        final String[] labels = new String[offered.length];
+        final Map<String, Country> byLabel = new HashMap<String, Country>();
+        for (int i = 0; i < offered.length; i++) {
+            labels[i] = CountryPicker.getFlag(offered[i].getIsoCode()) + " " + displayName(offered[i])
+                    + " +" + offered[i].getDialCode();
+            byLabel.put(labels[i], offered[i]);
+        }
+        final Picker picker = new CountrySearchPicker(byLabel);
+        picker.setStrings(labels);
+        picker.setSearchable(true);
+        picker.setMaxSearchResults(Math.max(1, labels.length));
+        picker.setHint(getUIManager().localize("PhoneNumberField.CountryTitle", "Country"));
+        picker.addActionListener(new ActionListener() {
             @Override
-            public void dataChanged(int type, int index) {
-                fillCountryList(list, offered, search.getText(), dlg);
-                list.animateLayout(100);
+            public void actionPerformed(ActionEvent evt) {
+                String sel = picker.getSelectedString();
+                Country c = sel == null ? null : byLabel.get(sel);
+                if (c != null) {
+                    setCountry(c);
+                }
             }
         });
-        fillCountryList(list, offered, "", dlg);
-        dlg.add(BorderLayout.NORTH, search);
-        dlg.add(BorderLayout.CENTER, list);
-        dlg.show();
-    }
-
-    private void fillCountryList(Container list, Country[] offered, String filter, final Dialog dlg) {
-        list.removeAll();
-        String needle = foldCase(filter);
-        for (final Country c : offered) {
-            String label = displayName(c);
-            if (!matchesSearch(label, c, needle)) {
-                continue;
-            }
-            MultiButton entry = new MultiButton(label);
-            entry.setTextLine2("+" + c.getDialCode());
-            entry.addActionListener(new ActionListener() {
-                @Override
-                public void actionPerformed(ActionEvent evt) {
-                    setCountry(c);
-                    dlg.dispose();
-                }
-            });
-            list.add(entry);
-        }
+        picker.startEditingAsync();
     }
 
     /// True when a country should be offered for what has been typed into the
@@ -601,6 +589,21 @@ public class PhoneNumberField extends Container {
     /// #### Returns
     ///
     /// true when the country matches
+    /// A searchable picker matching a country by name, ISO code or calling code.
+    private static final class CountrySearchPicker extends Picker {
+        private final Map<String, Country> byLabel;
+
+        CountrySearchPicker(Map<String, Country> byLabel) {
+            this.byLabel = byLabel;
+        }
+
+        @Override
+        protected boolean matchesSearch(String option, String query) {
+            Country c = byLabel.get(option);
+            return c != null && PhoneNumberField.matchesSearch(option, c, foldCase(query));
+        }
+    }
+
     static boolean matchesSearch(String label, Country c, String needle) {
         if (needle.length() == 0) {
             return true;
@@ -721,7 +724,9 @@ public class PhoneNumberField extends Container {
         return null;
     }
 
-    private static synchronized Country[] allCountries() {
+    /// The shared table itself, not a copy: `CountryPicker` reads it too. Callers in
+    /// this package must not modify it.
+    static synchronized Country[] allCountries() {
         if (allCountries == null) {
             List<Country> parsed = new ArrayList<Country>(256);
             int start = 0;

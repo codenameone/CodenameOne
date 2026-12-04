@@ -184,4 +184,17 @@ class MacNative {
     native int macMonitorForMainWindow();
 
     native String macMonitorName(int monitor);
+
+    /// Shows, updates or removes (null `argb`) the NSStatusItem. `argb` is the
+    /// icon as packed ARGB pixels; `labels` are the menu items in order. Reports
+    /// through MacImplementation.macTrayClicked / macTrayMenuItem.
+    native void macSetTray(int[] argb, int width, int height, String tooltip, String[] labels);
+
+    /// Registers a system wide hotkey through Carbon's RegisterEventHotKey,
+    /// which needs no accessibility permission. Reports through
+    /// MacImplementation.macHotkey.
+    native boolean macRegisterHotkey(int id, int key, int modifiers);
+
+    /// Removes a hotkey registered through macRegisterHotkey.
+    native void macUnregisterHotkey(int id);
 }

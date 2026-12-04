@@ -351,10 +351,7 @@ public final class CrashProtection {
             evictOldest();
         }
         String name = STORAGE_PREFIX + newEventId();
-        // Manual close-in-finally rather than try-with-resources --
-        // codenameone-core compiles with -source 1.5 for backward
-        // compatibility, and try-with-resources is Java 7+. Calling
-        // close() directly (rather than via Util.cleanup) lets PMD's
+        // Manual close-in-finally. Calling close() directly (rather than via Util.cleanup) lets PMD's
         // CloseResource analyser see the close path.
         OutputStream os = null;
         try {
