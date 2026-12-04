@@ -80,6 +80,9 @@ public final class Sheet extends AbstractTableModel {
     private int usedColumns;
     private List<SheetChart> charts = new ArrayList<SheetChart>();
     private List<SheetPicture> pictures = new ArrayList<SheetPicture>();
+    private List<TableDefinition> tables = new ArrayList<TableDefinition>();
+    // the tables as the reader gave them, which a carrying save leaves to the source's parts
+    private List<TableDefinition> tablesRead;
     private boolean chartsTouched;
     private List<ConditionalFormat> conditionals = new ArrayList<ConditionalFormat>();
     private List<DataValidation> validations = new ArrayList<DataValidation>();
@@ -1554,6 +1557,67 @@ public final class Sheet extends AbstractTableModel {
     /// a copy of the list
     public List<SheetPicture> getPictures() {
         return new ArrayList<SheetPicture>(pictures);
+    }
+
+    /// The Excel tables on this sheet.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the list
+    public List<TableDefinition> getTables() {
+        return new ArrayList<TableDefinition>(tables);
+    }
+
+    /// Replaces the Excel tables on this sheet.
+    ///
+    /// #### Parameters
+    ///
+    /// - `list`: the tables, none of them null
+    public void setTables(List<TableDefinition> list) {
+        ArrayList<TableDefinition> next = new ArrayList<TableDefinition>(list);
+        for (TableDefinition t : next) {
+            if (t == null) {
+                throw new IllegalArgumentException("A null table");
+            }
+        }
+        tables = next;
+    }
+
+    // the reader's tables, which a carrying save takes from the source
+    void loadTables(List<TableDefinition> list) {
+        setTables(list);
+        tablesRead = new ArrayList<TableDefinition>(tables);
+    }
+
+    // whether the tables are still those the reader gave, the same objects in the same order
+    boolean tablesAsRead() {
+        if (tablesRead == null || tablesRead.size() != tables.size()) {
+            return false;
+        }
+        for (int i = 0; i < tables.size(); i++) {
+            if (tablesRead.get(i) != tables.get(i)) { //NOPMD CompareObjectsWithEquals - identity: a new table replaces the read one
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// The table of the given name on this sheet, ignoring case as Excel does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tableName`: the name
+    ///
+    /// #### Returns
+    ///
+    /// the table, or null
+    public TableDefinition getTable(String tableName) {
+        for (TableDefinition t : tables) {
+            if (t.getName().equalsIgnoreCase(tableName)) {
+                return t;
+            }
+        }
+        return null;
     }
 
     /// Replaces the pictures on this sheet, as one step to undo.

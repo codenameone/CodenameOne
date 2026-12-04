@@ -107,6 +107,8 @@ final class XlsxReader {
     private final HashMap<String, HashMap<String, String>> externals = new HashMap<String, HashMap<String, String>>();
     // the comments of each comments part: {row, column} and the text
     private final HashMap<String, ArrayList<Object[]>> commentParts = new HashMap<String, ArrayList<Object[]>>();
+    // the Excel tables read, by part path
+    private final HashMap<String, TableDefinition> tableParts = new HashMap<String, TableDefinition>();
     /// The drawing relation of the worksheet being read.
     private String drawingId;
 
@@ -826,6 +828,11 @@ final class XlsxReader {
             }
         } else if ("comments".equals(x.name)) {
             commentParts.put(path, readComments(x));
+        } else if ("table".equals(x.name)) {
+            TableDefinition t = readTable(x);
+            if (t != null) {
+                tableParts.put(path, t);
+            }
         } else if ("theme".equals(x.name)) {
             // kept whole: the cells' theme colour references mean nothing without it. A
             // package may hold several (a chart's own, a stray copy); which one is the
@@ -2355,6 +2362,7 @@ final class XlsxReader {
             attachCharts(sheet, path);
             attachPictures(sheet, path);
             attachNotes(sheet, path);
+            attachTables(sheet, path);
             book.attach(sheet, sheetNames.get(i));
             // the names local to the sheet are the sheet's, and hide a workbook name there
             for (String[] d : localNames) {
@@ -2578,6 +2586,56 @@ final class XlsxReader {
 
     /// The charts of a sheet, through its drawing. A chart that cannot be found or read is
     /// left out; the rest of the workbook does not depend on it.
+    // an Excel table part, the scanner standing on its root; null when it names no range
+    private static TableDefinition readTable(XmlScanner x) throws IOException {
+        String name = x.attr("displayName");
+        if (name == null || name.length() == 0) {
+            name = x.attr("name");
+        }
+        int[] r = range(x.attr("ref"));
+        if (name == null || name.length() == 0 || r == null || r[0] > r[2] || r[1] > r[3]) {
+            return null;
+        }
+        TableDefinition t = new TableDefinition(name, r[0], r[1], r[2], r[3]);
+        t.headerRow(x.intAttr("headerRowCount", 1) != 0);
+        t.autoFilter(false);
+        t.styleName(null);
+        ArrayList<String> names = new ArrayList<String>();
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("autoFilter".equals(x.name)) {
+                t.autoFilter(true);
+            } else if ("tableColumn".equals(x.name)) {
+                String n = x.attr("name");
+                names.add(n == null ? "" : n);
+            } else if ("tableStyleInfo".equals(x.name)) {
+                t.styleName(x.attr("name"));
+                String stripes = x.attr("showRowStripes");
+                t.rowStripes(stripes != null && !"0".equals(stripes) && !"false".equals(stripes));
+            }
+        }
+        return t.columnNames(names);
+    }
+
+    private void attachTables(Sheet sheet, String sheetPath) {
+        HashMap<String, String> rels = relationsOf(sheetPath);
+        if (rels == null) {
+            return;
+        }
+        ArrayList<TableDefinition> found = new ArrayList<TableDefinition>();
+        for (String t : rels.values()) {
+            TableDefinition d = tableParts.get(target(sheetPath, t));
+            if (d != null) {
+                found.add(d);
+            }
+        }
+        if (!found.isEmpty()) {
+            sheet.loadTables(found);
+        }
+    }
+
     private static ArrayList<Object[]> readComments(XmlScanner x) throws IOException {
         ArrayList<Object[]> out = new ArrayList<Object[]>();
         ArrayList<String> authors = new ArrayList<String>();

@@ -988,6 +988,27 @@ public final class SheetTable {
         String ref = quoteSheet(sheet.getName()) + "!$" + columnLetters(firstColumn) + "$" + (headerRow + 1)
                 + ":$" + columnLetters(lastCol) + "$" + (last + 1);
         book.setDefinedName(name, ref);
+        // and as a real Excel table, which Excel shows with its filter buttons and banding and
+        // formulas name by its columns; a table already there keeps its style
+        List<TableDefinition> tables = new ArrayList<TableDefinition>();
+        TableDefinition previous = null;
+        for (TableDefinition t : sheet.getTables()) {
+            if (t.getName().equalsIgnoreCase(name)) {
+                previous = t;
+            } else {
+                tables.add(t);
+            }
+        }
+        List<String> columnNames = new ArrayList<String>();
+        for (Column c : columns) {
+            columnNames.add(c.name);
+        }
+        TableDefinition real = new TableDefinition(name, headerRow, firstColumn, last, lastCol).columnNames(columnNames);
+        if (previous != null) {
+            real.styleName(previous.getStyleName()).rowStripes(previous.hasRowStripes()).autoFilter(previous.hasAutoFilter());
+        }
+        tables.add(real);
+        sheet.setTables(tables);
         int validRows = Math.max(last, headerRow + 1000);
         for (int i = 0; i < columns.size(); i++) {
             Column c = columns.get(i);
@@ -1081,7 +1102,43 @@ public final class SheetTable {
                 out.add(t);
             }
         }
+        // the Excel tables of the workbook that carry no definition of ours, with the types
+        // of their columns guessed from the values
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            Sheet s = book.getSheet(i);
+            for (TableDefinition d : s.getTables()) {
+                if (!d.hasHeaderRow() || !isTableName(d.getName()) || find(out, d.getName()) != null) {
+                    continue;
+                }
+                out.add(infer(d.getName(), s, d.getFirstRow(), d.getFirstColumn(), Math.max(d.getFirstRow() + 1, d.getLastRow()),
+                        d.getLastColumn()));
+            }
+        }
         return out;
+    }
+
+    private static SheetTable find(List<SheetTable> list, String tableName) {
+        for (SheetTable t : list) {
+            if (t.name.equalsIgnoreCase(tableName)) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    // whether a name can name a SheetTable: Excel allows more in a table name than this does
+    private static boolean isTableName(String n) {
+        if (n.length() == 0) {
+            return false;
+        }
+        for (int i = 0; i < n.length(); i++) {
+            char c = n.charAt(i);
+            boolean ok = c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (i > 0 && c >= '0' && c <= '9');
+            if (!ok) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // Format: records separated by ';', fields by ',', key=value; '%XX' escapes.

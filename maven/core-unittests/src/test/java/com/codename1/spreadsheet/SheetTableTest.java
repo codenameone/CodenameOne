@@ -153,8 +153,11 @@ class SheetTableTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         book.write(out, Workbook.Format.XLSX);
         Workbook back = Workbook.read(new ByteArrayInputStream(out.toByteArray()), Workbook.Format.XLSX);
-        assertNotNull(back.getDefinedName("Tasks"));
-        assertTrue(back.getDefinedName("Tasks").indexOf("$A$1:$G$5") >= 0, back.getDefinedName("Tasks"));
+        // the range is a real Excel table now, not a defined name of the same name
+        TableDefinition real = back.getSheet("Task List").getTable("Tasks");
+        assertNotNull(real);
+        assertEquals(4, real.getLastRow());
+        assertEquals(6, real.getLastColumn());
         assertEquals(Arrays.asList("Open", "Doing"), back.getSheet("Task List").getValidationChoices(7, 3));
         assertNotNull(back.getSheet("Task List").refusal(7, 1, "9"), "number bound is a data validation");
         List<SheetTable> tables = SheetTable.load(back);
@@ -171,5 +174,79 @@ class SheetTableTest {
         assertEquals("Owner", r.getRole("MEMBER").getOwnerColumn());
         assertFalse(r.getRole("member").canView("Points"));
         assertEquals(4, r.getRowCount());
+    }
+
+    private static byte[] xlsx(Workbook book) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        book.write(out, Workbook.Format.XLSX);
+        return out.toByteArray();
+    }
+
+    private static String part(byte[] zip, String name) throws IOException {
+        java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(new ByteArrayInputStream(zip));
+        for (java.util.zip.ZipEntry e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
+            if (e.getName().equals(name)) {
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+                    b.write(buf, 0, n);
+                }
+                return new String(b.toByteArray(), "UTF-8");
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void saveWritesARealExcelTable() throws IOException {
+        Workbook book = new Workbook();
+        Sheet s = tasks(book);
+        SheetTable.infer("Tasks", s, 0, 0, 4, 5).save(book);
+        byte[] zip = xlsx(book);
+        String table = part(zip, "xl/tables/table1.xml");
+        assertNotNull(table);
+        assertTrue(table.indexOf("name=\"Tasks\"") > 0, table);
+        assertTrue(table.indexOf("ref=\"A1:F5\"") > 0, table);
+        assertTrue(table.indexOf("<autoFilter ref=\"A1:F5\"/>") > 0, table);
+        assertTrue(table.indexOf("<tableColumn id=\"4\" name=\"Status\"/>") > 0, table);
+        assertTrue(table.indexOf("TableStyleMedium2") > 0, table);
+        assertTrue(part(zip, "[Content_Types].xml").indexOf("/xl/tables/table1.xml") > 0);
+        assertTrue(part(zip, "xl/worksheets/_rels/sheet1.xml.rels").indexOf("../tables/table1.xml") > 0);
+        assertTrue(part(zip, "xl/worksheets/sheet1.xml").indexOf("<tablePart r:id=\"rIdt1\"/>") > 0);
+        // a table and a defined name of one name make Excel repair the file
+        assertFalse(part(zip, "xl/workbook.xml").indexOf("<definedName name=\"Tasks\"") >= 0);
+
+        Workbook back = Workbook.read(new ByteArrayInputStream(zip), Workbook.Format.XLSX);
+        TableDefinition d = back.getSheet(0).getTable("tasks");
+        assertNotNull(d);
+        assertEquals(0, d.getFirstRow());
+        assertEquals(4, d.getLastRow());
+        assertEquals(5, d.getLastColumn());
+        assertTrue(d.hasAutoFilter());
+        assertEquals("TableStyleMedium2", d.getStyleName());
+        assertEquals("Owner", d.getColumnNames().get(5));
+    }
+
+    @Test
+    void anExcelTableWithoutOurDefinitionLoadsAsASheetTable() throws IOException {
+        Workbook book = new Workbook();
+        Sheet s = tasks(book);
+        List<TableDefinition> list = new ArrayList<TableDefinition>();
+        list.add(new TableDefinition("Plain", 0, 0, 4, 5).styleName("TableStyleLight9").rowStripes(false));
+        s.setTables(list);
+        Workbook back = Workbook.read(new ByteArrayInputStream(xlsx(book)), Workbook.Format.XLSX);
+        TableDefinition d = back.getSheet(0).getTable("Plain");
+        assertEquals("TableStyleLight9", d.getStyleName());
+        assertFalse(d.hasRowStripes());
+        List<SheetTable> tables = SheetTable.load(back);
+        assertEquals(1, tables.size());
+        assertEquals("Plain", tables.get(0).getName());
+        assertEquals(6, tables.get(0).getColumns().size());
+        assertEquals(SheetTable.NUMBER, tables.get(0).getColumn("Points").getType());
+        assertEquals(4, tables.get(0).getRowCount());
+        // saving it again keeps the style the file gave it
+        tables.get(0).save(back);
+        assertEquals("TableStyleLight9", back.getSheet(0).getTable("Plain").getStyleName());
+        assertEquals(1, back.getSheet(0).getTables().size());
     }
 }

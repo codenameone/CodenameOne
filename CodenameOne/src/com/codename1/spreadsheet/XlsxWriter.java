@@ -36,6 +36,7 @@ import java.util.zip.ZipEntry;
 /// The parts and the order of the elements inside them follow the schema of the format, to
 /// which Excel holds a file strictly: an element out of order is a file it offers to repair.
 final class XlsxWriter {
+    private int[] tableBase = new int[0];
     private static final String HEAD = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
     private static final String MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private static final String REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -152,6 +153,14 @@ final class XlsxWriter {
                 chartCount += n;
             }
         }
+        // the global number of each sheet's first table, less one: tables are numbered
+        // across the workbook, and their ids must be unique in it
+        tableBase = new int[sheets];
+        int tableCount = 0;
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            tableBase[i] = tableCount;
+            tableCount += tablesOf(book.getSheet(i)).size();
+        }
         boolean[] imageTypes = new boolean[IMAGE_EXTENSIONS.length];
         for (int i = 0; i < book.getSheetCount(); i++) {
             for (SheetPicture p : book.getSheet(i).getPictures()) {
@@ -191,6 +200,9 @@ final class XlsxWriter {
         }
         if (anyNotes) {
             x.raw("<Default Extension=\"vml\" ContentType=\"application/vnd.openxmlformats-officedocument.vmlDrawing\"/>");
+        }
+        for (int i = 1; i <= tableCount; i++) {
+            x.raw("<Override PartName=\"/xl/tables/table").raw(i).raw(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml\"/>");
         }
         for (int i = 1; i <= drawings; i++) {
             x.raw("<Override PartName=\"/xl/drawings/drawing").raw(i).raw(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawing+xml\"/>");
@@ -709,7 +721,7 @@ final class XlsxWriter {
         boolean namesOpen = false;
         for (String nameItem : book.getDefinedNames()) {
             String text = storedName(nameItem);
-            if (text == null) {
+            if (text == null || isTableName(nameItem)) {
                 continue;
             }
             if (!namesOpen) {
@@ -1448,9 +1460,75 @@ final class XlsxWriter {
     }
 
     // a sheet's relationships, its comments and the VML shapes Excel shows them with
+    // an Excel table part: the names of its columns are its header's text, which Excel
+    // requires, made unique the way Excel makes them
+    private static void writeTable(XmlOut x, Sheet sheet, TableDefinition t, int id) throws IOException {
+        String ref = ref(t.getFirstRow(), t.getFirstColumn()) + ":" + ref(t.getLastRow(), t.getLastColumn());
+        x.raw(HEAD).raw("<table xmlns=\"").raw(MAIN).raw("\"").attr("id", String.valueOf(id))
+                .attr("name", t.getName()).attr("displayName", t.getName()).attr("ref", ref);
+        if (!t.hasHeaderRow()) {
+            x.attr("headerRowCount", "0");
+        }
+        x.raw(" totalsRowShown=\"0\">");
+        if (t.hasHeaderRow() && t.hasAutoFilter()) {
+            x.raw("<autoFilter").attr("ref", ref).raw("/>");
+        }
+        int cols = t.getLastColumn() - t.getFirstColumn() + 1;
+        x.raw("<tableColumns").attr("count", String.valueOf(cols)).raw(">");
+        ArrayList<String> used = new ArrayList<String>();
+        for (int c = 0; c < cols; c++) {
+            String name = t.columnName(sheet, c);
+            String unique = name;
+            for (int k = 2; containsIgnoreCase(used, unique); k++) {
+                unique = name + k;
+            }
+            used.add(unique);
+            x.raw("<tableColumn").attr("id", String.valueOf(c + 1)).attr("name", unique).raw("/>");
+        }
+        x.raw("</tableColumns>");
+        if (t.getStyleName() != null) {
+            x.raw("<tableStyleInfo").attr("name", t.getStyleName())
+                    .raw(" showFirstColumn=\"0\" showLastColumn=\"0\"")
+                    .attr("showRowStripes", t.hasRowStripes() ? "1" : "0").raw(" showColumnStripes=\"0\"/>");
+        }
+        x.raw("</table>");
+    }
+
+    // the tables this writer writes for a sheet: none for a sheet read from a file whose
+    // tables are those it was read with, which PackagePassthrough carries from the source
+    // whole, with the differential formats and the rest this model does not keep
+    private List<TableDefinition> tablesOf(Sheet sheet) {
+        List<TableDefinition> tables = sheet.getTables();
+        if (sheet.fileName != null && sheet.tablesAsRead()) {
+            return new ArrayList<TableDefinition>();
+        }
+        return tables;
+    }
+
+    private static boolean containsIgnoreCase(List<String> list, String s) {
+        for (String item : list) {
+            if (item.equalsIgnoreCase(s)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // whether a workbook name is a table's: a table and a defined name share one namespace
+    // in Excel, which repairs a file holding both, so the table's own name is not written
+    private boolean isTableName(String n) {
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            if (book.getSheet(i).getTable(n) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void writeAnnotations(ZipArchiveOutputStream zip, Sheet sheet, int n, int drawing) throws IOException {
         List<Cell> notes = notes(sheet);
-        if (drawing == 0 && notes.isEmpty()) {
+        List<TableDefinition> tables = tablesOf(sheet);
+        if (drawing == 0 && notes.isEmpty() && tables.isEmpty()) {
             return;
         }
         boolean comments = false;
@@ -1467,6 +1545,10 @@ final class XlsxWriter {
                         .raw("/hyperlink\"").attr("Target", c.link).raw(" TargetMode=\"External\"/>");
             }
         }
+        for (int t = 1; t <= tables.size(); t++) {
+            x.raw("<Relationship Id=\"rIdt").raw(t).raw("\" Type=\"").raw(REL).raw("/table\" Target=\"../tables/table")
+                    .raw(tableBase[n - 1] + t).raw(".xml\"/>");
+        }
         if (comments) {
             x.raw("<Relationship Id=\"rIdc\" Type=\"").raw(REL).raw("/comments\" Target=\"../comments").raw(n)
                     .raw(".xml\"/><Relationship Id=\"rIdv\" Type=\"").raw(REL)
@@ -1474,6 +1556,12 @@ final class XlsxWriter {
         }
         x.raw("</Relationships>");
         end(zip, x);
+        for (int t = 0; t < tables.size(); t++) {
+            int id = tableBase[n - 1] + t + 1;
+            x = part(zip, "xl/tables/table" + id + ".xml");
+            writeTable(x, sheet, tables.get(t), id);
+            end(zip, x);
+        }
         if (!comments) {
             return;
         }
@@ -1769,6 +1857,14 @@ final class XlsxWriter {
         }
         if (comments) {
             x.raw("<legacyDrawing r:id=\"rIdv\"/>");
+        }
+        List<TableDefinition> tables = tablesOf(sheet);
+        if (!tables.isEmpty()) {
+            x.raw("<tableParts").attr("count", String.valueOf(tables.size())).raw(">");
+            for (int t = 1; t <= tables.size(); t++) {
+                x.raw("<tablePart r:id=\"rIdt").raw(t).raw("\"/>");
+            }
+            x.raw("</tableParts>");
         }
         // tells PackagePassthrough how much of the source's extension list and drawing still
         // holds: its x14 rules, sparklines and shape anchors name cells by address, so they
