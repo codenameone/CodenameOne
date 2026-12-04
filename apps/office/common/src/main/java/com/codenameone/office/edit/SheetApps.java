@@ -28,6 +28,8 @@ import com.codenameone.office.script.OfficeScripting;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /// Builds apps on top of a spreadsheet: a [SheetTable] from a short description, and
 /// the on-submit hook that runs a macro.
@@ -133,6 +135,78 @@ public final class SheetApps {
                 scripting.run(macroName, source, signature);
             }
         });
+    }
+
+    /// Where a running app finds the macro a table names: the open file's macros and
+    /// their detached signatures.
+    public interface MacroSource {
+        /// The macro's source, or null when the file has no such macro.
+        ///
+        /// #### Parameters
+        ///
+        /// - `name`: the macro name
+        ///
+        /// #### Returns
+        ///
+        /// the source, or null
+        String source(String name);
+
+        /// The macro's detached signature, or null when it is unsigned.
+        ///
+        /// #### Parameters
+        ///
+        /// - `name`: the macro name
+        ///
+        /// #### Returns
+        ///
+        /// the Base64 signature, or null
+        String signature(String name);
+    }
+
+    /// Tables whose submit macro is already hooked; weak so a closed app's table goes.
+    private static final Map<SheetTable, Boolean> HOOKED = new WeakHashMap<SheetTable, Boolean>();
+
+    /// Hooks the macro the table names ([SheetTable#getSubmitMacro()]) to run after
+    /// every row the table writes, at most once per table instance.
+    ///
+    /// #### Parameters
+    ///
+    /// - `table`: the table an app is opened or created over
+    /// - `scripting`: the open document's scripting engine
+    /// - `macros`: the open file's macros, or null
+    ///
+    /// #### Returns
+    ///
+    /// true when a hook was installed by this call
+    public static boolean hookSubmitMacro(SheetTable table, OfficeScripting scripting, MacroSource macros) {
+        String name = table.getSubmitMacro();
+        if (name == null || macros == null || scripting == null || HOOKED.containsKey(table)) {
+            return false;
+        }
+        String source = macros.source(name);
+        if (source == null) {
+            return false;
+        }
+        HOOKED.put(table, Boolean.TRUE);
+        runMacroOnSubmit(table, scripting, name, source, macros.signature(name));
+        return true;
+    }
+
+    /// Opens the generated form over a table, hooking its submit macro first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `table`: the table
+    /// - `scripting`: the open document's scripting engine
+    /// - `macros`: the open file's macros, or null
+    ///
+    /// #### Returns
+    ///
+    /// the form
+    public static com.codenameone.office.ui.SheetAppForm openForm(SheetTable table, OfficeScripting scripting,
+            MacroSource macros) {
+        hookSubmitMacro(table, scripting, macros);
+        return new com.codenameone.office.ui.SheetAppForm(table, null, null);
     }
 
     /// Splits on commas outside parentheses.

@@ -864,7 +864,18 @@ public class OfficeApp extends Lifecycle {
             }
             return doc.session[0];
         });
-        com.codenameone.office.edit.SheetAppBuilder.register(doc.commands, editor, file::getMacros);
+        com.codenameone.office.edit.SheetAppBuilder.register(doc.commands, editor, file::getMacros, scripting,
+                new com.codenameone.office.edit.SheetApps.MacroSource() {
+                    @Override
+                    public String source(String name) {
+                        return file.getMacros().get(name);
+                    }
+
+                    @Override
+                    public String signature(String name) {
+                        return file.getMacroSignature(name);
+                    }
+                });
         HostCommands.register(doc.commands, editor.getKind(), new HostCommands.Host() {
             @Override
             public void newFile(PartKind kind) {

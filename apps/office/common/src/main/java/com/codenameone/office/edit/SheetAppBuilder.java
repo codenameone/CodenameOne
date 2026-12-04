@@ -23,12 +23,15 @@
 package com.codenameone.office.edit;
 
 import com.codename1.spreadsheet.Sheet;
+import com.codename1.spreadsheet.SheetTable;
 import com.codename1.ui.Button;
 import com.codename1.ui.CheckBox;
+import com.codename1.ui.Command;
 import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
 import com.codename1.ui.FontImage;
+import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.ui.TextField;
 import com.codename1.ui.layouts.BorderLayout;
@@ -39,6 +42,8 @@ import com.codename1.ui.table.DataGrid;
 import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.OfficeCommand;
+import com.codenameone.office.script.OfficeScripting;
+import com.codenameone.office.ui.SheetAppForm;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -67,25 +72,79 @@ public final class SheetAppBuilder {
     /// - `set`: the document's commands
     /// - `editor`: the open part's editor
     /// - `macros`: the open file's macros, by name
-    public static void register(CommandSet set, PartEditor editor, Supplier<Map<String, String>> macros) {
+    /// - `scripting`: the open document's scripting engine, which runs a table's submit macro
+    /// - `source`: the open file's macro sources and signatures
+    public static void register(CommandSet set, PartEditor editor, Supplier<Map<String, String>> macros,
+            OfficeScripting scripting, SheetApps.MacroSource source) {
         if (editor instanceof PartEditors.SheetEditor) {
-            register(set, ((PartEditors.SheetEditor) editor).getGrid(), macros);
+            register(set, ((PartEditors.SheetEditor) editor).getGrid(), macros, scripting, source);
         }
     }
 
-    /// Registers the builder command.
+    /// Registers the builder command and the command that opens a saved app.
     ///
     /// #### Parameters
     ///
     /// - `set`: the sheet's commands
     /// - `grid`: the sheet grid, whose selection is the range
     /// - `macros`: the open file's macros, by name
-    public static void register(CommandSet set, final DataGrid grid, final Supplier<Map<String, String>> macros) {
+    /// - `scripting`: the open document's scripting engine
+    /// - `source`: the open file's macro sources and signatures
+    public static void register(CommandSet set, final DataGrid grid, final Supplier<Map<String, String>> macros,
+            final OfficeScripting scripting, final SheetApps.MacroSource source) {
         set.add(new OfficeCommand("data.buildApp", "Data", "Apps", "Build app", FontImage.MATERIAL_APPS,
-                a -> show(grid, macros.get())).hide().keywords("form app table no-code database"));
+                a -> show(grid, macros.get(), scripting, source)).hide()
+                .keywords("form app table no-code database"));
+        set.add(new OfficeCommand("data.openApp", "Data", "Apps", "Open app", FontImage.MATERIAL_APPS,
+                a -> chooseApp(grid, scripting, source)).hide().keywords("form app table run"));
     }
 
-    private static void show(DataGrid grid, Map<String, String> macros) {
+    private static void chooseApp(DataGrid grid, final OfficeScripting scripting,
+            final SheetApps.MacroSource source) {
+        final List<SheetTable> tables = SheetTable.load(SheetData.sheetOf(grid).getWorkbook());
+        if (tables.isEmpty()) {
+            Ask.tell("Open app", "This workbook has no app yet. Select data and build one first.");
+            return;
+        }
+        String[] names = new String[tables.size()];
+        Runnable[] acts = new Runnable[names.length];
+        for (int i = 0; i < names.length; i++) {
+            final SheetTable t = tables.get(i);
+            names[i] = t.getName();
+            acts[i] = () -> openApp(t, scripting, source);
+        }
+        if (names.length == 1) {
+            acts[0].run();
+        } else {
+            Ask.choose(null, "Open app", names, -1, acts);
+        }
+    }
+
+    /// Shows a table's app in a form of its own, its submit macro hooked first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `table`: the table
+    /// - `scripting`: the open document's scripting engine
+    /// - `source`: the open file's macro sources and signatures
+    ///
+    /// #### Returns
+    ///
+    /// the app's form model
+    static SheetAppForm openApp(SheetTable table, OfficeScripting scripting, SheetApps.MacroSource source) {
+        SheetAppForm app = SheetApps.openForm(table, scripting, source);
+        final Form previous = Display.getInstance().getCurrent();
+        Form f = new Form(table.getName(), new BorderLayout());
+        f.add(BorderLayout.CENTER, app.createApp());
+        if (previous != null) {
+            f.setBackCommand(Command.create("Back", null, e -> previous.showBack()));
+        }
+        f.show();
+        return app;
+    }
+
+    private static void show(DataGrid grid, Map<String, String> macros, OfficeScripting scripting,
+            SheetApps.MacroSource source) {
         int[] r = SheetData.selection(grid);
         if (r.length < 4) {
             Ask.tell("Build app", "Select the data first, its header row on top.");
@@ -93,7 +152,8 @@ public final class SheetAppBuilder {
         }
         Sheet sheet = SheetData.sheetOf(grid);
         SheetAppDraft draft = SheetAppDraft.infer(sheet, sheet.getName() + "App", r[0], r[1], r[2], r[3]);
-        edit(draft, macros == null ? new ArrayList<String>() : new ArrayList<String>(macros.keySet()));
+        edit(draft, macros == null ? new ArrayList<String>() : new ArrayList<String>(macros.keySet()),
+                scripting, source);
     }
 
     /// The labels the macro picker offers: none, then the file's macros.
@@ -132,7 +192,8 @@ public final class SheetAppBuilder {
         return p;
     }
 
-    private static void edit(final SheetAppDraft d, List<String> macroNames) {
+    private static void edit(final SheetAppDraft d, List<String> macroNames, final OfficeScripting scripting,
+            final SheetApps.MacroSource source) {
         final Dialog dlg = new Dialog("Build app", new BorderLayout());
         Container body = new Container(BoxLayout.y());
         body.setScrollableY(true);
@@ -194,8 +255,11 @@ public final class SheetAppBuilder {
             d.setSubmitMacro(NO_MACRO.equals(m) ? null : m);
             dlg.dispose();
             try {
-                d.save(d.build().getSheet().getWorkbook());
-                Ask.tell("Build app", "Saved the app \"" + d.getName() + "\" in this workbook.");
+                SheetTable built = d.build();
+                d.save(built.getSheet().getWorkbook());
+                // the app opens on the table just built, so its submit macro runs from the
+                // first record entered
+                openApp(built, scripting, source);
             } catch (IllegalArgumentException ex) {
                 Ask.tell("Build app", ex.getMessage());
             }

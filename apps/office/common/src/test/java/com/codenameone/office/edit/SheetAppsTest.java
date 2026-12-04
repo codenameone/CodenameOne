@@ -44,6 +44,38 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @CodenameOneTest
 public class SheetAppsTest {
     @Test
+    public void openingAnAppHooksItsSubmitMacroOnce() throws Exception {
+        EditorTools.Current c = new EditorTools.Current();
+        PartEditor editor = PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+        c.set(editor, "S");
+        List<Tool> tools = EditorTools.create(c);
+        Sheet sheet = ((PartEditors.SheetEditor) editor).getWorkbook().getSheet(0);
+        SheetTable table = SheetApps.create(sheet, "Orders: Name text", 0, 0, null);
+        table.submitMacro("count.js");
+        table.save(sheet.getWorkbook());
+        sheet.setCellValue(0, 5, "h");
+        final String hook = "office.setCell('F1', office.cell('F1') + 'x');";
+        SheetApps.MacroSource source = new SheetApps.MacroSource() {
+            @Override
+            public String source(String name) {
+                return "count.js".equals(name) ? hook : null;
+            }
+
+            @Override
+            public String signature(String name) {
+                return null;
+            }
+        };
+        OfficeScripting scripting = new OfficeScripting(tools);
+        SheetAppBuilder.openApp(table, scripting, source);
+        SheetAppForm form = SheetAppBuilder.openApp(table, scripting, source);
+        form.edit(-1);
+        form.getValues().put("Name", "Acme");
+        assertTrue(form.submit().isEmpty());
+        assertEquals("hx", String.valueOf(sheet.getCellValue(0, 5)));
+    }
+
+    @Test
     public void createSheetAppToolFormSubmitAndMacroHook() throws Exception {
         EditorTools.Current c = new EditorTools.Current();
         PartEditor editor = PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
