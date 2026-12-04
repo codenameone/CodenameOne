@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -116,6 +117,27 @@ public final class WholeProgram {
         /// Whether the module reads an attribute whose name it computes
         /// (`getattr(o, name)`): any method of its classes may be the one.
         boolean computedRead;
+        /// Names this module reads by a string literal (`getattr(o, "m")`).
+        final Set<String> literals = new HashSet<String>();
+        /// Names any module of the program reads by a string literal.
+        Set<String> literalNames = new HashSet<String>();
+        /// Attribute names this module reads other than as the method of a
+        /// call [#callArities] records or one on the method's own `self`.
+        final Set<String> looseMentions = new HashSet<String>();
+        /// Per attribute name, the positional argument counts of this
+        /// module's plain calls `x.name(a, b)` (no star, no keyword).
+        final Map<String, Set<Integer>> callArities = new HashMap<String, Set<Integer>>();
+        /// [#looseMentions] and [#callArities] of the other modules (or of
+        /// several), merged as [#mentioned] is.
+        final Set<String> looseMentioned = new HashSet<String>();
+        final Map<String, Set<Integer>> calledArities = new HashMap<String, Set<Integer>>();
+        /// While scanning: whether the statements are a class body's own,
+        /// and the first parameter of the method being scanned (null in a
+        /// function that is not directly a method, or a staticmethod).
+        boolean classBody;
+        String methodSelf;
+        /// Attributes already recorded as the method of a call.
+        final Set<Object> callShaped = java.util.Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
         /// Whether the module gets at the class of a value (`type(x)`,
         /// `x.__class__`, a `classmethod`'s first parameter), which it may
         /// then call.
@@ -274,6 +296,22 @@ public final class WholeProgram {
         /// that name read anywhere else, or one this module computes.
         boolean calledByName(String name) {
             return computedRead || mentioned.contains(name);
+        }
+
+        /// [#calledByName] in a closed program: a name computed here, one
+        /// spelled as a literal anywhere (`getattr(o, "m")`), or one another
+        /// module reads other than as a plain call or a call on a method's
+        /// own `self` -- those bind by their argument count
+        /// ([#calledArities]), and the pass follows `self` calls.
+        boolean calledByNameClosed(String name) {
+            return computedRead || literalNames.contains(name) || looseMentioned.contains(name);
+        }
+
+        /// The positional argument counts other modules call a method
+        /// `name` with (`x.name(a, b)`); the caller checks whether one binds.
+        Set<Integer> calledArities(String name) {
+            Set<Integer> a = calledArities.get(name);
+            return a == null ? java.util.Collections.<Integer>emptySet() : a;
         }
 
         /// Whether attribute `name` of an instance may hold a value this
@@ -501,8 +539,48 @@ public final class WholeProgram {
                 starred.add(st);
             }
         }
+        Set<String> literal = new HashSet<String>();
+        Map<String, Integer> lcount = new HashMap<String, Integer>();
+        Map<String, Map<Integer, Integer>> acount = new HashMap<String, Map<Integer, Integer>>();
+        for (Module m : p.modules.values()) {
+            literal.addAll(m.literals);
+            for (String n : m.looseMentions) {
+                Integer c = lcount.get(n);
+                lcount.put(n, Integer.valueOf(c == null ? 1 : c.intValue() + 1));
+            }
+            for (Map.Entry<String, Set<Integer>> en : m.callArities.entrySet()) {
+                Map<Integer, Integer> per = acount.get(en.getKey());
+                if (per == null) {
+                    per = new HashMap<Integer, Integer>();
+                    acount.put(en.getKey(), per);
+                }
+                for (Integer a : en.getValue()) {
+                    Integer c = per.get(a);
+                    per.put(a, Integer.valueOf(c == null ? 1 : c.intValue() + 1));
+                }
+            }
+        }
         for (Map.Entry<String, Module> e : p.modules.entrySet()) {
             Module m = e.getValue();
+            m.literalNames = literal;
+            for (Map.Entry<String, Integer> c : lcount.entrySet()) {
+                if (c.getValue().intValue() > 1 || !m.looseMentions.contains(c.getKey())) {
+                    m.looseMentioned.add(c.getKey());
+                }
+            }
+            for (Map.Entry<String, Map<Integer, Integer>> en : acount.entrySet()) {
+                Set<Integer> mine = m.callArities.get(en.getKey());
+                for (Map.Entry<Integer, Integer> c : en.getValue().entrySet()) {
+                    if (c.getValue().intValue() > 1 || mine == null || !mine.contains(c.getKey())) {
+                        Set<Integer> out = m.calledArities.get(en.getKey());
+                        if (out == null) {
+                            out = new HashSet<Integer>();
+                            m.calledArities.put(en.getKey(), out);
+                        }
+                        out.add(c.getKey());
+                    }
+                }
+            }
             for (Map.Entry<String, Integer> c : mcount.entrySet()) {
                 if (c.getValue().intValue() > 1 || !m.mentions.contains(c.getKey())) {
                     m.mentioned.add(c.getKey());
@@ -1200,7 +1278,17 @@ public final class WholeProgram {
                     shadow.add(n);
                 }
             }
+            boolean staticDef = false;
+            for (Expr d : ((FunctionDef) o).decorators) {
+                staticDef |= d instanceof Name && "staticmethod".equals(((Name) d).id);
+            }
+            boolean savedBody = m.classBody;
+            String savedSelf = m.methodSelf;
+            m.methodSelf = m.classBody && !staticDef ? first : null;
+            m.classBody = false;
             Infer.children(o, x -> scan(x, first, shadow, m, all));
+            m.classBody = savedBody;
+            m.methodSelf = savedSelf;
             return;
         }
         if (o instanceof ClassDef && m.named != null) {
@@ -1209,7 +1297,10 @@ public final class WholeProgram {
             Set<String> outer = m.named;
             m.named = new HashSet<String>();
             m.classDepth++;
+            boolean savedBody = m.classBody;
+            m.classBody = true;
             Infer.children(o, x -> scan(x, null, fs, m, all));
+            m.classBody = savedBody;
             m.classDepth--;
             if (m.classDepth == 0) {
                 m.named.remove(((ClassDef) o).name);
@@ -1219,8 +1310,40 @@ public final class WholeProgram {
             return;
         }
         if (o instanceof Lambda || o instanceof ClassDef) {
+            boolean savedBody = m.classBody;
+            String savedSelf = m.methodSelf;
+            m.classBody = o instanceof ClassDef;
+            if (o instanceof Lambda) {
+                m.methodSelf = null;
+            }
             Infer.children(o, x -> scan(x, null, fs, m, all));
+            m.classBody = savedBody;
+            m.methodSelf = savedSelf;
             return;
+        }
+        if (o instanceof Call && ((Call) o).func instanceof Attribute) {
+            // The pass follows a call on the method's own `self` to the
+            // method the class has; a plain positional call binds only a
+            // method whose parameters take that many arguments.
+            Call c = (Call) o;
+            Attribute f = (Attribute) c.func;
+            boolean onSelf = m.methodSelf != null && f.value instanceof Name
+                    && m.methodSelf.equals(((Name) f.value).id);
+            boolean plain = c.keywords.isEmpty();
+            for (Expr x : c.args) {
+                plain &= !(x instanceof Starred);
+            }
+            if (onSelf) {
+                m.callShaped.add(f);
+            } else if (plain) {
+                m.callShaped.add(f);
+                Set<Integer> ar = m.callArities.get(f.attr);
+                if (ar == null) {
+                    ar = new HashSet<Integer>();
+                    m.callArities.put(f.attr, ar);
+                }
+                ar.add(Integer.valueOf(c.args.size()));
+            }
         }
         // Only the builtin hands the namespace out: bs4's `BeautifulSoup`
         // keeps a frame's globals in a local named `globals`, which had made
@@ -1236,6 +1359,9 @@ public final class WholeProgram {
         }
         if (o instanceof Attribute) {
             m.mentions.add(((Attribute) o).attr);
+            if (!m.callShaped.contains(o)) {
+                m.looseMentions.add(((Attribute) o).attr);
+            }
             m.subclassReads |= "__subclasses__".equals(((Attribute) o).attr) && !m.checkedSubclassReads.contains(o);
             if (m.named != null) {
                 m.named.add(((Attribute) o).attr);
@@ -1295,6 +1421,7 @@ public final class WholeProgram {
                 for (Expr a : c.args) {
                     if (a instanceof Constant && ((Constant) a).kind == Constant.Kind.STR) {
                         m.mentions.add(((Constant) a).text);
+                        m.literals.add(((Constant) a).text);
                         // A name read by a literal in this module may be
                         // one of its own methods.
                         m.mentioned.add(((Constant) a).text);

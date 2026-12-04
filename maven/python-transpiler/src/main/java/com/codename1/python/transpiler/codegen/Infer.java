@@ -30,6 +30,7 @@ import com.codename1.python.transpiler.ast.Scope;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -293,6 +294,11 @@ final class Infer {
         /// The modules held somewhere as a value, and whether reached code
         /// can get at any module (`sys.modules`).
         final Set<Infer> looseModules = java.util.Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
+        /// Modules bound by an `import` in a function or class body to a
+        /// local the pass cannot resolve ([#localModule]): the code reads
+        /// that module object by fixed names the pass does not attribute to
+        /// it, so all it holds goes where the pass does not follow.
+        final Set<Infer> opaqueModules = java.util.Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
         boolean allModulesLoose;
         /// Whether reached code reads an attribute by a computed name from
         /// an object of no known class: a method of a loose class, or a
@@ -1061,7 +1067,37 @@ final class Infer {
             return false;
         }
         // The runtime calls a special method itself, with anything.
-        return n.startsWith("__") || facts.calledByName(n);
+        if (n.startsWith("__")) {
+            return true;
+        }
+        if (!p.closed) {
+            return facts.calledByName(n);
+        }
+        // Closed, a mention elsewhere still counts -- the pass does not
+        // follow every read (a bound method kept in a global, `randint =
+        // _inst.randint`, or a `tz.fromutc(...)` on a receiver it has no
+        // class for) -- except where it cannot reach this method: a plain
+        // positional call with a count its parameters do not take, and a
+        // call on a method's own `self`, which the pass follows. The
+        // runtime's calls by name bind the same way. Every mention counting
+        // entered Richards' staticmethod `append(packet, queue_head)` for
+        // every `.append(x)` on a list: its generic body, walked with
+        // untyped parameters, stored through `mouse.link` and boxed the
+        // `link` of every class, and with it every queue of the benchmark.
+        if (facts.calledByNameClosed(n)) {
+            return true;
+        }
+        for (Integer a : facts.calledArities(n)) {
+            if (bindsArity(f, a.intValue())) {
+                return true;
+            }
+        }
+        for (Integer a : RuntimeCalls.arities(n)) {
+            if (a.intValue() < 0 || bindsArity(f, a.intValue())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Walks the body of `f` as its generic version runs it: with
@@ -1629,8 +1665,8 @@ final class Infer {
         return null;
     }
 
-    /// The module a local of function scope `sc` names: one bound once in
-    /// the body, by an `import` of a module the program has, and nowhere
+    /// The module a local of function scope `sc` names: one bound in the
+    /// body only by `import`s of one module the program has, and nowhere
     /// else (`import functools as _ft` inside typing_extensions'
     /// `deprecated.__call__`). Null otherwise.
     private Infer localModule(String n, Scope sc) {
@@ -1641,21 +1677,58 @@ final class Infer {
             Fn f = p.fnOf(sc);
             if (f != null) {
                 List<String> bound = new ArrayList<String>();
-                Map<String, Infer> imported = new HashMap<String, Infer>();
+                Map<String, List<Infer>> imports = new HashMap<String, List<Infer>>();
                 for (Stmt s : f.def.body) {
                     boundIn(s, bound);
-                    collectImports(s, imported);
+                    importBindings(s, imports);
                 }
-                for (Map.Entry<String, Infer> en : imported.entrySet()) {
+                for (Map.Entry<String, List<Infer>> en : imports.entrySet()) {
                     String k = en.getKey();
-                    if (bound.indexOf(k) == bound.lastIndexOf(k) && !sc.params.contains(k)
+                    List<Infer> ims = en.getValue();
+                    if (Collections.frequency(bound, k) == ims.size() && sameModule(ims) && !sc.params.contains(k)
                             && !sc.globals.contains(k) && !sc.nonlocals.contains(k) && !rebound(sc, k)) {
-                        m.put(k, en.getValue());
+                        m.put(k, ims.get(0));
                     }
                 }
             }
         }
         return m.get(n);
+    }
+
+    /// Every `import` under `o` (outside nested scopes), by the local name
+    /// it binds: the module it binds, or null for one the program lacks.
+    /// threading's `Thread._bootstrap` imports contextvars in its `try` and
+    /// again in its `finally`; both bind the same module, so the local
+    /// still names it, and `contextvars.Context()` there is a construction
+    /// the pass sees. Counted as two bindings, it was neither, and the
+    /// closed world found no Context ever made.
+    private void importBindings(Object o, Map<String, List<Infer>> out) {
+        if (o instanceof FunctionDef || o instanceof ClassDef || o instanceof Lambda || o instanceof Comp) {
+            return;
+        }
+        if (o instanceof Import) {
+            for (Alias a : ((Import) o).names) {
+                int dot = a.name.indexOf('.');
+                String n = a.asname != null ? a.asname : dot < 0 ? a.name : a.name.substring(0, dot);
+                List<Infer> l = out.get(n);
+                if (l == null) {
+                    l = new ArrayList<Infer>();
+                    out.put(n, l);
+                }
+                l.add(p.modules.get(a.asname != null || dot < 0 ? a.name : n));
+            }
+            return;
+        }
+        children(o, x -> importBindings(x, out));
+    }
+
+    private static boolean sameModule(List<Infer> ims) {
+        for (Infer im : ims) {
+            if (im == null || im != ims.get(0)) { //NOPMD CompareObjectsWithEquals - identity is meant
+                return false;
+            }
+        }
+        return true;
     }
 
     /// Whether a scope nested in `sc` stores into its `n` (`nonlocal n`).
@@ -1666,26 +1739,6 @@ final class Infer {
             }
         }
         return false;
-    }
-
-    /// The modules the `import` statements under `o` bind, by local name,
-    /// outside nested scopes.
-    private void collectImports(Object o, Map<String, Infer> out) {
-        if (o instanceof FunctionDef || o instanceof ClassDef || o instanceof Lambda || o instanceof Comp) {
-            return;
-        }
-        if (o instanceof Import) {
-            for (Alias a : ((Import) o).names) {
-                int dot = a.name.indexOf('.');
-                String n = a.asname != null ? a.asname : dot < 0 ? a.name : a.name.substring(0, dot);
-                Infer im = p.modules.get(a.asname != null || dot < 0 ? a.name : n);
-                if (im != null) {
-                    out.put(n, im);
-                }
-            }
-            return;
-        }
-        children(o, x -> collectImports(x, out));
     }
 
     /// `t` as this module's code holds it. An instance of a class another
@@ -3298,6 +3351,16 @@ final class Infer {
         return retOf(f, f.ret);
     }
 
+    /// Whether a call of method `f` on an instance with `n` positional
+    /// arguments binds to its parameters (a staticmethod takes no receiver,
+    /// a classmethod the class).
+    private static boolean bindsArity(Fn f, int n) {
+        Arguments a = f.def.args;
+        int given = staticDef(f.def, f.cls) ? n : n + 1;
+        int np = a.positional.size();
+        return given <= np ? given >= np - a.defaults.size() : a.vararg != null;
+    }
+
     /// Whether `f`, of class `c`, is a staticmethod: decorated with the
     /// builtin `staticmethod` alone.
     static boolean staticDef(FunctionDef f, Layouts.Cls c) {
@@ -3592,18 +3655,23 @@ final class Infer {
                 }
             }
         }
-        if (p.anyRead) {
+        if (p.anyRead || !p.opaqueModules.isEmpty()) {
             // A computed read from a module held as a value finds its
-            // classes and what its globals hold, not only its functions.
+            // classes and what its globals hold, not only its functions;
+            // so does any read of a module bound where the pass cannot
+            // follow it.
             for (Map.Entry<Layouts.Cls, Infer> e : p.home.entrySet()) {
-                if (p.allModulesLoose || p.looseModules.contains(e.getValue())) {
+                if (opaque(e.getValue())) {
                     e.getValue().escapeClass(e.getKey());
                 }
             }
             for (Infer in : p.modules.values()) {
-                if (p.allModulesLoose || p.looseModules.contains(in)) {
+                if (opaque(in)) {
                     for (Ty g : in.globals.values()) {
                         in.escape(g);
+                    }
+                    for (Fn f : in.globalFns.values()) {
+                        in.escapeFn(f);
                     }
                 }
             }
@@ -3620,6 +3688,13 @@ final class Infer {
                 }
             }
         }
+    }
+
+    /// Whether what module `in` holds goes where the pass does not follow:
+    /// it is read by computed names while loose, or bound where the pass
+    /// cannot resolve it ([Program#opaqueModules]).
+    private boolean opaque(Infer in) {
+        return p.anyRead && (p.allModulesLoose || p.looseModules.contains(in)) || p.opaqueModules.contains(in);
     }
 
     /// Whether an instance of compiled class `k` can never hold an
@@ -6460,12 +6535,15 @@ final class Infer {
                 // makes this call again.
                 continue;
             }
+            // A staticmethod takes no receiver: the arguments are its
+            // parameters from the first.
+            int self = staticDef(f.def, f.cls) ? 0 : 1;
             List<Ty> args = args0;
             boolean bound = positional;
             if (!positional && kwCall != null && !kwCall.keywords.isEmpty()) {
                 // Keywords bind to this candidate's parameters by name,
                 // as a resolved call's do (see [#staticArgs]).
-                List<Expr> given = staticArgs(kwCall, f.def, 1);
+                List<Expr> given = staticArgs(kwCall, f.def, self);
                 if (given != null) {
                     args = new ArrayList<Ty>();
                     for (Expr e : given) {
@@ -6483,7 +6561,7 @@ final class Infer {
                 ret = mix(ret, retOf(f, f.ret));
             }
             if (positional && f.def.args.vararg == null
-                    && (args.size() + 1 > np || args.size() + 1 < np - f.def.args.defaults.size())) {
+                    && (args.size() + self > np || args.size() + self < np - f.def.args.defaults.size())) {
                 // These arguments cannot bind to this method: a call of it
                 // raises before its body runs, so it is not what the call
                 // reaches.
@@ -6501,7 +6579,7 @@ final class Infer {
                 List<Ty> kept = new ArrayList<Ty>(args.size());
                 for (int i = 0; i < args.size(); i++) {
                     Ty a = args.get(i);
-                    Ty prm = i + 1 < f.params.length ? f.params[i + 1] : null;
+                    Ty prm = i + self < f.params.length ? f.params[i + self] : null;
                     if (prm == null || prm.k == Ty.K.BOT || prm.unseen() || Ty.join(prm, a).equals(prm)) {
                         kept.add(a);
                     } else {
@@ -6513,7 +6591,7 @@ final class Infer {
                 }
                 args = kept;
             }
-            callFn(f, args, 1, bound && binds(f, args.size() + 1), true);
+            callFn(f, args, self, bound && binds(f, args.size() + self), true);
             ret = mix(ret, retOf(f, f.ret));
         }
         return ret;
@@ -7700,7 +7778,21 @@ final class Infer {
                 for (Alias a : ((Import) s).names) {
                     String n = a.asname != null ? a.asname : a.name;
                     int dot = n.indexOf('.');
-                    storeName(dot < 0 ? n : n.substring(0, dot), Ty.obj("module"), fn, sc);
+                    String local = dot < 0 ? n : n.substring(0, dot);
+                    storeName(local, Ty.obj("module"), fn, sc);
+                    if (sc != moduleScope && localModule(local, sc) == null) { //NOPMD CompareObjectsWithEquals - identity is meant
+                        // Read by names the pass does not attribute to the
+                        // module: all of it, and every package on the way.
+                        for (int d = a.name.indexOf('.'); ; d = a.name.indexOf('.', d + 1)) {
+                            Infer im = p.modules.get(d < 0 ? a.name : a.name.substring(0, d));
+                            if (im != null && p.opaqueModules.add(im)) {
+                                p.changed = true;
+                            }
+                            if (d < 0) {
+                                break;
+                            }
+                        }
+                    }
                 }
             } else {
                 ImportFrom f = (ImportFrom) s;
@@ -9876,6 +9968,14 @@ final class Infer {
             return false;
         }
         String d = ((Name) f.def.decorators.get(0)).id;
+        if (p.closed && "staticmethod".equals(d) && sc.resolve(d) == Scope.Binding.BUILTIN) {
+            // Closed, every call of it is followed whatever else answers
+            // the name: on a known class through its door ([#staticCall]),
+            // on any object to each method of the name ([#duckCall], with
+            // no receiver), read as a value it escapes ([#escapeMethods]),
+            // and the runtime's calls by name enter it ([#entered]).
+            return true;
+        }
         return ("classmethod".equals(d) && sc.resolve(d) == Scope.Binding.BUILTIN || propertyBinding(d, sc))
                 && closedName(f.def.name);
     }

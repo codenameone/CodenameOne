@@ -24,6 +24,7 @@
 package com.codename1.python.transpiler;
 
 import com.codename1.python.transpiler.api.PythonTranspiler;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
@@ -59,6 +60,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// runtime, so the module registry starts empty each time.
 class ConformanceTest {
     private static final Path ROOT = Paths.get("src/test/resources/conformance");
+    private static final java.time.Duration PROGRAM_LIMIT = java.time.Duration.ofMinutes(5);
 
     @TestFactory
     List<DynamicTest> programs() throws IOException {
@@ -73,7 +75,11 @@ class ConformanceTest {
                 }
                 if (Files.isDirectory(p) || n.endsWith(".py")) {
                     final Path program = p;
-                    tests.add(DynamicTest.dynamicTest(n, () -> run(program)));
+                    // A program that deadlocks (a thread died holding what main
+                    // waits for) fails here instead of holding the whole run:
+                    // one once held it for nine hours.
+                    tests.add(DynamicTest.dynamicTest(n, () -> Assertions.assertTimeoutPreemptively(PROGRAM_LIMIT,
+                            () -> run(program))));
                 }
             }
         }
