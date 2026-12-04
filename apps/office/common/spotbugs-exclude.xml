@@ -38,6 +38,16 @@
     <Method name="&lt;init&gt;"/>
     <Bug pattern="EI_EXPOSE_REP2"/>
   </Match>
+  <!-- The app form works on the live table (the sheet is the only copy) and hands out
+       its live entry map so a caller can fill fields before submit; copies would
+       write to nothing. -->
+  <Match>
+    <Class name="com.codenameone.office.ui.SheetAppForm"/>
+    <Or>
+      <Bug pattern="EI_EXPOSE_REP"/>
+      <Bug pattern="EI_EXPOSE_REP2"/>
+    </Or>
+  </Match>
   <!-- The tool holder runs the open file's live commands; a copy would run commands
        of a set the editor no longer updates. -->
   <Match>

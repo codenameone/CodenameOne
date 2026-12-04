@@ -302,6 +302,32 @@ public final class EditorTools {
                         return "{\"cell\":\"" + esc(cell) + "\",\"value\":\"" + esc(now == null ? "" : String.valueOf(now)) + "\"}";
                     }
                 })));
+        t.add(new Tool("createSheetApp", "Turns a range of the open spreadsheet into an app table (form, list, "
+                + "board, calendar) saved in the workbook. description is 'Name: Column type, Column type required, "
+                + "...' with types text, number, date, boolean, image, signature, choice(A|B), reference(Table); "
+                + "'Name' alone infers the columns from the data whose header row is at cell.",
+                "{\"type\":\"object\",\"properties\":{\"sheet\":{\"type\":\"string\"},\"description\":{\"type\":"
+                + "\"string\"},\"cell\":{\"type\":\"string\",\"description\":\"header row's first cell, A1 if "
+                + "omitted\"}},\"required\":[\"description\"]}",
+                onEdt(new ToolHandler() {
+                    @Override
+                    public String invoke(String args) throws IOException {
+                        Sheet s = sheet(current, arg(args, "sheet"));
+                        String cell = arg(args, "cell");
+                        int[] r = range(cell == null || cell.length() == 0 ? "A1" : cell);
+                        com.codename1.spreadsheet.SheetTable table = SheetApps.create(s, arg(args, "description"),
+                                r[0], r[1]);
+                        StringBuilder b = new StringBuilder();
+                        for (com.codename1.spreadsheet.SheetTable.Column c : table.getColumns()) {
+                            if (b.length() > 0) {
+                                b.append(", ");
+                            }
+                            b.append(c.getName()).append(' ').append(c.getType());
+                        }
+                        return "{\"table\":\"" + esc(table.getName()) + "\",\"columns\":\"" + esc(b.toString())
+                                + "\",\"rows\":" + table.getRowCount() + "}";
+                    }
+                })));
         t.add(new Tool("deck_add_slide", "Adds a slide at the end of the open presentation.", "{\"type\":\"object\",\"properties\":{}}",
                 onEdt(new ToolHandler() {
                     @Override
