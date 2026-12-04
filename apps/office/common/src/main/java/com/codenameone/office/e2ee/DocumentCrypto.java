@@ -1,0 +1,410 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.e2ee;
+
+import com.codename1.collab.Op;
+import com.codename1.collab.OpCodec;
+import com.codename1.security.Aes;
+import com.codename1.security.Hkdf;
+import com.codename1.security.HybridKem;
+import com.codename1.security.SecureRandom;
+import com.codename1.util.Base64;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// One member's view of an end-to-end encrypted document: its epoch keys, the
+/// members' public keys, and the last sequence number accepted from each sender.
+///
+/// A sealed message is one line the server can store and relay but not read:
+///
+/// `E1 TAB seq@replica TAB epoch TAB sender TAB kind TAB alg TAB iv TAB ciphertext TAB signature`
+///
+/// The second field has the shape of an operation id, so the relay's de-duplication
+/// and acknowledgement work unchanged. The ciphertext is AES-256-GCM under the epoch
+/// key with the document id, epoch, kind, sender, replica and sequence number as
+/// associated data; the signature, by the sender's device key, covers all of that
+/// plus the IV and ciphertext. A receiver checks the sender is a member, verifies,
+/// requires the sequence number to grow per sender, replica and kind, and only then
+/// decrypts.
+///
+/// A document key reaches a member as a wrap line,
+/// `W1 TAB epoch TAB sender TAB recipient TAB alg TAB body TAB signature`, the key
+/// encrypted under a secret only the recipient's hybrid KEM key recovers, signed by
+/// the sharer so the server cannot hand a member a key of its own choosing.
+public final class DocumentCrypto {
+    /// The kind of a batch of CRDT operations.
+    public static final String OPS = "ops";
+    /// The kind of a document snapshot.
+    public static final String SNAPSHOT = "snapshot";
+    /// The kind of a presence frame.
+    public static final String PRESENCE = "presence";
+    /// The kind of a file or picture blob.
+    public static final String BLOB = "blob";
+
+    private static final String HASH = "SHA-256";
+
+    private final String documentId;
+    private final DeviceIdentity identity;
+    private final Map<String, MemberKeys> members = new LinkedHashMap<String, MemberKeys>();
+    private final Map<Integer, byte[]> keys = new HashMap<Integer, byte[]>();
+    private final Map<String, Long> lastSeq = new HashMap<String, Long>();
+    private int epoch = -1;
+    private long nextSeq = 1;
+    private int rejected;
+
+    /// The crypto state of a document for this device.
+    ///
+    /// #### Parameters
+    ///
+    /// - `documentId`: the document id
+    /// - `identity`: this device's keys
+    public DocumentCrypto(String documentId, DeviceIdentity identity) {
+        this.documentId = documentId;
+        this.identity = identity;
+        addMember(identity.publicKeys());
+    }
+
+    /// Adds or replaces a member's public keys.
+    ///
+    /// #### Parameters
+    ///
+    /// - `keys`: the member's keys
+    public void addMember(MemberKeys keys) {
+        members.put(keys.member, keys);
+    }
+
+    /// Starts the document's first epoch with a fresh random key.
+    ///
+    /// #### Returns
+    ///
+    /// a wrap line for every current member
+    public List<String> createFirstEpoch() {
+        return newEpoch();
+    }
+
+    /// Removes members and moves to a new epoch whose key only the rest receive. What
+    /// a removed member already had stays readable to them; nothing sealed from now on is.
+    ///
+    /// #### Parameters
+    ///
+    /// - `removed`: the member ids to drop
+    ///
+    /// #### Returns
+    ///
+    /// a wrap line for every remaining member
+    public List<String> rotate(Collection<String> removed) {
+        for (String m : removed) {
+            if (!m.equals(identity.getMember())) {
+                members.remove(m);
+            }
+        }
+        return newEpoch();
+    }
+
+    private List<String> newEpoch() {
+        int next = epoch < 0 ? 1 : epoch + 1;
+        byte[] key = SecureRandom.bytes(32);
+        keys.put(Integer.valueOf(next), key);
+        epoch = next;
+        List<String> out = new ArrayList<String>();
+        for (MemberKeys m : members.values()) {
+            out.add(wrap(m, next, key));
+        }
+        return out;
+    }
+
+    /// Wraps the current epoch key for one member, after sharing the document with them.
+    ///
+    /// #### Parameters
+    ///
+    /// - `recipient`: the member's keys, which this also adds to the member list
+    ///
+    /// #### Returns
+    ///
+    /// the wrap line
+    public String share(MemberKeys recipient) {
+        addMember(recipient);
+        return wrap(recipient, epoch, keys.get(Integer.valueOf(epoch)));
+    }
+
+    private static String wrapInfo(String documentId, int ep, String sender, String recipient) {
+        return "W1\n" + documentId + "\n" + ep + "\n" + sender + "\n" + recipient;
+    }
+
+    private String wrap(MemberKeys to, int ep, byte[] key) {
+        byte[] info = Envelope.utf8(wrapInfo(documentId, ep, identity.getMember(), to.member));
+        byte[][] kem = HybridKem.encapsulate(to.kemPublic);
+        byte[] kek = Hkdf.derive(HASH, null, kem[0], info, 32);
+        byte[] iv = SecureRandom.bytes(12);
+        byte[] body = Envelope.concat(Envelope.concat(kem[1], iv), Aes.gcmEncrypt(kek, iv, info, key));
+        Signer s = identity.getSigner();
+        byte[] sig = s.sign(Envelope.concat(info, body));
+        return "W1\t" + ep + "\t" + identity.getMember() + "\t" + to.member + "\t" + s.algorithm() + "\t"
+                + Base64.encodeNoNewline(body) + "\t" + Base64.encodeNoNewline(sig);
+    }
+
+    /// Takes a wrapped epoch key addressed to this device.
+    ///
+    /// #### Parameters
+    ///
+    /// - `line`: a wrap line
+    ///
+    /// #### Returns
+    ///
+    /// false when it is not for this member, not signed by a member, or does not decrypt
+    public boolean acceptWrap(String line) {
+        String[] f = Envelope.fields(line, 7);
+        if (f == null || !"W1".equals(f[0]) || !identity.getMember().equals(f[3])) {
+            return reject();
+        }
+        int ep = Envelope.parseInt(f[1]);
+        MemberKeys sender = members.get(f[2]);
+        int alg = Envelope.parseInt(f[4]);
+        byte[] body = Envelope.b64(f[5]);
+        byte[] sig = Envelope.b64(f[6]);
+        int head = HybridKem.CIPHERTEXT_BYTES + 12;
+        if (ep < 1 || sender == null || alg != sender.signAlgorithm || body == null || body.length <= head) {
+            return reject();
+        }
+        byte[] info = Envelope.utf8(wrapInfo(documentId, ep, f[2], f[3]));
+        if (!Ed25519Signer.verify(alg, sender.signPublic, Envelope.concat(info, body), sig)) {
+            return reject();
+        }
+        byte[] ct = new byte[HybridKem.CIPHERTEXT_BYTES];
+        byte[] iv = new byte[12];
+        byte[] sealed = new byte[body.length - head];
+        System.arraycopy(body, 0, ct, 0, ct.length);
+        System.arraycopy(body, ct.length, iv, 0, 12);
+        System.arraycopy(body, head, sealed, 0, sealed.length);
+        byte[] kek = Hkdf.derive(HASH, null, HybridKem.decapsulate(identity.kemPrivate(), ct), info, 32);
+        byte[] key = Aes.gcmDecrypt(kek, iv, info, sealed);
+        if (key == null || key.length != 32) {
+            return reject();
+        }
+        keys.put(Integer.valueOf(ep), key);
+        if (ep > epoch) {
+            epoch = ep;
+        }
+        return true;
+    }
+
+    /// The epoch new messages are sealed under, or -1 before any key arrived.
+    ///
+    /// #### Returns
+    ///
+    /// the epoch
+    public int getEpoch() {
+        return epoch;
+    }
+
+    /// How many messages and wraps were refused, for diagnostics and tests.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int getRejected() {
+        return rejected;
+    }
+
+    private boolean reject() {
+        rejected++;
+        return false;
+    }
+
+    private byte[] refuse() {
+        rejected++;
+        return null;
+    }
+
+    private static String aad(String documentId, int ep, String kind, String sender, String replica, long seq) {
+        return "E1\n" + documentId + "\n" + ep + "\n" + kind + "\n" + sender + "\n" + replica + "\n" + seq;
+    }
+
+    /// Seals a message with an explicit sequence number.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: what the message is, [#OPS] or another kind constant
+    /// - `replica`: the replica (session) it comes from, with no tab, newline or `@`
+    /// - `seq`: a number greater than any this replica sent for this kind
+    /// - `plain`: the message
+    ///
+    /// #### Returns
+    ///
+    /// the envelope line
+    public String seal(String kind, String replica, long seq, byte[] plain) {
+        if (epoch < 0) {
+            throw new IllegalStateException("no document key yet");
+        }
+        String sender = identity.getMember();
+        byte[] aad = Envelope.utf8(aad(documentId, epoch, kind, sender, replica, seq));
+        byte[] iv = SecureRandom.bytes(12);
+        byte[] ct = Aes.gcmEncrypt(keys.get(Integer.valueOf(epoch)), iv, aad, plain);
+        Signer s = identity.getSigner();
+        byte[] sig = s.sign(Envelope.concat(Envelope.concat(aad, iv), ct));
+        return "E1\t" + seq + "@" + replica + "\t" + epoch + "\t" + sender + "\t" + kind + "\t" + s.algorithm()
+                + "\t" + Base64.encodeNoNewline(iv) + "\t" + Base64.encodeNoNewline(ct) + "\t"
+                + Base64.encodeNoNewline(sig);
+    }
+
+    /// Seals a message numbered by this object, for kinds with no counter of their own.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: what the message is
+    /// - `replica`: the replica it comes from
+    /// - `plain`: the message
+    ///
+    /// #### Returns
+    ///
+    /// the envelope line
+    public String seal(String kind, String replica, byte[] plain) {
+        return seal(kind, replica, nextSeq++, plain);
+    }
+
+    /// Verifies and decrypts a message.
+    ///
+    /// #### Parameters
+    ///
+    /// - `line`: the envelope line
+    /// - `kind`: the kind expected here; another kind is refused
+    ///
+    /// #### Returns
+    ///
+    /// the message, or null when it is forged, tampered with, replayed, out of order,
+    /// of another kind, or sealed under an epoch this member has no key for
+    public byte[] open(String line, String kind) {
+        String[] f = Envelope.fields(line, 9);
+        if (f == null || !"E1".equals(f[0]) || !kind.equals(f[4])) {
+            return refuse();
+        }
+        int at = f[1].indexOf('@');
+        long seq = at > 0 ? Envelope.parseLong(f[1].substring(0, at)) : -1;
+        String replica = at > 0 ? f[1].substring(at + 1) : "";
+        int ep = Envelope.parseInt(f[2]);
+        MemberKeys sender = members.get(f[3]);
+        int alg = Envelope.parseInt(f[5]);
+        byte[] iv = Envelope.b64(f[6]);
+        byte[] ct = Envelope.b64(f[7]);
+        byte[] sig = Envelope.b64(f[8]);
+        byte[] key = keys.get(Integer.valueOf(ep));
+        if (seq < 0 || replica.length() == 0 || sender == null || alg != sender.signAlgorithm || iv == null
+                || iv.length != 12 || ct == null || key == null) {
+            return refuse();
+        }
+        byte[] aad = Envelope.utf8(aad(documentId, ep, kind, f[3], replica, seq));
+        if (!Ed25519Signer.verify(alg, sender.signPublic, Envelope.concat(Envelope.concat(aad, iv), ct), sig)) {
+            return refuse();
+        }
+        String slot = f[3] + "\n" + replica + "\n" + kind;
+        Long last = lastSeq.get(slot);
+        if (last != null && seq <= last.longValue()) {
+            return refuse();
+        }
+        byte[] plain = Aes.gcmDecrypt(key, iv, aad, ct);
+        if (plain == null) {
+            return refuse();
+        }
+        lastSeq.put(slot, Long.valueOf(seq));
+        return plain;
+    }
+
+    /// Seals operations, one envelope per replica so each carries a valid operation id
+    /// (the replica's highest counter) for the relay to acknowledge.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ops`: the operations
+    ///
+    /// #### Returns
+    ///
+    /// the envelope lines, newline separated
+    public String sealOps(List<Op> ops) {
+        Map<String, List<Op>> byReplica = new LinkedHashMap<String, List<Op>>();
+        for (Op op : ops) {
+            String r = op.getId().getReplica();
+            List<Op> l = byReplica.get(r);
+            if (l == null) {
+                l = new ArrayList<Op>();
+                byReplica.put(r, l);
+            }
+            l.add(op);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, List<Op>> e : byReplica.entrySet()) {
+            long top = 0;
+            for (Op op : e.getValue()) {
+                top = Math.max(top, op.getId().getCounter());
+            }
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(seal(OPS, e.getKey(), top, Envelope.utf8(OpCodec.encodeAll(e.getValue()))));
+        }
+        return sb.toString();
+    }
+
+    /// Opens a frame of operation envelopes, dropping any line that fails to open and
+    /// any operation whose replica is not the envelope's.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: envelope lines, newline separated
+    ///
+    /// #### Returns
+    ///
+    /// the operations that verified
+    public List<Op> openOps(String text) {
+        List<Op> out = new ArrayList<Op>();
+        int at = 0;
+        while (at < text.length()) {
+            int end = text.indexOf('\n', at);
+            if (end < 0) {
+                end = text.length();
+            }
+            int stop = end > at && text.charAt(end - 1) == '\r' ? end - 1 : end;
+            String line = text.substring(at, stop);
+            at = end + 1;
+            if (line.length() == 0) {
+                continue;
+            }
+            byte[] plain = open(line, OPS);
+            if (plain == null) {
+                continue;
+            }
+            int sep = line.indexOf('@');
+            String replica = line.substring(sep + 1, line.indexOf('\t', sep));
+            for (Op op : OpCodec.decodeAll(Envelope.text(plain))) {
+                if (replica.equals(op.getId().getReplica())) {
+                    out.add(op);
+                }
+            }
+        }
+        return out;
+    }
+}

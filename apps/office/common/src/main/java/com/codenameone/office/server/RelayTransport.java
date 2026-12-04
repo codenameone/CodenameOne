@@ -29,6 +29,7 @@ import com.codename1.io.CharArrayReader;
 import com.codename1.io.JSONParser;
 import com.codename1.io.WebSocket;
 import com.codename1.ui.CN;
+import com.codenameone.office.e2ee.DocumentCrypto;
 import com.codenameone.office.sync.CollabSession;
 
 import java.io.IOException;
@@ -147,6 +148,8 @@ public final class RelayTransport implements CollabSession.Transport {
     private Timer pinger;
     private int refused;
     private String state = "";
+    private DocumentCrypto crypto;
+    private String cryptoReplica;
 
     /// A channel for a document on the server [OfficeServer] is connected to.
     ///
@@ -215,7 +218,7 @@ public final class RelayTransport implements CollabSession.Transport {
             return;
         }
         if (socket != null && synced) {
-            socket.send(OpCodec.encodeAll(ops));
+            socket.send(crypto == null ? OpCodec.encodeAll(ops) : crypto.sealOps(ops));
         } else {
             outbox.addAll(ops);
         }
@@ -255,6 +258,12 @@ public final class RelayTransport implements CollabSession.Transport {
     ///   or an empty string
     public void sendPresence(String fields) {
         if (socket != null && synced) {
+            if (crypto != null) {
+                // the server relays the sealed frame and adds only who sent it
+                String sealed = crypto.seal(DocumentCrypto.PRESENCE, cryptoReplica, utf8("{" + fields + "}"));
+                socket.send("{\"type\":\"presence\",\"e\":\"" + jsonEscape(sealed) + "\"}");
+                return;
+            }
             socket.send("{\"type\":\"presence\"" + (fields.length() > 0 ? "," + fields : "") + "}");
         }
     }
@@ -308,7 +317,7 @@ public final class RelayTransport implements CollabSession.Transport {
             control(text);
             return;
         }
-        List<Op> ops = OpCodec.decodeAll(text);
+        List<Op> ops = crypto == null ? OpCodec.decodeAll(text) : crypto.openOps(text);
         if (session != null) {
             session.receive(ops);
             if (!synced) {
@@ -371,6 +380,11 @@ public final class RelayTransport implements CollabSession.Transport {
                 }
                 session.acknowledged(version);
                 reportUnsaved();
+            }
+        } else if (crypto != null && "presence".equals(type)) {
+            Map<String, Object> inner = openPresence(json);
+            if (inner != null && listener != null) {
+                listener.presence(inner);
             }
         } else if (("presence".equals(type) || "peers".equals(type) || "join".equals(type)
                 || "leave".equals(type)) && listener != null) {
@@ -474,6 +488,52 @@ public final class RelayTransport implements CollabSession.Transport {
         if (socket != null) {
             socket.close();
             socket = null;
+        }
+    }
+
+    /// Makes this transport end-to-end encrypted: operations and presence are sealed
+    /// before they leave and opened on arrival, and anything that does not verify is
+    /// dropped. Null returns to plain frames, for documents the server may process.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the document's crypto state, holding a key for the current epoch
+    ///
+    /// - `replica`: this session's replica id, which numbers sealed presence frames
+    public void setCrypto(DocumentCrypto c, String replica) {
+        crypto = c;
+        cryptoReplica = replica;
+    }
+
+    private Map<String, Object> openPresence(Map<String, Object> outer) {
+        Object e = outer.get("e");
+        if (!(e instanceof String)) {
+            return null;
+        }
+        byte[] plain = crypto.open((String) e, DocumentCrypto.PRESENCE);
+        if (plain == null) {
+            return null;
+        }
+        Map<String, Object> inner;
+        try {
+            String text = new String(plain, "UTF-8");
+            inner = new JSONParser().parseJSON(new CharArrayReader(text.toCharArray()));
+        } catch (IOException malformed) {
+            return null;
+        }
+        inner.put("type", "presence");
+        Object user = outer.get("user");
+        if (user != null) {
+            inner.put("user", user);
+        }
+        return inner;
+    }
+
+    private static byte[] utf8(String s) {
+        try {
+            return s.getBytes("UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            throw new IllegalStateException(e.toString());
         }
     }
 
