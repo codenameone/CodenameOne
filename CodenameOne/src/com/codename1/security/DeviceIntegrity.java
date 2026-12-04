@@ -124,6 +124,49 @@ public final class DeviceIntegrity {
         return Display.getInstance().requestIntegrityToken(serverNonce);
     }
 
+    /// Requests a Google Play Integrity token through the **Standard** request flow.
+    ///
+    /// Play Integrity has two request types. [#requestIntegrityToken(String)] makes a *Classic*
+    /// request: every call goes to Google's servers, takes seconds, and counts against a smaller
+    /// daily quota, so it suits occasional checks such as sign-in. A *Standard* request is what
+    /// Google recommends for checking individual actions: the token provider is prepared once, ahead
+    /// of time, and each request then answers in a few hundred milliseconds. Instead of a nonce the
+    /// verdict carries the `requestHash` you pass, typically a SHA-256 of the action's parameters
+    /// (the transfer's account, amount and a timestamp); your backend recomputes it and compares it
+    /// with the `requestDetails.requestHash` of the decoded verdict.
+    ///
+    /// Enable it with `android.playIntegrity=true` and
+    /// `android.playIntegrity.cloudProjectNumber=<your Google Cloud project number>`. The provider is
+    /// prepared in the background when the application starts and prepared again when Google
+    /// reports it expired, so the first call does not pay for the warm-up.
+    ///
+    /// ```java
+    /// byte[] digest = Hash.sha256((account + "|" + amount + "|" + time).getBytes("UTF-8"));
+    /// String hash = Base64.encodeNoNewline(digest);
+    /// DeviceIntegrity.requestStandardIntegrityToken(hash).onResult((token, err) -> {
+    ///     if (err != null) {
+    ///         // attestation unavailable -- treat as untrusted / require step-up
+    ///         return;
+    ///     }
+    ///     // POST token with the transfer; the backend decodes it and checks the hash
+    /// });
+    /// ```
+    ///
+    /// Standard requests exist only on Google Play. On iOS, the simulator and every other platform
+    /// the result completes with an error; use [#requestIntegrityToken(String)] there.
+    ///
+    /// #### Parameters
+    ///
+    /// - `requestHash`: a digest of the action being protected, at most 500 characters
+    ///
+    /// #### Returns
+    ///
+    /// an `AsyncResource` that completes with the opaque integrity token, or completes with an error
+    /// when Standard requests are unsupported, not configured, or the request fails
+    public static AsyncResource<String> requestStandardIntegrityToken(String requestHash) {
+        return Display.getInstance().requestStandardIntegrityToken(requestHash);
+    }
+
     /// Returns true when platform attestation (Play Integrity / App Attest) is available on this device
     /// and was bundled into the build via the relevant build hint.
     public static boolean isAttestationSupported() {

@@ -9490,6 +9490,20 @@ public final class Display extends CN1Constants {
         return impl.requestIntegrityToken(nonce);
     }
 
+    /// Requests a Play Integrity token through the Standard request flow. See
+    /// `com.codename1.security.DeviceIntegrity#requestStandardIntegrityToken(String)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `requestHash`: a digest of the action being protected
+    ///
+    /// #### Returns
+    ///
+    /// an `AsyncResource` completing with the token or an error
+    public AsyncResource<String> requestStandardIntegrityToken(String requestHash) {
+        return impl.requestStandardIntegrityToken(requestHash);
+    }
+
     /// Returns true if device-attestation (Play Integrity / App Attest) is supported and bundled.
     public boolean isAttestationSupported() {
         return impl.isAttestationSupported();

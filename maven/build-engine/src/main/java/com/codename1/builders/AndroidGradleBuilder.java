@@ -2753,6 +2753,7 @@ public class AndroidGradleBuilder extends Executor {
         }
 
         String googlePlayAdsMetaData = "";
+        String playIntegrityMetaData = "";
         String googlePlayAdsActivity = "";
         String googlePlayObfuscation = "";
         String googleAdUnitId = request.getArg("android.googleAdUnitId", request.getArg("google.adUnitId", null));
@@ -2856,6 +2857,19 @@ public class AndroidGradleBuilder extends Executor {
             // an application left at the default floor of 19 failed the manifest merger
             // ("uses-sdk:minSdkVersion 19 cannot be smaller than version 21").
             minSDK = maxInt("21", minSDK);
+            // android.playIntegrity.cloudProjectNumber enables Standard requests
+            // (DeviceIntegrity.requestStandardIntegrityToken). The port reads it from
+            // application meta-data, prefixed with "p": a bare twelve digit value is
+            // parsed by the manifest as a number and overflows the int Android keeps.
+            String cloudProject = request.getArg("android.playIntegrity.cloudProjectNumber", "").trim();
+            if (cloudProject.length() > 0) {
+                if (!cloudProject.matches("[0-9]+")) {
+                    throw new BuildException("android.playIntegrity.cloudProjectNumber must be the numeric "
+                            + "Google Cloud project number, got: " + cloudProject);
+                }
+                playIntegrityMetaData = "<meta-data android:name=\"codename1.playIntegrity.cloudProjectNumber\" "
+                        + "android:value=\"p" + cloudProject + "\"/>";
+            }
         }
         if (rootCheck) {
             // rootbeer-lib 0.1.0 ships 4 KB aligned arm64/x86_64 natives, which Play
@@ -6924,6 +6938,7 @@ public class AndroidGradleBuilder extends Executor {
                 + providerTag
                 + usesLibrary
                 + googlePlayAdsMetaData
+                + playIntegrityMetaData
                 + "        <activity android:name=\"" + request.getMainClass() + "Stub\"\n"
                 + xActivity
                 + "                  android:theme=\""+activityTheme+"\"\n"

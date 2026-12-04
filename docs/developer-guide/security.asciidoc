@@ -479,6 +479,14 @@ TIP: The block-the-transfer decision lives in *your backend*, gated on the verif
 
 `DeviceIntegrity` hands you the raw platform blob and leaves verification, policy, replay protection, key management and rotation to you. If you'd rather not build that, <<app-shield>> is the managed layer on top of exactly this API: the attestation is verified server-side against Apple and Google, evaluated against a policy you control, and turned into a short-lived signed token your backend checks with a few lines of middleware. Both remain available and this API keeps working unchanged.
 
+===== Classic and Standard requests on Android
+
+Google Play Integrity has two request types, and Codename One supports both. `requestIntegrityToken(nonce)` makes a *Classic* request. Each call goes to Google, takes a few seconds and counts against a smaller daily quota, so use it for occasional checks such as sign-in. It's also the call that works on iOS.
+
+`DeviceIntegrity.requestStandardIntegrityToken(requestHash)` makes a *Standard* request, which Google recommends for checking individual actions such as a payment. Codename One prepares the token provider in the background when the app starts, so each request answers in a fraction of a second. Instead of a nonce you pass a request hash: a digest of the action, for example a Base64 SHA-256 of the account, amount and time of a transfer. Your backend decodes the token with the same Google endpoint, recomputes the hash and compares it with `requestDetails.requestHash` in the verdict. Google also guards Standard tokens against replay, so your server doesn't need to keep a list of used nonces.
+
+Enable it with `android.playIntegrity=true` plus `android.playIntegrity.cloudProjectNumber`, set to the number of the Google Cloud project linked to your app in the Play Console. Standard requests exist only on Google Play: on iOS, in the simulator and when the hint is missing, the call completes with an error, so fall back to `requestIntegrityToken()` there.
+
 ==== Defending against accessibility-service abuse (Android)
 
 A common Android malware technique is to abuse the accessibility services API for overlays, remote control, and on-screen text extraction (including reading text destined for text-to-speech). Codename One lets you detect untrusted accessibility services and lock down sensitive screens.
