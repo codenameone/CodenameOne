@@ -87,6 +87,13 @@ final class DeckCommands {
         set.add(new OfficeCommand("slide.moveDown", SLIDES, SLIDES, "Move slide down",
                 FontImage.MATERIAL_ARROW_DOWNWARD, a -> moveSlide(1))
                 .enabledWhen(() -> view.getSlideIndex() < model.getSlideCount() - 1, "This is the last slide"));
+        set.add(new OfficeCommand("slide.moveTo", SLIDES, SLIDES, "Move slide to",
+                FontImage.MATERIAL_SWAP_VERT, a -> {
+                    String err = moveTo(Ask.value("Move slide to", "Slide and position, such as 4 3, or 4 end", null));
+                    if (err != null) {
+                        Ask.tell("Move slide to", err);
+                    }
+                }).hide().arg("slide and position, such as 4 3, or 4 end", this::moveTo));
         set.add(new OfficeCommand("slide.hide", SLIDES, SLIDES, "Hide slide", FontImage.MATERIAL_VISIBILITY_OFF,
                 a -> model.setSlide(view.getSlideIndex(), slide().withHidden(!slide().hidden)))
                 .on(() -> slide() != null && slide().hidden).keywords("skip show"));
@@ -474,6 +481,26 @@ final class DeckCommands {
         Slide s = slide();
         String id = view.getSelection();
         return s == null || id == null ? null : s.find(id);
+    }
+
+    /// Moves a slide to a position, both counted from 1; "end" is the last position.
+    /// What voice's "move slide 4 after 2" runs.
+    private String moveTo(String v) {
+        if (v == null) {
+            return null;
+        }
+        String t = v.trim();
+        int space = t.indexOf(' ');
+        int count = model.getSlideCount();
+        int from = space < 0 ? -1 : (int) Ask.number(t.substring(0, space), -1);
+        String rest = space < 0 ? "" : t.substring(space + 1).trim();
+        int to = "end".equalsIgnoreCase(rest) ? count : (int) Ask.number(rest, -1);
+        if (from < 1 || from > count || to < 1 || to > count) {
+            return "Give a slide and a position between 1 and " + count;
+        }
+        model.moveSlide(from - 1, to - 1);
+        view.setSlideIndex(to - 1);
+        return null;
     }
 
     private void moveSlide(int delta) {

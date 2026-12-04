@@ -53,6 +53,8 @@ public class SheetCommandSweepTest {
     private static final Set<String> SKIPPED = new HashSet<String>(Arrays.asList(
             // print to the machine's real printer on the JavaSE port: a test never prints
             "file.print", "file.printMarkup",
+            // open the device camera; the words they read are tested in PageLayoutTest
+            "insert.photoTable", "insert.receipt",
             "edit.cut", "edit.copy", "edit.paste", "edit.pasteText", "edit.pasteMerge", "edit.pasteFormat",
             "edit.pasteValues",
             "tools.search",

@@ -77,6 +77,11 @@ public final class EditorShell {
         public void share() {
             // not offered here
         }
+
+        @Override
+        public void voice() {
+            // not offered here
+        }
     }
 
     /// What the shell's own controls do.
@@ -96,6 +101,9 @@ public final class EditorShell {
 
         /// Shares the file for live editing.
         void share();
+
+        /// Listens for one spoken command.
+        void voice();
     }
 
     private final Container liveSlot = new Container(BoxLayout.xCenter());
@@ -148,13 +156,21 @@ public final class EditorShell {
             // an icon alone says nothing to a screen reader
             ai.setAccessibilityText("Assistant");
             ai.setTooltip("Assistant");
-            ai.setTooltip("Assistant");
             ai.setFocusable(false);
             Button share = narrow
                     ? Shell.tool(FontImage.MATERIAL_LOCK_OPEN, "Share", e -> host.share())
                     : Shell.button("Share", FontImage.MATERIAL_LOCK_OPEN, "ShareButton", e -> host.share());
             share.setFocusable(false);
-            east = BoxLayout.encloseXCenter(liveSlot, ai, share);
+            if (narrow) {
+                // a phone is held, not typed on: the mic runs one spoken command
+                Button mic = Shell.button("", FontImage.MATERIAL_MIC, "BarIcon", e -> host.voice());
+                mic.setAccessibilityText("Voice command");
+                mic.setTooltip("Voice command");
+                mic.setFocusable(false);
+                east = BoxLayout.encloseXCenter(liveSlot, mic, ai, share);
+            } else {
+                east = BoxLayout.encloseXCenter(liveSlot, ai, share);
+            }
         }
         Container top = new Container(new BorderLayout(), narrow ? "TopBarNarrow" : "TopBar");
         top.add(narrow ? BorderLayout.CENTER : BorderLayout.WEST, west);

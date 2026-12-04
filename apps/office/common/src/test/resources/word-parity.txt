@@ -466,3 +466,4 @@ tools.autocorrect	yes
 tools.customizeKeyboard	yes
 file.encrypt	yes
 tools.templates	yes
+insert.photoText	yes

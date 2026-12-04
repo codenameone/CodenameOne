@@ -27,6 +27,7 @@ slide.presentFromStart	yes
 slide.hide	yes
 slide.moveUp	yes
 slide.moveDown	yes
+slide.moveTo	yes
 slide.layout	yes
 slide.background	yes
 slide.notes	yes

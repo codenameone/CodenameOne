@@ -65,6 +65,21 @@ final class DocCaret {
                     view.typeText(v);
                     return null;
                 }));
+        set.add(new OfficeCommand("insert.photoText", "Insert", "Camera", "Text from photo",
+                FontImage.MATERIAL_PHOTO_CAMERA, a -> com.codenameone.office.capture.CameraInput.capture(
+                        "Text from photo", words -> {
+                            List<String> paras = com.codenameone.office.capture.PageLayout.paragraphs(words);
+                            if (paras.isEmpty()) {
+                                com.codenameone.office.commands.Ask.tell("Text from photo",
+                                        "No text could be read from the photo.");
+                                return;
+                            }
+                            StringBuilder b = new StringBuilder();
+                            for (String p : paras) {
+                                b.append(p).append('\n');
+                            }
+                            view.typeText(b.toString());
+                        })).keywords("camera scan picture ocr"));
         add(set, "text.newParagraph", "New paragraph", FontImage.MATERIAL_KEYBOARD_RETURN, () -> view.typeText("\n"));
         add(set, "text.tab", "Tab", FontImage.MATERIAL_KEYBOARD_TAB, () -> view.typeText("\t"));
         add(set, "text.backspace", "Delete back", FontImage.MATERIAL_BACKSPACE, view::deleteBackward);

@@ -56,6 +56,8 @@ public class DocCommandSweepTest {
     private static final Set<String> FILE_PICKERS = new HashSet<String>(Arrays.asList(
             // print to the machine's real printer on the JavaSE port: a test never prints
             "file.print", "file.printMarkup",
+            // opens the device camera; the words it reads are tested in PageLayoutTest
+            "insert.photoText",
             "insert.picture", "insert.textFromFile", "edit.cut", "edit.copy", "edit.paste", "edit.pasteText",
             "edit.pasteMerge", "edit.pasteFormat",
             // read aloud speaks through the machine's own voice on the JavaSE port (macOS `say`): a

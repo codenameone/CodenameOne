@@ -67,6 +67,7 @@ row.unhide	yes
 row.height	yes
 column.insertLeft	yes
 column.insertRight	yes
+column.addNamed	yes
 column.delete	yes
 column.hide	yes
 column.unhide	yes
@@ -120,3 +121,5 @@ tools.macros	yes
 tools.recordMacro	yes
 edit.repeat	yes
 file.saveAs	yes
+insert.photoTable	yes
+insert.receipt	yes

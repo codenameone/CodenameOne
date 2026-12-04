@@ -48,6 +48,7 @@ import com.codename1.wordprocessing.Document;
 import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.PartKind;
 import com.codenameone.office.ai.AiPanel;
+import com.codenameone.office.ai.AiSettings;
 import com.codenameone.office.ai.AiSetup;
 import com.codenameone.office.edit.EditorTools;
 import com.codenameone.office.script.OfficeScripting;
@@ -66,6 +67,7 @@ import com.codenameone.office.ui.AppMenus;
 import com.codenameone.office.ui.Appearance;
 import com.codenameone.office.ui.EditorShell;
 import com.codenameone.office.ui.HomeScreen;
+import com.codenameone.office.voice.VoiceControl;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -907,6 +909,19 @@ public class OfficeApp extends Lifecycle {
                     @Override
                     public void share() {
                         doc.share();
+                    }
+
+                    @Override
+                    public void voice() {
+                        VoiceControl.listen(doc.commands, phrase -> {
+                            if (AiSettings.client() == null) {
+                                return false;
+                            }
+                            AiPanel panel = new AiPanel(tools);
+                            panel.show(f);
+                            panel.ask(phrase);
+                            return true;
+                        });
                     }
                 });
         doc.shell.setSaveStatus(id == null ? "Not saved yet" : "Saved to " + storage.getName());

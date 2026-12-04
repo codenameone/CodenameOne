@@ -24,11 +24,19 @@ package com.codenameone.office.edit;
 
 import com.codename1.spreadsheet.CellStyle;
 import com.codename1.spreadsheet.Sheet;
+import com.codename1.spreadsheet.SheetTable;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.table.DataGrid;
+import com.codenameone.office.capture.CameraInput;
+import com.codenameone.office.capture.PageLayout;
+import com.codenameone.office.capture.Receipt;
 import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.OfficeCommand;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 /// The sheet's editing commands that work on the selected range: clearing, filling, going to
 /// a cell, the decimals of a number, column widths and named ranges. Each is one step to undo.
@@ -77,6 +85,18 @@ public final class SheetEdit {
         set.add(new OfficeCommand("edit.fillRight", "Edit", "Fill", "Fill right",
                 FontImage.MATERIAL_KEYBOARD_TAB, a -> fill(false))
                 .enabledWhen(wide, "Select the cell to copy and the cells right of it"));
+        set.add(new OfficeCommand("column.addNamed", "Rows", "Columns", "Add named column",
+                FontImage.MATERIAL_VIEW_COLUMN, a -> told("Add named column", addNamed(Ask.value("Add named column",
+                        "The column's name", null)))).hide().arg("the column's name", this::addNamed)
+                .enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("insert.photoTable", "Insert", "Camera", "Table from photo",
+                FontImage.MATERIAL_PHOTO_CAMERA, a -> CameraInput.capture("Table from photo",
+                        words -> told("Table from photo", putTable(PageLayout.table(words)))))
+                .enabledWhen(cell, noCell).keywords("camera scan picture ocr"));
+        set.add(new OfficeCommand("insert.receipt", "Insert", "Camera", "Receipt to expense row",
+                FontImage.MATERIAL_RECEIPT, a -> CameraInput.capture("Receipt",
+                        words -> receipt(a, Receipt.parse(PageLayout.lineTexts(words)))))
+                .keywords("camera scan expense ocr"));
         set.add(new OfficeCommand("edit.goTo", "Edit", "Find", "Go to cell",
                 FontImage.MATERIAL_NEAR_ME, a -> told("Go to cell", goTo(Ask.value("Go to cell", "A cell such as B7", null))))
                 .arg("A cell such as B7", this::goTo));
@@ -203,6 +223,88 @@ public final class SheetEdit {
     }
 
     // null when it went, otherwise why not; the same for the other commands that take a value
+    /// Names a new column at the end of the table the selection is in: the table's
+    /// header row is the top of the selected column's filled run, and the name goes in
+    /// that row's first empty cell to the right. What voice's "add a column called
+    /// tax" runs.
+    private String addNamed(String name) {
+        int[] r = SheetData.selection(grid);
+        if (name == null || name.trim().length() == 0 || r.length < 4) {
+            return null;
+        }
+        int row = r[0];
+        while (row > 0 && sheet().getCellValue(row - 1, r[1]) != null) {
+            row--;
+        }
+        int col = r[1];
+        while (sheet().getCellValue(row, col) != null) {
+            col++;
+        }
+        sheet().setCellValue(row, col, name.trim());
+        grid.repaint();
+        return null;
+    }
+
+    /// Writes a table read from a photo with its top-left cell at the selection, in
+    /// one undo step.
+    private String putTable(List<List<String>> rows) {
+        int[] r = SheetData.selection(grid);
+        if (r.length < 4) {
+            return "Select a cell first";
+        }
+        if (rows.isEmpty()) {
+            return "No table could be read from the photo.";
+        }
+        sheet().getWorkbook().getHistory().beginGroup();
+        try {
+            for (int i = 0; i < rows.size(); i++) {
+                List<String> row = rows.get(i);
+                for (int c = 0; c < row.size(); c++) {
+                    if (row.get(c).length() > 0) {
+                        sheet().setCellValue(r[0] + i, r[1] + c, row.get(c));
+                    }
+                }
+            }
+        } finally {
+            sheet().getWorkbook().getHistory().endGroup();
+        }
+        grid.repaint();
+        return null;
+    }
+
+    /// Appends a receipt as a row of a table the user picks among the workbook's.
+    private void receipt(com.codename1.ui.Component anchor, final Receipt receipt) {
+        final List<SheetTable> tables = SheetTable.load(sheet().getWorkbook());
+        if (tables.isEmpty()) {
+            Ask.tell("Receipt", "Add a table with Date, Merchant and Total columns first.");
+            return;
+        }
+        String[] names = new String[tables.size()];
+        Runnable[] acts = new Runnable[tables.size()];
+        for (int i = 0; i < names.length; i++) {
+            final SheetTable t = tables.get(i);
+            names[i] = t.getName();
+            acts[i] = () -> {
+                List<String> cols = new ArrayList<String>();
+                for (SheetTable.Column c : t.getColumns()) {
+                    cols.add(c.getName());
+                }
+                Map<String, Object> row = receipt.toRow(cols);
+                if (row.isEmpty()) {
+                    Ask.tell("Receipt", "Nothing on the receipt matched the columns of " + t.getName() + ".");
+                    return;
+                }
+                t.append(row);
+                grid.repaint();
+            };
+        }
+        if (names.length == 1) {
+            acts[0].run();
+        } else {
+            Ask.choose(anchor, "Add the receipt to", names, -1, acts);
+        }
+    }
+
     private String goTo(String address) {
         if (address == null) {
             return null;
