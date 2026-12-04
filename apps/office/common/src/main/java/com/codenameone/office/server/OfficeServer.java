@@ -318,8 +318,37 @@ public final class OfficeServer {
     public static void signInWithBrowser(final Runnable done, final Failed failed) {
         client.authorize().ready(tokens -> {
             authorizer.setTokens(tokens);
+            // the account name end-to-end encryption needs, from the id token the
+            // server just issued; the password path records the e-mail it sent
+            String user = userOf(tokens);
+            if (user != null) {
+                Preferences.set(USER_KEY, user);
+            }
             done.run();
         }).except(err -> failed.failed(0, "Signing in did not finish. Try again."));
+    }
+
+    /// The account a token set signs in, as the server names its principal: the id
+    /// token's `sub`, else its `email`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tokens`: the tokens
+    ///
+    /// #### Returns
+    ///
+    /// the account, lower case, or null when there is no id token
+    static String userOf(OidcTokens tokens) {
+        String jwt = tokens == null ? null : tokens.getIdToken();
+        java.util.Map<String, Object> claims = jwt == null ? null : OidcTokens.decodeIdTokenClaims(jwt);
+        if (claims == null) {
+            return null;
+        }
+        Object v = claims.get("sub");
+        if (!(v instanceof String) || ((String) v).trim().length() == 0) {
+            v = claims.get("email");
+        }
+        return v instanceof String && ((String) v).trim().length() > 0 ? asciiLower(((String) v).trim()) : null;
     }
 
     /// The server's page for creating an account, which applies the server's
