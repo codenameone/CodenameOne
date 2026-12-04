@@ -87,6 +87,23 @@ public final class AiPanel {
         f.show();
     }
 
+    /// Sends a message for the user, as if typed and sent, and starts the model on it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the message
+    ///
+    /// #### Returns
+    ///
+    /// this panel
+    public AiPanel ask(String text) {
+        ChatMessage m = ChatMessage.user(text);
+        view.addMessage(m);
+        history.add(m);
+        step(0);
+        return this;
+    }
+
     private void step(final int n) {
         LlmClient client = AiSettings.client();
         if (client == null) {

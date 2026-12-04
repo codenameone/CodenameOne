@@ -131,11 +131,11 @@ public class ScriptingTest {
 
     @Test
     public void theConsoleCompletesOfficeFunctionsAndPicksTheLanguage() {
-        List<com.codename1.ui.CodeCompletion> c = ScriptConsole.complete("office.set", 10);
+        List<com.codename1.ui.CodeCompletion> c = ScriptConsole.complete("a.js", "office.set", 10);
         assertEquals(1, c.size());
         assertEquals("setCell(", c.get(0).getInsertText());
-        assertEquals(OfficeScripting.API.length, ScriptConsole.complete("x = office.", 11).size());
-        assertTrue(ScriptConsole.complete("offic", 5).isEmpty());
+        assertEquals(OfficeScripting.API.length, ScriptConsole.complete("a.py", "x = office.", 11).size());
+        assertEquals("office", ScriptConsole.complete("a.js", "offic", 5).get(0).getInsertText());
         assertEquals("python", ScriptConsole.language("a.py"));
         assertEquals("javascript", ScriptConsole.language("a.js"));
         assertTrue(ScriptConsole.starter("a.py").contains("print(office.cell"));

@@ -38,12 +38,14 @@ import com.codename1.ui.TextField;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.util.UITimer;
+import com.codenameone.office.ai.AiPanel;
+import com.codenameone.office.edit.LegacyMacroView;
 import com.codenameone.office.edit.MacroRecorder;
 import com.codenameone.office.edit.PartEditor;
 import com.codenameone.office.model.OfficeFile;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -79,25 +81,9 @@ public final class ScriptConsole {
         return "python".equals(language(name)) ? STARTER_PY : STARTER_JS;
     }
 
-    /// The `office` functions whose name starts with what was typed after `office.`.
-    static List<CodeCompletion> complete(String code, int cursor) {
-        int end = Math.max(0, Math.min(cursor, code.length()));
-        int start = end;
-        while (start > 0 && Character.isLetterOrDigit(code.charAt(start - 1))) {
-            start--;
-        }
-        if (start < 7 || !code.startsWith("office.", start - 7)) {
-            return Collections.emptyList();
-        }
-        String prefix = code.substring(start, end);
-        List<CodeCompletion> out = new ArrayList<CodeCompletion>();
-        for (String[] f : OfficeScripting.API) {
-            if (f[0].startsWith(prefix)) {
-                String call = f[0].substring(0, f[0].indexOf('('));
-                out.add(new CodeCompletion(f[0] + "  \u2014  " + f[1], call + "("));
-            }
-        }
-        return out;
+    /// Completions at the cursor of a macro with the given name.
+    static List<CodeCompletion> complete(String name, String code, int cursor) {
+        return MacroAssist.complete(MacroAssist.isPython(name), code, cursor);
     }
 
     /// Shows the console for the open file, returning to `back`.
@@ -131,8 +117,11 @@ public final class ScriptConsole {
         source.setShowLineNumbers(true);
         source.setFontSizeDips(3);
         source.setTheme(Boolean.TRUE.equals(CN.isDarkMode()) ? "dark" : "light");
-        source.setCompletionProvider((ed, code, cursor, results) -> results.onSucess(complete(code, cursor)));
+        source.setCompletionProvider((ed, code, cursor, results) ->
+                results.onSucess(complete(name.getText(), code, cursor)));
         name.addDataChangedListener((type, index) -> source.setLanguage(language(name.getText())));
+        source.setDiagnostics(MacroAssist.diagnose(MacroAssist.isPython(current), text));
+        liveDiagnostics(source, name, f);
 
         // the file's macros, one tab each, the open one marked; + starts a new one
         Container tabs = new Container(new FlowLayout());
@@ -169,6 +158,9 @@ public final class ScriptConsole {
                         }
                     } else {
                         status.setText("Ran");
+                    }
+                    if (marks.isEmpty()) {
+                        marks = MacroAssist.diagnose(MacroAssist.isPython(name.getText()), code);
                     }
                     source.setDiagnostics(marks);
                     out.setText(said.length() == 0 ? "Finished, nothing printed." : said);
@@ -208,6 +200,20 @@ public final class ScriptConsole {
                 show(back, file, editor, host, afterRun);
             }
         }));
+        f.getToolbar().addCommandToOverflowMenu(command("Enable or disable", FontImage.MATERIAL_BLOCK, () ->
+                source.getText(code -> {
+                    String n = name.getText();
+                    if (!OfficeFile.isMacroName(n)) {
+                        return;
+                    }
+                    String changed = toggle(n, code);
+                    file.putMacro(n, changed);
+                    show(back, file, editor, host, afterRun, n, changed);
+                })));
+        f.getToolbar().addCommandToOverflowMenu(command("Ask AI", FontImage.MATERIAL_AUTO_AWESOME, () ->
+                source.getText(code -> new AiPanel(host.tools()).ask(askBrief(name.getText(), code)).show(f))));
+        f.getToolbar().addCommandToOverflowMenu(command("Legacy macros", FontImage.MATERIAL_HISTORY_EDU,
+                () -> LegacyMacroView.pick(f, file)));
         f.getToolbar().addCommandToOverflowMenu(command("Reference", FontImage.MATERIAL_HELP_OUTLINE,
                 () -> reference()));
 
@@ -220,6 +226,31 @@ public final class ScriptConsole {
             return;
         }
         f.show();
+    }
+
+    /// Enables a disabled macro, or disables an enabled one.
+    static String toggle(String name, String code) {
+        return MacroGuidelines.isDisabled(code) ? MacroGuidelines.enable(code)
+                : MacroGuidelines.disable(code, MacroAssist.isPython(name));
+    }
+
+    /// What Ask AI sends: the rules, the API and the macro.
+    static String askBrief(String name, String code) {
+        StringBuilder b = new StringBuilder("Help me with this ")
+                .append(MacroAssist.isPython(name) ? "Python" : "JavaScript").append(" macro, ").append(name)
+                .append(". Explain problems and suggest a corrected version.\n\n").append(MacroGuidelines.TEXT)
+                .append("\n\nThe macro reaches the file only through `office`:\n");
+        for (String[] call : OfficeScripting.apiReference()) {
+            b.append("- office.").append(call[0]).append(": ").append(call[1]).append('\n');
+        }
+        return b.append("\nMacro:\n").append(code).toString();
+    }
+
+    // re-parses the macro a moment after typing stops; the timer runs on the EDT
+    private static void liveDiagnostics(final CodeEditor source, final TextField name, Form f) {
+        final UITimer timer = new UITimer(() -> source.getText(code ->
+                source.setDiagnostics(MacroAssist.diagnose(MacroAssist.isPython(name.getText()), code))));
+        source.addKeyListener(e -> timer.schedule(400, false, f));
     }
 
     private static void stopAndShow(Form back, OfficeFile file, PartEditor editor, OfficeScripting host,

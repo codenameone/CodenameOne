@@ -107,6 +107,21 @@ public class LegacyMacroToolsTest {
     }
 
     @Test
+    public void theLegacyViewListsModulesAndMarksRisks() throws Exception {
+        String path = odsWithBasic();
+        assertEquals(java.util.Collections.singletonList("Module1"), LegacyMacroView.moduleNames(path));
+        boolean shell = false;
+        for (com.codename1.ui.CodeDiagnostic d : LegacyMacroView.markers(BASIC)) {
+            shell |= d.getLine() == 3 && d.getMessage().startsWith("shell");
+        }
+        assertTrue(shell);
+        OfficeFile file = new OfficeFile(PartKind.SHEET, "Book");
+        assertEquals(0, LegacyMacroView.draft(file, "Module1").length);
+        file.putMacro(LegacyMacroTools.draftName("Module1", true), "print(1)");
+        assertEquals("print(1)", LegacyMacroView.draft(file, "Module1")[1]);
+    }
+
+    @Test
     public void listsReadsAndConvertsToADisabledDraft() throws Exception {
         String path = odsWithBasic();
         EditorTools.Current c = new EditorTools.Current();

@@ -38,7 +38,7 @@ public final class MacroGuidelines {
             + "file deletion, native API calls, registry, other applications, obfuscation), drop it, and "
             + "say what was dropped and why.\n"
             + "Never run legacy VBA or Basic code. A converted macro is saved disabled; the user enables it "
-            + "after reviewing it.";
+            + "after reviewing it.".trim(); // not a compile-time constant, so callers share one copy instead of inlining it
 
     /// The first line of a macro saved for review. A macro starting with it never runs.
     public static final String DISABLED = "cn1-macro-disabled: review this draft, then delete this line to enable it";
@@ -92,5 +92,24 @@ public final class MacroGuidelines {
             return source;
         }
         return (python ? "# " : "// ") + DISABLED + "\n" + source;
+    }
+
+    /// Removes the review marker, so the macro runs.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: the macro
+    ///
+    /// #### Returns
+    ///
+    /// the macro without its marker line, unchanged when it has none
+    public static String enable(String source) {
+        if (!isDisabled(source)) {
+            return source;
+        }
+        int at = source.indexOf(DISABLED);
+        int nl = source.indexOf('\n', at);
+        int lineStart = source.lastIndexOf('\n', at) + 1;
+        return source.substring(0, lineStart) + (nl < 0 ? "" : source.substring(nl + 1));
     }
 }

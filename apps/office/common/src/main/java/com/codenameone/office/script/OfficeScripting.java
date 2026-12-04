@@ -153,6 +153,15 @@ public final class OfficeScripting {
         return errorMessage;
     }
 
+    /// The tools scripts call, which the assistant a macro is sent to also uses.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the tools
+    public List<Tool> tools() {
+        return new ArrayList<Tool>(tools);
+    }
+
     /// The sheet functions scripts defined with `office.defineFunction`, for
     /// `Workbook.setCustomFunctions`.
     ///
