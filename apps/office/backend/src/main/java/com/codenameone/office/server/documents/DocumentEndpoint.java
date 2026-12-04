@@ -30,7 +30,9 @@ import com.codenameone.office.api.DocumentDto;
 import com.codenameone.office.api.NewDocumentDto;
 import com.codenameone.office.api.ShareDto;
 import com.codenameone.office.api.TicketDto;
+import com.codenameone.office.server.account.Accounts;
 import com.codenameone.office.server.keys.KeyService;
+import com.codenameone.office.server.policy.Policies;
 import com.codenameone.office.server.relay.DocTickets;
 import com.codenameone.office.server.relay.RelayHub;
 
@@ -45,8 +47,11 @@ public class DocumentEndpoint implements DocumentApiServer {
     private final DocTickets tickets;
     private final RelayHub hub;
     private final KeyService keys;
+    private final Policies policies;
 
-    public DocumentEndpoint(Documents documents, DocTickets tickets, RelayHub hub, KeyService keys) {
+    public DocumentEndpoint(Documents documents, DocTickets tickets, RelayHub hub, KeyService keys,
+            Policies policies) {
+        this.policies = policies;
         this.keys = keys;
         this.documents = documents;
         this.tickets = tickets;
@@ -76,7 +81,9 @@ public class DocumentEndpoint implements DocumentApiServer {
 
     @Override
     public DocumentDto delete(String id) throws Exception {
+        policies.checkDelete();
         DocumentDto gone = documents.delete(Caller.name(), id);
+        policies.record(Caller.name(), Policies.DELETED, id, gone == null ? "" : gone.title());
         hub.dropDocument(id);
         return gone;
     }
@@ -89,8 +96,10 @@ public class DocumentEndpoint implements DocumentApiServer {
     @Override
     public List<ShareDto> share(String id, ShareDto share) throws Exception {
         String with = share == null ? null : share.username();
+        policies.checkShare(Accounts.email(with));
         List<ShareDto> out = documents.share(Caller.name(), id, with,
                 share == null ? null : share.role());
+        policies.record(Caller.name(), Policies.SHARED, id, Accounts.email(with) + " " + (share == null ? "" : share.role()));
         // A role changed from editor to reader must not keep an editor's
         // connection; the app reconnects and is told its new role.
         hub.dropUser(id, with);
@@ -101,6 +110,7 @@ public class DocumentEndpoint implements DocumentApiServer {
     public List<ShareDto> unshare(String id, ShareDto share) throws Exception {
         String with = share == null ? null : share.username();
         List<ShareDto> out = documents.unshare(Caller.name(), id, with);
+        policies.record(Caller.name(), Policies.UNSHARED, id, Accounts.email(with));
         // The revoked member loses its wraps here; the owner client then rotates
         // to a new epoch, so keys it already holds open nothing written later.
         keys.forget(id, with);

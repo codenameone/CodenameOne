@@ -29,14 +29,17 @@ import com.codenameone.office.api.AccountApiServer;
 import com.codenameone.office.api.InviteDto;
 import com.codenameone.office.api.RegisterDto;
 import com.codenameone.office.api.UserDto;
+import com.codenameone.office.server.policy.Policies;
 
 /// The account half of the contract, [com.codenameone.office.api.AccountApi].
 @Component
 public class AccountEndpoint implements AccountApiServer {
     private final Accounts accounts;
     private final Invites invites;
+    private final Policies policies;
 
-    public AccountEndpoint(Accounts accounts, Invites invites) {
+    public AccountEndpoint(Accounts accounts, Invites invites, Policies policies) {
+        this.policies = policies;
         this.accounts = accounts;
         this.invites = invites;
     }
@@ -49,7 +52,9 @@ public class AccountEndpoint implements AccountApiServer {
         if (!Caller.hasRole(Accounts.ADMIN)) {
             throw new ResponseStatusException(403, "Only an administrator can invite people");
         }
-        return invites.invite(admin, request == null ? null : request.email());
+        InviteDto made = invites.invite(admin, request == null ? null : request.email());
+        policies.record(admin, Policies.INVITED, request == null ? "" : Accounts.email(request.email()), "");
+        return made;
     }
 
     @Override
