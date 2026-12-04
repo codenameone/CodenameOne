@@ -62,7 +62,7 @@ public class Policies {
     /// The AI setting of a server whose administrator chose none: every model is
     /// allowed, which the client treats exactly as an unmanaged install.
     public static final String AI_ANY = "any";
-    private static final String[] AIS = {AI_ANY,"none", "local", "org"};
+    private static final String[] AIS = {AI_ANY, "none", "local", "org"};
     private static final int MAX_LOGO = 256 * 1024;
 
     private final PolicySettingRepository settings;

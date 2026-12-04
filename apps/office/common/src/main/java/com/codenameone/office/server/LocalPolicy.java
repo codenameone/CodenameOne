@@ -199,11 +199,8 @@ public final class LocalPolicy {
             if (!fs.exists(path)) {
                 return new byte[0];
             }
-            InputStream in = fs.openInputStream(path);
-            try {
+            try (InputStream in = fs.openInputStream(path)) {
                 return Util.readInputStream(in);
-            } finally {
-                Util.cleanup(in);
             }
         } catch (IOException | RuntimeException ex) {
             // an unreadable system directory is the same as no file
