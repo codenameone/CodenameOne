@@ -3726,6 +3726,11 @@
         "status": "submitted",
         "published": false,
         "syndicated_at": "2026-12-04T01:01:41+00:00"
+      },
+      "devto": {
+        "id": 5184388,
+        "url": "https://dev.to/codenameone/we-built-a-full-shopify-clone-in-three-days-2j48",
+        "syndicated_at": "2026-12-04T14:01:00+00:00"
       }
     }
   }
