@@ -31,7 +31,7 @@ import com.codename1.annotations.Mapped;
 ///
 /// `sharing` is `internal` (accounts on this server only), `domains` (only
 /// addresses in `allowedDomains`, a comma separated list) or `open`.
-/// `macros` is `disabled`, `signed` or `allowed`; `ai` is `none`, `local` or
+/// `macros` is `disabled`, `signed` or `allowed`; `ai` is `any` (the default: no restriction), `none`, `local` or
 /// `org` (only `aiEndpoint`). `logoData` is a base64 image used when there is
 /// no `logoUrl`; colors are `#rrggbb`.
 @Mapped

@@ -59,6 +59,16 @@ public class TrashViewTest {
         return null;
     }
 
+    // the button's own listeners, run directly: the test runner may queue pointer events
+    static void press(Button b) {
+        for (Object l : b.getListeners()) {
+            if (l instanceof com.codename1.ui.events.ActionListener) {
+                ((com.codename1.ui.events.ActionListener) l).actionPerformed(
+                        new com.codename1.ui.events.ActionEvent(b));
+            }
+        }
+    }
+
     @Test
     public void homeDeleteAndTrashButtonsReachTheHost() {
         final List<String> calls = new ArrayList<String>();
@@ -90,9 +100,9 @@ public class TrashViewTest {
         Form f = new Form("Office", new BorderLayout());
         HomeScreen.build(f, host, new ArrayList<HomeScreen.Place>(), "server", "Server",
                 Arrays.asList(new FileEntry("d1", "Plan", 0L)), null);
-        named(f.getContentPane(), "delete-d1").released();
-        named(f.getContentPane(), "trash").released();
-        assertEquals(Arrays.asList("delete d1", "trash"), calls);
+        press(named(f.getContentPane(), "delete-d1"));
+        press(named(f.getContentPane(), "trash"));
+        assertEquals("[delete d1, trash]", calls.toString());
     }
 
     @Test
@@ -100,9 +110,10 @@ public class TrashViewTest {
         final List<String> restored = new ArrayList<String>();
         Container list = TrashView.create(Arrays.asList(new FileEntry("a", "A", 0L), new FileEntry("b", "B", 0L)),
                 fe -> restored.add(fe.getId()));
-        new Form("Trash", new BorderLayout()).add(BorderLayout.CENTER, list);
-        named(list, "restore-b").released();
-        assertEquals(Arrays.asList("b"), restored);
+        Form shown = new Form("Trash", new BorderLayout());
+        shown.add(BorderLayout.CENTER, list);
+        press(named(list, "restore-b"));
+        assertEquals("[b]", restored.toString());
         Container empty = TrashView.create(new ArrayList<FileEntry>(), fe -> restored.add(fe.getId()));
         assertNull(named(empty, "restore-a"));
         assertNotNull(empty.getComponentAt(0));

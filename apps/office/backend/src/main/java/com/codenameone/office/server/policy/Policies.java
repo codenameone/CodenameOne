@@ -59,7 +59,10 @@ public class Policies {
 
     private static final String[] SHARINGS = {SHARING_INTERNAL, SHARING_DOMAINS, SHARING_OPEN};
     private static final String[] MACROS = {"disabled", "signed", "allowed"};
-    private static final String[] AIS = {"none", "local", "org"};
+    /// The AI setting of a server whose administrator chose none: every model is
+    /// allowed, which the client treats exactly as an unmanaged install.
+    public static final String AI_ANY = "any";
+    private static final String[] AIS = {AI_ANY,"none", "local", "org"};
     private static final int MAX_LOGO = 256 * 1024;
 
     private final PolicySettingRepository settings;
@@ -83,7 +86,7 @@ public class Policies {
         return new PolicyDto(text(v, "orgName", ""), text(v, "logoUrl", ""), text(v, "logoData", ""),
                 text(v, "primaryColor", ""), text(v, "accentColor", ""), text(v, "fontFamily", ""),
                 text(v, "sharing", SHARING_OPEN), text(v, "allowedDomains", ""),
-                flag(v, "publicLinks", true), text(v, "macros", "allowed"), text(v, "ai", "local"),
+                flag(v, "publicLinks", true), text(v, "macros", "allowed"), text(v, "ai", AI_ANY),
                 text(v, "aiEndpoint", ""), flag(v, "endToEndDefault", false),
                 number(v, "retentionDays", 0), flag(v, "legalHold", false),
                 text(v, "residency", storageResidency), text(v, "macroSigningKeys", ""));

@@ -121,6 +121,12 @@ public class OfficeApp extends Lifecycle {
         for (com.codename1.ai.Tool t : tools) {
             com.codename1.mcp.MCP.addTool(t);
         }
+        // an install with no server is governed by its signed IT policy file, if any; a
+        // server's policy replaces it once signed in
+        final String policyNote = com.codenameone.office.server.LocalPolicy.applyInstalled();
+        if (policyNote != null) {
+            CN.callSerially(() -> com.codename1.components.ToastBar.showErrorMessage(policyNote));
+        }
         String chosen = com.codename1.io.Preferences.get("office.storage", "local");
         CloudAccounts acct = account(chosen);
         if (acct != null && acct.isConfigured() && acct.isSignedIn()) {
@@ -348,6 +354,25 @@ public class OfficeApp extends Lifecycle {
         helpMenu(m);
         m.install(f);
         f.show();
+    }
+
+    // the open file's macros and signatures, where a sheet app finds its submit macro
+    static final class FileMacros implements com.codenameone.office.edit.SheetApps.MacroSource {
+        private final OfficeFile file;
+
+        FileMacros(OfficeFile file) {
+            this.file = file;
+        }
+
+        @Override
+        public String source(String name) {
+            return file.getMacros().get(name);
+        }
+
+        @Override
+        public String signature(String name) {
+            return file.getMacroSignature(name);
+        }
     }
 
     /// Shows a server's trash; restoring a file refreshes it.
@@ -911,17 +936,7 @@ public class OfficeApp extends Lifecycle {
             return doc.session[0];
         });
         com.codenameone.office.edit.SheetAppBuilder.register(doc.commands, editor, file::getMacros, scripting,
-                new com.codenameone.office.edit.SheetApps.MacroSource() {
-                    @Override
-                    public String source(String name) {
-                        return file.getMacros().get(name);
-                    }
-
-                    @Override
-                    public String signature(String name) {
-                        return file.getMacroSignature(name);
-                    }
-                });
+                new FileMacros(file));
         HostCommands.register(doc.commands, editor.getKind(), new HostCommands.Host() {
             @Override
             public void newFile(PartKind kind) {

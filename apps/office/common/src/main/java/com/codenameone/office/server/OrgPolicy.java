@@ -84,6 +84,8 @@ public final class OrgPolicy {
 
     /// Whether the AI assistant may use a model of `kind` (`system`,
     /// `downloaded`, `endpoint`) at `endpointUrl`.
+    /// `any`, what a server answers when its administrator set no AI policy, matches
+    /// none of the cases below and so is exactly as unrestricted as no policy.
     public static String aiRefusal(String kind, String endpointUrl) {
         String a = current == null ? null : current.ai();
         if ("none".equals(a)) {

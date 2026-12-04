@@ -452,6 +452,8 @@ public final class OfficeServer {
             authorizer.signOut();
         }
         OrgPolicy.set(null);
+        // back to the install's own signed policy file, when it has one
+        LocalPolicy.applyInstalled();
     }
 
     // an e-mail address is the account name, which the server folds the same way
