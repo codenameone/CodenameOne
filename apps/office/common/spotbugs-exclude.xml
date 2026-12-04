@@ -45,6 +45,13 @@
     <Method name="setCommands"/>
     <Bug pattern="EI_EXPOSE_REP2"/>
   </Match>
+  <!-- The tool holder saves converted macro drafts into the open file itself; a copy
+       would be a file nobody saves. -->
+  <Match>
+    <Class name="com.codenameone.office.edit.EditorTools$Current"/>
+    <Method name="setFile"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
   <!-- The tool holder acts on the open editor itself, which now takes listeners;
        a copy would be an editor nobody sees. -->
   <Match>

@@ -51,6 +51,7 @@ public final class EditorTools {
     public static final class Current {
         private PartEditor editor;
         private String title;
+        private com.codenameone.office.model.OfficeFile file;
         private com.codenameone.office.commands.CommandSet commands;
 
         /// Sets the commands of the open file: the editor's and the host's.
@@ -71,6 +72,19 @@ public final class EditorTools {
         public void set(PartEditor e, String fileTitle) {
             editor = e;
             title = fileTitle;
+        }
+
+        /// Sets the open file, which a converted macro draft is saved into.
+        ///
+        /// #### Parameters
+        ///
+        /// - `f`: the file, or null when nothing is open
+        public void setFile(com.codenameone.office.model.OfficeFile f) {
+            file = f;
+        }
+
+        com.codenameone.office.model.OfficeFile getFile() {
+            return file;
         }
 
         PartEditor get() {
@@ -282,6 +296,8 @@ public final class EditorTools {
                         return "{\"slide\":\"" + esc(id) + "\",\"count\":" + m.getSlideCount() + "}";
                     }
                 })));
+        // legacy macro migration: read and scan VBA or Basic, convert to a disabled draft, never run
+        LegacyMacroTools.add(t, current);
         return t;
     }
 
@@ -437,7 +453,7 @@ public final class EditorTools {
         throw new IOException("The open file is not a presentation");
     }
 
-    private static String arg(String json, String key) throws IOException {
+    static String arg(String json, String key) throws IOException {
         if (json == null || json.length() == 0) {
             return null;
         }

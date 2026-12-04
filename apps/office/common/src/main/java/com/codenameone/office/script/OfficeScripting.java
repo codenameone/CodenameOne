@@ -85,6 +85,11 @@ public final class OfficeScripting {
         output.setLength(0);
         errorLine = 0;
         errorMessage = null;
+        if (MacroGuidelines.isDisabled(source)) {
+            // a converted draft waits for the user's review; it never runs, not even when asked
+            errorMessage = "This macro is a draft awaiting review. Delete its first line to enable it.";
+            return errorMessage + "\n";
+        }
         ScriptEngine e = name != null && name.endsWith(".py") ? ScriptEngine.python() : ScriptEngine.javascript();
         e.setMaxSteps(MAX_STEPS);
         e.setOutput((line, partial) -> {
@@ -116,6 +121,19 @@ public final class OfficeScripting {
         {"commands()", "Lists the open file's commands and their ids"},
         {"defineFunction(name, fn)", "A sheet function: =NAME(...) in any cell"},
     };
+
+    /// What a script can call on `office`, as pairs of call and description.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the reference
+    public static String[][] apiReference() {
+        String[][] out = new String[API.length][];
+        for (int i = 0; i < API.length; i++) {
+            out[i] = new String[] {API[i][0], API[i][1]};
+        }
+        return out;
+    }
 
     /// The line the last run failed on, 1 based.
     ///

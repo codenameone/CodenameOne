@@ -46,7 +46,9 @@ public final class AiPanel {
     public static final int MAX_STEPS = 8;
     private static final String SYSTEM_PROMPT = "You are the assistant inside Codename One Office. "
             + "Use the tools to read the open file before you answer questions about it, and to make "
-            + "any change the user asks for. Keep answers short.";
+            + "any change the user asks for. Keep answers short.\n\n"
+            // the macro security rules ride along always: any request may end in writing a macro
+            + com.codenameone.office.script.MacroGuidelines.TEXT;
 
     private final List<Tool> tools;
     private final List<ChatMessage> history = new ArrayList<ChatMessage>();
