@@ -130,7 +130,8 @@ public class SecurityConfig {
     @Bean
     @Order(0)
     public SecurityFilterChain discovery(HttpSecurity http) throws IOException {
-        http.securityMatcher(WellKnown.PATH, Pages.REGISTER, OPENAPI, API_DOCS)
+        http.securityMatcher(WellKnown.PATH, Pages.REGISTER, OPENAPI, API_DOCS,
+                com.codenameone.office.server.workflow.LtiJwksEndpoint.PATH)
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
