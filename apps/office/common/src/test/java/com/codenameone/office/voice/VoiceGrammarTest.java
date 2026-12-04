@@ -68,7 +68,8 @@ public class VoiceGrammarTest {
 
     @Test
     public void columnsRowsAndCells() {
-        assertEquals("column.addNamed(tax)", p("Add a column called Tax"));
+        assertEquals("column.addNamed(Tax)", p("Add a column called Tax"));
+        assertEquals("column.addNamed(Sales Tax 2026)", p("ADD a Column NAMED Sales Tax 2026"));
         assertEquals("column.addNamed(sales tax)", p("add column named sales tax"));
         assertEquals("column.insertRight", p("add a column"));
         assertEquals("row.insertBelow", p("insert a row"));

@@ -1,0 +1,256 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.nearby;
+
+import com.codename1.l10n.SimpleDateFormat;
+import com.codename1.ui.FontImage;
+import com.codenameone.office.commands.Ask;
+import com.codenameone.office.commands.CommandSet;
+import com.codenameone.office.commands.OfficeCommand;
+import com.codenameone.office.model.OfficeFile;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/// The nearby commands: Share nearby, and the classroom (teach, join, hand out, hand in,
+/// submissions). One radio link serves the whole app and starts on first use.
+public final class NearbyUi implements TransportLink.Peers {
+    private static final NearbyUi INSTANCE = new NearbyUi();
+
+    private final Map<String, String> inRange = new LinkedHashMap<String, String>();
+    private final Map<String, String> connected = new LinkedHashMap<String, String>();
+    private Consumer<OfficeFile> opener;
+    private TransportLink link;
+    private Classroom classroom;
+    private NearbyShare share;
+    private String me;
+
+    private NearbyUi() {
+        opener = f -> { };
+    }
+
+    /// Adds the nearby commands.
+    ///
+    /// #### Parameters
+    ///
+    /// - `set`: the editor's commands
+    /// - `current`: the open document
+    /// - `opener`: opens a received document
+    public static void register(CommandSet set, final Supplier<OfficeFile> current, Consumer<OfficeFile> opener) {
+        final NearbyUi ui = INSTANCE;
+        ui.opener = opener;
+        set.add(new OfficeCommand("file.shareNearby", "File", "File", "Share nearby", FontImage.MATERIAL_WIFI_TETHERING,
+                a -> ui.shareNearby(current.get())).hide().keywords("send nearby airdrop local offline"));
+        set.add(new OfficeCommand("tools.classroomTeach", "Tools", "Classroom", "Start a classroom",
+                FontImage.MATERIAL_SCHOOL, a -> ui.teach()).hide().keywords("teacher class session"));
+        set.add(new OfficeCommand("tools.classroomJoin", "Tools", "Classroom", "Join a classroom",
+                FontImage.MATERIAL_GROUP_ADD, a -> ui.join()).hide().keywords("student class code"));
+        set.add(new OfficeCommand("tools.classroomHandOut", "Tools", "Classroom", "Hand out this document",
+                FontImage.MATERIAL_SEND, a -> ui.handOut(current.get())).hide().keywords("assignment broadcast"));
+        set.add(new OfficeCommand("tools.classroomHandIn", "Tools", "Classroom", "Hand in this document",
+                FontImage.MATERIAL_ASSIGNMENT_TURNED_IN, a -> ui.handIn(current.get())).hide()
+                .keywords("submit homework"));
+        set.add(new OfficeCommand("tools.classroomSubmissions", "Tools", "Classroom", "Submissions",
+                FontImage.MATERIAL_INBOX, a -> ui.submissions()).hide().keywords("handed in work"));
+    }
+
+    private boolean ensureLink() {
+        if (link != null) {
+            return true;
+        }
+        if (!TransportLink.isSupported()) {
+            Ask.tell("Nearby", "This device cannot reach devices nearby.");
+            return false;
+        }
+        me = Ask.value("Nearby", "Your name, as nearby devices see it", me);
+        if (me == null || me.trim().length() == 0) {
+            return false;
+        }
+        me = NearbyMessage.clean(me);
+        link = new TransportLink(me, this);
+        share = new NearbyShare(link, me, (sender, title, size, accept) -> {
+            if (Ask.confirm("Nearby file", sender + " wants to send you \"" + title + "\" (" + (size / 1024 + 1)
+                    + " KB). Its macros stay off until you review them.", "Accept")) {
+                accept.run();
+            }
+        }, new NearbyShare.Opener() {
+            @Override
+            public void open(OfficeFile file, String sender) {
+                opener.accept(file);
+            }
+
+            @Override
+            public void failed(String message) {
+                Ask.tell("Nearby file", message);
+            }
+        });
+        link.start();
+        return true;
+    }
+
+    private String pickPeer(String title, Map<String, String> from) {
+        if (from.isEmpty()) {
+            Ask.tell(title, "No device is in range yet. Open Office on the other device and try again.");
+            return null;
+        }
+        List<String> ids = new ArrayList<String>(from.keySet());
+        String[] labels = new String[ids.size()];
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = from.get(ids.get(i));
+        }
+        int i = Ask.pick(title, "Choose a device", labels);
+        return i < 0 ? null : ids.get(i);
+    }
+
+    private void shareNearby(OfficeFile file) {
+        if (file == null || !ensureLink()) {
+            return;
+        }
+        String peer = pickPeer("Share nearby", connected);
+        if (peer == null) {
+            return;
+        }
+        try {
+            share.offer(peer, file);
+        } catch (IOException | IllegalArgumentException e) {
+            Ask.tell("Share nearby", e.getMessage());
+        }
+    }
+
+    private void teach() {
+        if (!ensureLink()) {
+            return;
+        }
+        String name = Ask.value("Start a classroom", "The classroom's name", null);
+        if (name == null) {
+            return;
+        }
+        classroom = Classroom.teach(link, me, name, Classroom.newCode(System.currentTimeMillis()), listener());
+        Ask.tell("Classroom", "Students join with code " + classroom.getCode() + ".");
+    }
+
+    private void join() {
+        if (!ensureLink()) {
+            return;
+        }
+        String peer = pickPeer("Join a classroom", connected);
+        String code = peer == null ? null : Ask.value("Join a classroom", "The code your teacher shows", null);
+        if (code != null) {
+            classroom = Classroom.attend(link, me, listener());
+            classroom.join(peer, code.trim());
+        }
+    }
+
+    private void handOut(OfficeFile file) {
+        if (classroom == null || classroom.getCode() == null || file == null) {
+            Ask.tell("Classroom", "Start a classroom first.");
+            return;
+        }
+        try {
+            Ask.tell("Classroom", "Sent to " + classroom.broadcast(file) + " students.");
+        } catch (IOException | IllegalArgumentException e) {
+            Ask.tell("Classroom", e.getMessage());
+        }
+    }
+
+    private void handIn(OfficeFile file) {
+        try {
+            if (classroom == null || file == null || !classroom.handIn(file)) {
+                Ask.tell("Classroom", "Join a classroom first.");
+            }
+        } catch (IOException | IllegalArgumentException e) {
+            Ask.tell("Classroom", e.getMessage());
+        }
+    }
+
+    private void submissions() {
+        List<Classroom.Submission> all = classroom == null ? new ArrayList<Classroom.Submission>()
+                : classroom.getSubmissions();
+        if (all.isEmpty()) {
+            Ask.tell("Submissions", "Nothing has been handed in yet.");
+            return;
+        }
+        SimpleDateFormat time = new SimpleDateFormat("HH:mm");
+        String[] labels = new String[all.size()];
+        for (int i = 0; i < labels.length; i++) {
+            Classroom.Submission s = all.get(i);
+            labels[i] = s.getStudent() + " - " + s.getTitle() + " - " + time.format(new Date(s.getTime()));
+        }
+        int i = Ask.pick("Submissions", "Open a submission", labels);
+        if (i >= 0) {
+            try {
+                opener.accept(all.get(i).open());
+            } catch (IOException e) {
+                Ask.tell("Submissions", e.getMessage());
+            }
+        }
+    }
+
+    private Classroom.Listener listener() {
+        return new Classroom.Listener() {
+            @Override
+            public void joined(String name) {
+                Ask.tell("Classroom", name + " joined.");
+            }
+
+            @Override
+            public void welcomed(String teacher, String className) {
+                Ask.tell("Classroom", "You joined " + className + " with " + teacher + ".");
+            }
+
+            @Override
+            public void assignment(OfficeFile file, String teacher) {
+                if (Ask.confirm("Classroom", teacher + " handed out \"" + file.getTitle() + "\".", "Open")) {
+                    opener.accept(file);
+                }
+            }
+
+            @Override
+            public void submitted(Classroom.Submission s) {
+                Ask.tell("Classroom", s.getStudent() + " handed in \"" + s.getTitle() + "\".");
+            }
+        };
+    }
+
+    @Override
+    public void peer(String peer, String name, boolean isConnected) {
+        inRange.put(peer, name);
+        if (isConnected) {
+            connected.put(peer, name);
+        } else {
+            link.connect(peer);
+        }
+    }
+
+    @Override
+    public void lost(String peer) {
+        inRange.remove(peer);
+        connected.remove(peer);
+    }
+}

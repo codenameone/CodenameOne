@@ -24,6 +24,16 @@
       <Bug pattern="EI_EXPOSE_REP2"/>
     </Or>
   </Match>
+  <!-- The nearby classes hold the link, document and session they are given (a copy of
+       a radio link is not a thing), and a frame's body is a whole document, too large to
+       copy on every read. -->
+  <Match>
+    <Package name="com.codenameone.office.nearby"/>
+    <Or>
+      <Bug pattern="EI_EXPOSE_REP"/>
+      <Bug pattern="EI_EXPOSE_REP2"/>
+    </Or>
+  </Match>
   <!-- A save target writes through the live storage the file was opened from; a copy of
        a storage is not a thing. -->
   <Match>

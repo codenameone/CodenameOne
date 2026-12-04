@@ -817,6 +817,7 @@ public class OfficeApp extends Lifecycle {
         if (strips.getCommands() != null) {
             doc.commands = strips.getCommands();
         }
+        com.codenameone.office.nearby.NearbyUi.register(doc.commands, () -> file, received -> open(null, received));
         HostCommands.register(doc.commands, editor.getKind(), new HostCommands.Host() {
             @Override
             public void newFile(PartKind kind) {

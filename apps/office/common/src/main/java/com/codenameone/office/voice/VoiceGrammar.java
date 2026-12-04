@@ -60,6 +60,8 @@ public final class VoiceGrammar {
         String heard = said == null ? "" : said.trim();
         List<String> raw = words(heard, false);
         List<String> w = words(heard, true);
+        // the same words split the same way, but with the speaker's casing, for named text
+        List<String> cased = words(heard, true, true);
         int start = 0;
         while (start < w.size() && in(w.get(start), POLITE)) {
             start++;
@@ -84,11 +86,11 @@ public final class VoiceGrammar {
                 return VoiceAction.dictation(join(raw, Math.min(raw.size(), r + n), raw.size()));
             }
         }
-        VoiceAction a = commands(t, p);
+        VoiceAction a = commands(t, p, cased.subList(start, end));
         return a != null ? a : VoiceAction.unmatched(heard);
     }
 
-    private static VoiceAction commands(List<String> t, String p) {
+    private static VoiceAction commands(List<String> t, String p, List<String> cased) {
         if (is(p, "undo", "undo that", "undo it", "take that back")) {
             return VoiceAction.command("edit.undo", null);
         }
@@ -122,7 +124,7 @@ public final class VoiceGrammar {
             a = table(t);
         }
         if (a == null) {
-            a = column(t, p);
+            a = column(t, p, cased);
         }
         if (a == null) {
             a = slide(t);
@@ -216,7 +218,7 @@ public final class VoiceGrammar {
     }
 
     // "add a column called tax", "add a column", "add a row", "delete this row"
-    private static VoiceAction column(List<String> t, String p) {
+    private static VoiceAction column(List<String> t, String p, List<String> cased) {
         if (is(p, "add a column", "add column", "insert a column", "insert column", "new column")) {
             return VoiceAction.command("column.insertRight", null);
         }
@@ -246,7 +248,7 @@ public final class VoiceGrammar {
         if (i >= t.size()) {
             return null;
         }
-        return VoiceAction.command("column.addNamed", join(t, i, t.size()));
+        return VoiceAction.command("column.addNamed", join(cased, i, cased.size()));
     }
 
     // "move slide 4 after 2", "move slide four before slide two", "move the third slide to the end"
@@ -491,6 +493,12 @@ public final class VoiceGrammar {
     /// other character separates words; raw, words keep their case and punctuation so
     /// dictated text is typed as heard.
     private static List<String> words(String s, boolean fold) {
+        return words(s, fold, false);
+    }
+
+    /// As `words(s, fold)`; with `keepCase` a folded split keeps each letter's case, so
+    /// its words line up one for one with the folded ones and name text as spoken.
+    private static List<String> words(String s, boolean fold, boolean keepCase) {
         List<String> out = new ArrayList<String>();
         StringBuilder b = new StringBuilder();
         int last = 0;
@@ -504,10 +512,11 @@ public final class VoiceGrammar {
                 }
                 continue;
             }
-            if (c >= 'A' && c <= 'Z') {
-                c = (char) (c + 32);
+            char low = c >= 'A' && c <= 'Z' ? (char) (c + 32) : c;
+            if (!keepCase) {
+                c = low;
             }
-            int kind = c >= 'a' && c <= 'z' ? 1 : c >= '0' && c <= '9' ? 2 : c == '\'' ? 3 : 0;
+            int kind = low >= 'a' && low <= 'z' ? 1 : c >= '0' && c <= '9' ? 2 : c == '\'' ? 3 : 0;
             if (kind == 3) {
                 continue;
             }
