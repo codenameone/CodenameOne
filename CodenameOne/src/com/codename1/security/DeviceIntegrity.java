@@ -141,8 +141,8 @@ public final class DeviceIntegrity {
     /// reports it expired, so the first call does not pay for the warm-up.
     ///
     /// ```java
-    /// byte[] digest = Hash.sha256((account + "|" + amount + "|" + time).getBytes("UTF-8"));
-    /// String hash = Base64.encodeNoNewline(digest);
+    /// String transfer = "IL620108000000099999999|250.00|" + System.currentTimeMillis();
+    /// String hash = Hash.toHex(Hash.sha256(transfer.getBytes()));
     /// DeviceIntegrity.requestStandardIntegrityToken(hash).onResult((token, err) -> {
     ///     if (err != null) {
     ///         // attestation unavailable -- treat as untrusted / require step-up
