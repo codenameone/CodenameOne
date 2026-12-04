@@ -151,6 +151,10 @@ public final class PyFunction extends PyObject {
     final Object[] defaults;
     final Object[] kwDefaults;
     final Body body;
+    /// The fixed-arity body, read by generated code that enters a typed
+    /// version of it directly: a body made for that implements the
+    /// interface the call site tests for. Never changed after construction.
+    public Object entry;
     private Body0 body0;
     Body1 body1;
     Body2 body2;
@@ -203,6 +207,7 @@ public final class PyFunction extends PyObject {
             // every fast path; with keyword-only ones it is reached
             // through the bound array, or a call site bound at build time.
             body0 = b;
+            entry = b;
         }
     }
 
@@ -211,6 +216,7 @@ public final class PyFunction extends PyObject {
         this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Object[] a) -> b.run(a[0]));
         if (kwOnly == 0) {
             body1 = b;
+            entry = b;
         }
     }
 
@@ -219,6 +225,7 @@ public final class PyFunction extends PyObject {
         this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Object[] a) -> b.run(a[0], a[1]));
         if (kwOnly == 0) {
             body2 = b;
+            entry = b;
         }
     }
 
@@ -228,6 +235,7 @@ public final class PyFunction extends PyObject {
                 (Object[] a) -> b.run(a[0], a[1], a[2]));
         if (kwOnly == 0) {
             body3 = b;
+            entry = b;
         }
     }
 
@@ -237,6 +245,7 @@ public final class PyFunction extends PyObject {
                 (Object[] a) -> b.run(a[0], a[1], a[2], a[3]));
         if (kwOnly == 0) {
             body4 = b;
+            entry = b;
         }
     }
 
@@ -246,6 +255,7 @@ public final class PyFunction extends PyObject {
                 (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4]));
         if (kwOnly == 0) {
             body5 = b;
+            entry = b;
         }
     }
 
@@ -255,6 +265,7 @@ public final class PyFunction extends PyObject {
                 (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5]));
         if (kwOnly == 0) {
             body6 = b;
+            entry = b;
         }
     }
 
@@ -264,6 +275,7 @@ public final class PyFunction extends PyObject {
                 (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6]));
         if (kwOnly == 0) {
             body7 = b;
+            entry = b;
         }
     }
 
@@ -273,6 +285,7 @@ public final class PyFunction extends PyObject {
                 (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]));
         if (kwOnly == 0) {
             body8 = b;
+            entry = b;
         }
     }
 
@@ -282,6 +295,7 @@ public final class PyFunction extends PyObject {
                 (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]));
         if (kwOnly == 0) {
             body9 = b;
+            entry = b;
         }
     }
 
@@ -291,6 +305,7 @@ public final class PyFunction extends PyObject {
                 (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9]));
         if (kwOnly == 0) {
             body10 = b;
+            entry = b;
         }
     }
 
@@ -300,6 +315,7 @@ public final class PyFunction extends PyObject {
                 (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10]));
         if (kwOnly == 0) {
             body11 = b;
+            entry = b;
         }
     }
 
@@ -309,6 +325,7 @@ public final class PyFunction extends PyObject {
                 (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11]));
         if (kwOnly == 0) {
             body12 = b;
+            entry = b;
         }
     }
 
@@ -318,6 +335,7 @@ public final class PyFunction extends PyObject {
                 (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12]));
         if (kwOnly == 0) {
             body13 = b;
+            entry = b;
         }
     }
 
@@ -327,6 +345,7 @@ public final class PyFunction extends PyObject {
                 (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13]));
         if (kwOnly == 0) {
             body14 = b;
+            entry = b;
         }
     }
 

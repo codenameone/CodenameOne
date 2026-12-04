@@ -2994,10 +2994,24 @@ public final class Emitter {
             // lambda a class whose run() only forwards to a synthetic
             // method, so every call of the function paid two frames.
             r.setLength(r.length() - 1);
-            r.append("new PyFunction.Body").append(direct ? String.valueOf(names.size()) : "")
+            // A closure a typed call enters directly through the value
+            // holding it (TypedEmit#throughCall) extends the body class
+            // carrying that entry.
+            Infer.Fn ef = typedEmit != null && direct && !generator ? typedEmit.fnFor(fs) : null;
+            String ec = ef == null ? null : typedEmit.entryBodyClass(ef);
+            r.append("new ").append(ec != null ? ec : "PyFunction.Body" + (direct ? String.valueOf(names.size()) : ""))
                     .append("() { public Object run(").append(plist).append(") {\n").append(pro).append(b);
             indent(r, ind - 1);
-            r.append("}})");
+            r.append("}");
+            if (ec != null) {
+                r.append('\n');
+                for (String line : typedEmit.entryMethod(ef).split("\n")) {
+                    indent(r, ind - 1);
+                    r.append(line).append('\n');
+                }
+                indent(r, ind - 1);
+            }
+            r.append("})");
         }
         if (bodyOnly) {
             // Without the PyFunction( this opened, its closing parenthesis goes too.

@@ -260,6 +260,10 @@ final class Infer {
         final Map<Call, Ty> siteRet = new HashMap<Call, Ty>();
         /// Calls of a known function that go through its door (`callFn`).
         final Set<Call> doors = new HashSet<Call>();
+        /// Calls of a value that is one of these functions, each taking the
+        /// arguments typed, positionally and with no door: typed code
+        /// enters the one the value holds directly (see `callThrough`).
+        final Map<Call, List<Fn>> through = new HashMap<Call, List<Fn>>();
         final Map<FunctionDef, Fn> generic = new IdentityHashMap<FunctionDef, Fn>();
         /// The compiled functions something in the program reaches: by a
         /// direct call, as a value, or by a name the rest of the program
@@ -834,6 +838,10 @@ final class Infer {
     /// than the function's own return type, typed code relabels the result.
     final Map<Call, Ty> siteRet;
     final Set<Call> doors;
+    /// The functions a call of a value enters, typed (Program#through).
+    List<Fn> through(Call c) {
+        return p.through.get(c);
+    }
     /// Globals bound once, by `import math`: calls of its functions on
     /// numbers are typed (see `MATH_FNS`) and run as `PyMath` directly.
     final Set<String> mathNames = new HashSet<String>();
@@ -5094,6 +5102,7 @@ final class Infer {
             Ty ret = Ty.BOT;
             boolean bound = false;
             boolean door = false;
+            List<Fn> entered = new ArrayList<Fn>();
             for (int i = 0; i < callees.size(); i++) {
                 Fn f = callees.get(i);
                 int from = froms.get(i).intValue();
@@ -5112,6 +5121,7 @@ final class Infer {
                         escape(type(kw.value, fn, sc));
                     }
                     escapeFn(f);
+                    entered = null;
                 } else {
                     List<Ty> args = new ArrayList<Ty>();
                     for (Expr x : given) {
@@ -5122,6 +5132,9 @@ final class Infer {
                         // its guard picks the version that runs.
                         door = true;
                     }
+                    if (entered != null) {
+                        entered.add(f);
+                    }
                 }
                 ret = mix(ret, retOf(f, f.ret));
             }
@@ -5129,6 +5142,11 @@ final class Infer {
                 // Made generically: the bound method's guard picks the
                 // version that runs.
                 doors.add(c);
+                p.through.remove(c);
+            } else if (entered == null) {
+                p.through.remove(c);
+            } else if (c.keywords.isEmpty() && !doors.contains(c) && entered != null && !entered.isEmpty()) {
+                p.through.put(c, entered);
             }
             return ret;
         }

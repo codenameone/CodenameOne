@@ -8237,6 +8237,19 @@ final class TypedEmit {
             }
             // Any other callable a name holds: a class without a layout,
             // an imported function, a parameter.
+            if (in.through(c) != null && c.keywords.isEmpty() && !Infer.hasStarred(c.args)) {
+                // Arguments evaluated once, for whichever way the call goes.
+                List<E> as = args(c);
+                StringBuilder ba = new StringBuilder();
+                for (E x : as) {
+                    ba.append(", ").append(box(x));
+                }
+                E th = throughCall(c, box(name((Name) c.func)), as, t -> "Py.call(" + t + ba + ")");
+                if (th != null) {
+                    return th;
+                }
+                return new E("Py.call(" + box(name((Name) c.func)) + ba + ")", Ty.OBJECT);
+            }
             return genericCall(box(name((Name) c.func)), c);
         }
         if (c.func instanceof Attribute) {
@@ -8430,7 +8443,14 @@ final class TypedEmit {
                     for (E x : args) {
                         fa.append(", ").append(box(x));
                     }
-                    return slotResult(c, new E(em.attrSite(a.attr) + ".callF" + args.size() + "(" + r.c + ".f_"
+                    String site = em.attrSite(a.attr);
+                    String fr = r.c;
+                    E th = throughCall(c, r.c + ".f_" + Emitter.mangle(a.attr), args,
+                            t -> site + ".callF" + args.size() + "(" + t + ", " + fr + fa + ")");
+                    if (th != null) {
+                        return th;
+                    }
+                    return slotResult(c, new E(site + ".callF" + args.size() + "(" + r.c + ".f_"
                             + Emitter.mangle(a.attr) + ", " + r.c + fa + ")", Ty.OBJECT));
                 }
                 return slotResult(c, siteCall(r, a.attr, args));
@@ -10575,10 +10595,158 @@ final class TypedEmit {
         return o.toString();
     }
 
+    // ---- calls of a value holding one of known closures -----------------
+
+    /// The interface a closure's body implements to be entered typed, by
+    /// signature, and the abstract body class implementing it with the
+    /// fixed-arity body: `TI_<n>` and `TB_<n>`.
+    private final Map<String, Integer> entrySigs = new LinkedHashMap<String, Integer>();
+    /// The entry interface each closure's body implements, by its typed fn.
+    private final Map<Infer.Fn, Integer> entryOf = new HashMap<Infer.Fn, Integer>();
+
+    /// The Java parameter list of `f`'s typed entry, or null when it has
+    /// none: an int answer is a long and its box, which no entry carries.
+    private static String entryParams(Infer.Fn f) {
+        if (f.ret.k == Ty.K.INT || f.guessRet != null || f.def.scope.hasYield || f.def.isAsync) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < f.params.length; i++) {
+            Ty t = f.params[i];
+            sb.append(i == 0 ? "" : ", ");
+            if (t.k == Ty.K.INT) {
+                sb.append("long q").append(i).append(", Object qb").append(i);
+            } else {
+                sb.append(jt(t)).append(" q").append(i);
+            }
+        }
+        return sb.toString();
+    }
+
+    /// A call `c` of a value the pass knows to be one of `fs`, each of this
+    /// module and each taking the arguments typed (Infer#through): the
+    /// value's body entered directly when it is one made for that, through
+    /// `generic` (an object, reading the value from `t`) when not. Null
+    /// when the functions do not share one typed signature.
+    private E throughCall(Call c, String value, List<E> args, java.util.function.UnaryOperator<String> generic) {
+        List<Infer.Fn> fs = in.through(c);
+        if (fs == null || fs.isEmpty()) {
+            return null;
+        }
+        Infer.Fn f0 = fs.get(0);
+        String ps = typed.containsKey(f0) && f0.analysisOnly ? entryParams(f0) : null;
+        if (ps == null || args.size() != f0.params.length) {
+            return null;
+        }
+        String rj = retJ(f0);
+        for (Infer.Fn f : fs) {
+            if (!typed.containsKey(f) || !f.analysisOnly || !ps.equals(entryParams(f)) || !rj.equals(retJ(f))
+                    || !f.ret.equals(f0.ret)) {
+                return null;
+            }
+        }
+        String sig = rj + "(" + ps + ")";
+        Integer n = entrySigs.get(sig);
+        if (n == null) {
+            n = Integer.valueOf(entrySigs.size());
+            entrySigs.put(sig, n);
+        }
+        for (Infer.Fn f : fs) {
+            Integer had = entryOf.get(f);
+            if (had != null && !had.equals(n)) {
+                return null;
+            }
+        }
+        for (Infer.Fn f : fs) {
+            entryOf.put(f, n);
+            // Dropped to generic, the closure has no typed entry.
+            calls.add(f);
+        }
+        StringBuilder al = new StringBuilder();
+        for (int i = 0; i < args.size(); i++) {
+            al.append(i == 0 ? "" : ", ").append(arg(args.get(i), f0.params[i]));
+        }
+        String t = exprTemp("Object");
+        String ti = "TI_" + n;
+        String direct = "((" + ti + ") ((PyFunction) " + t + ").entry).t(" + al + ")";
+        String g = generic.apply(t);
+        Ty rt = f0.ret.k == Ty.K.BOT ? Ty.OBJECT : f0.ret;
+        String other = rt.isObject() ? g : unbox(g, rt);
+        return new E("((" + t + " = " + value + ") instanceof PyFunction && ((PyFunction) " + t + ").entry instanceof "
+                + ti + " ? " + direct + " : " + other + ")", rt);
+    }
+
+    /// The body class closure `f`'s anonymous body extends instead of
+    /// `PyFunction.BodyN`, or null: one implementing the entry interface a
+    /// call through a value holding it tests for (see [#throughCall]).
+    String entryBodyClass(Infer.Fn f) {
+        Integer n = f == null ? null : entryOf.get(f);
+        return n == null || !typed.containsKey(f) ? null : "TB_" + n;
+    }
+
+    /// The entry method of `f`'s body (see [#entryBodyClass]): the typed
+    /// version entered with the arguments as they are, after the captured
+    /// variables it takes typed are checked; the generic body otherwise.
+    String entryMethod(Infer.Fn f) {
+        StringBuilder test = new StringBuilder();
+        StringBuilder args = new StringBuilder();
+        StringBuilder boxed = new StringBuilder();
+        for (int i = 0; i < f.params.length; i++) {
+            Ty t = f.params[i];
+            args.append(i == 0 ? "" : ", ").append(t.k == Ty.K.INT ? "q" + i + ", qb" + i : "q" + i);
+            boxed.append(i == 0 ? "" : ", ").append(t.k == Ty.K.INT ? box(dual("q" + i, "qb" + i)) : box(new E("q" + i, t)));
+        }
+        Map<String, String> fc = freeCells(f);
+        for (String cell : fc.values()) {
+            args.append(args.length() == 0 ? "" : ", ").append(cell);
+        }
+        for (Map.Entry<String, Ty> e : snapFree(f).entrySet()) {
+            String v = fc.get(e.getKey()) + "[0]";
+            test.append(test.length() == 0 ? "" : " && ").append(v).append(" instanceof ").append(clsJ(e.getValue().cls));
+            args.append(args.length() == 0 ? "" : ", ").append(unbox(v, e.getValue()));
+        }
+        String rj = retJ(f);
+        Ty rt = f.ret.k == Ty.K.BOT ? Ty.OBJECT : f.ret;
+        String fallback = "run(" + boxed + ")";
+        StringBuilder o = new StringBuilder();
+        o.append("public ").append(rj).append(" t(").append(entryParams(f)).append(") {\n");
+        String call = typed.get(f) + "(" + args + ")";
+        if (test.length() > 0) {
+            o.append("    if (").append(test).append(") {\n        return ").append(call).append(";\n    }\n");
+            o.append("    return ").append(rt.isObject() ? fallback : unbox(fallback, rt)).append(";\n");
+        } else {
+            o.append("    return ").append(call).append(";\n");
+        }
+        o.append("}\n");
+        return o.toString();
+    }
+
+    /// The entry interfaces and body classes [#throughCall] named.
+    private String entryDecls() {
+        StringBuilder o = new StringBuilder();
+        for (Map.Entry<String, Integer> e : entrySigs.entrySet()) {
+            String sig = e.getKey();
+            int p = sig.indexOf('(');
+            String ps = sig.substring(p + 1, sig.length() - 1);
+            int arity = ps.isEmpty() ? 0 : ps.split(", ").length;
+            for (String x : ps.split(", ")) {
+                if (x.startsWith("Object qb")) {
+                    arity--;
+                }
+            }
+            o.append("    interface TI_").append(e.getValue()).append(" {\n        ").append(sig.substring(0, p))
+                    .append(" t(").append(ps).append(");\n    }\n");
+            o.append("    abstract static class TB_").append(e.getValue()).append(" implements PyFunction.Body").append(arity)
+                    .append(", TI_").append(e.getValue()).append(" {\n    }\n");
+        }
+        return o.toString();
+    }
+
     /// The typed methods and their helpers, as static members of the
     /// module class.
     String members() {
         StringBuilder o = new StringBuilder();
+        o.append(entryDecls());
         for (String b : bodies.values()) {
             o.append(resolveForeign(b));
         }
