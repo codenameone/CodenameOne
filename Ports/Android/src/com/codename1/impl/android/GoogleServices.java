@@ -293,8 +293,11 @@ public final class GoogleServices {
     /// from `requestStandardIntegrityToken`, which the port also posts there.
     private static Object standardProvider;
 
-    /// Requests waiting for a prepare that is in flight; null when none is.
-    private static java.util.ArrayList<Runnable> pendingPrepare;
+    /// Requests waiting for the prepare in flight.
+    private static final java.util.ArrayList<Runnable> PENDING_PREPARE = new java.util.ArrayList<Runnable>();
+
+    /// Whether a prepare is in flight.
+    private static boolean preparing;
 
     /// Reads the configured Cloud project number, or 0 when the hint is not set.
     ///
@@ -446,16 +449,13 @@ public final class GoogleServices {
     /// Starts preparing the provider, or joins a prepare in flight. `then` runs
     /// on the main thread when the prepare ends, whatever its outcome.
     private static void prepareStandard(Context context, Runnable then) {
-        if (pendingPrepare != null) {
-            if (then != null) {
-                pendingPrepare.add(then);
-            }
+        if (then != null) {
+            PENDING_PREPARE.add(then);
+        }
+        if (preparing) {
             return;
         }
-        pendingPrepare = new java.util.ArrayList<Runnable>();
-        if (then != null) {
-            pendingPrepare.add(then);
-        }
+        preparing = true;
         try {
             Class factory = Class.forName(INTEGRITY_FACTORY);
             Object manager = factory.getMethod("createStandard", Context.class).invoke(null, context);
@@ -490,12 +490,11 @@ public final class GoogleServices {
     }
 
     private static void finishPrepare() {
-        java.util.ArrayList<Runnable> waiting = pendingPrepare;
-        pendingPrepare = null;
-        if (waiting != null) {
-            for (int i = 0; i < waiting.size(); i++) {
-                waiting.get(i).run();
-            }
+        preparing = false;
+        Runnable[] waiting = PENDING_PREPARE.toArray(new Runnable[PENDING_PREPARE.size()]);
+        PENDING_PREPARE.clear();
+        for (int i = 0; i < waiting.length; i++) {
+            waiting[i].run();
         }
     }
 
