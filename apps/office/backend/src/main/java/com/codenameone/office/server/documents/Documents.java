@@ -41,6 +41,8 @@ import com.codenameone.office.server.account.Accounts;
 import com.codenameone.office.server.policy.Policies;
 import com.codenameone.office.server.storage.OfficeStorage;
 
+import com.codenameone.office.server.scim.Groups;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -74,6 +76,7 @@ public class Documents {
     private final int compactAfter;
     private final Policies policies;
     private final OfficeStorage storage;
+    private final Groups groups;
 
     /// The document service.
     ///
@@ -87,7 +90,7 @@ public class Documents {
     /// `azblob://`, ...); the row then keeps only a stub naming the size. Unset,
     /// content stays in the row as before.
     public Documents(OfficeDocumentRepository documents, DocumentShareRepository shares,
-            Accounts accounts, Policies policies,
+            Accounts accounts, Policies policies, Groups groups,
             @Value("${office.compaction.ops:2000}") String compactAfter,
             @Value("${office.storage.url:}") String storageUrl,
             @Value("${office.storage.dir:data/blobs}") String storageDir,
@@ -96,6 +99,7 @@ public class Documents {
         this.shares = shares;
         this.accounts = accounts;
         this.policies = policies;
+        this.groups = groups;
         this.compactAfter = parseLimit(compactAfter);
         this.storage = openStorage(storageUrl, storageDir, storageBucket);
     }
@@ -212,11 +216,53 @@ public class Documents {
         if (document.getOwner().equals(username)) {
             return OWNER;
         }
-        DocumentShare share = shares.findById(DocumentShare.key(id, username));
-        if (share == null) {
+        String role = shareRole(id, username);
+        if (role == null) {
             throw notFound();
         }
-        return share.getRole();
+        return role;
+    }
+
+    /// The role `username` has through a share, direct or through a group, or
+    /// null. Of several, the one that may write wins.
+    private String shareRole(String id, String username) throws IOException {
+        DocumentShare share = shares.findById(DocumentShare.key(id, username));
+        String best = share == null ? null : share.getRole();
+        if (canWrite(best)) {
+            return best;
+        }
+        for (String group : groups.groupsOf(username)) {
+            DocumentShare g = shares.findById(DocumentShare.key(id, Groups.PREFIX + group));
+            if (g != null && (best == null || canWrite(g.getRole()))) {
+                best = g.getRole();
+            }
+        }
+        return best;
+    }
+
+    /// Whether `username` is a member of the document other than its owner,
+    /// directly or through a group.
+    public boolean isMember(String id, String username) throws IOException {
+        return shareRole(id, username) != null;
+    }
+
+    /// Everybody the document is shared with, groups expanded to their current
+    /// members; what an end-to-end encrypted document's owner wraps the key for.
+    public List<String> memberNames(String id) throws IOException {
+        List<String> out = new ArrayList<String>();
+        for (DocumentShare row : shares.findByDocumentId(id)) {
+            String name = row.getUsername();
+            if (name.startsWith(Groups.PREFIX)) {
+                for (String m : groups.membersOf(name.substring(Groups.PREFIX.length()))) {
+                    if (!out.contains(m)) {
+                        out.add(m);
+                    }
+                }
+            } else if (!out.contains(name)) {
+                out.add(name);
+            }
+        }
+        return out;
     }
 
     /// Whether the role may change the document.
@@ -233,11 +279,17 @@ public class Documents {
                 out.add(describe(document, OWNER));
             }
         }
-        List<DocumentShare> given = shares.findByUsername(username);
+        List<String> seen = new ArrayList<String>();
+        List<DocumentShare> given = new ArrayList<DocumentShare>(shares.findByUsername(username));
+        for (String group : groups.groupsOf(username)) {
+            given.addAll(shares.findByUsername(Groups.PREFIX + group));
+        }
         for (DocumentShare share : given) {
             OfficeDocument document = documents.findById(share.getDocumentId());
-            if (document != null && !document.isTrashed()) {
-                out.add(describe(document, share.getRole()));
+            if (document != null && !document.isTrashed() && !document.getOwner().equals(username)
+                    && !seen.contains(document.getId())) {
+                seen.add(document.getId());
+                out.add(describe(document, shareRole(document.getId(), username)));
             }
         }
         return out;
@@ -376,7 +428,12 @@ public class Documents {
         List<DocumentShare> rows = shares.findByDocumentId(id);
         List<ShareDto> out = new ArrayList<ShareDto>();
         for (DocumentShare row : rows) {
-            out.add(new ShareDto(row.getUsername(), row.getRole()));
+            String name = row.getUsername();
+            if (name.startsWith(Groups.PREFIX)) {
+                String display = groups.nameOf(name.substring(Groups.PREFIX.length()));
+                name = Groups.PREFIX + (display == null ? "?" : display);
+            }
+            out.add(new ShareDto(name, row.getRole()));
         }
         return out;
     }
@@ -389,11 +446,11 @@ public class Documents {
         if (!EDITOR.equals(role) && !READER.equals(role)) {
             throw new ResponseStatusException(400, "A share is an editor or a reader");
         }
-        String target = Accounts.email(with);
+        String target = shareTarget(with);
         if (target.equals(username)) {
             throw new ResponseStatusException(400, "You own this document");
         }
-        if (!accounts.exists(target)) {
+        if (!target.startsWith(Groups.PREFIX) && !accounts.exists(target)) {
             throw new ResponseStatusException(404, "There is no account with that e-mail");
         }
         DocumentShare share = shares.findById(DocumentShare.key(id, target));
@@ -411,10 +468,23 @@ public class Documents {
         return shares(username, id);
     }
 
+    /// `group:<display name>` as the stored `group:<id>`, 404 for no such group;
+    /// anything else as a folded e-mail address.
+    private String shareTarget(String with) throws IOException {
+        if (with != null && with.startsWith(Groups.PREFIX)) {
+            String id = groups.idOf(with.substring(Groups.PREFIX.length()).trim());
+            if (id == null) {
+                throw new ResponseStatusException(404, "There is no group with that name");
+            }
+            return Groups.PREFIX + id;
+        }
+        return Accounts.email(with);
+    }
+
     @Transactional(rollbackFor = IOException.class)
     public List<ShareDto> unshare(String username, String id, String with) throws IOException {
         owner(username, id);
-        String key = DocumentShare.key(id, Accounts.email(with));
+        String key = DocumentShare.key(id, shareTarget(with));
         if (shares.existsById(key)) {
             shares.deleteById(key);
         }

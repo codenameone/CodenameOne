@@ -106,18 +106,21 @@ public final class ApprovalChain {
         }
     }
 
-    /// Whether `user`, holding `roles`, is who `assignee` names. Groups are held as
-    /// roles of the same name, which is how the identity provider's groups arrive.
-    public static boolean isAssignee(String assignee, String user, Predicate<String> hasRole) {
+    /// Whether `user` is who `assignee` names: `user:<name>`, `role:<role>` (a role
+    /// `user` holds) or `group:<name>` (a SCIM-provisioned group `user` is in).
+    public static boolean isAssignee(String assignee, String user, Predicate<String> hasRole,
+            Predicate<String> inGroup) {
         if (assignee == null || user == null) {
             return false;
         }
         if (assignee.startsWith("user:")) {
             return assignee.substring(5).equals(user);
         }
-        if (assignee.startsWith("role:") || assignee.startsWith("group:")) {
-            String name = assignee.substring(assignee.indexOf(':') + 1);
-            return hasRole.test(name);
+        if (assignee.startsWith("role:")) {
+            return hasRole.test(assignee.substring(5));
+        }
+        if (assignee.startsWith("group:")) {
+            return inGroup.test(assignee.substring(6));
         }
         return assignee.equals(user);
     }

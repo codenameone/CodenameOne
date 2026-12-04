@@ -86,8 +86,8 @@ public class KeyService {
         List<KeyDto> out = new ArrayList<KeyDto>();
         OfficeDocument doc = docs.findById(id);
         add(out, doc.getOwner());
-        for (DocumentShare s : shares.findByDocumentId(id)) {
-            add(out, s.getUsername());
+        for (String member : documents.memberNames(id)) {
+            add(out, member);
         }
         return out;
     }
@@ -150,7 +150,7 @@ public class KeyService {
             throw new ResponseStatusException(400, "Not a key wrap for this epoch");
         }
         String recipient = Accounts.email(f[3]);
-        if (!recipient.equals(username) && !shares.existsById(id + "/" + recipient)) {
+        if (!recipient.equals(username) && !documents.isMember(id, recipient)) {
             throw new ResponseStatusException(400, "Wraps go to members only");
         }
         String key = id + "/" + epoch + "/" + recipient;

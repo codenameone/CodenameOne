@@ -50,6 +50,7 @@ import com.codename1.backend.security.saml2.RelyingPartyRegistrations;
 import com.codenameone.office.server.account.FederatedAccounts;
 import com.codenameone.office.server.apikeys.ApiKeyFilter;
 import com.codenameone.office.server.apikeys.ApiKeys;
+import com.codenameone.office.server.scim.ScimEndpoint;
 
 import java.io.IOException;
 
@@ -173,6 +174,18 @@ public class SecurityConfig {
                     .successHandler(SamlReturn::resume)
                     .failureHandler(providers.refusalPage()));
         }
+        return http.build();
+    }
+
+    /// SCIM provisioning: no session and no sign-in; [ScimEndpoint] checks its own
+    /// bearer token on every request.
+    @Bean
+    @Order(4)
+    public SecurityFilterChain scim(HttpSecurity http) throws IOException {
+        http.securityMatcher(ScimEndpoint.ROOT + "/**")
+                .sessionManagement(session ->
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
         return http.build();
     }
 

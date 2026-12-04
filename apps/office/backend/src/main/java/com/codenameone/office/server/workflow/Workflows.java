@@ -36,6 +36,8 @@ import com.codenameone.office.server.Ids;
 import com.codenameone.office.server.policy.AuditEntry;
 import com.codenameone.office.server.policy.AuditEntryRepository;
 
+import com.codenameone.office.server.scim.Groups;
+
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -55,13 +57,26 @@ public class Workflows {
     private final WorkflowInstanceRepository instances;
     private final WorkflowEventRepository events;
     private final AuditEntryRepository audit;
+    private final Groups groups;
 
     public Workflows(WorkflowDefinitionRepository definitions, WorkflowInstanceRepository instances,
-            WorkflowEventRepository events, AuditEntryRepository audit) {
+            WorkflowEventRepository events, AuditEntryRepository audit, Groups groups) {
+        this.groups = groups;
         this.definitions = definitions;
         this.instances = instances;
         this.events = events;
         this.audit = audit;
+    }
+
+    /// Whether `actor` is in the named group; a lookup that fails counts as no.
+    private Predicate<String> inGroup(String actor) {
+        return name -> {
+            try {
+                return groups.isMember(name, actor);
+            } catch (IOException ex) {
+                return false;
+            }
+        };
     }
 
     /// Every definition.
@@ -138,7 +153,7 @@ public class Workflows {
         if (!PENDING.equals(w.getState())) {
             throw new ResponseStatusException(409, "This approval is already " + w.getState());
         }
-        if (!ApprovalChain.isAssignee(w.getAssignee(), actor, hasRole)) {
+        if (!ApprovalChain.isAssignee(w.getAssignee(), actor, hasRole, inGroup(actor))) {
             throw new ResponseStatusException(403, "Only the current approver can decide this step");
         }
         List<WorkflowStepDto> steps = ApprovalChain.decode(w.getSteps());
@@ -184,7 +199,7 @@ public class Workflows {
     public List<WorkflowDto> pending(String actor, Predicate<String> hasRole) throws IOException {
         List<WorkflowDto> out = new ArrayList<>();
         for (WorkflowInstance w : instances.findByState(PENDING)) {
-            if (ApprovalChain.isAssignee(w.getAssignee(), actor, hasRole)) {
+            if (ApprovalChain.isAssignee(w.getAssignee(), actor, hasRole, inGroup(actor))) {
                 out.add(dto(w));
             }
         }
@@ -201,7 +216,7 @@ public class Workflows {
         }
         List<WorkflowEvent> all = new ArrayList<>(events.findByInstanceId(id));
         all.sort((a, b) -> a.getAt().compareTo(b.getAt()));
-        boolean allowed = actor.equals(w.getStarter()) || ApprovalChain.isAssignee(w.getAssignee(), actor, hasRole);
+        boolean allowed = actor.equals(w.getStarter()) || ApprovalChain.isAssignee(w.getAssignee(), actor, hasRole, inGroup(actor));
         List<WorkflowEventDto> out = new ArrayList<>();
         for (WorkflowEvent e : all) {
             allowed |= actor.equals(e.getActor());
