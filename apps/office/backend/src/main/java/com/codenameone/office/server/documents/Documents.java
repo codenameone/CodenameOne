@@ -51,6 +51,8 @@ import java.util.Set;
 /// answers 403.
 @Component
 public class Documents {
+    private static final String SEALED = "E1\t";
+
     public static final String OWNER = "owner";
     public static final String EDITOR = "editor";
     public static final String READER = "reader";
@@ -126,7 +128,24 @@ public class Documents {
 
     @Transactional(rollbackFor = IOException.class)
     public DocumentDto create(String owner, String title, String data) throws IOException {
+        return create(owner, title, data, false);
+    }
+
+    /// Creates a document, end-to-end encrypted or one the server may process.
+    ///
+    /// #### Parameters
+    ///
+    /// - `owner`: the owner
+    /// - `title`: the title, which stays visible to the server
+    /// - `data`: the content; ciphertext for an end-to-end encrypted document
+    /// - `endToEnd`: true when the server must only store and relay ciphertext
+    ///
+    /// #### Returns
+    ///
+    /// the document
+    public DocumentDto create(String owner, String title, String data, boolean endToEnd) throws IOException {
         OfficeDocument document = new OfficeDocument();
+        document.setEndToEnd(endToEnd);
         document.setId(Ids.next());
         document.setOwner(owner);
         document.setTitle(title(title, "Untitled"));
@@ -247,6 +266,9 @@ public class Documents {
         if (document == null || text == null) {
             return "";
         }
+        if (document.isEndToEnd()) {
+            return appendSealed(document, text);
+        }
         String log = document.getOps();
         Map<String, Long> covered = OpCodec.decodeVersion(document.getSnapshotVersion());
         Set<String> seen = new HashSet<String>();
@@ -281,6 +303,68 @@ public class Documents {
         return accepted.toString();
     }
 
+    /// Stores sealed lines of an end-to-end encrypted document as they are: the server
+    /// reads only the id slot (`seq@replica`) to drop duplicates and acknowledge, and
+    /// refuses a plain operation line, which would put plaintext in the store.
+    private String appendSealed(OfficeDocument document, String text) throws IOException {
+        String log = document.getOps();
+        Set<String> seen = new HashSet<String>();
+        int at = 0;
+        while (at < log.length()) {
+            int end = lineEnd(log, at);
+            String opId = opId(log, at, end);
+            if (opId != null) {
+                seen.add(opId);
+            }
+            at = end + 1;
+        }
+        StringBuilder accepted = new StringBuilder();
+        at = 0;
+        while (at < text.length()) {
+            int end = lineEnd(text, at);
+            int stop = end > at && text.charAt(end - 1) == '\r' ? end - 1 : end;
+            String opId = opId(text, at, stop);
+            if (opId != null && text.startsWith(SEALED, at) && seen.add(opId)) {
+                accepted.append(text, at, stop).append('\n');
+            }
+            at = end + 1;
+        }
+        if (accepted.length() > 0) {
+            document.setOps(log + accepted);
+            document.setUpdatedAt(Instant.now());
+            documents.save(document);
+        }
+        return accepted.toString();
+    }
+
+    /// Fails for an end-to-end encrypted document. Anything that reads a document's
+    /// content on the server (assistants, search, export, conversion) calls this first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `username`: the caller
+    /// - `id`: the document
+    ///
+    /// #### Returns
+    ///
+    /// the document, which the server may process
+    ///
+    /// #### Throws
+    ///
+    /// - `ResponseStatusException`: 409 when the document is end-to-end encrypted
+    public OfficeDocument requireProcessable(String username, String id) throws IOException {
+        role(username, id);
+        OfficeDocument document = documents.findById(id);
+        if (document == null) {
+            throw new ResponseStatusException(404, "No such document");
+        }
+        if (document.isEndToEnd()) {
+            throw new ResponseStatusException(409, "This document is end-to-end encrypted; "
+                    + "the server cannot read it, so this feature is not available for it");
+        }
+        return document;
+    }
+
     private static boolean isNew(String line, Map<String, Long> covered) {
         Op op;
         try {
@@ -298,6 +382,10 @@ public class Documents {
     /// finds what it refers to. Nothing is lost when an operation cannot apply
     /// yet (one it follows never arrived): the log is then left as it is.
     public static void compact(OfficeDocument document) {
+        if (document.isEndToEnd()) {
+            // ciphertext: there is nothing the server could apply
+            return;
+        }
         CollabDocument doc = document.getSnapshot().length() == 0 ? new CollabDocument(SERVER_REPLICA)
                 : CollabDocument.fromSnapshot(SERVER_REPLICA, document.getSnapshot());
         doc.receiveAll(OpCodec.decodeAll(document.getOps()));

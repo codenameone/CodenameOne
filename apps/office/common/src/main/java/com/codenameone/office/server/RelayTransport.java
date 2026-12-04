@@ -533,7 +533,7 @@ public final class RelayTransport implements CollabSession.Transport {
         try {
             return s.getBytes("UTF-8");
         } catch (java.io.UnsupportedEncodingException e) {
-            throw new IllegalStateException(e.toString());
+            throw new IllegalStateException(e.toString()); //NOPMD PreserveStackTrace - every platform has UTF-8
         }
     }
 

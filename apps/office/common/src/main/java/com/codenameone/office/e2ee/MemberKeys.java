@@ -43,8 +43,8 @@ public final class MemberKeys {
     public MemberKeys(String member, int signAlgorithm, byte[] signPublic, byte[] kemPublic) {
         this.member = member;
         this.signAlgorithm = signAlgorithm;
-        this.signPublic = signPublic;
-        this.kemPublic = kemPublic;
+        this.signPublic = Ed25519Signer.copy(signPublic);
+        this.kemPublic = Ed25519Signer.copy(kemPublic);
     }
 
     /// The member id.

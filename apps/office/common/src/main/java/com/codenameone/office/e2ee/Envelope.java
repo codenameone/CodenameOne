@@ -95,7 +95,7 @@ final class Envelope {
         try {
             return s.getBytes("UTF-8");
         } catch (UnsupportedEncodingException e) {
-            throw new IllegalStateException(e.toString());
+            throw new IllegalStateException(e.toString()); //NOPMD PreserveStackTrace - every platform has UTF-8
         }
     }
 
@@ -103,7 +103,7 @@ final class Envelope {
         try {
             return new String(b, "UTF-8");
         } catch (UnsupportedEncodingException e) {
-            throw new IllegalStateException(e.toString());
+            throw new IllegalStateException(e.toString()); //NOPMD PreserveStackTrace - every platform has UTF-8
         }
     }
 

@@ -65,6 +65,13 @@ public class OfficeDocument {
     @Column(nullable = false)
     private String snapshotVersion = "";
 
+    /// True for an end-to-end encrypted document: `data` and every line of `ops`
+    /// are ciphertext only the members can open, and the server must neither read,
+    /// compact, index nor export it. False (what existing rows read as) is the
+    /// document the server may process.
+    @Column(nullable = false)
+    private boolean endToEnd;
+
     public String getId() {
         return id;
     }
@@ -127,5 +134,13 @@ public class OfficeDocument {
 
     public void setSnapshotVersion(String snapshotVersion) {
         this.snapshotVersion = snapshotVersion;
+    }
+
+    public boolean isEndToEnd() {
+        return endToEnd;
+    }
+
+    public void setEndToEnd(boolean endToEnd) {
+        this.endToEnd = endToEnd;
     }
 }

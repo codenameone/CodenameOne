@@ -1,0 +1,74 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.server;
+
+import com.codename1.backend.annotations.Autowired;
+import com.codename1.backend.test.BackendTest;
+import com.codenameone.office.server.account.Accounts;
+import com.codenameone.office.server.documents.Documents;
+import com.codenameone.office.server.documents.OfficeDocument;
+import com.codenameone.office.server.documents.OfficeDocumentRepository;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+/// An end-to-end encrypted document: the server stores sealed lines verbatim, refuses
+/// plain operation lines, never compacts, and refuses to process the content.
+@BackendTest
+class EndToEndStoreTest {
+    private static final String MARKER = "ZebraPlaintextMarker";
+
+    @Autowired
+    private Documents documents;
+    @Autowired
+    private OfficeDocumentRepository repository;
+    @Autowired
+    private Accounts accounts;
+
+    @Test
+    void sealedLinesAreStoredAsTheyAreAndPlainOnesRefused() throws Exception {
+        String alice = Http.account(accounts, "alice-e2ee");
+        String id = documents.create(alice, "Untitled", "", true).id();
+        String sealed = "E1\t3@r1\t1\talice\tops\t1\tAAAA\tBBBB\tCCCC";
+        String plain = "i\t4@r1\tdoc\t" + MARKER;
+        assertEquals(sealed + "\n", documents.appendOps(id, sealed + "\n" + plain));
+        // the same id again is a duplicate
+        assertEquals("", documents.appendOps(id, sealed));
+        OfficeDocument stored = repository.findById(id);
+        assertTrue(stored.isEndToEnd());
+        assertFalse((stored.getOps() + stored.getSnapshot() + stored.getData()).indexOf(MARKER) >= 0);
+        Documents.compact(stored);
+        assertEquals("", stored.getSnapshot());
+        try {
+            documents.requireProcessable(alice, id);
+            fail("an end-to-end encrypted document must not be processed");
+        } catch (RuntimeException expected) {
+            assertTrue(String.valueOf(expected.getMessage()).indexOf("end-to-end encrypted") >= 0);
+        }
+        String legacy = documents.create(alice, "Legacy", "").id();
+        assertFalse(documents.requireProcessable(alice, legacy).isEndToEnd());
+    }
+}

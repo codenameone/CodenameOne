@@ -169,4 +169,17 @@
     </Or>
     <Bug pattern="EI_EXPOSE_STATIC_REP2,MS_EXPOSE_REP"/>
   </Match>
+  <!-- The transport seals with the live crypto state of the document: epochs and the
+       replay table it advances are shared with the code that rotates keys. -->
+  <Match>
+    <Class name="com.codenameone.office.server.RelayTransport"/>
+    <Method name="setCrypto"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+  <!-- null is the refusal: a forged, tampered or replayed envelope, or text that is
+       not one. An empty array would be a valid empty message. -->
+  <Match>
+    <Package name="com.codenameone.office.e2ee"/>
+    <Bug pattern="PZLA_PREFER_ZERO_LENGTH_ARRAYS"/>
+  </Match>
 </FindBugsFilter>
