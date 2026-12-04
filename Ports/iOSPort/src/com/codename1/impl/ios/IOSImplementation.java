@@ -145,6 +145,7 @@ public class IOSImplementation extends CodenameOneImplementation {
     private boolean disableUIWebView=true;
     private static boolean gallerySelectMultiple;
     public static IOSNative nativeInstance = new IOSNative();
+    static final IOSFeatureNative featureNative = new IOSFeatureNative();
     /// The Catalyst desktop-windowing natives. Separate from nativeInstance because
     /// ParparVM mangles the declaring class into every C symbol, which makes the class
     /// the unit at which a native can be kept out of a port -- and the native macOS
@@ -12417,9 +12418,9 @@ public class IOSImplementation extends CodenameOneImplementation {
                 if (span <= 0) {
                     continue;
                 }
-                if (i % 2 == 1) {
+                if ((i & 1) != 0) {
                     // 1 LIGHT, 2 MEDIUM, 3 HEAVY in com.codename1.ui.Haptics.
-                    nat.hapticFeedback(span <= 20 ? 1 : span <= 60 ? 2 : 3);
+                    featureNative.hapticFeedback(span <= 20 ? 1 : span <= 60 ? 2 : 3);
                 }
                 Util.sleep((int) span);
             }
@@ -12466,7 +12467,7 @@ public class IOSImplementation extends CodenameOneImplementation {
         public void run() {
             for (int i = 0; i < 1200 && status == 1; i++) {
                 Util.sleep(100);
-                status = nat.permissionStatus(kind);
+                status = featureNative.permissionStatus(kind);
             }
         }
     }
@@ -17252,12 +17253,12 @@ public class IOSImplementation extends CodenameOneImplementation {
 
         @Override
         public boolean isHapticsSupported() {
-            return nativeInstance.isHapticsSupported();
+            return featureNative.isHapticsSupported();
         }
 
         @Override
         public void hapticFeedback(int type) {
-            nativeInstance.hapticFeedback(type);
+            featureNative.hapticFeedback(type);
         }
 
         /// iOS has no vibration pattern call, so the pattern plays as a timed
@@ -17265,7 +17266,7 @@ public class IOSImplementation extends CodenameOneImplementation {
         /// impact whose weight follows the span's length.
         @Override
         public void hapticPattern(long[] timings) {
-            if (!nativeInstance.isHapticsSupported()) {
+            if (!featureNative.isHapticsSupported()) {
                 super.hapticPattern(timings);
                 return;
             }
@@ -17282,12 +17283,12 @@ public class IOSImplementation extends CodenameOneImplementation {
 
         @Override
         public void setStatusBarStyle(int style) {
-            nativeInstance.setStatusBarStyleNative(style);
+            featureNative.setStatusBarStyleNative(style);
         }
 
         @Override
         public void setStatusBarHidden(boolean hidden) {
-            nativeInstance.setStatusBarHiddenNative(hidden);
+            featureNative.setStatusBarHiddenNative(hidden);
         }
 
         @Override
@@ -17296,7 +17297,7 @@ public class IOSImplementation extends CodenameOneImplementation {
             if (kind < 0) {
                 return super.checkPermission(permission);
             }
-            return nativeInstance.permissionStatus(kind);
+            return featureNative.permissionStatus(kind);
         }
 
         /// The native request returns at once; the answer is the status once it
@@ -17311,16 +17312,16 @@ public class IOSImplementation extends CodenameOneImplementation {
             if (kind < 0) {
                 return super.requestPermission(permission, reason);
             }
-            int status = nativeInstance.permissionStatus(kind);
+            int status = featureNative.permissionStatus(kind);
             if (status != 1) {
                 return status;
             }
-            if (!nativeInstance.canPromptPermission(kind)) {
+            if (!featureNative.canPromptPermission(kind)) {
                 com.codename1.io.Log.p("Permission " + permission
                         + " cannot be requested: no usage description in the Info.plist");
                 return 3;
             }
-            nativeInstance.requestPermissionNative(kind);
+            featureNative.requestPermissionNative(kind);
             PermissionPoll poll = new PermissionPoll(nativeInstance, kind);
             if (Display.getInstance().isEdt()) {
                 Display.getInstance().invokeAndBlock(poll);
@@ -17332,36 +17333,36 @@ public class IOSImplementation extends CodenameOneImplementation {
 
         @Override
         public boolean isScreenBrightnessSupported() {
-            return nativeInstance.getScreenBrightness() >= 0;
+            return featureNative.getScreenBrightness() >= 0;
         }
 
         @Override
         public float getScreenBrightness() {
-            return nativeInstance.getScreenBrightness();
+            return featureNative.getScreenBrightness();
         }
 
         @Override
         public boolean setScreenBrightness(float level) {
-            if (nativeInstance.getScreenBrightness() < 0) {
+            if (featureNative.getScreenBrightness() < 0) {
                 return false;
             }
-            nativeInstance.setScreenBrightness(level);
+            featureNative.setScreenBrightness(level);
             return true;
         }
 
         @Override
         public int getBatteryLevel() {
-            return nativeInstance.getBatteryLevel();
+            return featureNative.getBatteryLevel();
         }
 
         @Override
         public int getBatteryState() {
-            return nativeInstance.getBatteryState();
+            return featureNative.getBatteryState();
         }
 
         @Override
         public boolean isLowPowerMode() {
-            return nativeInstance.isLowPowerMode();
+            return featureNative.isLowPowerMode();
         }
 
         @Override
@@ -17377,7 +17378,7 @@ public class IOSImplementation extends CodenameOneImplementation {
                 com.codename1.util.SuccessCallback<Boolean> callback) {
             mediaSaveCounter++;
             MEDIA_SAVES.put(Integer.valueOf(mediaSaveCounter), callback);
-            nativeInstance.saveToPhotoLibrary(unfile(path), video, mediaSaveCounter);
+            featureNative.saveToPhotoLibrary(unfile(path), video, mediaSaveCounter);
         }
     }
 
@@ -17385,12 +17386,12 @@ public class IOSImplementation extends CodenameOneImplementation {
 
         @Override
         public boolean isPlatformPaySupported() {
-            return nativeInstance.isApplePayAvailable(null);
+            return featureNative.isApplePayAvailable(null);
         }
 
         @Override
         public void isPlatformPayReady(String merchantId, String networks, SuccessCallback<Boolean> callback) {
-            callback.onSucess(Boolean.valueOf(nativeInstance.isApplePayAvailable(networks)));
+            callback.onSucess(Boolean.valueOf(featureNative.isApplePayAvailable(networks)));
         }
 
         @Override
@@ -17407,13 +17408,13 @@ public class IOSImplementation extends CodenameOneImplementation {
                 return;
             }
             applePayCallback = callback;
-            nativeInstance.requestApplePay(merchantId, countryCode, currencyCode,
+            featureNative.requestApplePay(merchantId, countryCode, currencyCode,
                     label == null ? "" : label, amount, networks);
         }
 
         @Override
         public void completePlatformPayment(boolean success) {
-            nativeInstance.completeApplePay(success);
+            featureNative.completeApplePay(success);
         }
     }
 
@@ -17421,12 +17422,12 @@ public class IOSImplementation extends CodenameOneImplementation {
 
         @Override
         public boolean isCastSupported(int kind) {
-            return kind == 0 && nativeInstance.isAirPlaySupported();
+            return kind == 0 && featureNative.isAirPlaySupported();
         }
 
         @Override
         public boolean showCastRoutePicker(int kind) {
-            return kind == 0 && nativeInstance.showAirPlayPicker();
+            return kind == 0 && featureNative.showAirPlayPicker();
         }
     }
 }

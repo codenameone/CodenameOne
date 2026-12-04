@@ -4714,7 +4714,7 @@ void com_codename1_impl_ios_IOSNative_vibrate___int(CN1_THREAD_STATE_MULTI_ARG J
 #define CN1_HAPTIC_WARNING 21
 #define CN1_HAPTIC_ERROR 22
 
-JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isHapticsSupported___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_isHapticsSupported___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
 #if TARGET_OS_IOS
     return JAVA_TRUE;
 #else
@@ -4722,7 +4722,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isHapticsSupported___R_boolean(CN1
 #endif
 }
 
-void com_codename1_impl_ios_IOSNative_hapticFeedback___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT type) {
+void com_codename1_impl_ios_IOSFeatureNative_hapticFeedback___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT type) {
 #if TARGET_OS_IOS
     dispatch_async(dispatch_get_main_queue(), ^{
         if (type == CN1_HAPTIC_SELECTION) {
@@ -4766,7 +4766,7 @@ void com_codename1_impl_ios_IOSNative_hapticFeedback___int(CN1_THREAD_STATE_MULT
 #endif
 }
 
-JAVA_FLOAT com_codename1_impl_ios_IOSNative_getScreenBrightness___R_float(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+JAVA_FLOAT com_codename1_impl_ios_IOSFeatureNative_getScreenBrightness___R_float(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
 #if TARGET_OS_IOS
     return (JAVA_FLOAT)[UIScreen mainScreen].brightness;
 #else
@@ -4778,7 +4778,7 @@ JAVA_FLOAT com_codename1_impl_ios_IOSNative_getScreenBrightness___R_float(CN1_TH
 static CGFloat cn1SystemBrightness = -1;
 #endif
 
-void com_codename1_impl_ios_IOSNative_setScreenBrightness___float(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_FLOAT level) {
+void com_codename1_impl_ios_IOSFeatureNative_setScreenBrightness___float(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_FLOAT level) {
 #if TARGET_OS_IOS
     dispatch_async(dispatch_get_main_queue(), ^{
         // iOS has no per-window brightness: remember the system value the
@@ -4817,7 +4817,7 @@ void com_codename1_impl_ios_IOSNative_setScreenBrightness___float(CN1_THREAD_STA
 // catalog's string turns on INCLUDE_PHOTOLIBRARYADD_USAGE; without it the calls
 // are not compiled, so an app that never saves to the library does not
 // reference the API with no purpose string (ITMS-90683).
-void com_codename1_impl_ios_IOSNative_saveToPhotoLibrary___java_lang_String_boolean_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT path, JAVA_BOOLEAN video, JAVA_INT requestId) {
+void com_codename1_impl_ios_IOSFeatureNative_saveToPhotoLibrary___java_lang_String_boolean_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT path, JAVA_BOOLEAN video, JAVA_INT requestId) {
 #if TARGET_OS_IOS && defined(INCLUDE_PHOTOLIBRARYADD_USAGE)
     NSString *file = toNSString(CN1_THREAD_STATE_PASS_ARG path);
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -4850,7 +4850,7 @@ void com_codename1_impl_ios_IOSNative_saveToPhotoLibrary___java_lang_String_bool
 #endif
 }
 
-JAVA_INT com_codename1_impl_ios_IOSNative_getBatteryLevel___R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+JAVA_INT com_codename1_impl_ios_IOSFeatureNative_getBatteryLevel___R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
 #if TARGET_OS_IOS
     UIDevice *d = [UIDevice currentDevice];
     if (!d.batteryMonitoringEnabled) {
@@ -4866,7 +4866,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getBatteryLevel___R_int(CN1_THREAD_STA
 #endif
 }
 
-JAVA_INT com_codename1_impl_ios_IOSNative_getBatteryState___R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+JAVA_INT com_codename1_impl_ios_IOSFeatureNative_getBatteryState___R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
 #if TARGET_OS_IOS
     UIDevice *d = [UIDevice currentDevice];
     if (!d.batteryMonitoringEnabled) {
@@ -4884,7 +4884,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getBatteryState___R_int(CN1_THREAD_STA
 #endif
 }
 
-JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isLowPowerMode___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_isLowPowerMode___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
 #if TARGET_OS_IOS
     return [NSProcessInfo processInfo].lowPowerModeEnabled ? JAVA_TRUE : JAVA_FALSE;
 #else
@@ -24726,7 +24726,7 @@ static BOOL cn1ViewControllerStatusBarAppearance() {
 }
 #endif
 
-void com_codename1_impl_ios_IOSNative_setStatusBarStyleNative___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT style) {
+void com_codename1_impl_ios_IOSFeatureNative_setStatusBarStyleNative___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT style) {
 #if TARGET_OS_IOS
     dispatch_async(dispatch_get_main_queue(), ^{
         cn1StatusBarStyle = style;
@@ -24750,7 +24750,7 @@ void com_codename1_impl_ios_IOSNative_setStatusBarStyleNative___int(CN1_THREAD_S
 #endif
 }
 
-void com_codename1_impl_ios_IOSNative_setStatusBarHiddenNative___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN hidden) {
+void com_codename1_impl_ios_IOSFeatureNative_setStatusBarHiddenNative___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN hidden) {
 #if TARGET_OS_IOS
     dispatch_async(dispatch_get_main_queue(), ^{
         cn1UserStatusBarHidden = hidden ? YES : NO;
@@ -24817,7 +24817,7 @@ static JAVA_INT cn1AvStatus(AVMediaType type) {
 }
 #endif
 
-JAVA_INT com_codename1_impl_ios_IOSNative_permissionStatus___int_R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT kind) {
+JAVA_INT com_codename1_impl_ios_IOSFeatureNative_permissionStatus___int_R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT kind) {
 #if TARGET_OS_IOS
     switch (kind) {
         case 0:
@@ -24904,7 +24904,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_permissionStatus___int_R_int(CN1_THREA
 #endif
 }
 
-void com_codename1_impl_ios_IOSNative_requestPermissionNative___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT kind) {
+void com_codename1_impl_ios_IOSFeatureNative_requestPermissionNative___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT kind) {
 #if TARGET_OS_IOS
     dispatch_async(dispatch_get_main_queue(), ^{
         switch (kind) {
@@ -24965,7 +24965,7 @@ void com_codename1_impl_ios_IOSNative_requestPermissionNative___int(CN1_THREAD_S
 // the Info.plist lacks the usage description, and none for a feature this
 // build did not compile in. IOSImplementation then answers at once instead of
 // polling for an answer that cannot come.
-JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_canPromptPermission___int_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT kind) {
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_canPromptPermission___int_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT kind) {
 #if TARGET_OS_IOS
     NSString *key = nil;
     switch (kind) {
@@ -25017,7 +25017,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_canPromptPermission___int_R_boolea
 
 // AirPlay route picker for com.codename1.media.Cast. AVRoutePickerView has
 // no call that opens it, so the picker's own button is sent a tap.
-JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isAirPlaySupported___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_isAirPlaySupported___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
 #if TARGET_OS_IOS && defined(CN1_USE_AVKIT)
     return JAVA_TRUE;
 #else
@@ -25025,7 +25025,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isAirPlaySupported___R_boolean(CN1
 #endif
 }
 
-JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_showAirPlayPicker___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_showAirPlayPicker___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
 #if TARGET_OS_IOS && defined(CN1_USE_AVKIT)
     // Best effort: AVRoutePickerView has no public call that opens it, so the
     // button it hosts is sent a tap. The answer is whether such a button was
@@ -25173,7 +25173,7 @@ static PKPaymentAuthorizationController *cn1ApplePayController = nil;
 #endif
 @end
 
-JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isApplePayAvailable___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT networks) {
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_isApplePayAvailable___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT networks) {
     if (networks == JAVA_NULL) {
         return [PKPaymentAuthorizationController canMakePayments] ? JAVA_TRUE : JAVA_FALSE;
     }
@@ -25181,7 +25181,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isApplePayAvailable___java_lang_St
     return [PKPaymentAuthorizationController canMakePaymentsUsingNetworks:n] ? JAVA_TRUE : JAVA_FALSE;
 }
 
-void com_codename1_impl_ios_IOSNative_requestApplePay___java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT merchantId, JAVA_OBJECT country, JAVA_OBJECT currency, JAVA_OBJECT label, JAVA_OBJECT amount, JAVA_OBJECT networks) {
+void com_codename1_impl_ios_IOSFeatureNative_requestApplePay___java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT merchantId, JAVA_OBJECT country, JAVA_OBJECT currency, JAVA_OBJECT label, JAVA_OBJECT amount, JAVA_OBJECT networks) {
     PKPaymentRequest *req = [[PKPaymentRequest alloc] init];
     req.merchantIdentifier = toNSString(CN1_THREAD_STATE_PASS_ARG merchantId);
     req.countryCode = toNSString(CN1_THREAD_STATE_PASS_ARG country);
@@ -25221,7 +25221,7 @@ void com_codename1_impl_ios_IOSNative_requestApplePay___java_lang_String_java_la
 #endif
 }
 
-void com_codename1_impl_ios_IOSNative_completeApplePay___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN success) {
+void com_codename1_impl_ios_IOSFeatureNative_completeApplePay___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN success) {
     dispatch_async(dispatch_get_main_queue(), ^{
         [cn1ApplePayDelegate completeWithSuccess:(success ? YES : NO)];
     });
@@ -25229,16 +25229,16 @@ void com_codename1_impl_ios_IOSNative_completeApplePay___boolean(CN1_THREAD_STAT
 
 #else
 
-JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isApplePayAvailable___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT networks) {
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_isApplePayAvailable___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT networks) {
     return JAVA_FALSE;
 }
 
-void com_codename1_impl_ios_IOSNative_requestApplePay___java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT merchantId, JAVA_OBJECT country, JAVA_OBJECT currency, JAVA_OBJECT label, JAVA_OBJECT amount, JAVA_OBJECT networks) {
+void com_codename1_impl_ios_IOSFeatureNative_requestApplePay___java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT merchantId, JAVA_OBJECT country, JAVA_OBJECT currency, JAVA_OBJECT label, JAVA_OBJECT amount, JAVA_OBJECT networks) {
     // Mention keeps IOSImplementation.applePayResult alive for the
     // dead-code pass: com_codename1_impl_ios_IOSImplementation_applePayResult___java_lang_String
 }
 
-void com_codename1_impl_ios_IOSNative_completeApplePay___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN success) {
+void com_codename1_impl_ios_IOSFeatureNative_completeApplePay___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN success) {
 }
 
 #endif
