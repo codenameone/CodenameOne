@@ -130,4 +130,18 @@ public interface VersionStore {
     ///
     /// the operations, empty for a file that was never shared
     List<com.codename1.collab.Op> getHistory();
+
+    /// The people behind collaboration replicas, as the file recorded them.
+    ///
+    /// #### Returns
+    ///
+    /// replica id to display name, empty when nobody is known
+    java.util.Map<String, String> getReplicaNames();
+
+    /// This device's replica in the open collaboration session.
+    ///
+    /// #### Returns
+    ///
+    /// the replica id, or null when the file is not shared
+    String getLocalReplica();
 }

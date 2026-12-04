@@ -66,6 +66,7 @@ public final class OfficeServer {
     private static final String API_KEY = "office.server.api";
     private static final String WS_KEY = "office.server.ws";
     private static final String NAME_KEY = "office.server.name";
+    private static final String USER_KEY = "office.server.user";
 
     /// Reports a failure.
     public interface Failed {
@@ -227,6 +228,16 @@ public final class OfficeServer {
         return t != null && t.getAccessToken() != null;
     }
 
+    /// The account this device signed in with, as the e-mail address it was typed as; what
+    /// a file records as the name behind this device's edits.
+    ///
+    /// #### Returns
+    ///
+    /// the account, or `null` when nobody signed in with a password on this device
+    public static String user() {
+        return Preferences.get(USER_KEY, (String) null);
+    }
+
     /// The server's name as it describes itself.
     ///
     /// #### Returns
@@ -347,6 +358,7 @@ public final class OfficeServer {
                     }
                     authorizer.setTokens(tokens);
                     store.save(storeKey(base), tokens);
+                    Preferences.set(USER_KEY, asciiLower(email.trim()));
                     // the browser session was only the way to the code
                     Step end = new Step("POST", server + "/logout");
                     end.addRequestHeader("Cookie", login.session);
@@ -359,6 +371,7 @@ public final class OfficeServer {
 
     /// Forgets the tokens for the current server.
     public static void signOut() {
+        Preferences.delete(USER_KEY);
         if (authorizer != null) {
             authorizer.signOut();
         }

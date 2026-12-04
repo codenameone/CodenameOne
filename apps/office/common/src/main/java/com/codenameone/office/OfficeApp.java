@@ -456,6 +456,11 @@ public class OfficeApp extends Lifecycle {
         @Override
         public void addVersion(Version v) {
             CollabSession live = doc.session[0];
+            if (live != null) {
+                // the person behind this device's replica, so the history can name them
+                file.putReplicaName(live.getDocument().getReplica(),
+                        OfficeServer.user());
+            }
             if (live != null && v.clock == null) {
                 // the version's place in the operation history, so a later comparison can say
                 // in which version each edit was first saved
@@ -470,6 +475,17 @@ public class OfficeApp extends Lifecycle {
         public List<com.codename1.collab.Op> getHistory() {
             CollabSession live = doc.session[0];
             return live != null ? live.getDocument().getLog() : file.getHistory();
+        }
+
+        @Override
+        public java.util.Map<String, String> getReplicaNames() {
+            return file.getReplicaNames();
+        }
+
+        @Override
+        public String getLocalReplica() {
+            CollabSession live = doc.session[0];
+            return live != null ? live.getDocument().getReplica() : null;
         }
     }
 

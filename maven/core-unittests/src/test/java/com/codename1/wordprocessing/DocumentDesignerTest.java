@@ -201,4 +201,16 @@ class DocumentDesignerTest extends UITestBase {
         assertTrue(((Paragraph) back.blocks.get(1)).keepNext);
         assertEquals(DesignSystem.REPORT.headingFont(null), back.theme.majorFont);
     }
+
+    @Test
+    void wideLandscapePageRunsInTwoColumns() {
+        Document portrait = ugly();
+        Document landscape = portrait.withPage(PageSpec.A4.rotated());
+        for (DesignSystem d : DesignSystem.builtIn()) {
+            assertEquals(1, DocumentDesigner.apply(portrait, d).page.columns, d.name);
+            PageSpec wide = DocumentDesigner.apply(landscape, d).page;
+            assertEquals(2, wide.columns, d.name);
+            assertTrue(wide.left < wide.width / 4, d.name);
+        }
+    }
 }

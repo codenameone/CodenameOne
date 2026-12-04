@@ -61,6 +61,8 @@ public final class OfficeFile implements VersionStore {
     private int nextId = 1;
     private String password;
     private final List<Version> versions = new ArrayList<Version>();
+    // replica id -> the person behind it, so a version or a change can name a person
+    private final Map<String, String> replicaNames = new java.util.TreeMap<String, String>();
     // while reading: the manifest number of each entry of versions, which a damaged or
     // skipped entry makes differ from its position
     private final List<Integer> versionIndex = new ArrayList<Integer>();
@@ -151,6 +153,44 @@ public final class OfficeFile implements VersionStore {
     @Override
     public void addVersion(Version v) {
         versions.add(v);
+    }
+
+    /// Records the person behind a collaboration replica, kept in the file so versions and
+    /// changes made on that replica name them later, on any device.
+    ///
+    /// #### Parameters
+    ///
+    /// - `replica`: the replica id
+    ///
+    /// - `name`: the person's display name; null or empty is ignored
+    public void putReplicaName(String replica, String name) {
+        if (replica == null || name == null || replica.length() == 0 || replica.indexOf(' ') >= 0) {
+            return;
+        }
+        String n = name.replace('\n', ' ').trim();
+        if (n.length() > 0) {
+            replicaNames.put(replica, n);
+        }
+    }
+
+    /// The people behind replicas, as `putReplicaName` recorded them.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the replica-to-name map
+    @Override
+    public Map<String, String> getReplicaNames() {
+        return new java.util.TreeMap<String, String>(replicaNames);
+    }
+
+    /// A file on its own has no session, so no replica of this device.
+    ///
+    /// #### Returns
+    ///
+    /// null
+    @Override
+    public String getLocalReplica() {
+        return null;
     }
 
     /// The markup format the document is restricted to.
@@ -354,6 +394,9 @@ public final class OfficeFile implements VersionStore {
         for (Part p : parts.values()) {
             manifest.append(p.getId()).append(' ').append(p.getKind().getId()).append('\n');
         }
+        for (Map.Entry<String, String> e : replicaNames.entrySet()) {
+            manifest.append("replica ").append(e.getKey()).append(' ').append(e.getValue()).append('\n');
+        }
         for (int i = 0; i < versions.size(); i++) {
             Version v = versions.get(i);
             manifest.append("version ").append(i).append(' ').append(v.time).append(' ')
@@ -496,6 +539,13 @@ public final class OfficeFile implements VersionStore {
             if (line.startsWith("versionkind ") || line.startsWith("versionby ")
                     || line.startsWith("versionclock ")) {
                 meta.add(line);
+                continue;
+            }
+            if (line.startsWith("replica ")) {
+                int sp = line.indexOf(' ', 8);
+                if (sp > 8) {
+                    f.putReplicaName(line.substring(8, sp), line.substring(sp + 1));
+                }
                 continue;
             }
             if (line.startsWith("markup ")) {

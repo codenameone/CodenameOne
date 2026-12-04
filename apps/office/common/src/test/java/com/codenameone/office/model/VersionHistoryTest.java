@@ -99,4 +99,19 @@ public class VersionHistoryTest {
         assertNull(changes.get(1).author);
         assertEquals(-1L, changes.get(1).when);
     }
+
+    @Test
+    public void replicaNamesRoundTripAndNameTheAuthor() throws Exception {
+        OfficeFile f = new OfficeFile(PartKind.DOCUMENT, "Report");
+        f.putReplicaName("k3x9abc", "ann@example.com");
+        f.addVersion(new VersionStore.Version("Shared", 2000L, new byte[] {2}, "k3x9abc", VersionStore.SHARE, null));
+        OfficeFile back = OfficeFile.read(f.toBytes());
+        Map<String, String> names = back.getReplicaNames();
+        assertEquals("ann@example.com", names.get("k3x9abc"));
+        assertEquals("ann@example.com", VersionHistory.authorName(back.getVersions().get(0).author, names, null));
+        assertEquals("You", VersionHistory.authorName("zz9", names, "zz9"));
+        assertEquals("Someone", VersionHistory.authorName("zz9", names, "other1"));
+        assertEquals("Ann Lee", VersionHistory.authorName("Ann Lee", names, null));
+        assertNull(VersionHistory.authorName(null, names, null));
+    }
 }

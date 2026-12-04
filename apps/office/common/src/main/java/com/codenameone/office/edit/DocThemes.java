@@ -53,8 +53,8 @@ final class DocThemes {
     void register(CommandSet set) {
         String[] fonts = fontLabels();
         set.add(pick("design.theme", "Themes", FontImage.MATERIAL_STYLE, DocTheme.presetNames(), this::theme));
-        set.add(pick("design.wizard", "Design wizard", FontImage.MATERIAL_AUTO_FIX_HIGH, designNames(),
-                this::design));
+        set.add(new OfficeCommand("design.wizard", DESIGN, GROUP, "Design wizard", FontImage.MATERIAL_AUTO_FIX_HIGH,
+                a -> DesignWizard.show(view.getModel())).arg(join(designNames()), this::design));
         set.add(pick("design.themeColors", "Colors", FontImage.MATERIAL_PALETTE, DocTheme.presetNames(),
                 this::colors));
         set.add(pick("design.themeFonts", "Fonts", FontImage.MATERIAL_FONT_DOWNLOAD, fonts, this::fonts));

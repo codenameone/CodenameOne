@@ -298,7 +298,8 @@ final class DocFileExtras {
         for (int i = 0; i < versions.size(); i++) {
             final int n = i;
             VersionStore.Version v = versions.get(i);
-            String by = v.author == null ? "" : ", " + v.author;
+            String name = VersionHistory.authorName(v.author, store().getReplicaNames(), store().getLocalReplica());
+            String by = name == null ? "" : ", " + name;
             labels[i + 1] = "Restore " + v.name + " (" + new java.util.Date(v.time) + by + ")";
             acts[i + 1] = () -> tellError("Version history", restoreVersion(n));
             labels[versions.size() + i + 1] = "Compare " + v.name + " with now";
@@ -328,7 +329,8 @@ final class DocFileExtras {
         Runnable[] acts = new Runnable[labels.length];
         for (int i = 0; i < labels.length; i++) {
             final VersionHistory.Change c = changes.get(i);
-            String who = c.author == null ? "unknown" : c.author;
+            String name = VersionHistory.authorName(c.author, store().getReplicaNames(), store().getLocalReplica());
+            String who = name == null ? "unknown" : name;
             String when = c.when < 0 ? "not in a version yet" : String.valueOf(new java.util.Date(c.when));
             labels[i] = (c.before == null ? "Added: " : "Changed: ") + clip(c.after) + " - " + who + ", " + when;
             acts[i] = () -> {
@@ -400,6 +402,16 @@ final class DocFileExtras {
         @Override
         public List<com.codename1.collab.Op> getHistory() {
             return new ArrayList<com.codename1.collab.Op>();
+        }
+
+        @Override
+        public java.util.Map<String, String> getReplicaNames() {
+            return new java.util.HashMap<String, String>();
+        }
+
+        @Override
+        public String getLocalReplica() {
+            return null;
         }
     }
 

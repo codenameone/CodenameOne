@@ -203,4 +203,40 @@ public final class VersionHistory {
         }
         return "[" + b.id() + "]";
     }
+
+    /// The name to show for the author of a version or a change: the person the file records
+    /// behind the replica, "You" for this device's own replica, "Someone" for any other.
+    ///
+    /// #### Parameters
+    ///
+    /// - `author`: the replica id (or a name an older file stored), may be null
+    ///
+    /// - `names`: replica id to display name
+    ///
+    /// - `localReplica`: this device's replica, or null
+    ///
+    /// #### Returns
+    ///
+    /// the display name, or null when there is no author
+    public static String authorName(String author, Map<String, String> names, String localReplica) {
+        if (author == null) {
+            return null;
+        }
+        String n = names == null ? null : names.get(author);
+        if (n != null) {
+            return n;
+        }
+        if (author.equals(localReplica)) {
+            return "You";
+        }
+        // a replica id is digits and lower case letters; anything else is a name an older
+        // file stored as the author
+        for (int i = 0; i < author.length(); i++) {
+            char c = author.charAt(i);
+            if (!(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'z')) {
+                return author;
+            }
+        }
+        return "Someone";
+    }
 }

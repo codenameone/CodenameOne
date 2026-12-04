@@ -528,6 +528,12 @@ public final class DocumentDesigner {
     /// The margins that bring the body's line length to the design's measure: equal side
     /// margins, never under half an inch, and top and bottom on the baseline unit.
     private static PageSpec page(PageSpec page, DesignSystem d) {
+        float measure = d.measure * d.baseSize * d.charWidth;
+        if (page.columns <= 1 && page.width > page.height && page.width - measure > page.width / 2) {
+            // a wide landscape page: one measure would leave margins wider than the text, so
+            // the body runs in two columns of that measure instead
+            page = page.withColumns(2, page.columnGap);
+        }
         float target = d.measure * d.baseSize * d.charWidth * Math.max(1, page.columns)
                 + page.columnGap * (Math.max(1, page.columns) - 1);
         float side = Math.max(36, (page.width - target) / 2);
