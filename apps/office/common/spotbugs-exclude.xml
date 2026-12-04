@@ -5,6 +5,12 @@
   <!-- A part's bytes can be megabytes (embedded images, workbooks); copying them on
        every read would double the memory of an open file. Callers treat them as
        read only, and the accessor's documentation says so. -->
+  <!-- the one search service of the application, shared on purpose -->
+  <Match>
+    <Class name="com.codenameone.office.search.LocalSearch"/>
+    <Method name="get"/>
+    <Bug pattern="MS_EXPOSE_REP"/>
+  </Match>
   <Match>
     <Class name="com.codenameone.office.model.OfficeFile$Part"/>
     <Method name="getData"/>

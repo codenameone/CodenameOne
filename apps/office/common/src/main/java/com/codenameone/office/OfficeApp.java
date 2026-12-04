@@ -253,6 +253,12 @@ public class OfficeApp extends Lifecycle {
             }
 
             @Override
+            public void searchContents(String query) {
+                com.codenameone.office.search.SearchView.show(query,
+                        hit -> open(new FileEntry(hit.getDocumentId(), hit.getTitle(), 0)));
+            }
+
+            @Override
             public void open(FileEntry fe) {
                 try {
                     byte[] data = storage.load(fe.getId());
@@ -661,6 +667,8 @@ public class OfficeApp extends Lifecycle {
                 session[0].prepareSave();
             }
             fileId[0] = storage.save(fileId[0], file.getTitle(), file.toBytes());
+            // only this file is re-indexed, on the device and sealed under its key
+            com.codenameone.office.search.LocalSearch.get().update(fileId[0], file);
             // a live document's edits are safe only once the relay confirms them
             // (RelayTransport's ack); saving the content does not reach the peers
             if (session[0] != null && relay == null) {

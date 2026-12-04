@@ -67,6 +67,14 @@ public final class HomeScreen {
         /// Opens or imports a file from the device: an Office file, or a Word, Excel,
         /// PowerPoint, OpenDocument, Keynote, text or graphics file.
         void openFile();
+
+        /// Searches the text of the files on this device, privately.
+        ///
+        /// #### Parameters
+        ///
+        /// - `query`: what was typed
+        default void searchContents(String query) {
+        }
     }
 
     /// One place in the sidebar.
@@ -136,6 +144,12 @@ public final class HomeScreen {
         }
         final TextField search = new TextField("", "Search files", 30, TextField.ANY);
         search.setUIID("SearchInput");
+        // typing filters the names below; Enter searches inside the files, on the device
+        search.setDoneListener(e -> {
+            if (search.getText().trim().length() > 0) {
+                host.searchContents(search.getText());
+            }
+        });
         Label glass = new Label("", "SearchIcon");
         glass.setMaterialIcon(FontImage.MATERIAL_SEARCH, 3.6f);
         Container pill = new Container(new BorderLayout(), "SearchField");

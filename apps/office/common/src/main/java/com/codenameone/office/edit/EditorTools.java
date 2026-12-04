@@ -170,6 +170,29 @@ public final class EditorTools {
                         }
                     })));
         }
+        t.add(new Tool("searchDocuments", "Searches the text of every file saved on this device, privately: "
+                + "words, 'quoted phrases' in double quotes and prefixes. Returns the file, where in it, and a snippet.",
+                "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"}},\"required\":[\"query\"]}",
+                onEdt(new ToolHandler() {
+                    @Override
+                    public String invoke(String args) throws IOException {
+                        String q = arg(args, "query");
+                        if (q == null || q.length() == 0) {
+                            return "{\"error\":\"query is required\"}";
+                        }
+                        StringBuilder sb = new StringBuilder("{\"results\":[");
+                        List<com.codename1.search.SearchHit> hits =
+                                com.codenameone.office.search.LocalSearch.get().search(q, 10);
+                        for (int i = 0; i < hits.size(); i++) {
+                            com.codename1.search.SearchHit h = hits.get(i);
+                            sb.append(i == 0 ? "" : ",").append("{\"id\":\"").append(esc(h.getDocumentId()))
+                                    .append("\",\"file\":\"").append(esc(h.getTitle()))
+                                    .append("\",\"location\":\"").append(esc(h.getLocation()))
+                                    .append("\",\"snippet\":\"").append(esc(h.getSnippet())).append("\"}");
+                        }
+                        return sb.append("]}").toString();
+                    }
+                })));
         t.add(new Tool("office_open_file", "Describes the open file: its title and kind.", "{\"type\":\"object\",\"properties\":{}}",
                 onEdt(new ToolHandler() {
                     @Override
