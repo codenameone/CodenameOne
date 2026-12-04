@@ -3391,8 +3391,11 @@ extern JAVA_OBJECT cn1BibopFastNew(CODENAME_ONE_THREAD_STATE, int size, struct c
 /// on entry into the local __cn1OfferedIter (BytecodeMethod.appendMethodC), so nested
 /// calls made before this NEW -- `elements.iterator()` in a wrapper -- cannot take a
 /// buffer whose holder would then be a heap object outliving the loop's frame. Here the
-/// offer is put back for exactly this allocation, and spent either way.
+/// offer is put back for exactly this allocation, and spent either way. The class is
+/// initialized BEFORE the offer goes back: a static initializer is arbitrary code, and
+/// one that iterated would otherwise take the buffer for an object it may keep.
 #define CN1_ITER_NEW_OFFERED(X) ({ \
+    if(__builtin_expect(!__atomic_load_n(&class__##X.initialized, __ATOMIC_ACQUIRE), 0)) __STATIC_INITIALIZER_##X(threadStateData); \
     threadStateData->pendingStackIter = __cn1OfferedIter; \
     __cn1OfferedIter = 0; \
     JAVA_OBJECT __cn1ioo = CN1_ITER_NEW(X); \
