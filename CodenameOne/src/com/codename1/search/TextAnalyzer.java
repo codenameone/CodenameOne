@@ -1,0 +1,218 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.search;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Turns text into the terms a [SearchIndex] stores, without regular expressions or the
+/// locale sensitive `toLowerCase()`.
+///
+/// A token is a run of letters and digits. Each is folded: ASCII by hand, the Latin-1 and
+/// Latin Extended-A letters to their unaccented base letter (an e with an acute accent searches
+/// as `e`, a sharp s as `ss`), and any other letter through `Character.toLowerCase(char)`,
+/// which does not consult a locale. A folded term is then stemmed with a small English stemmer,
+/// so `running`, `runs` and `run` meet.
+public final class TextAnalyzer {
+    // base letter of every code point from U+0100 to U+017F, in runs of one base letter
+    private static final String LATIN_A = "aaaaaa" + "cccccccc" + "dddd" + "eeeeeeeeee" + "gggggggg"
+            + "hhhh" + "iiiiiiiiii" + "ii" + "jj" + "kkk" + "llllllllll" + "nnnnnnnnn" + "oooooo" + "oo"
+            + "rrrrrr" + "ssssssss" + "tttttt" + "uuuuuuuuuuuu" + "ww" + "yyy" + "zzzzzz" + "s";
+    // base letters of U+00C0 to U+00FF; '*' marks a non-letter, '#' a two letter fold
+    private static final String LATIN_1 = "aaaaaa#ceeeeiiiidnooooo*ouuuuy##"
+            + "aaaaaa#ceeeeiiiidnooooo*ouuuuy#y";
+
+    private TextAnalyzer() {
+    }
+
+    /// One token of a text.
+    public static final class Token {
+        /// The folded, unstemmed form.
+        public final String surface;
+        /// The stemmed form the index ranks by.
+        public final String term;
+        /// Offset of the first character in the analyzed text.
+        public final int start;
+        /// Offset after the last character in the analyzed text.
+        public final int end;
+
+        Token(String surface, String term, int start, int end) {
+            this.surface = surface;
+            this.term = term;
+            this.start = start;
+            this.end = end;
+        }
+    }
+
+    /// Whether a character is part of a token.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the character
+    ///
+    /// #### Returns
+    ///
+    /// true for letters and digits
+    public static boolean isWordChar(char c) {
+        if (c < 0x80) {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        }
+        if (c < 0xC0 || c == 0xD7 || c == 0xF7) {
+            return false;
+        }
+        // general punctuation and symbols, the ideographic space and the specials block
+        return !(c >= 0x2000 && c <= 0x2BFF) && c != 0x3000 && c < 0xFFF0;
+    }
+
+    private static void fold(char c, StringBuilder out) {
+        if (c < 0x80) {
+            out.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
+        } else if (c >= 0xC0 && c <= 0xFF) {
+            char b = LATIN_1.charAt(c - 0xC0);
+            if (b == '#') {
+                if (c == 0xC6 || c == 0xE6) {
+                    out.append("ae");
+                } else if (c == 0xDE || c == 0xFE) {
+                    out.append("th");
+                } else {
+                    out.append("ss");
+                }
+            } else if (b != '*') {
+                out.append(b);
+            }
+        } else if (c >= 0x100 && c <= 0x17F) {
+            out.append(LATIN_A.charAt(c - 0x100));
+        } else {
+            out.append(Character.toLowerCase(c));
+        }
+    }
+
+    /// Folds a word the way the index stores it, without stemming.
+    ///
+    /// #### Parameters
+    ///
+    /// - `word`: the text
+    ///
+    /// #### Returns
+    ///
+    /// the folded form of every word character in it
+    public static String fold(String word) {
+        StringBuilder sb = new StringBuilder(word.length());
+        int n = word.length();
+        for (int i = 0; i < n; i++) {
+            char c = word.charAt(i);
+            if (isWordChar(c)) {
+                fold(c, sb);
+            }
+        }
+        return sb.toString();
+    }
+
+    /// Splits a text into folded and stemmed tokens.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text, or null
+    ///
+    /// #### Returns
+    ///
+    /// the tokens in order
+    public static List<Token> tokenize(String text) {
+        List<Token> out = new ArrayList<Token>();
+        if (text == null) {
+            return out;
+        }
+        int n = text.length();
+        int i = 0;
+        StringBuilder sb = new StringBuilder();
+        while (i < n) {
+            while (i < n && !isWordChar(text.charAt(i))) {
+                i++;
+            }
+            int start = i;
+            sb.setLength(0);
+            while (i < n && isWordChar(text.charAt(i))) {
+                fold(text.charAt(i), sb);
+                i++;
+            }
+            if (sb.length() > 0) {
+                String s = sb.toString();
+                out.add(new Token(s, stem(s), start, i));
+            }
+        }
+        return out;
+    }
+
+    /// Reduces an English word to a stem: plurals, `-ing`, `-ed` and `-ly`. A word that is not
+    /// plain ASCII letters is returned as it is.
+    ///
+    /// #### Parameters
+    ///
+    /// - `w`: a folded word
+    ///
+    /// #### Returns
+    ///
+    /// the stem
+    public static String stem(String w) {
+        int n = w.length();
+        if (n < 4) {
+            return w;
+        }
+        for (int i = 0; i < n; i++) {
+            char c = w.charAt(i);
+            if (c < 'a' || c > 'z') {
+                return w;
+            }
+        }
+        if (w.endsWith("sses")) {
+            return w.substring(0, n - 2);
+        }
+        if (w.endsWith("ies") && n > 4) {
+            return w.substring(0, n - 3) + "y";
+        }
+        if (w.endsWith("ing") && n > 5) {
+            return undouble(w.substring(0, n - 3));
+        }
+        if (w.endsWith("ed") && n > 4) {
+            return undouble(w.substring(0, n - 2));
+        }
+        if (w.endsWith("ly") && n > 4) {
+            return w.substring(0, n - 2);
+        }
+        if (w.charAt(n - 1) == 's' && !w.endsWith("ss") && !w.endsWith("us") && !w.endsWith("is")) {
+            return w.substring(0, n - 1);
+        }
+        return w;
+    }
+
+    private static String undouble(String s) {
+        int n = s.length();
+        if (n > 2 && s.charAt(n - 1) == s.charAt(n - 2)) {
+            char c = s.charAt(n - 1);
+            if (c != 'l' && c != 's' && c != 'z' && "aeiou".indexOf(c) < 0) {
+                return s.substring(0, n - 1);
+            }
+        }
+        return s;
+    }
+}
