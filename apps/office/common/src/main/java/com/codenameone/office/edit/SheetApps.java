@@ -57,6 +57,28 @@ public final class SheetApps {
     ///
     /// the saved table
     public static SheetTable create(Sheet sheet, String description, int row, int column) {
+        return create(sheet, description, row, column, null);
+    }
+
+    /// Creates and saves a table described in text, as [#create(Sheet, String, int, int)],
+    /// with the view its app opens with.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sheet`: the sheet
+    ///
+    /// - `description`: the description
+    ///
+    /// - `row`: the header row
+    ///
+    /// - `column`: the first column
+    ///
+    /// - `view`: `form`, `list`, `board` or `calendar`, or null for the app's choice
+    ///
+    /// #### Returns
+    ///
+    /// the saved table
+    public static SheetTable create(Sheet sheet, String description, int row, int column, String view) {
         String d = description == null ? "" : description.trim();
         int colon = d.indexOf(':');
         String name = safeName(colon < 0 ? d : d.substring(0, colon));
@@ -83,6 +105,7 @@ public final class SheetApps {
                 }
             }
         }
+        t.defaultView(view);
         t.save(sheet.getWorkbook());
         return t;
     }

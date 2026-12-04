@@ -29,9 +29,12 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Label;
 import com.codename1.ui.TextField;
+import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.spinner.Picker;
 
+import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +50,7 @@ public final class SheetAppForm {
     private final Map<String, Object> values = new LinkedHashMap<String, Object>();
     private int step;
     private int editing = -1;
+    private String view;
 
     /// A form for a table.
     ///
@@ -269,5 +273,109 @@ public final class SheetAppForm {
             rows.add(open);
         }
         rows.revalidate();
+    }
+
+    /// The views an app on a table can show: the form and the list always, the board when a
+    /// column has choices to lay lanes out by, the calendar when a column holds dates.
+    ///
+    /// #### Parameters
+    ///
+    /// - `table`: the table
+    ///
+    /// #### Returns
+    ///
+    /// the view names, in switcher order
+    public static List<String> views(SheetTable table) {
+        List<String> out = new ArrayList<String>();
+        out.add("form");
+        out.add("list");
+        if (firstOfType(table, SheetTable.CHOICE) != null) {
+            out.add("board");
+        }
+        if (firstOfType(table, SheetTable.DATE) != null) {
+            out.add("calendar");
+        }
+        return out;
+    }
+
+    /// The view an app on a table opens with: the table's default view when it can show it,
+    /// the form otherwise.
+    ///
+    /// #### Parameters
+    ///
+    /// - `table`: the table
+    ///
+    /// #### Returns
+    ///
+    /// the view name
+    public static String initialView(SheetTable table) {
+        String v = table.getDefaultView();
+        return v != null && views(table).contains(v) ? v : "form";
+    }
+
+    static String firstOfType(SheetTable table, int type) {
+        for (SheetTable.Column c : table.getColumns()) {
+            if (c.getType() == type) {
+                return c.getName();
+            }
+        }
+        return null;
+    }
+
+    private static String titleColumn(SheetTable table) {
+        String t = firstOfType(table, SheetTable.TEXT);
+        return t != null ? t : table.getColumns().get(0).getName();
+    }
+
+    /// Builds the whole app: a switcher between the views the table can show over the
+    /// current view, opening on [#initialView(SheetTable)].
+    ///
+    /// #### Returns
+    ///
+    /// the app container
+    public Container createApp() {
+        final Container root = new Container(new BorderLayout());
+        final Container switcher = new Container(BoxLayout.x());
+        root.add(BorderLayout.NORTH, switcher);
+        for (final String v : views(table)) {
+            Button b = new Button(Character.toUpperCase(v.charAt(0)) + v.substring(1));
+            b.setName("view-" + v);
+            b.addActionListener(evt -> show(root, v));
+            switcher.add(b);
+        }
+        show(root, initialView(table));
+        return root;
+    }
+
+    /// The view the app shows, as [#createApp()] last switched to.
+    ///
+    /// #### Returns
+    ///
+    /// the view name
+    public String getView() {
+        return view;
+    }
+
+    void show(Container root, String name) {
+        Component old = ((BorderLayout) root.getLayout()).getCenter();
+        if (old != null) {
+            root.removeComponent(old);
+        }
+        view = name;
+        Component body;
+        SheetAppViews views = new SheetAppViews(table, role, user);
+        if ("board".equals(name)) {
+            body = views.createBoard(firstOfType(table, SheetTable.CHOICE), titleColumn(table));
+        } else if ("calendar".equals(name)) {
+            Calendar now = Calendar.getInstance();
+            body = views.createCalendar(firstOfType(table, SheetTable.DATE), titleColumn(table),
+                    now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1);
+        } else if ("list".equals(name)) {
+            body = createList(null);
+        } else {
+            body = createForm();
+        }
+        root.add(BorderLayout.CENTER, body);
+        root.revalidate();
     }
 }

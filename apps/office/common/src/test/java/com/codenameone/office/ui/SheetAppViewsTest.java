@@ -96,4 +96,24 @@ public class SheetAppViewsTest {
         assertEquals(2, days.size());
         assertEquals(49, v.createCalendar("Due", "Title", 2026, 12).getComponentCount());
     }
+
+    @Test
+    public void appSwitchesBetweenTheViewsAndOpensOnTheDefault() {
+        SheetTable t = tasks();
+        // no date column: form, list and board
+        assertEquals(Arrays.asList("form", "list", "board"), SheetAppForm.views(t));
+        assertEquals("form", SheetAppForm.initialView(t));
+        t.defaultView("calendar");
+        assertEquals("form", SheetAppForm.initialView(t), "calendar needs a date column");
+        t.defaultView("board");
+        SheetAppForm app = new SheetAppForm(t, null, null);
+        Container root = app.createApp();
+        assertEquals("board", app.getView());
+        Container switcher = (Container) root.getComponentAt(0);
+        assertEquals(3, switcher.getComponentCount());
+        assertEquals("view-list", switcher.getComponentAt(1).getName());
+        app.show(root, "list");
+        assertEquals("list", app.getView());
+        assertEquals(2, root.getComponentCount());
+    }
 }

@@ -305,10 +305,12 @@ public final class EditorTools {
         t.add(new Tool("createSheetApp", "Turns a range of the open spreadsheet into an app table (form, list, "
                 + "board, calendar) saved in the workbook. description is 'Name: Column type, Column type required, "
                 + "...' with types text, number, date, boolean, image, signature, choice(A|B), reference(Table); "
-                + "'Name' alone infers the columns from the data whose header row is at cell.",
+                + "'Name' alone infers the columns from the data whose header row is at cell; view is the app's "
+                + "default view: form, list, board or calendar.",
                 "{\"type\":\"object\",\"properties\":{\"sheet\":{\"type\":\"string\"},\"description\":{\"type\":"
                 + "\"string\"},\"cell\":{\"type\":\"string\",\"description\":\"header row's first cell, A1 if "
-                + "omitted\"}},\"required\":[\"description\"]}",
+                + "omitted\"},\"view\":{\"type\":\"string\",\"enum\":[\"form\",\"list\",\"board\",\"calendar\"]}},"
+                + "\"required\":[\"description\"]}",
                 onEdt(new ToolHandler() {
                     @Override
                     public String invoke(String args) throws IOException {
@@ -316,7 +318,7 @@ public final class EditorTools {
                         String cell = arg(args, "cell");
                         int[] r = range(cell == null || cell.length() == 0 ? "A1" : cell);
                         com.codename1.spreadsheet.SheetTable table = SheetApps.create(s, arg(args, "description"),
-                                r[0], r[1]);
+                                r[0], r[1], arg(args, "view"));
                         StringBuilder b = new StringBuilder();
                         for (com.codename1.spreadsheet.SheetTable.Column c : table.getColumns()) {
                             if (b.length() > 0) {
@@ -324,8 +326,9 @@ public final class EditorTools {
                             }
                             b.append(c.getName()).append(' ').append(c.getType());
                         }
+                        String view = com.codenameone.office.ui.SheetAppForm.initialView(table);
                         return "{\"table\":\"" + esc(table.getName()) + "\",\"columns\":\"" + esc(b.toString())
-                                + "\",\"rows\":" + table.getRowCount() + "}";
+                                + "\",\"rows\":" + table.getRowCount() + ",\"view\":\"" + esc(view) + "\"}";
                     }
                 })));
         t.add(new Tool("deck_add_slide", "Adds a slide at the end of the open presentation.", "{\"type\":\"object\",\"properties\":{}}",

@@ -398,6 +398,8 @@ public final class SheetTable {
     private final List<Column> columns = new ArrayList<Column>();
     private final List<Role> roles = new ArrayList<Role>();
     private final List<SubmitListener> listeners = new ArrayList<SubmitListener>();
+    private String defaultView;
+    private String submitMacro;
 
     /// A table whose header row is at the given place; [#addColumn(Column)] adds its
     /// columns left to right.
@@ -1057,6 +1059,53 @@ public final class SheetTable {
         }
     }
 
+    /// The view an app built on this table opens with: `form`, `list`, `board` or
+    /// `calendar`, or null for the app's own choice.
+    ///
+    /// #### Returns
+    ///
+    /// the view name, or null
+    public String getDefaultView() {
+        return defaultView;
+    }
+
+    /// Sets the view an app built on this table opens with.
+    ///
+    /// #### Parameters
+    ///
+    /// - `view`: `form`, `list`, `board` or `calendar`, or null
+    ///
+    /// #### Returns
+    ///
+    /// this table
+    public SheetTable defaultView(String view) {
+        defaultView = view == null || view.length() == 0 ? null : view;
+        return this;
+    }
+
+    /// The macro an app runs when a record of this table is submitted, or null.
+    ///
+    /// #### Returns
+    ///
+    /// the macro name, or null
+    public String getSubmitMacro() {
+        return submitMacro;
+    }
+
+    /// Sets the macro an app runs when a record of this table is submitted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `macro`: the macro name, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// this table
+    public SheetTable submitMacro(String macro) {
+        submitMacro = macro == null || macro.length() == 0 ? null : macro;
+        return this;
+    }
+
     /// Reads every table [#save(Workbook)] wrote into a workbook.
     ///
     /// #### Parameters
@@ -1142,12 +1191,13 @@ public final class SheetTable {
     }
 
     // Format: records separated by ';', fields by ',', key=value; '%XX' escapes.
-    // T,name,sheet,headerRow,firstColumn ; C,name,type,req,choices(|),ref,min,max,visCol,visVal,section ;
+    // T,name,sheet,headerRow,firstColumn,view,submitMacro ; C,name,type,req,choices(|),ref,min,max,visCol,visVal,section ;
     // R,name,view(|),edit(|),owner
     private String encode() {
         StringBuilder b = new StringBuilder();
         b.append("T,").append(esc(name)).append(',').append(esc(sheet.getName())).append(',').append(headerRow)
-                .append(',').append(firstColumn);
+                .append(',').append(firstColumn).append(',').append(esc(defaultView)).append(',')
+                .append(esc(submitMacro));
         for (Column item : columns) {
             Column c = item;
             b.append(";C,").append(esc(c.name)).append(',').append(TYPE_NAMES[c.type]).append(',')
@@ -1181,6 +1231,11 @@ public final class SheetTable {
             return null;
         }
         SheetTable table = new SheetTable(unesc(t.get(1)), s, hr.intValue(), fc.intValue());
+        // the view and the submit macro, absent from a definition written before them
+        if (t.size() >= 7) {
+            table.defaultView = nullIfEmpty(unesc(t.get(5)));
+            table.submitMacro = nullIfEmpty(unesc(t.get(6)));
+        }
         for (int i = 1; i < records.size(); i++) {
             List<String> f = cut(records.get(i), ',');
             if (f.size() >= 11 && "C".equals(f.get(0))) {

@@ -144,6 +144,7 @@ class SheetTableTest {
         t.getColumn("Points").range(Double.valueOf(0), Double.valueOf(8)).section("Details, more");
         t.getColumn("Owner").visibleIf("Status", "Doing");
         t.addRole(new SheetTable.Role("member").view("Title").ownedBy("Owner"));
+        t.defaultView("board").submitMacro("Notify, team");
         StringBuilder longText = new StringBuilder();
         for (int i = 0; i < 60; i++) {
             longText.append("Choice;").append(i).append(" \"q\" ");
@@ -174,6 +175,8 @@ class SheetTableTest {
         assertEquals("Owner", r.getRole("MEMBER").getOwnerColumn());
         assertFalse(r.getRole("member").canView("Points"));
         assertEquals(4, r.getRowCount());
+        assertEquals("board", r.getDefaultView());
+        assertEquals("Notify, team", r.getSubmitMacro());
     }
 
     private static byte[] xlsx(Workbook book) throws IOException {
