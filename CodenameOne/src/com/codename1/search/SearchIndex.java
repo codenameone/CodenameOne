@@ -146,7 +146,7 @@ public final class SearchIndex {
         remove(doc.getId());
         List<SearchDocument.Passage> list = indexed(doc);
         List<Integer> slots = new ArrayList<Integer>(list.size());
-        for (int i = 0; i < list.size(); i++) {
+        for (int i = 0; i < list.size(); i++) { // NOPMD ForLoopCanBeForeach - no iterator per word
             Entry e = new Entry(doc.getId(), list.get(i));
             int slot = entries.size();
             entries.add(e);
@@ -177,7 +177,7 @@ public final class SearchIndex {
         if (slots == null) {
             return false;
         }
-        for (int i = 0; i < slots.size(); i++) {
+        for (int i = 0; i < slots.size(); i++) { // NOPMD ForLoopCanBeForeach - no iterator per word
             int slot = slots.get(i).intValue();
             Entry e = entries.get(slot);
             post(terms, e.stems, slot, -1);
@@ -523,7 +523,7 @@ public final class SearchIndex {
         }
         for (int k = 0; k < q.phrases.size(); k++) {
             String[] ph = q.phrases.get(k);
-            for (int j = 0; j < ph.length; j++) {
+            for (int j = 0; j < ph.length; j++) { // NOPMD ForLoopCanBeForeach - no iterator per word
                 if (e.stems[i].equals(ph[j])) {
                     return true;
                 }
@@ -580,7 +580,7 @@ public final class SearchIndex {
     private static void post(Map<String, Map<Integer, Integer>> map, String[] words, int slot, int delta) {
         Integer key = Integer.valueOf(slot);
         Set<String> seen = delta < 0 ? new HashSet<String>() : null;
-        for (int i = 0; i < words.length; i++) {
+        for (int i = 0; i < words.length; i++) { // NOPMD ForLoopCanBeForeach - no iterator per word
             Map<Integer, Integer> p = map.get(words[i]);
             if (delta > 0) {
                 if (p == null) {
@@ -634,7 +634,7 @@ public final class SearchIndex {
                 }
                 List<Integer> slots = docSlots.get(d.getId());
                 out.writeInt(slots.size());
-                for (int i = 0; i < slots.size(); i++) {
+                for (int i = 0; i < slots.size(); i++) { // NOPMD ForLoopCanBeForeach - no iterator per word
                     float[] v = entries.get(slots.get(i).intValue()).vector;
                     out.writeInt(v == null ? -1 : v.length);
                     for (int k = 0; v != null && k < v.length; k++) {
