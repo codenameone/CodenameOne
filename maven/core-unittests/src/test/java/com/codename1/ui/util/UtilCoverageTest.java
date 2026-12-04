@@ -106,20 +106,7 @@ class UtilCoverageTest extends UITestBase {
                         Display.getInstance().getDisplayHeight() + 10);
             }
         });
-        Runnable disposeDialog = new Runnable() {
-            public void run() {
-                Form current = Display.getInstance().getCurrent();
-                if (current instanceof Dialog) {
-                    ((Dialog) current).dispose();
-                }
-            }
-        };
-        int attempts = 0;
-        while (!finished[0] && attempts < 60) {
-            CN.callSerially(disposeDialog);
-            TestUtils.waitFor(50);
-            attempts++;
-        }
+        closeDialogUntil(finished);
         assertTrue(finished[0], "showOn returned once its dialog closed");
     }
 
@@ -144,24 +131,8 @@ class UtilCoverageTest extends UITestBase {
             }
         });
 
-        // showOn blocks in a modal dialog. A single dispose queued up front can
-        // run before that dialog is current and then nothing ever closes it, so
-        // the test hung until its timeout on a loaded runner. Ask again on every
-        // poll until showOn has returned.
-        Runnable disposeDialog = new Runnable() {
-            public void run() {
-                Form current = Display.getInstance().getCurrent();
-                if (current instanceof Dialog) {
-                    ((Dialog) current).dispose();
-                }
-            }
-        };
-        int attempts = 0;
-        while (!finished[0] && attempts < 60) {
-            CN.callSerially(disposeDialog);
-            TestUtils.waitFor(50);
-            attempts++;
-        }
+        // showOn blocks in a modal dialog; see closeDialogUntil.
+        closeDialogUntil(finished);
 
         assertTrue(finished[0]);
         assertEquals(originalTint, form.getTintColor());
@@ -477,6 +448,36 @@ class UtilCoverageTest extends UITestBase {
             paintedY = getY();
             paintedW = getWidth();
             paintedH = getHeight();
+        }
+    }
+
+    /// Close showOn's modal dialog and wait until showOn has returned.
+    ///
+    /// The test thread is the EDT, so the first wait enters showOn's modal loop
+    /// and gets control back only once that dialog closes. A dispose queued
+    /// once -- or re-queued by a loop out here -- can run before the dialog is
+    /// current and then nothing ever closes it: the loop never runs again and
+    /// the test times out (both build-test legs on master). The closer
+    /// therefore re-queues ITSELF, so it keeps firing from inside the modal
+    /// loop until showOn has returned.
+    private static void closeDialogUntil(final boolean[] finished) {
+        final long deadline = System.currentTimeMillis() + 4000;
+        CN.callSerially(new Runnable() {
+            public void run() {
+                // Stops at the deadline too, so a failed test cannot leave it
+                // spinning into the next one.
+                if (finished[0] || System.currentTimeMillis() > deadline) {
+                    return;
+                }
+                Form current = Display.getInstance().getCurrent();
+                if (current instanceof Dialog) {
+                    ((Dialog) current).dispose();
+                }
+                CN.callSerially(this);
+            }
+        });
+        while (!finished[0] && System.currentTimeMillis() < deadline) {
+            TestUtils.waitFor(20);
         }
     }
 }

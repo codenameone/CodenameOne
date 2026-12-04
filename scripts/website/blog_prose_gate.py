@@ -133,12 +133,22 @@ def run_vale(text, rel, repo_root):
             cwd=repo_root, capture_output=True, text=True,
         )
         out = r.stdout.strip()
+        # Vale answers a JSON object, "{}" when the text is clean. Anything else is
+        # Vale failing to run -- most often E100 because the style packages were never
+        # synced -- and reading that as "no findings" passed every post locally while
+        # CI, which syncs them, failed the same text.
+        if r.returncode not in (0, 1) or (not out and r.returncode != 0):
+            raise SystemExit(
+                f"vale could not check {rel} (exit {r.returncode}): "
+                f"{(r.stderr or out).strip()[:400]}\n"
+                f"Run `vale sync --config {VALE_CONFIG}` and try again.")
         if not out:
             return []
         data = json.loads(out)
-    except (json.JSONDecodeError, OSError) as exc:
-        sys.stderr.write(f"vale failed on {rel}: {exc}\n")
-        return []
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"vale gave unreadable output on {rel}: {exc}")
+    except OSError as exc:
+        raise SystemExit(f"vale could not be started for {rel}: {exc}")
     finally:
         os.unlink(tmp)
     findings = []

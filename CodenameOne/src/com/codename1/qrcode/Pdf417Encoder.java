@@ -199,9 +199,7 @@ final class Pdf417Encoder {
         return x;
     }
 
-  /**
-   * The codeword table from the Annex A of ISO/IEC 15438:2001(E).
-   */
+    /// The codeword table from Annex A of ISO/IEC 15438:2001(E).
     static final int[][] CODEWORD_TABLE = {
         {0x1d5c0, 0x1eaf0, 0x1f57c, 0x1d4e0, 0x1ea78, 0x1f53e,
             0x1a8c0, 0x1d470, 0x1a860, 0x15040, 0x1a830, 0x15020,
