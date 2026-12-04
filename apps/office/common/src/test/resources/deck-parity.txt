@@ -92,3 +92,6 @@ tools.macros	yes
 tools.recordMacro	yes
 edit.repeat	yes
 file.saveAs	yes
+file.startApproval	yes
+file.approvals	yes
+file.submit	yes

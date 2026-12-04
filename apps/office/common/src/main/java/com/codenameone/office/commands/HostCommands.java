@@ -67,6 +67,16 @@ public final class HostCommands {
         /// Shares the open file.
         void share();
 
+        /// The open document as the approval screens see it, or null when approvals do not
+        /// apply (a host with no server document).
+        ///
+        /// #### Returns
+        ///
+        /// the document
+        default com.codenameone.office.workflow.ApprovalsUi.Doc approvalDoc() {
+            return null;
+        }
+
         /// Closes the open file.
         void close();
 
@@ -169,6 +179,31 @@ public final class HostCommands {
                 .keywords("password protect lock encrypt"));
         set.add(new OfficeCommand("file.share", "File", "File", "Share", FontImage.MATERIAL_IOS_SHARE,
                 a -> host.share()).hide());
+        set.add(new OfficeCommand("file.startApproval", "File", "File", "Start approval",
+                FontImage.MATERIAL_APPROVAL, a -> {
+                    com.codenameone.office.workflow.ApprovalsUi.Doc d = host.approvalDoc();
+                    if (d == null) {
+                        Ask.tell("Start approval", "Open a document saved on a server to start an approval.");
+                    } else {
+                        com.codenameone.office.workflow.ApprovalsUi.start(d);
+                    }
+                }).hide().keywords("workflow approve review sign off"));
+        set.add(new OfficeCommand("file.approvals", "File", "File", "My approvals", FontImage.MATERIAL_TASK_ALT,
+                a -> com.codenameone.office.workflow.ApprovalsUi.inbox(host.approvalDoc()))
+                .hide().keywords("workflow inbox pending approve reject"));
+        set.add(new OfficeCommand("file.submit", "File", "File", "Submit", FontImage.MATERIAL_SEND, a -> {
+            com.codenameone.office.workflow.ApprovalsUi.Doc d = host.approvalDoc();
+            if (d == null) {
+                Ask.tell("Submit", "Open a document to submit it.");
+            } else {
+                try {
+                    com.codenameone.office.workflow.ApprovalsUi.submit(d, d.file().getTitle() + ".cn1office",
+                            "application/octet-stream", d.file().toBytes());
+                } catch (java.io.IOException err) {
+                    Ask.tell("Submit", "The file could not be exported: " + err.getMessage());
+                }
+            }
+        }).hide().keywords("submit webhook lms assignment hand in"));
         set.add(new OfficeCommand("file.close", "File", "File", "Close", FontImage.MATERIAL_CLOSE,
                 a -> host.close()).hide());
         final CommandSet all = set;

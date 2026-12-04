@@ -41,6 +41,7 @@ import com.codenameone.office.api.AccountApi;
 import com.codenameone.office.api.DocumentApi;
 import com.codenameone.office.api.KeyApi;
 import com.codenameone.office.api.PolicyApi;
+import com.codenameone.office.api.WorkflowApi;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -89,6 +90,7 @@ public final class OfficeServer {
     private static AccountApi account;
     private static KeyApi keys;
     private static PolicyApi policy;
+    private static WorkflowApi workflows;
 
     private OfficeServer() {
     }
@@ -209,6 +211,7 @@ public final class OfficeServer {
         account = RestClients.create(AccountApi.class, base);
         keys = RestClients.create(KeyApi.class, base);
         policy = RestClients.create(PolicyApi.class, base);
+        workflows = RestClients.create(WorkflowApi.class, base);
         OrgPolicy.set(null);
         refreshPolicy();
     }
@@ -303,6 +306,15 @@ public final class OfficeServer {
     /// the client, or `null` before [#connect]
     public static AccountApi account() {
         return account;
+    }
+
+    /// The approval and submission API.
+    ///
+    /// #### Returns
+    ///
+    /// the client, or `null` before [#connect]
+    public static WorkflowApi workflows() {
+        return workflows;
     }
 
     /// Signs in through the server's own sign-in page in the system browser, with

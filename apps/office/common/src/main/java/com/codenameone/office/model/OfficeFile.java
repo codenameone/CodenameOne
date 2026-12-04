@@ -65,6 +65,9 @@ public final class OfficeFile implements VersionStore {
     private final List<Version> versions = new ArrayList<Version>();
     // replica id -> the person behind it, so a version or a change can name a person
     private final Map<String, String> replicaNames = new java.util.TreeMap<String, String>();
+    // signed approval records (SignedApproval#serialize), carried in the manifest so they
+    // travel with the file and verify offline
+    private final List<String> approvals = new ArrayList<String>();
     // while reading: the manifest number of each entry of versions, which a damaged or
     // skipped entry makes differ from its position
     private final List<Integer> versionIndex = new ArrayList<Integer>();
@@ -173,6 +176,26 @@ public final class OfficeFile implements VersionStore {
         if (n.length() > 0) {
             replicaNames.put(replica, n);
         }
+    }
+
+    /// Adds a signed approval record, the single line `SignedApproval.serialize` wrote.
+    ///
+    /// #### Parameters
+    ///
+    /// - `record`: the record; one with a line break is ignored
+    public void addApproval(String record) {
+        if (record != null && record.length() > 0 && record.indexOf('\n') < 0 && record.indexOf('\r') < 0) {
+            approvals.add(record);
+        }
+    }
+
+    /// The signed approval records this file carries, oldest first.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the records
+    public List<String> getApprovals() {
+        return new ArrayList<String>(approvals);
     }
 
     /// The people behind replicas, as `putReplicaName` recorded them.
@@ -396,6 +419,9 @@ public final class OfficeFile implements VersionStore {
         for (Part p : parts.values()) {
             manifest.append(p.getId()).append(' ').append(p.getKind().getId()).append('\n');
         }
+        for (String a : approvals) {
+            manifest.append("approval ").append(a).append('\n');
+        }
         for (Map.Entry<String, String> e : replicaNames.entrySet()) {
             manifest.append("replica ").append(e.getKey()).append(' ').append(e.getValue()).append('\n');
         }
@@ -575,6 +601,10 @@ public final class OfficeFile implements VersionStore {
             if (line.startsWith("versionkind ") || line.startsWith("versionby ")
                     || line.startsWith("versionclock ")) {
                 meta.add(line);
+                continue;
+            }
+            if (line.startsWith("approval ")) {
+                f.addApproval(line.substring(9));
                 continue;
             }
             if (line.startsWith("replica ")) {

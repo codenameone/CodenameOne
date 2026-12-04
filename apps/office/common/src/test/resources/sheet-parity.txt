@@ -123,3 +123,6 @@ edit.repeat	yes
 file.saveAs	yes
 insert.photoTable	yes
 insert.receipt	yes
+file.startApproval	yes
+file.approvals	yes
+file.submit	yes

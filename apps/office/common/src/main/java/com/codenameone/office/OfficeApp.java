@@ -914,6 +914,36 @@ public class OfficeApp extends Lifecycle {
             }
 
             @Override
+            public com.codenameone.office.workflow.ApprovalsUi.Doc approvalDoc() {
+                return new com.codenameone.office.workflow.ApprovalsUi.Doc() {
+                    @Override
+                    public String id() {
+                        return doc.fileId[0];
+                    }
+
+                    @Override
+                    public OfficeFile file() {
+                        return file;
+                    }
+
+                    @Override
+                    public byte[] content() {
+                        try {
+                            return editor.save();
+                        } catch (IOException unsaved) {
+                            return file.getRoot().getData();
+                        }
+                    }
+
+                    @Override
+                    public void saved() {
+                        doc.edited();
+                        doc.save();
+                    }
+                };
+            }
+
+            @Override
             public void print() {
                 doc.print();
             }
@@ -929,6 +959,10 @@ public class OfficeApp extends Lifecycle {
             }
         });
         current.setCommands(doc.commands);
+        if (!file.getApprovals().isEmpty()) {
+            // signed approvals travel in the file and verify here with no server
+            com.codenameone.office.workflow.ApprovalsUi.banner(file, file.getRoot().getData());
+        }
         DocumentView versionsView = doc.documentView();
         if (versionsView != null) {
             // saved versions travel inside the .cn1office file, so they survive reopening

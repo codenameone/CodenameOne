@@ -467,3 +467,6 @@ tools.customizeKeyboard	yes
 file.encrypt	yes
 tools.templates	yes
 insert.photoText	yes
+file.startApproval	yes
+file.approvals	yes
+file.submit	yes
