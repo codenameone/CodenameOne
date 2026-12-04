@@ -28,6 +28,11 @@ final class MarkupSource {
     final Document.Format format;
     final String text;
 
+    /// How many blocks this source covers: 1 for most, the block count of a construct read
+    /// into several blocks (a list, a figure and its caption) on its first block, and 0 on the
+    /// blocks after the first, whose source is the empty string.
+    int span = 1;
+
     MarkupSource(Document.Format format, String text) {
         this.format = format;
         this.text = text;
@@ -63,7 +68,12 @@ final class MarkupSource {
     }
 
     static <T extends Block> T attach(T b, Document.Format format, String text) {
+        return attach(b, format, text, 1);
+    }
+
+    static <T extends Block> T attach(T b, Document.Format format, String text, int span) {
         MarkupSource m = new MarkupSource(format, text);
+        m.span = span;
         if (b instanceof Paragraph) {
             ((Paragraph) b).markup = m;
         } else if (b instanceof Table) {

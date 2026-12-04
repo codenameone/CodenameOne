@@ -222,7 +222,7 @@ public final class OfficeFile implements VersionStore {
     ///
     /// #### Returns
     ///
-    /// "md", "adoc", or null for a full word-processing document
+    /// "md", "adoc", "tex", or null for a full word-processing document
     public String getMarkup() {
         return markup;
     }

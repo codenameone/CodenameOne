@@ -46,7 +46,7 @@ import java.util.Set;
 /// read but not written asks for a new name and a writable format on its first save, and
 /// content the format cannot hold is named once before it is dropped.
 public final class SaveTarget {
-    private static final String[] DOCUMENT = {"docx", "odt", "rtf", "md", "adoc"};
+    private static final String[] DOCUMENT = {"docx", "odt", "rtf", "md", "adoc", "tex"};
     private static final String[] SHEET = {"xlsx", "ods", "csv"};
     private static final String[] DECK = {"pptx", "odp"};
     private static final String[] DRAWING = {"svg", "psd"};
@@ -101,6 +101,9 @@ public final class SaveTarget {
         }
         if (kind == PartKind.DOCUMENT && ("asciidoc".equalsIgnoreCase(ext) || "asc".equalsIgnoreCase(ext))) {
             return "adoc";
+        }
+        if (kind == PartKind.DOCUMENT && ("latex".equalsIgnoreCase(ext) || "ltx".equalsIgnoreCase(ext))) {
+            return "tex";
         }
         for (String w : formats(kind)) {
             if (w.equalsIgnoreCase(ext)) {

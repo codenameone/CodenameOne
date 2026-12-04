@@ -158,7 +158,7 @@ public final class MarkupProfile implements BlockFilter {
     ///
     /// #### Parameters
     ///
-    /// - `format`: `MARKDOWN` or `ASCIIDOC`
+    /// - `format`: `MARKDOWN`, `ASCIIDOC` or `TEX`
     ///
     /// #### Returns
     ///
@@ -181,6 +181,14 @@ public final class MarkupProfile implements BlockFilter {
                 Feature.HEADINGS, Feature.QUOTES, Feature.CODE_BLOCKS, Feature.ADMONITIONS,
                 Feature.LISTS, Feature.TABLES, Feature.TABLE_HEADERS, Feature.IMAGES,
                 Feature.IMAGE_SIZE, Feature.TEXT});
+        }
+        if (format == Document.Format.TEX) {
+            return new MarkupProfile(format, "LaTeX", new Feature[] {Feature.BOLD,
+                Feature.ITALIC, Feature.UNDERLINE, Feature.CODE, Feature.SUPERSCRIPT,
+                Feature.SUBSCRIPT, Feature.LINKS, Feature.HEADINGS, Feature.QUOTES,
+                Feature.CODE_BLOCKS, Feature.LISTS, Feature.TABLES, Feature.TABLE_HEADERS,
+                Feature.MERGED_CELLS, Feature.IMAGES, Feature.IMAGE_SIZE, Feature.FOOTNOTES,
+                Feature.FIELDS, Feature.TEXT});
         }
         throw new IllegalArgumentException(format + " is not a markup format");
     }
@@ -213,6 +221,9 @@ public final class MarkupProfile implements BlockFilter {
     ///
     /// `RawAsciiDoc` or `RawMarkdown`
     public String rawStyle() {
+        if (format == Document.Format.TEX) {
+            return TexFormat.RAW;
+        }
         return format == Document.Format.ASCIIDOC ? AsciiDocFormat.RAW : MarkdownFormat.RAW;
     }
 
@@ -232,7 +243,7 @@ public final class MarkupProfile implements BlockFilter {
             return false;
         }
         String s = ((Paragraph) b).style;
-        return AsciiDocFormat.RAW.equals(s) || MarkdownFormat.RAW.equals(s);
+        return AsciiDocFormat.RAW.equals(s) || MarkdownFormat.RAW.equals(s) || TexFormat.RAW.equals(s);
     }
 
     /// Everything in a document this format would lose, block by block.

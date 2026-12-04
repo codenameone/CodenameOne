@@ -324,6 +324,9 @@ public class SaveBackTest {
             }
             assertNull(SaveTarget.writable(PartKind.DOCUMENT, "doc"));
             assertEquals("adoc", SaveTarget.writable(PartKind.DOCUMENT, "AsciiDoc"));
+            assertEquals("tex", SaveTarget.writable(PartKind.DOCUMENT, "LaTeX"));
+            assertEquals("tex", SaveTarget.writable(PartKind.DOCUMENT, "tex"));
+            assertEquals(com.codename1.wordprocessing.Document.Format.TEX, PartEditors.markupFormat("tex"));
         });
     }
 

@@ -113,7 +113,15 @@ public final class Document {
         DOC("doc"),
 
         /// PDF, laid out into pages as `DocumentView` shows them. Write only: reading throws.
-        PDF("pdf");
+        PDF("pdf"),
+
+        /// LaTeX. Sectioning, paragraphs, emphasis, lists, quotations, verbatim blocks, inline
+        /// and display math, tables, figures, footnotes, labels, references and citations become
+        /// blocks; the preamble and anything else is kept verbatim as a raw block or run (see
+        /// `MarkupProfile.isRaw`). Citations resolve against a BibTeX database passed to
+        /// `fromTex(String, String, List)`. A block read from LaTeX that was not edited is
+        /// written back exactly as it was read. Page features are not kept, as in Markdown.
+        TEX("tex");
 
         private final String extension;
 
@@ -159,6 +167,9 @@ public final class Document {
             }
             if ("asciidoc".equalsIgnoreCase(ext) || "asc".equalsIgnoreCase(ext)) {
                 return ASCIIDOC;
+            }
+            if ("latex".equalsIgnoreCase(ext) || "ltx".equalsIgnoreCase(ext)) {
+                return TEX;
             }
             Format[] all = values();
             for (Format f : all) {
@@ -1220,6 +1231,8 @@ public final class Document {
                 return MarkdownFormat.read(t);
             case ASCIIDOC:
                 return AsciiDocFormat.read(t);
+            case TEX:
+                return TexFormat.read(t);
             default:
                 throw new IOException(format + " is not a text format; use read(InputStream, Format)");
         }
@@ -1291,6 +1304,9 @@ public final class Document {
                 case ASCIIDOC:
                     s = AsciiDocFormat.write(this);
                     break;
+                case TEX:
+                    s = TexFormat.write(this);
+                    break;
                 default:
                     throw new IOException("Unsupported format " + format);
             }
@@ -1318,9 +1334,32 @@ public final class Document {
                 return MarkdownFormat.write(this);
             case ASCIIDOC:
                 return AsciiDocFormat.write(this);
+            case TEX:
+                return TexFormat.write(this);
             default:
                 throw new IllegalArgumentException(format + " is not a text format");
         }
+    }
+
+    /// Reads a LaTeX document, resolving its citations against a BibTeX database.
+    ///
+    /// `cite` becomes a citation field numbered in order of first use, and `bibliography`
+    /// becomes a "References" heading followed by the cited entries in the plain numeric
+    /// style. Everything the reader keeps verbatim is reported to `issues`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tex`: the LaTeX source
+    ///
+    /// - `bib`: the BibTeX source, or null when there is none
+    ///
+    /// - `issues`: receives what was kept verbatim or could not be resolved, or null
+    ///
+    /// #### Returns
+    ///
+    /// the document
+    public static Document fromTex(String tex, String bib, List<MarkupIssue> issues) {
+        return TexFormat.read(tex, bib, issues);
     }
 
     static byte[] readAll(InputStream in) throws IOException {

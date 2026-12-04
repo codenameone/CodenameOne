@@ -105,7 +105,16 @@ public final class MarkupPane extends Container {
     }
 
     private static String language(Document.Format f) {
+        if (f == Document.Format.TEX) {
+            return "latex";
+        }
         return f == Document.Format.MARKDOWN ? MarkupSyntax.MARKDOWN : MarkupSyntax.ASCIIDOC;
+    }
+
+    // MarkupSyntax checks Markdown and AsciiDoc only; LaTeX gets no diagnostics rather than
+    // Markdown ones, which would flag every backslash command.
+    private String validated(String text) {
+        return format == Document.Format.TEX ? "" : text;
     }
 
     /// The markup format the source is written in.
@@ -220,7 +229,7 @@ public final class MarkupPane extends Container {
 
     private void applySource(String text) {
         dirty = false;
-        source.setDiagnostics(MarkupSyntax.validate(text, language(format)));
+        source.setDiagnostics(MarkupSyntax.validate(validated(text), language(format)));
         if (text.equals(lastText)) {
             return;
         }
@@ -270,7 +279,7 @@ public final class MarkupPane extends Container {
             } finally {
                 settingText = false;
             }
-            source.setDiagnostics(MarkupSyntax.validate(text, language(format)));
+            source.setDiagnostics(MarkupSyntax.validate(validated(text), language(format)));
         });
     }
 

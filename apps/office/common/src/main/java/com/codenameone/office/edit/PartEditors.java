@@ -99,11 +99,11 @@ public final class PartEditors {
     ///
     /// #### Parameters
     ///
-    /// - `ext`: "md", "adoc" or another extension, or null
+    /// - `ext`: "md", "adoc", "tex" or another extension, or null
     ///
     /// #### Returns
     ///
-    /// `Document.Format.MARKDOWN`, `Document.Format.ASCIIDOC`, or null
+    /// `Document.Format.MARKDOWN`, `Document.Format.ASCIIDOC`, `Document.Format.TEX`, or null
     public static Document.Format markupFormat(String ext) {
         if (ext == null) {
             return null;
@@ -113,6 +113,9 @@ public final class PartEditors {
         }
         if ("adoc".equalsIgnoreCase(ext) || "asciidoc".equalsIgnoreCase(ext) || "asc".equalsIgnoreCase(ext)) {
             return Document.Format.ASCIIDOC;
+        }
+        if ("tex".equalsIgnoreCase(ext) || "latex".equalsIgnoreCase(ext) || "ltx".equalsIgnoreCase(ext)) {
+            return Document.Format.TEX;
         }
         return null;
     }

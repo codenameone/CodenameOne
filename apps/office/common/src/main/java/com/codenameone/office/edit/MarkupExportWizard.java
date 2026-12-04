@@ -67,7 +67,8 @@ public final class MarkupExportWizard {
             export.run();
             return;
         }
-        final String name = format == Document.Format.MARKDOWN ? "Markdown" : "AsciiDoc";
+        final String name = format == Document.Format.MARKDOWN ? "Markdown"
+                : format == Document.Format.TEX ? "LaTeX" : "AsciiDoc";
         final Dialog d = new Dialog(new BorderLayout());
         d.setDisposeWhenPointerOutOfBounds(false);
         Label title = new Label("Save as " + name, "DialogTitle");

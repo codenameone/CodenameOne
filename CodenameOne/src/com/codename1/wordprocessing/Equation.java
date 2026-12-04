@@ -45,6 +45,10 @@ public final class Equation implements Inline {
     /// which has none. Null when it was not read from a Word document.
     String ommlXml;
 
+    /// The LaTeX this equation was read from, delimiters included, written back as it was while
+    /// the equation stays unedited. Null when it was not read from LaTeX.
+    String texSource;
+
     /// Creates an equation from linear text.
     ///
     /// #### Parameters

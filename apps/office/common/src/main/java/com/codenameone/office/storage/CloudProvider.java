@@ -193,6 +193,8 @@ public abstract class CloudProvider implements StorageProvider {
         {"rtf", "application/rtf"},
         {"md", "text/markdown"},
         {"adoc", "text/asciidoc"},
+        {"tex", "application/x-tex"},
+        {"bib", "application/x-bibtex"},
         {"xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
         {"ods", "application/vnd.oasis.opendocument.spreadsheet"},
         {"csv", "text/csv"},
