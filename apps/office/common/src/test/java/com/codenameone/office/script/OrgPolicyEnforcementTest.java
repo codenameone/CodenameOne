@@ -39,7 +39,37 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class OrgPolicyEnforcementTest {
     private static PolicyDto policy(String macros, String ai, String endpoint) {
         return new PolicyDto("Acme", "", "", "#123ABC", "", "", "open", "", true, macros, ai,
-                endpoint, true, 0, false, "");
+                endpoint, true, 0, false, "", "");
+    }
+
+    @Test
+    void signedOnlyRunsMacrosSignedByTheOrganization() {
+        String[] org = MacroSigning.generateKeyPair();
+        String[] other = MacroSigning.generateKeyPair();
+        OrgPolicy.set(new PolicyDto("Acme", "", "", "", "", "", "open", "", true, "signed", "local",
+                "", false, 0, false, "", other[0] + "\n" + org[0]));
+        OfficeScripting host = new OfficeScripting(new ArrayList<>());
+        String src = "print('ran')";
+        String unsigned = host.run("m.js", src, null);
+        assertTrue(unsigned.indexOf("not signed") >= 0, unsigned);
+        String sig = MacroSigning.sign(org[1], "m.js", src);
+        assertEquals("ran\n", host.run("m.js", src, sig));
+        String tampered = host.run("m.js", src + "\nprint('evil')", sig);
+        assertTrue(tampered.indexOf("not valid") >= 0, tampered);
+        assertTrue(host.run("n.js", src, sig).indexOf("not valid") >= 0, "a signature is bound to the name");
+        String stranger = MacroSigning.generateKeyPair()[1];
+        assertTrue(host.run("m.js", src, MacroSigning.sign(stranger, "m.js", src)).indexOf("not valid") >= 0);
+        assertNull(MacroSigning.sign("not a key", "m.js", src));
+
+        com.codenameone.office.model.OfficeFile file = new com.codenameone.office.model.OfficeFile(com.codenameone.office.model.PartKind.DOCUMENT, "t");
+        file.putMacro("m.js", src);
+        file.putMacroSignature("m.js", sig);
+        try {
+            com.codenameone.office.model.OfficeFile back = com.codenameone.office.model.OfficeFile.read(file.toBytes());
+            assertEquals(sig, back.getMacroSignature("m.js"));
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
     }
 
     @AfterEach

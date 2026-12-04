@@ -82,12 +82,26 @@ public final class OfficeScripting {
     ///
     /// what it printed, then the error if it failed
     public String run(String name, String source) {
+        return run(name, source, null);
+    }
+
+    /// Runs a script that may carry a detached signature (`macros/<name>.sig`).
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the macro name; `.py` runs Python, anything else JavaScript
+    /// - `source`: the script
+    /// - `signature`: its Base64 signature, or null when unsigned
+    ///
+    /// #### Returns
+    ///
+    /// what it printed, then the error if it failed
+    public String run(String name, String source, String signature) {
         output.setLength(0);
         errorLine = 0;
         errorMessage = null;
-        String refused = com.codenameone.office.server.OrgPolicy.macroRefusal(false);
+        String refused = com.codenameone.office.server.OrgPolicy.macroRefusal(name, source, signature);
         if (refused != null) {
-            // no macro carries a verified signature yet, so "signed only" refuses them all
             errorMessage = refused;
             return errorMessage + "\n";
         }

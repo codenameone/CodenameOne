@@ -83,7 +83,7 @@ public class Policies {
                 flag(v, "publicLinks", true), text(v, "macros", "allowed"), text(v, "ai", "local"),
                 text(v, "aiEndpoint", ""), flag(v, "endToEndDefault", false),
                 number(v, "retentionDays", 0), flag(v, "legalHold", false),
-                text(v, "residency", storageResidency));
+                text(v, "residency", storageResidency), text(v, "macroSigningKeys", ""));
     }
 
     /// Replaces the policy; 400 naming the first field that is not valid.
@@ -122,6 +122,10 @@ public class Policies {
         put("retentionDays", String.valueOf(p.retentionDays()));
         put("legalHold", String.valueOf(p.legalHold()));
         put("residency", p.residency());
+        if (p.macroSigningKeys() != null && p.macroSigningKeys().length() > MAX_LOGO) {
+            throw new ResponseStatusException(400, "macroSigningKeys is too long");
+        }
+        put("macroSigningKeys", p.macroSigningKeys());
         record(admin, POLICY_CHANGED, "org", "sharing=" + p.sharing() + " macros=" + p.macros()
                 + " ai=" + p.ai() + " legalHold=" + p.legalHold());
         return policy();

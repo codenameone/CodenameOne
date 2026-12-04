@@ -38,5 +38,6 @@ import com.codename1.annotations.Mapped;
 public record PolicyDto(String orgName, String logoUrl, String logoData, String primaryColor,
         String accentColor, String fontFamily, String sharing, String allowedDomains,
         boolean publicLinks, String macros, String ai, String aiEndpoint,
-        boolean endToEndDefault, int retentionDays, boolean legalHold, String residency) {
+        boolean endToEndDefault, int retentionDays, boolean legalHold, String residency,
+        String macroSigningKeys) {
 }

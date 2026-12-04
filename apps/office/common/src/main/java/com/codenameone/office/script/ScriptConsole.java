@@ -152,7 +152,7 @@ public final class ScriptConsole {
 
         f.getToolbar().addCommandToRightBar(command("Run", FontImage.MATERIAL_PLAY_ARROW, () ->
                 source.getText(code -> {
-                    String said = host.run(name.getText(), code);
+                    String said = host.run(name.getText(), code, file.getMacroSignature(name.getText()));
                     List<CodeDiagnostic> marks = new ArrayList<CodeDiagnostic>();
                     if (host.getErrorMessage() != null) {
                         status.setText("Failed");
@@ -180,6 +180,29 @@ public final class ScriptConsole {
                         return;
                     }
                     file.putMacro(n, code);
+                    show(back, file, editor, host, afterRun, n, code);
+                })));
+        f.getToolbar().addCommandToOverflowMenu(command("Sign macro", FontImage.MATERIAL_VERIFIED, () ->
+                source.getText(code -> {
+                    // the administrator's tool: signs the macro as it stands with the
+                    // organization's private key, which is never stored in the file
+                    String n = name.getText();
+                    if (!OfficeFile.isMacroName(n)) {
+                        Dialog.show("Name", "Use letters, digits, _ or -, then .js or .py", "OK", null);
+                        return;
+                    }
+                    TextField key = new TextField("", "Private signing key (Base64)", 20, TextField.PASSWORD);
+                    Command picked = Dialog.show("Sign macro", key, new Command("Cancel"), new Command("Sign"));
+                    if (picked == null || !"Sign".equals(picked.getCommandName())) {
+                        return;
+                    }
+                    String sig = MacroSigning.sign(key.getText(), n, code);
+                    if (sig == null) {
+                        Dialog.show("Sign macro", "That is not a macro signing key.", "OK", null);
+                        return;
+                    }
+                    file.putMacro(n, code);
+                    file.putMacroSignature(n, sig);
                     show(back, file, editor, host, afterRun, n, code);
                 })));
         f.getToolbar().addCommandToOverflowMenu(command(MacroRecorder.recording() == null ? "Record actions" : "Stop recording",

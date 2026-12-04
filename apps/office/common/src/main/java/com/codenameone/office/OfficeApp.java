@@ -999,7 +999,7 @@ public class OfficeApp extends Lifecycle {
                 if (Dialog.show("Scripts", "This file has " + file.getMacros().size()
                         + " script(s). Run them? They can change this file.", "Run", "Not now")) {
                     for (java.util.Map.Entry<String, String> m : file.getMacros().entrySet()) {
-                        String out = scripting.run(m.getKey(), m.getValue());
+                        String out = scripting.run(m.getKey(), m.getValue(), file.getMacroSignature(m.getKey()));
                         if (out.length() > 0) {
                             com.codename1.io.Log.p(m.getKey() + ": " + out);
                         }

@@ -47,6 +47,25 @@ public final class OrgPolicy {
         current = policy;
     }
 
+    /// Whether the named macro may run, verifying its detached `signature`
+    /// against the organization's `macroSigningKeys` when the policy runs
+    /// signed macros only. Null when it may run, else the message to show.
+    public static String macroRefusal(String name, String source, String signature) {
+        String m = current == null ? null : current.macros();
+        if (!"signed".equals(m)) {
+            return macroRefusal(false);
+        }
+        if (signature == null || signature.trim().length() == 0) {
+            return "Your organization only allows signed macros, and " + name + " is not signed.";
+        }
+        if (!com.codenameone.office.script.MacroSigning.verify(name, source, signature,
+                current.macroSigningKeys())) {
+            return "The signature on " + name + " is not valid: the macro was changed after it was "
+                    + "signed, or it was not signed by your organization. It was not run.";
+        }
+        return null;
+    }
+
     /// Whether a macro may run; `signed` is whether its source carries a
     /// signature the app verified.
     public static String macroRefusal(boolean signed) {

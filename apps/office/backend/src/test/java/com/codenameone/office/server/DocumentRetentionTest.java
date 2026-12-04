@@ -54,7 +54,7 @@ class DocumentRetentionTest {
 
     private void policy(int retentionDays, boolean hold, boolean endToEnd) throws Exception {
         policies.update("root-retention@office.test", new PolicyDto("", "", "", "", "", "",
-                "open", "", true, "allowed", "local", "", endToEnd, retentionDays, hold, ""));
+                "open", "", true, "allowed", "local", "", endToEnd, retentionDays, hold, "", ""));
     }
 
     @Test

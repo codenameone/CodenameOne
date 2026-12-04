@@ -57,6 +57,8 @@ public final class OfficeFile implements VersionStore {
     private byte[] thumbnail;
     static final String MACROS = "macros/";
     private final Map<String, String> macros = new java.util.TreeMap<String, String>();
+    private final Map<String, String> macroSignatures = new java.util.TreeMap<String, String>();
+    static final String SIGNATURE = ".sig";
     private String idSuffix = "";
     private int nextId = 1;
     private String password;
@@ -422,6 +424,13 @@ public final class OfficeFile implements VersionStore {
             zip.write(m.getValue().getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
         }
+        for (Map.Entry<String, String> m : macroSignatures.entrySet()) {
+            if (macros.containsKey(m.getKey())) {
+                zip.putNextEntry(new ZipEntry(MACROS + m.getKey() + SIGNATURE));
+                zip.write(m.getValue().getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+        }
         for (int i = 0; i < versions.size(); i++) {
             zip.putNextEntry(new ZipEntry(VERSIONS + i));
             zip.write(versions.get(i).data);
@@ -464,6 +473,33 @@ public final class OfficeFile implements VersionStore {
             macros.remove(name);
         } else {
             macros.put(name, source);
+        }
+    }
+
+    /// The detached signature of a macro (`macros/<name>.sig`), or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the macro name
+    ///
+    /// #### Returns
+    ///
+    /// the Base64 signature, or null when the macro is unsigned
+    public String getMacroSignature(String name) {
+        return macroSignatures.get(name);
+    }
+
+    /// Stores or, with null, removes a macro's detached signature.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the macro name
+    /// - `signature`: the Base64 signature, or null
+    public void putMacroSignature(String name, String signature) {
+        if (signature == null) {
+            macroSignatures.remove(name);
+        } else {
+            macroSignatures.put(name, signature);
         }
     }
 
@@ -578,6 +614,10 @@ public final class OfficeFile implements VersionStore {
             String n = e.getKey();
             if (n.startsWith(MACROS) && isMacroName(n.substring(MACROS.length()))) {
                 f.macros.put(n.substring(MACROS.length()), new String(e.getValue(), StandardCharsets.UTF_8));
+            } else if (n.startsWith(MACROS) && n.endsWith(SIGNATURE)
+                    && isMacroName(n.substring(MACROS.length(), n.length() - SIGNATURE.length()))) {
+                f.macroSignatures.put(n.substring(MACROS.length(), n.length() - SIGNATURE.length()),
+                        new String(e.getValue(), StandardCharsets.UTF_8));
             }
         }
         f.thumbnail = entries.get(THUMBNAIL);
