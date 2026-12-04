@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /// `NearbyLink` over core's `com.codename1.nearby.transport`: devices advertise and
 /// discover Office's service id, and frames travel as byte payloads, or as file payloads
@@ -70,6 +71,17 @@ public final class TransportLink implements NearbyLink, TransportListener {
         ///
         /// - `peer`: its id
         void lost(String peer);
+
+        /// A nearby device asks to connect. Nothing is accepted until the person says so:
+        /// call `answer.accept(true)` to connect, `false` to refuse.
+        ///
+        /// #### Parameters
+        ///
+        /// - `peer`: the endpoint id
+        /// - `name`: the name the device advertises, cleaned for display
+        /// - `token`: the authentication token both devices show, or null
+        /// - `answer`: receives the person's decision, once
+        void requested(String peer, String name, String token, Consumer<Boolean> answer);
     }
 
     private final String localName;
@@ -183,8 +195,17 @@ public final class TransportLink implements NearbyLink, TransportListener {
 
     @Override
     public void connectionRequested(IncomingConnection request) {
-        endpoints.put(request.getEndpoint().getId(), request.getEndpoint());
-        request.accept();
+        final IncomingConnection r = request;
+        endpoints.put(r.getEndpoint().getId(), r.getEndpoint());
+        // a device in range is not a device the person trusts: ask, naming it
+        peers.requested(r.getEndpoint().getId(), NearbyMessage.clean(r.getEndpoint().getName()),
+                r.getAuthenticationToken(), ok -> {
+                    if (Boolean.TRUE.equals(ok)) {
+                        r.accept();
+                    } else {
+                        r.reject();
+                    }
+                });
     }
 
     @Override

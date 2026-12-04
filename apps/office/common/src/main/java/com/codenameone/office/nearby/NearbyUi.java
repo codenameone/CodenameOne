@@ -28,6 +28,7 @@ import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.OfficeCommand;
 import com.codenameone.office.model.OfficeFile;
+import com.codenameone.office.sync.CollabSession;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -50,6 +51,9 @@ public final class NearbyUi implements TransportLink.Peers {
     private Classroom classroom;
     private NearbyShare share;
     private String me;
+    private LinkCollab collab;
+    private CollabSession collabSession;
+    private final List<String> coPeers = new ArrayList<String>();
 
     private NearbyUi() {
         opener = f -> { };
@@ -63,7 +67,26 @@ public final class NearbyUi implements TransportLink.Peers {
     /// - `current`: the open document
     /// - `opener`: opens a received document
     public static void register(CommandSet set, final Supplier<OfficeFile> current, Consumer<OfficeFile> opener) {
+        register(set, current, opener, null);
+    }
+
+    /// Registers the nearby commands, including live co-editing of the open document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `set`: the document's commands
+    /// - `current`: the open file
+    /// - `opener`: opens a received file
+    /// - `session`: the open document's collaboration session, started on demand; null
+    ///   when the document cannot be co-edited
+    public static void register(CommandSet set, final Supplier<OfficeFile> current, Consumer<OfficeFile> opener,
+            final Supplier<CollabSession> session) {
         final NearbyUi ui = INSTANCE;
+        if (session != null) {
+            set.add(new OfficeCommand("file.coEditNearby", "File", "File", "Co-edit nearby",
+                    FontImage.MATERIAL_PEOPLE, a -> ui.coEdit(session.get())).hide()
+                    .keywords("live collaborate together nearby offline join"));
+        }
         ui.opener = opener;
         set.add(new OfficeCommand("file.shareNearby", "File", "File", "Share nearby", FontImage.MATERIAL_WIFI_TETHERING,
                 a -> ui.shareNearby(current.get())).hide().keywords("send nearby airdrop local offline"));
@@ -126,6 +149,47 @@ public final class NearbyUi implements TransportLink.Peers {
         }
         int i = Ask.pick(title, "Choose a device", labels);
         return i < 0 ? null : ids.get(i);
+    }
+
+    /// Starts, or joins, live co-editing of the open document with a device in range. Both
+    /// devices run this on the same document; each then sends the other its edits.
+    void coEdit(CollabSession s) {
+        if (s == null) {
+            Ask.tell("Co-edit nearby", "This document cannot be edited together.");
+            return;
+        }
+        if (!ensureLink()) {
+            return;
+        }
+        String peer = pickPeer("Co-edit nearby", inRange);
+        if (peer == null) {
+            return;
+        }
+        attachCollab(s, peer);
+        if (!connected.containsKey(peer)) {
+            link.connect(peer);
+        }
+    }
+
+    /// Attaches `s` to the nearby link, once, and adds `peer` to it; called again for every
+    /// device that connects while the session is live.
+    LinkCollab attachCollab(CollabSession s, String peer) {
+        if (collab == null || collabSession != s) { //NOPMD CompareObjectsWithEquals - one session object per open document
+            if (collab != null) {
+                collab.close();
+            }
+            collab = new LinkCollab(link, me);
+            collab.attach(s);
+            collabSession = s;
+            coPeers.clear();
+        }
+        if (!coPeers.contains(peer)) {
+            coPeers.add(peer);
+        }
+        if (connected.containsKey(peer)) {
+            collab.addPeer(peer);
+        }
+        return collab;
     }
 
     private void shareNearby(OfficeFile file) {
@@ -243,6 +307,9 @@ public final class NearbyUi implements TransportLink.Peers {
         inRange.put(peer, name);
         if (isConnected) {
             connected.put(peer, name);
+            if (collab != null && coPeers.contains(peer)) {
+                collab.addPeer(peer);
+            }
         } else {
             link.connect(peer);
         }
@@ -252,5 +319,15 @@ public final class NearbyUi implements TransportLink.Peers {
     public void lost(String peer) {
         inRange.remove(peer);
         connected.remove(peer);
+        if (collab != null) {
+            collab.removePeer(peer);
+        }
+    }
+
+    @Override
+    public void requested(String peer, String name, String token, Consumer<Boolean> answer) {
+        answer.accept(Boolean.valueOf(Ask.confirm("Nearby", "\"" + name + "\" wants to connect to this device"
+                + (token == null || token.length() == 0 ? "." : ". Check that it shows the code " + token + ".")
+                + " Connect only to devices you know.", "Connect")));
     }
 }

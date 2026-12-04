@@ -401,6 +401,24 @@ public final class SheetTable {
     private String defaultView;
     private String submitMacro;
 
+    /// The sheet row of the header.
+    ///
+    /// #### Returns
+    ///
+    /// the header row, zero based
+    public int getHeaderRow() {
+        return headerRow;
+    }
+
+    /// The sheet column of the first field.
+    ///
+    /// #### Returns
+    ///
+    /// the first column, zero based
+    public int getFirstColumn() {
+        return firstColumn;
+    }
+
     /// A table whose header row is at the given place; [#addColumn(Column)] adds its
     /// columns left to right.
     ///

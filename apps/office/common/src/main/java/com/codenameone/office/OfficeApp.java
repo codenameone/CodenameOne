@@ -817,7 +817,15 @@ public class OfficeApp extends Lifecycle {
         if (strips.getCommands() != null) {
             doc.commands = strips.getCommands();
         }
-        com.codenameone.office.nearby.NearbyUi.register(doc.commands, () -> file, received -> open(null, received));
+        com.codenameone.office.nearby.NearbyUi.register(doc.commands, () -> file, received -> open(null, received), () -> {
+            // co-editing nearby joins the document's collaboration session, starting one
+            // for a file that has none yet
+            if (doc.session[0] == null && doc.relay == null) {
+                doc.session[0] = startSession(doc.fileId[0], file, editor);
+            }
+            return doc.session[0];
+        });
+        com.codenameone.office.edit.SheetAppBuilder.register(doc.commands, editor, file::getMacros);
         HostCommands.register(doc.commands, editor.getKind(), new HostCommands.Host() {
             @Override
             public void newFile(PartKind kind) {

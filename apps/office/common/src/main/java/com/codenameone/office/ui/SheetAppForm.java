@@ -48,6 +48,7 @@ public final class SheetAppForm {
     private final String user;
     private final Map<String, Component> editors = new LinkedHashMap<String, Component>();
     private final Map<String, Object> values = new LinkedHashMap<String, Object>();
+    private final Map<String, byte[]> pictures = new LinkedHashMap<String, byte[]>();
     private int step;
     private int editing = -1;
     private String view;
@@ -103,8 +104,86 @@ public final class SheetAppForm {
             } else {
                 editing = table.append(values);
             }
+            placePictures(editing);
         }
         return errors;
+    }
+
+    /// Sets an image or signature column to a picture. The cell keeps the picture's name and
+    /// the picture itself is embedded in the sheet, anchored on that cell, when the record is
+    /// submitted, so the workbook carries both.
+    ///
+    /// #### Parameters
+    ///
+    /// - `column`: the column name
+    /// - `png`: the encoded image
+    public void setPicture(String column, byte[] png) {
+        pictures.put(column, png);
+        values.put(column, table.getName() + "_" + safe(column) + "_" + Long.toString(System.currentTimeMillis(), 36)
+                + "_" + pictures.size());
+    }
+
+    private static String safe(String s) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    private void placePictures(int record) {
+        if (pictures.isEmpty() || record < 0) {
+            return;
+        }
+        com.codename1.spreadsheet.Sheet sheet = table.getSheet();
+        List<com.codename1.spreadsheet.SheetPicture> all = sheet.getPictures();
+        int row = table.getHeaderRow() + 1 + record;
+        for (Map.Entry<String, byte[]> e : pictures.entrySet()) {
+            int col = table.getFirstColumn() + table.getColumns().indexOf(table.getColumn(e.getKey()));
+            for (int i = all.size() - 1; i >= 0; i--) {
+                if (all.get(i).getRow() == row && all.get(i).getColumn() == col) {
+                    all.remove(i);
+                }
+            }
+            all.add(new com.codename1.spreadsheet.SheetPicture(e.getValue(),
+                    e.getValue().length > 0 && e.getValue()[0] == (byte) 0xff ? "image/jpeg" : "image/png", row, col, 1, 1)
+                    .withName(String.valueOf(values.get(e.getKey()))));
+        }
+        sheet.setPictures(all);
+        pictures.clear();
+    }
+
+    /// The keys a reference column can point at: the first column of every record of the
+    /// referenced table in the same workbook.
+    ///
+    /// #### Parameters
+    ///
+    /// - `table`: the table holding the column
+    /// - `c`: a reference column
+    ///
+    /// #### Returns
+    ///
+    /// the keys, in record order; empty when the table is not found
+    public static List<String> referenceKeys(SheetTable table, SheetTable.Column c) {
+        List<String> out = new ArrayList<String>();
+        if (c.getReference() == null) {
+            return out;
+        }
+        for (SheetTable t : SheetTable.load(table.getSheet().getWorkbook())) {
+            if (t.getName().equalsIgnoreCase(c.getReference()) && !t.getColumns().isEmpty()) {
+                String key = t.getColumns().get(0).getName();
+                for (int r = 0; r < t.getRowCount(); r++) {
+                    Object v = t.getRow(r).get(key);
+                    if (v != null && !out.contains(String.valueOf(v))) {
+                        out.add(String.valueOf(v));
+                    }
+                }
+            }
+        }
+        return out;
     }
 
     /// Builds the form's current step.
@@ -192,6 +271,29 @@ public final class SheetAppForm {
                 });
                 return p;
             }
+            case SheetTable.REFERENCE: {
+                List<String> keys = referenceKeys(table, c);
+                Picker p = new Picker();
+                p.setType(com.codename1.ui.Display.PICKER_TYPE_STRINGS);
+                p.setStrings(keys.toArray(new String[keys.size()]));
+                if (v != null) {
+                    p.setSelectedString(String.valueOf(v));
+                }
+                return p;
+            }
+            case SheetTable.IMAGE:
+                return imageEditor(c.getName(), v);
+            case SheetTable.SIGNATURE: {
+                final String col = c.getName();
+                final com.codename1.components.SignatureComponent sig = new com.codename1.components.SignatureComponent();
+                sig.addActionListener(evt -> {
+                    byte[] png = encode(sig.getSignatureImage());
+                    if (png.length > 0) {
+                        setPicture(col, png);
+                    }
+                });
+                return sig;
+            }
             case SheetTable.DATE: {
                 Picker p = new Picker();
                 p.setType(com.codename1.ui.Display.PICKER_TYPE_DATE);
@@ -207,6 +309,54 @@ public final class SheetAppForm {
                 }
                 return f;
             }
+        }
+    }
+
+    private Component imageEditor(final String col, Object v) {
+        final Label state = new Label(v == null ? "No picture" : "Picture attached");
+        Button camera = new Button("Capture photo");
+        camera.addActionListener(evt -> com.codename1.capture.Capture.capturePhoto(r -> attach(col, r, state)));
+        Button gallery = new Button("Gallery");
+        gallery.addActionListener(evt -> com.codename1.ui.CN.openGallery(r -> attach(col, r, state),
+                com.codename1.ui.CN.GALLERY_IMAGE));
+        return BoxLayout.encloseY(state, BoxLayout.encloseX(camera, gallery));
+    }
+
+    private void attach(String col, com.codename1.ui.events.ActionEvent r, Label state) {
+        if (r == null || !(r.getSource() instanceof String)) {
+            return;
+        }
+        try {
+            java.io.InputStream in = com.codename1.io.FileSystemStorage.getInstance().openInputStream(
+                    (String) r.getSource());
+            try {
+                byte[] png = encode(com.codename1.ui.EncodedImage.create(in));
+                if (png.length > 0) {
+                    setPicture(col, png);
+                    state.setText("Picture attached");
+                    state.getParent().revalidate();
+                }
+            } finally {
+                in.close();
+            }
+        } catch (java.io.IOException e) {
+            state.setText(e.getMessage());
+        }
+    }
+
+    private static byte[] encode(com.codename1.ui.Image img) {
+        if (img == null) {
+            return new byte[0];
+        }
+        if (img instanceof com.codename1.ui.EncodedImage) {
+            return ((com.codename1.ui.EncodedImage) img).getImageData();
+        }
+        try {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            com.codename1.ui.util.ImageIO.getImageIO().save(img, out, com.codename1.ui.util.ImageIO.FORMAT_PNG, 1);
+            return out.toByteArray();
+        } catch (java.io.IOException | RuntimeException e) {
+            return new byte[0];
         }
     }
 

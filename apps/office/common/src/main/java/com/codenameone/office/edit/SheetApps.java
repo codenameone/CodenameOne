@@ -210,7 +210,7 @@ public final class SheetApps {
                 && s.charAt(s.length() - w.length() - 1) == ' ';
     }
 
-    private static String safeName(String s) {
+    static String safeName(String s) {
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
