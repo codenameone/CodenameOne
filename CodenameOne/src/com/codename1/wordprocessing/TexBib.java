@@ -36,6 +36,9 @@ final class TexBib {
         final String type;
         final String key;
         final Map<String, String> fields = new HashMap<String, String>();
+        final List<String> order = new ArrayList<String>();
+        int start;
+        int end;
 
         Entry(String type, String key) {
             this.type = type;
@@ -49,6 +52,7 @@ final class TexBib {
     }
 
     private final Map<String, Entry> entries = new HashMap<String, Entry>();
+    private final List<Entry> inOrder = new ArrayList<Entry>();
 
     private TexBib() {
     }
@@ -88,8 +92,11 @@ final class TexBib {
                 continue;
             }
             Entry e = new Entry(type, body.substring(0, comma).trim());
+            e.start = at;
+            e.end = i;
             fields(body, comma + 1, e);
             b.entries.put(e.key, e);
+            b.inOrder.add(e);
         }
         return b;
     }
@@ -132,6 +139,9 @@ final class TexBib {
                 }
                 value = body.substring(v, end).trim();
             }
+            if (!e.fields.containsKey(name)) {
+                e.order.add(name);
+            }
             e.fields.put(name, collapse(value));
             int comma = body.indexOf(',', Math.min(end, body.length()));
             if (comma < 0) {
@@ -161,6 +171,95 @@ final class TexBib {
 
     Entry get(String key) {
         return entries.get(key);
+    }
+
+    /// Every entry as a document source, in database order.
+    List<Source> sources() {
+        List<Source> out = new ArrayList<Source>();
+        for (Entry e : inOrder) {
+            out.add(source(e));
+        }
+        return out;
+    }
+
+    static Source source(Entry e) {
+        String type = "article".equals(e.type) ? Source.ARTICLE
+                : e.get("url").length() > 0 && ("misc".equals(e.type) || "online".equals(e.type))
+                ? Source.WEB : Source.BOOK;
+        String publisher = Source.ARTICLE.equals(type) ? e.get("journal") : e.get("publisher");
+        return new Source(e.key, type, e.get("author"), e.get("title"), e.get("year"), publisher, e.get("url"));
+    }
+
+    /// `original` with each source that differs from its entry rewritten in place and each
+    /// source the database lacks appended; `original` itself when nothing differs.
+    static String write(String original, List<Source> sources) {
+        TexBib b = parse(original);
+        List<Entry> replaced = new ArrayList<Entry>();
+        List<String> texts = new ArrayList<String>();
+        StringBuilder appended = new StringBuilder();
+        for (Source s : sources) {
+            Entry e = b.entries.get(s.tag);
+            if (e == null) {
+                appended.append('\n').append(entry(s, null)).append('\n');
+            } else if (!source(e).equals(s)) {
+                replaced.add(e);
+                texts.add(entry(s, e));
+            }
+        }
+        if (replaced.isEmpty() && appended.length() == 0) {
+            return original;
+        }
+        StringBuilder out = new StringBuilder();
+        int at = 0;
+        for (Entry e : b.inOrder) {
+            int k = replaced.indexOf(e);
+            if (k >= 0) {
+                out.append(original, at, e.start).append(texts.get(k));
+                at = e.end;
+            }
+        }
+        out.append(original, at, original.length());
+        if (appended.length() > 0 && out.length() > 0 && out.charAt(out.length() - 1) != '\n') {
+            out.append('\n');
+        }
+        return out.append(appended).toString();
+    }
+
+    // A source in BibTeX form; fields of `was` the model does not hold are kept.
+    private static String entry(Source s, Entry was) {
+        boolean article = Source.ARTICLE.equals(s.type);
+        String type = article ? "article" : Source.WEB.equals(s.type) ? "misc" : "book";
+        if (was != null && source(was).type.equals(s.type)) {
+            type = was.type;
+        }
+        Map<String, String> f = new HashMap<String, String>();
+        List<String> order = new ArrayList<String>();
+        if (was != null) {
+            for (String n : was.order) {
+                order.add(n);
+                f.put(n, was.get(n));
+            }
+        }
+        put(f, order, "author", s.author);
+        put(f, order, "title", s.title);
+        put(f, order, article ? "journal" : "publisher", s.publisher);
+        put(f, order, "year", s.year);
+        put(f, order, "url", s.url);
+        StringBuilder b = new StringBuilder("@").append(type).append('{').append(s.tag);
+        for (String n : order) {
+            String v = f.get(n);
+            if (v.length() > 0) {
+                b.append(",\n  ").append(n).append(" = {").append(v).append('}');
+            }
+        }
+        return b.append("\n}").toString();
+    }
+
+    private static void put(Map<String, String> f, List<String> order, String name, String value) {
+        if (!f.containsKey(name)) {
+            order.add(name);
+        }
+        f.put(name, value);
     }
 
     /// The entry in the plain style as LaTeX source, without its number: the caller reads it

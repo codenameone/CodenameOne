@@ -23,8 +23,10 @@
 package com.codenameone.office.edit;
 
 import com.codename1.components.SplitPane;
+import com.codename1.ui.CodeDiagnostic;
 import com.codename1.ui.CodeEditor;
 import com.codename1.ui.Container;
+import com.codename1.ui.editor.LatexSyntax;
 import com.codename1.ui.editor.MarkupSyntax;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.util.UITimer;
@@ -33,6 +35,9 @@ import com.codename1.wordprocessing.DocumentListener;
 import com.codename1.wordprocessing.DocumentModel;
 import com.codename1.wordprocessing.DocumentReconciler;
 import com.codename1.wordprocessing.DocumentView;
+import com.codename1.wordprocessing.Source;
+import java.util.ArrayList;
+import java.util.List;
 
 /// A Markdown or AsciiDoc document shown as a page, as source, or as both side by side.
 ///
@@ -72,6 +77,7 @@ public final class MarkupPane extends Container {
 
     static {
         MarkupSyntax.register();
+        LatexSyntax.register();
     }
 
     /// A pane over `view`, in page mode.
@@ -111,10 +117,21 @@ public final class MarkupPane extends Container {
         return f == Document.Format.MARKDOWN ? MarkupSyntax.MARKDOWN : MarkupSyntax.ASCIIDOC;
     }
 
-    // MarkupSyntax checks Markdown and AsciiDoc only; LaTeX gets no diagnostics rather than
-    // Markdown ones, which would flag every backslash command.
-    private String validated(String text) {
-        return format == Document.Format.TEX ? "" : text;
+    /// The diagnostics for `text` in format `f`. LaTeX gets its own checks, with citations
+    /// held to the keys of `doc`'s sources when it has any; Markdown's would flag every
+    /// backslash command.
+    static List<CodeDiagnostic> diagnostics(String text, Document.Format f, Document doc) {
+        if (f != Document.Format.TEX) {
+            return MarkupSyntax.validate(text, language(f));
+        }
+        List<String> keys = null;
+        if (doc != null && !doc.sources.isEmpty()) {
+            keys = new ArrayList<String>();
+            for (Source s : doc.sources) {
+                keys.add(s.tag);
+            }
+        }
+        return LatexSyntax.validate(text, keys);
     }
 
     /// The markup format the source is written in.
@@ -229,7 +246,7 @@ public final class MarkupPane extends Container {
 
     private void applySource(String text) {
         dirty = false;
-        source.setDiagnostics(MarkupSyntax.validate(validated(text), language(format)));
+        source.setDiagnostics(diagnostics(text, format, model.getDocument()));
         if (text.equals(lastText)) {
             return;
         }
@@ -279,7 +296,7 @@ public final class MarkupPane extends Container {
             } finally {
                 settingText = false;
             }
-            source.setDiagnostics(MarkupSyntax.validate(validated(text), language(format)));
+            source.setDiagnostics(diagnostics(text, format, model.getDocument()));
         });
     }
 

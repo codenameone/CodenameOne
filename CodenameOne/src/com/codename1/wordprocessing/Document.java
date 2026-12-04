@@ -1362,6 +1362,23 @@ public final class Document {
         return TexFormat.read(tex, bib, issues);
     }
 
+    /// The BibTeX database for this document's sources, written over the one it was read with.
+    ///
+    /// While no source changed the result is `original` byte for byte; an edited source is
+    /// rewritten in place, keeping the fields the model does not hold, and a new source is
+    /// appended in BibTeX form. A source removed from the document stays in the database.
+    ///
+    /// #### Parameters
+    ///
+    /// - `original`: the BibTeX source given to `fromTex(String, String, List)`, or null
+    ///
+    /// #### Returns
+    ///
+    /// the BibTeX source
+    public String toBib(String original) {
+        return TexFormat.writeBib(this, original);
+    }
+
     static byte[] readAll(InputStream in) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];

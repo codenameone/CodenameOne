@@ -275,6 +275,11 @@ public final class Paragraph implements Block {
     /// `style:background-image`, an explicit "no background picture". Not part of equals.
     final boolean odfNoImage;
 
+    // The LaTeX command a heading or bibliography was read from when the model has no word
+    // for it (a starred heading, a part, the database name); kept through edits so the LaTeX
+    // writer can say it again. Not part of equals.
+    final String texCommand;
+
     static final int STATED_LEFT = 1;
     static final int STATED_RIGHT = 2;
     static final int STATED_FIRST = 4;
@@ -409,6 +414,14 @@ public final class Paragraph implements Block {
         this.odfMarkText = x.odfMarkText;
         this.odfNoTabs = x.odfNoTabs;
         this.odfNoImage = x.odfNoImage;
+        this.texCommand = x.texCommand;
+    }
+
+    /// A copy remembering the LaTeX command it was read from; see `texCommand`.
+    Paragraph withTexCommand(String value) {
+        Ext x = ext();
+        x.texCommand = value;
+        return with(x);
     }
 
     /// A copy that does, or does not, state "no background picture"; see `odfNoImage`.
@@ -640,6 +653,7 @@ public final class Paragraph implements Block {
         String odfMarkText;
         boolean odfNoTabs;
         boolean odfNoImage;
+        String texCommand;
     }
 
     private Ext ext() {
@@ -674,6 +688,7 @@ public final class Paragraph implements Block {
         x.odfMarkText = odfMarkText;
         x.odfNoTabs = odfNoTabs;
         x.odfNoImage = odfNoImage;
+        x.texCommand = texCommand;
         return x;
     }
 

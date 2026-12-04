@@ -904,7 +904,8 @@ public class OfficeApp extends Lifecycle {
     void open(final String id, final OfficeFile file) {
         final PartEditor editor;
         try {
-            editor = PartEditors.open(file.getRoot().getKind(), file.getRoot().getData(), file.getMarkup());
+            editor = PartEditors.open(file.getRoot().getKind(), file.getRoot().getData(), file.getMarkup(),
+                    file.getBib());
         } catch (IOException ex) {
             Dialog.show("Cannot open", ex.getMessage(), "OK", null);
             return;

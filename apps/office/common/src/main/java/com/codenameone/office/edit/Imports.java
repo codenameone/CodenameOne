@@ -217,6 +217,74 @@ public final class Imports {
     /// #### Throws
     ///
     /// - `IOException`: when the file is not one that can be opened, or is damaged
+    /// The path of the BibTeX database a LaTeX file names: the file `\\bibliography{name}`
+    /// names (the first of several) beside it, or else the file's own name with `.bib`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `texPath`: the LaTeX file's path
+    ///
+    /// - `tex`: its source
+    ///
+    /// #### Returns
+    ///
+    /// the database's path
+    public static String bibPath(String texPath, String tex) {
+        int slash = Math.max(texPath.lastIndexOf('/'), texPath.lastIndexOf('\\'));
+        String dir = texPath.substring(0, slash + 1);
+        int at = tex.indexOf("\\bibliography{");
+        while (at > 0 && lineCommented(tex, at)) {
+            at = tex.indexOf("\\bibliography{", at + 1);
+        }
+        if (at >= 0) {
+            int open = at + 14;
+            int close = tex.indexOf('}', open);
+            String names = close < 0 ? "" : tex.substring(open, close);
+            int comma = names.indexOf(',');
+            String name = (comma < 0 ? names : names.substring(0, comma)).trim();
+            if (name.length() > 0) {
+                return dir + (name.endsWith(".bib") ? name : name + ".bib");
+            }
+        }
+        int dot = texPath.lastIndexOf('.');
+        return (dot > slash ? texPath.substring(0, dot) : texPath) + ".bib";
+    }
+
+    private static boolean lineCommented(String s, int at) {
+        for (int i = at - 1; i >= 0 && s.charAt(i) != '\n'; i--) {
+            if (s.charAt(i) == '%' && (i == 0 || s.charAt(i - 1) != '\\')) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // The BibTeX database beside a LaTeX file on the device, or null when there is none.
+    private static String siblingBib(String path, byte[] data) {
+        try {
+            String p = bibPath(path, new String(data, "UTF-8"));
+            com.codename1.io.FileSystemStorage fs = com.codename1.io.FileSystemStorage.getInstance();
+            if (!fs.exists(p)) {
+                return null;
+            }
+            java.io.InputStream in = fs.openInputStream(p);
+            try {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                }
+                return new String(out.toByteArray(), "UTF-8");
+            } finally {
+                in.close();
+            }
+        } catch (IOException | RuntimeException ex) {
+            // a path the file system does not answer for (a cloud title): no database
+            return null;
+        }
+    }
+
     public static OfficeFile read(String path, byte[] data) throws IOException {
         String ext = extension(path);
         if ("cn1office".equalsIgnoreCase(ext) || FileCrypto.isEncrypted(data)) {
@@ -231,6 +299,9 @@ public final class Imports {
             // can say and saves back as the same file, untouched lines unchanged
             OfficeFile f = wrap(PartKind.DOCUMENT, title, data);
             f.setMarkup(PartEditors.markupFormat(ext).extension());
+            if (PartEditors.markupFormat(ext) == Document.Format.TEX) {
+                f.setBib(siblingBib(path, data));
+            }
             return f;
         }
         if (in(ext, DOCUMENT_EXT)) {

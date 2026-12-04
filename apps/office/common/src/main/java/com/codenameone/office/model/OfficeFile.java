@@ -53,6 +53,7 @@ public final class OfficeFile implements VersionStore {
     static final String COLLAB_LOG = "collab.log";
     private String title;
     private String markup;
+    private String bib;
     private String collabLog;
     private byte[] thumbnail;
     static final String MACROS = "macros/";
@@ -236,6 +237,24 @@ public final class OfficeFile implements VersionStore {
     /// - `value`: the format's file extension, or null
     public void setMarkup(String value) {
         markup = value;
+    }
+
+    /// The BibTeX database a LaTeX document was opened beside, or null.
+    ///
+    /// #### Returns
+    ///
+    /// the BibTeX source
+    public String getBib() {
+        return bib;
+    }
+
+    /// Records the BibTeX database a LaTeX document was opened beside.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the BibTeX source, or null
+    public void setBib(String value) {
+        bib = value;
     }
 
     /// The title shown for the file.

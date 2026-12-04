@@ -115,7 +115,15 @@ final class TexFormat {
         if (issues != null) {
             issues.addAll(r.issues);
         }
-        return new Document(r.out, null, r.title, r.ids.peek());
+        Document d = new Document(r.out, null, r.title, r.ids.peek());
+        return bib == null ? d : d.withSources(r.bib.sources());
+    }
+
+    /// The BibTeX database `doc`'s sources describe, written over `original`: the original
+    /// byte for byte while every entry is unchanged, an edited entry rewritten in place with
+    /// the fields the model does not hold kept, and a new one appended.
+    static String writeBib(Document doc, String original) {
+        return TexBib.write(original == null ? "" : original, doc.sources);
     }
 
     /// A LaTeX label as a bookmark name: letters and digits kept, everything else escaped
@@ -440,7 +448,7 @@ final class TexFormat {
             }
             int c = matchBrace(s, p);
             macros.put(name.substring(1), new String[] {String.valueOf(argc),
-                s.substring(p + 1, Math.min(c, s.length()))});
+                    s.substring(p + 1, Math.min(c, s.length()))});
             return Math.min(s.length(), c + 1);
         }
 
@@ -782,9 +790,11 @@ final class TexFormat {
 
         int heading(int pos, String rest, int e, int level) {
             int p = e;
-            if (p < rest.length() && rest.charAt(p) == '*') {
+            boolean star = p < rest.length() && rest.charAt(p) == '*';
+            if (star) {
                 p++;
             }
+            String cmd = rest.substring(1, e);
             String[] a = args(rest, p, 1);
             int end = Integer.parseInt(a[2]);
             String id = ids.next('p');
@@ -799,7 +809,12 @@ final class TexFormat {
                 q = skipWs(rest, end);
             }
             Group g = group(pos);
-            add(g, withLabels(para(id, "Heading" + level, Paragraph.LEFT, t)));
+            Paragraph h = withLabels(para(id, "Heading" + level, Paragraph.LEFT, t));
+            String[] lv = book ? BOOK_LEVELS : ARTICLE_LEVELS;
+            if (star || !cmd.equals(lv[Math.min(lv.length - 1, level - 1)])) {
+                h = h.withTexCommand(cmd + (star ? "*" : "") + "|" + level);
+            }
+            add(g, h);
             return end;
         }
 
@@ -1311,6 +1326,7 @@ final class TexFormat {
         int bibliography(int pos, String rest) {
             int end = 0;
             String name = "";
+            String styleName = "plain";
             while (true) {
                 int q = skipWs(rest, end);
                 if (!rest.startsWith("\\bibliography", q)) {
@@ -1324,6 +1340,8 @@ final class TexFormat {
                 String[] a = args(rest, e, 1);
                 if (!style) {
                     name = a[1];
+                } else {
+                    styleName = a[1];
                 }
                 end = Integer.parseInt(a[2]);
             }
@@ -1345,7 +1363,8 @@ final class TexFormat {
                 RichText t = inline("[" + (i + 1) + "] " + (e == null ? key : TexBib.format(e)), TextStyle.DEFAULT);
                 List<String> bm = new ArrayList<String>();
                 bm.add(bookmark("cite:" + key));
-                add(g, para(id, "Bibliography", Paragraph.LEFT, t).withBookmarks(bm));
+                add(g, para(id, "Bibliography", Paragraph.LEFT, t).withBookmarks(bm)
+                        .withTexCommand("\\bibliographystyle{" + styleName + "}\n\\bibliography{" + name + "}"));
             }
             return end;
         }
@@ -2038,6 +2057,12 @@ final class TexFormat {
                 int level = style.charAt(7) - '0';
                 String[] lv = book ? BOOK_LEVELS : ARTICLE_LEVELS;
                 String cmd = lv[Math.max(0, Math.min(lv.length - 1, level - 1))];
+                String kept = p.texCommand;
+                int bar = kept == null ? -1 : kept.indexOf('|');
+                if (bar > 0 && kept.substring(bar + 1).equals(String.valueOf(level))) {
+                    // read as a part or a starred heading, and still at the level it was read at
+                    cmd = kept.substring(0, bar);
+                }
                 if (next instanceof Paragraph && "Bibliography".equals(((Paragraph) next).style)) {
                     return;
                 }
@@ -2063,7 +2088,8 @@ final class TexFormat {
                 boolean first = index == 0 || !(blocks.get(index - 1) instanceof Paragraph)
                         || !"Bibliography".equals(((Paragraph) blocks.get(index - 1)).style);
                 if (first) {
-                    o.append("\\bibliographystyle{plain}\n\\bibliography{references}\n\n");
+                    o.append(p.texCommand != null ? p.texCommand
+                            : "\\bibliographystyle{plain}\n\\bibliography{references}").append("\n\n");
                 }
                 return;
             }

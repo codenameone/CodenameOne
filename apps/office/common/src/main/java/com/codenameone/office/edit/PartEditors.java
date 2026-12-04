@@ -157,7 +157,35 @@ public final class PartEditors {
     ///
     /// - `IOException`: when the content cannot be read
     public static PartEditor open(PartKind kind, byte[] data, String markup) throws IOException {
+        return open(kind, data, markup, null);
+    }
+
+    /// An editor for a part, a LaTeX one resolving its citations against `bib`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: the part's kind
+    ///
+    /// - `data`: its content
+    ///
+    /// - `markup`: "md", "adoc", "tex" or null
+    ///
+    /// - `bib`: the BibTeX database beside a LaTeX document, or null
+    ///
+    /// #### Returns
+    ///
+    /// the editor
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the content cannot be read
+    public static PartEditor open(PartKind kind, byte[] data, String markup, String bib) throws IOException {
         Document.Format mf = markupFormat(markup);
+        if (kind == PartKind.DOCUMENT && mf == Document.Format.TEX && bib != null) {
+            DocEditor ed = new DocEditor(Document.fromTex(new String(data, "UTF-8"), bib, null), mf);
+            ed.bib = bib;
+            return ed;
+        }
         if (kind == PartKind.DOCUMENT && mf != null) {
             // the source itself is the part: every block remembers the text it was read
             // from, so a save rewrites only what was edited and a git diff stays small
@@ -259,6 +287,7 @@ public final class PartEditors {
         private final DocumentView view;
         private final Document.Format markup;
         private final MarkupPane pane;
+        private String bib;
 
         DocEditor(Document doc, Document.Format markup) {
             model = new DocumentModel(doc);
@@ -277,6 +306,16 @@ public final class PartEditors {
         /// The markup format this document is restricted to, or null.
         Document.Format getMarkup() {
             return markup;
+        }
+
+        /// The BibTeX database to write beside the document when it is saved, or null when
+        /// it was opened without one or no source changed (the file then stays untouched).
+        String changedBib() {
+            if (bib == null) {
+                return null;
+            }
+            String now = model.getDocument().toBib(bib);
+            return now.equals(bib) ? null : now;
         }
 
         /// The page/source panes of a markup document, or null.
