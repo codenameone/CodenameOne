@@ -22,7 +22,9 @@
  */
 package com.codenameone.office.server.documents;
 
+import com.codename1.backend.Config;
 import com.codename1.backend.ResponseStatusException;
+import com.codename1.backend.annotations.Scheduled;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
 import com.codename1.backend.annotations.Value;
@@ -32,16 +34,21 @@ import com.codename1.collab.OpCodec;
 import com.codenameone.office.api.ContentDto;
 import com.codenameone.office.api.NewDocumentDto;
 import com.codenameone.office.api.DocumentDto;
+import com.codenameone.office.api.PolicyDto;
 import com.codenameone.office.api.ShareDto;
 import com.codenameone.office.server.Ids;
 import com.codenameone.office.server.account.Accounts;
+import com.codenameone.office.server.policy.Policies;
+import com.codenameone.office.server.storage.OfficeStorage;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 
 /// The document store, and the one place access is decided.
@@ -65,6 +72,8 @@ public class Documents {
     private final DocumentShareRepository shares;
     private final Accounts accounts;
     private final int compactAfter;
+    private final Policies policies;
+    private final OfficeStorage storage;
 
     /// The document service.
     ///
@@ -72,12 +81,114 @@ public class Documents {
     /// the server folds them into the document's snapshot (2000 when unset; 0
     /// never compacts). A newcomer then loads the snapshot and the few lines after
     /// it instead of replaying every keystroke since the document was created.
+    ///
+    /// `office.storage.url` moves every document's content out of the database
+    /// into [OfficeStorage] (`file:` with `office.storage.dir`, `s3://`,
+    /// `azblob://`, ...); the row then keeps only a stub naming the size. Unset,
+    /// content stays in the row as before.
     public Documents(OfficeDocumentRepository documents, DocumentShareRepository shares,
-            Accounts accounts, @Value("${office.compaction.ops:2000}") String compactAfter) {
+            Accounts accounts, Policies policies,
+            @Value("${office.compaction.ops:2000}") String compactAfter,
+            @Value("${office.storage.url:}") String storageUrl,
+            @Value("${office.storage.dir:data/blobs}") String storageDir,
+            @Value("${office.storage.bucket:office}") String storageBucket) throws IOException {
         this.documents = documents;
         this.shares = shares;
         this.accounts = accounts;
+        this.policies = policies;
         this.compactAfter = parseLimit(compactAfter);
+        this.storage = openStorage(storageUrl, storageDir, storageBucket);
+    }
+
+    private static OfficeStorage openStorage(String url, String dir, String bucket) throws IOException {
+        if (url == null || url.trim().length() == 0) {
+            return null;
+        }
+        if (url.startsWith("file:")) {
+            Properties p = new Properties();
+            p.setProperty("office.storage.url", url);
+            p.setProperty("office.storage.dir", dir);
+            p.setProperty("office.storage.bucket", bucket);
+            return OfficeStorage.open(Config.of(p, "default"));
+        }
+        // a cloud provider reads its endpoint and secrets from the full configuration
+        return OfficeStorage.open(Config.load());
+    }
+
+    /// Whether content goes to [OfficeStorage] rather than the database row.
+    public boolean usesObjectStorage() {
+        return storage != null;
+    }
+
+    /// The object key a document's content is stored under.
+    static String blobKey(String id) {
+        return "documents/" + id + ".b64";
+    }
+
+    /// Writes `data` where content lives and records it on the row: the row's
+    /// `data` becomes `@<length>`, which no Base64 text can be.
+    private void storeData(OfficeDocument document, String data) throws IOException {
+        if (storage == null) {
+            document.setData(data);
+            return;
+        }
+        storage.put(blobKey(document.getId()), data.getBytes(StandardCharsets.ISO_8859_1));
+        document.setData(STORED + data.length());
+    }
+
+    /// The document's content, read from [OfficeStorage] when the row holds a stub.
+    String loadData(OfficeDocument document) throws IOException {
+        String d = document.getData();
+        if (!d.startsWith(STORED)) {
+            return d;
+        }
+        if (storage == null) {
+            throw new ResponseStatusException(503, "The document store is not configured");
+        }
+        return new String(storage.get(blobKey(document.getId())), StandardCharsets.ISO_8859_1);
+    }
+
+    private void removeData(OfficeDocument document) throws IOException {
+        if (storage != null && document.getData().startsWith(STORED)) {
+            storage.delete(blobKey(document.getId()));
+        }
+    }
+
+    private static final String STORED = "@";
+
+    /// Deletes every document not changed within the policy's `retentionDays`,
+    /// with its shares and stored content. Nothing is purged while retention is
+    /// 0 (keep forever) or the organization is under legal hold.
+    ///
+    /// #### Returns
+    ///
+    /// how many documents were purged
+    @Scheduled(fixedDelay = 3600000, initialDelay = 300000)
+    @Transactional(rollbackFor = IOException.class)
+    public int purgeExpired() throws IOException {
+        return purgeBefore(Instant.now());
+    }
+
+    /// [#purgeExpired] as if it ran at `now`.
+    @Transactional(rollbackFor = IOException.class)
+    public int purgeBefore(Instant now) throws IOException {
+        PolicyDto policy = policies.policy();
+        if (policy.legalHold() || policy.retentionDays() <= 0) {
+            return 0;
+        }
+        Instant cutoff = now.minusSeconds(policy.retentionDays() * 86400L);
+        int purged = 0;
+        for (OfficeDocument document : documents.findAll()) {
+            if (document.getUpdatedAt().isBefore(cutoff)) {
+                removeData(document);
+                shares.deleteByDocumentId(document.getId());
+                documents.deleteById(document.getId());
+                policies.record("system", Policies.DELETED, document.getId(),
+                        "retention " + policy.retentionDays() + " days");
+                purged++;
+            }
+        }
+        return purged;
     }
 
     private static int parseLimit(String text) {
@@ -129,7 +240,7 @@ public class Documents {
 
     @Transactional(rollbackFor = IOException.class)
     public DocumentDto create(String owner, String title, String data) throws IOException {
-        return create(owner, title, data, false);
+        return create(owner, title, data, policies.policy().endToEndDefault());
     }
 
     /// Creates a document, end-to-end encrypted or one the server may process.
@@ -150,7 +261,7 @@ public class Documents {
         document.setId(Ids.next());
         document.setOwner(owner);
         document.setTitle(title(title, "Untitled"));
-        document.setData(data(data));
+        storeData(document, data(data));
         document.setUpdatedAt(Instant.now());
         documents.insert(document);
         return describe(document, OWNER);
@@ -159,7 +270,7 @@ public class Documents {
     public ContentDto content(String username, String id) throws IOException {
         role(username, id);
         OfficeDocument document = documents.findById(id);
-        return new ContentDto(document.getTitle(), document.getData());
+        return new ContentDto(document.getTitle(), loadData(document));
     }
 
     @Transactional(rollbackFor = IOException.class)
@@ -173,7 +284,7 @@ public class Documents {
         }
         OfficeDocument document = documents.findById(id);
         document.setTitle(title(content.title(), document.getTitle()));
-        document.setData(data(content.data()));
+        storeData(document, data(content.data()));
         document.setUpdatedAt(Instant.now());
         documents.save(document);
         return describe(document, role);
@@ -203,7 +314,7 @@ public class Documents {
         OfficeDocument document = documents.findById(id);
         document.setEndToEnd(mode.endToEnd());
         document.setTitle(title(mode.title(), document.getTitle()));
-        document.setData(data(mode.data()));
+        storeData(document, data(mode.data()));
         document.setOps("");
         document.setSnapshot("");
         document.setSnapshotVersion("");
@@ -216,6 +327,7 @@ public class Documents {
     public DocumentDto delete(String username, String id) throws IOException {
         owner(username, id);
         OfficeDocument document = documents.findById(id);
+        removeData(document);
         shares.deleteByDocumentId(id);
         documents.deleteById(id);
         return describe(document, OWNER);
@@ -396,6 +508,19 @@ public class Documents {
             throw new ResponseStatusException(409, "This document is end-to-end encrypted; "
                     + "the server cannot read it, so this feature is not available for it");
         }
+        if (document.getData().startsWith(STORED)) {
+            // a detached copy carrying the content; the row itself keeps its stub
+            OfficeDocument copy = new OfficeDocument();
+            copy.setId(document.getId());
+            copy.setOwner(document.getOwner());
+            copy.setTitle(document.getTitle());
+            copy.setUpdatedAt(document.getUpdatedAt());
+            copy.setData(loadData(document));
+            copy.setOps(document.getOps());
+            copy.setSnapshot(document.getSnapshot());
+            copy.setSnapshotVersion(document.getSnapshotVersion());
+            return copy;
+        }
         return document;
     }
 
@@ -460,7 +585,19 @@ public class Documents {
 
     private static DocumentDto describe(OfficeDocument document, String role) {
         return new DocumentDto(document.getId(), document.getTitle(), document.getOwner(), role,
-                document.getUpdatedAt().toEpochMilli(), document.getData().length() / 4L * 3L, document.isEndToEnd());
+                document.getUpdatedAt().toEpochMilli(), dataLength(document.getData()) / 4L * 3L,
+                document.isEndToEnd());
+    }
+
+    private static long dataLength(String data) {
+        if (data.startsWith(STORED)) {
+            try {
+                return Long.parseLong(data.substring(STORED.length()));
+            } catch (NumberFormatException bad) {
+                return 0;
+            }
+        }
+        return data.length();
     }
 
     private static String title(String title, String otherwise) {

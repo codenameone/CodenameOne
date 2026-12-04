@@ -65,8 +65,13 @@ public class DocumentEndpoint implements DocumentApiServer {
 
     @Override
     public DocumentDto create(NewDocumentDto document) throws Exception {
+        // an empty new document follows the organization's end-to-end default; one that
+        // arrives with content keeps the form the client wrote it in
+        boolean empty = document == null || document.data() == null || document.data().length() == 0;
+        boolean endToEnd = document != null && document.endToEnd()
+                || empty && policies.policy().endToEndDefault();
         return documents.create(Caller.name(), document == null ? null : document.title(),
-                document == null ? null : document.data(), document != null && document.endToEnd());
+                document == null ? null : document.data(), endToEnd);
     }
 
     @Override
