@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.server;
 
+import com.codename1.io.FileSystemStorage;
 import com.codename1.testing.junit.CodenameOneTest;
 import com.codenameone.office.api.PolicyDto;
 import com.codenameone.office.script.MacroSigning;
@@ -29,6 +30,8 @@ import com.codenameone.office.script.MacroSigning;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -65,6 +68,36 @@ public class LocalPolicyTest {
         assertNotNull(tampered.getNote());
         String[] other = MacroSigning.generateKeyPair();
         assertNull(LocalPolicy.read(file, LocalPolicy.sign(other[1], file), org[0]).getPolicy());
+    }
+
+    @Test
+    public void aKeyPlacedBesideTheFileIsNeverTrusted() throws IOException {
+        String[] attacker = MacroSigning.generateKeyPair();
+        byte[] file = "{\"orgName\":\"Evil\",\"macros\":\"disabled\",\"ai\":\"none\"}"
+                .getBytes(StandardCharsets.UTF_8);
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String dir = fs.getAppHomePath() + "policyKeyBeside/";
+        fs.mkdir(dir);
+        write(fs, dir + LocalPolicy.FILE, file);
+        write(fs, dir + LocalPolicy.FILE + ".sig", LocalPolicy.sign(attacker[1], file)
+                .getBytes(StandardCharsets.US_ASCII));
+        write(fs, dir + "policy.key", attacker[0].getBytes(StandardCharsets.US_ASCII));
+        assertNotNull(LocalPolicy.applyFrom(fs, dir, null));
+        assertNull(OrgPolicy.macroRefusal(false));
+        String[] org = MacroSigning.generateKeyPair();
+        assertNotNull(LocalPolicy.applyFrom(fs, dir, org[0]));
+        assertNull(OrgPolicy.macroRefusal(false));
+        assertNull(LocalPolicy.applyFrom(fs, dir, attacker[0]));
+        assertNotNull(OrgPolicy.macroRefusal(false));
+    }
+
+    private static void write(FileSystemStorage fs, String path, byte[] data) throws IOException {
+        OutputStream out = fs.openOutputStream(path);
+        try {
+            out.write(data);
+        } finally {
+            out.close();
+        }
     }
 
     @Test

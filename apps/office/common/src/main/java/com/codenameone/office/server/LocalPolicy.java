@@ -43,8 +43,12 @@ import java.util.Map;
 /// The file is `policy.json`, an object with the fields of [PolicyDto]; next to it,
 /// `policy.json.sig` holds the Base64 [HybridSignature] of the file's exact bytes
 /// (context `cn1-office-policy-v1`). The keys that may sign it are the build's
-/// `office.policyKeys` property when set (Base64, one per line, compiled into a
-/// managed build), else `policy.key` beside the file. Where the file lives:
+/// `office.policyKeys` property (Base64, one per line, compiled into a managed
+/// build) and nothing else: IT must set that property when it builds the app it
+/// deploys, or every policy file is refused. A key file beside the policy is never
+/// read -- whoever can write the policy could write the key next to it, and a
+/// signature checked against a key the attacker chose proves nothing. Where the
+/// file lives:
 ///
 /// - Windows: `C:\ProgramData\CodenameOneOffice\policy.json`
 /// - macOS: `/Library/Application Support/CodenameOneOffice/policy.json`
@@ -176,17 +180,20 @@ public final class LocalPolicy {
     /// the note to show when a file was refused, else null
     public static String applyInstalled() {
         FileSystemStorage fs = FileSystemStorage.getInstance();
-        String dir = directory(Display.getInstance().getPlatformName(), fs.getAppHomePath());
+        return applyFrom(fs, directory(Display.getInstance().getPlatformName(), fs.getAppHomePath()),
+                Display.getInstance().getProperty("office.policyKeys", null));
+    }
+
+    /// Reads the policy file in `dir` and puts it in force when one of
+    /// `buildKeys` signed it. Only the build's keys count; nothing in `dir`
+    /// is trusted as a key.
+    static String applyFrom(FileSystemStorage fs, String dir, String buildKeys) {
         byte[] file = readFile(fs, dir + FILE);
         if (file.length == 0) {
             return null;
         }
         byte[] sig = readFile(fs, dir + FILE + ".sig");
-        String keys = Display.getInstance().getProperty("office.policyKeys", null);
-        if (keys == null || keys.length() == 0) {
-            byte[] k = readFile(fs, dir + "policy.key");
-            keys = k.length == 0 ? null : new String(k, StandardCharsets.US_ASCII);
-        }
+        String keys = buildKeys == null || buildKeys.length() == 0 ? null : buildKeys;
         Result r = read(file, sig.length == 0 ? null : new String(sig, StandardCharsets.US_ASCII), keys);
         if (r.getPolicy() != null) {
             OrgPolicy.set(r.getPolicy());
