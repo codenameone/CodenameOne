@@ -249,4 +249,24 @@ class SheetTableTest {
         assertEquals("TableStyleLight9", back.getSheet(0).getTable("Plain").getStyleName());
         assertEquals(1, back.getSheet(0).getTables().size());
     }
+
+    @Test
+    void aReadSheetsTablesSurviveAPlainSave() throws IOException {
+        Workbook book = new Workbook();
+        Sheet s = tasks(book);
+        List<TableDefinition> list = new ArrayList<TableDefinition>();
+        list.add(new TableDefinition("Plain", 0, 0, 4, 5).styleName("TableStyleLight9"));
+        s.setTables(list);
+        Workbook read = Workbook.read(new ByteArrayInputStream(xlsx(book)), Workbook.Format.XLSX);
+        // unchanged since it was read: a plain save has no source to carry the parts from
+        byte[] again = xlsx(read);
+        assertNotNull(part(again, "xl/tables/table1.xml"));
+        Workbook back = Workbook.read(new ByteArrayInputStream(again), Workbook.Format.XLSX);
+        TableDefinition d = back.getSheet(0).getTable("Plain");
+        assertNotNull(d);
+        assertEquals("TableStyleLight9", d.getStyleName());
+        assertEquals(4, d.getLastRow());
+        assertEquals(5, d.getLastColumn());
+        assertEquals("Owner", d.getColumnNames().get(5));
+    }
 }

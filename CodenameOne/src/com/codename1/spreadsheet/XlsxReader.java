@@ -2609,7 +2609,7 @@ final class XlsxReader {
                 t.autoFilter(true);
             } else if ("tableColumn".equals(x.name)) {
                 String n = x.attr("name");
-                names.add(n == null ? "" : n);
+                names.add(n == null ? "" : unescape(n));
             } else if ("tableStyleInfo".equals(x.name)) {
                 t.styleName(x.attr("name"));
                 String stripes = x.attr("showRowStripes");
@@ -2619,14 +2619,27 @@ final class XlsxReader {
         return t.columnNames(names);
     }
 
+    // whether relationship id a sorts after b: a shorter id first, so rId2 precedes rId10
+    private static boolean idAfter(String a, String b) {
+        return a.length() != b.length() ? a.length() > b.length() : a.compareTo(b) > 0;
+    }
+
     private void attachTables(Sheet sheet, String sheetPath) {
         HashMap<String, String> rels = relationsOf(sheetPath);
         if (rels == null) {
             return;
         }
         ArrayList<TableDefinition> found = new ArrayList<TableDefinition>();
-        for (String t : rels.values()) {
-            TableDefinition d = tableParts.get(target(sheetPath, t));
+        // in the order of the relationship ids, so a save writes the tables back in a
+        // stable order: the relationships are held in a hash map
+        ArrayList<String> ids = new ArrayList<String>(rels.keySet());
+        for (int i = 1; i < ids.size(); i++) {
+            for (int j = i; j > 0 && idAfter(ids.get(j - 1), ids.get(j)); j--) {
+                ids.set(j, ids.set(j - 1, ids.get(j)));
+            }
+        }
+        for (String id : ids) {
+            TableDefinition d = tableParts.get(target(sheetPath, rels.get(id)));
             if (d != null) {
                 found.add(d);
             }

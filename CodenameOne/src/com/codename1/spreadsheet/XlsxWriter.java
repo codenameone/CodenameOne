@@ -1494,12 +1494,13 @@ final class XlsxWriter {
         x.raw("</table>");
     }
 
-    // the tables this writer writes for a sheet: none for a sheet read from a file whose
-    // tables are those it was read with, which PackagePassthrough carries from the source
+    // the tables this writer writes for a sheet: none in a carrying save for a sheet read
+    // from a file whose tables are those it was read with, which PackagePassthrough carries
+    // from the source. A plain save has no source to carry from, so it always writes them.
     // whole, with the differential formats and the rest this model does not keep
     private List<TableDefinition> tablesOf(Sheet sheet) {
         List<TableDefinition> tables = sheet.getTables();
-        if (sheet.fileName != null && sheet.tablesAsRead()) {
+        if (forCarry && sheet.fileName != null && sheet.tablesAsRead()) {
             return new ArrayList<TableDefinition>();
         }
         return tables;

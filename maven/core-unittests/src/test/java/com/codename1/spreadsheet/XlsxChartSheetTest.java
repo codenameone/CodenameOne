@@ -264,7 +264,10 @@ class XlsxChartSheetTest {
                 CellStyle.DEFAULT.withStrikethrough(true)));
         java.util.Set<String> unedited = new java.util.HashSet<String>();
         unedited.add("S");
-        byte[] out = com.codename1.impl.office.PackagePassthrough.carry(src, write(book), unedited);
+        // a carrying save, as the app makes one: the writer leaves the read tables to the source
+        ByteArrayOutputStream carry = new ByteArrayOutputStream();
+        book.writeForCarry(carry);
+        byte[] out = com.codename1.impl.office.PackagePassthrough.carry(src, carry.toByteArray(), unedited);
         String table = part(out, "xl/tables/table1.xml");
         assertNotNull(table, part(out, "xl/worksheets/sheet1.xml") + part(out, "[Content_Types].xml"));
         int id = table.charAt(table.indexOf("headerRowDxfId=\"") + 16) - '0';
