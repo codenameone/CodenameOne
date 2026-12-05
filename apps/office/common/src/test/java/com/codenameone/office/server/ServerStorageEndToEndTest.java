@@ -55,6 +55,8 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -401,17 +403,22 @@ public class ServerStorageEndToEndTest {
         bob.save(id, "Plan", edited);
         assertArrayEquals(edited, alice.load(id));
 
-        // bob on a new device: the keys differ from the pin, and nothing is sent until
-        // alice confirms she compared the new safety number
+        // bob on a new device: it shows its code and waits; nothing is sent to it, and
+        // alice accepting its keys by hand does not stand in for bob's own approval
         DeviceIdentity bobNew = DeviceIdentity.generate("bob");
         ServerStorageProvider bob2 = client(s, bobNew, new KeyPins());
-        bob2.list();
+        assertEquals(ServerStorageProvider.DEVICE_WAITING, bob2.deviceSetup());
         refused(bob2, id);
         assertEquals(ServerStorageProvider.KEY_CHANGED, alice.shareWith(id, "bob", "editor"));
         assertTrue(alice.isKeyChanged(id, "bob"));
-        assertEquals(KeyPins.safetyNumber(aliceId.publicKeys(), bobNew.publicKeys()), alice.safetyNumber(id, "bob"));
+        assertEquals(ServerStorageProvider.KEY_CHANGED, alice.acceptKeys(id, "bob"));
         refused(bob2, id);
-        assertEquals(ServerStorageProvider.SHARED, alice.acceptKeys(id, "bob"));
+        // bob's existing device is prompted with the same code, and approves it
+        assertEquals(bob2.ownApprovalCode(), bob.pendingDeviceCode());
+        assertFalse(bob.approvePendingDevice("x" + bob2.ownApprovalCode()));
+        assertTrue(bob.approvePendingDevice(bob2.ownApprovalCode()));
+        assertNull(bob.pendingDeviceCode());
+        assertEquals(ServerStorageProvider.SHARED, alice.shareWith(id, "bob", "editor"));
         assertFalse(alice.isKeyChanged(id, "bob"));
         // a snapshot signed by the replaced device no longer verifies; the owner re-seals it
         alice.save(id, "Plan", edited);
@@ -437,5 +444,23 @@ public class ServerStorageEndToEndTest {
         assertFalse(Base64.encodeNoNewline(edited).equals(s.docs.get(id).data));
         assertArrayEquals(edited, client(s, aliceId, new KeyPins()).load(id));
         assertArrayEquals(edited, bob2.load(id), "re-encrypting sends the new key to trusted members");
+    }
+
+    /// The account's first device shows a recovery key once; a later device waits
+    /// for approval, and the recovery key typed there approves it, a wrong one not.
+    @Test
+    public void firstDeviceShowsRecoveryKeyAndANewDeviceUsesIt() throws Exception {
+        Server s = new Server();
+        ServerStorageProvider first = client(s, DeviceIdentity.generate("carol"), new KeyPins());
+        assertEquals(ServerStorageProvider.DEVICE_FIRST, first.deviceSetup());
+        String recovery = first.createRecoveryKey();
+        assertNotNull(recovery);
+        ServerStorageProvider next = client(s, DeviceIdentity.generate("carol"), new KeyPins());
+        assertEquals(ServerStorageProvider.DEVICE_WAITING, next.deviceSetup());
+        assertFalse(next.useRecoveryKey("not a key"));
+        assertFalse(next.useRecoveryKey(com.codenameone.office.e2ee.RecoveryKey.generate().text()));
+        assertTrue(next.useRecoveryKey(recovery));
+        assertEquals(ServerStorageProvider.DEVICE_TRUSTED, next.deviceSetup());
+        assertNull(first.pendingDeviceCode());
     }
 }

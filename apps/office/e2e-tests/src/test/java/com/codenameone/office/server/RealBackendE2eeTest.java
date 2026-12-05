@@ -252,6 +252,33 @@ public class RealBackendE2eeTest {
         return s.getBytes(StandardCharsets.UTF_8);
     }
 
+    /// Fifty approved devices make a chain far past one MySQL TEXT column; it goes
+    /// through the real KeyApi and comes back whole, so the last device is trusted
+    /// and a peer still shares with the account.
+    @Test
+    public void aFiftyDeviceChainRoundTripsThroughTheRealKeyApi() throws Exception {
+        String[] d = account("dana");
+        String[] e = account("erin");
+        current = d[1];
+        ServerStorageProvider first = client(DeviceIdentity.generate(d[0]), new KeyPins());
+        assertEquals(ServerStorageProvider.DEVICE_FIRST, first.deviceSetup());
+        ServerStorageProvider last = first;
+        for (int i = 1; i < 50; i++) {
+            last = client(DeviceIdentity.generate(d[0]), new KeyPins());
+            assertEquals(ServerStorageProvider.DEVICE_WAITING, last.deviceSetup());
+            assertTrue(first.approvePendingDevice(last.ownApprovalCode()), "device " + i);
+        }
+        assertEquals(ServerStorageProvider.DEVICE_TRUSTED, last.deviceSetup());
+        String bundle = new KeyApiExchange(new KeyApiImpl(base), d[0]).own();
+        assertTrue(bundle.length() > 300 * 1024, "chain of " + bundle.length());
+        current = e[1];
+        ServerStorageProvider erin = client(DeviceIdentity.generate(e[0]), new KeyPins());
+        String id = erin.save(null, TITLE, utf8(MARKER));
+        assertEquals(ServerStorageProvider.SHARED, erin.shareWith(id, d[0], "editor"));
+        current = d[1];
+        assertArrayEquals(utf8(MARKER), last.load(id));
+    }
+
     @Test
     public void twoClientsShareConvergeAndRevokeWithoutTheServerSeeingContent() throws Exception {
         String[] a = account("alice");

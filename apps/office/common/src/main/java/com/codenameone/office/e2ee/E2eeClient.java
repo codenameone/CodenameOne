@@ -94,6 +94,36 @@ public final class E2eeClient {
         exchange.publish(AccountChain.bundle(identity.publicKeys(), chain));
     }
 
+    /// Reads the account's chain from the server without publishing, so a device
+    /// that is about to approve another does not first replace its keys.
+    public void load() throws IOException {
+        if (chain != null) {
+            refresh();
+            return;
+        }
+        String own = exchange.own();
+        AccountChain c = own == null ? null : AccountChain.parse(identity.getMember(), AccountChain.chainText(own));
+        if (c != null && c.verify() != null) {
+            chain = c;
+        }
+    }
+
+    /// True when the account's chain vouches for this device's current keys.
+    public boolean isTrusted() {
+        AccountChain.Trust t = getTrust();
+        return t != null && t.accepts(identity.publicKeys());
+    }
+
+    /// The code this device shows while a trusted one approves it.
+    public String approvalCode() {
+        return AccountChain.approvalCode(identity.publicKeys());
+    }
+
+    /// Vouches for this very device with the recovery key the user typed.
+    public void approveSelfWithRecovery(RecoveryKey key) throws IOException {
+        approveWithRecovery(identity.publicKeys(), key);
+    }
+
     /// Merges the certificates the server holds into this copy before a write.
     private void refresh() throws IOException {
         String own = exchange.own();
@@ -150,6 +180,31 @@ public final class E2eeClient {
         refresh();
         chain.vouch(device, key.signer());
         exchange.publish(AccountChain.bundle(device, chain));
+    }
+
+    /// Makes this device the account root with the recovery key, as after the old
+    /// root device was lost and revoked, and republishes. Members see the root as
+    /// changed and confirm it, as for any keys change.
+    public void takeRootWithRecovery(RecoveryKey key) throws IOException {
+        refresh();
+        chain.rotateRoot(identity.publicKeys(), key.signer());
+        publish();
+    }
+
+    /// Hands the account root to `device` while this device is still the root, so
+    /// this one can then be revoked, and republishes.
+    public void handRootTo(MemberKeys device) throws IOException {
+        refresh();
+        chain.rotateRoot(device, identity.getSigner());
+        exchange.publish(AccountChain.bundle(identity.publicKeys(), chain));
+    }
+
+    /// Revokes a device of this account with the recovery key, as for a lost root
+    /// device, and republishes the chain.
+    public void revokeWithRecovery(MemberKeys device, RecoveryKey key) throws IOException {
+        refresh();
+        chain.revoke(device, key.signer());
+        publish();
     }
 
     /// Revokes a device of this account and republishes the chain.
@@ -241,16 +296,19 @@ public final class E2eeClient {
                 continue;
             }
             AccountChain.Trust trust = AccountChain.parse(k.getMember(), AccountChain.chainText(line)).verify();
-            if ((trust == null || !trust.accepts(k)) && !pins.matches(k)) {
+            boolean vouched = trust != null && trust.accepts(k);
+            if (!vouched && (trust != null || !pins.matches(k))) {
                 // Not vouched for by a device of the member's account: the server's
-                // keys, or a device nobody approved yet. Never pinned, never shared to,
-                // unless the user compared the safety number and accepted these exact
-                // keys ([#accept]): an out-of-band check is a vouch of its own.
+                // keys, a device nobody approved yet, or a revoked one. Never pinned,
+                // never shared to. A hand acceptance after comparing the safety number
+                // ([#accept]) stands in for a vouch only on an account with no chain
+                // yet (a legacy one): where a chain exists it alone decides, so a
+                // revocation always wins over an earlier acceptance.
                 changed.add(k.getMember());
                 changedKeys.put(k.getMember(), k);
                 continue;
             }
-            if (trust == null || !trust.accepts(k)) {
+            if (!vouched) {
                 out.put(k.getMember(), k);
                 c.addMember(k);
                 continue;

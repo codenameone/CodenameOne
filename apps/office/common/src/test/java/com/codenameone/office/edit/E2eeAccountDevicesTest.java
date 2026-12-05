@@ -211,4 +211,84 @@ public class E2eeAccountDevicesTest {
         assertEquals(KeyPins.CHANGED, restored.checkRoot("alice", t.getRoot()));
         assertNotEquals(before, KeyPins.safetyNumber(t.getRoot(), alice.getTrust().getRoot()));
     }
+
+    /// A device the user accepted by hand stays rejected once the account has a
+    /// chain, and above all once that chain revokes it.
+    @Test
+    public void revocationOverridesHandAcceptance() throws Exception {
+        Server s = new Server();
+        E2eeClient alice1 = client(s, DeviceIdentity.generate("alice"));
+        alice1.publish();
+        DeviceIdentity bobId = DeviceIdentity.generate("bob");
+        E2eeClient bob = client(s, bobId);
+        bob.publish();
+        assertTrue(bobShares(bob, bobId));
+        DeviceIdentity alice2Id = DeviceIdentity.generate("alice");
+        E2eeClient alice2 = client(s, alice2Id);
+        alice2.publish();
+        assertFalse(bobShares(bob, bobId));
+        bob.accept(alice2Id.publicKeys());
+        assertFalse(bobShares(bob, bobId));
+        alice1.approve(alice1.pendingDevice());
+        assertTrue(bobShares(bob, bobId));
+        alice1.revoke(alice2Id.publicKeys());
+        alice2.publish();
+        bob.accept(alice2Id.publicKeys());
+        assertFalse(bobShares(bob, bobId));
+    }
+
+    /// A revoked root vouches for nobody; the recovery key hands the root to a new
+    /// device, which peers then see as a keys change to confirm.
+    @Test
+    public void revokedRootIsReplacedThroughTheRecoveryKey() throws Exception {
+        Server s = new Server();
+        DeviceIdentity alice1Id = DeviceIdentity.generate("alice");
+        E2eeClient alice1 = client(s, alice1Id);
+        alice1.publish();
+        RecoveryKey rk = alice1.createRecoveryKey();
+        DeviceIdentity bobId = DeviceIdentity.generate("bob");
+        E2eeClient bob = client(s, bobId);
+        bob.publish();
+        assertTrue(bobShares(bob, bobId));
+        String oldRoot = alice1.getTrust().getRoot();
+
+        DeviceIdentity alice3Id = DeviceIdentity.generate("alice");
+        E2eeClient alice3 = client(s, alice3Id);
+        alice3.publish();
+        alice3.revokeWithRecovery(alice1Id.publicKeys(), rk);
+        assertFalse(alice3.getTrust().accepts(alice1Id.publicKeys()));
+        alice1.publish();
+        assertFalse(bobShares(bob, bobId));
+        alice1.approve(alice3Id.publicKeys());
+        assertFalse(bobShares(bob, bobId));
+
+        alice3.takeRootWithRecovery(rk);
+        assertNotEquals(oldRoot, alice3.getTrust().getRoot());
+        assertTrue(alice3.getTrust().accepts(alice3Id.publicKeys()));
+        assertFalse(bobShares(bob, bobId));
+        assertTrue(bob.getChangedMembers().contains("alice"));
+        bob.accept(alice3Id.publicKeys());
+        assertTrue(bobShares(bob, bobId));
+    }
+
+    /// The root can hand itself over before it is revoked; after its revocation an
+    /// RR it signs counts for nothing.
+    @Test
+    public void rootHandsOverOnlyBeforeItsRevocation() throws Exception {
+        Server s = new Server();
+        DeviceIdentity a1 = DeviceIdentity.generate("alice");
+        AccountChain c = AccountChain.root(a1.publicKeys(), a1.getSigner());
+        RecoveryKey rk = RecoveryKey.generate();
+        c.addRecovery(rk, a1.getSigner());
+        DeviceIdentity a2 = DeviceIdentity.generate("alice");
+        AccountChain late = AccountChain.parse("alice", c.serialize());
+        c.rotateRoot(a2.publicKeys(), a1.getSigner());
+        assertTrue(c.verify().accepts(a2.publicKeys()));
+        assertFalse(c.verify().getRoot().equals(late.verify().getRoot()));
+        late.revoke(a1.publicKeys(), rk.signer());
+        Thread.sleep(2);
+        late.rotateRoot(a2.publicKeys(), a1.getSigner());
+        assertFalse(late.verify().accepts(a2.publicKeys()));
+        assertFalse(late.verify().accepts(a1.publicKeys()));
+    }
 }

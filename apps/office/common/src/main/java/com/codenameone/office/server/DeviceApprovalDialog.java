@@ -22,43 +22,64 @@
  */
 package com.codenameone.office.server;
 
+import com.codename1.ui.Command;
 import com.codename1.ui.Dialog;
-import com.codenameone.office.e2ee.AccountChain;
-import com.codenameone.office.e2ee.E2eeClient;
-import com.codenameone.office.e2ee.MemberKeys;
-import com.codenameone.office.e2ee.RecoveryKey;
+import com.codename1.ui.TextField;
 
 import java.io.IOException;
 
-/// The account-device prompts: approving a new device of this account from one
-/// that is already trusted, and showing the recovery key once.
+/// The account-device prompts after sign-in: a new device shows its code and
+/// waits (or takes the recovery key), a trusted one is asked to approve a device
+/// that waits, and the account's first device shows the recovery key once.
 public final class DeviceApprovalDialog {
     private DeviceApprovalDialog() {
+    }
+
+    /// Runs the prompts [ServerStorageProvider#deviceSetup()] calls for.
+    public static void afterSignIn(ServerStorageProvider p) throws IOException {
+        int state = p.deviceSetup();
+        if (state == ServerStorageProvider.DEVICE_FIRST) {
+            Dialog.show("Recovery key", "Write this key down and keep it somewhere safe. It approves a new "
+                    + "device when you have lost all of yours, and it is shown only now:\n\n"
+                    + p.createRecoveryKey(), "I saved it", null);
+        } else if (state == ServerStorageProvider.DEVICE_WAITING) {
+            waitForApproval(p);
+        } else if (state == ServerStorageProvider.DEVICE_TRUSTED) {
+            promptApprove(p);
+        }
     }
 
     /// Asks the user to approve a device of their account that waits for it,
     /// after comparing the code the new device shows. Returns true when one was
     /// approved; false when none waits or the user declined.
-    public static boolean promptApprove(E2eeClient client) throws IOException {
-        MemberKeys pending = client.pendingDevice();
-        if (pending == null) {
+    public static boolean promptApprove(ServerStorageProvider p) throws IOException {
+        String code = p.pendingDeviceCode();
+        if (code == null) {
             return false;
         }
-        String code = AccountChain.approvalCode(pending);
         if (!Dialog.show("Approve new device", "A new device signed in to your account. Approve it only if it "
                 + "shows this code:\n\n" + code + "\n\nAn approved device can open your encrypted documents.",
                 "Approve", "Not mine")) {
             return false;
         }
-        client.approve(pending);
-        return true;
+        return p.approvePendingDevice(code);
     }
 
-    /// Creates the account's recovery key, certifies it from this (root) device,
-    /// republishes, and shows the key once. The app never stores it.
-    public static void showRecoveryKey(E2eeClient client) throws IOException {
-        RecoveryKey key = client.createRecoveryKey();
-        Dialog.show("Recovery key", "Write this key down and keep it somewhere safe. It approves a new device "
-                + "when you have lost all of yours, and it is shown only now:\n\n" + key.text(), "I saved it", null);
+    private static void waitForApproval(ServerStorageProvider p) throws IOException {
+        while (true) {
+            Command done = new Command("Done");
+            Command recovery = new Command("Use recovery key");
+            Command picked = Dialog.show("Approve this device", "Open Office on a device already signed in to "
+                    + "your account and approve this one. It shows this code:\n\n" + p.ownApprovalCode(),
+                    done, recovery);
+            if (picked != recovery) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
+                return;
+            }
+            TextField key = new TextField("", "Recovery key", 40, TextField.ANY);
+            if (Dialog.show("Use recovery key", key, new Command("Approve"), new Command("Cancel")).getCommandName()
+                    .equals("Approve") && p.useRecoveryKey(key.getText())) {
+                return;
+            }
+        }
     }
 }

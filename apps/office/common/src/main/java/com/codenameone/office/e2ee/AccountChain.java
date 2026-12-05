@@ -37,7 +37,11 @@ import java.util.Set;
 /// signs a `ROOT` certificate for itself and becomes the account root other
 /// members pin; it may certify a [RecoveryKey] (`RK`), which can then vouch too;
 /// every later device gets a `DEV` certificate signed with [HybridSigner] by a
-/// trusted device or the recovery key; `REV` takes a device back. The server only
+/// trusted device or the recovery key; `REV` takes a device back. Revoking the root
+/// device takes its vouching power too; `RR` then hands the root to another device,
+/// signed by the recovery key, or by the root itself while it was not yet revoked.
+/// An `RR` subject is the new root's signing key and digest, so members can pin it,
+/// and see a changed root as a keys-changed prompt. The server only
 /// stores and relays these lines and cannot sign one, so a device it injects has
 /// no chain to the root members pinned.
 ///
@@ -53,6 +57,7 @@ public final class AccountChain {
     static final String DEV = "DEV";
     static final String RK = "RK";
     static final String REV = "REV";
+    static final String RR = "RR";
 
     private final String account;
     private final List<String> lines = new ArrayList<String>();
@@ -88,6 +93,12 @@ public final class AccountChain {
     /// the revoked one vouched for loses that vouch too, and needs another.
     public void revoke(MemberKeys device, Signer issuer) {
         add(REV, deviceSubject(device), issuer);
+    }
+
+    /// Hands the account root to `newRoot`, signed by the recovery key or by the
+    /// current root. Members see the new root as changed and confirm it.
+    public void rotateRoot(MemberKeys newRoot, Signer issuer) {
+        add(RR, Base64.encodeNoNewline(newRoot.signPublic) + "." + digest(newRoot), issuer);
     }
 
     /// The certificate lines, newline separated.
@@ -195,45 +206,91 @@ public final class AccountChain {
         if (root == null) {
             return null;
         }
-        Set<String> recovery = new HashSet<String>();
-        for (String[] f : certs) {
-            if (RK.equals(f[1]) && root.equals(f[6])) {
-                recovery.add(f[3]);
-            }
-        }
-        Set<String> revoked = new HashSet<String>();
-        Trust t = trusted(certs, root, recovery, revoked);
+        Map<String, Long> revoked = new HashMap<String, Long>();
+        Trust t = trusted(certs, root, revoked);
         for (int round = 0; round <= certs.size(); round++) {
-            Set<String> next = new HashSet<String>();
+            Map<String, Long> next = new HashMap<String, Long>();
             for (String[] f : certs) {
-                if (REV.equals(f[1]) && t.canIssue(f[6])) {
-                    next.add(idOf(f[3]));
+                // The root device answers only to itself and the recovery key: a device
+                // it vouched for revoking it would undo its own vouch, and the result
+                // would depend on which of the two counted first.
+                boolean ofRoot = idOf(f[3]).equals(keyId(t.getRoot()));
+                boolean issuer = ofRoot ? t.getRoot().equals(f[6]) || t.recovery.contains(f[6]) : t.canIssue(f[6]);
+                if (REV.equals(f[1]) && issuer) {
+                    String id = idOf(f[3]);
+                    long when = time(f);
+                    Long had = next.get(id);
+                    next.put(id, had == null || when < had.longValue() ? Long.valueOf(when) : had);
                 }
             }
             if (next.equals(revoked)) {
                 break;
             }
             revoked = next;
-            t = trusted(certs, root, recovery, revoked);
+            t = trusted(certs, root, revoked);
         }
         return t;
     }
 
-    private static Trust trusted(List<String[]> certs, String root, Set<String> recovery, Set<String> revoked) {
-        Trust t = new Trust(root, recovery);
+    private static Trust trusted(List<String[]> certs, String firstRoot, Map<String, Long> revoked) {
+        // Follow the root through RR handovers, each later than the last; recovery
+        // keys certified by any root on the way stay able to vouch and hand over.
+        String root = firstRoot;
+        String rootDigest = null;
+        long since = Long.MIN_VALUE;
+        Set<String> lineage = new HashSet<String>();
+        Set<String> recovery = new HashSet<String>();
+        lineage.add(root);
+        for (int step = 0; step <= certs.size(); step++) {
+            for (String[] f : certs) {
+                if (RK.equals(f[1]) && lineage.contains(f[6])) {
+                    recovery.add(f[3]);
+                }
+            }
+            String[] best = null;
+            for (String[] f : certs) {
+                if (!RR.equals(f[1]) || time(f) <= since || lineage.contains(idOf(f[3]))) {
+                    continue;
+                }
+                Long rev = revoked.get(keyId(root));
+                boolean byRoot = root.equals(f[6]) && (rev == null || time(f) < rev.longValue());
+                if ((byRoot || recovery.contains(f[6])) && (best == null || time(f) < time(best))) {
+                    best = f;
+                }
+            }
+            if (best == null) {
+                break;
+            }
+            root = idOf(best[3]);
+            rootDigest = digestOf(best[3]);
+            since = time(best);
+            lineage.add(root);
+        }
+        Trust t = new Trust(root, recovery, revoked.containsKey(keyId(root)));
+        if (rootDigest != null && !t.rootRevoked) {
+            t.devices.put(keyId(root), rootDigest);
+        }
         boolean grew = true;
         while (grew) {
             grew = false;
             for (String[] f : certs) {
                 boolean device = ROOT.equals(f[1]) || DEV.equals(f[1]);
                 String id = idOf(f[3]);
-                if (device && !revoked.contains(id) && !t.devices.containsKey(id) && t.canIssue(f[6])) {
+                if (device && !revoked.containsKey(id) && !t.devices.containsKey(id) && t.canIssue(f[6])) {
                     t.devices.put(id, digestOf(f[3]));
                     grew = true;
                 }
             }
         }
         return t;
+    }
+
+    private static long time(String[] f) {
+        try {
+            return Long.parseLong(f[4]);
+        } catch (NumberFormatException e) {
+            return Long.MAX_VALUE;
+        }
     }
 
     private void add(String kind, String subject, Signer issuer) {
@@ -295,11 +352,13 @@ public final class AccountChain {
     public static final class Trust {
         private final String root;
         private final Set<String> recovery;
+        final boolean rootRevoked;
         final Map<String, String> devices = new HashMap<String, String>();
 
-        Trust(String root, Set<String> recovery) {
+        Trust(String root, Set<String> recovery, boolean rootRevoked) {
             this.root = root;
             this.recovery = recovery;
+            this.rootRevoked = rootRevoked;
         }
 
         /// The account root's public signing key, base64: what members pin.
@@ -313,13 +372,18 @@ public final class AccountChain {
             return d != null && d.equals(digest(keys));
         }
 
+        /// True when the chain certifies a recovery key.
+        public boolean hasRecovery() {
+            return !recovery.isEmpty();
+        }
+
         /// The number of trusted devices.
         public int deviceCount() {
             return devices.size();
         }
 
         boolean canIssue(String keyB64) {
-            return root.equals(keyB64) || recovery.contains(keyB64) || devices.containsKey(keyId(keyB64));
+            return root.equals(keyB64) && !rootRevoked || recovery.contains(keyB64) || devices.containsKey(keyId(keyB64));
         }
     }
 }

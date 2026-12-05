@@ -32,11 +32,13 @@ import com.codenameone.office.api.DocumentApi;
 import com.codenameone.office.api.DocumentDto;
 import com.codenameone.office.api.NewDocumentDto;
 import com.codenameone.office.api.ShareDto;
+import com.codenameone.office.e2ee.AccountChain;
 import com.codenameone.office.e2ee.DeviceIdentity;
 import com.codenameone.office.e2ee.DocumentCrypto;
 import com.codenameone.office.e2ee.E2eeClient;
 import com.codenameone.office.e2ee.KeyPins;
 import com.codenameone.office.e2ee.MemberKeys;
+import com.codenameone.office.e2ee.RecoveryKey;
 import com.codenameone.office.storage.FileEntry;
 import com.codenameone.office.storage.StorageProvider;
 
@@ -310,6 +312,76 @@ public final class ServerStorageProvider implements StorageProvider {
     /// - `IOException`: when it is encrypted and this device holds no key for it
     public DocumentCrypto liveCrypto(String id) throws IOException {
         return sealed.contains(id) ? openCrypto(id) : null;
+    }
+
+    /// [#deviceSetup()]: no end-to-end identity on this device.
+    public static final int DEVICE_NONE = 0;
+    /// [#deviceSetup()]: the account's chain vouches for this device.
+    public static final int DEVICE_TRUSTED = 1;
+    /// [#deviceSetup()]: this device waits for another to approve it; it shows
+    /// [#ownApprovalCode()] meanwhile, or takes the recovery key.
+    public static final int DEVICE_WAITING = 2;
+    /// [#deviceSetup()]: the account's first device; show [#createRecoveryKey()] once.
+    public static final int DEVICE_FIRST = 3;
+
+    /// Publishes this device's keys after sign-in and says what the user is shown next.
+    public int deviceSetup() throws IOException {
+        if (e2ee == null) {
+            return DEVICE_NONE;
+        }
+        publishOnce();
+        if (!e2ee.isTrusted()) {
+            return DEVICE_WAITING;
+        }
+        AccountChain.Trust t = e2ee.getTrust();
+        return t.deviceCount() == 1 && !t.hasRecovery() ? DEVICE_FIRST : DEVICE_TRUSTED;
+    }
+
+    /// The six digit code this device shows while waiting for approval.
+    public String ownApprovalCode() {
+        return e2ee == null ? null : e2ee.approvalCode();
+    }
+
+    /// Creates the account's recovery key from this first device; the text is shown
+    /// once and stored nowhere.
+    public String createRecoveryKey() throws IOException {
+        return e2ee == null ? null : e2ee.createRecoveryKey().text();
+    }
+
+    /// Approves this device with the recovery key the user typed; false when it is
+    /// not a recovery key of this account.
+    public boolean useRecoveryKey(String typed) throws IOException {
+        RecoveryKey key = RecoveryKey.parse(typed);
+        if (e2ee == null || key == null) {
+            return false;
+        }
+        e2ee.approveSelfWithRecovery(key);
+        return e2ee.isTrusted();
+    }
+
+    /// The code of a device of this account that waits for approval, or null.
+    public String pendingDeviceCode() throws IOException {
+        if (e2ee == null) {
+            return null;
+        }
+        e2ee.load();
+        MemberKeys k = e2ee.pendingDevice();
+        return k == null ? null : AccountChain.approvalCode(k);
+    }
+
+    /// Approves the waiting device the user compared `code` with; false when the
+    /// waiting device no longer shows that code.
+    public boolean approvePendingDevice(String code) throws IOException {
+        if (e2ee == null) {
+            return false;
+        }
+        e2ee.load();
+        MemberKeys k = e2ee.pendingDevice();
+        if (k == null || !AccountChain.approvalCode(k).equals(code)) {
+            return false;
+        }
+        e2ee.approve(k);
+        return true;
     }
 
     private void publishOnce() throws IOException {

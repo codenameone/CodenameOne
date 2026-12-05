@@ -26,11 +26,11 @@ import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codenameone.office.api.KeyDto;
 import com.codenameone.office.api.WrapDto;
+import com.codenameone.office.server.Ids;
 import com.codenameone.office.server.account.Accounts;
 import com.codenameone.office.server.documents.Documents;
 import com.codenameone.office.server.documents.OfficeDocument;
 import com.codenameone.office.server.documents.OfficeDocumentRepository;
-
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,46 +41,95 @@ import java.util.List;
 /// epoch (adding a member) or the next one (a rotation, as after an unshare).
 @Component
 public class KeyService {
-    /// The longest public key text accepted: the keys line plus the account's device
-    /// certificates, each about 7K of hybrid key and signature.
+    /// The longest keys line accepted; certificates are counted apart.
     static final int MAX_KEYS = 256 * 1024;
+
+    /// The longest certificate line accepted: about 7K of hybrid key and signature.
+    static final int MAX_CERTIFICATE = 32 * 1024;
+
+    /// The most certificates one account keeps: a device, a vouch and a revocation
+    /// each, for hundreds of devices.
+    static final int MAX_CERTIFICATES = 2000;
 
     private final DeviceKeyRepository keys;
     private final DocumentWrapRepository wraps;
+    private final DeviceCertificateRepository certificates;
     private final Documents documents;
     private final OfficeDocumentRepository docs;
 
     /// The key service.
     public KeyService(DeviceKeyRepository keys, DocumentWrapRepository wraps, Documents documents,
-            OfficeDocumentRepository docs) {
+            OfficeDocumentRepository docs, DeviceCertificateRepository certificates) {
         this.keys = keys;
+        this.certificates = certificates;
         this.wraps = wraps;
         this.documents = documents;
         this.docs = docs;
     }
 
-    /// Publishes `text` as `username`'s keys; the text must name the caller.
+    /// Publishes `text` as `username`'s keys; the text must name the caller. The
+    /// first line is the keys; every further line is a device certificate, stored as
+    /// a row of its own and added to the ones already stored, so a write from a stale
+    /// copy cannot drop another device's certificate or revocation.
     public KeyDto publish(String username, String text) throws IOException {
-        if (text == null || text.length() > MAX_KEYS || !text.startsWith(username + "\t")) {
+        if (text == null || !text.startsWith(username + "\t")) {
             throw new ResponseStatusException(400, "Publish your own keys");
+        }
+        int nl = text.indexOf('\n');
+        String line = nl < 0 ? text : text.substring(0, nl);
+        if (line.length() > MAX_KEYS) {
+            throw new ResponseStatusException(400, "Publish your own keys");
+        }
+        List<String> certs = new ArrayList<String>();
+        int at = nl < 0 ? text.length() : nl + 1;
+        while (at < text.length()) {
+            int end = text.indexOf('\n', at);
+            if (end < 0) {
+                end = text.length();
+            }
+            String c = text.substring(at, end);
+            if (c.length() > MAX_CERTIFICATE) {
+                throw new ResponseStatusException(400, "Certificate too long");
+            }
+            if (c.length() > 0 && !certs.contains(c)) {
+                certs.add(c);
+            }
+            at = end + 1;
+        }
+        List<DeviceCertificate> stored = certificates.findByUsername(username);
+        long seq = 0;
+        for (DeviceCertificate d : stored) {
+            certs.remove(d.getLine());
+            seq = Math.max(seq, d.getSeq());
+        }
+        if (stored.size() + certs.size() > MAX_CERTIFICATES) {
+            throw new ResponseStatusException(400, "Too many device certificates");
+        }
+        for (String c : certs) {
+            DeviceCertificate d = new DeviceCertificate();
+            d.setId(username + "/" + Ids.sha256(c));
+            d.setUsername(username);
+            d.setSeq(++seq);
+            d.setLine(c);
+            certificates.insert(d);
         }
         DeviceKey row = keys.findById(username);
         if (row == null) {
             row = new DeviceKey();
             row.setUsername(username);
-            row.setKeys(text);
+            row.setKeys(line);
             keys.insert(row);
         } else {
-            row.setKeys(text);
+            row.setKeys(line);
             keys.save(row);
         }
-        return new KeyDto(username, text);
+        return new KeyDto(username, bundle(username, line));
     }
 
     /// The caller's own published bundle, or null when none.
     public KeyDto own(String username) throws IOException {
         DeviceKey row = keys.findById(username);
-        return row == null ? null : new KeyDto(username, row.getKeys());
+        return row == null ? null : new KeyDto(username, bundle(username, row.getKeys()));
     }
 
     /// The published keys of the document's owner and every member.
@@ -98,7 +147,7 @@ public class KeyService {
     private void add(List<KeyDto> out, String user) throws IOException {
         DeviceKey row = keys.findById(user);
         if (row != null) {
-            out.add(new KeyDto(user, row.getKeys()));
+            out.add(new KeyDto(user, bundle(user, row.getKeys())));
         }
     }
 
@@ -191,6 +240,24 @@ public class KeyService {
                 wraps.deleteById(w.getId());
             }
         }
+    }
+
+    private String bundle(String user, String keysLine) throws IOException {
+        DeviceCertificate[] sorted = certificates.findByUsername(user).toArray(new DeviceCertificate[0]);
+        for (int i = 1; i < sorted.length; i++) {
+            DeviceCertificate d = sorted[i];
+            int j = i - 1;
+            while (j >= 0 && sorted[j].getSeq() > d.getSeq()) {
+                sorted[j + 1] = sorted[j];
+                j--;
+            }
+            sorted[j + 1] = d;
+        }
+        StringBuilder sb = new StringBuilder(keysLine);
+        for (DeviceCertificate d : sorted) {
+            sb.append('\n').append(d.getLine());
+        }
+        return sb.toString();
     }
 
     private static String[] fields(String line) {

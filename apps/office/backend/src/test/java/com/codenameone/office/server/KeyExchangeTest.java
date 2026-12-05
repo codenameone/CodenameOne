@@ -71,6 +71,28 @@ class KeyExchangeTest {
         refused(() -> keys.members(bob, id));
     }
 
+    /// Fifty devices' certificates, about 7K each, are far past one MySQL TEXT
+    /// column; they come back whole and in order, and a stale write that lacks
+    /// some of them drops nothing.
+    @Test
+    void longChainsSurviveAndStaleWritesDropNothing() throws Exception {
+        String carol = Http.account(accounts, "carol-chain");
+        StringBuilder pad = new StringBuilder();
+        for (int i = 0; i < 7000; i++) {
+            pad.append((char) ('A' + i % 26));
+        }
+        StringBuilder bundle = new StringBuilder(carol + "\t2\tAAAA\tBBBB");
+        for (int d = 0; d < 50; d++) {
+            bundle.append("\nD1\tDEV\t").append(carol).append('\t').append(d).append('\t').append(pad);
+        }
+        String full = bundle.toString();
+        assertTrue(full.length() > 300 * 1024);
+        keys.publish(carol, full);
+        assertEquals(full, keys.own(carol).keys());
+        keys.publish(carol, carol + "\t2\tAAAA\tBBBB\nD1\tREV\t" + carol + "\t3\tx");
+        assertEquals(full + "\nD1\tREV\t" + carol + "\t3\tx", keys.own(carol).keys());
+    }
+
     interface Call {
         void run() throws Exception;
     }

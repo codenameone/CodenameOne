@@ -137,6 +137,7 @@ public class OfficeApp extends Lifecycle {
             OfficeServer.restore(signedIn -> {
                 if (signedIn.booleanValue()) {
                     storage = new ServerStorageProvider();
+                    setUpDevice();
                 }
                 showFiles();
             });
@@ -190,6 +191,7 @@ public class OfficeApp extends Lifecycle {
         Runnable done = () -> {
             storage = new ServerStorageProvider();
             com.codename1.io.Preferences.set("office.storage", SERVER);
+            setUpDevice();
             showFiles();
         };
         OfficeServer.Failed failed = (status, message) -> Dialog.show("Cannot sign in", message, "OK", null);
@@ -200,6 +202,18 @@ public class OfficeApp extends Lifecycle {
         } else if (picked == register) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
             // the server applies its registration rules there; then sign in here
             CN.execute(OfficeServer.registerUrl());
+        }
+    }
+
+    // after sign-in: a new device shows its code and waits, a trusted one approves
+    // a device that waits, the account's first device shows its recovery key once
+    private void setUpDevice() {
+        if (storage instanceof ServerStorageProvider) {
+            try {
+                com.codenameone.office.server.DeviceApprovalDialog.afterSignIn((ServerStorageProvider) storage);
+            } catch (java.io.IOException e) {
+                com.codename1.io.Log.e(e);
+            }
         }
     }
 
