@@ -243,6 +243,17 @@ public class GroupDirectory {
         return out;
     }
 
+    /// Everybody a target naming this group reaches: the active members of the
+    /// group and of every active group under it (an archived subtree reaches
+    /// nobody); for those who manage the group or are in it.
+    public List<String> reach(String caller, String id) throws IOException {
+        group(id);
+        if (!admin() && model.roleIn(id, caller) == null) {
+            throw new ResponseStatusException(403, "You are not in this group");
+        }
+        return model.membersUnder(id);
+    }
+
     static MemberDto member(String username, Membership m) {
         if (m == null) {
             return new MemberDto(username, Groups.MEMBER, "directory", "", 0L, 0L);

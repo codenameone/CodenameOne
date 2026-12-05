@@ -232,6 +232,44 @@ public final class Classroom implements NearbyLink.Receiver {
         return roster.size();
     }
 
+    /// Hands an assignment to the students in a group, a grade's whole reach
+    /// included: the server answers with the active members of the group and of
+    /// every class under it (an archived subtree excluded), and those are the
+    /// keys [#broadcastTo] matches against the roster.
+    ///
+    /// #### Parameters
+    ///
+    /// - `file`: the assignment
+    /// - `groups`: the groups service
+    /// - `groupId`: the group, or grade, to target
+    ///
+    /// #### Returns
+    ///
+    /// how many students it was sent to
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the server cannot be reached or refuses, or the file cannot be written
+    public int broadcastToGroup(OfficeFile file, com.codenameone.office.api.GroupsApi groups, String groupId)
+            throws IOException {
+        if (groups == null) {
+            throw new IOException("Not connected to an Office server");
+        }
+        final com.codename1.util.AsyncResource<com.codename1.io.rest.Response<
+                List<com.codenameone.office.api.LabelDto>>> r = new com.codename1.util.AsyncResource<>();
+        groups.reach(groupId, resp -> r.complete(resp));
+        com.codename1.io.rest.Response<List<com.codenameone.office.api.LabelDto>> resp = r.get();
+        int code = resp == null ? 0 : resp.getResponseCode();
+        if (code < 200 || code >= 300 || resp.getResponseData() == null) {
+            throw new IOException(code == 0 ? "Could not reach the server" : "The server answered " + code);
+        }
+        List<String> keys = new ArrayList<String>();
+        for (com.codenameone.office.api.LabelDto l : resp.getResponseData()) {
+            keys.add(l.value());
+        }
+        return broadcastTo(file, keys);
+    }
+
     /// Hands a document to the students on the roster a target group reaches:
     /// those whose stable key (see [#getRosterIds]) is among `keys`, which the
     /// caller takes from the group's members, a grade's including all its

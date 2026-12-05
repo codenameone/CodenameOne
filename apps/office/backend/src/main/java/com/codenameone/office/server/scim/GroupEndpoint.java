@@ -68,6 +68,15 @@ public class GroupEndpoint implements GroupsApiServer {
     }
 
     @Override
+    public List<LabelDto> reach(String id) throws Exception {
+        List<LabelDto> out = new java.util.ArrayList<LabelDto>();
+        for (String user : directory.reach(Caller.name(), id)) {
+            out.add(new LabelDto(user));
+        }
+        return out;
+    }
+
+    @Override
     public MemberDto assign(String id, MemberDto member) throws Exception {
         return directory.assign(Caller.name(), id, member);
     }

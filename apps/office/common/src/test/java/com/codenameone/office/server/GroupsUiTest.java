@@ -166,8 +166,10 @@ public class GroupsUiTest {
         }
     }
 
-    static final class Stub implements GroupsApi {
-        int code = 200;
+    public static final class Stub implements GroupsApi {
+        public List<LabelDto> reached = new ArrayList<LabelDto>();
+        public String reachedFor;
+        public int code = 200;
         final List<RosterDto> imports = new ArrayList<RosterDto>();
         final List<String> decisions = new ArrayList<String>();
         final List<MemberDto> assigned = new ArrayList<MemberDto>();
@@ -200,6 +202,12 @@ public class GroupsUiTest {
         @Override
         public void members(String id, OnComplete<Response<List<MemberDto>>> callback) {
             answer(callback, members);
+        }
+
+        @Override
+        public void reach(String id, OnComplete<Response<List<LabelDto>>> callback) {
+            reachedFor = id;
+            answer(callback, reached);
         }
 
         @Override

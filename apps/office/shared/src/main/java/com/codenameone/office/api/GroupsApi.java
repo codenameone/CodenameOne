@@ -53,6 +53,12 @@ public interface GroupsApi {
     @GET("/api/groups/{id}/members")
     void members(@Path("id") String id, OnComplete<Response<List<MemberDto>>> callback);
 
+    /// Everybody a target naming the group reaches, as user names in `value`:
+    /// the active members of the group and of every active group under it, so a
+    /// grade reaches all its classes. An archived group reaches nobody.
+    @GET("/api/groups/{id}/reach")
+    void reach(@Path("id") String id, OnComplete<Response<List<LabelDto>>> callback);
+
     /// Adds a member or changes their role or window.
     @PUT("/api/groups/{id}/members")
     void assign(@Path("id") String id, @Body MemberDto member, OnComplete<Response<MemberDto>> callback);

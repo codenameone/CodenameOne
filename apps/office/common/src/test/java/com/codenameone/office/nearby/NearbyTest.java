@@ -213,6 +213,14 @@ public class NearbyTest {
         assertEquals(1, teacher.broadcastTo(withMacro("Group only"), java.util.Arrays.asList("Bo")),
                 "a group target reaches only its members on the roster");
         assertEquals(0, teacher.broadcastTo(withMacro("Nobody"), java.util.Arrays.asList("Eve")));
+        com.codenameone.office.server.GroupsUiTest.Stub groups = new com.codenameone.office.server.GroupsUiTest.Stub();
+        groups.reached.add(new com.codenameone.office.api.LabelDto("Bo"));
+        assertEquals(1, teacher.broadcastToGroup(withMacro("Grade task"), groups, "grade-1"),
+                "a grade reaches the students of every class under it, as the server lists them");
+        assertEquals("grade-1", groups.reachedFor);
+        groups.code = 403;
+        assertThrows(java.io.IOException.class,
+                () -> teacher.broadcastToGroup(withMacro("Refused"), groups, "grade-1"));
         air.flush();
         assertEquals(0, r1.assignments.size());
         assertEquals("Group only", r2.assignments.get(0).getTitle());

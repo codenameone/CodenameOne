@@ -143,4 +143,72 @@ class LtiToolTest {
         }
         return out;
     }
+
+    private static String page(String userId) {
+        return "{\"members\":[{\"user_id\":\"" + userId + "\",\"status\":\"Active\"}]}";
+    }
+
+    @Test
+    void aRosterFollowsTheNextLinkAcrossPages() throws Exception {
+        List<String> asked = new ArrayList<>();
+        LtiTool tool = new LtiTool(key(), "office-tool", new LtiTool.Http() {
+            @Override
+            public LtiTool.Reply post(String url, List<String> headers, byte[] body) {
+                return new LtiTool.Reply(200, "{\"access_token\":\"t-1\"}");
+            }
+
+            @Override
+            public LtiTool.Reply get(String url, List<String> headers) {
+                asked.add(url);
+                if (url.endsWith("/nrps")) {
+                    return new LtiTool.Reply(200, page("u1"),
+                            "<https://lms.test/nrps?p=1>; rel=\"prev\", <https://lms.test/nrps?p=2>; rel=\"next\"");
+                }
+                if (url.endsWith("p=2")) {
+                    return new LtiTool.Reply(200, page("u2"), "<https://lms.test/nrps?p=3>; rel=\"next\"");
+                }
+                return new LtiTool.Reply(200, page("u3"), "<https://lms.test/nrps>; rel=\"first\"");
+            }
+        });
+        List<com.codenameone.office.api.MemberDto> all = tool.roster(TOKEN, "https://lms.test/nrps");
+        assertEquals(3, all.size());
+        assertEquals("u3", all.get(2).externalId());
+        assertEquals(3, asked.size());
+    }
+
+    @Test
+    void aRosterNeverFollowsALinkOffTheOriginOrInACycle() throws Exception {
+        List<String> asked = new ArrayList<>();
+        LtiTool tool = new LtiTool(key(), "office-tool", new LtiTool.Http() {
+            @Override
+            public LtiTool.Reply post(String url, List<String> headers, byte[] body) {
+                return new LtiTool.Reply(200, "{\"access_token\":\"t-1\"}");
+            }
+
+            @Override
+            public LtiTool.Reply get(String url, List<String> headers) {
+                asked.add(url);
+                return new LtiTool.Reply(200, page("u" + asked.size()),
+                        "<https://evil.test/nrps>; rel=\"next\"");
+            }
+        });
+        assertEquals(1, tool.roster(TOKEN, "https://lms.test/nrps").size());
+        assertEquals(1, asked.size(), "the service token stays on the platform's origin");
+        asked.clear();
+        LtiTool loop = new LtiTool(key(), "office-tool", new LtiTool.Http() {
+            @Override
+            public LtiTool.Reply post(String url, List<String> headers, byte[] body) {
+                return new LtiTool.Reply(200, "{\"access_token\":\"t-1\"}");
+            }
+
+            @Override
+            public LtiTool.Reply get(String url, List<String> headers) {
+                asked.add(url);
+                return new LtiTool.Reply(200, page("u" + asked.size()),
+                        "<https://lms.test/nrps>; rel=\"next\"");
+            }
+        });
+        assertEquals(1, loop.roster(TOKEN, "https://lms.test/nrps").size());
+        assertEquals(1, asked.size(), "a next link back to a page already read ends the walk");
+    }
 }

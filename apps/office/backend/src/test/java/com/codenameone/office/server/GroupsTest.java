@@ -336,6 +336,28 @@ class GroupsTest {
     }
 
     @Test
+    void theReachEndpointListsEveryActiveMemberUnderAGrade() throws Exception {
+        String pupil = Http.account(accounts, "pupil-reach");
+        String teacher = Http.account(accounts, "teacher-reach");
+        String outsider = Http.account(accounts, "outsider-reach");
+        String school = create("School reachep", "school", "", "");
+        String grade = create("Grade reachep", "grade", school, "");
+        String cls = create("Class reachep", "class", grade, "");
+        String old = create("Class archived reachep", "class", grade, "");
+        assertEquals(200, adminAssign(cls, pupil, "member"));
+        assertEquals(200, adminAssign(grade, teacher, "lead"));
+        assertEquals(200, adminAssign(old, outsider, "member"));
+        status(mvc, admin(json(put("/api/groups/" + old),
+                "{\"name\":\"Class archived reachep\",\"kind\":\"class\",\"parentId\":\"" + grade
+                        + "\",\"archived\":true}")));
+        String body = Http.body(mvc, as(get("/api/groups/" + grade + "/reach"), teacher));
+        assertTrue(body.contains(pupil) && body.contains(teacher), body);
+        assertFalse(body.contains(outsider), "an archived class under the grade is left out: " + body);
+        assertEquals(403, status(mvc, as(get("/api/groups/" + grade + "/reach"), outsider)));
+        assertEquals(404, status(mvc, admin(get("/api/groups/nope-reach/reach"))));
+    }
+
+    @Test
     void anNrpsRosterSyncsByExternalIdAcrossARename() throws Exception {
         String before = Http.account(accounts, "before-nrps");
         String after = Http.account(accounts, "after-nrps");

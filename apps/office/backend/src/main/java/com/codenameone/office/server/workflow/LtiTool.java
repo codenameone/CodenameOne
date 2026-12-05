@@ -76,11 +76,24 @@ public final class LtiTool {
     public static final class Reply {
         private final int status;
         private final String body;
+        private final String link;
 
         /// A reply.
         public Reply(int status, String body) {
+            this(status, body, null);
+        }
+
+        /// A reply carrying the platform's `Link` header, which a paged
+        /// service uses to name the next page.
+        public Reply(int status, String body, String link) {
             this.status = status;
             this.body = body == null ? "" : body;
+            this.link = link == null ? "" : link;
+        }
+
+        /// The `Link` header, empty when the platform sent none.
+        public String getLink() {
+            return link;
         }
 
         /// The HTTP status.
@@ -98,6 +111,7 @@ public final class LtiTool {
         }
     }
 
+    private static final int MAX_ROSTER_PAGES = 50;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final Jwk key;
@@ -126,7 +140,11 @@ public final class LtiTool {
             @Override
             public Reply get(String url, List<String> headers) throws IOException {
                 Web.Result r = Web.request("GET", url, headers, null);
-                return new Reply(r.getStatus(), r.getBodyAsString());
+                StringBuilder link = new StringBuilder();
+                for (Object v : r.getHeaderValues("link")) {
+                    link.append(link.length() == 0 ? "" : ", ").append(v);
+                }
+                return new Reply(r.getStatus(), r.getBodyAsString(), link.toString());
             }
         });
     }
@@ -143,9 +161,9 @@ public final class LtiTool {
     /// [com.codenameone.office.server.scim.GroupDirectory#syncLti] matches on,
     /// so a member the platform renamed stays matched. The user name is the
     /// member's e-mail when the platform shares it. An `Instructor` (or
-    /// `Administrator`) role makes a lead. Inactive members are left out. Only
-    /// the first page is read (`Link: rel="next"` paging is not followed
-    /// yet), so a roster longer than the platform's page size is cut short.
+    /// `Administrator`) role makes a lead. Inactive members are left out. The
+    /// `Link: rel="next"` header is followed, on the same origin only, for at most
+    /// 50 pages, so a roster longer than the platform's page size is read whole.
     ///
     /// #### Throws
     ///
@@ -157,13 +175,28 @@ public final class LtiTool {
         headers.add("Accept: " + ROSTER_TYPE);
         headers.add("Authorization: Bearer " + token);
         List<com.codenameone.office.api.MemberDto> out = new ArrayList<>();
-        Reply r = http.get(membershipsUrl, headers);
-        if (!r.isSuccess()) {
-            throw new ResponseStatusException(502, "The platform's roster endpoint answered " + r.getStatus());
+        String url = membershipsUrl;
+        List<String> seen = new ArrayList<>();
+        for (int page = 0; url != null && page < MAX_ROSTER_PAGES; page++) {
+            seen.add(url);
+            Reply r = http.get(url, headers);
+            if (!r.isSuccess()) {
+                throw new ResponseStatusException(502, "The platform's roster endpoint answered " + r.getStatus());
+            }
+            addMembers(r.getBody(), out);
+            url = nextPage(r.getLink(), membershipsUrl);
+            if (url != null && seen.contains(url)) {
+                url = null;
+            }
         }
-        Object members = Json.parseObject(r.getBody()).get("members");
+        return out;
+    }
+
+    private static void addMembers(String body, List<com.codenameone.office.api.MemberDto> out)
+            throws IOException {
+        Object members = Json.parseObject(body).get("members");
         if (!(members instanceof List)) {
-            return out;
+            return;
         }
         for (Object o : (List<?>) members) {
             if (!(o instanceof Map)) {
@@ -181,7 +214,44 @@ public final class LtiTool {
             out.add(new com.codenameone.office.api.MemberDto(user, lead(m.get("roles")) ? "lead" : "member",
                     "lti", (String) id, 0L, 0L));
         }
-        return out;
+    }
+
+    /// The `rel="next"` target of an RFC 8288 `Link` header, or null when there is
+    /// none. It is followed only on the origin the roster was asked from: the
+    /// request carries the service token, which a platform's header must not be
+    /// able to send elsewhere.
+    static String nextPage(String link, String membershipsUrl) {
+        int at = 0;
+        while (link != null && at < link.length()) {
+            int open = link.indexOf('<', at);
+            int close = open < 0 ? -1 : link.indexOf('>', open);
+            if (close < 0) {
+                return null;
+            }
+            int end = link.indexOf(',', close);
+            if (end < 0) {
+                end = link.length();
+            }
+            String params = link.substring(close + 1, end);
+            if (params.indexOf("rel=\"next\"") >= 0 || params.indexOf("rel=next") >= 0) {
+                String next = link.substring(open + 1, close).trim();
+                String origin = origin(membershipsUrl);
+                return origin.length() > 0 && next.startsWith(origin)
+                        && (next.length() == origin.length() || next.charAt(origin.length()) == '/')
+                        ? next : null;
+            }
+            at = end + 1;
+        }
+        return null;
+    }
+
+    private static String origin(String url) {
+        int scheme = url.indexOf("://");
+        if (scheme < 0) {
+            return "";
+        }
+        int slash = url.indexOf('/', scheme + 3);
+        return slash < 0 ? url : url.substring(0, slash);
     }
 
     private static boolean lead(Object roles) {
