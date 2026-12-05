@@ -525,30 +525,64 @@ public final class SiteCloneLowering {
     }
 
     /// Whether a method of `c` stores into, or appends to, a list held in
-    /// one of its own fields: `self.items[i] = x`, `self.items.append(x)`.
+    /// one of its own fields: `self.items[i] = x`, `self.items.append(x)`,
+    /// where the class itself sets that field to a list (a display, `[x] *
+    /// n` or a list comprehension). A field holding some other object that
+    /// has an `append` -- DeltaBlue's `_Variable.constraints`, a som Vector
+    /// -- is no list of the class's own: copying `_Variable` per site made
+    /// every constraint's `_v1` a join of five classes, read generically.
     private static boolean fillsOwnList(ClassDef c) {
+        Set<String> lists = new HashSet<String>();
+        Infer.children(c, x -> listFields(x, lists));
+        if (lists.isEmpty()) {
+            return false;
+        }
         boolean[] found = {false};
-        Infer.children(c, x -> fills(x, found));
+        Infer.children(c, x -> fills(x, lists, found));
         return found[0];
     }
 
-    private static void fills(Object o, boolean[] found) {
+    private static void listFields(Object o, Set<String> lists) {
+        if (o instanceof Node.Assign && isList(((Node.Assign) o).value)) {
+            for (Object t : ((Node.Assign) o).targets) {
+                if (selfField(t)) {
+                    lists.add(((Attribute) t).attr);
+                }
+            }
+        }
+        Infer.children(o, x -> listFields(x, lists));
+    }
+
+    private static boolean isList(Object v) {
+        if (v instanceof Node.ListExpr || v instanceof Node.Comp && ((Node.Comp) v).kind == Node.Comp.Kind.LIST) {
+            return true;
+        }
+        return v instanceof Node.BinOp && "*".equals(((Node.BinOp) v).op)
+                && (((Node.BinOp) v).left instanceof Node.ListExpr || ((Node.BinOp) v).right instanceof Node.ListExpr);
+    }
+
+    private static void fills(Object o, Set<String> lists, boolean[] found) {
         if (found[0]) {
             return;
         }
         if (o instanceof Node.Assign) {
             for (Object t : ((Node.Assign) o).targets) {
-                found[0] |= selfField(t instanceof Node.Subscript ? ((Node.Subscript) t).value : null);
+                found[0] |= listField(t instanceof Node.Subscript ? ((Node.Subscript) t).value : null, lists);
             }
         } else if (o instanceof Node.AugAssign) {
             Object t = ((Node.AugAssign) o).target;
-            found[0] |= t instanceof Node.Subscript && selfField(((Node.Subscript) t).value);
+            found[0] |= t instanceof Node.Subscript && listField(((Node.Subscript) t).value, lists);
         } else if (o instanceof Call && ((Call) o).func instanceof Attribute) {
             Attribute a = (Attribute) ((Call) o).func;
             found[0] |= ("append".equals(a.attr) || "insert".equals(a.attr) || "extend".equals(a.attr))
-                    && selfField(a.value);
+                    && listField(a.value, lists);
         }
-        Infer.children(o, x -> fills(x, found));
+        Infer.children(o, x -> fills(x, lists, found));
+    }
+
+    /// `self.name` for a field of `lists`.
+    private static boolean listField(Object e, Set<String> lists) {
+        return selfField(e) && lists.contains(((Attribute) e).attr);
     }
 
     /// `self.name`.
