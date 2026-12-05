@@ -3925,6 +3925,10 @@ final class TypedEmit {
         if (t instanceof Attribute) {
             Attribute a = (Attribute) t;
             E r = expr(a.value);
+            if (!fieldStore(r, a.attr) && subclassStore(r, a.attr, v, b, ind)) {
+                forgetAttr(a.attr);
+                return;
+            }
             if (!fieldStore(r, a.attr)) {
                 // Not a field this build keeps in a Java field: the generic
                 // store, rather than giving up the whole typed function.
@@ -4109,6 +4113,69 @@ final class TypedEmit {
             return;
         }
         throw new Unsupported("store target " + t.getClass().getSimpleName());
+    }
+
+    /// `r.attr = v` for a field only classes below the receiver's declare,
+    /// the store [#subclassRead] is the read of: into the typed slot of each
+    /// declaring class, the generic store for anything else. False, writing
+    /// nothing, when it cannot be written so.
+    private boolean subclassStore(E r, String attr, E v0, StringBuilder b, int ind) {
+        if (r.t.k != Ty.K.INST || r.t.opt || !plain(r.c) || Infer.fieldOwner(r.t.cls, attr) != null) {
+            return false;
+        }
+        List<Layouts.Cls> owners = em.guardOwners(attr);
+        if (!javaSubclasses(owners, r.t.cls)) {
+            return false;
+        }
+        Ty st = null;
+        for (Layouts.Cls o : owners) {
+            Ty ot = typedField(o, attr);
+            if (ot == null || o.frozenStores() || guardedField(o, attr) || st != null && !st.equals(ot)) {
+                return false;
+            }
+            st = ot;
+        }
+        boolean isInt = st.k == Ty.K.INT;
+        if (isInt ? v0.t.k != Ty.K.INT || v0.t.opt : v0.t.wide() || v0.t.k != st.k && !(v0.t.k == Ty.K.NONE && st.opt)) {
+            return false;
+        }
+        E v = v0;
+        if (isInt && !(v.ll != null || v.lc != null && plain(v.lc) || plain(v.c))) {
+            String tv = fresh();
+            String tb = fresh();
+            indent(b, ind);
+            b.append("long ").append(tv).append(" = 0L;\n");
+            indent(b, ind);
+            b.append("Object ").append(tb).append(" = null;\n");
+            indent(b, ind);
+            storePair(tv, tb, v, b, ind);
+            v = dual(tv, tb);
+        } else if (!isInt && !plain(v.c)) {
+            String tv = fresh();
+            indent(b, ind);
+            b.append(jt(v.t)).append(' ').append(tv).append(" = ").append(v.c).append(";\n");
+            v = new E(tv, v.t);
+        }
+        String m = Emitter.mangle(attr);
+        for (int i = 0; i < owners.size(); i++) {
+            Layouts.Cls o = owners.get(i);
+            String x = "((" + o.ref + ") " + r.c + ")";
+            indent(b, ind);
+            b.append(i == 0 ? "" : "} else ").append("if (").append(r.c).append(" instanceof ").append(o.ref).append(") {\n");
+            indent(b, ind + 1);
+            if (isInt) {
+                storePair(x + ".t_" + m, x + ".b_" + m, v, b, ind + 1);
+            } else {
+                b.append(x).append(".t_").append(m).append(" = ").append(conv(v, st)).append(";\n");
+            }
+        }
+        indent(b, ind);
+        b.append("} else {\n");
+        indent(b, ind + 1);
+        b.append(em.guardedSet(attr, "(Object) " + r.c, box(v))).append('\n');
+        indent(b, ind);
+        b.append("}\n");
+        return true;
     }
 
     /// `l`/`o = v` for an int pair, the line already indented: the object
@@ -5890,6 +5957,10 @@ final class TypedEmit {
                 E got = result(pg, typed.get(pg) + "(" + r.c + ")");
                 return new E("(" + r.c + ".cls.patched ? " + em.attrSite(a.attr) + ".get(" + r.c + ") : " + box(got) + ")",
                         Ty.OBJECT);
+            }
+            E below = fo == null && !r.t.opt && plain(r.c) ? subclassRead(r, a) : null;
+            if (below != null) {
+                return below;
             }
             if (fo == null || typedField(fo, a.attr) == null && !in.definitelySet(fo, a.attr)) {
                 // Not a field the class declares, or one that may be unset: the
@@ -8612,6 +8683,76 @@ final class TypedEmit {
             }
         }
         return true;
+    }
+
+    /// A field only classes below the receiver's declare, read typed
+    /// (AWFY Richards' `data_record.count`, the parameter typed as the base
+    /// of four record classes): tested against each declaring class before
+    /// the statement, each held in a typed slot the program never guards;
+    /// the generic read, with its AttributeError, for anything else. As an
+    /// object read every `count + 1` boxed, and the generic store of it
+    /// went through the attribute site. Null when it cannot be written so.
+    private E subclassRead(E r, Attribute a) {
+        if (pre == null || !stmtPure || condDepth != 0) {
+            return null;
+        }
+        List<Layouts.Cls> owners = em.guardOwners(a.attr);
+        if (!javaSubclasses(owners, r.t.cls)) {
+            return null;
+        }
+        Ty t = in.type(a, cur, sc);
+        if (t == null || t.wide() || t.k == Ty.K.BOT || in.guessed(a)) {
+            return null;
+        }
+        for (Layouts.Cls o : owners) {
+            Ty st = typedField(o, a.attr);
+            if (st == null || guardedField(o, a.attr) || !st.equals(t)) {
+                return null;
+            }
+        }
+        String m = Emitter.mangle(a.attr);
+        boolean isInt = t.k == Ty.K.INT;
+        String tv = fresh();
+        String tb = isInt ? fresh() : null;
+        indent(pre, preInd);
+        if (isInt) {
+            pre.append("long ").append(tv).append(" = 0L;\n");
+            indent(pre, preInd);
+            pre.append("Object ").append(tb).append(" = null;\n");
+        } else {
+            pre.append(jt(t)).append(' ').append(tv).append(";\n");
+        }
+        for (int i = 0; i < owners.size(); i++) {
+            Layouts.Cls o = owners.get(i);
+            String x = "((" + o.ref + ") " + r.c + ")";
+            indent(pre, preInd);
+            pre.append(i == 0 ? "" : "} else ").append("if (").append(r.c).append(" instanceof ").append(o.ref).append(") {\n");
+            indent(pre, preInd + 1);
+            pre.append(tv).append(" = ").append(x).append(".t_").append(m).append(";\n");
+            if (isInt) {
+                indent(pre, preInd + 1);
+                pre.append(tb).append(" = ").append(x).append(".b_").append(m).append(";\n");
+            }
+        }
+        indent(pre, preInd);
+        pre.append("} else {\n");
+        indent(pre, preInd + 1);
+        if (isInt) {
+            pre.append(tb).append(" = ").append(em.attrSite(a.attr)).append(".get(").append(r.c).append(");\n");
+            indent(pre, preInd + 1);
+            pre.append("if (").append(tb).append(" instanceof Long) {\n");
+            indent(pre, preInd + 2);
+            pre.append(tv).append(" = ((Long) ").append(tb).append(").longValue();\n");
+            indent(pre, preInd + 2);
+            pre.append(tb).append(" = null;\n");
+            indent(pre, preInd + 1);
+            pre.append("}\n");
+        } else {
+            pre.append(tv).append(" = ").append(unbox(em.attrSite(a.attr) + ".get(" + r.c + ")", t)).append(";\n");
+        }
+        indent(pre, preInd);
+        pre.append("}\n");
+        return isInt ? dual(tv, tb) : new E(tv, t);
     }
 
     /// `r.attr` read generically: behind the program's field guard when
