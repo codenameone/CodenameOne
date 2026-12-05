@@ -38,8 +38,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The storage directory an administrator stores is where new content goes,
 /// and what was written before stays readable.
-@BackendTest(properties = {"office.storage.url=file:"})
+/// On the default profile: the development profile seeds the demo accounts at
+/// boot (DemoAccounts), and their sample document was written to the default
+/// data/blobs of the source tree before any setting could move it. Setting
+/// office.storage.dir instead would pin the directory, since an explicit
+/// property wins over the stored setting this test is about.
+@BackendTest(profile = "default", properties = {"office.storage.url=file:",
+        "cn1.datasource.url=jdbc:sqlite:target/storage-dir-setting.db"})
 class StorageDirSettingTest {
+    static {
+        new File("target/storage-dir-setting.db").delete();
+    }
+
     @Autowired
     private Documents documents;
     @Autowired
@@ -60,11 +70,19 @@ class StorageDirSettingTest {
         return false;
     }
 
+    private static int countFiles(File dir) {
+        File[] all = dir.listFiles();
+        int n = 0;
+        if (all != null) {
+            for (File f : all) {
+                n += f.isDirectory() ? countFiles(f) : 1;
+            }
+        }
+        return n;
+    }
+
     @Test
     void newContentGoesToTheStoredDirectory() throws Exception {
-        // anything written before the first setting (the new account's own content)
-        // goes under target/ too, never into the default data/blobs of the source tree
-        settings.set("root@office.test", ServerSettings.STORAGE_DIR, "target/stored-blobs-first", false);
         String alice = Http.account(accounts, "alice-dir");
         File first = new File("target/stored-blobs-" + System.nanoTime());
         settings.set("root@office.test", ServerSettings.STORAGE_DIR, first.getPath(), false);
@@ -74,6 +92,8 @@ class StorageDirSettingTest {
         settings.set("root@office.test", ServerSettings.STORAGE_DIR, second.getPath(), false);
         DocumentDto b = documents.create(alice, "B", "REVG");
         assertTrue(find(second, b.id() + ".b64"));
+        assertTrue(!find(new File("data/blobs"), a.id() + ".b64") && !find(new File("data/blobs"), b.id() + ".b64")
+                && countFiles(new File("data/blobs")) == 0, "no content is written to the default data/blobs");
         ContentDto old = documents.content(alice, a.id());
         assertEquals("QUJD", old.data());
         assertEquals(3L, a.size());
