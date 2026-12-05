@@ -312,10 +312,10 @@ Inserts an empty page at the caret, pushing the following text onto the page aft
 Inserts a table at the caret. It asks for rows x columns, such as 3x4, and creates empty cells you can type into.
 
 ## table.fromText
-Turns the selected text into a table, with a new row for each paragraph. Use it to convert a pasted list into rows and cells.
+Turns the selected paragraphs into a table with one row per paragraph. Each paragraph is split into cells at its tabs, or at commas when it has no tab. It does nothing when the selection touches an existing table or anything that is not a paragraph.
 
 ## table.quick
-Offers ready-made table layouts to insert at the caret. Choose one to start from a formatted table instead of an empty grid.
+Offers three sample tables to insert after the caret's block: a tabular list, a matrix and a calendar grid. They hold placeholder text, not live data, so replace it with your own.
 
 ## insert.spreadsheet
 Embeds a new spreadsheet in the document at the caret. Use it when you want calculations or a data grid inside the document rather than a plain table.
@@ -616,28 +616,28 @@ Opens a list of math structures, such as a fraction, a superscript, a square roo
 Opens a list of math symbols, such as alpha, infinity or sum, and adds the one you pick to the equation at the caret. From the command line, give the symbol's name.
 
 ## table.draw
-Splits a cell by adding a line through it. It asks whether the line is vertical or horizontal, and draws it through the cell at the cursor.
+Splits the cell at the caret in two by drawing a line through it. It asks whether the line is vertical or horizontal; a new column or row is added and the cells of the rest of that line are merged across it, so only this cell is divided. A merged cell is divided in half.
 
 ## table.eraser
-Removes a line between cells so they join. It asks whether to erase the line on the right or below the current cell.
+Joins the cell at the caret with the one to its right or below it, combining their text. It asks for right or down. It refuses when there is no cell there or the two cells are not the same size.
 
 ## table.borderPainter
-Sets the pen used for table borders. It asks for a width in points and a color, such as 1.5 ff0000.
+Sets the border of the cell at the caret. It asks for a pen width in points (0 to 12) and an optional six-digit hex color, such as 1.5 ff0000; the color is black when left out.
 
 ## table.rtl
-Flips the table so its columns run right to left, as for Arabic or Hebrew. It asks for on or off.
+Switches the table at the caret between left-to-right and right-to-left column order, as for Arabic or Hebrew. Run with no argument it flips the current setting; given on or off it sets it.
 
 ## table.textDirection
-Rotates the text inside the cell at the cursor. It asks for horizontal, down or up.
+Changes how the text of the cell at the caret runs. With no argument it steps through horizontal, down (top to bottom) and up (bottom to top); given horizontal, down or up it sets that one.
 
 ## table.newStyle
-Creates a reusable table style. It asks for a style name, and optionally header, band and first column colors after it.
+Creates a reusable table style and applies it to the table at the caret. It asks for a style name, optionally followed by header, band and first-column colors as six-digit hex values (a dash for none). A name already used by a built-in style is refused.
 
 ## table.modifyStyle
-Changes the colors of the table's style. It asks for header, band and first column colors as hex values, such as 1f4e79 deeaf6 -, where a dash leaves one unchanged.
+Changes the colors of the custom style of the table at the caret, for every table that uses it. It asks for header, band and first-column colors as hex values, such as 1f4e79 deeaf6 -; a dash removes a color and a missing one stays as it was. A table with no custom style is told to create one first.
 
 ## table.deleteStyle
-Removes a custom table style. It asks for the style name, or leave it blank to delete the style of the current table.
+Removes a custom table style from every table that uses it. It asks for the style name; leave it empty to remove the style of the table at the caret. It reports when no table uses the style.
 
 ## insert.smartArt
 Inserts a diagram built from a text outline. It asks for a layout: List, Process, Cycle, Hierarchy or Pyramid.
@@ -673,19 +673,19 @@ Recolors the diagram with a preset palette. It asks for Blue, Colorful, Green, O
 Discards your formatting changes to the diagram and returns it to the default look of its layout.
 
 ## chart.type
-Redraws the selected chart as another kind while keeping its data. It asks for Column, Bar, Line or Pie.
+Redraws the chart in the document as Column, Bar, Line or Pie, keeping its data. It offers the four kinds in a list. It works on the chart in the paragraph at the caret, or the first chart in the document, and is unavailable when there is none.
 
 ## chart.editData
-Replaces the chart's data. It asks for rows separated by semicolons, with the cells of each row separated by commas.
+Replaces the data of the chart in the document (the one at the caret, else the first). It asks with the current data filled in, rows separated by semicolons and cells by commas, the first row naming the series. It needs the series row and at least one row of values.
 
 ## chart.title
-Sets the heading shown above the selected chart. It asks for the title text.
+Sets the heading shown above the chart in the document (the one at the caret, else the first). It asks for the title, filled in with the current one; leave it empty for no title.
 
 ## chart.legend
-Shows or hides the key that names each series of the chart. It asks for on or off.
+Turns the key that names each series of the document's chart on when it is off and off when it is on. Given the argument on or off, it sets that instead.
 
 ## chart.dataLabels
-Shows or hides the value printed on each bar, point or slice. It asks for on or off.
+Turns the value printed on each bar, point or slice of the document's chart on when it is off and off when it is on. Given the argument on or off, it sets that instead.
 
 ## draw.select
 Returns to normal pointer mode, so tapping selects and moves things rather than drawing ink.
@@ -1054,31 +1054,31 @@ Adds an empty column to the left of the cursor's column.
 Adds an empty column to the right of the cursor's column.
 
 ## table.deleteRow
-Removes the row containing the cursor, along with its contents.
+Removes the row containing the caret, with its contents. When it is the table's only row the whole table is removed.
 
 ## table.deleteColumn
-Removes the column containing the cursor, along with its contents.
+Removes the column containing the caret, with its contents. When it is the table's only column the whole table is removed.
 
 ## table.deleteTable
 Removes the whole table that contains the cursor, including everything in it.
 
 ## table.merge
-Joins the selected cells into one larger cell, combining their contents.
+Joins the selected cells of one table into one larger cell, combining their text. Select cells in a table first; any merged cells it overlaps are replaced.
 
 ## table.split
-Divides the cell at the cursor into several smaller cells. It asks how many rows and columns to make.
+Undoes a merge: separates the merged cell at the caret back into single cells. It does nothing on a cell that is not merged.
 
 ## table.repeatHeader
 Marks the first row as a header that repeats at the top of every page the table spans. Choose it again to turn it off.
 
 ## table.sort
-Reorders the table rows by the column the cursor is in. It offers A to Z or Z to A.
+Reorders the table's rows by the column the caret is in. It offers A to Z or Z to A; numbers sort as numbers, and the header row stays at the top.
 
 ## table.toText
-Turns the table into ordinary paragraphs of text, removing the grid and keeping what was in the cells.
+Replaces the table with one paragraph per row, the cells of a row separated by tabs. Cell formatting and the grid are dropped.
 
 ## table.distributeColumns
-Gives every column of the table the same width, sharing out the table's current total width. Tidies a table after columns were resized by hand.
+Gives every column the same width, sharing the page's text width equally between them. Use it after columns were resized by hand.
 
 ## table.selectCell
 Selects the cell at the cursor so you can format or clear it as a whole.
@@ -1093,52 +1093,52 @@ Selects every cell in the cursor's column.
 Selects the whole table, ready for formatting, moving or deleting as one piece.
 
 ## table.viewGridlines
-Shows or hides faint guide lines between cells. They display on screen only and do not print.
+Shows or hides the faint guide lines between cells in the editor. A view setting only: it is not saved with the file and does not print.
 
 ## table.properties
-Opens a menu of the table's settings, such as cell margins, row height, column width and vertical alignment, so you can change one.
+Opens a list of table settings (Cell margins, Row height, Column width, Vertical alignment, Alternative text) and runs the one you choose, which then asks for its value.
 
 ## table.altText
-Adds a text description of the table for screen readers and accessibility checks. It asks for the description.
+Asks for a short title and then a description of the table, stored with it for screen readers and accessibility checks.
 
 ## table.style
-Applies a ready-made look, with colors and borders, to the table. It offers a list of styles to choose from.
+Offers the built-in table styles in a list, with the current one checked, and applies the one you choose to the table.
 
 ## table.look
-Turns parts of the table style on or off, such as the header row, banded rows or first column.
+Offers the style options (such as header row, banded rows and first column) in a list; the one you choose is switched on if it was off and off if it was on.
 
 ## table.shading
-Fills the selected cells with a background color.
+Offers a list of background colors and fills the selected cells (or the cell at the caret) with the one you choose.
 
 ## table.borders
-Chooses which edges of the selected cells have a border line, such as outside, inside or none.
+Offers Table borders, No border, Thin black and Thick black and applies the choice to the borders of the selected cells (or the cell at the caret). Table borders returns the cells to the table's own style.
 
 ## table.deleteCells
-Removes the selected cells and shifts the neighbors to close the gap.
+Offers Shift cells left, Delete entire row and Delete entire column for the cell at the caret. Shift cells left moves the rest of the row left and leaves an empty cell at its end, and is refused when a merged cell is in the row. A table keeps at least one row and one column.
 
 ## table.splitTable
-Cuts the table into two tables at the cursor's row, leaving a paragraph between them.
+Cuts the table into two tables above the row the caret is in, leaving an empty paragraph between them. The caret cannot be in the first row.
 
 ## table.autofit
-Sizes the columns automatically. It offers fitting to the window, fixed column widths, or fitting to the contents.
+Offers AutoFit window (equal columns across the page), Fixed column width (freezes the current widths) and AutoFit contents (widths in proportion to each column's longest text).
 
 ## table.rowHeight
-Asks for a measurement and sets the height of the table row the caret is in. Use it to leave room for writing or to tighten a table.
+Asks for a height in points and sets it on the selected rows, or the row at the caret; 0 lets the row fit its content.
 
 ## table.columnWidth
-Asks for a measurement and sets the width of the table column the caret is in. Use it when a column is too narrow for its content.
+Asks for a width in points and sets the width of the table column the caret is in, leaving the other columns as they are. Use it when one column is too narrow for its content.
 
 ## table.distributeRows
-Gives every row of the table the same height, so a grid of cells looks even. Useful for forms and calendars.
+Gives every row the height of the tallest row, estimated from its lines of text, so a grid of cells looks even.
 
 ## table.cellAlign
-Positions the text inside the selected cells, horizontally and vertically within the cell. It offers a list of positions.
+Offers Top, Center and Bottom and sets the vertical position of the text in the selected cells (or the cell at the caret). It does not change left or right alignment; use the paragraph alignment commands for that.
 
 ## table.cellMargins
-Sets how much space lies between a cell's border and its text. It asks for the margin to use.
+Asks for the space in points between the border and the text on every side of the selected cells (or the cell at the caret); leave it empty for the default.
 
 ## table.formula
-Puts a calculated value in the cell at the cursor. It asks for a formula such as =SUM(ABOVE) or =AVERAGE(LEFT), and inserts the result as a field.
+Asks for a formula and inserts its result at the caret as a field. Formulas are SUM, AVERAGE, COUNT, MIN, MAX or PRODUCT of ABOVE, BELOW, LEFT or RIGHT, such as =SUM(ABOVE), or a plain number. The field adds up every number in the cells in that direction, and is recalculated when the cells change.
 
 ## tools.customizeKeyboard
 Binds a keyboard shortcut to any command. It asks for a shortcut such as Ctrl+Shift+B and a command id; the shortcut alone unbinds it, and reset removes every custom one.
@@ -1388,34 +1388,34 @@ Saves the file under its current name and location. Office also saves changes as
 Asks for a title and saves a copy of the file under it, leaving the original untouched. Use it to branch a version of the file.
 
 ## file.exportDocx
-Converts the document to a Microsoft Word .docx file and downloads it. Features Word cannot hold are listed before the export.
+Saves a copy of the document as a Microsoft Word .docx file. Word cannot hold every feature of this editor, so some formatting may be simplified. It asks where to save the file. A copy of a password-protected file is encrypted with the same password; formats that cannot be encrypted refuse it, so the copy is never left readable. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
 
 ## file.exportPdf
-Renders the document to a PDF with the same page layout and downloads it. Use it to send a file that looks the same everywhere.
+Saves the document, spreadsheet or presentation as a PDF laid out like the pages you see (a spreadsheet is printed from its sheets). A server's export watermark, if one is set, is stamped on document pages. It asks where to save the file. A copy of a password-protected file is encrypted with the same password; formats that cannot be encrypted refuse it, so the copy is never left readable. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
 
 ## file.exportOdt
-Downloads the document as an OpenDocument text file, which LibreOffice and other open-source suites open.
+Saves a copy of the document as an OpenDocument text (.odt) file, which LibreOffice and other open-source suites open. It asks where to save the file. A copy of a password-protected file is encrypted with the same password; formats that cannot be encrypted refuse it, so the copy is never left readable. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
 
 ## file.exportRtf
-Downloads the document as Rich Text Format, a simple format most word processors can read. Complex layout may be simplified.
+Saves a copy of the document as Rich Text Format (.rtf). Complex layout may be simplified. It asks where to save the file. A copy of a password-protected file is encrypted with the same password; formats that cannot be encrypted refuse it, so the copy is never left readable. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
 
 ## file.exportMd
-Downloads the document as Markdown, keeping headings, lists and emphasis as plain text markup. Layout details are dropped.
+Saves a copy of the document as Markdown. Before anything is written, a window lists what Markdown cannot hold (each place is listed by kind and selects it on the page), and Simplify the document removes exactly those things as one undoable step. Headings, lists, tables and emphasis are kept as text markup. It asks where to save the file. A copy of a password-protected file is encrypted with the same password; formats that cannot be encrypted refuse it, so the copy is never left readable. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
 
 ## file.exportAdoc
-Downloads the document as AsciiDoc, a plain text markup format for documentation. Headings, lists and emphasis are kept.
+Saves a copy of the document as AsciiDoc. Before anything is written, a window lists what AsciiDoc cannot hold, and Simplify the document removes exactly those things as one undoable step. Headings, lists and emphasis are kept. It asks where to save the file. A copy of a password-protected file is encrypted with the same password; formats that cannot be encrypted refuse it, so the copy is never left readable. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
 
 ## file.exportTex
-Downloads the document as LaTeX source for use in a typesetting workflow. Page layout is not carried over.
+Saves a copy of the document as LaTeX source. Before anything is written, a window lists what LaTeX output cannot hold, and Simplify the document removes exactly those things as one undoable step. It asks where to save the file. A copy of a password-protected file is encrypted with the same password; formats that cannot be encrypted refuse it, so the copy is never left readable. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
 
 ## file.exportHtml
-Downloads the document as a web page you can publish or open in a browser.
+Saves a copy of the document as a web page (.html). It asks where to save the file. A copy of a password-protected file is encrypted with the same password; formats that cannot be encrypted refuse it, so the copy is never left readable. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
 
 ## file.exportTxt
-Downloads only the text of the document, with all formatting and pictures removed.
+Saves only the text of the document as a .txt file, with formatting and pictures left out. It asks where to save the file. A copy of a password-protected file is encrypted with the same password; formats that cannot be encrypted refuse it, so the copy is never left readable. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
 
 ## file.exportPng
-Renders each page as an image and downloads them. Use it when you need pictures of the pages rather than an editable file.
+For a document, draws every page at 1920 pixels wide and saves them together as one .zip file of PNG images named Page1.png, Page2.png and so on; for a drawing it saves the picture as one PNG. Use it for pictures rather than an editable file. It asks where to save the file. A copy of a password-protected file is encrypted with the same password; formats that cannot be encrypted refuse it, so the copy is never left readable. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
 
 ## file.print
 Sends the file to the printer through the system print dialog. It is disabled when your organization does not allow printing.
@@ -1653,25 +1653,25 @@ Pastes copied cells as plain values only, dropping their formulas and formatting
 Selects every cell on the sheet so a following command applies to all of them.
 
 ## chart.insert
-Opens the chart wizard to build a chart from the selected cells, where you pick the kind and its options.
+Asks for a kind (Column, Bar, Line, Pie or Scatter) and then inserts that chart. With a chart selected it turns that chart into the kind; otherwise it charts the block of filled cells around the selected cell, or the selected rows. It needs a selected cell.
 
 ## chart.column
-Inserts a column chart of the selected cells, with vertical bars comparing values.
+Inserts a column chart of the block of filled cells around the selected cell (or of the selected rows), drawn as vertical bars and placed beside the data, or under it when there is no room. When a chart is already selected it turns that chart into this kind instead. Selecting empty cells shows a message and inserts nothing.
 
 ## chart.bar
-Inserts a bar chart of the selected cells, with horizontal bars comparing values.
+Inserts a bar chart of the block of filled cells around the selected cell (or of the selected rows), drawn as horizontal bars and placed beside the data, or under it when there is no room. When a chart is already selected it turns that chart into this kind instead. Selecting empty cells shows a message and inserts nothing.
 
 ## chart.line
-Inserts a line chart of the selected cells, good for trends over time.
+Inserts a line chart of the block of filled cells around the selected cell (or of the selected rows), drawn as lines, good for trends and placed beside the data, or under it when there is no room. When a chart is already selected it turns that chart into this kind instead. Selecting empty cells shows a message and inserts nothing.
 
 ## chart.pie
-Inserts a pie chart of the selected cells, showing each value's share of the total.
+Inserts a pie chart of the block of filled cells around the selected cell (or of the selected rows), drawn as slices, each a share of the total and placed beside the data, or under it when there is no room. When a chart is already selected it turns that chart into this kind instead. Selecting empty cells shows a message and inserts nothing.
 
 ## chart.scatter
-Inserts a scatter chart of the selected cells, plotting pairs of numbers as points.
+Inserts a scatter chart of the block of filled cells around the selected cell (or of the selected rows), drawn as points and placed beside the data, or under it when there is no room. When a chart is already selected it turns that chart into this kind instead. Selecting empty cells shows a message and inserts nothing.
 
 ## chart.edit
-Reopens the selected chart so you can change its data range, kind and options.
+Opens a menu for the selected chart: Title (asks for the heading), Bigger, Smaller, Move right, Move down and Remove chart. Tap a chart first; it is unavailable otherwise. The chart's data range is the block it was made from and is not changed here.
 
 ## sheet.new
 Adds an empty sheet to the workbook and switches to it. Use separate sheets to keep related tables in one file.
@@ -1755,13 +1755,13 @@ Embeds a live presentation in this file. Edits in the original show up here.
 Embeds a live drawing in this file. Edits in the original show up here.
 
 ## file.exportXlsx
-Converts the workbook to a Microsoft Excel .xlsx file and downloads it. Use it to share a spreadsheet with someone who works in Excel.
+Saves a copy of the workbook, every sheet, as a Microsoft Excel .xlsx file. It asks where to save the file. A copy of a password-protected file is encrypted with the same password; formats that cannot be encrypted refuse it, so the copy is never left readable. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
 
 ## file.exportOds
-Downloads the workbook as an OpenDocument spreadsheet that LibreOffice and others open.
+Saves a copy of the workbook as an OpenDocument spreadsheet (.ods) that LibreOffice and others open. It asks where to save the file. A copy of a password-protected file is encrypted with the same password; formats that cannot be encrypted refuse it, so the copy is never left readable. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
 
 ## file.exportCsv
-Downloads the data as comma-separated text, without formatting or multiple sheets.
+Saves the first sheet only as comma-separated text, each cell as the text it shows. Formatting, formulas, charts and other sheets are not included. It asks where to save the file. A copy of a password-protected file is encrypted with the same password; formats that cannot be encrypted refuse it, so the copy is never left readable. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
 
 ## slide.new
 screenshot: deck-editor
@@ -1913,13 +1913,13 @@ Copies the current slide's background and transition to every slide in the deck.
 Embeds a live spreadsheet in this file. Edits in the original show up here.
 
 ## file.exportPptx
-Converts the presentation to a Microsoft PowerPoint .pptx file and downloads it.
+Saves a copy of the presentation as a Microsoft PowerPoint .pptx file. It asks where to save the file. A copy of a password-protected file is encrypted with the same password; formats that cannot be encrypted refuse it, so the copy is never left readable. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
 
 ## file.exportOdp
-Downloads the presentation as an OpenDocument (.odp) file. Use it to share slides with someone who uses LibreOffice or another OpenDocument app.
+Saves a copy of the presentation as an OpenDocument (.odp) file for LibreOffice and other OpenDocument apps. It asks where to save the file. A copy of a password-protected file is encrypted with the same password; formats that cannot be encrypted refuse it, so the copy is never left readable. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
 
 ## file.exportImages
-Renders every slide as an image and downloads them. Use it for pictures of the slides rather than an editable file.
+Draws every slide at 1920 pixels wide and saves them together as one .zip file of PNG images named Slide1.png, Slide2.png and so on. It asks where to save the file. A copy of a password-protected file is encrypted with the same password; formats that cannot be encrypted refuse it, so the copy is never left readable. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
 
 
 ## file.groups
