@@ -53,6 +53,12 @@ public final class InterpMethod {
 
     /// Line numbers, two ints per entry: instruction index, source line.
     int[] lineTable = new int[0];
+    /// {start, end, slot} per named local, instruction indices; empty without a table.
+    int[] localRanges = new int[0];
+    /// The names of [#localRanges], one per entry.
+    String[] localNames = new String[0];
+    /// The descriptors of [#localRanges], one per entry.
+    String[] localDescs = new String[0];
 
     /// Argument kinds, one RET_* per declared parameter, used to pop a call's
     /// arguments in the right widths.

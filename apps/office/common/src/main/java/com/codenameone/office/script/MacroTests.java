@@ -106,9 +106,10 @@ public final class MacroTests {
     ///
     /// #### Returns
     ///
-    /// true for `*.test.js` and `*.test.py`
+    /// true for `*.test.js`, `*.test.py` and `*.test.java`
     public static boolean isTestName(String name) {
-        return name != null && (name.endsWith(".test.js") || name.endsWith(".test.py"));
+        return name != null && (name.endsWith(".test.js") || name.endsWith(".test.py")
+                || name.endsWith(".test.java"));
     }
 
     /// A scripting host over a new, empty in-memory document.
@@ -148,6 +149,9 @@ public final class MacroTests {
     ///
     /// - `IOException`: when the empty document cannot be opened
     public static List<Result> run(PartKind kind, String name, String source) throws IOException {
+        if (name != null && name.endsWith(".java")) {
+            return runJava(kind, name, source);
+        }
         final List<String> names = new ArrayList<String>();
         final List<ScriptFunction> cases = new ArrayList<ScriptFunction>();
         List<Result> out = new ArrayList<Result>();
@@ -187,6 +191,37 @@ public final class MacroTests {
             } catch (ScriptException ex) {
                 out.add(new Result(names.get(i), false, ex.getMessage(), ex.getLine()));
             }
+        }
+        return out;
+    }
+
+    /// A Java test macro: one run to collect the case names, then one run per case on a
+    /// fresh document, in which `office.Tests` runs only that case.
+    private static List<Result> runJava(PartKind kind, String name, String source) throws IOException {
+        List<Result> out = new ArrayList<Result>();
+        OfficeScripting host = scratchHost(kind);
+        office.Tests.begin(-1);
+        List<String> names;
+        try {
+            host.run(name, source);
+        } finally {
+            names = office.Tests.end();
+        }
+        if (host.getErrorMessage() != null) {
+            out.add(new Result(name, false, host.getErrorMessage(), host.getErrorLine()));
+            return out;
+        }
+        for (int i = 0; i < names.size(); i++) {
+            OfficeScripting fresh = scratchHost(kind);
+            office.Tests.begin(i);
+            String failed;
+            try {
+                fresh.run(name, source);
+                failed = fresh.getErrorMessage() != null ? fresh.getErrorMessage() : office.Tests.failure();
+            } finally {
+                office.Tests.end();
+            }
+            out.add(new Result(names.get(i), failed == null, failed, failed == null ? 0 : fresh.getErrorLine()));
         }
         return out;
     }

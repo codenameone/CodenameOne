@@ -124,4 +124,12 @@ public abstract class Office {
     ///
     /// - `value`: what to print
     public abstract void print(Object value);
+
+    /// Defines a sheet function, `=NAME(...)` in any cell, for as long as the file is open.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the function's name
+    /// - `fn`: given the call's arguments, answers the cell's value
+    public abstract void defineFunction(String name, java.util.function.Function<Object[], Object> fn);
 }

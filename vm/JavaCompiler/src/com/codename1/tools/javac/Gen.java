@@ -648,6 +648,11 @@ final class Gen {
 
     private int declareLocal(VarSymbol v, Type slotType) {
         int s = code.newLocal(slotType);
+        if (compiler.localVariableTable && v.name != null && v.name.length() > 0 && v.name.charAt(0) != '$') {
+            // Slots are never reused within a method, so a variable is live from here to the end.
+            code.localVariables.add(new int[]{code.pc(), s, code.pool.utf8(v.name),
+                    code.pool.utf8(Types.descriptor(slotType))});
+        }
         slots.put(v, Integer.valueOf(s));
         slotTypes.put(v, slotType);
         return s;
@@ -701,7 +706,8 @@ final class Gen {
         for (int[] h : code.exceptionTable) {
             body.u2(h[0]).u2(h[1]).u2(h[2]).u2(h[3]);
         }
-        int attrCount = (frames != null ? 1 : 0) + (code.lineNumbers.isEmpty() ? 0 : 1);
+        int attrCount = (frames != null ? 1 : 0) + (code.lineNumbers.isEmpty() ? 0 : 1)
+                + (code.localVariables.isEmpty() ? 0 : 1);
         body.u2(attrCount);
         if (frames != null) {
             body.u2(pool.utf8("StackMapTable")).u4(frames.length).bytes(frames);
@@ -710,6 +716,13 @@ final class Gen {
             body.u2(pool.utf8("LineNumberTable")).u4(2 + 4 * code.lineNumbers.size()).u2(code.lineNumbers.size());
             for (int[] ln : code.lineNumbers) {
                 body.u2(ln[0]).u2(ln[1]);
+            }
+        }
+        if (!code.localVariables.isEmpty()) {
+            body.u2(pool.utf8("LocalVariableTable")).u4(2 + 10 * code.localVariables.size())
+                    .u2(code.localVariables.size());
+            for (int[] lv : code.localVariables) {
+                body.u2(lv[0]).u2(code.bc.length - lv[0]).u2(lv[2]).u2(lv[3]).u2(lv[1]);
             }
         }
         m.u2(1 + extra.size()).u2(pool.utf8("Code")).u4(body.length).bytes(body);

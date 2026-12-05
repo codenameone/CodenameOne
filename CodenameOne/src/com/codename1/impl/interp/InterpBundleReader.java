@@ -362,6 +362,19 @@ public final class InterpBundleReader {
         for (int i = 0; i < m.lineTable.length; i++) {
             m.lineTable[i] = in.readInt();
         }
+        int localCount = in.readInt();
+        if (localCount > 0) {
+            m.localRanges = new int[localCount * 3];
+            m.localNames = new String[localCount];
+            m.localDescs = new String[localCount];
+            for (int i = 0; i < localCount; i++) {
+                m.localRanges[i * 3] = in.readInt();
+                m.localRanges[i * 3 + 1] = in.readInt();
+                m.localRanges[i * 3 + 2] = in.readInt();
+                m.localNames[i] = b.strings[in.readInt()];
+                m.localDescs[i] = b.strings[in.readInt()];
+            }
+        }
 
         m.argKinds = InterpValues.argumentKinds(m.desc);
         m.returnKind = InterpValues.returnKind(m.desc);

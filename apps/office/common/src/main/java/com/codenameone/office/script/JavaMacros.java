@@ -25,8 +25,6 @@ package com.codenameone.office.script;
 import com.codename1.impl.interp.InterpBundle;
 import com.codename1.impl.interp.InterpBundleReader;
 import com.codename1.impl.interp.InterpLinker;
-import com.codename1.impl.interp.InterpObject;
-import com.codename1.impl.interp.InterpObjectFactory;
 import com.codename1.impl.interp.InterpPlatform;
 import com.codename1.impl.interp.InterpRuntime;
 import com.codename1.script.ScriptDebugger;
@@ -69,7 +67,7 @@ public final class JavaMacros {
     private static final String[] LANG = {
         "Object", "String", "StringBuilder", "Math", "Number", "Integer", "Long", "Double",
         "Float", "Short", "Byte", "Character", "Boolean", "Void", "CharSequence", "Comparable",
-        "Iterable", "Enum", "Cloneable", "AutoCloseable", "Override", "Deprecated",
+        "Iterable", "Runnable", "Enum", "Cloneable", "AutoCloseable", "Override", "Deprecated",
         "SuppressWarnings", "FunctionalInterface", "SafeVarargs", "Throwable", "Exception",
         "RuntimeException", "Error", "ArithmeticException", "ArrayIndexOutOfBoundsException",
         "IndexOutOfBoundsException", "StringIndexOutOfBoundsException", "IllegalArgumentException",
@@ -228,7 +226,11 @@ public final class JavaMacros {
         Compiled out = new Compiled();
         try {
             JavaCompiler jc = new JavaCompiler(library(null));
+            // names for the debugger's variables; the interpreter ignores them otherwise
+            jc.setLocalVariableTable(true);
             jc.addDefaultImport("java.util.*");
+            // test(), expect() and assertEqual() for *.test.java
+            jc.addDefaultImport("static office.Tests.*");
             ScriptSpec spec = new ScriptSpec();
             spec.className = SCRIPT_CLASS;
             spec.interfaceName = null;
@@ -319,6 +321,7 @@ public final class JavaMacros {
     /// Packs compiled classes, with their source, into an interpreter bundle.
     static byte[] bundle(Compiled c, String source) throws IOException {
         InterpBundleWriter w = new InterpBundleWriter();
+        w.setLocalNames(true);
         for (byte[] b : c.classes.values()) {
             w.addClass(b);
         }
@@ -390,7 +393,9 @@ public final class JavaMacros {
         InterpRuntime rt;
         try {
             InterpBundle b = InterpBundleReader.read(new ByteArrayInputStream(bundle(c, source)));
-            rt = new InterpRuntime(b, new MacroLinker(platform), new NoPeers());
+            MacroPeers peers = new MacroPeers();
+            rt = new InterpRuntime(b, new MacroLinker(platform), peers);
+            peers.attach(rt);
         } catch (IOException ex) {
             return new Object[] {Integer.valueOf(0), ex.getMessage()};
         }
@@ -452,6 +457,11 @@ public final class JavaMacros {
         }
 
         static void check(String owner) {
+            if (owner != null && owner.length() > 0 && owner.charAt(0) == '[') {
+                // an array class, as a call on args.clone() or an Object[] names it
+                checkDescriptor(owner);
+                return;
+            }
             if (!isAllowed(owner)) {
                 throw new IllegalStateException("Java macros cannot use " + owner.replace('/', '.'));
             }
@@ -616,25 +626,6 @@ public final class JavaMacros {
         @SuppressWarnings("unchecked")
         public Map<String, String> variables(int frame) {
             return rt.getDebugFrameLocals(frame);
-        }
-    }
-
-    /// A macro's classes extend Object and implement nothing of the host: no peers.
-    static final class NoPeers implements InterpObjectFactory {
-        @Override
-        public Object createPeer(InterpObject object, String hostSuperclassName, String[] hostInterfaceNames,
-                                 String superConstructorDescriptor, Object[] superConstructorArgs) {
-            throw new IllegalStateException("Java macros cannot extend or implement library classes");
-        }
-
-        @Override
-        public String peerClassName(Object peer) {
-            return null;
-        }
-
-        @Override
-        public boolean canExtend(String hostSuperclassName) {
-            return false;
         }
     }
 }

@@ -292,30 +292,67 @@ public final class InterpRuntime {
         return f.method.lineFor(f.insn);
     }
 
-    /// The local variable slots of a frame. A slot holding a reference is
-    /// shown with `String.valueOf`; a primitive slot as the integer it holds,
-    /// since the bundle does not record which slots are floating point.
-    /// Slot 0 of an instance method is `this` and is left out.
+    /// The local variables of a frame. With a local variable table in the
+    /// bundle (see `InterpBundleWriter.setLocalNames`) each live variable is
+    /// shown by its name and typed value; without one, by slot -- a reference
+    /// with `String.valueOf`, a primitive as the integer it holds. Slot 0 of
+    /// an instance method is `this` and is left out.
     public java.util.Map getDebugFrameLocals(int frame) {
         InterpFrame f = debugFrame(frame);
         java.util.Map out = new java.util.LinkedHashMap();
+        int[] ranges = f.method.localRanges;
+        String[] names = f.method.localNames;
+        if (names.length > 0) {
+            for (int e = 0; e < names.length; e++) {
+                int slot = ranges[e * 3 + 2];
+                if (f.insn < ranges[e * 3] || f.insn >= ranges[e * 3 + 1] || slot >= f.refs.length
+                        || "this".equals(names[e])) {
+                    continue;
+                }
+                out.put(names[e], debugValue(f, slot, f.method.localDescs[e]));
+            }
+            return out;
+        }
         int first = f.method.isStatic() ? 0 : 1;
         for (int i = first; i < f.refs.length; i++) {
             Object r = f.refs[i];
-            String v;
-            if (r == null) {
-                if (f.prim[i] == 0) {
-                    continue;
-                }
-                v = String.valueOf(f.prim[i]);
-            } else if (r instanceof InterpObject) {
-                v = ((InterpObject) r).type.name;
-            } else {
-                v = String.valueOf(r);
+            if (r == null && f.prim[i] == 0) {
+                continue;
             }
-            out.put("slot" + i, v);
+            out.put("slot" + i, debugValue(f, i, null));
         }
         return out;
+    }
+
+    private static String debugValue(InterpFrame f, int slot, String desc) {
+        Object r = f.refs[slot];
+        long p = f.prim[slot];
+        char k = desc == null || desc.length() == 0 ? '?' : desc.charAt(0);
+        switch (k) {
+            case 'F':
+                return String.valueOf(Float.intBitsToFloat((int) p));
+            case 'D':
+                return String.valueOf(Double.longBitsToDouble(p));
+            case 'Z':
+                return p != 0 ? "true" : "false";
+            case 'C':
+                return String.valueOf((char) p);
+            case 'J':
+                return String.valueOf(p);
+            case 'I':
+            case 'S':
+            case 'B':
+                return String.valueOf((int) p);
+            default:
+                break;
+        }
+        if (r == null) {
+            return k == 'L' || k == '[' ? "null" : String.valueOf(p);
+        }
+        if (r instanceof InterpObject) {
+            return ((InterpObject) r).type.name;
+        }
+        return String.valueOf(r);
     }
 
     private void fireLine(LineHook hook, int line) throws InterpThrowable {

@@ -398,6 +398,14 @@ public final class OfficeScripting {
         public void print(Object value) {
             output.append(fmt(value)).append('\n');
         }
+
+        @Override
+        public void defineFunction(String name, java.util.function.Function<Object[], Object> fn) {
+            if (name == null || fn == null) {
+                throw new IllegalArgumentException("defineFunction(name, function)");
+            }
+            functions.put(asciiUpper(name), (ScriptFunction) fn::apply);
+        }
     }
 
     /// The `office` global.

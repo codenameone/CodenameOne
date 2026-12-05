@@ -65,7 +65,7 @@ public final class InterpBundle {
     ///
     /// Bumped to 7 when a trailing section started naming the classes that came
     /// from a cn1lib. Those may run without source; every other class may not.
-    public static final int VERSION = 7;
+    public static final int VERSION = 8;
 
     /// Extern kinds -- what a reference into the host app names.
     public static final int EXTERN_CLASS = 0;

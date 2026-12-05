@@ -61,7 +61,8 @@ public class InterpBundleWriter {
     // also lose the volatile flag the runtime now needs to fence field
     // accesses. 6 added the framework version after the main class. Kept in
     // sync with InterpBundle.VERSION on the reader side.
-    private static final int VERSION = 7;
+    // 8 added a local variable table per method (empty unless setLocalNames).
+    private static final int VERSION = 8;
 
     private static final int EXTERN_CLASS = 0;
     private static final int EXTERN_METHOD = 1;
@@ -554,6 +555,14 @@ public class InterpBundleWriter {
         return out.toString();
     }
 
+    /// Whether to keep each method's local variable names (from a
+    /// `LocalVariableTable`) for a debugger. Off by default.
+    public void setLocalNames(boolean on) {
+        localNames = on;
+    }
+
+    private boolean localNames;
+
     /// The Codename One version the program was compiled against, which the
     /// device compares with its own before it runs the program. Null or empty
     /// means unknown, and the device then does not warn.
@@ -816,6 +825,7 @@ public class InterpBundleWriter {
             out.writeInt(0);   // code length
             out.writeInt(0);   // exception entries
             out.writeInt(0);   // line entries
+            out.writeInt(0);   // local variable entries
             return;
         }
 
@@ -837,6 +847,10 @@ public class InterpBundleWriter {
         for (Integer l : enc.lines) {
             out.writeInt(l.intValue());
         }
+        out.writeInt(enc.locals.size() / 5);
+        for (Integer l : enc.locals) {
+            out.writeInt(l.intValue());
+        }
     }
 
     private static final class Encoded {
@@ -844,6 +858,8 @@ public class InterpBundleWriter {
         final List<Integer> instructionOffsets = new ArrayList<Integer>();
         final List<Integer> exceptions = new ArrayList<Integer>();
         final List<Integer> lines = new ArrayList<Integer>();
+        /// {start, end, slot, name, descriptor} per entry; instruction indices and string indices.
+        final List<Integer> locals = new ArrayList<Integer>();
     }
 
     private Encoded encode(MethodNode mn) {
@@ -885,6 +901,21 @@ public class InterpBundleWriter {
                 if (at != null) {
                     enc.lines.add(at);
                     enc.lines.add(Integer.valueOf(lnn.line));
+                }
+            }
+        }
+
+        if (localNames && mn.localVariables != null) {
+            for (Object o : mn.localVariables) {
+                LocalVariableNode lv = (LocalVariableNode) o;
+                Integer s = labelToIndex.get(lv.start);
+                Integer e = labelToIndex.get(lv.end);
+                if (s != null && e != null) {
+                    enc.locals.add(s);
+                    enc.locals.add(e);
+                    enc.locals.add(Integer.valueOf(lv.index));
+                    enc.locals.add(Integer.valueOf(intern(lv.name)));
+                    enc.locals.add(Integer.valueOf(intern(lv.desc)));
                 }
             }
         }

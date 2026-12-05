@@ -52,9 +52,12 @@ public class JavaMacroTest {
         }
     }
 
+    private com.codenameone.office.edit.PartEditor editor;
+
     private OfficeScripting host(PartKind kind, String part) throws Exception {
         EditorTools.Current c = new EditorTools.Current();
-        c.set(PartEditors.open(kind, kind.empty()), part);
+        editor = PartEditors.open(kind, kind.empty());
+        c.set(editor, part);
         tools = EditorTools.create(c);
         return new OfficeScripting(tools);
     }
@@ -193,6 +196,99 @@ public class JavaMacroTest {
         assertTrue(labels("var xs = new ArrayList<String>();\nxs.").contains("add()"));
         assertTrue(labels("List<String> xs = null;\nxs.").contains("size()"));
         assertTrue(labels("var s = \"a\";\ns.tri").contains("trim()"));
+    }
+
+    @Test
+    public void lambdasSortAndCallFunctionalInterfaces() throws Exception {
+        OfficeScripting h = host(PartKind.DOCUMENT, "D");
+        String out = h.run("lam.java",
+                "List<String> xs = new ArrayList<String>(Arrays.asList(\"pear\", \"fig\", \"banana\"));\n"
+                + "xs.sort((a, b) -> a.length() - b.length());\n"
+                + "java.util.function.Function<Integer, Integer> sq = x -> x * x;\n"
+                + "Runnable r = () -> office.print(\"ran\");\n"
+                + "r.run();\n"
+                + "xs.removeIf(s -> s.startsWith(\"p\"));\n"
+                + "office.print(xs + \" \" + sq.apply(7));\n");
+        assertEquals("ran\n[fig, banana] 49\n", out);
+    }
+
+    @Test
+    public void javaMacroDefinesASheetFunction() throws Exception {
+        OfficeScripting h = host(PartKind.SHEET, "S");
+        assertEquals("", h.run("f.java",
+                "office.defineFunction(\"TWICE\", args -> ((Number) args[0]).doubleValue() * 2);\n"));
+        assertTrue(h.hasSheetFunctions());
+        EditorTools.installFunctions(editor, h.sheetFunctions());
+        h.run("g.js", "office.setCell('A1', 21); office.setCell('B1', '=TWICE(A1)');");
+        assertEquals("42\n", h.run("v.js", "print(office.cell('B1'))"));
+    }
+
+    @Test
+    public void otherLibraryInterfacesAreStillRefused() throws Exception {
+        OfficeScripting h = host(PartKind.DOCUMENT, "D");
+        String out = h.run("it.java",
+                "Iterator<String> it = new Iterator<String>() {\n"
+                + "  public boolean hasNext() { return false; }\n"
+                + "  public String next() { return null; }\n"
+                + "};\noffice.print(it.hasNext());\n");
+        assertTrue(out.contains("cannot extend or implement"), out);
+    }
+
+    @Test
+    public void debuggerShowsVariableNamesAndFloatingPointValues() throws Exception {
+        OfficeScripting h = host(PartKind.DOCUMENT, "D");
+        com.codename1.script.ScriptDebugger d = new com.codename1.script.ScriptDebugger();
+        d.setBreakpoint(4);
+        final List<String> seen = new java.util.ArrayList<String>();
+        d.setListener((dbg, line) -> {
+            seen.add(String.valueOf(dbg.getVariables(0, false)));
+            return com.codename1.script.ScriptDebugger.CONTINUE;
+        });
+        assertEquals("", h.run("vars.java",
+                "int count = 3;\ndouble ratio = 2.5;\nfloat f = 1.25f;\noffice.append(\"x\" + count);\n", null, d));
+        assertEquals(1, seen.size(), seen.toString());
+        String v = seen.get(0);
+        assertTrue(v.contains("count=3"), v);
+        assertTrue(v.contains("ratio=2.5"), v);
+        assertTrue(v.contains("f=1.25"), v);
+        assertFalse(v.contains("slot"), v);
+    }
+
+    @Test
+    public void javaTestMacroReportsEachCase() throws Exception {
+        assertTrue(MacroTests.isTestName("sheet.test.java"));
+        String src = "test(\"writes\", () -> {\n"
+                + "  office.setCell(\"A1\", 4);\n"
+                + "  assertEqual(office.cell(\"A1\"), 4);\n"
+                + "});\n"
+                + "test(\"fresh document\", () -> expect(\"\".equals(office.cell(\"A1\")), \"A1 leaked\"));\n"
+                + "test(\"fails\", () -> assertEqual(1 + 1, 3));\n";
+        List<MacroTests.Result> r = MacroTests.run(PartKind.SHEET, "sheet.test.java", src);
+        assertEquals(3, r.size(), r.toString());
+        assertTrue(r.get(0).isPassed(), r.toString());
+        assertTrue(r.get(1).isPassed(), r.toString());
+        assertFalse(r.get(2).isPassed(), r.toString());
+        assertTrue(r.get(2).getMessage().contains("expected 3 but got 2"), r.toString());
+        List<MacroTests.Result> bad = MacroTests.run(PartKind.SHEET, "b.test.java", "int x = nope;\n");
+        assertEquals(1, bad.size());
+        assertFalse(bad.get(0).isPassed());
+    }
+
+    @Test
+    public void signedOnlyPolicyCoversJavaMacros() throws Exception {
+        String[] org = MacroSigning.generateKeyPair();
+        com.codenameone.office.server.OrgPolicy.set(new com.codenameone.office.api.PolicyDto("Acme", "", "", "",
+                "", "", "open", "", true, "signed", "local", "", false, 0, false, "", org[0]));
+        try {
+            OfficeScripting h = host(PartKind.DOCUMENT, "D");
+            String src = "office.print(\"ran\");";
+            assertTrue(h.run("m.java", src, null).contains("not signed"));
+            assertEquals("ran\n", h.run("m.java", src, MacroSigning.sign(org[1], "m.java", src)));
+            assertTrue(h.run("m.java", src + "\noffice.print(1);", MacroSigning.sign(org[1], "m.java", src))
+                    .contains("not valid"));
+        } finally {
+            com.codenameone.office.server.OrgPolicy.set(null);
+        }
     }
 
     private static List<String> labels(String code) {
