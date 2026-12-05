@@ -3743,6 +3743,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-05T01:01:10+00:00"
+      },
+      "devto": {
+        "id": 5191317,
+        "url": "https://dev.to/codenameone/open-edit-spell-check-and-present-word-and-powerpoint-files-inside-your-app-1c0o",
+        "syndicated_at": "2026-12-05T14:01:03+00:00"
       }
     }
   }
