@@ -1,5 +1,6 @@
 package com.codenameone.examples.hellocodenameone.tests;
 
+import com.codename1.ui.CN;
 import com.codename1.ui.Button;
 import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
@@ -10,6 +11,20 @@ import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.Layout;
 
 public class TabsThemeScreenshotTest extends DualAppearanceBaseTest {
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
+    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // A tab bar is not a watch UI; the glass tab bar collapses its labels into
+    // one spot on the round watch layout, which no watch app would ship.
+    @Override
+    public boolean runTest() {
+        if (CN.isWatch()) {
+            System.out.println("CN1SS:INFO:test=TabsTheme status=SKIPPED reason=tabs-on-watch");
+            skipAppearances();
+            return true;
+        }
+        return super.runTest();
+    }
+
     @Override
     protected String baseName() {
         return "TabsTheme";
