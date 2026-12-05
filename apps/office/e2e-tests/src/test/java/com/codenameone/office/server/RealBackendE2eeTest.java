@@ -330,6 +330,15 @@ public class RealBackendE2eeTest {
         refused(bob, id);
         current = a[1];
 
+        // On a server database the rows are not in dir: OFFICE_E2E_DATABASE_DUMP is a
+        // command that prints the whole database (pg_dump, mysqldump), dumped into
+        // dir so the same scan covers it.
+        String dump = System.getenv("OFFICE_E2E_DATABASE_DUMP");
+        if (dump != null && dump.length() > 0) {
+            Process p = new ProcessBuilder("bash", "-c", dump)
+                    .redirectOutput(new File(dir, "database.dump")).redirectErrorStream(false).start();
+            assertEquals(0, p.waitFor(), "the database dump command failed: " + dump);
+        }
         assertTrue(scan(dir, CONTROL), "the scan must find the server-processed control, or it proves nothing");
         assertTrue(!scan(dir, MARKER) && !scan(dir, "E2EE-PLAINTEXT"),
                 "the backend's database or blob storage holds end-to-end encrypted plaintext");

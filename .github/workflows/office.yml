@@ -201,9 +201,12 @@ jobs:
         run: |
           if [ "$ENGINE" = postgres ]; then
             export CN1_TEST_DATABASE_URL="postgres://cn1:secret@127.0.0.1:$PORT/cn1?sslmode=disable"
+            export CN1_TEST_DATABASE_DUMP="pg_dump '$CN1_TEST_DATABASE_URL'"
             export CN1_TEST_DATABASE_RESET="psql '$CN1_TEST_DATABASE_URL' -q -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS public CASCADE' -c 'CREATE SCHEMA public'"
           else
             export CN1_TEST_DATABASE_URL="mysql://cn1:secret@127.0.0.1:$PORT/cn1?sslmode=disable"
+            # --column-statistics=0: MySQL 8's mysqldump asks MariaDB for a table it lacks
+            export CN1_TEST_DATABASE_DUMP="MYSQL_PWD=secret mysqldump --column-statistics=0 --protocol=TCP -h 127.0.0.1 -P $PORT -uroot cn1"
             export CN1_TEST_DATABASE_RESET="MYSQL_PWD=secret mysql --protocol=TCP -h 127.0.0.1 -P $PORT -uroot -e 'DROP DATABASE IF EXISTS cn1; CREATE DATABASE cn1; GRANT ALL ON cn1.* TO \"cn1\"@\"%\"'"
           fi
           apps/office/scripts/test-on-database.sh "$ENGINE" -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
