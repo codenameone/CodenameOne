@@ -133,6 +133,7 @@ public final class Classroom implements NearbyLink.Receiver {
     private final String code;
     private final Listener listener;
     private final Map<String, String> roster = new LinkedHashMap<String, String>();
+    private final Map<String, String> keyByPeer = new LinkedHashMap<String, String>();
     private final List<Submission> submissions = new ArrayList<Submission>();
     private String teacherPeer;
     private String pendingTeacher;
@@ -261,6 +262,16 @@ public final class Classroom implements NearbyLink.Receiver {
         return new ArrayList<String>(roster.values());
     }
 
+    /// The students who joined, by the stable key each matches on: the user id
+    /// a signed-in device advertises, else its advertised name.
+    ///
+    /// #### Returns
+    ///
+    /// the keys, in joining order
+    public List<String> getRosterIds() {
+        return new ArrayList<String>(keyByPeer.values());
+    }
+
     /// The work handed in.
     ///
     /// #### Returns
@@ -308,11 +319,26 @@ public final class Classroom implements NearbyLink.Receiver {
 
     private void teacherReceived(String peer, NearbyMessage m) {
         if (m.getType() == NearbyMessage.JOIN && code.equals(m.getCode())) {
-            boolean fresh = !roster.containsKey(peer);
-            roster.put(peer, m.getSender());
+            // a student is the user id they advertise: rejoining under a new
+            // display name, or from a new connection, is the same student
+            String key = NearbyIdentity.key(m.getSender());
+            String display = NearbyIdentity.display(m.getSender());
+            String old = null;
+            for (Map.Entry<String, String> e : keyByPeer.entrySet()) {
+                if (e.getValue().equals(key)) {
+                    old = e.getKey();
+                    break;
+                }
+            }
+            if (old != null && !old.equals(peer)) {
+                roster.remove(old);
+                keyByPeer.remove(old);
+            }
+            roster.put(peer, display);
+            keyByPeer.put(peer, key);
             send(peer, NearbyMessage.WELCOME, className, null, null);
-            if (fresh) {
-                listener.joined(m.getSender());
+            if (old == null) {
+                listener.joined(display);
             }
         } else if (m.getType() == NearbyMessage.HANDIN && roster.containsKey(peer)) {
             Submission s = new Submission(roster.get(peer), m.getTitle(), System.currentTimeMillis(), m.getBody());
@@ -324,10 +350,10 @@ public final class Classroom implements NearbyLink.Receiver {
     private void studentReceived(String peer, NearbyMessage m) {
         if (m.getType() == NearbyMessage.WELCOME && peer.equals(pendingTeacher)) {
             teacherPeer = peer;
-            listener.welcomed(m.getSender(), m.getTitle());
+            listener.welcomed(NearbyIdentity.display(m.getSender()), m.getTitle());
         } else if (m.getType() == NearbyMessage.ASSIGNMENT && peer.equals(teacherPeer)) {
             try {
-                listener.assignment(ReceivedFiles.open(m.getBody()), m.getSender());
+                listener.assignment(ReceivedFiles.open(m.getBody()), NearbyIdentity.display(m.getSender()));
             } catch (IOException e) {
                 // not a document: nothing to show, and nothing from it runs
                 com.codename1.io.Log.p("Ignored an assignment that is not a document: " + e.getMessage());

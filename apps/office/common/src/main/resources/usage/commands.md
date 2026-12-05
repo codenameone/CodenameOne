@@ -1917,3 +1917,10 @@ Downloads the presentation as an OpenDocument (.odp) file. Use it to share slide
 
 ## file.exportImages
 Renders every slide as an image and downloads them. Use it for pictures of the slides rather than an editable file.
+
+
+## file.groups
+Groups, in the File tab. Lists the classes, departments and teams you belong to on the signed-in server (every group, for an administrator), indented under the group they sit in, with each group's kind, your role in it, and whether it is archived. Choose a group to see its members, each with their role and where the membership came from: an administrator, a CSV roster, an invite code, an approved request, an LTI course, your identity provider or SCIM. A group lead or an administrator can also add a member as a member or a lead, remove one, create an invite code (optionally one that waits for approval), approve or deny join requests, and import a CSV roster. An import always shows what it would add and change first and only applies once you confirm.
+
+## file.joinGroup
+Join a group, in the File tab. Asks for the invite code a teacher or group lead gave you. You join at once, or, when the code needs approval, your request waits until a lead approves it.

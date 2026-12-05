@@ -63,9 +63,25 @@ public class PrivacyPolicyClientTest {
         assertFalse(OrgPolicy.publicLinkOffered("Public"));
         assertNotNull(OrgPolicy.aiRefusal("endpoint", "https://ai.example"));
         assertNull(OrgPolicy.aiRefusal("system", null));
-        assertFalse(OrgPolicy.nearbyAllowed("Pat's tablet"));
-        OrgPolicy.setClassRoster(new HashSet<String>(Collections.singletonList("Pat's tablet")));
-        assertTrue(OrgPolicy.nearbyAllowed("Pat's tablet"));
+        String pat = com.codenameone.office.nearby.NearbyIdentity.encode("pat", "Pat's tablet");
+        assertFalse(OrgPolicy.nearbyAllowed(pat));
+        OrgPolicy.setClassRoster(new HashSet<String>(Collections.singletonList("pat")));
+        assertTrue(OrgPolicy.nearbyAllowed(pat));
+    }
+
+    @Test
+    public void theClassRosterMatchesTheUserIdNotTheDisplayName() {
+        OrgPolicy.setPrivacy(school(true));
+        OrgPolicy.setClassRoster(new HashSet<String>(Collections.singletonList("auth0|pat")));
+        // Pat renamed the tablet: still a classmate
+        assertTrue(OrgPolicy.nearbyAllowed(
+                com.codenameone.office.nearby.NearbyIdentity.encode("auth0|pat", "Patricia (new name)")));
+        // someone else typing Pat's name is not
+        assertFalse(OrgPolicy.nearbyAllowed(
+                com.codenameone.office.nearby.NearbyIdentity.encode("mallory", "Pat's tablet")));
+        // nor is a device that is not signed in, whatever it calls itself
+        assertFalse(OrgPolicy.nearbyAllowed("auth0|pat"));
+        assertFalse(OrgPolicy.nearbyAllowed("#9#pat"));
     }
 
     @Test

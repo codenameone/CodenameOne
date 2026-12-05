@@ -92,6 +92,7 @@ public final class OfficeServer {
     private static DocumentApi documents;
     private static AccountApi account;
     private static ApiKeysApi apiKeys;
+    private static com.codenameone.office.api.GroupsApi groups;
     private static ServerSettingsApi serverSettings;
     private static KeyApi keys;
     private static PolicyApi policy;
@@ -217,6 +218,7 @@ public final class OfficeServer {
         documents = RestClients.create(DocumentApi.class, base);
         account = RestClients.create(AccountApi.class, base);
         apiKeys = RestClients.create(ApiKeysApi.class, base);
+        groups = RestClients.create(com.codenameone.office.api.GroupsApi.class, base);
         serverSettings = RestClients.create(ServerSettingsApi.class, base);
         keys = RestClients.create(KeyApi.class, base);
         policy = RestClients.create(PolicyApi.class, base);
@@ -358,6 +360,15 @@ public final class OfficeServer {
     /// the client, or `null` before [#connect]
     public static ApiKeysApi apiKeys() {
         return apiKeys;
+    }
+
+    /// The groups client: classes, teams, members, invites and rosters.
+    ///
+    /// #### Returns
+    ///
+    /// the client, or `null` before [#connect]
+    public static com.codenameone.office.api.GroupsApi groups() {
+        return groups;
     }
 
     /// The server settings client, which only an administrator may use.

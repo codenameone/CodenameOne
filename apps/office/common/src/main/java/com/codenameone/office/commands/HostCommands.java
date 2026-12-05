@@ -200,6 +200,12 @@ public final class HostCommands {
         set.add(new OfficeCommand("file.apiKeys", "File", "File", "API keys", FontImage.MATERIAL_KEY,
                 a -> com.codenameone.office.server.ApiKeysUi.show())
                 .hide().keywords("account settings token integration automation"));
+        set.add(new OfficeCommand("file.groups", "File", "File", "Groups", FontImage.MATERIAL_GROUPS,
+                a -> com.codenameone.office.server.GroupsUi.show())
+                .hide().keywords("class team members roster invite join requests csv import"));
+        set.add(new OfficeCommand("file.joinGroup", "File", "File", "Join a group", FontImage.MATERIAL_GROUP_ADD,
+                a -> com.codenameone.office.server.GroupsUi.joinWithCode())
+                .hide().keywords("class code invite enrol enroll"));
         set.add(new OfficeCommand("file.label", "File", "File", "Sensitivity label", FontImage.MATERIAL_SHIELD,
                 a -> com.codenameone.office.server.PrivacyUi.chooseLabel(docId(host), null))
                 .hide().keywords("label classify confidential restricted internal public sensitivity"));

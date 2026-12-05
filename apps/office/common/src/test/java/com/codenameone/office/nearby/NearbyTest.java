@@ -229,12 +229,51 @@ public class NearbyTest {
         assertEquals(4, Classroom.newCode(123456789L).length());
     }
 
+    @Test
+    public void aRenamedStudentIsStillTheSameStudent() throws Exception {
+        String a = NearbyIdentity.encode("auth0|avi", "Avi");
+        assertEquals("auth0|avi", NearbyIdentity.userId(a));
+        assertEquals("Avi", NearbyIdentity.display(a));
+        assertNull(NearbyIdentity.userId("Avi"));
+        assertEquals("Avi", NearbyIdentity.display("Avi"));
+        // the frame's name cut only ever shortens the display part
+        StringBuilder longName = new StringBuilder();
+        for (int i = 0; i < 100; i++) {
+            longName.append('n');
+        }
+        assertEquals("auth0|avi", NearbyIdentity.userId(NearbyMessage.clean(NearbyIdentity.encode("auth0|avi",
+                longName.toString()))));
+
+        Air air = new Air();
+        Device t = air.device("teacher");
+        Device s1 = air.device("s1");
+        Device s1b = air.device("s1b");
+        Rec tr = new Rec();
+        Classroom teacher = Classroom.teach(t, "Ms Lee", "Biology", "4821", tr);
+        Classroom.attend(s1, a, new Rec()).join("teacher", "4821");
+        air.flush();
+        // the same account comes back on a new connection under another name
+        Rec r2 = new Rec();
+        Classroom back = Classroom.attend(s1b, NearbyIdentity.encode("auth0|avi", "Avi M."), r2);
+        back.join("teacher", "4821");
+        air.flush();
+        assertEquals(1, teacher.getRoster().size());
+        assertEquals("Avi M.", teacher.getRoster().get(0));
+        assertEquals("auth0|avi", teacher.getRosterIds().get(0));
+        assertEquals(1, tr.joined.size());
+        assertTrue(back.handIn(new OfficeFile(PartKind.DOCUMENT, "Answers")));
+        air.flush();
+        assertEquals("Avi M.", teacher.getSubmissions().get(0).getStudent());
+    }
+
     static final class Rec implements Classroom.Listener {
         String welcome;
         final List<OfficeFile> assignments = new ArrayList<OfficeFile>();
+        final List<String> joined = new ArrayList<String>();
 
         @Override
         public void joined(String name) {
+            joined.add(name);
         }
 
         @Override

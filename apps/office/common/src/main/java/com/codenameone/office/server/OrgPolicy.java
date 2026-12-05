@@ -68,8 +68,9 @@ public final class OrgPolicy {
         privacy = p;
     }
 
-    /// The nearby device names of the student's class, which the Classroom
-    /// preset limits nearby sharing and co-editing to.
+    /// The user ids of the student's classmates, which the Classroom preset
+    /// limits nearby sharing and co-editing to. A device in range is matched by
+    /// the id it advertises (`NearbyIdentity`), not by its display name.
     public static void setClassRoster(Set<String> devices) {
         classRoster = devices == null ? new HashSet<String>() : new HashSet<String>(devices);
     }
@@ -149,7 +150,11 @@ public final class OrgPolicy {
         if (privacy == null || !privacy.student() || !privacy.classOnlyNearby()) {
             return true;
         }
-        return name != null && classRoster.contains(name);
+        // matched on the stable user id the device advertises, never on the
+        // display name: a renamed classmate still matches, and a stranger who
+        // types a classmate's name does not
+        String id = com.codenameone.office.nearby.NearbyIdentity.userId(name);
+        return id != null && classRoster.contains(id);
     }
 
     /// Whether the named macro may run, verifying its detached `signature`

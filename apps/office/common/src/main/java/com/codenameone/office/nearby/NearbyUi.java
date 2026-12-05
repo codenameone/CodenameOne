@@ -122,14 +122,15 @@ public final class NearbyUi implements TransportLink.Peers {
             Ask.tell("Nearby", "This device cannot reach devices nearby.");
             return false;
         }
-        me = Ask.value("Nearby", "Your name, as nearby devices see it", me);
+        me = Ask.value("Nearby", "Your name, as nearby devices see it", me == null ? null : NearbyIdentity.display(me));
         if (me == null || me.trim().length() == 0) {
             return false;
         }
-        me = NearbyMessage.clean(me);
+        me = NearbyMessage.clean(NearbyIdentity.encode(com.codenameone.office.server.OfficeServer.user(),
+                NearbyIdentity.display(me)));
         link = new TransportLink(me, this);
         share = new NearbyShare(link, me, (sender, title, size, accept) -> {
-            if (Ask.confirm("Nearby file", sender + " wants to send you \"" + title + "\" (" + (size / 1024 + 1)
+            if (Ask.confirm("Nearby file", NearbyIdentity.display(sender) + " wants to send you \"" + title + "\" (" + (size / 1024 + 1)
                     + " KB). Its macros stay off until you review them.", "Accept")) {
                 accept.run();
             }
@@ -166,7 +167,7 @@ public final class NearbyUi implements TransportLink.Peers {
         }
         String[] labels = new String[ids.size()];
         for (int i = 0; i < labels.length; i++) {
-            labels[i] = from.get(ids.get(i));
+            labels[i] = NearbyIdentity.display(from.get(ids.get(i)));
         }
         int i = Ask.pick(title, "Choose a device", labels);
         return i < 0 ? null : ids.get(i);
