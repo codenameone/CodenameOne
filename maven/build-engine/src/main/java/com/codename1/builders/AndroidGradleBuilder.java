@@ -2753,6 +2753,7 @@ public class AndroidGradleBuilder extends Executor {
         }
 
         String googlePlayAdsMetaData = "";
+        String playIntegrityMetaData = "";
         String googlePlayAdsActivity = "";
         String googlePlayObfuscation = "";
         String googleAdUnitId = request.getArg("android.googleAdUnitId", request.getArg("google.adUnitId", null));
@@ -2851,11 +2852,29 @@ public class AndroidGradleBuilder extends Executor {
         if (playServicesAds) {
             minSDK = maxInt("21", minSDK);
         }
+        if (!playIntegrity && request.getArg("android.playIntegrity.cloudProjectNumber", "").trim().length() > 0) {
+            // Without the SDK the meta-data would be useless and the run-time error
+            // ("needs the cloudProjectNumber hint") would blame the hint that is set.
+            throw new BuildException("android.playIntegrity.cloudProjectNumber needs android.playIntegrity=true");
+        }
         if (playIntegrity) {
             // com.google.android.play:integrity declares minSdk 21 in its own manifest, so
             // an application left at the default floor of 19 failed the manifest merger
             // ("uses-sdk:minSdkVersion 19 cannot be smaller than version 21").
             minSDK = maxInt("21", minSDK);
+            // android.playIntegrity.cloudProjectNumber enables Standard requests
+            // (DeviceIntegrity.requestStandardIntegrityToken). The port reads it from
+            // application meta-data, prefixed with "p": a bare twelve digit value is
+            // parsed by the manifest as a number and overflows the int Android keeps.
+            String cloudProject = request.getArg("android.playIntegrity.cloudProjectNumber", "").trim();
+            if (cloudProject.length() > 0) {
+                if (!cloudProject.matches("[0-9]+")) {
+                    throw new BuildException("android.playIntegrity.cloudProjectNumber must be the numeric "
+                            + "Google Cloud project number, got: " + cloudProject);
+                }
+                playIntegrityMetaData = "<meta-data android:name=\"codename1.playIntegrity.cloudProjectNumber\" "
+                        + "android:value=\"p" + cloudProject + "\"/>";
+            }
         }
         if (rootCheck) {
             // rootbeer-lib 0.1.0 ships 4 KB aligned arm64/x86_64 natives, which Play
@@ -6924,6 +6943,7 @@ public class AndroidGradleBuilder extends Executor {
                 + providerTag
                 + usesLibrary
                 + googlePlayAdsMetaData
+                + playIntegrityMetaData
                 + "        <activity android:name=\"" + request.getMainClass() + "Stub\"\n"
                 + xActivity
                 + "                  android:theme=\""+activityTheme+"\"\n"
@@ -8257,6 +8277,11 @@ public class AndroidGradleBuilder extends Executor {
                 || localLlmSupport || systemLlmSupport
                 ? "-keep class com.codename1.impl.android.ai.** { *; }\n\n"
                 : "";
+        // The port reaches Play Integrity only by reflection (GoogleServices), so R8
+        // sees no reference and would strip or rename every class it looks up.
+        String keepIntegrity = playIntegrity
+                ? "-keep class com.google.android.play.core.integrity.** { *; }\n\n"
+                : "";
         String keepInferenceRuntime =
                 androidInferenceProguardRules(inferenceSupport);
         // workaround broken optimizer in proguard
@@ -8269,6 +8294,7 @@ public class AndroidGradleBuilder extends Executor {
                 + "\n"
                 + "-dontwarn com.google.android.gms.**\n"
                 + keepFirebase
+                + keepIntegrity
                 + keepAi
                 + keepInferenceRuntime
                 + "-keep class com.codename1.impl.android.AndroidBrowserComponentCallback {\n"

@@ -456,28 +456,40 @@ class UtilCoverageTest extends UITestBase {
     /// The test thread is the EDT, so the first wait enters showOn's modal loop
     /// and gets control back only once that dialog closes. A dispose queued
     /// once -- or re-queued by a loop out here -- can run before the dialog is
-    /// current and then nothing ever closes it: the loop never runs again and
-    /// the test times out (both build-test legs on master). The closer
-    /// therefore re-queues ITSELF, so it keeps firing from inside the modal
-    /// loop until showOn has returned.
+    /// current and then nothing ever closes it. The closer therefore re-queues
+    /// ITSELF, so it keeps firing from inside the modal loop until showOn has
+    /// returned. It has no wall-clock deadline: a 4 s deadline inside the 5 s
+    /// test timeout made a slow runner stop closing just before the dialog was
+    /// current, and the test hung (build-test (21) on master). It stops when
+    /// showOn returns, or when the test abandons it through `stop`.
     private static void closeDialogUntil(final boolean[] finished) {
-        final long deadline = System.currentTimeMillis() + 4000;
+        // A dialog backed by a native window is never Display.getCurrent(), so
+        // the closer below could not find it; a test that leaves the default
+        // native mode on would hang this one. Pin it off for the showing.
+        final boolean nativeMode = Dialog.isDefaultNativeWindowMode();
+        Dialog.setDefaultNativeWindowMode(false);
+        final boolean[] stop = new boolean[1];
         CN.callSerially(new Runnable() {
             public void run() {
-                // Stops at the deadline too, so a failed test cannot leave it
-                // spinning into the next one.
-                if (finished[0] || System.currentTimeMillis() > deadline) {
+                if (finished[0] || stop[0]) {
                     return;
                 }
+                // Re-queue BEFORE touching the dialog: an exception from
+                // dispose() would otherwise end the chain with the dialog open.
+                CN.callSerially(this);
                 Form current = Display.getInstance().getCurrent();
                 if (current instanceof Dialog) {
                     ((Dialog) current).dispose();
                 }
-                CN.callSerially(this);
             }
         });
-        while (!finished[0] && System.currentTimeMillis() < deadline) {
-            TestUtils.waitFor(20);
+        try {
+            while (!finished[0]) {
+                TestUtils.waitFor(20);
+            }
+        } finally {
+            stop[0] = true;
+            Dialog.setDefaultNativeWindowMode(nativeMode);
         }
     }
 }
