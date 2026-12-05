@@ -75,6 +75,17 @@ public class PrivacyEndpoint implements PrivacyApiServer {
     }
 
     @Override
+    public LabelDto dlpCheck(String id, LabelDto action) throws Exception {
+        String found = privacy.dlpCheck(Caller.name(), id, action == null ? null : action.value());
+        return new LabelDto(found == null ? "" : found);
+    }
+
+    @Override
+    public LabelDto dlpChoice(String id, LabelDto choice) throws Exception {
+        return new LabelDto(privacy.dlpChoice(Caller.name(), id, choice == null ? null : choice.value()));
+    }
+
+    @Override
     public LabelDto ai(String id, LabelDto level) throws Exception {
         return new LabelDto(privacy.checkAi(Caller.name(), id, level == null ? null : level.value()));
     }

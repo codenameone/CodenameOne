@@ -57,6 +57,7 @@ import com.codenameone.office.server.OfficeServer;
 import com.codenameone.office.server.LiveEditing;
 import com.codenameone.office.server.RelayTransport;
 import com.codenameone.office.server.ServerStorageProvider;
+import com.codenameone.office.server.PrivacyUi;
 import com.codenameone.office.server.ShareDialog;
 import com.codenameone.office.e2ee.DocumentCrypto;
 import com.codenameone.office.storage.CloudAccounts;
@@ -845,12 +846,18 @@ public class OfficeApp extends Lifecycle {
             });
         }
 
+        String serverId() {
+            return storage instanceof ServerStorageProvider ? fileId[0] : null;
+        }
+
         void share() {
             if (live != null && storage instanceof ServerStorageProvider && fileId[0] != null) {
-                ShareDialog.show((ServerStorageProvider) storage, fileId[0], file.getTitle(), () -> {
-                    file.setPartData(file.getRoot().getId(), editor.save());
-                    return file.toBytes();
-                });
+                // DLP first: a warning is answered (and audited) before the dialog opens
+                PrivacyUi.guard(fileId[0], "share", () -> ShareDialog.show((ServerStorageProvider) storage,
+                        fileId[0], file.getTitle(), () -> {
+                            file.setPartData(file.getRoot().getId(), editor.save());
+                            return file.toBytes();
+                        }));
                 return;
             }
             if (live != null) {
@@ -1066,6 +1073,11 @@ public class OfficeApp extends Lifecycle {
                     @Override
                     public void share() {
                         doc.share();
+                    }
+
+                    @Override
+                    public String serverId() {
+                        return doc.serverId();
                     }
 
                     @Override

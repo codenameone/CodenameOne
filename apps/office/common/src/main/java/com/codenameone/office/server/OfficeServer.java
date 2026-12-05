@@ -369,6 +369,15 @@ public final class OfficeServer {
         return serverSettings;
     }
 
+    /// The privacy, label, DLP and audit API.
+    ///
+    /// #### Returns
+    ///
+    /// the client, or `null` before [#connect]
+    public static PrivacyApi privacy() {
+        return privacyApi;
+    }
+
     /// The approval and submission API.
     ///
     /// #### Returns

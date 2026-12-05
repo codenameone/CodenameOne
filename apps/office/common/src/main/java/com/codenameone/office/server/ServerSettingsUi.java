@@ -129,6 +129,12 @@ public final class ServerSettingsUi {
                     }
                 })));
 
+        com.codenameone.office.api.PrivacyApi privacy = OfficeServer.privacy();
+        com.codenameone.office.api.PrivacyDto policy = OrgPolicy.privacy();
+        if (privacy != null && policy != null) {
+            form.add(PrivacyUi.section(privacy, policy));
+        }
+
         form.add(new Label("Secrets"));
         form.add(secretRow(api, "LTI file links", "lti-file"));
         form.add(secretRow(api, "SCIM token", "scim"));

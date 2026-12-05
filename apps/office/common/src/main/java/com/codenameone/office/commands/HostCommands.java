@@ -154,7 +154,8 @@ public final class HostCommands {
         for (String[] fmt : Imports.exportFormats(kind)) {
             final String ext = fmt[1];
             set.add(new OfficeCommand(exportId(ext), "File", "Export", "Download as " + fmt[0],
-                    FontImage.MATERIAL_DOWNLOAD, a -> host.export(ext))
+                    FontImage.MATERIAL_DOWNLOAD, a -> com.codenameone.office.server.PrivacyUi.guard(docId(host), "export",
+                            () -> host.export(ext)))
                     .enabledWhen(() -> OrgPolicy.exportRefusal(null) == null, "Your organization does not allow exporting")
                     .hide().keywords("export save as " + ext));
         }
@@ -199,6 +200,14 @@ public final class HostCommands {
         set.add(new OfficeCommand("file.apiKeys", "File", "File", "API keys", FontImage.MATERIAL_KEY,
                 a -> com.codenameone.office.server.ApiKeysUi.show())
                 .hide().keywords("account settings token integration automation"));
+        set.add(new OfficeCommand("file.label", "File", "File", "Sensitivity label", FontImage.MATERIAL_SHIELD,
+                a -> com.codenameone.office.server.PrivacyUi.chooseLabel(docId(host), null))
+                .hide().keywords("label classify confidential restricted internal public sensitivity"));
+        set.add(new OfficeCommand("file.audit", "File", "File", "Audit log", FontImage.MATERIAL_HISTORY,
+                a -> com.codenameone.office.server.PrivacyUi.audit())
+                .enabledWhen(com.codenameone.office.server.OfficeServer::isAdmin,
+                        "Only an administrator of this server can read its audit log")
+                .hide().keywords("audit log admin dlp export csv"));
         set.add(new OfficeCommand("file.serverSettings", "File", "File", "Server settings", FontImage.MATERIAL_ADMIN_PANEL_SETTINGS,
                 a -> com.codenameone.office.server.ServerSettingsUi.show())
                 .enabledWhen(com.codenameone.office.server.OfficeServer::isAdmin,
@@ -209,12 +218,14 @@ public final class HostCommands {
             if (d == null) {
                 Ask.tell("Submit", "Open a document to submit it.");
             } else {
-                try {
-                    com.codenameone.office.workflow.ApprovalsUi.submit(d, d.file().getTitle() + ".cn1office",
-                            "application/octet-stream", d.file().toBytes());
-                } catch (java.io.IOException err) {
-                    Ask.tell("Submit", "The file could not be exported: " + err.getMessage());
-                }
+                com.codenameone.office.server.PrivacyUi.guard(d.id(), "submit", () -> {
+                    try {
+                        com.codenameone.office.workflow.ApprovalsUi.submit(d, d.file().getTitle() + ".cn1office",
+                                "application/octet-stream", d.file().toBytes());
+                    } catch (java.io.IOException err) {
+                        Ask.tell("Submit", "The file could not be exported: " + err.getMessage());
+                    }
+                });
             }
         }).hide().keywords("submit webhook lms assignment hand in"));
         set.add(new OfficeCommand("file.close", "File", "File", "Close", FontImage.MATERIAL_CLOSE,
@@ -242,4 +253,11 @@ public final class HostCommands {
                     Appearance.setMode(Appearance.isDark() ? Appearance.LIGHT : Appearance.DARK);
                 }).on(Appearance::isDark).hide().keywords("theme night light"));
     }
+
+    /// The server id of the open document, or null when it is not on a server.
+    private static String docId(Host host) {
+        com.codenameone.office.workflow.ApprovalsUi.Doc d = host.approvalDoc();
+        return d == null ? null : d.id();
+    }
+
 }

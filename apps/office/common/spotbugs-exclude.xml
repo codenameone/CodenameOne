@@ -23,6 +23,12 @@
   <!-- A sync mirrors the live editing model into the live collaborative document,
        and the session hands its document to the transport; holding the caller's
        objects, not copies, is what they are for. -->
+  <!-- PrivacyController keeps the REST client and the prompts it is handed: they are
+       collaborators (a fake in tests), not state to copy. -->
+  <Match>
+    <Class name="com.codenameone.office.server.PrivacyController"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
   <Match>
     <Package name="com.codenameone.office.sync"/>
     <Or>

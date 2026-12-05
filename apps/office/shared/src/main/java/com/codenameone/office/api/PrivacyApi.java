@@ -52,6 +52,17 @@ public interface PrivacyApi {
     @POST("/api/documents/{id}/export")
     void export(@Path("id") String id, OnComplete<Response<ExportDto>> callback);
 
+    /// What DLP finds in the document before `action` (`share`, `export`,
+    /// `submit`): the finding, or an empty value when nothing was found or DLP is
+    /// off. Under `block` the answer is a 403 naming the finding. Nothing is
+    /// recorded; the user's choice is, through [#dlpChoice].
+    @POST("/api/documents/{id}/dlp")
+    void dlpCheck(@Path("id") String id, @Body LabelDto action, OnComplete<Response<LabelDto>> callback);
+
+    /// Records the answer to a DLP warning, `action:proceed` or `action:cancel`.
+    @POST("/api/documents/{id}/dlp-choice")
+    void dlpChoice(@Path("id") String id, @Body LabelDto choice, OnComplete<Response<LabelDto>> callback);
+
     @POST("/api/documents/{id}/ai")
     void ai(@Path("id") String id, @Body LabelDto level, OnComplete<Response<LabelDto>> callback);
 

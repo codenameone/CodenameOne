@@ -104,6 +104,12 @@ public final class EditorShell {
 
         /// Listens for one spoken command.
         void voice();
+
+        /// The open document's id on the server, which the label badge reads
+        /// and sets; null for a document that is not on a server.
+        default String serverId() {
+            return null;
+        }
     }
 
     private final Container liveSlot = new Container(BoxLayout.xCenter());
@@ -193,6 +199,12 @@ public final class EditorShell {
         Container status = new Container(new BorderLayout(), "StatusBar");
         status.add(BorderLayout.WEST, statusLeft);
         Label hint = new Label(kindHint(kind), "StatusText");
+        String serverId = host.serverId();
+        if (serverId != null && com.codenameone.office.server.OfficeServer.isSignedIn()) {
+            // the sensitivity label of a server document; the server decides who may
+            // change it (owner or administrator) and refuses everyone else
+            status.add(BorderLayout.CENTER, com.codenameone.office.server.PrivacyUi.badge(serverId, true));
+        }
         if (!narrow) {
             status.add(BorderLayout.EAST, hint);
         }

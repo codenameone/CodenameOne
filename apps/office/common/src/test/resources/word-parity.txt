@@ -470,4 +470,6 @@ insert.photoText	yes
 file.startApproval	yes
 file.approvals	yes
 file.apiKeys	yes
+file.label	yes
+file.audit	yes
 file.submit	yes

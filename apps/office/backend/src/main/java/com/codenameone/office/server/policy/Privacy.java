@@ -66,6 +66,8 @@ public class Privacy {
     public static final String REFUSED = "refused";
     public static final String DLP_WARNED = "dlp-warn";
     public static final String DLP_BLOCKED = "dlp-block";
+    public static final String DLP_PROCEEDED = "dlp-proceed";
+    public static final String DLP_CANCELLED = "dlp-cancel";
     public static final String EXPORTED = "export";
     public static final String AI_USED = "ai";
 
@@ -73,6 +75,7 @@ public class Privacy {
     private static final String[] LABELS = {PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED};
     private static final String[] AI_LEVELS = {"off", "local", "server", "cloud"};
     private static final String[] DLP_MODES = {"off", "warn", "block"};
+    private static final String[] DLP_ACTIONS = {"share", "export", "submit"};
     private static final String KEY = "privacy.";
 
     private final PolicySettingRepository settings;
@@ -309,14 +312,17 @@ public class Privacy {
     }
 
     private void dlp(String username, String id, String action) throws IOException {
-        String mode = settings().dlp();
-        if ("off".equals(mode)) {
+        if ("off".equals(settings().dlp())) {
             return;
         }
+        verdict(username, id, action, scan(username, id));
+    }
+
+    private String scan(String username, String id) throws IOException {
         OfficeDocument d = readable(username, id);
         if (d == null) {
             // the server cannot read an end-to-end document; the device checks it
-            return;
+            return null;
         }
         String found = Dlp.scan(Dlp.documentText(d.getData()));
         if (found == null) {
@@ -325,7 +331,40 @@ public class Privacy {
         if (found == null) {
             found = Dlp.scan(d.getSnapshot());
         }
-        verdict(username, id, action, found);
+        return found;
+    }
+
+    /// The warning the client shows before `action`, asked ahead of the action
+    /// itself: what DLP finds, or null when it finds nothing or is off. Under
+    /// `block` this refuses (and records) exactly as the action would. Reading
+    /// the document requires access to it, which `readable` checks.
+    public String dlpCheck(String username, String id, String action) throws IOException {
+        oneOf("action", action, DLP_ACTIONS);
+        if ("off".equals(settings().dlp())) {
+            return null;
+        }
+        String found = scan(username, id);
+        if (found != null && "block".equals(settings().dlp())) {
+            verdict(username, id, action, found);
+        }
+        return found;
+    }
+
+    /// Records what the user answered a DLP warning: `share:proceed`,
+    /// `export:cancel` and so on. Returns the choice as recorded.
+    public String dlpChoice(String username, String id, String choice) throws IOException {
+        int colon = choice == null ? -1 : choice.indexOf(':');
+        String action = colon < 0 ? "" : choice.substring(0, colon);
+        String answer = colon < 0 ? "" : choice.substring(colon + 1);
+        boolean proceed = "proceed".equals(answer);
+        if (!proceed && !"cancel".equals(answer)) {
+            throw new ResponseStatusException(400, "A choice is action:proceed or action:cancel");
+        }
+        oneOf("action", action, DLP_ACTIONS);
+        // only someone who can read the document has a choice to record
+        readable(username, id);
+        policies.record(username, proceed ? DLP_PROCEEDED : DLP_CANCELLED, id, action);
+        return choice;
     }
 
     /// DLP over the file that is about to leave, as a submission sends it: an

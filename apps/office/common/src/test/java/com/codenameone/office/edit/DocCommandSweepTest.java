@@ -70,7 +70,7 @@ public class DocCommandSweepTest {
             "review.compare", "review.combine",
             // offered only to a server's administrator, which the sweep's unsigned app is not;
             // PrivacyPolicyClientTest covers what it decides
-            "file.serverSettings"));
+            "file.serverSettings", "file.audit"));
 
     /// Copying formatting only feeds pasting it, which the sweep runs after a copy.
     /// The ink tools only switch what a drag on the page does, hiding ink only changes what is
