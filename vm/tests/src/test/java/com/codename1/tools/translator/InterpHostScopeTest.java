@@ -48,8 +48,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The scoped interp host (`cn1.interpHostClasses`, build hint `ios.interpHostClasses`):
-/// only the listed classes, their supertypes and overrides of their methods get invoke
-/// thunks and `method` rows, while every retained class keeps its `class` row so the iOS
+/// only the listed classes and their supertypes get invoke thunks and `method` rows --
+/// overrides below them are reached by the declaration's thunk through `virtual_`
+/// dispatch, and kept alive by the cull because the declaration is a root -- while every retained class keeps its `class` row so the iOS
 /// linker resolves the type and refuses an unlisted member with `NoSuchMethodError`
 /// (InterpIOSLinker on a method id of -1) instead of calling a thunk that does not exist.
 ///
@@ -78,7 +79,26 @@ class InterpHostScopeTest {
           + "        public int deadCode(int x) { return x * 11; }\n"
           + "        public String toString() { return \"hidden\"; }\n"
           + "    }\n"
+          + "    public interface Op {\n"
+          + "        int apply(int x);\n"
+          + "    }\n"
+          + "    public static class RareOp implements Op {\n"
+          + "        public int apply(int x) { return x * 11; }\n"
+          + "    }\n"
+          + "    public static abstract class BaseOp implements Op {\n"
+          + "    }\n"
+          + "    public static class DeepOp extends BaseOp {\n"
+          + "        public int apply(int x) { return x * 11; }\n"
+          + "    }\n"
+          + "    public static abstract class Shape {\n"
+          + "        public abstract int area(int x);\n"
+          + "    }\n"
+          + "    public static class Square extends Shape {\n"
+          + "        public int area(int x) { return x * 11; }\n"
+          + "    }\n"
           + "    public static void main(String[] a) {\n"
+          + "        Object held = a.length > 7 ? (Object) new RareOp() : a.length > 9 ? (Object) new DeepOp() : (Object) new Square();\n"
+          + "        System.out.println(held == null ? \"none\" : \"held\");\n"
           + "        Facade f = a.length > 5 ? new FacadeImpl() : new Facade();\n"
           + "        int e = a.length > 6 ? new FacadeImpl().extra(1) : 0;\n"
           + "        System.out.println(f.name() + f.cell(2) + new Hidden().secret(4) + e);\n"
@@ -92,16 +112,40 @@ class InterpHostScopeTest {
         assertTrue(r.rows.contains("Main_Facade.name"), r.rows.toString());
         // supertype closure: Object's methods are callable through a listed class
         assertTrue(r.rows.contains("java_lang_Object.hashCode"), r.rows.toString());
-        // an override in an unlisted subclass stays callable, so dispatch from the
-        // receiver's own class cannot silently reach the parent body ...
-        assertTrue(r.rows.contains("Main_FacadeImpl.name"), r.rows.toString());
-        // ... but its new members are not
+        // an override in an unlisted subclass gets no binding of its own: the walk up
+        // from the receiver lands on Facade.name, whose thunk dispatches virtually
+        assertFalse(r.rows.contains("Main_FacadeImpl.name"), r.rows.toString());
+        assertTrue(r.virtualThunks.contains("Main_Facade_name"), r.virtualThunks.toString());
         assertFalse(r.rows.contains("Main_FacadeImpl.extra"), r.rows.toString());
         // unlisted: the type still resolves, no member is bound
         assertTrue(r.classes.contains("Main_Hidden"), r.classes.toString());
         assertFalse(r.rows.contains("Main_Hidden.secret"), r.rows.toString());
         assertEquals(r.rowCountByClass, r.thunkCountByClass,
                 "a thunk must exist for exactly the methods with a sidecar row");
+    }
+
+    @Test
+    void abstractScopedMethodsDispatchToOverridesNothingElseCalls() throws Exception {
+        // RareOp.apply and Square.area are never called by the application, only
+        // allocated. A macro calling Op.apply or Shape.area on one reaches the
+        // declaration's thunk; the override must be in the binary with its body, not
+        // culled into a stub, and must not need a binding of its own.
+        Result r = translate("Main$Op,Main$Shape");
+        assertTrue(r.rows.contains("Main_Op.apply"), r.rows.toString());
+        assertTrue(r.rows.contains("Main_Shape.area"), r.rows.toString());
+        assertTrue(r.virtualThunks.contains("Main_Op_apply"), r.virtualThunks.toString());
+        assertTrue(r.virtualThunks.contains("Main_Shape_area"), r.virtualThunks.toString());
+        assertFalse(r.rows.contains("Main_RareOp.apply"), r.rows.toString());
+        assertFalse(r.rows.contains("Main_Square.area"), r.rows.toString());
+        assertTrue(r.emitted.contains("Main_RareOp_apply___int_R_int"), "override of a scoped interface method culled");
+        assertTrue(r.emitted.contains("Main_Square_area___int_R_int"), "override of a scoped abstract method culled");
+        // an implementation two levels down, under an abstract class that declares nothing
+        assertTrue(r.emitted.contains("Main_DeepOp_apply___int_R_int"), "indirect implementation culled");
+        // an abstract scoped method needs a thunk for its row; Shape's other row is its
+        // constructor, which an abstract class never gets a thunk for (no __NEW_)
+        assertEquals(r.rowCountByClass.get("Main_Op"), r.thunkCountByClass.get("Main_Op"));
+        assertEquals(Integer.valueOf(2), r.rowCountByClass.get("Main_Shape"));
+        assertEquals(Integer.valueOf(1), r.thunkCountByClass.get("Main_Shape"));
     }
 
     @Test
@@ -152,6 +196,10 @@ class InterpHostScopeTest {
         Result r = translate(null);
         assertTrue(r.rows.contains("Main_Hidden.secret"), r.rows.toString());
         assertTrue(r.rows.contains("Main_FacadeImpl.extra"), r.rows.toString());
+        // A full build binds every override, so it emits no thunk for an abstract
+        // declaration (or an abstract class's constructor); compare concrete classes.
+        r.rowCountByClass.keySet().removeIf(k -> k.equals("Main_Op") || k.equals("Main_Shape") || k.equals("Main_BaseOp"));
+        r.thunkCountByClass.keySet().removeIf(k -> k.equals("Main_Op") || k.equals("Main_Shape") || k.equals("Main_BaseOp"));
         assertEquals(r.rowCountByClass, r.thunkCountByClass);
     }
 
@@ -164,6 +212,8 @@ class InterpHostScopeTest {
         final Set<String> emitted = new HashSet<>();
         /// Object members whose invoke thunk calls the virtual_ (vtable) entry point.
         final Set<String> objectThunksVirtual = new HashSet<>();
+        /// Main_ methods (Class_method, no signature) some invoke thunk calls through virtual_.
+        final Set<String> virtualThunks = new HashSet<>();
         boolean hiddenToStringInVtable;
     }
 
@@ -254,6 +304,10 @@ class InterpHostScopeTest {
                     }
                     at = src.indexOf("virtual_java_lang_Object_" + om + "__", at + 1);
                 }
+            }
+            Matcher vt = Pattern.compile("virtual_(Main_[A-Za-z]+_[a-z]+)__\\w*\\(threadStateData, thisObj").matcher(src);
+            while (vt.find()) {
+                r.virtualThunks.add(vt.group(1));
             }
             if (src.contains("&Main_Hidden_toString___R_java_lang_String")) {
                 r.hiddenToStringInVtable = true;

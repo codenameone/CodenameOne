@@ -978,6 +978,12 @@ public class ByteCodeClass {
             return;
         }
         for (ByteCodeClass bc : allClasses) {
+            // Scoped form: only a class the interpreter may name can be the element
+            // of an array it creates. Seeding every class put three ids, three
+            // clazz structs and three registrations on each.
+            if (!InterpHostScope.classInScope(bc)) {
+                continue;
+            }
             String name = bc.getClsName();
             for (int rank = 1; rank <= 3; rank++) {
                 addArrayType(name, rank);
@@ -2389,7 +2395,10 @@ public class ByteCodeClass {
             // We rely on the class-prefix filter above to skip whole
             // packages whose native sidecar isn't linked in this build
             // (java.io / java.net / java.nio / com.codename1.impl).
-            if (m.isAbstract()) continue;
+            // A scoped build binds no override below a scoped declaration, so an
+            // abstract one gets a thunk too: it calls the virtual_ entry, and the
+            // receiver's vtable picks whichever override it has (InterpHostScope).
+            if (m.isAbstract() && !InterpHostScope.isScoped()) continue;
             eligible.add(m);
         }
         if (eligible.isEmpty()) return;

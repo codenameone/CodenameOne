@@ -811,6 +811,12 @@ public class Parser extends ClassVisitor {
                     }
                     String element = "L" + jvmName + ";";
                     for (int rank = 1; rank <= 3; rank++) {
+                        // Ids follow the class-id header exactly: one per rank that
+                        // emitsArrayClass answers for (a scoped build seeds only the
+                        // scoped classes), none otherwise.
+                        if (!ByteCodeClass.emitsArrayClass(bc.getClsName(), rank)) {
+                            continue;
+                        }
                         StringBuilder brackets = new StringBuilder();
                         for (int i = 0; i < rank; i++) {
                             brackets.append('[');
@@ -2298,6 +2304,12 @@ public class Parser extends ClassVisitor {
     
     private static boolean isMethodUsed(BytecodeMethod m, ByteCodeClass cls) {
         if (!m.isEliminated() && m.isMethodUsedByNative(nativeSources, cls)) {
+            return true;
+        }
+        // A scoped interp-host declaration is called by the interpreter through its
+        // thunk, which no call graph shows; counting it as used keeps its overrides
+        // (isMethodUsedByBaseClassOrInterface) for the thunk's virtual_ dispatch.
+        if (!m.isEliminated() && InterpHostScope.isBoundRoot(cls, m)) {
             return true;
         }
         java.util.Collection<BytecodeMethod> callers = dependencyGraph.getCallers(m.getLookupSignature());

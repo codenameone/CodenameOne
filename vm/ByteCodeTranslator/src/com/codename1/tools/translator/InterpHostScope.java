@@ -42,9 +42,13 @@ import java.util.Set;
 ///
 /// - dead code elimination runs as usual, with the scoped classes as extra roots;
 /// - thunks, field tables and `method`/`field`/`sfield`/`vtable` sidecar rows exist only
-///   for a method of a scoped class, or an override of one (dispatch from interpreted
-///   code walks up from the receiver's real class, so an override in an unscoped subclass
-///   must stay callable or the walk would silently reach the parent's body);
+///   for a method of a scoped class. An override in an unscoped class is NOT bound: the
+///   linker walks up from the receiver's real class to the scoped declaration, whose
+///   thunk calls the `virtual_` entry (abstract declarations get a thunk too), so the
+///   receiver's vtable picks the override. Binding overrides instead put a thunk on every
+///   `Runnable.run`, `Iterator.next` and `Map.get` in the application and pinned each
+///   body; the scoped declarations are cull roots, which keeps the overrides in every
+///   allocated class without that;
 /// - every retained class keeps its `class` row, so a type still resolves and a call to an
 ///   unscoped member fails in the linker with `NoSuchMethodError` instead of crashing.
 ///
@@ -275,7 +279,8 @@ public final class InterpHostScope {
     }
 
     /// Whether this method gets an invoke thunk and a `method` row: it is declared by a
-    /// scoped class, or it overrides a virtual method one declares.
+    /// scoped class (or granted on it). Overrides below are reached by `virtual_` dispatch
+    /// through the declaration's thunk, so they need neither.
     ///
     /// #### Parameters
     ///
@@ -295,13 +300,7 @@ public final class InterpHostScope {
         if (m.isPrivate() || m.isPackagePrivate()) {
             return false;
         }
-        if (wholeInScope(owner) || granted(owner, m.getMethodName())) {
-            return true;
-        }
-        if (m.isStatic() || m.isConstructor()) {
-            return false;
-        }
-        return declaredAbove(owner, m.getMethodName(), m.getSignature(), new HashSet<String>());
+        return wholeInScope(owner) || granted(owner, m.getMethodName());
     }
 
     /// Whether the method cull must keep `m` alive in a scoped build: the interpreter
@@ -315,9 +314,11 @@ public final class InterpHostScope {
     ///
     /// #### Returns
     ///
-    /// true for a bound method with a body
+    /// true for a bound method, abstract ones included: an abstract bound method is a
+    /// root so that the cull keeps every override of it in an allocated class, which its
+    /// thunk reaches through `virtual_` dispatch
     public static boolean isBoundRoot(ByteCodeClass owner, BytecodeMethod m) {
-        if (entries == null || m.isAbstract()) {
+        if (entries == null) {
             return false;
         }
         String n = m.getMethodName();
@@ -328,34 +329,5 @@ public final class InterpHostScope {
             return false;
         }
         return methodInScope(owner, m);
-    }
-
-    private static boolean declaredAbove(ByteCodeClass bc, String name, String sig, Set<String> seen) {
-        for (ByteCodeClass p : parentsOf(bc)) {
-            if (!seen.add(p.getClsName())) {
-                continue;
-            }
-            // java.lang.Object is above every class, so counting it would bind the
-            // toString/equals/hashCode override of every class in the application --
-            // thousands of thunks, each pinning a body the cull would remove. They are
-            // not needed: Object's own thunk calls virtual_java_lang_Object_*, which
-            // dispatches through the receiver's vtable, so an unscoped object a macro
-            // holds as a bare Object still answers with its own override
-            // (InterpHostScopeTest pins that the thunk is virtual).
-            if ("java_lang_Object".equals(p.getClsName())) {
-                continue;
-            }
-            if (wholeInScope(p) || granted(p, name)) {
-                for (BytecodeMethod pm : p.getMethods()) {
-                    if (!pm.isPrivate() && !pm.isPackagePrivate() && name.equals(pm.getMethodName()) && sig.equals(pm.getSignature())) {
-                        return true;
-                    }
-                }
-            }
-            if (declaredAbove(p, name, sig, seen)) {
-                return true;
-            }
-        }
-        return false;
     }
 }
