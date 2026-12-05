@@ -1933,6 +1933,10 @@
       "test": "AppReviewDialogScreenshotTest"
     },
     {
+      "pattern": "LargeGlyph",
+      "test": "LargeGlyphScreenshotTest"
+    },
+    {
       "pattern": "FloatingActionButtonTheme_*",
       "test": "FloatingActionButtonThemeScreenshotTest"
     },
