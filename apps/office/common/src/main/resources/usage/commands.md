@@ -514,106 +514,106 @@ Reuses snippets of text you save. Give it a name: if the selection exists it is 
 Stores and recalls frequently typed text. Enter a name to save the selection under it, or to insert the entry already saved under it.
 
 ## mailings.start
-Begins a mail merge and sets the kind of document it produces. It asks for letters, envelopes, labels or normal, where normal ends the merge.
+Opens a menu of merge kinds: Letters, Envelopes, Labels and Normal document. Letters changes nothing by itself; you write the letter and add merge fields. Envelopes and Labels replace the document (see those commands), and Normal document turns the merge off and drops the loaded recipient list.
 
 ## mailings.recipients
-Loads the list of people the merge will address. It asks for CSV text or a .csv file, with a header row of column names first.
+Loads the recipient list. Type CSV text with a header row of column names first, or the name of a .csv file in the app's home folder. The list needs a header and at least one record; loading it starts the preview over at the first record.
 
 ## mailings.editRecipients
-Changes one value in the loaded recipient list without leaving the document. It asks for the record number, the column and the new value.
+Changes one value in the loaded recipient list. Type the record number (counting from 1), the column name and the new value, separated by commas; commas after the column belong to the value. It needs a loaded recipient list.
 
 ## mailings.envelopes
-Sets up an envelope merge from an address you type. It asks for the address with each line separated by a vertical bar.
+Replaces the whole document with an envelope addressed to the current recipient. With no recipient list loaded it asks for the address instead.
 
 ## mailings.labels
-Lays the merge out as a sheet of address labels. It asks for how many labels fit across the page, from 1 to 4.
+Replaces the whole document with a sheet of address labels, one per recipient, three across. From the command line you can give 1 to 4 labels across. It needs a loaded recipient list.
 
 ## mailings.highlightFields
-Toggles a colored background behind merge fields so you can see which text will be replaced from the recipient list.
+Turns a shaded background on or off behind the merge fields already in the document, so you can see which text the merge will replace. Fields inserted afterwards are shaded the next time you turn it on.
 
 ## mailings.addressBlock
-Inserts a block that fills in the recipient's name and address from the list. Use it at the top of a merge letter.
+Inserts an address block merge field at the caret, which the merge fills with the recipient's name and address.
 
 ## mailings.greetingLine
-Inserts a salutation that includes the recipient's name. It asks for the greeting word, such as Dear.
+Inserts a greeting line merge field at the caret: the word Dear followed by the recipient's name. From the command line you can give a different salutation.
 
 ## mailings.insertField
-Places a merge field at the cursor that takes its value from a recipient column. It asks for the column name.
+Shows the columns of the loaded recipient list and inserts the one you pick as a merge field at the caret. With no list loaded it says so; from the command line you can name any column.
 
 ## mailings.rules
-Skips some recipients during the merge. It asks for a rule of the form skip records where column = value.
+Inserts a Skip record if field at the caret. Type column = value; during the merge, records whose column holds that value are left out.
 
 ## mailings.matchFields
-Tells the merge which of your recipient columns holds a standard field such as name or address. It asks for column = field name.
+Tells the merge which of your columns stands for a standard field, such as the name used by the address block. Type column = field name. It needs a loaded recipient list and an existing column.
 
 ## mailings.preview
-Switches the document between showing merge field names and showing the actual recipient's data.
+Turns the preview on or off. On, each merge field shows the current recipient's value; off, it shows the field name. It needs a loaded recipient list to turn on.
 
 ## mailings.next
-Shows the merged result for the next recipient in the list while previewing.
+Moves the preview to the next recipient and turns the preview on. It stops at the last record.
 
 ## mailings.previous
-Shows the merged result for the previous recipient while previewing.
+Moves the preview to the previous recipient and turns the preview on. It stops at the first record.
 
 ## mailings.findRecipient
-Jumps the preview to the first recipient containing your text. It asks for text to look for in any column.
+Moves the preview to the next recipient, starting from the current one, that contains your text in any column. It reports when no recipient contains it.
 
 ## mailings.checkErrors
-Looks the merge over for problems, such as fields with no matching column, before you finish. It reports what it finds in a message.
+Lists the merge fields in the document that have no matching column in the recipient list, or reports no merge errors. It needs a loaded recipient list.
 
 ## mailings.finish
-Produces the merged result for all recipients. It asks for combined, to get one document, or each, to get a separate result per recipient.
+Merges every recipient. One combined document replaces the document with all the merged copies in turn; A document per record saves merge-1.docx, merge-2.docx and so on in the app's home folder. It runs Check for errors first and stops if a field has no column.
 
 ## fields.toggleCode
-Switches fields in the document between their result and their underlying code, such as DATE or PAGE.
+With the caret on a field, switches that field between its result and its code, such as DATE or PAGE. Elsewhere it switches every field in the document: to codes if none shows its code, otherwise back to results.
 
 ## view.fieldCodes
-Shows or hides field codes throughout the document, so you can inspect what each field is computed from.
+Shows or hides field codes, the same as Toggle field codes: the field at the caret if there is one, otherwise every field in the document.
 
 ## fields.setCode
-Changes the code of the field at the cursor. It asks for the new field code, such as DATE or PAGE, and recalculates the result.
+Changes the code of the field at the caret. It asks for the new code, such as DATE or PAGE, then recalculates the document's fields. It says so when the caret is not on a field.
 
 ## fields.unlink
-Converts the field at the cursor into plain text holding its current result. It will no longer update.
+Replaces the field at the caret, or every field in the selected paragraphs, with plain text holding its current result, so it no longer updates.
 
 ## fields.lock
-Freezes the field at the cursor so updates leave its current result alone. Unlock field reverses it.
+Locks the field at the caret, or every field in the selected paragraphs, so updating fields leaves its result alone. Unlock field reverses it.
 
 ## fields.unlock
-Lets a locked field recalculate again when the document updates.
+Unlocks the field at the caret, or every field in the selected paragraphs, so it recalculates again when fields are updated.
 
 ## fields.next
-Moves the cursor to the next field in the document, so you can step through them and review each one.
+Moves the caret to the next field in the document. It does nothing when the document has no fields.
 
 ## fields.previous
-Moves the cursor back to the field before it in the document and selects it, so you can check or update fields one after another. Next field goes forward.
+Moves the caret to the field before it in the document. Next field goes forward.
 
 ## insert.equation
 Inserts a math equation at the cursor. It asks for the equation in linear format, such as (a+b)/c, and typesets it.
 
 ## equation.structure
-Rewrites the equation at the cursor. It asks for the new linear text and replaces the old formula with it.
+Rewrites the equation at the caret. It shows the current linear text, such as (a+b)/c, for you to change, and replaces the formula with what you confirm. It says so when the caret is not on an equation.
 
 ## equation.inputFormat
-Chooses how you type math: plain unicode symbols, or LaTeX-style commands. It asks for unicode or latex.
+Turns LaTeX input on or off. On, the equation commands read what you type as LaTeX-style commands such as \frac{a}{b}; off, as linear text with symbols. From the command line, give unicode or latex.
 
 ## equation.convert
-Switches the equation between a one-line linear form and the stacked professional layout. It asks for linear or professional.
+Switches the equation at the caret between the one-line linear form and the stacked professional layout. From the command line, give linear or professional.
 
 ## equation.display
-Chooses whether the equation sits within a line of text or stands alone on its own line. It asks for inline or display.
+Switches the equation at the caret between sitting inline in a line of text and standing alone as a display equation on its own line. From the command line, give inline or display.
 
 ## equation.justify
-Aligns a display equation on its line. It asks for left, center or right.
+Aligns the display equation at the caret on its line: pick Left, Center or Right.
 
 ## equation.normalText
-Marks part of an equation as ordinary upright text rather than math italics, such as a word or unit. It asks for the text to show.
+Adds upright text, such as a word or a unit, to the equation at the caret instead of math italics. The text cannot contain double quotes.
 
 ## equation.insertStructure
-Adds a math building block to the equation. It asks for a structure such as fraction, superscript, square root, summation, integral or matrix.
+Opens a list of math structures, such as a fraction, a superscript, a square root, a sum, an integral or a matrix, and adds the one you pick to the equation at the caret.
 
 ## equation.insertSymbol
-Inserts a math symbol by its name. It asks for a name such as alpha, infty or sum.
+Opens a list of math symbols, such as alpha, infinity or sum, and adds the one you pick to the equation at the caret. From the command line, give the symbol's name.
 
 ## table.draw
 Splits a cell by adding a line through it. It asks whether the line is vertical or horizontal, and draws it through the cell at the cursor.
@@ -883,37 +883,37 @@ Applies a special text effect to the selection. It asks for outline, shadow, emb
 Creates a new list style and applies it. It asks for bullet followed by a character, or number followed by a format and start, such as number a 3.
 
 ## developer.richText
-Inserts a content box at the cursor where a user can type text with formatting. Use it in forms and templates.
+Inserts a rich text content control at the caret: a box a reader types formatted text into. Use it in forms and templates.
 
 ## developer.plainText
-Inserts a content box that accepts only unformatted text, for fill-in fields in a form or template.
+Inserts a plain text content control at the caret, a box for unformatted text in a form or template.
 
 ## developer.picture
-Inserts a placeholder where a picture can be added later, so a template can have a fixed image slot.
+Inserts a picture content control at the caret, a placeholder that marks where a picture goes in a template.
 
 ## developer.buildingBlock
-Inserts a control that lets the reader choose a ready-made block of content from a gallery.
+Inserts a building block gallery content control at the caret, tied to the Quick Parts gallery.
 
 ## developer.checkBox
-Inserts a box the reader can tick or untick, for checklists and forms.
+Inserts a check box content control at the caret, a box the reader can tick or untick.
 
 ## developer.comboBox
-Inserts a control offering a list of choices that also lets the reader type their own. It asks for the items, comma separated.
+Inserts a combo box content control at the caret. It asks for the choices, comma separated; a reader can pick one or type their own.
 
 ## developer.dropDown
-Inserts a control that offers a fixed list of choices. It asks for the items, comma separated.
+Inserts a drop-down list content control at the caret. It asks for the choices, comma separated; a reader picks one of them.
 
 ## developer.datePicker
-Inserts a control where the reader picks a date from a calendar rather than typing it.
+Inserts a date picker content control at the caret, where the reader enters a date.
 
 ## developer.repeatingSection
-Inserts a block that the reader can duplicate, such as one line per item in a form. It asks for the items, comma separated.
+Inserts a repeating section content control at the caret. It asks for the items of the section, comma separated.
 
 ## developer.designMode
-Switches the document into a mode for editing the controls themselves, rather than filling them in.
+Turns design mode on or off. On, every content control in the document shows its boundary and tag, so you can see and edit the controls themselves.
 
 ## developer.properties
-Edits the selected content control. It asks for tag, title and placeholder, comma separated.
+Edits the content control at the caret. It shows its tag, title and placeholder, comma separated, for you to change. It says so when the caret is not on a control.
 
 ## design.pageColor
 Fills the background of every page with a color. It asks for #RRGGBB, or none to clear it.

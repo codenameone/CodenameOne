@@ -35,7 +35,6 @@ import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codenameone.office.commands.CommandBar;
-import com.codenameone.office.commands.Popover;
 import com.codenameone.office.commands.UsageDocs;
 import com.codenameone.office.model.PartKind;
 import com.codenameone.office.ui.Appearance;
@@ -123,6 +122,11 @@ public class UsageScreensTest {
         Form[] shown = new Form[1];
         CN.callSeriallyAndWait(() -> {
             Appearance.setMode(dark ? Appearance.DARK : Appearance.LIGHT);
+            // what a user sees by default: Dark Page While Dark is off, so the page stays white
+            // inside the dark desk. Set here rather than read from stored preferences: a run that
+            // left it on captured the desk pre-inverted with the page white -- the inversion's
+            // input, never what a screen shows -- and with it on, an empty page inverts to black.
+            Appearance.setInvertEditing(false);
             Form f = scene(name);
             if (f == null) {
                 return;
@@ -172,22 +176,14 @@ public class UsageScreensTest {
         }
     }
 
-    /// The form as the screen shows it: its content, then every layered pane over it (the
-    /// popover menus live there, and painting the form alone leaves them out).
+    /// The form as the screen shows it. `Form.paintComponent` paints the layered panes (the
+    /// popover menus live there) and then the glass pane, exactly once each; painting a layer
+    /// again on top drew the menu twice, a header offset over its own copy.
     private static int[] paint(Form f, int[] size) throws Exception {
         Image[] captured = new Image[1];
         CN.callSeriallyAndWait(() -> {
             Image img = Image.createImage(size[0], size[1], 0xff000000);
-            Graphics g = img.getGraphics();
-            f.paintComponent(g, true);
-            Container layer = f.getLayeredPane(Popover.class, false);
-            if (layer != null && layer.getComponentCount() > 0) {
-                int dx = layer.getAbsoluteX() - layer.getX();
-                int dy = layer.getAbsoluteY() - layer.getY();
-                g.translate(dx, dy);
-                layer.paintComponent(g, false);
-                g.translate(-dx, -dy);
-            }
+            f.paintComponent(img.getGraphics(), true);
             captured[0] = img;
         });
         return captured[0].getRGB();
@@ -207,10 +203,11 @@ public class UsageScreensTest {
         int[] plain = pixels("doc-editor", false);
         int[] menu = pixels("doc-insert-menu", false);
         int x0 = DESKTOP[0] / 3;
-        int y0 = DESKTOP[1] / 3 + 30;
+        int y0 = DESKTOP[1] / 3;
+        // the menu is light on a white page, so compare its whole extent, not one corner
         int differ = 0;
-        for (int y = y0; y < y0 + 100; y++) {
-            for (int x = x0; x < x0 + 150; x++) {
+        for (int y = y0; y < DESKTOP[1]; y++) {
+            for (int x = x0; x < x0 + 400; x++) {
                 if (plain[y * DESKTOP[0] + x] != menu[y * DESKTOP[0] + x]) {
                     differ++;
                 }
@@ -218,23 +215,26 @@ public class UsageScreensTest {
         }
         assertTrue(differ > 1500, "the menu region matches the scene without a menu (" + differ + " px differ)");
         int[] dark = pixels("doc-editor", true);
-        int[] seen = new int[8];
-        int distinct = 0;
-        // the page from its top margin, where the caret stands: Form.paintComponent already
-        // runs the glass pane, so the inverted surface must show more than one colour
-        for (int y = 220; y < DESKTOP[1] - 40 && distinct < seen.length; y++) {
-            for (int x = 60; x < DESKTOP[0] * 3 / 4 && distinct < seen.length; x += 3) {
-                int p = dark[y * DESKTOP[0] + x];
-                boolean known = false;
-                for (int i = 0; i < distinct; i++) {
-                    known |= seen[i] == p;
-                }
-                if (!known) {
-                    seen[distinct++] = p;
-                }
+        // the page itself, below its top margin: a dark capture may darken the desk and the
+        // bars, never turn the page the user writes on into a black rectangle. Count the
+        // near-black pixels of the page area in both variants; the dark one may not have many
+        // more than the light one (an inverted or double-inverted page fails this).
+        int blackLight = 0;
+        int blackDark = 0;
+        int total = 0;
+        for (int y = 260; y < DESKTOP[1] - 40; y += 2) {
+            for (int x = 60; x < DESKTOP[0] * 3 / 4; x += 3) {
+                total++;
+                blackLight += luminance(plain[y * DESKTOP[0] + x]) < 40 ? 1 : 0;
+                blackDark += luminance(dark[y * DESKTOP[0] + x]) < 40 ? 1 : 0;
             }
         }
-        assertTrue(distinct > 1, "the dark page area is one uniform colour");
+        assertTrue(blackDark - blackLight < total / 10, "the dark page area is mostly black ("
+                + blackDark + " of " + total + " samples, light variant " + blackLight + ")");
+    }
+
+    private static int luminance(int argb) {
+        return (((argb >> 16) & 0xff) * 299 + ((argb >> 8) & 0xff) * 587 + (argb & 0xff) * 114) / 1000;
     }
 
     @Test

@@ -10,4 +10,6 @@ Regenerate after a UI change:
    `common/target/usage-guide/shots`, no window opens).
 2. Copy them here scaled down: desktop to 960 px wide, phone to 640 px tall, e.g.
    `sips -Z 960 <in> --out <out>` (macOS) or `convert -resize`.
-3. Optimize losslessly when a tool is available (`oxipng -o 4 *.png` or `optipng`).
+3. Optimize losslessly when a tool is available (`oxipng -o 4 --strip all *.png` or `optipng`).
+   Without one, rewriting each file opaque RGB, re-filtered per row and deflated at level 9
+   (plain zlib, any language) takes about a third off.
