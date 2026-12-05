@@ -290,10 +290,7 @@ public final class CommandBar extends Container {
         b.setName("help:" + section);
         b.addActionListener(e -> {
             owner.close();
-            List<List<OfficeCommand>> groups = commands.groups(section);
-            if (!groups.isEmpty()) {
-                UsageHelp.show(groups.get(0).get(0), commands);
-            }
+            UsageHelp.showSection(section, commands.groups(section));
         });
         return b;
     }

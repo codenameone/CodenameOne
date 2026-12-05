@@ -63,6 +63,23 @@ public final class UsageHelp {
         return UsageDocs.pagePath(id, Appearance.isDark(), isPhone());
     }
 
+    /// Shows a section's help page: every group of the section and what each command in it
+    /// does, rather than the page of whichever command happens to come first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `section`: the section's title
+    /// - `groups`: its commands, group by group
+    public static void showSection(String section, java.util.List<java.util.List<OfficeCommand>> groups) {
+        Dialog d = new Dialog(section, BoxLayout.y());
+        d.setName("help-section:" + section);
+        d.setScrollableY(true);
+        d.add(new SpanLabel(UsageDocs.bundled().sectionPage(section, groups)));
+        d.setDisposeWhenPointerOutOfBounds(true);
+        d.addCommand(new Command("Close"));
+        d.showPacked(BorderLayout.CENTER, false);
+    }
+
     /// Shows a command's help.
     ///
     /// #### Parameters

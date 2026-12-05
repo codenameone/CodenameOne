@@ -233,11 +233,122 @@ public final class UsageDocs {
             Entry e = entries.get(c.getId());
             if (e == null || e.getBody().length() == 0) {
                 out.add("undocumented command: " + c.getId() + " (" + c.getLabel() + ")");
+            } else if (isFiller(c, e.getBody())) {
+                out.add("filler documentation: " + c.getId() + " (" + c.getLabel()
+                        + ") only restates its label or place; say what it does, when and how");
             } else if (e.getScene() != null && !isScene(e.getScene())) {
                 out.add("unknown screenshot scene: " + e.getScene() + " in " + c.getId());
+            } else if (e.getScene() != null) {
+                for (String v : VARIANTS) {
+                    String shot = "/usage/" + shotPath(e.getScene(), v.startsWith("dark"), v.endsWith("phone"));
+                    if (!hasResource(shot)) {
+                        out.add("missing bundled screenshot: " + shot + " for " + c.getId()
+                                + " (regenerate with UsageScreensTest, see usage/shots/README.md)");
+                    }
+                }
             }
         }
         return out;
+    }
+
+    private static boolean hasResource(String path) {
+        InputStream in = UsageDocs.class.getResourceAsStream(path); //NOPMD CloseResource - closed by Util.cleanup below
+        boolean found = in != null;
+        com.codename1.io.Util.cleanup(in);
+        return found;
+    }
+
+    /// Words that carry no meaning of their own when judging whether an entry says anything.
+    private static final String[] STOP = {
+        "a", "an", "the", "in", "of", "on", "to", "and", "or", "for", "it", "is", "this",
+        "that", "with", "group", "tab", "menu", "asks", "button", "command", "toolbar", "by"
+    };
+
+    /// The minimum count of words an entry needs beyond its label, tab, group and stop words.
+    private static final int MIN_MEANINGFUL_WORDS = 5;
+
+    /// Whether an entry only restates where a command sits: the seed's "Label, in the X
+    /// group of the Y tab." shape, or too few words beyond the label and the location to
+    /// say what the command does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the command
+    /// - `body`: the entry's body
+    ///
+    /// #### Returns
+    ///
+    /// true when the entry is filler
+    public static boolean isFiller(OfficeCommand c, String body) {
+        if (body.indexOf(" group of the ") >= 0) {
+            return true;
+        }
+        List<String> known = words(c.getLabel() + " " + c.getGroup() + " " + c.getTab());
+        for (String w : STOP) {
+            known.add(w);
+        }
+        int meaningful = 0;
+        for (String w : words(body)) {
+            if (!known.contains(w)) {
+                meaningful++;
+            }
+        }
+        return meaningful < MIN_MEANINGFUL_WORDS;
+    }
+
+    /// The ASCII-folded words of a text, letters and digits only.
+    private static List<String> words(String text) {
+        List<String> out = new ArrayList<String>();
+        StringBuilder w = new StringBuilder();
+        for (int i = 0; i <= text.length(); i++) {
+            char ch = i < text.length() ? text.charAt(i) : ' ';
+            if (ch >= 'A' && ch <= 'Z') {
+                w.append((char) (ch + ('a' - 'A')));
+            } else if (ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9') {
+                w.append(ch);
+            } else if (w.length() > 0) {
+                out.add(w.toString());
+                w.setLength(0);
+            }
+        }
+        return out;
+    }
+
+    /// A section's page: its commands group by group, each with the first sentence of its
+    /// entry, so "Help on" a menu explains the whole menu rather than its first command.
+    ///
+    /// #### Parameters
+    ///
+    /// - `section`: the section's title as the menu shows it
+    /// - `groups`: the section's commands, group by group
+    ///
+    /// #### Returns
+    ///
+    /// the page, as Markdown
+    public String sectionPage(String section, List<List<OfficeCommand>> groups) {
+        StringBuilder b = new StringBuilder();
+        b.append("# ").append(section).append("\n\n");
+        for (List<OfficeCommand> group : groups) {
+            if (group.isEmpty()) {
+                continue;
+            }
+            b.append("## ").append(group.get(0).getGroup()).append("\n\n");
+            for (OfficeCommand c : group) {
+                b.append("- **").append(c.getLabel()).append("**: ");
+                Entry e = entries.get(c.getId());
+                b.append(e == null ? "No documentation yet." : firstSentence(e.getBody())).append('\n');
+            }
+            b.append('\n');
+        }
+        return b.toString();
+    }
+
+    /// The text up to and including the first full stop that ends a sentence.
+    static String firstSentence(String body) {
+        int nl = body.indexOf('\n');
+        String para = nl < 0 ? body : body.substring(0, nl);
+        int dot = para.indexOf(". ");
+        return dot < 0 ? para : para.substring(0, dot + 1);
     }
 
     /// The variant for a theme and a form factor.

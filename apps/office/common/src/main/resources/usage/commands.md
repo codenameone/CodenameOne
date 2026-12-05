@@ -11,1910 +11,1909 @@ screenshot: doc-editor
 Puts back the change Undo last took back.
 
 ## edit.repeat
-Repeat, in the Undo group of the Home tab.
+Runs the last editing action again at the current caret or selection. Use it to apply the same formatting or insertion to several places without reopening the command.
 
 ## edit.paste
-Paste, in the Clipboard group of the Home tab.
+Inserts the clipboard contents at the caret, replacing any selected text. Use it after Copy or Cut, including text copied from other applications.
 
 ## edit.pasteText
-Paste text only, in the Clipboard group of the Home tab.
+Pastes the clipboard as plain text, dropping fonts, colours and other formatting from the source. Use it when copied text should take on the look of the surrounding paragraph.
 
 ## edit.pasteMerge
-Paste and match formatting, in the Clipboard group of the Home tab.
+Pastes the clipboard contents but matches the formatting of the text around the caret. Use it when you want the words from another source without its styling.
 
 ## edit.cut
-Cut, in the Clipboard group of the Home tab.
+Removes the selected text and places it on the clipboard so you can Paste it elsewhere. It does nothing when nothing is selected.
 
 ## edit.copy
-Copy, in the Clipboard group of the Home tab.
+Copies the selected text to the clipboard and leaves the document unchanged. Use Paste to place the copy somewhere else.
 
 ## edit.formatPainter
-Format painter, in the Clipboard group of the Home tab.
+Copies the formatting at the caret or selection and arms the painter, so the next text you select receives that look. Use it to make one passage match another without retyping its style.
 
 ## edit.copyFormat
-Copy formatting, in the Clipboard group of the Home tab.
+Remembers the character formatting of the selection or caret without copying any text. Follow it with Paste formatting to apply that look elsewhere.
 
 ## edit.pasteFormat
-Paste formatting, in the Clipboard group of the Home tab.
+Applies the formatting remembered by Copy formatting to the current selection. It is unavailable until you have copied some formatting first.
 
 ## format.font
-Font, in the Font group of the Home tab. Asks for a font name.
+Changes the font of the selected text, or of what you type next when nothing is selected. It asks for a font name such as Georgia, and applies it as soon as you confirm.
 
 ## format.size
-Font size, in the Font group of the Home tab. Asks for a size in points.
+Sets the size of the selected text in points. It asks for a number, for example 14, and applies it to the selection or to the text you type next.
 
 ## format.growFont
-Increase font size, in the Font group of the Home tab.
+Makes the selected text one size step larger. Use it to enlarge text quickly without typing an exact point size; Font size sets a precise value.
 
 ## format.shrinkFont
-Decrease font size, in the Font group of the Home tab.
+Makes the selected text one size step smaller. Use it for quick reductions, or choose Font size to enter an exact point value.
 
 ## format.bold
 screenshot: doc-editor
 Makes the selected text bold, or turns bold off when all of it already is. With nothing selected, what you type next is bold.
 
 ## format.italic
-Italic, in the Font group of the Home tab.
+Slants the selected text, or removes italics when all of it is already italic. With nothing selected, the text you type next is italic.
 
 ## format.underline
-Underline, in the Font group of the Home tab.
+Draws a line under the selected text, or removes it when the whole selection is already underlined. With no selection it applies to what you type next.
 
 ## format.strikethrough
-Strikethrough, in the Font group of the Home tab.
+Draws a line through the selected text to show it as removed or no longer valid. Running it again on struck text removes the line.
 
 ## format.subscript
-Subscript, in the Font group of the Home tab.
+Lowers the selected text below the baseline and shrinks it, as in H2O. Running it again returns the text to normal; it replaces superscript if that was set.
 
 ## format.superscript
-Superscript, in the Font group of the Home tab.
+Raises the selected text above the baseline and shrinks it, useful for exponents and ordinals such as 1st. Running it again returns the text to normal.
 
 ## format.color
-Font color, in the Font group of the Home tab. Asks for a colour name or #rrggbb.
+Sets the colour of the selected text. It asks for a colour name such as red or a hex value like #1a73e8, and applies it to the selection or to what you type next.
 
 ## format.highlight
-Text highlight color, in the Font group of the Home tab. Asks for a colour name or #rrggbb.
+Marks the selected text with a background highlight, like a marker pen. It asks for a colour name or a #rrggbb value; Character shading is the related alternative.
 
 ## format.doubleUnderline
-Double underline, in the Font group of the Home tab.
+Draws two lines under the selected text. Running it again on text that already has it removes the double line.
 
 ## format.doubleStrikethrough
-Double strikethrough, in the Font group of the Home tab.
+Draws two lines through the selected text. Use it for a heavier deletion mark than Strikethrough; running it again removes it.
 
 ## format.smallCaps
-Small caps, in the Font group of the Home tab.
+Shows lowercase letters as smaller capital letters in the selected text, while the stored characters stay unchanged. Running it again turns it off.
 
 ## format.allCaps
-All caps, in the Font group of the Home tab.
+Displays the selected text entirely in capitals without retyping it. The underlying letters are unchanged, so turning it off restores the original case.
 
 ## format.hidden
-Hidden, in the Font group of the Home tab.
+Hides the selected text so it does not show or print in the normal view. Use it for notes you want to keep in the document without displaying them.
 
 ## format.outline
-Outline, in the Font group of the Home tab.
+Draws the selected text as hollow letters with only their outline. Running it again returns the text to solid fill.
 
 ## format.shadow
-Shadow, in the Font group of the Home tab.
+Adds a soft shadow behind the selected text. Use it sparingly for titles; running it again removes the shadow.
 
 ## format.emboss
-Emboss, in the Font group of the Home tab.
+Gives the selected text a raised look, as if pressed out of the page. Running it again removes the effect.
 
 ## format.engrave
-Engrave, in the Font group of the Home tab.
+Gives the selected text a sunken look, as if cut into the page. Running it again removes the effect.
 
 ## format.spacing
-Character spacing, in the Font group of the Home tab. Asks for points, negative to condense.
+Widens or tightens the gaps between letters in the selection. It asks for a size in points; a positive number expands the text and a negative one condenses it.
 
 ## format.position
-Character position, in the Font group of the Home tab. Asks for points, negative to lower.
+Raises or lowers the selected text relative to the baseline without shrinking it. It asks for points; a negative number lowers the text.
 
 ## format.scale
-Character scale, in the Font group of the Home tab. Asks for percent, 100 for normal.
+Stretches or squeezes the width of the selected letters. It asks for a percentage, where 100 is normal width and 150 is half again as wide.
 
 ## format.shading
-Character shading, in the Font group of the Home tab. Asks for a colour name or #rrggbb.
+Fills the background behind the selected characters with a colour. It asks for a colour name or #rrggbb value, and is the character-level counterpart of Text highlight.
 
 ## format.changeCase
-Change case, in the Font group of the Home tab. Asks for sentence, lower, upper, title or toggle.
+Rewrites the capitalisation of the selected text. It asks for sentence, lower, upper, title or toggle, and changes the actual letters in the document.
 
 ## format.clear
-Clear all formatting, in the Font group of the Home tab.
+Removes all character formatting from the selection, returning it to the plain look of its paragraph style. Use it to undo a mix of fonts, colours and effects at once.
 
 ## para.bullets
-Bullets, in the Paragraph group of the Home tab.
+Turns the selected paragraphs into a bulleted list, or removes the bullets if they already are one. Use Increase indent or Change list level to nest items.
 
 ## para.numbering
-Numbering, in the Paragraph group of the Home tab.
+Turns the selected paragraphs into a numbered list, or removes the numbers if they already are numbered. Numbers update automatically as items are added or removed.
 
 ## para.listLevel
-Change list level, in the Paragraph group of the Home tab.
+Moves the selected list items to another nesting level. It offers Level 1 through Level 9 to choose from, and applies to every paragraph in the selection.
 
 ## para.restartNumbering
-Restart numbering, in the Paragraph group of the Home tab.
+Starts the numbered list again at 1 from the current paragraph. Use it when a second list continues the numbers of an earlier one by mistake.
 
 ## para.setNumberingValue
-Set numbering value, in the Paragraph group of the Home tab. Asks for the number to start at.
+Makes the current numbered paragraph start at a number you choose, and the following items continue from it. It asks for the number to start at.
 
 ## para.outdent
-Decrease indent, in the Paragraph group of the Home tab.
+Moves the selected paragraphs one step toward the left margin. In a list it also lifts the items to the outer level.
 
 ## para.indent
-Increase indent, in the Paragraph group of the Home tab.
+Moves the selected paragraphs one step away from the left margin. Use it to nest list items or set a quotation apart.
 
 ## para.alignLeft
-Align left, in the Paragraph group of the Home tab.
+Lines up the selected paragraphs against the left margin with a ragged right edge. This is the usual setting for body text.
 
 ## para.alignCenter
-Center, in the Paragraph group of the Home tab.
+Centres the selected paragraphs between the margins. It is typically used for titles and captions.
 
 ## para.alignRight
-Align right, in the Paragraph group of the Home tab.
+Lines up the selected paragraphs against the right margin with a ragged left edge. Use it for dates and signatures.
 
 ## para.justify
-Justify, in the Paragraph group of the Home tab.
+Stretches each line of the selected paragraphs so both margins are straight, adjusting the spaces between words. The last line of a paragraph stays left aligned.
 
 ## para.lineSpacing
-Line spacing, in the Paragraph group of the Home tab. Asks for a multiple of a line, such as 1.5.
+Sets the spacing between lines in the selected paragraphs. It asks for a multiple of a line, such as 1.5 for one and a half lines or 2 for double spacing.
 
 ## para.addSpaceBefore
-Add space before paragraph, in the Paragraph group of the Home tab.
+Adds a gap above the selected paragraphs, or removes it if they already have one. Use it to separate paragraphs without inserting blank lines.
 
 ## para.removeSpaceAfter
-Remove space after paragraph, in the Paragraph group of the Home tab.
+Removes the gap below the selected paragraphs so the next paragraph sits directly after them. Use it to tighten lists or address blocks.
 
 ## para.keepNext
-Keep with next, in the Paragraph group of the Home tab.
+Keeps the selected paragraph on the same page as the one that follows it. Use it so a heading is never left alone at the bottom of a page.
 
 ## para.pageBreakBefore
-Page break before, in the Paragraph group of the Home tab.
+Makes the selected paragraph always start at the top of a new page. Use it for chapter headings instead of inserting a manual page break.
 
 ## para.hangingIndent
-Hanging indent, in the Paragraph group of the Home tab.
+Indents every line of the paragraph except the first, which stays at the margin. Running it again on a paragraph that already hangs removes the effect; it suits references and definitions.
 
 ## para.sort
-Sort, in the Paragraph group of the Home tab.
+Reorders the selected paragraphs alphabetically. It asks whether to sort A to Z or Z to A, and the paragraphs keep their own formatting.
 
 ## para.style
-Styles, in the Styles group of the Home tab. Asks for a style name, such as Heading 1.
+Applies a paragraph style to the selected paragraphs. It asks for a style name, such as Heading 1, and the paragraph takes on that style's font and spacing.
 
 ## para.normal
-Normal, in the Styles group of the Home tab.
+Sets the selected paragraphs to the Normal style used for body text. Use it to turn a heading back into ordinary text.
 
 ## para.heading1
-Heading 1, in the Styles group of the Home tab.
+Makes the selected paragraphs top-level headings. Headings of this level appear in the table of contents.
 
 ## para.heading2
-Heading 2, in the Styles group of the Home tab.
+Makes the selected paragraphs second-level headings, nested below Heading 1 sections. They appear in the table of contents beneath their parent.
 
 ## para.heading3
-Heading 3, in the Styles group of the Home tab.
+Makes the selected paragraphs third-level headings, for subsections inside a Heading 2 part. They are listed in the table of contents at the third level.
 
 ## edit.find
-Find, in the Editing group of the Home tab. Asks for the text to find.
+Searches the document for text you enter and moves to the first match from the caret. If the text is absent, it tells you so; use Find next to continue.
 
 ## edit.findNext
-Find next, in the Editing group of the Home tab.
+Jumps to the next occurrence of the text you last searched for. Use it after Find to step forward through every match.
 
 ## edit.findPrevious
-Find previous, in the Editing group of the Home tab.
+Jumps back to the previous occurrence of the text you last searched for. Use it to step backward through matches.
 
 ## edit.replace
-Replace, in the Editing group of the Home tab. Asks for find=>replacement.
+Replaces the next match of some text with other text. It asks for find=>replacement, for example colour=>color, and changes one occurrence at a time.
 
 ## edit.replaceAll
-Replace all, in the Editing group of the Home tab. Asks for find=>replacement.
+Replaces every occurrence of some text in the document in one step. It asks for find=>replacement; use Replace if you want to review matches individually.
 
 ## select.all
-Select all, in the Editing group of the Home tab.
+Selects the whole document so a command such as Font size or Copy applies to everything.
 
 ## select.objects
-Select objects, in the Editing group of the Home tab.
+Selects the floating drawings on the page so they can be moved or removed together. If the document has none, it says so.
 
 ## select.similar
-Select text with similar formatting, in the Editing group of the Home tab.
+Selects all text that has the same formatting as the text at the caret. Use it to change every instance of a look in one go.
 
 ## caret.wordLeft
-Previous word, in the Text group of the Home tab.
+Moves the caret to the start of the previous word. Use it to travel through text faster than character by character.
 
 ## caret.wordRight
-Next word, in the Text group of the Home tab.
+Moves the caret forward to the start of the following word, so you can step through a sentence one word at a time instead of one letter.
 
 ## caret.paraUp
-Start of paragraph, in the Text group of the Home tab.
+Moves the caret to the start of the current paragraph, or to the start of the previous one if it is already there.
 
 ## caret.paraDown
-Next paragraph, in the Text group of the Home tab.
+Moves the caret to the start of the following paragraph, skipping the rest of this one. Run it repeatedly to step through a document a paragraph at a time.
 
 ## caret.docStart
-Start of document, in the Text group of the Home tab.
+Moves the caret to the very beginning of the document, wherever you are. Handy after editing near the end; nothing is selected or changed.
 
 ## caret.docEnd
-End of document, in the Text group of the Home tab.
+Moves the caret to the very end of the document, ready for new text.
 
 ## text.insert
-Type text, in the Text group of the Home tab. Asks for the text.
+Inserts text at the caret, replacing any selection. It asks for the text and is mainly useful when driving the editor from the command bar.
 
 ## insert.photoText
-Text from photo, in the Camera group of the Insert tab.
+Takes a photo of printed text and inserts the recognised words as paragraphs at the caret. It opens the camera and asks you to capture the page; the result can then be edited like typed text.
 
 ## text.newParagraph
-New paragraph, in the Text group of the Home tab.
+Ends the current paragraph and starts a new one at the caret, as pressing Enter does. Text after the caret moves into the new paragraph.
 
 ## text.tab
-Tab, in the Text group of the Home tab.
+Inserts a tab character at the caret, advancing to the next tab stop. Use it to line up text in columns.
 
 ## text.backspace
-Delete back, in the Text group of the Home tab.
+Deletes the selection, or the character before the caret when nothing is selected.
 
 ## text.delete
-Delete forward, in the Text group of the Home tab.
+Deletes the selection, or the character after the caret when nothing is selected.
 
 ## text.deleteWordBack
-Delete previous word, in the Text group of the Home tab.
+Deletes from the caret back to the start of the word before it. Use it to remove a whole word in one step.
 
 ## text.deleteWordForward
-Delete next word, in the Text group of the Home tab.
+Deletes from the caret forward to the end of the next word.
 
 ## para.moveUp
-Move paragraph up, in the Text group of the Home tab.
+Swaps the current paragraph with the one above it, carrying its formatting along. Use it to reorder text without cutting and pasting.
 
 ## para.moveDown
-Move paragraph down, in the Text group of the Home tab.
+Swaps the current paragraph with the one below it, carrying its formatting along.
 
 ## select.word
-Select word, in the Text group of the Home tab.
+Selects the word at the caret. Use Extend selection to grow the selection step by step from there.
 
 ## select.column
-Column selection, in the Text group of the Home tab.
+Switches to selecting a rectangular block of text across lines instead of a continuous run. Use it to work on a column of aligned text.
 
 ## select.sentence
-Select sentence, in the Text group of the Home tab.
+Selects the sentence around the caret, from its first word to its closing punctuation.
 
 ## select.paragraph
-Select paragraph, in the Text group of the Home tab.
+Selects the whole paragraph that contains the caret, so formatting commands apply to all of it.
 
 ## caret.home
-Start of line, in the Text group of the Home tab.
+Moves the caret to the beginning of the line it is on. Use it to add text at the front of a line; nothing is selected or changed.
 
 ## caret.end
-End of line, in the Text group of the Home tab.
+Moves the caret to the end of the line it is on, after the last character. Use it to keep typing at the end of a line without reaching for the pointer.
 
 ## caret.pageUp
-Page up, in the Text group of the Home tab.
+Moves the caret up by about one screen of text.
 
 ## caret.pageDown
-Page down, in the Text group of the Home tab.
+Moves the caret down by about one screen of text.
 
 ## select.extend
-Extend selection, in the Text group of the Home tab.
+Grows the selection a step each time you run it, from the word to the sentence, then the paragraph and onward. Use it to select a passage without dragging.
 
 ## text.lineBreak
-Line break, in the Text group of the Home tab.
+Starts a new line inside the same paragraph without beginning a new paragraph. Use it for addresses or verse where the line should keep the paragraph's formatting.
 
 ## text.toggleUnicode
-Toggle character code, in the Text group of the Home tab.
+Switches between a character and its hexadecimal Unicode code at the caret. Use it to find out a character's code or to type one by its code.
 
 ## edit.goBack
-Go back to previous edit, in the Text group of the Home tab.
+Moves the caret back to where you last edited, and cycles through earlier editing positions each time you run it. Use it to return after scrolling away to look something up.
 
 ## view.gridlines
-Gridlines, in the Show group of the View tab.
+Shows or hides the light grid lines around table cells so borderless tables are easier to work in. It affects only the view, not the printed page.
 
 ## insert.pageBreak
-Page break, in the Pages group of the Insert tab.
+Inserts a page break at the caret so the following text starts on a new page.
 
 ## text.columnBreak
-Column break, in the Page setup group of the Layout tab.
+Inserts a column break at the caret so the following text starts at the top of the next column. It matters in a section laid out in two or more columns.
 
 ## insert.blankPage
-Blank page, in the Pages group of the Insert tab.
+Inserts an empty page at the caret, pushing the following text onto the page after it.
 
 ## insert.table
-Table, in the Tables group of the Insert tab. Asks for rows x columns, such as 3x4.
+Inserts a table at the caret. It asks for rows x columns, such as 3x4, and creates empty cells you can type into.
 
 ## table.fromText
-Convert text to table, in the Tables group of the Insert tab.
+Turns the selected text into a table, with a new row for each paragraph. Use it to convert a pasted list into rows and cells.
 
 ## table.quick
-Quick tables, in the Tables group of the Insert tab.
+Offers ready-made table layouts to insert at the caret. Choose one to start from a formatted table instead of an empty grid.
 
 ## insert.spreadsheet
-Spreadsheet, in the Tables group of the Insert tab.
+Embeds a new spreadsheet in the document at the caret. Use it when you want calculations or a data grid inside the document rather than a plain table.
 
 ## insert.object
-Object, in the Text group of the Insert tab. Asks for the kind of object: Document, Spreadsheet, Presentation or Drawing.
+Embeds another kind of file at the caret. It asks you to choose Document, Spreadsheet, Presentation or Drawing and inserts an empty one you can open and edit.
 
 ## insert.picture
 screenshot: doc-insert-menu
 Places a picture from your files at the caret. Right click the page (long press on a phone) to open the Insert menu there.
 
 ## insert.canvas
-Drawing, in the Illustrations group of the Insert tab.
+Embeds a new drawing at the caret. Use it for sketches and diagrams that you draw directly in the page.
 
 ## insert.slides
-Slides, in the Illustrations group of the Insert tab.
+Embeds a new slide deck at the caret. Use it to carry a short presentation inside the document.
 
 ## insert.link
-Link, in the Links group of the Insert tab.
+Turns the selected text into a link to a web address, or inserts a link at the caret. It asks for the address to open.
 
 ## insert.removeLink
-Remove link, in the Links group of the Insert tab.
+Removes the link from the text at the caret but keeps the words. Use it when a link should become plain text.
 
 ## review.newComment
-Comment, in the Comments group of the Insert tab. Asks for the comment's text.
+Attaches a comment to the current selection. It asks for the comment's text, and the note appears beside the passage for reviewers to read and reply to.
 
 ## insert.header
-Header, in the Header and footer group of the Insert tab. Asks for the header's text.
+Adds a header to the page top, repeated on every page. It asks for the header's text and replaces any existing header text.
 
 ## insert.footer
-Footer, in the Header and footer group of the Insert tab. Asks for the footer's text.
+Adds a footer to the page bottom, repeated on every page. It asks for the footer's text and replaces any existing footer text.
 
 ## insert.editHeader
-Edit header, in the Header and footer group of the Insert tab.
+Moves the caret into the page header so you can change its text and insert fields such as the page number. Use Close header and footer to go back to the body.
 
 ## insert.editFooter
-Edit footer, in the Header and footer group of the Insert tab.
+Moves the caret into the page footer so you can edit it, for example to add a page number. Use Close header and footer to go back to the body.
 
 ## insert.closeHeader
-Close header and footer, in the Header and footer group of the Insert tab.
+Leaves the header or footer and returns the caret to the main text of the document.
 
 ## insert.removeHeader
-Remove header, in the Header and footer group of the Insert tab.
+Deletes the header from the document so no page shows one.
 
 ## insert.removeFooter
-Remove footer, in the Header and footer group of the Insert tab.
+Deletes the footer from the document so no page shows one.
 
 ## insert.pageNumber
-Page number, in the Header and footer group of the Insert tab.
+Inserts a field that shows the current page number, normally into the header or footer. The number updates by itself as pages change.
 
 ## layout.differentFirstPage
-Different first page, in the Header and footer group of the Insert tab.
+Lets the first page have its own header and footer, separate from the rest. Use it for a title page that should not show a page number.
 
 ## insert.dateTime
-Date and time, in the Text group of the Insert tab.
+Inserts the current date and time at the caret as text. It records the moment you run it and does not update later.
 
 ## insert.field
-Field, in the Text group of the Insert tab. Asks for a field instruction such as PAGE or DATE.
+Inserts a field that the document calculates, such as PAGE or DATE. It asks for the field instruction; Update fields refreshes the result later.
 
 ## insert.docProperty
-Document title, in the Text group of the Insert tab.
+Inserts a field showing the document's title at the caret. The text follows the title property, so it changes when the title does.
 
 ## insert.textFromFile
-Text from file, in the Text group of the Insert tab.
+Inserts the text of another file from your device at the caret. It asks you to choose the file and adds its content in place.
 
 ## insert.symbol
-Symbol, in the Symbols group of the Insert tab. Asks for the character.
+Inserts a special character at the caret. It asks for the character, which is useful for signs not on the keyboard.
 
 ## text.nbsp
-Nonbreaking space, in the Symbols group of the Insert tab.
+Inserts a space that never breaks across lines, so words on either side stay together, as in 10 km.
 
 ## text.nbHyphen
-Nonbreaking hyphen, in the Symbols group of the Insert tab.
+Inserts a hyphen that never causes a line break at that point. Use it in codes and phone numbers that must stay on one line.
 
 ## text.optionalHyphen
-Optional hyphen, in the Symbols group of the Insert tab.
+Marks a place where a long word may be split across lines. The hyphen shows only if the word actually breaks there.
 
 ## layout.margins
-Margins, in the Page setup group of the Layout tab. Asks for a margin in points.
+Sets the page margins. It asks for a margin in points and applies it to the document's pages.
 
 ## layout.orientation
-Orientation, in the Page setup group of the Layout tab. Asks for portrait or landscape.
+Switches the pages between portrait and landscape. It asks which you want, and the page dimensions swap accordingly.
 
 ## layout.size
-Size, in the Page setup group of the Layout tab.
+Sets the paper size of the document. It offers Letter, A4, Legal, A5 and B5.
 
 ## layout.columns
-Columns, in the Page setup group of the Layout tab. Asks for 1, 2 or 3.
+Lays the text out in columns. It asks for 1, 2 or 3; use Column break to end a column early.
 
 ## layout.break
-Breaks, in the Page setup group of the Layout tab.
+Inserts a break at the caret. It offers a page break, a section break that starts a new page, or a continuous section break that stays on the same page.
 
 ## para.indents
-Indent, in the Paragraph group of the Layout tab. Asks for the left indent in points.
+Sets the left indent of the selected paragraphs. It asks for the indent in points.
 
 ## para.spacing
-Spacing, in the Paragraph group of the Layout tab. Asks for before, after in points.
+Sets the space before and after the selected paragraphs. It asks for two values in points, before then after, for example 6, 12.
 
 ## references.toc
-Table of contents, in the Table of contents group of the References tab.
+Inserts a table of contents at the caret, built from the document's headings with their page numbers. Use Update table after the text changes.
 
 ## references.updateToc
-Update table, in the Table of contents group of the References tab.
+Refreshes the table of contents so its entries and page numbers match the current headings.
 
 ## references.removeToc
-Remove table of contents, in the Table of contents group of the References tab.
+Deletes the table of contents from the document. The headings themselves are untouched.
 
 ## references.addText
-Add text, in the Table of contents group of the References tab.
+Chooses whether the current paragraph appears in the table of contents. It offers Do not show, or level 1, 2 or 3, and sets the paragraph's style to match.
 
 ## references.footnote
-Insert footnote, in the Footnotes group of the References tab. Asks for the note's text.
+Adds a footnote at the caret, with a numbered mark in the text and the note at the bottom of the page. It asks for the note's text.
 
 ## references.endnote
-Insert endnote, in the Footnotes group of the References tab. Asks for the note's text.
+Adds an endnote at the caret, with a numbered mark in the text and the note collected at the end of the document. It asks for the note's text.
 
 ## references.researcher
-Researcher, in the Research group of the References tab. Asks for a topic to look up.
+Looks up a topic and offers the result to add to the document. It asks for the topic to look up and tells you if the lookup is unavailable.
 
 ## references.nextFootnote
-Next footnote, in the Footnotes group of the References tab.
+Moves the caret to the next footnote in the document. Use it to review notes in order.
 
 ## references.updateFields
-Update fields, in the Fields group of the References tab.
+Recalculates every field in the document, such as page numbers and the table of contents, so they show current values.
 
 ## references.notes
-Show notes, in the Footnotes group of the References tab.
+Lists all footnotes and endnotes in the document so you can read them together and jump to one.
 
 ## references.noteOptions
-Note numbering, in the Footnotes group of the References tab. Asks for 1, a, i or *.
+Chooses how notes are numbered. It asks for 1, a, i or *, meaning digits, letters, Roman numerals or asterisks.
 
 ## references.citation
-Insert citation, in the Citations group of the References tab. Asks for a source tag, or author; title; year.
+Inserts a citation at the caret that points to a source. It asks for a source tag, or for author; title; year to create the source as you cite it.
 
 ## references.sources
-Manage sources, in the Citations group of the References tab. Asks for author; title; year; publisher; address.
+Adds a source to the document's list of references. It asks for author; title; year; publisher; address, separated by semicolons.
 
 ## references.citationStyle
-Citation style, in the Citations group of the References tab. Asks for APA, MLA or IEEE.
+Sets the format used to display citations and the bibliography. It asks for APA, MLA or IEEE.
 
 ## references.bibliography
-Bibliography, in the Citations group of the References tab.
+Builds a list of the sources you have cited and inserts it at the cursor. Use it at the end of a paper once the citations are marked.
 
 ## references.caption
-Insert caption, in the Captions group of the References tab. Asks for Figure: text.
+Adds a numbered caption such as "Figure 1" to the selected figure or table. It asks for the caption text and numbers it in order with the others.
 
 ## references.tableOfFigures
-Table of figures, in the Captions group of the References tab.
+Inserts a list of every captioned figure with its page number at the cursor. Run Update table of figures after you add or reorder captions.
 
 ## references.updateFigures
-Update table of figures, in the Captions group of the References tab.
+Rebuilds the table of figures so it matches the current captions and page numbers. Use it after editing captions or moving content.
 
 ## references.markEntry
-Mark entry, in the Index group of the References tab. Asks for the entry.
+Flags the selected text as an index entry. It asks for the entry wording, which Insert index later collects with page numbers.
 
 ## references.index
-Insert index, in the Index group of the References tab.
+Collects all marked entries into an alphabetical index at the cursor, each with its page number. Mark entries first, or the index will be empty.
 
 ## references.updateIndex
-Update index, in the Index group of the References tab.
+Regenerates the index after you mark more entries or the text moves to other pages. It replaces the existing index in place.
 
 ## references.markCitation
-Mark citation, in the Table of authorities group of the References tab. Asks for the citation.
+Marks the selected text as a legal citation for the table of authorities. It asks for the citation text to record.
 
 ## references.tableOfAuthorities
-Insert table of authorities, in the Table of authorities group of the References tab.
+Inserts a table listing every marked citation with the pages it appears on. Mark your citations first.
 
 ## references.updateAuthorities
-Update table of authorities, in the Table of authorities group of the References tab.
+Refreshes the table of authorities so its entries and page numbers match the current document.
 
 ## insert.bookmark
-Bookmark, in the Links group of the Insert tab. Asks for a bookmark name to add at the cursor.
+Names the spot at the cursor so you can jump or link to it later. It asks for a bookmark name, which Cross-reference can then use.
 
 ## insert.crossReference
-Cross-reference, in the Links group of the Insert tab. Asks for a bookmark name; its text is inserted at the cursor.
+Inserts the text of an existing bookmark at the cursor. It asks for the bookmark name, so create the bookmark first.
 
 ## equation.number
-Numbered equation, in the Equation group of the Insert tab. Asks for the equation in linear format.
+Inserts an equation with its own sequence number beside it. It asks for the equation written in linear format, such as (a+b)/c.
 
 ## insert.dropCap
-Drop cap, in the Text group of the Insert tab. Asks for none, dropped or margin.
+Turns the first letter of the current paragraph into a large initial letter. It asks for none to remove it, dropped to sink it into the text, or margin to hang it outside.
 
 ## insert.coverPage
-Cover page, in the Pages group of the Insert tab. Asks for Classic, Banded or Minimal.
+Adds a ready-made cover page at the start of the document. It asks you to pick the Classic, Banded or Minimal design.
 
 ## insert.signatureLine
-Signature line, in the Text group of the Insert tab. Asks for the signer's name, a comma, then the title.
+Inserts a line for someone to sign, with the signer's name below it. It asks for the name, a comma, then the title, such as Jane Doe, Director.
 
 ## insert.icon
-Icon, in the Illustrations group of the Insert tab. Asks for an icon name such as Star or Heart.
+Inserts a small symbol picture at the cursor. It asks for an icon name such as Star or Heart.
 
 ## insert.quickParts
-Quick Parts, in the Text group of the Insert tab. Asks for a name: saves the selection under it, or inserts the part saved under it.
+Reuses snippets of text you save. Give it a name: if the selection exists it is saved under that name, otherwise the part saved under that name is inserted.
 
 ## insert.autoText
-AutoText, in the Text group of the Insert tab. Asks for a name: saves the selection under it, or inserts the entry saved under it.
+Stores and recalls frequently typed text. Enter a name to save the selection under it, or to insert the entry already saved under it.
 
 ## mailings.start
-Start mail merge, in the Start group of the Mailings tab. Asks for letters, envelopes, labels or normal.
+Begins a mail merge and sets the kind of document it produces. It asks for letters, envelopes, labels or normal, where normal ends the merge.
 
 ## mailings.recipients
-Select recipients, in the Start group of the Mailings tab. Asks for CSV text or a .csv file, header row first.
+Loads the list of people the merge will address. It asks for CSV text or a .csv file, with a header row of column names first.
 
 ## mailings.editRecipients
-Edit recipient list, in the Start group of the Mailings tab. Asks for record, column, value.
+Changes one value in the loaded recipient list without leaving the document. It asks for the record number, the column and the new value.
 
 ## mailings.envelopes
-Envelopes, in the Create group of the Mailings tab. Asks for the address, lines separated by |.
+Sets up an envelope merge from an address you type. It asks for the address with each line separated by a vertical bar.
 
 ## mailings.labels
-Labels, in the Create group of the Mailings tab. Asks for labels across, 1 to 4.
+Lays the merge out as a sheet of address labels. It asks for how many labels fit across the page, from 1 to 4.
 
 ## mailings.highlightFields
-Highlight merge fields, in the Write and insert fields group of the Mailings tab.
+Toggles a colored background behind merge fields so you can see which text will be replaced from the recipient list.
 
 ## mailings.addressBlock
-Address block, in the Write and insert fields group of the Mailings tab.
+Inserts a block that fills in the recipient's name and address from the list. Use it at the top of a merge letter.
 
 ## mailings.greetingLine
-Greeting line, in the Write and insert fields group of the Mailings tab. Asks for the salutation, such as Dear.
+Inserts a salutation that includes the recipient's name. It asks for the greeting word, such as Dear.
 
 ## mailings.insertField
-Insert merge field, in the Write and insert fields group of the Mailings tab. Asks for the column name.
+Places a merge field at the cursor that takes its value from a recipient column. It asks for the column name.
 
 ## mailings.rules
-Rules, in the Write and insert fields group of the Mailings tab. Asks for skip records where column = value.
+Skips some recipients during the merge. It asks for a rule of the form skip records where column = value.
 
 ## mailings.matchFields
-Match fields, in the Write and insert fields group of the Mailings tab. Asks for column = field name.
+Tells the merge which of your recipient columns holds a standard field such as name or address. It asks for column = field name.
 
 ## mailings.preview
-Preview results, in the Preview results group of the Mailings tab.
+Switches the document between showing merge field names and showing the actual recipient's data.
 
 ## mailings.next
-Next record, in the Preview results group of the Mailings tab.
+Shows the merged result for the next recipient in the list while previewing.
 
 ## mailings.previous
-Previous record, in the Preview results group of the Mailings tab.
+Shows the merged result for the previous recipient while previewing.
 
 ## mailings.findRecipient
-Find recipient, in the Preview results group of the Mailings tab. Asks for text in any column.
+Jumps the preview to the first recipient containing your text. It asks for text to look for in any column.
 
 ## mailings.checkErrors
-Check for errors, in the Finish group of the Mailings tab. Asks for anything.
+Looks the merge over for problems, such as fields with no matching column, before you finish. It reports what it finds in a message.
 
 ## mailings.finish
-Finish and merge, in the Finish group of the Mailings tab. Asks for combined or each.
+Produces the merged result for all recipients. It asks for combined, to get one document, or each, to get a separate result per recipient.
 
 ## fields.toggleCode
-Toggle field codes, in the Fields group of the Insert tab.
+Switches fields in the document between their result and their underlying code, such as DATE or PAGE.
 
 ## view.fieldCodes
-Field codes, in the Show group of the View tab.
+Shows or hides field codes throughout the document, so you can inspect what each field is computed from.
 
 ## fields.setCode
-Edit field, in the Fields group of the Insert tab. Asks for the field code, such as DATE or PAGE.
+Changes the code of the field at the cursor. It asks for the new field code, such as DATE or PAGE, and recalculates the result.
 
 ## fields.unlink
-Unlink field, in the Fields group of the Insert tab.
+Converts the field at the cursor into plain text holding its current result. It will no longer update.
 
 ## fields.lock
-Lock field, in the Fields group of the Insert tab.
+Freezes the field at the cursor so updates leave its current result alone. Unlock field reverses it.
 
 ## fields.unlock
-Unlock field, in the Fields group of the Insert tab.
+Lets a locked field recalculate again when the document updates.
 
 ## fields.next
-Next field, in the Fields group of the Insert tab.
+Moves the cursor to the next field in the document, so you can step through them and review each one.
 
 ## fields.previous
-Previous field, in the Fields group of the Insert tab.
+Moves the cursor back to the field before it in the document and selects it, so you can check or update fields one after another. Next field goes forward.
 
 ## insert.equation
-Equation, in the Equation group of the Insert tab. Asks for the equation in linear format, such as (a+b)/c.
+Inserts a math equation at the cursor. It asks for the equation in linear format, such as (a+b)/c, and typesets it.
 
 ## equation.structure
-Edit equation, in the Equation group of the Insert tab. Asks for the new linear text of the equation at the cursor.
+Rewrites the equation at the cursor. It asks for the new linear text and replaces the old formula with it.
 
 ## equation.inputFormat
-LaTeX input, in the Equation group of the Insert tab. Asks for unicode or latex.
+Chooses how you type math: plain unicode symbols, or LaTeX-style commands. It asks for unicode or latex.
 
 ## equation.convert
-Professional, in the Equation group of the Insert tab. Asks for linear or professional.
+Switches the equation between a one-line linear form and the stacked professional layout. It asks for linear or professional.
 
 ## equation.display
-Display, in the Equation group of the Insert tab. Asks for inline or display.
+Chooses whether the equation sits within a line of text or stands alone on its own line. It asks for inline or display.
 
 ## equation.justify
-Justification, in the Equation group of the Insert tab. Asks for left, center or right.
+Aligns a display equation on its line. It asks for left, center or right.
 
 ## equation.normalText
-Normal text, in the Equation group of the Insert tab. Asks for text shown upright inside the equation.
+Marks part of an equation as ordinary upright text rather than math italics, such as a word or unit. It asks for the text to show.
 
 ## equation.insertStructure
-Structures, in the Equation group of the Insert tab. Asks for a structure: fraction, superscript, square root, summation, integral, matrix....
+Adds a math building block to the equation. It asks for a structure such as fraction, superscript, square root, summation, integral or matrix.
 
 ## equation.insertSymbol
-Symbols, in the Equation group of the Insert tab. Asks for a symbol name such as alpha, infty or sum.
+Inserts a math symbol by its name. It asks for a name such as alpha, infty or sum.
 
 ## table.draw
-Draw table, in the Draw group of the Table tab. Asks for the line to draw through the cell: vertical or horizontal.
+Splits a cell by adding a line through it. It asks whether the line is vertical or horizontal, and draws it through the cell at the cursor.
 
 ## table.eraser
-Eraser, in the Draw group of the Table tab. Asks for the line to erase: right or down of the cell.
+Removes a line between cells so they join. It asks whether to erase the line on the right or below the current cell.
 
 ## table.borderPainter
-Border painter, in the Borders group of the Table tab. Asks for pen width in points and color, such as 1.5 ff0000.
+Sets the pen used for table borders. It asks for a width in points and a color, such as 1.5 ff0000.
 
 ## table.rtl
-Right to left, in the Table group of the Table tab. Asks for on or off.
+Flips the table so its columns run right to left, as for Arabic or Hebrew. It asks for on or off.
 
 ## table.textDirection
-Text direction, in the Alignment group of the Table tab. Asks for horizontal, down or up.
+Rotates the text inside the cell at the cursor. It asks for horizontal, down or up.
 
 ## table.newStyle
-New table style, in the Table styles group of the Table tab. Asks for a style name, optionally followed by header, band and first column colors.
+Creates a reusable table style. It asks for a style name, and optionally header, band and first column colors after it.
 
 ## table.modifyStyle
-Modify table style, in the Table styles group of the Table tab. Asks for header, band and first column colors, such as 1f4e79 deeaf6 -.
+Changes the colors of the table's style. It asks for header, band and first column colors as hex values, such as 1f4e79 deeaf6 -, where a dash leaves one unchanged.
 
 ## table.deleteStyle
-Delete table style, in the Table styles group of the Table tab. Asks for the style name, or blank for this table's.
+Removes a custom table style. It asks for the style name, or leave it blank to delete the style of the current table.
 
 ## insert.smartArt
-SmartArt, in the Illustrations group of the Insert tab. Asks for a layout: List, Process, Cycle, Hierarchy, Pyramid.
+Inserts a diagram built from a text outline. It asks for a layout: List, Process, Cycle, Hierarchy or Pyramid.
 
 ## insert.chart
-Chart, in the Illustrations group of the Insert tab. Asks for a type: Column, Bar, Line, Pie.
+Inserts a chart with sample data you can edit afterward. It asks for a type: Column, Bar, Line or Pie.
 
 ## smartArt.addShape
-Add shape, in the Create Graphic group of the SmartArt Design tab. Asks for the new shape's text.
+Adds one more shape to the selected diagram. It asks for the text the new shape should show.
 
 ## smartArt.promote
-Promote, in the Create Graphic group of the SmartArt Design tab. Asks for the line to promote, from 1.
+Moves a diagram item up one level in the outline. It asks for the item's line number, counting from 1.
 
 ## smartArt.demote
-Demote, in the Create Graphic group of the SmartArt Design tab. Asks for the line to demote, from 1.
+Moves a diagram item one level deeper, under the item above it. It asks for the line number, counting from 1.
 
 ## smartArt.removeShape
-Remove shape, in the Create Graphic group of the SmartArt Design tab. Asks for the line to remove, from 1.
+Deletes one shape from the diagram. It asks for the line number of the item to remove, counting from 1.
 
 ## smartArt.editShape
-Edit shape text, in the Create Graphic group of the SmartArt Design tab. Asks for the line from 1, a space, then the new text.
+Changes the text of one diagram shape. It asks for the line number, a space, then the new text.
 
 ## smartArt.textPane
-Text pane, in the Create Graphic group of the SmartArt Design tab. Asks for items separated by ; and each > one level deeper.
+Rewrites the whole diagram from one line of text. It asks for items separated by semicolons, with a greater-than sign making an item one level deeper.
 
 ## smartArt.layout
-Change layout, in the Layouts group of the SmartArt Design tab. Asks for a layout: List, Process, Cycle, Hierarchy, Pyramid.
+Redraws the same diagram content in a different arrangement. It asks for List, Process, Cycle, Hierarchy or Pyramid.
 
 ## smartArt.colors
-Change colors, in the SmartArt Styles group of the SmartArt Design tab. Asks for colors: Blue, Colorful, Green, Orange, Gray.
+Recolors the diagram with a preset palette. It asks for Blue, Colorful, Green, Orange or Gray.
 
 ## smartArt.reset
-Reset graphic, in the Reset group of the SmartArt Design tab.
+Discards your formatting changes to the diagram and returns it to the default look of its layout.
 
 ## chart.type
-Change chart type, in the Type group of the Chart Design tab. Asks for a type: Column, Bar, Line, Pie.
+Redraws the selected chart as another kind while keeping its data. It asks for Column, Bar, Line or Pie.
 
 ## chart.editData
-Edit data, in the Data group of the Chart Design tab. Asks for rows separated by ;, cells by commas.
+Replaces the chart's data. It asks for rows separated by semicolons, with the cells of each row separated by commas.
 
 ## chart.title
-Chart title, in the Chart Layouts group of the Chart Design tab. Asks for the title.
+Sets the heading shown above the selected chart. It asks for the title text.
 
 ## chart.legend
-Legend, in the Chart Layouts group of the Chart Design tab. Asks for on or off.
+Shows or hides the key that names each series of the chart. It asks for on or off.
 
 ## chart.dataLabels
-Data labels, in the Chart Layouts group of the Chart Design tab. Asks for on or off.
+Shows or hides the value printed on each bar, point or slice. It asks for on or off.
 
 ## draw.select
-Select, in the Tools group of the Draw tab.
+Returns to normal pointer mode, so tapping selects and moves things rather than drawing ink.
 
 ## draw.pen
-Pen, in the Pens group of the Draw tab. Asks for a color as #rrggbb.
+Starts freehand drawing with a pen. It asks for the ink color as #rrggbb, and your strokes are kept as drawing objects.
 
 ## draw.pencil
-Pencil, in the Pens group of the Draw tab. Asks for a color as #rrggbb.
+Starts freehand drawing with a thin pencil line. It asks for the color as #rrggbb.
 
 ## draw.highlighter
-Highlighter, in the Pens group of the Draw tab. Asks for a color as #rrggbb.
+Draws wide, see-through strokes for marking text. It asks for the color as #rrggbb.
 
 ## draw.addPen
-Add pen, in the Pens group of the Draw tab. Asks for a color as #rrggbb and a width in points.
+Defines a pen of your own. It asks for a color as #rrggbb and a width in points, then draws with it.
 
 ## draw.eraser
-Eraser, in the Tools group of the Draw tab.
+Switches to erasing mode, so strokes you drag across are removed from your ink.
 
 ## draw.lasso
-Lasso select, in the Tools group of the Draw tab.
+Lets you draw a loop around ink strokes to select them together, so you can move or delete them.
 
 ## draw.inkToShape
-Ink to shape, in the Convert group of the Draw tab.
+Replaces rough hand-drawn strokes with a clean geometric shape. It tells you if there is no ink to convert.
 
 ## draw.replay
-Ink replay, in the Replay group of the Draw tab.
+Plays your ink strokes back in the order you drew them. It needs ink in the document.
 
 ## review.hideInk
-Hide ink, in the Ink group of the Review tab.
+Toggles the display of all ink drawings, so you can read the text underneath without deleting anything.
 
 ## arrange.group
-Group, in the Arrange group of the Layout tab. Asks for group or ungroup.
+Combines the selected objects so they move together, or splits a group apart again. It asks for group or ungroup.
 
 ## arrange.rotate
-Rotate, in the Arrange group of the Layout tab. Asks for right or left.
+Turns the selected object a quarter turn. It asks for right or left.
 
 ## arrange.rotation
-Rotation, in the Size group of the Shape Format tab. Asks for degrees, clockwise.
+Sets an exact angle for the selected shape. It asks for degrees, measured clockwise.
 
 ## shape.textDirection
-Text direction, in the Text group of the Shape Format tab.
+Changes the direction of the text inside the selected shape, such as turning it sideways.
 
 ## layout.textDirection
-Text direction, in the Text group of the Layout tab. Asks for horizontal, down or up.
+Sets which way text runs in the selected object or section. It asks for horizontal, down or up.
 
 ## review.spelling
-Spelling, in the Proofing group of the Review tab.
+Finds the next misspelled word or grammar problem from the cursor and selects it so you can fix it. It wraps around to the start of the document.
 
 ## review.wordCount
-Word count, in the Proofing group of the Review tab.
+Shows counts for the document, including words, characters and paragraphs, in a message box.
 
 ## review.deleteComment
-Delete comment, in the Comments group of the Review tab.
+Removes the comment at the cursor from the document. It is only available when the cursor is inside a comment.
 
 ## review.previousComment
-Previous comment, in the Comments group of the Review tab.
+Jumps backward to the comment before the cursor. It is unavailable when the document has no comments.
 
 ## review.nextComment
-Next comment, in the Comments group of the Review tab.
+Jumps forward to the next comment after the cursor. It is unavailable when the document has no comments.
 
 ## review.resolveComment
-Resolve, in the Comments group of the Review tab.
+Marks the comment at the cursor as resolved, or reopens it if it was already resolved. The cursor must be in a comment.
 
 ## review.comments
-All comments, in the Comments group of the Review tab.
+Lists every comment in the document so you can read them together and pick one to go to.
 
 ## review.trackChanges
-Track changes, in the Tracking group of the Review tab.
+Turns tracking on or off. While it is on, your edits are recorded as changes that others can accept or reject.
 
 ## review.accept
-Accept, in the Changes group of the Review tab.
+Keeps the tracked change at the cursor and removes its markup. The cursor must be inside a change.
 
 ## review.reject
-Reject, in the Changes group of the Review tab.
+Undoes the tracked change at the cursor, restoring the original text. The cursor must be inside a change.
 
 ## review.acceptAll
-Accept all, in the Changes group of the Review tab.
+Accepts every tracked change in the document in one step. It is unavailable when there are none.
 
 ## review.rejectAll
-Reject all, in the Changes group of the Review tab.
+Reverts every tracked change in the document in one step, restoring the original text.
 
 ## review.previousChange
-Previous change, in the Changes group of the Review tab.
+Moves the cursor back to the tracked change before it, so you can review edits one by one.
 
 ## review.nextChange
-Next change, in the Changes group of the Review tab.
+Moves the cursor forward to the next tracked change in the document.
 
 ## review.thesaurus
-Thesaurus, in the Proofing group of the Review tab. Asks for a replacement for the word at the caret.
+Replaces the word at the cursor with another you supply. It asks for the replacement word, and the cursor must be in a word.
 
 ## review.editor
-Editor, in the Proofing group of the Review tab.
+Shows a report of writing issues found in the document, such as spelling and style problems.
 
 ## review.readAloud
-Read aloud, in the Speech group of the Review tab.
+Reads the document out loud using the device's speech. Choose it again to stop while it is speaking.
 
 ## review.language
-Proofing language, in the Language group of the Review tab. Asks for a language code, such as en.
+Sets the language used to check spelling. It asks for a language code such as en, or lists the installed ones.
 
 ## review.reply
-Reply, in the Comments group of the Review tab. Asks for the reply.
+Adds a reply to the comment at the cursor. It asks for the reply text and the cursor must be in a comment.
 
 ## review.markup
-Display for review, in the Tracking group of the Review tab. Asks for all, simple, none or original.
+Chooses how much markup the document shows. It asks for all, simple, none or original.
 
 ## review.showMarkup
-Show comments, in the Tracking group of the Review tab.
+Shows or hides comments in the margin of the document. The button stays highlighted while they are shown.
 
 ## review.changes
-Reviewing pane, in the Tracking group of the Review tab.
+Opens a list of every tracked change with its author, so you can review them in one place.
 
 ## review.trackingOptions
-Tracking options, in the Tracking group of the Review tab. Asks for the author name.
+Offers the author name that signs your changes and comments, and lets you lock tracking so it cannot be turned off.
 
 ## review.compare
-Compare, in the Compare group of the Review tab. Asks for the path of the other version.
+Marks the differences between this document and another version as tracked changes. It asks for the path of the other version.
 
 ## review.combine
-Combine, in the Compare group of the Review tab. Asks for the path of the other copy.
+Merges the changes from another copy into this document. It asks for the path of the other copy.
 
 ## review.restrict
-Restrict editing, in the Protect group of the Review tab. Asks for none, readOnly, comments or trackedChanges.
+Limits what readers can do to the document. It asks for none, readOnly, comments or trackedChanges.
 
 ## file.info
-Info, in the Info group of the File tab.
+Shows summary facts about the document, such as its paragraph, word and character counts.
 
 ## file.inspect
-Inspect document, in the Info group of the File tab.
+Reports hidden content in the document before you share it, including comments, tracking state, headers and footers, and the title.
 
 ## file.accessibility
-Check accessibility, in the Info group of the File tab.
+Checks the document for barriers to readers, such as pictures without alt text and missing headings, and reports the counts.
 
 ## file.compatibility
-Check compatibility, in the Info group of the File tab.
+Tells which file formats keep every feature of this document and which lose comments, changes or formatting.
 
 ## edit.undoTo
-Undo several, in the Undo group of the Home tab. Asks for the number of steps to undo.
+Reverses several recent edits at once. It asks for the number of steps to undo.
 
 ## insert.horizontalLine
-Horizontal line, in the Text group of the Insert tab.
+Inserts a rule that spans the width of the page at the cursor, to separate sections of text.
 
 ## file.properties
-Properties, in the Info group of the File tab. Asks for the document's title.
+Sets the document's title, which is stored with the file. It asks for the title.
 
 ## file.protect
-Protect document, in the Info group of the File tab. Asks for final or editable.
+Locks the document against casual changes. It asks for final to mark it finished, or editable to allow editing again.
 
 ## layout.pageSetup
-Page setup, in the Page setup group of the Layout tab. Asks for width, height and margin in points, such as 612 792 72.
+Sets the paper size and margin for the document. It asks for width, height and margin in points, such as 612 792 72.
 
 ## layout.verticalAlign
-Vertical alignment, in the Page setup group of the Layout tab. Asks for top, center or bottom.
+Positions the text of the page between its top and bottom margins. It asks for top, center or bottom.
 
 ## file.autosave
-AutoSave, in the Save group of the File tab. Asks for on or off.
+Turns automatic saving on or off. It asks for on or off.
 
 ## file.versions
-Version history, in the Info group of the File tab. Asks for save NAME, or restore N.
+Keeps named snapshots of the document. It asks for save NAME to store one, or restore N to go back to a numbered version.
 
 ## file.printMarkup
-Print with markup, in the Print group of the File tab. Asks for the PDF file to write.
+Writes a PDF of the document that includes comments and tracked changes. It asks for the PDF file to write.
 
 ## file.recover
-Recover opened version, in the Info group of the File tab. Asks for yes.
+Discards your unsaved edits and returns to the version that was opened. It asks you to confirm with yes.
 
 ## file.saveTemplate
-Save as template, in the Save group of the File tab. Asks for the template's name.
+Stores the current document as a reusable template. It asks for the template's name.
 
 ## file.newFromTemplate
-New from template, in the New group of the File tab. Asks for the template's name.
+Starts a new document from a saved template. It asks for the template's name.
 
 ## tools.templates
-Manage templates, in the Save group of the File tab. Asks for delete NAME.
+Lists and removes your saved templates. It asks for delete NAME to remove one.
 
 ## file.options
-Options, in the Options group of the File tab. Asks for autosave on or autosave off.
+Changes document-wide settings. It asks for autosave on or autosave off.
 
 ## edit.pasteSpecial
-Paste special, in the Clipboard group of the Home tab. Asks for source, text, merge or formatting.
+Pastes the clipboard with control over formatting. It asks for source to keep it, text for plain text, merge to adopt the destination style, or formatting.
 
 ## edit.clipboardPane
-Clipboard, in the Clipboard group of the Home tab. Asks for the number of a copied item, 1 being the newest.
+Lists recent copied items so you can paste an earlier one. It asks for the number of the item, 1 being the newest.
 
 ## edit.advancedFind
-Advanced find, in the Editing group of the Home tab. Asks for text, optionally after case: and word:.
+Finds text with extra options. It asks for the text, optionally followed by case: to match capitals or word: to match whole words.
 
 ## format.fontDialog
-Font settings, in the Font group of the Home tab. Asks for family, size, then bold, italic or underline, such as Serif 14 bold.
+Sets several font properties of the selection at once. It asks for family, size, then bold, italic or underline, such as Serif 14 bold.
 
 ## format.textEffects
-Text effects, in the Font group of the Home tab. Asks for outline, shadow, emboss, engrave, smallcaps, allcaps or hidden.
+Applies a special text effect to the selection. It asks for outline, shadow, emboss, engrave, smallcaps, allcaps or hidden.
 
 ## list.define
-Define new list, in the Paragraph group of the Home tab. Asks for bullet CHAR, or number FORMAT START, such as number a 3.
+Creates a new list style and applies it. It asks for bullet followed by a character, or number followed by a format and start, such as number a 3.
 
 ## developer.richText
-Rich text content control, in the Controls group of the Developer tab.
+Inserts a content box at the cursor where a user can type text with formatting. Use it in forms and templates.
 
 ## developer.plainText
-Plain text content control, in the Controls group of the Developer tab.
+Inserts a content box that accepts only unformatted text, for fill-in fields in a form or template.
 
 ## developer.picture
-Picture content control, in the Controls group of the Developer tab.
+Inserts a placeholder where a picture can be added later, so a template can have a fixed image slot.
 
 ## developer.buildingBlock
-Building block gallery content control, in the Controls group of the Developer tab.
+Inserts a control that lets the reader choose a ready-made block of content from a gallery.
 
 ## developer.checkBox
-Check box content control, in the Controls group of the Developer tab.
+Inserts a box the reader can tick or untick, for checklists and forms.
 
 ## developer.comboBox
-Combo box content control, in the Controls group of the Developer tab. Asks for items, comma separated.
+Inserts a control offering a list of choices that also lets the reader type their own. It asks for the items, comma separated.
 
 ## developer.dropDown
-Drop-down list content control, in the Controls group of the Developer tab. Asks for items, comma separated.
+Inserts a control that offers a fixed list of choices. It asks for the items, comma separated.
 
 ## developer.datePicker
-Date picker content control, in the Controls group of the Developer tab.
+Inserts a control where the reader picks a date from a calendar rather than typing it.
 
 ## developer.repeatingSection
-Repeating section content control, in the Controls group of the Developer tab. Asks for items, comma separated.
+Inserts a block that the reader can duplicate, such as one line per item in a form. It asks for the items, comma separated.
 
 ## developer.designMode
-Design mode, in the Controls group of the Developer tab.
+Switches the document into a mode for editing the controls themselves, rather than filling them in.
 
 ## developer.properties
-Control properties, in the Controls group of the Developer tab. Asks for tag, title and placeholder, comma separated.
+Edits the selected content control. It asks for tag, title and placeholder, comma separated.
 
 ## design.pageColor
-Page color, in the Page background group of the Design tab. Asks for #RRGGBB, or none.
+Fills the background of every page with a color. It asks for #RRGGBB, or none to clear it.
 
 ## design.pageBorders
-Page borders, in the Page background group of the Design tab. Asks for width in points, #RRGGBB; or none.
+Draws a frame around each page. It asks for a width in points and a color as #RRGGBB, or none.
 
 ## layout.pageNumberFormat
-Page number format, in the Header and footer group of the Insert tab. Asks for format (1, i, I, a or A) and optional start, as "i 3".
+Chooses how page numbers are written and where they start. It asks for a format of 1, i, I, a or A and an optional start, as "i 3".
 
 ## hf.position
-Header and footer position, in the Header and footer group of the Insert tab. Asks for header and footer distance from the edge in points, as "20, 24"; or auto.
+Sets how far headers and footers sit from the page edge. It asks for two distances in points, as "20, 24", or auto.
 
 ## layout.lineNumbers
-Line numbers, in the Page setup group of the Layout tab. Asks for number every N lines, or none.
+Numbers the lines of text down the margin. It asks for a number of lines between each count, or none to remove them.
 
 ## format.phonetic
-Phonetic guide, in the Asian layout group of the Layout tab. Asks for the guide text over the selection, or none.
+Adds pronunciation text above the selected characters, as used in East Asian writing. It asks for the guide text, or none to remove it.
 
 ## format.enclose
-Enclose characters, in the Asian layout group of the Layout tab. Asks for circle, square or none.
+Draws a shape around the selected characters. It asks for circle, square or none.
 
 ## para.asianTypography
-Asian typography, in the Asian layout group of the Layout tab. Asks for compress punctuation on or off.
+Controls how East Asian punctuation is spaced. It asks for compress punctuation on or off.
 
 ## layout.documentGrid
-Document grid, in the Asian layout group of the Layout tab. Asks for lines per page and characters per line, as "36 40"; or none.
+Lays text on a grid of lines and characters, used in East Asian documents. It asks for lines per page and characters per line, as "36 40", or none.
 
 ## layout.hyphenation
-Hyphenation, in the Asian layout group of the Layout tab. Asks for automatic or none.
+Controls whether long words are split at line ends. It asks for automatic or none.
 
 ## layout.sectionRtl
-Right-to-left section, in the Page setup group of the Layout tab. Asks for on or off.
+Makes the current section run right to left, as for Arabic or Hebrew. It asks for on or off.
 
 ## design.theme
-Themes, in the Document formatting group of the Design tab. Asks for Office, Retrospect, Slice, Facet, Ion, Organic, Gray.
+Applies a coordinated set of colors and fonts to the whole document. It asks for a theme such as Office, Retrospect, Slice, Facet, Ion, Organic or Gray.
 
 ## design.wizard
-Design wizard, in the Document formatting group of the Design tab. Asks for Classic, Modern, Report, Academic, Editorial.
+Restyles the document in one step with a ready-made design. It asks for Classic, Modern, Report, Academic or Editorial.
 
 ## design.themeColors
-Colors, in the Document formatting group of the Design tab. Asks for Office, Retrospect, Slice, Facet, Ion, Organic, Gray.
+Changes only the color scheme of the document's theme. It asks for a scheme such as Office, Retrospect, Slice, Facet, Ion, Organic or Gray.
 
 ## design.themeFonts
-Fonts, in the Document formatting group of the Design tab. Asks for Calibri Light / Calibri, Arial / Arial, Times New Roman / Times New Roman, Cambria / Calibri, Century Gothic / Century Gothic, Garamond / Garamond, Georgia / Georgia, Trebuchet MS / Trebuchet MS.
+Changes the heading and body fonts of the document's theme. It asks for a pair such as Calibri Light / Calibri or Arial / Arial.
 
 ## design.styleSet
-Style set, in the Document formatting group of the Design tab. Asks for Default, Basic, Elegant, Distinctive, Minimalist, Casual.
+Switches the look of all the built-in styles at once. It asks for Default, Basic, Elegant, Distinctive, Minimalist or Casual.
 
 ## design.paragraphSpacing
-Paragraph spacing, in the Document formatting group of the Design tab. Asks for Default, No Paragraph Space, Compact, Tight, Open, Relaxed, Double.
+Applies a preset for the space around paragraphs and lines. It asks for Default, No Paragraph Space, Compact, Tight, Open, Relaxed or Double.
 
 ## design.effects
-Effects, in the Document formatting group of the Design tab. Asks for Office, Subtle, Shadowed, Intense.
+Chooses the shadow and edge effects used by shapes in the theme. It asks for Office, Subtle, Shadowed or Intense.
 
 ## design.setDefault
-Set as default, in the Document formatting group of the Design tab. Asks for any value saves the default.
+Saves the current design choices as the default for new documents. It asks for any value to confirm.
 
 ## layout.differentOddEven
-Different odd and even pages, in the Header and footer group of the Insert tab.
+Lets odd and even pages have different headers and footers, which suits two-sided printing. Choose it again to switch back.
 
 ## layout.linkToPrevious
-Link to previous, in the Header and footer group of the Insert tab.
+Makes this section's header and footer follow the previous section's, so a change applies to both. Choose it again to separate them.
 
 ## design.watermark
-Watermark, in the Page background group of the Design tab. Asks for the watermark's text, or none.
+Puts faint text behind the content of every page, such as DRAFT. It asks for the watermark's text, or none to remove it.
 
 ## hf.previous
-Previous section's header, in the Header and footer group of the Insert tab.
+Moves editing to the previous section's header, so you can set it up separately.
 
 ## hf.next
-Next section's header, in the Header and footer group of the Insert tab.
+Moves editing to the next section's header, so you can set it up separately.
 
 ## styles.create
-Create a style, in the Styles group of the Home tab. Asks for the new style's name.
+Saves the formatting of the current paragraph as a new named style. It asks for the style's name.
 
 ## styles.modify
-Modify style, in the Styles group of the Home tab. Asks for the style name, a colon and its formatting.
+Changes a style's formatting for every paragraph that uses it. It asks for the style name, a colon and its formatting.
 
 ## styles.updateToMatch
-Update style to match selection, in the Styles group of the Home tab. Asks for the style to update.
+Redefines a style to look like the selected text, so all paragraphs in that style follow. It asks for the style to update.
 
 ## styles.manage
-Manage styles, in the Styles group of the Home tab. Asks for remove and a style name, or list.
+Lists the styles in the document or deletes one. It asks for list, or remove followed by a style name.
 
 ## format.charStyle
-Character styles, in the Styles group of the Home tab. Asks for a character style name, or none.
+Applies a named character style to the selected text. It asks for the style name, or none to clear it.
 
 ## view.zoomIn
-Zoom in, in the Zoom group of the View tab.
+Makes the document larger on screen so small text is easier to read. It changes only the view.
 
 ## view.zoomOut
-Zoom out, in the Zoom group of the View tab.
+Makes the document smaller on screen so more of the page fits. It changes only the view.
 
 ## view.zoom100
-100%, in the Zoom group of the View tab.
+Resets the view to actual size, with no enlargement or reduction.
 
 ## view.pageWidth
-Page width, in the Zoom group of the View tab.
+Scales the view so the whole width of the page fits the window, the most comfortable size for reading and typing on a small screen.
 
 ## view.zoom
-Zoom, in the Zoom group of the View tab. Asks for a percentage.
+Asks for a percentage and magnifies or shrinks the view to it. Only the view changes; the printed size of the document stays the same.
 
 ## view.navigationPane
-Navigation, in the Show group of the View tab.
+Shows or hides a side panel with the document's headings, for jumping around a long document.
 
 ## edit.goto
-Go to page, in the Show group of the View tab. Asks for a page number.
+Asks for a page number and scrolls the document so that page is in view, with the caret at its start. Faster than scrolling through a long file.
 
 ## view.readMode
-Read mode, in the Views group of the View tab.
+Shows the document for comfortable reading, with editing tools out of the way.
 
 ## view.printLayout
-Print layout, in the Views group of the View tab.
+Shows pages as they will print, with margins, headers and footers. This is the normal editing view.
 
 ## view.webLayout
-Web layout, in the Views group of the View tab.
+Shows the document as a continuous web page without page breaks.
 
 ## view.draft
-Draft, in the Views group of the View tab.
+Shows a simplified view with the text only, for fast editing without page layout details.
 
 ## view.numeral
-Numerals, in the Views group of the View tab. Asks for arabic, hindi or context.
+Chooses which digit shapes are displayed. It asks for arabic, hindi or context.
 
 ## view.onePage
-One page, in the Zoom group of the View tab.
+Zooms the view so one whole page is visible at once.
 
 ## table.insertRowAbove
-Insert above, in the Rows and columns group of the Table tab.
+Adds an empty row above the row containing the cursor.
 
 ## table.insertRowBelow
-Insert below, in the Rows and columns group of the Table tab.
+Adds an empty row below the row containing the cursor.
 
 ## table.insertColumnLeft
-Insert left, in the Rows and columns group of the Table tab.
+Adds an empty column to the left of the cursor's column.
 
 ## table.insertColumnRight
-Insert right, in the Rows and columns group of the Table tab.
+Adds an empty column to the right of the cursor's column.
 
 ## table.deleteRow
-Delete row, in the Rows and columns group of the Table tab.
+Removes the row containing the cursor, along with its contents.
 
 ## table.deleteColumn
-Delete column, in the Rows and columns group of the Table tab.
+Removes the column containing the cursor, along with its contents.
 
 ## table.deleteTable
-Delete table, in the Rows and columns group of the Table tab.
+Removes the whole table that contains the cursor, including everything in it.
 
 ## table.merge
-Merge cells, in the Merge group of the Table tab.
+Joins the selected cells into one larger cell, combining their contents.
 
 ## table.split
-Split cells, in the Merge group of the Table tab.
+Divides the cell at the cursor into several smaller cells. It asks how many rows and columns to make.
 
 ## table.repeatHeader
-Header row, in the Data group of the Table tab.
+Marks the first row as a header that repeats at the top of every page the table spans. Choose it again to turn it off.
 
 ## table.sort
-Sort, in the Data group of the Table tab.
+Reorders the table rows by the column the cursor is in. It offers A to Z or Z to A.
 
 ## table.toText
-Convert to text, in the Data group of the Table tab.
+Turns the table into ordinary paragraphs of text, removing the grid and keeping what was in the cells.
 
 ## table.distributeColumns
-Distribute columns, in the Cell size group of the Table tab.
+Gives every column of the table the same width, sharing out the table's current total width. Tidies a table after columns were resized by hand.
 
 ## table.selectCell
-Select cell, in the Select group of the Table tab.
+Selects the cell at the cursor so you can format or clear it as a whole.
 
 ## table.selectRow
-Select row, in the Select group of the Table tab.
+Selects every cell in the cursor's row.
 
 ## table.selectColumn
-Select column, in the Select group of the Table tab.
+Selects every cell in the cursor's column.
 
 ## table.selectTable
-Select table, in the Select group of the Table tab.
+Selects the whole table, ready for formatting, moving or deleting as one piece.
 
 ## table.viewGridlines
-View gridlines, in the Select group of the Table tab.
+Shows or hides faint guide lines between cells. They display on screen only and do not print.
 
 ## table.properties
-Properties, in the Table group of the Table tab.
+Opens a menu of the table's settings, such as cell margins, row height, column width and vertical alignment, so you can change one.
 
 ## table.altText
-Alt text, in the Table group of the Table tab.
+Adds a text description of the table for screen readers and accessibility checks. It asks for the description.
 
 ## table.style
-Table style, in the Table styles group of the Table tab.
+Applies a ready-made look, with colors and borders, to the table. It offers a list of styles to choose from.
 
 ## table.look
-Style options, in the Table styles group of the Table tab.
+Turns parts of the table style on or off, such as the header row, banded rows or first column.
 
 ## table.shading
-Shading, in the Table styles group of the Table tab.
+Fills the selected cells with a background color.
 
 ## table.borders
-Borders, in the Borders group of the Table tab.
+Chooses which edges of the selected cells have a border line, such as outside, inside or none.
 
 ## table.deleteCells
-Delete cells, in the Rows and columns group of the Table tab.
+Removes the selected cells and shifts the neighbors to close the gap.
 
 ## table.splitTable
-Split table, in the Merge group of the Table tab.
+Cuts the table into two tables at the cursor's row, leaving a paragraph between them.
 
 ## table.autofit
-AutoFit, in the Cell size group of the Table tab.
+Sizes the columns automatically. It offers fitting to the window, fixed column widths, or fitting to the contents.
 
 ## table.rowHeight
-Row height, in the Cell size group of the Table tab.
+Asks for a measurement and sets the height of the table row the caret is in. Use it to leave room for writing or to tighten a table.
 
 ## table.columnWidth
-Column width, in the Cell size group of the Table tab.
+Asks for a measurement and sets the width of the table column the caret is in. Use it when a column is too narrow for its content.
 
 ## table.distributeRows
-Distribute rows, in the Cell size group of the Table tab.
+Gives every row of the table the same height, so a grid of cells looks even. Useful for forms and calendars.
 
 ## table.cellAlign
-Cell alignment, in the Alignment group of the Table tab.
+Positions the text inside the selected cells, horizontally and vertically within the cell. It offers a list of positions.
 
 ## table.cellMargins
-Cell margins, in the Alignment group of the Table tab.
+Sets how much space lies between a cell's border and its text. It asks for the margin to use.
 
 ## table.formula
-Formula, in the Data group of the Table tab.
+Puts a calculated value in the cell at the cursor. It asks for a formula such as =SUM(ABOVE) or =AVERAGE(LEFT), and inserts the result as a field.
 
 ## tools.customizeKeyboard
-Customize the keyboard, in the Options group of the File tab. Asks for a shortcut such as Ctrl+Shift+B, Cmd+K or D and a command id; the shortcut alone unbinds it, and reset removes every custom one.
+Binds a keyboard shortcut to any command. It asks for a shortcut such as Ctrl+Shift+B and a command id; the shortcut alone unbinds it, and reset removes every custom one.
 
 ## para.multilevel
-Multilevel list, in the Paragraph group of the Home tab. Asks for outline (1.1.1), letters (1. a. i.) or bullets.
+Applies a list with several indent levels to the selected paragraphs. It asks for outline (1.1.1), letters (1. a. i.) or bullets.
 
 ## para.defineBullet
-Define new bullet, in the Paragraph group of the Home tab. Asks for the bullet character.
+Creates a bullet list using a character you choose. It asks for the bullet character.
 
 ## para.defineNumber
-Define new number format, in the Paragraph group of the Home tab. Asks for 1, a, A, i or I.
+Creates a numbered list in the format you choose. It asks for 1, a, A, i or I.
 
 ## para.distribute
-Distributed, in the Paragraph group of the Home tab.
+Spreads each line of the paragraph evenly between both margins, including the last line, by adjusting the spacing.
 
 ## para.shading
-Shading, in the Paragraph group of the Home tab. Asks for a colour as #rrggbb or none.
+Fills the background behind the paragraph with a color. It asks for #rrggbb, or none to clear it.
 
 ## para.borders
-Borders, in the Paragraph group of the Home tab. Asks for sides: top, bottom, left, right, all or none.
+Draws border lines around the paragraph. It asks for top, bottom, left, right, all or none.
 
 ## para.tabs
-Tabs, in the Paragraph group of the Home tab. Asks for tab stops in points: 72, 144r, 216c, 288d. (l, r, c, d align; . - _ leaders; none clears).
+Sets tab stops on the paragraph. It asks for positions in points such as 72, 144r, 216c, 288d, where a letter sets the alignment and none clears them.
 
 ## para.keepLines
-Keep lines together, in the Paragraph group of the Home tab.
+Stops a page break from splitting the paragraph, so all its lines stay on one page. Choose it again to turn it off.
 
 ## para.widowControl
-Widow/Orphan control, in the Paragraph group of the Home tab.
+Avoids leaving a single line of a paragraph alone at the top or bottom of a page. Choose it again to turn it off.
 
 ## para.outlineLevel
-Outline level, in the Paragraph group of the Home tab. Asks for 1 to 9, or 0 for body text.
+Assigns the paragraph a place in the document outline. It asks for 1 to 9, or 0 for body text.
 
 ## para.rtl
-Right-to-left, in the Paragraph group of the Home tab.
+Makes the paragraph read right to left, for scripts such as Arabic and Hebrew.
 
 ## para.ltr
-Left-to-right, in the Paragraph group of the Home tab.
+Makes the paragraph read left to right, which is the usual direction for Latin text.
 
 ## para.promote
-Promote, in the Paragraph group of the Home tab.
+Raises the paragraph one level in the outline or list, for example Heading 2 to Heading 1.
 
 ## para.demote
-Demote, in the Paragraph group of the Home tab.
+Lowers the paragraph one level in the outline or list, for example Heading 1 to Heading 2.
 
 ## para.dialog
-Paragraph settings, in the Paragraph group of the Home tab. Asks for settings such as align=center; before=12; after=6; left=36; right=0; first=-18; spacing=1.5; outline=2; keepNext; keepLines; widow=off; pageBreak; rtl.
+Sets many paragraph properties at once. It asks for settings such as align=center; before=12; after=6; left=36; spacing=1.5; keepNext; keepLines; widow=off.
 
 ## view.outline
-Outline, in the Views group of the View tab.
+Switches to a view that shows only the heading structure so you can reorganize the document, and opens the Outlining tab.
 
 ## outline.promoteToHeading1
-Promote to Heading 1, in the Outline tools group of the Outlining tab.
+Turns the current paragraph into a top-level Heading 1.
 
 ## outline.promote
-Promote, in the Outline tools group of the Outlining tab.
+Moves the current heading up one level, so Heading 3 becomes Heading 2.
 
 ## outline.level
-Outline level, in the Outline tools group of the Outlining tab. Asks for 1 to 9, or body.
+Sets the outline level of the paragraph directly. It asks for 1 to 9, or body for plain text.
 
 ## outline.demote
-Demote, in the Outline tools group of the Outlining tab.
+Moves the current heading down one level, so Heading 2 becomes Heading 3.
 
 ## outline.demoteToBody
-Demote to body text, in the Outline tools group of the Outlining tab.
+Turns the heading back into ordinary body text, leaving it out of the outline.
 
 ## outline.moveUp
-Move up, in the Outline tools group of the Outlining tab.
+Moves the heading under the caret, together with everything beneath it, above the previous heading of the same level. Use it to reorder sections without cutting and pasting.
 
 ## outline.moveDown
-Move down, in the Outline tools group of the Outlining tab.
+Moves the heading under the caret and its content below the next heading of the same level. Handy for reordering chapters while looking at the outline.
 
 ## outline.expand
-Expand, in the Outline tools group of the Outlining tab.
+Reveals the content that was folded under the heading at the caret. It is available only when the caret is in a heading.
 
 ## outline.collapse
-Collapse, in the Outline tools group of the Outlining tab.
+Folds the body text under the heading at the caret so only the heading shows. The button stays pressed while the heading is collapsed; run it on an expanded heading to hide its content.
 
 ## outline.showLevel
-Show level, in the Outline tools group of the Outlining tab. Asks for 1 to 9, or all.
+Opens a list of Level 1 to Level 9 and All levels, and shows headings down to the level you pick. Choosing All levels shows everything again.
 
 ## outline.showFormatting
-Show text formatting, in the Outline tools group of the Outlining tab.
+Toggles whether the outline shows text with its bold, italic and other character formatting or as plain text. It turns the outline view on if it was not already open.
 
 ## outline.firstLineOnly
-Show first line only, in the Outline tools group of the Outlining tab.
+Toggles showing only the first line of each paragraph in the outline, which makes long bodies easy to scan. It turns the outline view on if needed.
 
 ## outline.close
-Close outline view, in the Close group of the Outlining tab.
+Leaves the outline view and returns to the normal page layout. It is available only while the outline view is open.
 
 ## picture.altText
-Alt text, in the Accessibility group of the Layout tab. Asks for the description.
+Asks for a text description of the selected picture for screen readers and saves it with the picture. Use it so people who cannot see the image still get its meaning.
 
 ## object.altText
-Alt text, in the Accessibility group of the Layout tab. Asks for the description.
+Asks for a text description of the selected object, such as a shape or chart, for screen readers. The description is stored with the object.
 
 ## picture.size
-Size, in the Size group of the Layout tab. Asks for the width in points.
+Asks for a new width in points for the selected picture and scales the height to keep the proportions. The prompt starts with the current width.
 
 ## picture.reset
-Reset picture, in the Adjust group of the Layout tab.
+Undoes the size, crop and look changes on the selected picture and returns it to the original image settings. Use it when experiments with a picture went too far.
 
 ## arrange.wrap
-Wrap text, in the Wrap text group of the Layout tab. Asks for one of inline, square, topAndBottom, behind, inFront.
+Lets you choose how text flows around the selected picture: inline, square, top and bottom, behind text or in front of text. Run it again to switch to another setting.
 
 ## arrange.position
-Position, in the Position group of the Layout tab. Asks for one of left, center, right.
+Places the selected picture at the left, center or right of the page, with the text wrapping around it. It changes only the horizontal alignment.
 
 ## arrange.align
-Align, in the Arrange group of the Layout tab. Asks for left, center or right.
+In a document it aligns the selected picture to the left, center or right of the page. In a presentation it aligns the selected shape on the slide to an edge or its center (left, center, right, top, middle or bottom).
 
 ## arrange.bringForward
-Bring forward, in the Arrange group of the Layout tab.
+Moves the selected picture one step up in the stack of overlapping objects. Use it when a picture is hidden behind another one.
 
 ## arrange.sendBackward
-Send backward, in the Arrange group of the Layout tab.
+Moves the selected picture one step down in the stack of overlapping objects so that others cover it.
 
 ## arrange.selectionPane
-Selection pane, in the Arrange group of the Layout tab. Asks for the number of the object to select.
+Asks for the number of an object on the page and selects it. It is the way to reach a picture or shape that is hidden behind another one.
 
 ## styles.apply
-Apply styles, in the Styles group of the Home tab. Asks for the style name.
+Opens the list of paragraph styles, such as Heading 1 or Title, and applies the one you pick to every selected paragraph.
 
 ## styles.pane
-Styles pane, in the Styles group of the Home tab. Asks for the style to apply.
+Lists the styles used in the document with how many paragraphs use each. Pick one to apply it to the selection.
 
 ## styles.inspector
-Style inspector, in the Styles group of the Home tab.
+Shows a summary of the style and formatting of the paragraph at the caret. It only reports; nothing is changed.
 
 ## styles.delete
-Delete style, in the Styles group of the Home tab. Asks for the style to delete.
+Asks for a style name and removes it from the document. Paragraphs that used the style go back to Normal.
 
 ## format.border
-Paragraph border, in the Paragraph group of the Home tab. Asks for none, bottom or box.
+Offers none, bottom or box and draws that border around the selected paragraphs. Pick none to remove an existing border.
 
 ## picture.crop
-Crop, in the Size group of the Layout tab. Asks for percent cut from the left, top, right and bottom.
+Asks for the percent to cut from the left, top, right and bottom of the selected picture, as in 10 0 10 0. The original image is kept, so you can crop again later.
 
 ## picture.border
-Picture border, in the Picture Styles group of the Layout tab. Asks for a color as #rrggbb and a width in points, a width alone, or none.
+Asks for a color as #rrggbb and a width in points to outline the selected picture. A width alone keeps the current color, and none removes the border.
 
 ## picture.transparency
-Transparency, in the Adjust group of the Layout tab. Asks for percent, from 0 to 100.
+Asks for a percentage from 0 (opaque) to 100 and makes the selected picture that see-through. Use it to place a faded picture behind text.
 
 ## picture.corrections
-Corrections, in the Adjust group of the Layout tab. Asks for brightness and contrast in percent.
+Asks for brightness and contrast as two percentages from -100 to 100, as in 20 10, and applies them to the selected picture.
 
 ## picture.color
-Color, in the Adjust group of the Layout tab. Asks for color or grayscale.
+Switches the selected picture between its original colors and grayscale. Choose it from the list or pass color or grayscale.
 
 ## picture.effects
-Picture effects, in the Picture Styles group of the Layout tab. Asks for shadow or none.
+Adds or removes a drop shadow behind the selected picture. Choose shadow or none.
 
 ## picture.style
-Picture styles, in the Picture Styles group of the Layout tab. Asks for plain, simple frame, thick black frame, drop shadow, framed with shadow or soft.
+Offers ready-made looks for the selected picture: plain, simple frame, thick black frame, drop shadow, framed with shadow and soft. Picking one replaces the picture's current border and shadow.
 
 ## picture.change
-Change picture, in the Adjust group of the Layout tab. Asks for the image file.
+Asks for an image file and puts it in place of the selected picture, keeping its position and size settings. Use it to update a picture without redoing the layout.
 
 ## picture.compress
-Compress pictures, in the Adjust group of the Layout tab. Asks for JPEG quality 1-100 and an optional target DPI.
+Asks for a JPEG quality from 1 to 100 and an optional target resolution in DPI, then shrinks the pictures in the document. It reports the result so you can see how much smaller the file became.
 
 ## picture.removeBackground
-Remove background, in the Adjust group of the Layout tab. Asks for the colour tolerance, 0-255.
+Asks for a color tolerance from 0 to 255 and makes the picture's background color transparent. A higher tolerance removes more shades close to the background.
 
 ## view.altTextPane
-Alt text pane, in the Accessibility group of the Review tab. Asks for the item number, then its alt text.
+Lists the pictures and objects in the document that can carry alt text. Enter an item number and then its description to set it.
 
 ## tools.autocorrect
-AutoCorrect options, in the Proofing group of the Review tab. Asks for typed=replacement to add, -typed to remove, or capitalize on/off.
+Edits the replacements Office makes while you type. Add typed=replacement, remove with -typed, or turn automatic capitalization on or off.
 
 ## insert.shape
-Shapes, in the Illustrations group of the Insert tab. Asks for a shape: Rectangle, Rounded rectangle, Oval, Triangle, Diamond, Right arrow, Left arrow, Up arrow, Down arrow, Star, Heart, Callout, Rounded callout, Cloud or Line.
+Lists shapes such as Rectangle, Oval, Triangle, Diamond and arrows, and inserts the one you pick into the document. Use it for simple diagrams and callouts.
 
 ## insert.textBox
-Text box, in the Text group of the Insert tab. Asks for the text in the box.
+Asks for the text and inserts a free-floating text box containing it. Use it for captions or text that should sit apart from the main flow.
 
 ## insert.wordArt
-WordArt, in the Text group of the Insert tab. Asks for the WordArt's text.
+Asks for the text and inserts it as decorative WordArt. Restyle it afterwards with WordArt styles, Text fill and Transform.
 
 ## shape.fill
 screenshot: deck-editor
 Fills the selected shape with a colour. From a script or an agent, pass the colour by name.
 
 ## shape.outline
-Shape outline, in the Shape Styles group of the Shape Format tab. Asks for a color as #rrggbb and a width in points, or none.
+Colors and sizes the outline of the selected shape. In a document it asks for a color as #rrggbb and a width in points, or none; in a presentation it offers a color palette.
 
 ## shape.effects
-Shape effects, in the Shape Styles group of the Shape Format tab. Asks for shadow or none.
+Adds or removes a drop shadow on the selected shape. Choose shadow or none.
 
 ## shape.alignText
-Align text, in the Text group of the Shape Format tab. Asks for top, middle or bottom.
+Sets where the text sits inside the selected shape: top, middle or bottom.
 
 ## wordArt.style
-WordArt styles, in the WordArt Styles group of the Shape Format tab. Asks for Fill black, Fill blue, Fill orange, outline, Outline only or Fill gold, outline.
+Applies a preset look to the selected WordArt, such as Fill black, Fill blue, Fill orange, an outline, Outline only or Fill gold with outline.
 
 ## wordArt.textFill
-Text fill, in the WordArt Styles group of the Shape Format tab. Asks for a color as #rrggbb.
+Asks for a color as #rrggbb and fills the letters of the selected WordArt with it.
 
 ## wordArt.textOutline
-Text outline, in the WordArt Styles group of the Shape Format tab. Asks for a color as #rrggbb, or none.
+Asks for a color as #rrggbb to outline the letters of the selected WordArt, or none to remove the outline.
 
 ## shape.link
-Link, in the Shape Styles group of the Shape Format tab. Asks for a web address or #bookmark, or none.
+Makes the selected shape clickable. Enter a web address or a #bookmark in the document; leave it empty to remove the link.
 
 ## wordArt.transform
-Transform, in the WordArt Styles group of the Shape Format tab. Asks for none, archUp, archDown, wave or slantUp.
+Bends the selected WordArt into a shape: none, arch up, arch down, wave or slant up.
 
 ## view.newWindow
-New window, in the Window group of the View tab.
+Opens the same document in another window so you can look at two places at once. Edits in either window show in both.
 
 ## view.vertical
-Vertical, in the Page movement group of the View tab.
+Shows the pages stacked top to bottom and scrolls vertically. It is the usual way to read a document.
 
 ## view.sideToSide
-Side to side, in the Page movement group of the View tab.
+Lays the pages out next to each other in a row that scrolls horizontally, like the spread of a book.
 
 ## view.multiplePages
-Multiple pages, in the Zoom group of the View tab. Asks for pages per row.
+Asks how many pages to show per row and tiles that many pages across the window. Use it to judge the overall layout.
 
 ## view.marks
-Formatting marks, in the Show group of the View tab.
+Shows or hides formatting marks such as paragraph ends, spaces and tabs. It helps find stray spaces and empty paragraphs.
 
 ## view.ruler
-Ruler, in the Show group of the View tab.
+Shows or hides the ruler above the page, which displays the margins and tab positions in inches.
 
 ## view.split
-Split, in the Window group of the View tab.
+Splits the window into two panes showing the same document, so you can edit one place while reading another. Run it again to remove the split.
 
 ## view.focus
-Focus, in the Immersive group of the View tab.
+Hides the toolbar and other chrome so only the page remains. Run it again to bring them back.
 
 ## view.immersive
-Immersive reader, in the Immersive group of the View tab.
+Switches to a reading view with large text and few distractions. Run it again to return to normal editing.
 
 ## file.new
-New Document, in the File group of the File tab. Asks for document, spreadsheet, presentation or drawing.
+Asks whether to create a document, spreadsheet, presentation or drawing and opens a new empty file of that kind. The current file is not changed.
 
 ## file.open
-Open, in the File group of the File tab.
+Opens the file browser to pick an existing file from your account and loads it for editing.
 
 ## file.save
-Save, in the File group of the File tab.
+Saves the file under its current name and location. Office also saves changes as you work, so this is mainly for peace of mind.
 
 ## file.saveAs
-Save a copy, in the File group of the File tab. Asks for the copy's title.
+Asks for a title and saves a copy of the file under it, leaving the original untouched. Use it to branch a version of the file.
 
 ## file.exportDocx
-Download as Word document, in the Export group of the File tab.
+Converts the document to a Microsoft Word .docx file and downloads it. Features Word cannot hold are listed before the export.
 
 ## file.exportPdf
-Download as PDF, in the Export group of the File tab.
+Renders the document to a PDF with the same page layout and downloads it. Use it to send a file that looks the same everywhere.
 
 ## file.exportOdt
-Download as OpenDocument text, in the Export group of the File tab.
+Downloads the document as an OpenDocument text file, which LibreOffice and other open-source suites open.
 
 ## file.exportRtf
-Download as Rich text, in the Export group of the File tab.
+Downloads the document as Rich Text Format, a simple format most word processors can read. Complex layout may be simplified.
 
 ## file.exportMd
-Download as Markdown, in the Export group of the File tab.
+Downloads the document as Markdown, keeping headings, lists and emphasis as plain text markup. Layout details are dropped.
 
 ## file.exportAdoc
-Download as AsciiDoc, in the Export group of the File tab.
+Downloads the document as AsciiDoc, a plain text markup format for documentation. Headings, lists and emphasis are kept.
 
 ## file.exportTex
-Download as LaTeX, in the Export group of the File tab.
+Downloads the document as LaTeX source for use in a typesetting workflow. Page layout is not carried over.
 
 ## file.exportHtml
-Download as Web page, in the Export group of the File tab.
+Downloads the document as a web page you can publish or open in a browser.
 
 ## file.exportTxt
-Download as Plain text, in the Export group of the File tab.
+Downloads only the text of the document, with all formatting and pictures removed.
 
 ## file.exportPng
-Download as Page images, in the Export group of the File tab.
+Renders each page as an image and downloads them. Use it when you need pictures of the pages rather than an editable file.
 
 ## file.print
-Print, in the File group of the File tab.
+Sends the file to the printer through the system print dialog. It is disabled when your organization does not allow printing.
 
 ## file.encrypt
-Encrypt with password, in the Info group of the File tab. Asks for the password, or empty to remove it.
+Offers to set a password or remove the existing one. A file saved under a password cannot be opened without it, so keep the password safe.
 
 ## file.share
-Share, in the File group of the File tab.
+Opens the sharing dialog where you choose who can view or edit the file and create links to it.
 
 ## file.startApproval
-Start approval, in the File group of the File tab.
+Sends the open file through an approval workflow, asking the chosen people to approve or reject it. It reports an error if the file cannot be submitted yet.
 
 ## file.approvals
-My approvals, in the File group of the File tab.
+Opens your approvals inbox listing files waiting for you to approve or reject, with their status.
 
 ## file.apiKeys
-API keys, in the File group of the File tab.
+Opens the account page for creating and revoking API keys, which scripts and integrations use to act on your files.
 
 ## file.label
-Sensitivity label, in the File group of the File tab.
+Opens a list of sensitivity labels such as public, internal or confidential and applies your pick to the open file. Labels can restrict how the file is shared.
 
 ## file.audit
-Audit log, in the File group of the File tab.
+Opens the audit log of who did what on the server. Only administrators can use it.
 
 ## file.serverSettings
-Server settings, in the File group of the File tab.
+Opens the administration settings of the Office server. Only administrators can use it.
 
 ## file.submit
-Submit, in the File group of the File tab.
+Submits the open file for approval or review in the workflow it belongs to. It tells you when the file is not part of a workflow.
 
 ## file.close
-Close, in the File group of the File tab.
+Closes the open file and returns you to the file list. Changes are saved first, so nothing you typed is lost.
 
 ## tools.search
 screenshot: doc-editor
 Opens the command search. Type part of a command name and pick it from the list to run it.
 
 ## tools.macros
-Scripts, in the Tools group of the Tools tab.
+Opens the script editor where you write, run and manage the scripts saved with the file. Scripts can drive any command by its id.
 
 ## tools.recordMacro
-Record macro, in the Tools group of the Tools tab.
+Starts recording the commands you run. Run it again to stop, and the recording opens in the script editor to be named, saved with the file and replayed.
 
 ## view.darkMode
-Dark mode, in the Appearance group of the View tab.
+Switches the whole application between the light and dark appearance. The choice is remembered.
 
 ## cell.currency
-Currency, in the Number group of the Format tab.
+Formats the selected cells as currency with a dollar sign, thousands separators and two decimals. The underlying values are not changed.
 
 ## cell.percent
-Percent, in the Number group of the Format tab.
+Formats the selected cells as percentages with two decimals, so 0.25 shows as 25.00%.
 
 ## cell.number
-Number, in the Number group of the Format tab.
+Formats the selected cells as numbers with thousands separators and two decimals.
 
 ## cell.format
-Number format, in the Number group of the Format tab.
+Opens a list of number formats (Automatic, Number, Percent, Currency, Date, Plain text) and applies the one you pick to the selected cells.
 
 ## cell.format.0
-Automatic, in the Number format group of the Format tab.
+Returns the selected cells to automatic formatting, where Office picks a display based on what you typed.
 
 ## cell.format.1
-Number, in the Number format group of the Format tab.
+Shows the selected cells as numbers with thousands separators and two decimals.
 
 ## cell.format.2
-Percent, in the Number format group of the Format tab.
+Shows the selected cells as percentages, so 0.5 appears as 50.00%.
 
 ## cell.format.3
-Currency, in the Number format group of the Format tab.
+Shows the selected cells as currency with a dollar sign and two decimals.
 
 ## cell.format.4
-Date, in the Number format group of the Format tab.
+Shows the selected cells as dates. Use it for cells holding date values.
 
 ## cell.format.5
-Plain text, in the Number format group of the Format tab.
+Treats the selected cells as text, so entries such as 007 are shown exactly as typed.
 
 ## cell.autoSum
-Sum the numbers above, in the Formulas group of the Format tab.
+Adds a SUM formula for the numbers directly above the selected cell and puts it in that cell. It saves typing the range by hand.
 
 ## cell.bold
-Bold, in the Font group of the Format tab.
+Toggles bold on the selected cells. Run it again to remove it.
 
 ## cell.italic
-Italic, in the Font group of the Format tab.
+Slants the text of every selected cell, or straightens it again when all of them already are. Use it to set notes or labels apart from the data.
 
 ## cell.underline
-Underline, in the Font group of the Format tab.
+Draws a line under the text of every selected cell, or removes it when all of them already have one. Often used for headings or totals.
 
 ## cell.strike
-Strikethrough, in the Font group of the Format tab.
+Toggles a line through the text of the selected cells, useful for finished items.
 
 ## cell.wrap
-Wrap text, in the Alignment group of the Format tab.
+Toggles wrapping so long text in the selected cells continues on extra lines instead of running past the cell edge.
 
 ## cell.color
-Text color, in the Font group of the Format tab. Asks for a colour name or #rrggbb.
+Sets the text color of the selected cells. Pick from the palette or give a color name or #rrggbb.
 
 ## cell.fill
-Fill color, in the Font group of the Format tab. Asks for a colour name or #rrggbb.
+Sets the background color of the selected cells. Pick from the palette or give a color name or #rrggbb.
 
 ## cell.font
-Font, in the Font group of the Format tab. Asks for a font name such as Arial.
+Sets the typeface of the selected cells from a list, or by a name such as Arial.
 
 ## cell.size
-Font size, in the Font group of the Format tab. Asks for a size in points such as 14.
+Sets the font size of the selected cells, from a list or as a number of points such as 14.
 
 ## cell.borders
-Borders, in the Font group of the Format tab. Asks for all, outside, bottom or none.
+Draws borders on the selected cells: all, outside, bottom or none. None removes existing borders.
 
 ## cell.rotate
-Text direction, in the Alignment group of the Format tab. Asks for degrees from -90 to 90, or vertical.
+Turns the text in the selected cells by an angle from -90 to 90 degrees, or stacks it vertically. Handy for narrow column headings.
 
 ## cell.conditional
-Conditional formatting, in the Font group of the Format tab. Asks for greater N, less N, between A B, equal N, contains TEXT, top N, bottom N, scale or clear.
+Colors cells automatically by a rule: greater than, less than, between, equal to, containing text, top or bottom N, or a color scale. Choose clear to remove the rules.
 
 ## cell.alignLeft
-Align left, in the Alignment group of the Format tab.
+Aligns the contents of the selected cells to the left edge.
 
 ## cell.alignCenter
-Center, in the Alignment group of the Format tab.
+Centers the contents of the selected cells horizontally.
 
 ## cell.alignRight
-Align right, in the Alignment group of the Format tab.
+Aligns the contents of the selected cells to the right edge, the usual choice for numbers.
 
 ## cell.alignTop
-Align top, in the Alignment group of the Format tab.
+Places the contents of the selected cells at the top of each cell.
 
 ## cell.alignMiddle
-Align middle, in the Alignment group of the Format tab.
+Centers the contents of the selected cells vertically.
 
 ## cell.alignBottom
-Align bottom, in the Alignment group of the Format tab.
+Places the contents of the selected cells at the bottom of each cell.
 
 ## cell.validation
-Data validation, in the Data tools group of the Data tab. Asks for list A,B,C or list $F$1:$F$9, whole MIN MAX, decimal MIN MAX, length MIN MAX, or clear.
+Restricts what can be typed into the selected cells: a list of choices, or whole numbers, decimals or text lengths within a range. Use clear to remove the rule.
 
 ## cell.pickFromList
-Pick from list, in the Data tools group of the Data tab. Asks for one of the cell's choices.
+For a cell that has a list validation, asks you to choose one of its allowed values and enters it. It is disabled for cells without choices.
 
 ## data.sortAsc
-Sort sheet A to Z, in the Sort group of the Data tab.
+Sorts all the data rows of the sheet by the selected cell's column, smallest to largest or A to Z. A header row stays on top.
 
 ## data.sortDesc
-Sort sheet Z to A, in the Sort group of the Data tab.
+Sorts all the data rows of the sheet by the selected cell's column, largest to smallest or Z to A.
 
 ## data.sortRange
-Sort selected rows A to Z, in the Sort group of the Data tab.
+Sorts only the rows you selected, by the selected cell's column from A to Z, leaving the rest of the sheet in place. Select the rows first by dragging or shift-clicking.
 
 ## data.filter
-Show only rows like this cell, in the Filter group of the Data tab.
+Hides every row whose value in the selected cell's column differs from the selected cell. Use Show all rows to undo it.
 
 ## data.clearFilter
-Show all rows, in the Filter group of the Data tab.
+Removes the active filter and shows every row again. It is available only while a filter is on.
 
 ## data.removeDuplicates
-Remove duplicate rows, in the Clean up group of the Data tab.
+Deletes rows whose cells all match an earlier row, keeping the first of each. The number 1 and the text "1" count as different, and the removal can be undone.
 
 ## data.splitText
-Split text to columns, in the Clean up group of the Data tab. Asks for comma, semicolon, space, tab or any character.
+Splits text in the selected cells into neighboring columns at a separator you pick: comma, semicolon, space, tab or any character you type.
 
 ## cell.merge
-Merge cells, in the Merge group of the Cell tab.
+Joins the selected block of cells into one larger cell. It needs more than one cell selected.
 
 ## cell.unmerge
-Unmerge cells, in the Merge group of the Cell tab.
+Splits a merged cell back into separate cells. It is available only when the selected cell is merged.
 
 ## edit.clear
-Clear contents, in the Clear group of the Edit tab.
+Empties the selected cells but keeps their formatting.
 
 ## edit.clearFormat
-Clear formatting, in the Clear group of the Edit tab.
+Removes the formatting of the selected cells but keeps their values.
 
 ## edit.fillDown
-Fill down, in the Fill group of the Edit tab.
+Copies the top cell of the selection into the cells below it. Select the cell to copy together with the cells to fill.
 
 ## edit.fillRight
-Fill right, in the Fill group of the Edit tab.
+Copies the leftmost cell of the selection into the cells to its right. Select the cell to copy together with the cells to fill.
 
 ## column.addNamed
-Add named column, in the Columns group of the Rows tab. Asks for the column's name.
+Asks for a name and writes it as a new column heading just after the last heading in the header row of the selected area.
 
 ## insert.photoTable
-Table from photo, in the Camera group of the Insert tab.
+Takes a photo of a printed table with the camera, reads the text and puts it into cells as a table.
 
 ## insert.receipt
-Receipt to expense row, in the Camera group of the Insert tab.
+Takes a photo of a receipt, reads the lines and adds them as an expense row. It relies on the camera and text recognition.
 
 ## edit.goTo
-Go to cell, in the Find group of the Edit tab. Asks for A cell such as B7.
+Asks for a cell reference such as B7 and moves the selection there.
 
 ## view.formulas
-Formulas, in the Show group of the View tab.
+Shows the formulas in the cells instead of their results. Run it again to see values.
 
 ## cell.decimalMore
-More decimals, in the Number group of the Format tab.
+Shows one more decimal place in the selected number cells.
 
 ## cell.decimalLess
-Fewer decimals, in the Number group of the Format tab.
+Shows one fewer decimal place in the selected number cells.
 
 ## cell.date
-Date, in the Number group of the Format tab.
+Formats the selected cells as dates.
 
 ## cell.time
-Time, in the Number group of the Format tab.
+Formats the selected cells as times of day.
 
 ## cell.text
-Plain text, in the Number group of the Format tab.
+Formats the selected cells as plain text so entries are kept exactly as typed.
 
 ## column.width
-Column width, in the Size group of the Columns tab. Asks for Width in characters.
+Asks for a width in characters and gives it to every selected column. Use it when text is cut off or a column wastes space.
 
 ## cell.comment
-Comment, in the Notes group of the Insert tab. Asks for The comment; empty removes it.
+Asks for a note and attaches it to the selected cell. Leaving it empty removes an existing comment.
 
 ## cell.link
-Link, in the Links group of the Insert tab. Asks for A web address or #Sheet!A1; empty removes it.
+Asks for a web address or a #Sheet!A1 reference and turns the selected cell into a link. Leaving it empty removes the link.
 
 ## row.height
-Row height, in the Size group of the Rows tab. Asks for Height in points.
+Asks for a height in points and gives it to every selected row. Use it to make room for larger text or wrapped lines.
 
 ## column.autoFit
-Fit column to contents, in the Size group of the Columns tab.
+Resizes the selected columns to fit their longest entry.
 
 ## data.namedRanges
-Name the selected cells, in the Names group of the Data tab. Asks for A name such as Totals.
+Asks for a name such as Totals and gives it to the selected cells, so formulas can refer to the range by name.
 
 ## edit.pasteValues
-Paste values only, in the Clipboard group of the Edit tab.
+Pastes copied cells as plain values only, dropping their formulas and formatting.
 
 ## edit.selectAll
-Select all, in the Select group of the Edit tab.
+Selects every cell on the sheet so a following command applies to all of them.
 
 ## chart.insert
-Chart..., in the Chart group of the Insert tab.
+Opens the chart wizard to build a chart from the selected cells, where you pick the kind and its options.
 
 ## chart.column
-Column chart, in the Chart group of the Insert tab.
+Inserts a column chart of the selected cells, with vertical bars comparing values.
 
 ## chart.bar
-Bar chart, in the Chart group of the Insert tab.
+Inserts a bar chart of the selected cells, with horizontal bars comparing values.
 
 ## chart.line
-Line chart, in the Chart group of the Insert tab.
+Inserts a line chart of the selected cells, good for trends over time.
 
 ## chart.pie
-Pie chart, in the Chart group of the Insert tab.
+Inserts a pie chart of the selected cells, showing each value's share of the total.
 
 ## chart.scatter
-Scatter chart, in the Chart group of the Insert tab.
+Inserts a scatter chart of the selected cells, plotting pairs of numbers as points.
 
 ## chart.edit
-Edit chart, in the Chart group of the Insert tab.
+Reopens the selected chart so you can change its data range, kind and options.
 
 ## sheet.new
-New sheet, in the Sheets group of the Sheet tab.
+Adds an empty sheet to the workbook and switches to it. Use separate sheets to keep related tables in one file.
 
 ## sheet.rename
-Rename sheet, in the Sheets group of the Sheet tab. Asks for The sheet's name.
+Asks for a name and gives it to the current sheet; the new name shows on its tab and is what formulas on other sheets refer to.
 
 ## sheet.duplicate
-Duplicate sheet, in the Sheets group of the Sheet tab.
+Makes a copy of the current sheet, with its data and formatting, as a new sheet.
 
 ## sheet.move
-Move sheet right, in the Sheets group of the Sheet tab.
+Moves the current sheet one position to the right among the sheet tabs.
 
 ## sheet.moveLeft
-Move sheet left, in the Sheets group of the Sheet tab.
+Moves the current sheet one position to the left among the sheet tabs.
 
 ## cell.insertFunction
-Insert function, in the Functions group of the Formulas tab. Asks for a function name such as SUM.
+Asks for a function name such as SUM and enters it into the selected cell, ready for its arguments.
 
 ## sheet.color
-Tab color, in the Sheets group of the Sheet tab. Asks for a color such as Red, #2E7D32 or None.
+Asks for a color such as Red or #2E7D32, or None, and colors the current sheet's tab.
 
 ## sheet.protect
-Protect sheet, in the Sheets group of the Sheet tab.
+Locks the current sheet against edits. The button stays pressed while the sheet is protected.
 
 ## sheet.delete
-Delete sheet, in the Sheets group of the Sheet tab.
+Removes the current sheet from the workbook. It is disabled when only one sheet is left.
 
 ## data.pivot
-Pivot table, in the Tables group of the Insert tab. Asks for rows FIELD [columns FIELD] values FIELD [sum|count|average|max|min].
+Builds a pivot table that summarizes the data. Say rows FIELD, optionally columns FIELD, and values FIELD with sum, count, average, max or min.
 
 ## row.hide
-Hide rows, in the Rows group of the Rows tab.
+Hides the rows of the selection without deleting them.
 
 ## row.unhide
-Show hidden rows, in the Rows group of the Rows tab.
+Shows again the hidden rows inside the selection, so their contents can be seen and edited. Select across the gap where they were hidden first.
 
 ## column.hide
-Hide columns, in the Columns group of the Rows tab.
+Hides the columns of the selection without deleting them.
 
 ## column.unhide
-Show hidden columns, in the Columns group of the Rows tab.
+Shows again the hidden columns inside the selection, so you can see and edit their contents. Select across the gap where they were hidden first.
 
 ## row.insertAbove
-Insert row above, in the Rows group of the Rows tab.
+Inserts an empty row above the selected cell and shifts the rows below down.
 
 ## row.insertBelow
-Insert row below, in the Rows group of the Rows tab.
+Inserts an empty row below the selected cell and shifts the rows beneath it down.
 
 ## row.delete
-Delete row, in the Rows group of the Rows tab.
+Deletes the row of the selected cell and shifts the rows below up.
 
 ## column.insertLeft
-Insert column left, in the Columns group of the Rows tab.
+Inserts an empty column to the left of the selected cell and shifts the columns right.
 
 ## column.insertRight
-Insert column right, in the Columns group of the Rows tab.
+Adds an empty column to the right of the selected cell's column and moves the columns after it over by one. Formulas that point past it are adjusted.
 
 ## column.delete
-Delete column, in the Columns group of the Rows tab.
+Deletes the column of the selected cell and shifts the columns to its right left.
 
 ## view.freezeColumns
-Freeze columns left of the cell, in the Freeze group of the View tab.
+Keeps the columns to the left of the selected cell in view while you scroll sideways. Use Unfreeze panes to release them.
 
 ## view.freezeRows
-Freeze rows above the cell, in the Freeze group of the View tab.
+Keeps the rows above the selected cell in view while you scroll down, which is how a header row stays visible.
 
 ## view.unfreeze
-Unfreeze panes, in the Freeze group of the View tab.
+Releases frozen rows and columns so the whole sheet scrolls together. It is available only when something is frozen.
 
 ## insert.image
-Picture, in the Images group of the Insert tab. Asks for a file path or storage name.
+Asks for a file path or storage name and places the picture in the document or on the sheet.
 
 ## insert.part.DOCUMENT
-Live Document, in the Live part group of the Insert tab.
+Embeds a live document in this file. Edits in the original show up here.
 
 ## insert.part.DECK
-Live Presentation, in the Live part group of the Insert tab.
+Embeds a live presentation in this file. Edits in the original show up here.
 
 ## insert.part.DRAWING
-Live Drawing, in the Live part group of the Insert tab.
+Embeds a live drawing in this file. Edits in the original show up here.
 
 ## file.exportXlsx
-Download as Excel workbook, in the Export group of the File tab.
+Converts the workbook to a Microsoft Excel .xlsx file and downloads it. Use it to share a spreadsheet with someone who works in Excel.
 
 ## file.exportOds
-Download as OpenDocument spreadsheet, in the Export group of the File tab.
+Downloads the workbook as an OpenDocument spreadsheet that LibreOffice and others open.
 
 ## file.exportCsv
-Download as Comma-separated values, in the Export group of the File tab.
+Downloads the data as comma-separated text, without formatting or multiple sheets.
 
 ## slide.new
 screenshot: deck-editor
 Adds a slide after the current one, with the same layout.
 
 ## slide.duplicate
-Duplicate slide, in the Slides group of the Slides tab.
+Makes a copy of the current slide right after it, including its contents.
 
 ## slide.delete
-Delete slide, in the Slides group of the Slides tab.
+Removes the current slide from the presentation, along with everything on it. Undo brings it back if you deleted the wrong one.
 
 ## insert.rect
 screenshot: deck-editor
 Draws a rectangle in the middle of the slide and selects it, ready to move, resize or fill.
 
 ## insert.ellipse
-Ellipse, in the Shapes group of the Insert tab.
+Draws an ellipse in the middle of the slide and selects it, ready to move, resize or fill.
 
 ## insert.triangle
-Triangle, in the Shapes group of the Insert tab.
+Draws a triangle in the middle of the slide and selects it, ready to move, resize or fill.
 
 ## arrange.front
-Bring to front, in the Order group of the Arrange tab.
+Moves the selected shape in front of every other object on the slide.
 
 ## arrange.back
-Send to back, in the Order group of the Arrange tab.
+Moves the selected shape behind every other object on the slide.
 
 ## slide.present
-Present, in the Show group of the Slides tab.
+Starts the slide show from the current slide.
 
 ## slide.moveUp
-Move slide up, in the Slides group of the Slides tab.
+Moves the current slide one position earlier in the deck.
 
 ## slide.moveDown
-Move slide down, in the Slides group of the Slides tab.
+Moves the current slide one position later in the deck.
 
 ## slide.moveTo
-Move slide to, in the Slides group of the Slides tab. Asks for slide and position, such as 4 3, or 4 end.
+Asks for a slide number and a target position, such as 4 3, or 4 end to send slide 4 to the end of the deck.
 
 ## slide.hide
-Hide slide, in the Slides group of the Slides tab.
+Toggles hiding the current slide. A hidden slide stays in the deck but is skipped during the slide show.
 
 ## slide.presentFromStart
-Present from the start, in the Show group of the Slides tab.
+Starts the slide show from the first slide, whichever slide you are editing.
 
 ## slide.background
-Background, in the Slide group of the Design tab. Asks for a colour name or #rrggbb.
+Asks for a color name or #rrggbb and sets it as the current slide's background.
 
 ## slide.transition
-Transition, in the Transition group of the Transitions tab. Asks for none, fade, push, cover, uncover, wipe or zoom.
+Sets how the show changes to the current slide: none, fade, push, cover, uncover, wipe or zoom.
 
 ## slide.notes
-Speaker notes, in the Notes group of the Slides tab. Asks for the notes.
+Asks for the speaker notes for the current slide and saves them. Notes are not visible to the audience.
 
 ## edit.duplicate
-Duplicate, in the Clipboard group of the Home tab.
+Makes a copy of the selected element on the slide, offset slightly from the original.
 
 ## edit.delete
-Delete, in the Clipboard group of the Home tab.
+Removes the selected element from the slide.
 
 ## insert.line
-Line, in the Shapes group of the Insert tab.
+Draws a straight line on the slide and selects it, ready to move or resize.
 
 ## insert.arrow
-Arrow, in the Shapes group of the Insert tab.
+Draws a line with an arrowhead on the slide and selects it, ready to move or resize.
 
 ## shape.opacity
-Opacity, in the Style group of the Shape tab. Asks for a percentage such as 50.
+Asks for a percentage such as 50 and makes the selected shape that opaque, so shapes beneath show through.
 
 ## shape.rotate
-Rotate right 90 degrees, in the Rotate group of the Arrange tab. Asks for degrees, such as 45.
+Rotates the selected shape. Choosing the command turns it 90 degrees to the right, and a degrees value such as 45 sets an exact angle.
 
 ## shape.flip
-Flip horizontally, in the Rotate group of the Arrange tab.
+Mirrors the selected shape from left to right.
 
 ## shape.shadow
-Shadow, in the Picture group of the Arrange tab.
+Adds a soft drop shadow behind the selected shape, or removes it when the shape already has one. It lifts the shape visually off the page.
 
 ## shape.crop
-Crop picture, in the Picture group of the Arrange tab. Asks for percent cut from each side: left top right bottom, or one for all.
+Asks for the percent to cut from each side of the selected picture, as left top right bottom or one number for all sides.
 
 ## arrange.forward
-Bring forward, in the Order group of the Arrange tab.
+Moves the selected shape one step toward the front among overlapping objects.
 
 ## arrange.backward
-Send backward, in the Order group of the Arrange tab.
+Moves the selected shape one step toward the back among overlapping objects.
 
 ## arrange.distribute
-Distribute, in the Align group of the Arrange tab. Asks for horizontally or vertically.
+Spaces three or more selected shapes evenly, horizontally or vertically. It is disabled with fewer than three shapes selected.
 
 ## arrange.ungroup
-Ungroup, in the Group group of the Arrange tab.
+Splits the selected group back into its separate shapes. It is available only when a group is selected.
 
 ## arrange.lock
-Lock, in the Group group of the Arrange tab.
+Locks the selected shape so it cannot be moved or resized by accident. Run it again to unlock.
 
 ## format.alignLeft
-Align left, in the Paragraph group of the Home tab.
+Lines up the selected paragraphs against the left margin with a ragged right edge, the usual setting for body text.
 
 ## format.alignCenter
-Center, in the Paragraph group of the Home tab.
+Centers each line of the selected paragraphs between the margins. Typical for titles, headings and short captions.
 
 ## format.alignRight
-Align right, in the Paragraph group of the Home tab.
+Lines up the selected paragraphs against the right margin, leaving the left edge ragged. Useful for dates, signatures and numbers.
 
 ## format.bullets
-Bullets, in the Paragraph group of the Home tab.
+Turns the selected paragraphs into a bulleted list, or back into plain paragraphs.
 
 ## format.numbering
-Numbering, in the Paragraph group of the Home tab.
+Turns the selected paragraphs into a numbered list, or back into plain paragraphs.
 
 ## format.lineSpacing
-Line spacing, in the Paragraph group of the Home tab. Asks for a multiple of a line, such as 1.5.
+Asks for a multiple of a line, such as 1.5, and sets the spacing between the lines of the selected paragraphs.
 
 ## animate.add
-Add animation, in the Animation group of the Animations tab. Asks for appear, fade, fly, zoom or wipe.
+Adds an entrance animation to the selected element: appear, fade, fly, zoom or wipe. It plays when the slide is shown.
 
 ## animate.remove
-Remove animation, in the Animation group of the Animations tab.
+Removes the animation from the selected element so it appears with the slide.
 
 ## animate.order
-Animate earlier, in the Timing group of the Animations tab.
+Moves the selected element's animation one step earlier in the slide's sequence. It is disabled when the element already animates first.
 
 ## slide.size
-Slide size, in the Customize group of the Design tab. Asks for widescreen or standard.
+Switches the whole deck between widescreen and standard proportions.
 
 ## view.notes
-Speaker notes, in the Show group of the View tab.
+Shows or hides the speaker notes area under the slide.
 
 ## view.grid
-Grid, in the Show group of the View tab.
+Shows or hides a grid on the slide to help position shapes.
 
 ## view.sorter
-Slide sorter, in the Show group of the View tab.
+Switches between the slide editor and an overview of slide thumbnails where you can reorder slides.
 
 ## view.guides
-Guides, in the Show group of the View tab.
+Shows or hides smart guides that snap and align shapes to others while you drag them.
 
 ## insert.video
-Video, in the Media group of the Insert tab. Asks for a file path or storage name of an mp4, mov or mp3.
+Asks for a file path or storage name of an mp4, mov or mp3 file and adds it to the slide.
 
 ## slide.layout
-Layout, in the Slides group of the Slides tab. Asks for a layout such as Title and Content.
+Opens a list of layouts such as Title and Content and applies the one you pick to the current slide.
 
 ## slide.master
-Apply to all slides, in the Slide group of the Design tab.
+Copies the current slide's background and transition to every slide in the deck. It is disabled when the deck has only one slide.
 
 ## insert.part.SHEET
-Live Spreadsheet, in the Live part group of the Insert tab.
+Embeds a live spreadsheet in this file. Edits in the original show up here.
 
 ## file.exportPptx
-Download as PowerPoint, in the Export group of the File tab.
+Converts the presentation to a Microsoft PowerPoint .pptx file and downloads it.
 
 ## file.exportOdp
-Download as OpenDocument presentation, in the Export group of the File tab.
+Downloads the presentation as an OpenDocument (.odp) file. Use it to share slides with someone who uses LibreOffice or another OpenDocument app.
 
 ## file.exportImages
-Download as Slide images, in the Export group of the File tab.
-
+Renders every slide as an image and downloads them. Use it for pictures of the slides rather than an editable file.

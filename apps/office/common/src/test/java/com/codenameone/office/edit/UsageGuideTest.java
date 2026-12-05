@@ -99,17 +99,67 @@ public class UsageGuideTest {
         assertTrue(found.get(0).startsWith("undocumented command: format.bold"), found.get(0));
         // a heading with no words under it is not documentation
         assertEquals(1, UsageDocs.parse("## format.bold\n\n").check(cmds).size());
-        assertTrue(UsageDocs.parse("## format.bold\nMakes it bold.\n").check(cmds).isEmpty());
+        assertTrue(UsageDocs.parse("## format.bold\nMakes the selected text heavier so it stands out; run again to remove it.\n").check(cmds).isEmpty());
     }
 
     @Test
     void aMissingSceneFailsTheGate() {
         List<OfficeCommand> cmds = new ArrayList<OfficeCommand>();
         cmds.add(command("format.bold"));
-        List<String> found = UsageDocs.parse("## format.bold\nscreenshot: no-such-scene\nBold.\n").check(cmds);
+        List<String> found = UsageDocs.parse("## format.bold\nscreenshot: no-such-scene\nMakes the selected text heavier so it stands out; run again to remove it.\n").check(cmds);
         assertEquals(1, found.size(), found.toString());
         assertTrue(found.get(0).startsWith("unknown screenshot scene: no-such-scene"), found.get(0));
-        assertTrue(UsageDocs.parse("## format.bold\nscreenshot: doc-editor\nBold.\n").check(cmds).isEmpty());
+        assertTrue(UsageDocs.parse("## format.bold\nscreenshot: doc-editor\nMakes the selected text heavier so it stands out; run again to remove it.\n").check(cmds).isEmpty());
+    }
+
+    @Test
+    void fillerFailsTheGate() {
+        List<OfficeCommand> cmds = new ArrayList<OfficeCommand>();
+        cmds.add(command("format.bold"));
+        List<String> found = UsageDocs.parse("## format.bold\nBold, in the Font group of the Home tab.\n").check(cmds);
+        assertEquals(1, found.size(), found.toString());
+        assertTrue(found.get(0).startsWith("filler documentation: format.bold"), found.get(0));
+        // restating the label and place in other words is still filler
+        assertEquals(1, UsageDocs.parse("## format.bold\nBold. Home tab, Font group.\n").check(cmds).size());
+    }
+
+    @Test
+    void helpOnASectionListsItsGroups() {
+        List<OfficeCommand> group = new ArrayList<OfficeCommand>();
+        group.add(command("format.bold"));
+        List<List<OfficeCommand>> groups = new ArrayList<List<OfficeCommand>>();
+        groups.add(group);
+        String page = UsageDocs.parse("## format.bold\nMakes text heavier. More here.\n").sectionPage("Home", groups);
+        assertTrue(page.startsWith("# Home\n"), page);
+        assertTrue(page.contains("## Font"), page);
+        assertTrue(page.contains("- **Bold**: Makes text heavier."), page);
+    }
+
+    /// Every member a macro can reach on `office` (each name `getMember` answers) has a
+    /// reference line of its own that says what it does.
+    @Test
+    void everyMacroApiMemberIsDocumented() throws Exception {
+        String src = new String(java.nio.file.Files.readAllBytes(new File(
+                "src/main/java/com/codenameone/office/script/OfficeScripting.java").toPath()), "UTF-8");
+        String[][] api = OfficeScripting.apiReference();
+        String marker = "if (\"";
+        int at = src.indexOf("public Object getMember(");
+        int end = src.indexOf("public boolean setMember(", at);
+        assertTrue(at > 0 && end > at, "getMember not found");
+        int members = 0;
+        for (int i = src.indexOf(marker, at); i > 0 && i < end; i = src.indexOf(marker, i + 1)) {
+            String name = src.substring(i + marker.length(), src.indexOf('"', i + marker.length()));
+            members++;
+            String doc = null;
+            for (String[] call : api) {
+                if (call[0].startsWith(name + "(")) {
+                    doc = call[1];
+                }
+            }
+            assertNotNull(doc, "office." + name + " has no line in OfficeScripting.API");
+            assertTrue(doc.length() >= 20 && doc.indexOf(' ') > 0, "office." + name + " is not explained: " + doc);
+        }
+        assertTrue(members >= 5, "found only " + members + " office members");
     }
 
     @Test

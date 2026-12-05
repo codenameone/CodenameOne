@@ -27,6 +27,7 @@ import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Form;
+import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
 import com.codename1.ui.animations.CommonTransitions;
 import com.codename1.ui.geom.Dimension;
@@ -34,6 +35,7 @@ import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codenameone.office.commands.CommandBar;
+import com.codenameone.office.commands.Popover;
 import com.codenameone.office.commands.UsageDocs;
 import com.codenameone.office.model.PartKind;
 import com.codenameone.office.ui.Appearance;
@@ -131,30 +133,22 @@ public class UsageScreensTest {
             f.setSize(new Dimension(size[0], size[1]));
             f.setShouldCalcPreferredSize(true);
             f.layoutContainer();
-            Object bar = f.getClientProperty("usage.menu");
-            if (bar instanceof CommandBar) {
-                // the context menu, opened at the caret as a right click on the page does
-                ((CommandBar) bar).showMenu(new Rectangle(size[0] / 3, size[1] / 3, 1, 20), "Insert");
-            }
             shown[0] = f;
         });
         if (shown[0] == null) {
             fail("no builder for the declared scene " + name);
         }
-        for (int pass = 0; pass < 5; pass++) {
-            Thread.sleep(100);
-            CN.callSeriallyAndWait(() -> {
-                shown[0].setSize(new Dimension(size[0], size[1]));
-                shown[0].revalidate();
-            });
-        }
-        Image[] captured = new Image[1];
+        settle(shown[0], size);
         CN.callSeriallyAndWait(() -> {
-            Image img = Image.createImage(size[0], size[1], 0xff000000);
-            shown[0].paintComponent(img.getGraphics(), true);
-            captured[0] = img;
+            Object bar = shown[0].getClientProperty("usage.menu");
+            if (bar instanceof CommandBar) {
+                // the context menu, opened at the caret as a right click on the page does; only
+                // now, once the form has its final size, so the menu's layer is measured
+                ((CommandBar) bar).showMenu(new Rectangle(size[0] / 3, size[1] / 3, 1, 20), "Insert");
+            }
         });
-        int[] rgb = captured[0].getRGB();
+        settle(shown[0], size);
+        int[] rgb = paint(shown[0], size);
         int first = rgb[rgb.length / 2];
         boolean varied = false;
         for (int i = 0; i < rgb.length && !varied; i += 97) {
@@ -166,6 +160,81 @@ public class UsageScreensTest {
         File f = new File(OUT, UsageDocs.shotPath(name, dark, size == PHONE));
         assertTrue(f.getParentFile().isDirectory() || f.getParentFile().mkdirs(), "cannot write " + f);
         ImageIO.write(out, "png", f);
+    }
+
+    private static void settle(Form f, int[] size) throws Exception {
+        for (int pass = 0; pass < 5; pass++) {
+            Thread.sleep(100);
+            CN.callSeriallyAndWait(() -> {
+                f.setSize(new Dimension(size[0], size[1]));
+                f.revalidate();
+            });
+        }
+    }
+
+    /// The form as the screen shows it: its content, then every layered pane over it (the
+    /// popover menus live there, and painting the form alone leaves them out).
+    private static int[] paint(Form f, int[] size) throws Exception {
+        Image[] captured = new Image[1];
+        CN.callSeriallyAndWait(() -> {
+            Image img = Image.createImage(size[0], size[1], 0xff000000);
+            Graphics g = img.getGraphics();
+            f.paintComponent(g, true);
+            Container layer = f.getLayeredPane(Popover.class, false);
+            if (layer != null && layer.getComponentCount() > 0) {
+                int dx = layer.getAbsoluteX() - layer.getX();
+                int dy = layer.getAbsoluteY() - layer.getY();
+                g.translate(dx, dy);
+                layer.paintComponent(g, false);
+                g.translate(-dx, -dy);
+            }
+            captured[0] = img;
+        });
+        return captured[0].getRGB();
+    }
+
+    /// The pixels of a scene in a theme, at desktop size.
+    private static int[] pixels(String name, boolean dark) throws Exception {
+        capture(name, dark, DESKTOP);
+        BufferedImage img = ImageIO.read(new File(OUT, UsageDocs.shotPath(name, dark, false)));
+        return img.getRGB(0, 0, DESKTOP[0], DESKTOP[1], null, 0, DESKTOP[0]);
+    }
+
+    /// The context menu must be in its picture: the region where it opens differs from the
+    /// same scene without it. And a dark page must show the page, not a black rectangle.
+    @Test
+    void theMenuIsInItsPictureAndTheDarkPageIsPainted() throws Exception {
+        int[] plain = pixels("doc-editor", false);
+        int[] menu = pixels("doc-insert-menu", false);
+        int x0 = DESKTOP[0] / 3;
+        int y0 = DESKTOP[1] / 3 + 30;
+        int differ = 0;
+        for (int y = y0; y < y0 + 100; y++) {
+            for (int x = x0; x < x0 + 150; x++) {
+                if (plain[y * DESKTOP[0] + x] != menu[y * DESKTOP[0] + x]) {
+                    differ++;
+                }
+            }
+        }
+        assertTrue(differ > 1500, "the menu region matches the scene without a menu (" + differ + " px differ)");
+        int[] dark = pixels("doc-editor", true);
+        int[] seen = new int[8];
+        int distinct = 0;
+        // the page from its top margin, where the caret stands: Form.paintComponent already
+        // runs the glass pane, so the inverted surface must show more than one colour
+        for (int y = 220; y < DESKTOP[1] - 40 && distinct < seen.length; y++) {
+            for (int x = 60; x < DESKTOP[0] * 3 / 4 && distinct < seen.length; x += 3) {
+                int p = dark[y * DESKTOP[0] + x];
+                boolean known = false;
+                for (int i = 0; i < distinct; i++) {
+                    known |= seen[i] == p;
+                }
+                if (!known) {
+                    seen[distinct++] = p;
+                }
+            }
+        }
+        assertTrue(distinct > 1, "the dark page area is one uniform colour");
     }
 
     @Test
