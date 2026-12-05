@@ -1,0 +1,226 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.tools.translator;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.zip.GZIPInputStream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// The scoped interp host (`cn1.interpHostClasses`, build hint `ios.interpHostClasses`):
+/// only the listed classes, their supertypes and overrides of their methods get invoke
+/// thunks and `method` rows, while every retained class keeps its `class` row so the iOS
+/// linker resolves the type and refuses an unlisted member with `NoSuchMethodError`
+/// (InterpIOSLinker on a method id of -1) instead of calling a thunk that does not exist.
+///
+/// The invariant pinned per class: a thunk is registered for a method if and only if the
+/// sidecar has a row for it, since a row without a thunk is the crash case.
+@EnabledIf("com.codename1.tools.translator.InterpHostScopeTest#hasCompiler")
+class InterpHostScopeTest {
+
+    static boolean hasCompiler() {
+        return !CompilerHelper.getAvailableCompilers("1.8").isEmpty();
+    }
+
+    private static final String APP =
+            "public class Main {\n"
+          + "    public static class Facade {\n"
+          + "        public int cell(int r) { return r * 2; }\n"
+          + "        public String name() { return \"facade\"; }\n"
+          + "    }\n"
+          + "    public static class FacadeImpl extends Facade {\n"
+          + "        public String name() { return \"impl\"; }\n"
+          + "        public int extra(int x) { return x + 7; }\n"
+          + "    }\n"
+          + "    public static class Hidden {\n"
+          + "        public int secret(int x) { return x - 3; }\n"
+          + "    }\n"
+          + "    public static void main(String[] a) {\n"
+          + "        Facade f = a.length > 5 ? new FacadeImpl() : new Facade();\n"
+          + "        int e = a.length > 6 ? new FacadeImpl().extra(1) : 0;\n"
+          + "        System.out.println(f.name() + f.cell(2) + new Hidden().secret(4) + e);\n"
+          + "    }\n"
+          + "}\n";
+
+    @Test
+    void scopedBuildBindsOnlyListedClassesAndTheirOverrides() throws Exception {
+        Result r = translate("Main$Facade");
+        assertTrue(r.rows.contains("Main_Facade.cell"), r.rows.toString());
+        assertTrue(r.rows.contains("Main_Facade.name"), r.rows.toString());
+        // supertype closure: Object's methods are callable through a listed class
+        assertTrue(r.rows.contains("java_lang_Object.hashCode"), r.rows.toString());
+        // an override in an unlisted subclass stays callable, so dispatch from the
+        // receiver's own class cannot silently reach the parent body ...
+        assertTrue(r.rows.contains("Main_FacadeImpl.name"), r.rows.toString());
+        // ... but its new members are not
+        assertFalse(r.rows.contains("Main_FacadeImpl.extra"), r.rows.toString());
+        // unlisted: the type still resolves, no member is bound
+        assertTrue(r.classes.contains("Main_Hidden"), r.classes.toString());
+        assertFalse(r.rows.contains("Main_Hidden.secret"), r.rows.toString());
+        assertEquals(r.rowCountByClass, r.thunkCountByClass,
+                "a thunk must exist for exactly the methods with a sidecar row");
+    }
+
+    @Test
+    void fullBuildStillBindsEverything() throws Exception {
+        Result r = translate(null);
+        assertTrue(r.rows.contains("Main_Hidden.secret"), r.rows.toString());
+        assertTrue(r.rows.contains("Main_FacadeImpl.extra"), r.rows.toString());
+        assertEquals(r.rowCountByClass, r.thunkCountByClass);
+    }
+
+    private static final class Result {
+        final Set<String> classes = new HashSet<>();
+        final Set<String> rows = new HashSet<>();
+        final Map<String, Integer> rowCountByClass = new HashMap<>();
+        final Map<String, Integer> thunkCountByClass = new HashMap<>();
+    }
+
+    private Result translate(String scope) throws Exception {
+        CompilerHelper.CompilerConfig config = CompilerHelper.getAvailableCompilers("1.8").get(0);
+        Path sourceDir = Files.createTempDirectory("interp-scope-src");
+        Path classesDir = Files.createTempDirectory("interp-scope-classes");
+        Path outputDir = Files.createTempDirectory("interp-scope-out");
+        Files.write(sourceDir.resolve("Main.java"), APP.getBytes(StandardCharsets.UTF_8));
+        Path javaApiDir = Files.createTempDirectory("interp-scope-api");
+        CompilerHelper.compileJavaAPI(javaApiDir, config);
+        List<String> args = new ArrayList<>(Arrays.asList(
+                "-source", config.targetVersion, "-target", config.targetVersion));
+        args.add(CompilerHelper.useClasspath(config) ? "-classpath" : "-bootclasspath");
+        args.add(javaApiDir.toString());
+        args.addAll(Arrays.asList("-d", classesDir.toString(),
+                sourceDir.resolve("Main.java").toString()));
+        if (CompilerHelper.compile(config.jdkHome, args) != 0) {
+            throw new IllegalStateException("fixture did not compile: "
+                    + CompilerHelper.getLastErrorLog());
+        }
+        CompilerHelper.copyDirectory(javaApiDir, classesDir);
+
+        String[] keys = {"cn1.interpHost", "cn1.interpHostClasses", "cn1.onDeviceDebug"};
+        String[] prev = new String[keys.length];
+        for (int i = 0; i < keys.length; i++) {
+            prev[i] = System.getProperty(keys[i]);
+        }
+        if (scope == null) {
+            System.setProperty("cn1.interpHost", "true");
+            System.clearProperty("cn1.interpHostClasses");
+        } else {
+            System.clearProperty("cn1.interpHost");
+            System.setProperty("cn1.interpHostClasses", scope);
+        }
+        System.clearProperty("cn1.onDeviceDebug");
+        try {
+            CleanTargetIntegrationTest.runTranslator(classesDir, outputDir, "InterpScopeApp");
+        } finally {
+            for (int i = 0; i < keys.length; i++) {
+                if (prev[i] == null) {
+                    System.clearProperty(keys[i]);
+                } else {
+                    System.setProperty(keys[i], prev[i]);
+                }
+            }
+        }
+
+        Result r = new Result();
+        Map<Integer, String> ids = new HashMap<>();
+        String table = readSymbolTable(outputDir);
+        for (String line : table.split("\n")) {
+            String[] p = line.split("\t", -1);
+            if ("class".equals(p[0]) && p.length >= 3) {
+                ids.put(Integer.parseInt(p[1]), p[2]);
+                r.classes.add(p[2]);
+            }
+        }
+        for (String line : table.split("\n")) {
+            String[] p = line.split("\t", -1);
+            if ("method".equals(p[0]) && p.length >= 4) {
+                String cls = ids.get(Integer.parseInt(p[2]));
+                r.rows.add(cls + "." + p[3]);
+                r.rowCountByClass.merge(cls, 1, Integer::sum);
+            }
+        }
+        Pattern reg = Pattern.compile(
+                "__cn1_dbg_register_invoke_thunks_(\\w+)\\(void\\) \\{([^}]*)\\}");
+        List<Path> sources = Files.walk(outputDir)
+                .filter(p -> p.toString().endsWith(".c") || p.toString().endsWith(".m"))
+                .collect(Collectors.toList());
+        for (Path c : sources) {
+            String src = new String(Files.readAllBytes(c), StandardCharsets.UTF_8);
+            Matcher m = reg.matcher(src);
+            while (m.find()) {
+                int n = m.group(2).split("cn1_debugger_register_invoke_thunk\\(", -1).length - 1;
+                if (n > 0) {
+                    r.thunkCountByClass.merge(m.group(1), n, Integer::sum);
+                }
+            }
+        }
+        // Compare the fixture's own classes: JavaAPI natives and abstracts follow other rules.
+        r.rowCountByClass.keySet().removeIf(k -> !k.startsWith("Main_"));
+        r.thunkCountByClass.keySet().removeIf(k -> !k.startsWith("Main_"));
+        return r;
+    }
+
+    private static String readSymbolTable(Path outputDir) throws Exception {
+        Path symbols = Files.walk(outputDir)
+                .filter(p -> p.getFileName().toString().equals("cn1_debug_symbols.c"))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("no cn1_debug_symbols.c"));
+        String c = new String(Files.readAllBytes(symbols), StandardCharsets.UTF_8);
+        int start = c.indexOf('{', c.indexOf("cn1_debug_symbols_gz[]"));
+        int end = c.indexOf("};", start);
+        ByteArrayOutputStream raw = new ByteArrayOutputStream();
+        Matcher m = Pattern.compile("0x([0-9a-fA-F]{2})").matcher(c.substring(start, end));
+        while (m.find()) {
+            raw.write(Integer.parseInt(m.group(1), 16));
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (InputStream gz = new GZIPInputStream(new ByteArrayInputStream(raw.toByteArray()))) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = gz.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+        }
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+}

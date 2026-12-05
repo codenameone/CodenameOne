@@ -856,6 +856,7 @@ public class Parser extends ClassVisitor {
             if (BytecodeMethod.isInterpHost()) {
                 for (ByteCodeClass bc : classes) {
                     int classId = bc.getClassOffset();
+                    if (!InterpHostScope.classInScope(bc)) continue;
                     for (ByteCodeField bf : bc.getFields()) {
                         if (!bf.isStaticField()) continue;
                         int fid = getOrAssignFieldId(bc.getClsName(), bf.getFieldName());
@@ -881,7 +882,8 @@ public class Parser extends ClassVisitor {
             // be able to do regardless.
             if (BytecodeMethod.isInterpHost()) {
                 for (ByteCodeClass bc : classes) {
-                    if (bc.isIsInterface() || bc.virtualMethodList == null) {
+                    if (bc.isIsInterface() || bc.virtualMethodList == null
+                            || !InterpHostScope.classInScope(bc)) {
                         continue;
                     }
                     int classId = bc.getClassOffset();
@@ -901,7 +903,7 @@ public class Parser extends ClassVisitor {
             for (ByteCodeClass bc : classes) {
                 int classId = bc.getClassOffset();
                 for (BytecodeMethod m : bc.getMethods()) {
-                    if (m.isEliminated()) {
+                    if (m.isEliminated() || !InterpHostScope.methodInScope(bc, m)) {
                         continue;
                     }
                     String desc = m.getDesc();
@@ -1721,7 +1723,8 @@ public class Parser extends ClassVisitor {
                 bc.updateAllDependencies();
             }
             int neliminated = 0;
-            if (BytecodeMethod.isInterpHost()) {
+            InterpHostScope.prepare(classes);
+            if (BytecodeMethod.isInterpHost() && !InterpHostScope.isScoped()) {
                 // Device runtime host build: keep every class. The reachability
                 // graph is rooted in the host app's own code, but the code that
                 // actually matters hasn't been written yet -- it gets pushed
@@ -1751,6 +1754,11 @@ public class Parser extends ClassVisitor {
                 }
             } else {
                 ByteCodeClass.markDependencies(classes, nativeSources);
+                if (InterpHostScope.isScoped()) {
+                    // Scoped interp host: the classes the interpreter may call are roots,
+                    // everything else is culled as in an ordinary build.
+                    ByteCodeClass.markScopedRoots(classes);
+                }
                 Set<ByteCodeClass> unmarked = new HashSet<>(classes);
                 classes = ByteCodeClass.clearUnmarked(classes);
                 classes.forEach(unmarked::remove);

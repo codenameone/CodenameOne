@@ -121,6 +121,9 @@ public final class JavaMacros {
     ///
     /// true for the allow-listed library
     public static boolean isAllowed(String internalName) {
+        // An iOS build binds only what ios.interpHostClasses (codenameone_settings.properties)
+        // names. Keep that list a superset of what this admits, or a macro passes here and
+        // then fails on the device with NoSuchMethodError.
         if (internalName == null) {
             return false;
         }

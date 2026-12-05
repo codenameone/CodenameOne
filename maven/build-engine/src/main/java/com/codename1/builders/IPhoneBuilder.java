@@ -7112,6 +7112,12 @@ public class IPhoneBuilder extends Executor {
                 parparCmd.add("-Dcn1.cryptoKernels=" + usesCryptoKernels);
                 parparCmd.add("-Dcn1.onDeviceDebug=" + onDeviceDebug);
                 parparCmd.add("-Dcn1.interpHost=" + interpHost);
+                // The scoped form: only these classes (and their supertypes) get interpreter
+                // bindings. Ignored by the translator when ios.interpHost=true asks for all.
+                String interpHostClasses = request.getArg("ios.interpHostClasses", "").trim();
+                if (interpHostClasses.length() > 0) {
+                    parparCmd.add("-Dcn1.interpHostClasses=" + interpHostClasses);
+                }
                 parparCmd.add("-DbundleVersionNumber=" + bundleVersionNumber);
                 // The UNION of every enabled product's list, in ONE argument. These used to be
                 // mutually exclusive branches on the claim that the Mac list already covered the

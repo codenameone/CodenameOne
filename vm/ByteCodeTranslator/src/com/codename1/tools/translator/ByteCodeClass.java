@@ -679,6 +679,15 @@ public class ByteCodeClass {
         marked = false;
     }
     
+    /// Marks a scoped interp-host class as a root (see InterpHostScope).
+    static void markScopedRoots(List<ByteCodeClass> lst) {
+        for (ByteCodeClass bc : lst) {
+            if (InterpHostScope.classInScope(bc)) {
+                bc.markDependent(lst);
+            }
+        }
+    }
+
     private void markDependent(List<ByteCodeClass> lst) {
         if(marked) {
             return;
@@ -2347,7 +2356,9 @@ public class ByteCodeClass {
         boolean portInternal = clsName.startsWith("com_codename1_impl_");
         boolean nativeSidecar = clsName.startsWith("java_io_") || clsName.startsWith("java_net_")
                 || clsName.startsWith("java_nio_");
-        if (portInternal || (nativeSidecar && !BytecodeMethod.isInterpHost())) {
+        // The scoped form culls, so the markAll argument above does not hold there.
+        if (portInternal || (nativeSidecar
+                && (!BytecodeMethod.isInterpHost() || InterpHostScope.isScoped()))) {
             return;
         }
         // We emit a constructor PER class that registers all of that
@@ -2366,6 +2377,8 @@ public class ByteCodeClass {
         for (BytecodeMethod m : methods) {
             if (m.isEliminated()) continue;
             if (m.isConstructor() && !ctorThunks) continue;
+            // Thunk iff sidecar method row: a row without a thunk would crash.
+            if (!InterpHostScope.methodInScope(this, m)) continue;
             String name = m.getMethodName();
             if ("__CLINIT__".equals(name) || "<clinit>".equals(name)) continue;
             // Abstract methods have no body to call. Native methods are

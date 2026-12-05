@@ -190,6 +190,12 @@ public class BytecodeMethod implements SignatureSet {
         onDeviceDebug = "true".equalsIgnoreCase(Util.getProperty("cn1.onDeviceDebug", "false"));
 
         interpHost = "true".equalsIgnoreCase(Util.getProperty("cn1.interpHost", "false"));
+        // cn1.interpHostClasses alone turns on the scoped form (InterpHostScope); a full
+        // interpHost=true wins over any class list and means every class.
+        if (!interpHost) {
+            InterpHostScope.setClasses(Util.getProperty("cn1.interpHostClasses", null));
+            interpHost = InterpHostScope.isScoped();
+        }
         if (interpHost) {
             // Order matters: both of these deliberately override whatever the
             // properties above resolved to. An interp-host build that silently
