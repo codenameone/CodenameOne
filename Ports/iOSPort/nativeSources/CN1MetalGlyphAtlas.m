@@ -55,6 +55,12 @@
 // costs at most 1024x1024 (4 MB for a colour emoji) and never approaches a
 // device's texture limit. At that size a scaled-up edge is not visible.
 #define CN1_METAL_GLYPH_RASTER_MAX 1024
+// Bytes of oversized-glyph textures one atlas may hold. Each oversized glyph is
+// up to 1 MB (R8) or 4 MB (BGRA emoji), so a TV screen of display text or an 8x
+// zoom over a paragraph would otherwise pin tens of MB until the atlas itself
+// is evicted. Past the budget every oversized slot is dropped and re-rasterised
+// on next use, the same as tryGrowAtlas dropping packed slots.
+#define CN1_METAL_OWN_TEXTURE_BUDGET (32u * 1024u * 1024u)
 
 extern id<MTLDevice> CN1MetalDevice(void);
 
@@ -103,6 +109,7 @@ static uint64_t                atlasCacheTick = 0;
     int                                      _shelfY;
     int                                      _shelfHeight;
     int                                      _cursorX;
+    size_t                                   _ownTextureBytes; // see CN1_METAL_OWN_TEXTURE_BUDGET
 }
 @end
 
@@ -293,6 +300,7 @@ static int cn1AtlasInitialDim(void) {
 
     // Drop slots; next reference re-rasterises into the larger atlas.
     [_slots removeAllObjects];
+    _ownTextureBytes = 0;   // the oversized slots went with them
     _shelfY = CN1_METAL_ATLAS_PADDING;
     _shelfHeight = 0;
     _cursorX = CN1_METAL_ATLAS_PADDING;
@@ -331,6 +339,9 @@ static int cn1AtlasInitialDim(void) {
         return empty;
     }
 
+    // Reject absurd metrics before any float-to-int conversion: (int)ceilf of
+    // NaN or inf is undefined behaviour in C.
+    if (!isfinite(bbox.size.width) || !isfinite(bbox.size.height)) return nil;
     int gw = (int)ceilf((float)bbox.size.width)  + 2 * CN1_METAL_ATLAS_PADDING;
     int gh = (int)ceilf((float)bbox.size.height) + 2 * CN1_METAL_ATLAS_PADDING;
     // A glyph above the packing cap (large icon-font glyphs, display-size
@@ -338,13 +349,14 @@ static int cn1AtlasInitialDim(void) {
     // once did, left the space reserved and drew nothing (#6393).
     BOOL oversize = (gw > CN1_METAL_ATLAS_GLYPH_MAX || gh > CN1_METAL_ATLAS_GLYPH_MAX);
     // rasterScale maps font pixels to bitmap pixels; 1 unless the glyph is
-    // larger than CN1_METAL_GLYPH_RASTER_MAX. Absurd metrics (inf/NaN) are
-    // rejected by the isfinite test rather than allocated.
+    // larger than CN1_METAL_GLYPH_RASTER_MAX.
     float rasterScale = 1.0f;
-    if (!isfinite(bbox.size.width) || !isfinite(bbox.size.height)) return nil;
     if (gw > CN1_METAL_GLYPH_RASTER_MAX || gh > CN1_METAL_GLYPH_RASTER_MAX) {
         float longer = (float)MAX(bbox.size.width, bbox.size.height);
-        rasterScale = (float)(CN1_METAL_GLYPH_RASTER_MAX - 2 * CN1_METAL_ATLAS_PADDING) / longer;
+        // One pixel of slack below the cap: float rounding can push
+        // ceilf(longer * rasterScale) one past the target, and the MIN clamp
+        // below would then cut the glyph's last column or row.
+        rasterScale = (float)(CN1_METAL_GLYPH_RASTER_MAX - 2 * CN1_METAL_ATLAS_PADDING - 1) / longer;
         gw = MIN(CN1_METAL_GLYPH_RASTER_MAX,
                  (int)ceilf((float)bbox.size.width * rasterScale) + 2 * CN1_METAL_ATLAS_PADDING);
         gh = MIN(CN1_METAL_GLYPH_RASTER_MAX,
@@ -361,9 +373,20 @@ static int cn1AtlasInitialDim(void) {
             texture2DDescriptorWithPixelFormat:(_isColor ? MTLPixelFormatBGRA8Unorm : MTLPixelFormatR8Unorm)
             width:(NSUInteger)gw height:(NSUInteger)gh mipmapped:NO];
         desc.usage = MTLTextureUsageShaderRead;
+        size_t texBytes = (size_t)gw * (size_t)gh * (_isColor ? 4u : 1u);
+        if (_ownTextureBytes + texBytes > CN1_METAL_OWN_TEXTURE_BUDGET) {
+            NSMutableArray *drop = [[NSMutableArray alloc] init];
+            for (NSNumber *k in _slots) {
+                if (_slots[k].ownTexture != nil) [drop addObject:k];
+            }
+            [_slots removeObjectsForKeys:drop];
+            [drop release];
+            _ownTextureBytes = 0;
+        }
         ownTex = [device newTextureWithDescriptor:desc];
         CN1_TEX_NOTE("glyphOversize", ownTex);
         if (ownTex == nil) return nil;
+        _ownTextureBytes += texBytes;
         targetTex = ownTex;
     } else {
         // Shelf-pack: open a new shelf if current one is too narrow to fit.
