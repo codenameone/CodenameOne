@@ -332,6 +332,15 @@ final class Infer {
         /// in a typed slot beside an object that replaces it when a value
         /// arrives that does not fit (TypedEmit). Reads of it are guessed.
         final Map<Layouts.Cls, Set<String>> unknownStores = new IdentityHashMap<Layouts.Cls, Set<String>>();
+        /// Stores this round made of a value with no evidence yet
+        /// (Ty#UNSEEN) through a receiver of known class. Such a value is
+        /// usually one a later round types (a constructor whose class was
+        /// not reached yet); guarding the field for it at once would be for
+        /// good, since a guard is never taken back, and the guarded read
+        /// would then feed the very cycle that kept it unseen. So these wait
+        /// for the fixpoint: what is still unseen there guards its field,
+        /// and the pass runs on.
+        final Map<Layouts.Cls, Set<String>> unseenStores = new IdentityHashMap<Layouts.Cls, Set<String>>();
         /// The expressions whose value is a guess: the typed value the pass
         /// gives them holds only while every guessed value they are made of
         /// fits its guess. Typed code keeps such a value as its typed form
@@ -750,6 +759,7 @@ final class Infer {
             }
             for (rounds = 0; rounds < 2000; rounds++) {
                 changed = false;
+                unseenStores.clear();
                 for (Infer in : new ArrayList<Infer>(modules.values())) {
                     if (isLive(in)) {
                         in.walkBlock(in.body, null, in.moduleScope);
@@ -782,6 +792,18 @@ final class Infer {
                         if (isLive(in)) {
                             in.uncalled();
                         }
+                    }
+                }
+                if (!changed) {
+                    // What is still unseen at the fixpoint guards its field
+                    // (see [#unseenStores]).
+                    for (Map.Entry<Layouts.Cls, Set<String>> e : unseenStores.entrySet()) {
+                        Set<String> u = unknownStores.get(e.getKey());
+                        if (u == null) {
+                            u = new HashSet<String>();
+                            unknownStores.put(e.getKey(), u);
+                        }
+                        changed |= u.addAll(e.getValue());
                     }
                 }
                 if (!changed) {
@@ -8662,6 +8684,18 @@ final class Infer {
         // The generic view (shadow) runs the same body with untyped
         // parameters: a value it still knows is one the field really gets.
         boolean slow = recv.k != Ty.K.INST || computing || v.wide();
+        if (slow && !guessSeen && v.unseen() && recv.k == Ty.K.INST && !computing) {
+            Set<String> w = p.unseenStores.get(o);
+            if (w == null) {
+                w = new HashSet<String>();
+                p.unseenStores.put(o, w);
+            }
+            w.add(attr);
+            if (m.get(attr) == null) {
+                m.put(attr, null);
+            }
+            return;
+        }
         if (slow || guessSeen) {
             Set<String> u = p.unknownStores.get(o);
             if (u == null) {
@@ -10779,8 +10813,13 @@ final class Infer {
         shadowMiss = saved;
         // A call the guard sends to the callee's generic version has that
         // version's result, which the result of a call of a known callee
-        // already joins (see [#retOf]). Anything else is not known.
-        return builtinSig(c, miss && !fnCallee(c, fn, sc) ? Ty.UNSEEN : t, fn, sc);
+        // already joins (see [#retOf]). So does a construction of a known
+        // class: whichever `__init__` runs, the object is of the class (AWFY
+        // Richards: the generic `create_task` built a `_TaskControlBlock`
+        // that read as unknown, which guarded the scheduler's task list,
+        // and every task read through it was a guess). Anything else is
+        // not known.
+        return builtinSig(c, miss && !fnCallee(c, fn, sc) && !construction(c, t, sc) ? Ty.UNSEEN : t, fn, sc);
     }
 
     /// Calls whose result [BuiltinSigs] types: the emitters convert the
