@@ -1,0 +1,5 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Sat Dec 05 22:05:22 UTC 2026
+sqlite-jdbc-3.53.4.0-javadoc.jar>google-maven-central=
+sqlite-jdbc-3.53.4.0.pom>google-maven-central=
+sqlite-jdbc-3.53.4.0.jar>google-maven-central=

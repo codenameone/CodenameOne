@@ -1,0 +1,5 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Sat Dec 05 22:03:17 UTC 2026
+ffmpeg-7.1-1.5.11.pom>google-maven-central=
+ffmpeg-7.1-1.5.11-linux-x86_64.jar>google-maven-central=
+ffmpeg-7.1-1.5.11.jar>google-maven-central=

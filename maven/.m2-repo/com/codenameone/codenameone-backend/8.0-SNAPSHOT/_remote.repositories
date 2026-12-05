@@ -1,0 +1,5 @@
+#NOTE: This is a Maven Resolver internal implementation file, its format can be changed without prior notice.
+#Sat Dec 05 22:05:12 UTC 2026
+codenameone-backend-8.0-SNAPSHOT-parparvm-sources.jar>=
+codenameone-backend-8.0-SNAPSHOT.jar>=
+codenameone-backend-8.0-SNAPSHOT.pom>=
