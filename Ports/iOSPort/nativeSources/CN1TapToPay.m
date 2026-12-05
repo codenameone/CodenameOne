@@ -62,6 +62,7 @@ extern NSString *toNSString(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT str);
 #define CN1T_CANCELED 2
 #define CN1T_FAILED 3
 #define CN1T_ERROR 4
+#define CN1T_UNKNOWN 5
 
 static JAVA_OBJECT cn1tJString(NSString *s) {
     return s == nil ? JAVA_NULL : fromNSString(getThreadLocalData(), s);
@@ -231,8 +232,8 @@ static void cn1tConfirm(int requestId, SCPPaymentIntent *intent) {
                 // Stripe: a confirm that fails for any other reason than a
                 // decline (network, timeout) may still have charged the card,
                 // so it is not reported as FAILED, which invites a retry.
-                status = CN1T_ERROR;
-                message = [NSString stringWithFormat:@"The payment's outcome is unknown; check PaymentIntent %@ on the server before charging again (%@)",
+                status = CN1T_UNKNOWN;
+                message = [NSString stringWithFormat:@"The payment's outcome is unknown; check PaymentIntent %@ before charging again (%@)",
                         transactionId, error.localizedDescription];
             }
             cn1tOnMain(^{ cn1tFinish(requestId, status, transactionId, message); });

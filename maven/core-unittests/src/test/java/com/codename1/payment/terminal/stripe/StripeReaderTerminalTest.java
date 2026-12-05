@@ -61,7 +61,9 @@ class StripeReaderTerminalTest extends UITestBase {
         TerminalResult r = await(new Immediate(t).collect(new TerminalPaymentRequest(450, "USD")));
         assertEquals(TerminalResult.Status.APPROVED, r.getStatus());
         assertEquals("pi_1", r.getTransactionId());
-        assertEquals(3, t.sent.size());
+        // The fourth request reads the PaymentIntent's details; unanswered,
+        // the approval still stands.
+        assertEquals(4, t.sent.size());
         assertTrue(t.sent.get(0).url.endsWith("/v1/payment_intents"));
         assertTrue(t.sent.get(0).body.contains("currency=usd"), t.sent.get(0).body);
         assertTrue(t.sent.get(0).body.contains("card_present"));
@@ -77,8 +79,9 @@ class StripeReaderTerminalTest extends UITestBase {
         TerminalResult r = await(new Immediate(t).collect(
                 new TerminalPaymentRequest(450, "USD").setProviderReference("pi_9")));
         assertTrue(r.isApproved());
-        assertEquals(1, t.sent.size());
+        assertEquals(2, t.sent.size());
         assertTrue(t.sent.get(0).body.contains("payment_intent=pi_9"));
+        assertTrue(t.sent.get(0).body.contains("skip_tipping"));
     }
 
     @Test
@@ -247,5 +250,107 @@ class StripeReaderTerminalTest extends UITestBase {
         p.cancelRequested = true;
         assertTrue(term.evaluate(p, new java.util.HashMap<String, Object>()));
         assertEquals(TerminalResult.Status.CANCELED, p.out.get().getStatus());
+    }
+
+    @Test
+    void approvalCarriesAmountsTipAndCardFields() {
+        ScriptedTransport t = new ScriptedTransport()
+                .answer(200, "{\"id\":\"pi_1\"}")
+                .answer(200, "{\"action\":{\"status\":\"succeeded\"}}")
+                .answer(200, "{\"id\":\"pi_1\",\"status\":\"succeeded\",\"amount\":1100,"
+                        + "\"amount_received\":1100,\"currency\":\"usd\",\"amount_details\":{\"tip\":{\"amount\":100}},"
+                        + "\"metadata\":{\"reference\":\"order-1\"},\"latest_charge\":{\"payment_method_details\":"
+                        + "{\"card_present\":{\"brand\":\"visa\",\"last4\":\"4242\",\"read_method\":\"contactless_emv\","
+                        + "\"receipt\":{\"authorization_code\":\"A1\",\"cardholder_verification_method\":\"online_pin\"}}}}}");
+        TerminalResult r = await(new Immediate(t).collect(new TerminalPaymentRequest(1000, "USD")
+                .setReference("order-1").setAskForTip(true)));
+        assertTrue(r.isApproved());
+        assertEquals(1100, r.getApprovedAmount());
+        assertEquals(100, r.getTipAmount());
+        assertEquals("USD", r.getCurrency());
+        assertEquals("order-1", r.getReference());
+        assertEquals("visa", r.getReceipt().getBrand());
+        assertEquals(com.codename1.payment.terminal.CardReceipt.EntryMode.CONTACTLESS, r.getReceipt().getEntryMode());
+        assertEquals(com.codename1.payment.terminal.CardReceipt.Verification.PIN, r.getReceipt().getVerification());
+        assertTrue(t.sent.get(0).body.contains("metadata%5Breference%5D=order-1"));
+        assertTrue(t.sent.get(1).body.contains("amount_eligible%5D=1000"), t.sent.get(1).body);
+    }
+
+    @Test
+    void preAuthorizationUsesManualCaptureAndCaptures() {
+        ScriptedTransport t = new ScriptedTransport()
+                .answer(200, "{\"id\":\"pi_1\"}")
+                .answer(200, "{\"action\":{\"status\":\"succeeded\"}}")
+                .answer(200, "{\"id\":\"pi_1\",\"status\":\"requires_capture\",\"amount\":500,"
+                        + "\"amount_capturable\":500,\"currency\":\"usd\"}")
+                .answer(200, "{\"id\":\"pi_1\",\"status\":\"succeeded\",\"amount_received\":450,\"currency\":\"usd\"}");
+        Immediate term = new Immediate(t);
+        TerminalResult auth = await(term.collect(new TerminalPaymentRequest(500, "USD").setPreAuthorization(true)));
+        assertTrue(auth.isApproved());
+        assertEquals(500, auth.getApprovedAmount());
+        assertTrue(t.sent.get(0).body.contains("capture_method=manual"));
+        TerminalResult cap = await(term.capture("pi_1", 450, "USD"));
+        assertTrue(cap.isApproved());
+        assertEquals(450, cap.getApprovedAmount());
+        assertTrue(t.sent.get(3).url.endsWith("/v1/payment_intents/pi_1/capture"));
+        assertTrue(t.sent.get(3).body.contains("amount_to_capture=450"));
+    }
+
+    @Test
+    void refundsByPaymentIntentAndRefusesUnlinked() {
+        ScriptedTransport t = new ScriptedTransport()
+                .answer(200, "{\"id\":\"re_1\",\"status\":\"succeeded\",\"amount\":300,\"currency\":\"usd\"}");
+        Immediate term = new Immediate(t);
+        TerminalResult r = await(term.refund(new com.codename1.payment.terminal.TerminalRefundRequest(300, "USD")
+                .setOriginalTransactionId("pi_1")));
+        assertTrue(r.isApproved());
+        assertEquals("re_1", r.getTransactionId());
+        assertTrue(t.sent.get(0).url.endsWith("/v1/refunds"));
+        AsyncResource<TerminalResult> unlinked = term.refund(
+                new com.codename1.payment.terminal.TerminalRefundRequest(300, "USD"));
+        assertTrue(unlinked.isDone());
+        assertThrowsAsync(unlinked, UnsupportedOperationException.class);
+    }
+
+    @Test
+    void aLostCaptureAnswerIsAnUnknownOutcome() {
+        ScriptedTransport t = new ScriptedTransport().drop();
+        AsyncResource<TerminalResult> r = new Immediate(t).capture("pi_1", 450, "USD");
+        assertThrowsAsync(r, com.codename1.payment.terminal.TerminalOutcomeUnknownException.class);
+    }
+
+    @Test
+    void lookupFindsByReference() {
+        ScriptedTransport t = new ScriptedTransport()
+                .answer(200, "{\"data\":[{\"id\":\"pi_7\",\"status\":\"canceled\",\"amount\":100,\"currency\":\"usd\"}]}")
+                .answer(200, "{\"data\":[]}");
+        Immediate term = new Immediate(t);
+        TerminalResult r = await(term.lookup("order-7"));
+        assertEquals(TerminalResult.Status.CANCELED, r.getStatus());
+        assertEquals("pi_7", r.getTransactionId());
+        assertTrue(t.sent.get(0).url.contains("/v1/payment_intents/search"));
+        AsyncResource<TerminalResult> missing = term.lookup("order-8");
+        assertThrowsAsync(missing, java.io.IOException.class);
+    }
+
+    @Test
+    void unsupportedOptionsAreRefusedUpFront() {
+        ScriptedTransport t = new ScriptedTransport();
+        AsyncResource<TerminalResult> r = new Immediate(t).collect(
+                new TerminalPaymentRequest(1000, "USD").setCashbackAmount(200));
+        assertThrowsAsync(r, UnsupportedOperationException.class);
+        assertEquals(0, t.sent.size());
+    }
+
+    static void assertThrowsAsync(AsyncResource<?> r, Class<? extends Throwable> type) {
+        assertTrue(r.isDone(), "answered");
+        Throwable[] seen = new Throwable[1];
+        r.except(e -> seen[0] = e);
+        assertNotNull(seen[0], "failed");
+        Throwable e = seen[0];
+        while (!type.isInstance(e) && e.getCause() != null && e.getCause() != e) {
+            e = e.getCause();
+        }
+        assertTrue(type.isInstance(e), "expected " + type.getSimpleName() + " but got " + seen[0]);
     }
 }

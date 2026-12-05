@@ -37,6 +37,10 @@ public final class TerminalPaymentRequest {
     private final String currency;
     private String reference;
     private String providerReference;
+    private boolean preAuthorization;
+    private boolean askForTip;
+    private long tipAmount;
+    private long cashbackAmount;
 
     /// #### Parameters
     ///
@@ -65,8 +69,9 @@ public final class TerminalPaymentRequest {
     }
 
     /// The app's own identifier for the sale, such as an order number.
-    /// Sent to providers that record one (Adyen's sale transaction ID); may
-    /// be null.
+    /// Sent to providers that record one, and what
+    /// [PaymentTerminal#lookup(String)] finds the payment by; may be null,
+    /// but a sale without one cannot be looked up after contact is lost.
     public String getReference() {
         return reference;
     }
@@ -83,7 +88,8 @@ public final class TerminalPaymentRequest {
 
     /// The provider-side payment this request completes, created by the
     /// app's server: a Stripe PaymentIntent's client secret for `TapToPay`,
-    /// or its ID (`pi_...`) for `StripeReaderTerminal`. Adyen needs none.
+    /// or its ID (`pi_...`) for `StripeReaderTerminal`. Most terminals need
+    /// none.
     public String getProviderReference() {
         return providerReference;
     }
@@ -95,6 +101,80 @@ public final class TerminalPaymentRequest {
     /// this request
     public TerminalPaymentRequest setProviderReference(String providerReference) {
         this.providerReference = providerReference;
+        return this;
+    }
+
+    /// True to reserve the amount rather than charge it; the money moves
+    /// only on [PaymentTerminal#capture(String, long, String)]. Needs
+    /// [TerminalOperation#PRE_AUTHORIZATION].
+    public boolean isPreAuthorization() {
+        return preAuthorization;
+    }
+
+    /// Sets [#isPreAuthorization()].
+    ///
+    /// #### Returns
+    ///
+    /// this request
+    public TerminalPaymentRequest setPreAuthorization(boolean preAuthorization) {
+        this.preAuthorization = preAuthorization;
+        return this;
+    }
+
+    /// True to let the customer add a tip on the terminal before the card
+    /// is read. The tip comes back as [TerminalResult#getTipAmount()]. Needs
+    /// [TerminalOperation#TIPPING].
+    public boolean isAskForTip() {
+        return askForTip;
+    }
+
+    /// Sets [#isAskForTip()].
+    ///
+    /// #### Returns
+    ///
+    /// this request
+    public TerminalPaymentRequest setAskForTip(boolean askForTip) {
+        this.askForTip = askForTip;
+        return this;
+    }
+
+    /// A tip the app already knows, in the minor unit, included in
+    /// [#getAmount()] -- the terminal shows and reports it separately.
+    /// Zero for none.
+    public long getTipAmount() {
+        return tipAmount;
+    }
+
+    /// Sets [#getTipAmount()].
+    ///
+    /// #### Returns
+    ///
+    /// this request
+    public TerminalPaymentRequest setTipAmount(long tipAmount) {
+        if (tipAmount < 0 || tipAmount > amount) {
+            throw new IllegalArgumentException("tip must be between 0 and the amount: " + tipAmount);
+        }
+        this.tipAmount = tipAmount;
+        return this;
+    }
+
+    /// Cash handed to the customer, in the minor unit, charged on top of
+    /// [#getAmount()]. Zero for none. Needs [TerminalOperation#CASHBACK],
+    /// and most acquirers allow it only for debit cards.
+    public long getCashbackAmount() {
+        return cashbackAmount;
+    }
+
+    /// Sets [#getCashbackAmount()].
+    ///
+    /// #### Returns
+    ///
+    /// this request
+    public TerminalPaymentRequest setCashbackAmount(long cashbackAmount) {
+        if (cashbackAmount < 0) {
+            throw new IllegalArgumentException("cashback must not be negative: " + cashbackAmount);
+        }
+        this.cashbackAmount = cashbackAmount;
         return this;
     }
 }

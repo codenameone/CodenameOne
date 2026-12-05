@@ -23,6 +23,7 @@
 package com.codename1.payment.terminal.tap;
 
 import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalOperation;
 import com.codename1.payment.terminal.TerminalPaymentRequest;
 import com.codename1.payment.terminal.TerminalResult;
 import com.codename1.payment.terminal.spi.TapToPayBridge;
@@ -82,7 +83,7 @@ import com.codename1.util.AsyncResource;
 ///
 /// Referencing this package is what adds the Stripe Terminal SDK to an
 /// Android or iOS build; an app that does not use it carries none of it.
-public final class TapToPay implements PaymentTerminal {
+public final class TapToPay extends PaymentTerminal {
     private final ConnectionTokenProvider tokens;
     private final String locationId;
     private String merchantDisplayName;
@@ -154,8 +155,21 @@ public final class TapToPay implements PaymentTerminal {
     /// #### Returns
     ///
     /// the outcome, delivered on the EDT
+    /// Sales only. A pre-authorization,
+    /// capture, refund or reversal is decided by the PaymentIntent your
+    /// server creates (`capture_method=manual`) and carried out with its
+    /// secret key, so the app never asks for one here.
+    @Override
+    public boolean supports(TerminalOperation operation) {
+        return operation == TerminalOperation.SALE;
+    }
+
     @Override
     public AsyncResource<TerminalResult> collect(TerminalPaymentRequest request) {
+        TerminalOperation missing = missingCapability(request);
+        if (missing != null) {
+            return unsupported(missing);
+        }
         AsyncResource<TerminalResult> out = new AsyncResource<TerminalResult>();
         TapToPayBridge bridge = Display.getInstance().getTapToPayBridge();
         if (bridge == null || !bridge.isDeviceSupported()) {
@@ -172,7 +186,7 @@ public final class TapToPay implements PaymentTerminal {
             out.error(new IllegalStateException("A Tap to Pay payment is already in progress"));
             return out;
         }
-        int id = TapToPayCallbacks.register(this, out);
+        int id = TapToPayCallbacks.register(this, out, request.getReference());
         currentRequest = id;
         bridge.collect(id, secret, request.getAmount(), request.getCurrency(),
                 locationId, merchantDisplayName, simulated);

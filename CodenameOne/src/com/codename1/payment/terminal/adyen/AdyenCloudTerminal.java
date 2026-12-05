@@ -24,9 +24,13 @@ package com.codename1.payment.terminal.adyen;
 
 import com.codename1.io.JSONParser;
 import com.codename1.io.Log;
+import com.codename1.payment.terminal.CardReceipt;
 import com.codename1.payment.terminal.HttpTerminalTransport;
 import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
 import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalRefundRequest;
 import com.codename1.payment.terminal.TerminalResult;
 import com.codename1.payment.terminal.TerminalTransport;
 import com.codename1.ui.CN;
@@ -34,7 +38,9 @@ import com.codename1.util.AsyncResource;
 import java.io.IOException;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
 
@@ -61,7 +67,21 @@ import java.util.TimeZone;
 ///
 /// Starts against Adyen's test environment; call [#setLive(boolean)] for
 /// production.
-public class AdyenCloudTerminal implements PaymentTerminal {
+///
+/// #### What else it does
+///
+/// - Pre-authorizations (`authorisationType=PreAuth`); capture them from
+///   your server with Adyen's Checkout API, which needs the secret key this
+///   class must not hold.
+/// - [#reverse(String)] reverses a payment by its PSP reference.
+/// - [#refund(TerminalRefundRequest)] refunds a payment by its PSP
+///   reference, or, without one, pays the amount to whichever card is
+///   presented (an unlinked refund, which the merchant account must allow).
+/// - Tipping on the terminal and cashback.
+/// - [#lookup(String)] asks the terminal what became of a payment this
+///   object started, by its reference.
+/// - Receipt lines and card fields from the terminal's `PaymentReceipt`.
+public class AdyenCloudTerminal extends PaymentTerminal {
     private static final String TEST_BASE = "https://terminal-api-test.adyen.com";
     /// How often a lost answer is followed up with a status request: past
     /// the 150 seconds a terminal waits for a card.
@@ -78,7 +98,10 @@ public class AdyenCloudTerminal implements PaymentTerminal {
 
     private AsyncResource<TerminalResult> pending;
     private String pendingServiceId;
+    private String pendingCategory;
     private boolean cancelRequested;
+    /// ServiceIDs of the payments started here, by reference, for lookup.
+    private final Map<String, String> serviceIds = new HashMap<String, String>();
 
     /// #### Parameters
     ///
@@ -130,35 +153,157 @@ public class AdyenCloudTerminal implements PaymentTerminal {
     }
 
     @Override
+    public boolean supports(TerminalOperation operation) {
+        switch (operation) {
+            case SALE:
+            case PRE_AUTHORIZATION:
+            case REVERSAL:
+            case REFUND:
+            case UNLINKED_REFUND:
+            case LOOKUP:
+            case TIPPING:
+            case CASHBACK:
+            case RECEIPT_DATA:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    @Override
     public AsyncResource<TerminalResult> collect(TerminalPaymentRequest request) {
+        TerminalOperation missing = missingCapability(request);
+        if (missing != null) {
+            return unsupported(missing);
+        }
+        String serviceId = nextServiceId();
+        String reference = request.getReference() != null ? request.getReference() : serviceId;
+        StringBuilder acquirer = new StringBuilder();
+        if (request.isPreAuthorization()) {
+            acquirer.append("authorisationType=PreAuth");
+        }
+        if (request.isAskForTip()) {
+            acquirer.append(acquirer.length() > 0 ? "&" : "").append("tenderOption=AskGratuity");
+        }
+        StringBuilder amounts = new StringBuilder();
+        amounts.append("{\"Currency\":").append(quote(request.getCurrency()))
+                .append(",\"RequestedAmount\":").append(majorUnits(request.getAmount(), request.getCurrency()));
+        if (request.getTipAmount() > 0) {
+            amounts.append(",\"TipAmount\":").append(majorUnits(request.getTipAmount(), request.getCurrency()));
+        }
+        if (request.getCashbackAmount() > 0) {
+            amounts.append(",\"CashBackAmount\":")
+                    .append(majorUnits(request.getCashbackAmount(), request.getCurrency()));
+        }
+        amounts.append('}');
+        String body = "\"PaymentRequest\":{" + saleData(reference, acquirer.toString()) + ","
+                + "\"PaymentTransaction\":{\"AmountsReq\":" + amounts + "}}";
+        return run("Payment", serviceId, reference, body);
+    }
+
+    @Override
+    public AsyncResource<TerminalResult> refund(TerminalRefundRequest request) {
+        String serviceId = nextServiceId();
+        String reference = request.getReference() != null ? request.getReference() : serviceId;
+        String original = "";
+        if (!request.isUnlinked()) {
+            original = ",\"OriginalPOITransaction\":{\"POITransactionID\":{\"TransactionID\":"
+                    + quote(request.getOriginalTransactionId()) + ",\"TimeStamp\":" + quote(timestamp()) + "}}";
+        }
+        String body = "\"PaymentRequest\":{" + saleData(reference, "") + ","
+                + "\"PaymentTransaction\":{\"AmountsReq\":{\"Currency\":" + quote(request.getCurrency())
+                + ",\"RequestedAmount\":" + majorUnits(request.getAmount(), request.getCurrency()) + "}"
+                + original + "},\"PaymentData\":{\"PaymentType\":\"Refund\"}}";
+        return run("Payment", serviceId, reference, body);
+    }
+
+    @Override
+    public AsyncResource<TerminalResult> reverse(String transactionId) {
+        if (transactionId == null || transactionId.length() == 0) {
+            return failed(new IllegalArgumentException("transactionId"));
+        }
+        String serviceId = nextServiceId();
+        String body = "\"ReversalRequest\":{\"OriginalPOITransaction\":{\"POITransactionID\":{"
+                + "\"TransactionID\":" + quote(transactionId) + ",\"TimeStamp\":" + quote(timestamp()) + "}},"
+                + "\"ReversalReason\":\"MerchantCancel\"}";
+        return run("Reversal", serviceId, null, body);
+    }
+
+    /// Asks the terminal what became of a payment started by this object,
+    /// by the reference it was started with. The terminal keeps its recent
+    /// transactions only, and a payment started by another process cannot
+    /// be found this way; look those up in Adyen's Customer Area or through
+    /// your server's webhooks.
+    @Override
+    public AsyncResource<TerminalResult> lookup(String reference) {
         final AsyncResource<TerminalResult> out = new AsyncResource<TerminalResult>();
-        if (pending != null) {
-            out.error(new IllegalStateException("A payment is already in progress on " + poiId));
+        String serviceId = reference == null ? null : serviceIds.get(reference);
+        if (serviceId == null) {
+            out.error(new IOException("No payment with reference " + reference + " was started here"));
             return out;
         }
-        final String serviceId = nextServiceId();
+        transport.send("POST", base + "/sync", headers(), "application/json",
+                statusRequest("Payment", serviceId), new TerminalTransport.Callback() {
+                    @Override
+                    public void onResponse(int status, String responseBody) {
+                        TerminalResult r = null;
+                        if (status >= 200 && status < 300) {
+                            try {
+                                r = parseStatusResponse(responseBody, false);
+                            } catch (IOException e) {
+                                r = null;
+                            }
+                        }
+                        if (r != null) {
+                            out.complete(r);
+                        } else {
+                            out.error(new TerminalOutcomeUnknownException("The terminal could not report the"
+                                    + " payment yet; ask again shortly", null));
+                        }
+                    }
+
+                    @Override
+                    public void onError(Throwable error) {
+                        out.error(error);
+                    }
+                });
+        return out;
+    }
+
+    private String saleData(String reference, String acquirerData) {
+        return "\"SaleData\":{\"SaleTransactionID\":{\"TransactionID\":" + quote(reference)
+                + ",\"TimeStamp\":" + quote(timestamp()) + "}"
+                + (acquirerData.length() > 0 ? ",\"SaleToAcquirerData\":" + quote(acquirerData) : "")
+                + "}";
+    }
+
+    /// Sends one request of `category` (Payment or Reversal) and follows a
+    /// lost answer up with status requests.
+    private AsyncResource<TerminalResult> run(final String category, final String serviceId, String reference,
+            String requestBody) {
+        final AsyncResource<TerminalResult> out = new AsyncResource<TerminalResult>();
+        if (pending != null) {
+            out.error(new IllegalStateException("An operation is already in progress on " + poiId));
+            return out;
+        }
         pending = out;
         pendingServiceId = serviceId;
+        pendingCategory = category;
         cancelRequested = false;
-        String reference = request.getReference() != null ? request.getReference() : serviceId;
-        String body = "{\"SaleToPOIRequest\":{"
-                + header("Payment", serviceId) + ","
-                + "\"PaymentRequest\":{"
-                + "\"SaleData\":{\"SaleTransactionID\":{\"TransactionID\":" + quote(reference)
-                + ",\"TimeStamp\":" + quote(timestamp()) + "}},"
-                + "\"PaymentTransaction\":{\"AmountsReq\":{\"Currency\":" + quote(request.getCurrency())
-                + ",\"RequestedAmount\":" + majorUnits(request.getAmount(), request.getCurrency())
-                + "}}}}}";
+        if (reference != null) {
+            serviceIds.put(reference, serviceId);
+        }
+        String body = "{\"SaleToPOIRequest\":{" + header(category, serviceId) + "," + requestBody + "}}";
         if (transport instanceof HttpTerminalTransport
                 && !((HttpTerminalTransport) transport).prepareForLongRequest()) {
             Log.p("AdyenCloudTerminal: one network thread is busy; cancel() will reach the terminal"
-                    + " only after the payment request ends", Log.WARNING);
+                    + " only after the request ends", Log.WARNING);
         }
         transport.send("POST", base + "/sync", headers(), "application/json", body,
                 new TerminalTransport.Callback() {
                     @Override
                     public void onResponse(int status, String responseBody) {
-                        if (pending != out) { //NOPMD CompareObjectsWithEquals - identity: is this still the payment in flight
+                        if (pending != out) { //NOPMD CompareObjectsWithEquals - identity: is this still the operation in flight
                             return;
                         }
                         if (status == 429 || status >= 500
@@ -168,19 +313,20 @@ public class AdyenCloudTerminal implements PaymentTerminal {
                             return;
                         }
                         if (status < 200 || status >= 300) {
+                            // Rejected before it reached the terminal.
                             fail(new IOException("Adyen answered HTTP " + status + ": " + responseBody));
                             return;
                         }
                         try {
                             finish(parseResponse(responseBody, cancelRequested));
                         } catch (IOException e) {
-                            fail(e);
+                            checkStatus(out, serviceId, 0);
                         }
                     }
 
                     @Override
                     public void onError(Throwable error) {
-                        if (pending == out) { //NOPMD CompareObjectsWithEquals - identity: is this still the payment in flight
+                        if (pending == out) { //NOPMD CompareObjectsWithEquals - identity: is this still the operation in flight
                             // A dropped connection says nothing about the
                             // payment, which may have been charged: ask.
                             checkStatus(out, serviceId, 0);
@@ -197,14 +343,14 @@ public class AdyenCloudTerminal implements PaymentTerminal {
         }
         cancelRequested = true;
         // The synchronous payment request answers with the outcome.
-        sendAbort(pendingServiceId);
+        sendAbort(pendingServiceId, pendingCategory);
     }
 
-    private void sendAbort(String serviceId) {
+    private void sendAbort(String serviceId, String category) {
         String body = "{\"SaleToPOIRequest\":{"
                 + header("Abort", nextServiceId()) + ","
                 + "\"AbortRequest\":{\"AbortReason\":\"MerchantAbort\",\"MessageReference\":{"
-                + "\"MessageCategory\":\"Payment\",\"SaleID\":" + quote(saleId)
+                + "\"MessageCategory\":" + quote(category) + ",\"SaleID\":" + quote(saleId)
                 + ",\"ServiceID\":" + quote(serviceId) + "}}}}";
         transport.send("POST", base + "/async", headers(), "application/json", body,
                 TerminalTransport.IGNORE);
@@ -222,17 +368,13 @@ public class AdyenCloudTerminal implements PaymentTerminal {
         if (attempt >= STATUS_ATTEMPTS) {
             // Stop the terminal from finishing a payment nobody is waiting
             // for any more; it may still have been charged already.
-            sendAbort(serviceId);
-            fail(new IOException("The answer from Adyen was lost and the payment's outcome is unknown;"
-                    + " look up sale " + saleId + " service " + serviceId + " before charging again"));
+            sendAbort(serviceId, pendingCategory);
+            fail(new TerminalOutcomeUnknownException("The answer from Adyen was lost and the outcome is unknown;"
+                    + " look up sale " + saleId + " service " + serviceId + " before charging again", serviceId));
             return;
         }
-        String body = "{\"SaleToPOIRequest\":{"
-                + header("TransactionStatus", nextServiceId()) + ","
-                + "\"TransactionStatusRequest\":{\"ReceiptReprintFlag\":false,"
-                + "\"MessageReference\":{\"MessageCategory\":\"Payment\",\"SaleID\":" + quote(saleId)
-                + ",\"ServiceID\":" + quote(serviceId) + "}}}}";
-        transport.send("POST", base + "/sync", headers(), "application/json", body,
+        transport.send("POST", base + "/sync", headers(), "application/json",
+                statusRequest(pendingCategory, serviceId),
                 new TerminalTransport.Callback() {
                     @Override
                     public void onResponse(int status, String responseBody) {
@@ -259,6 +401,15 @@ public class AdyenCloudTerminal implements PaymentTerminal {
                         retryStatus(out, serviceId, attempt);
                     }
                 });
+    }
+
+    private String statusRequest(String category, String serviceId) {
+        return "{\"SaleToPOIRequest\":{"
+                + header("TransactionStatus", nextServiceId()) + ","
+                + "\"TransactionStatusRequest\":{\"ReceiptReprintFlag\":true,"
+                + "\"DocumentQualifier\":[\"CashierReceipt\",\"CustomerReceipt\"],"
+                + "\"MessageReference\":{\"MessageCategory\":" + quote(category) + ",\"SaleID\":" + quote(saleId)
+                + ",\"ServiceID\":" + quote(serviceId) + "}}}}";
     }
 
     private void retryStatus(final AsyncResource<TerminalResult> out, final String serviceId,
@@ -301,6 +452,9 @@ public class AdyenCloudTerminal implements PaymentTerminal {
         Map<String, Object> body2 = repeated == null ? null
                 : map(repeated.get("RepeatedResponseMessageBody"));
         Map<String, Object> payment = body2 == null ? null : map(body2.get("PaymentResponse"));
+        if (payment == null && body2 != null) {
+            payment = map(body2.get("ReversalResponse"));
+        }
         return payment == null ? null : parsePayment(payment, cancelRequested);
     }
 
@@ -312,6 +466,9 @@ public class AdyenCloudTerminal implements PaymentTerminal {
         Map<String, Object> root = JSONParser.parseJSON(body);
         Map<String, Object> resp = map(root.get("SaleToPOIResponse"));
         Map<String, Object> payment = resp == null ? null : map(resp.get("PaymentResponse"));
+        if (payment == null && resp != null) {
+            payment = map(resp.get("ReversalResponse"));
+        }
         if (payment == null) {
             // An EventNotification (the terminal rejected the request
             // outright) arrives inside a SaleToPOIRequest.
@@ -338,8 +495,28 @@ public class AdyenCloudTerminal implements PaymentTerminal {
             Map<String, Object> poiTx = poiData == null ? null : map(poiData.get("POITransactionID"));
             pspReference = poiTx == null ? null : string(poiTx.get("TransactionID"));
         }
-        if ("Success".equals(result)) {
-            return new TerminalResult(TerminalResult.Status.APPROVED, pspReference, null);
+        if ("Success".equals(result) || "Partial".equals(result)) {
+            TerminalResult.Builder b = new TerminalResult.Builder(TerminalResult.Status.APPROVED)
+                    .transactionId(pspReference).receipt(receipt(payment, additional));
+            Map<String, Object> pr = map(payment.get("PaymentResult"));
+            Map<String, Object> amounts = pr == null ? null : map(pr.get("AmountsResp"));
+            if (amounts != null) {
+                String currency = string(amounts.get("Currency"));
+                long authorized = minorUnits(amounts.get("AuthorizedAmount"), currency);
+                if (authorized >= 0 && currency != null) {
+                    b.amount(authorized, currency);
+                }
+                long tip = minorUnits(amounts.get("TipAmount"), currency);
+                if (tip > 0) {
+                    b.tip(tip);
+                }
+            }
+            Map<String, Object> sale = map(payment.get("SaleData"));
+            Map<String, Object> saleTx = sale == null ? null : map(sale.get("SaleTransactionID"));
+            if (saleTx != null) {
+                b.reference(string(saleTx.get("TransactionID")));
+            }
+            return b.build();
         }
         String message = formValue(additional, "refusalReason");
         if (message == null) {
@@ -359,6 +536,102 @@ public class AdyenCloudTerminal implements PaymentTerminal {
             s = TerminalResult.Status.FAILED;
         }
         return new TerminalResult(s, pspReference, message);
+    }
+
+    /// The card fields and printable lines of a payment answer.
+    private static CardReceipt receipt(Map<String, Object> payment, String additional) {
+        CardReceipt r = new CardReceipt();
+        boolean any = false;
+        String brand = formValue(additional, "paymentMethod");
+        if (brand != null) {
+            r.setBrand(brand);
+            any = true;
+        }
+        String last4 = formValue(additional, "cardSummary");
+        if (last4 != null) {
+            r.setMaskedPan("**** **** **** " + last4);
+            any = true;
+        }
+        String auth = formValue(additional, "authCode");
+        if (auth != null) {
+            r.setAuthorizationCode(auth);
+            any = true;
+        }
+        String aid = formValue(additional, "AID");
+        if (aid != null) {
+            r.setApplicationId(aid);
+            any = true;
+        }
+        String label = formValue(additional, "applicationPreferredName");
+        if (label != null) {
+            r.setApplicationLabel(label);
+        }
+        String posEntry = formValue(additional, "posEntryMode");
+        if (posEntry != null) {
+            if (posEntry.indexOf("CLESS") >= 0 || posEntry.indexOf("CONTACTLESS") >= 0) {
+                r.setEntryMode(CardReceipt.EntryMode.CONTACTLESS);
+            } else if (posEntry.indexOf("ICC") >= 0 || posEntry.indexOf("CHIP") >= 0) {
+                r.setEntryMode(CardReceipt.EntryMode.CHIP);
+            } else if (posEntry.indexOf("MAGSTRIPE") >= 0 || posEntry.indexOf("SWIPE") >= 0) {
+                r.setEntryMode(CardReceipt.EntryMode.MAGSTRIPE);
+            }
+        }
+        Object receipts = payment.get("PaymentReceipt");
+        if (receipts instanceof List) {
+            for (Object o : (List<?>) receipts) {
+                Map<String, Object> pr = map(o);
+                if (pr == null) {
+                    continue;
+                }
+                String[] lines = receiptLines(map(pr.get("OutputContent")));
+                if ("CustomerReceipt".equals(string(pr.get("DocumentQualifier")))) {
+                    r.setCustomerReceipt(lines);
+                } else {
+                    r.setMerchantReceipt(lines);
+                }
+                any = true;
+            }
+        }
+        return any ? r : null;
+    }
+
+    /// The printable lines of an `OutputContent`: each `OutputText` is a
+    /// URL-encoded `name=...&value=...` pair.
+    private static String[] receiptLines(Map<String, Object> content) {
+        List<String> out = new ArrayList<String>();
+        Object texts = content == null ? null : content.get("OutputText");
+        if (texts instanceof List) {
+            for (Object o : (List<?>) texts) {
+                Map<String, Object> t = map(o);
+                String text = t == null ? null : string(t.get("Text"));
+                if (text == null) {
+                    continue;
+                }
+                String name = formValue(text, "name");
+                String value = formValue(text, "value");
+                if (name == null && value == null) {
+                    out.add(text);
+                } else if (name == null || name.length() == 0) {
+                    out.add(value);
+                } else if (value == null || value.length() == 0) {
+                    out.add(name);
+                } else {
+                    out.add(name + ": " + value);
+                }
+            }
+        }
+        return out.toArray(new String[out.size()]);
+    }
+
+    /// Reads a decimal amount as minor units; -1 when absent.
+    static long minorUnits(Object amount, String currency) {
+        if (!(amount instanceof Number) || currency == null) {
+            return -1;
+        }
+        int exponent = exponent(currency);
+        double scale = exponent == 0 ? 1 : exponent == 3 ? 1000 : 100;
+        double v = ((Number) amount).doubleValue() * scale;
+        return (long) Math.floor(v + 0.5);
     }
 
     /// Formats a minor-unit amount as the decimal Adyen expects, by the

@@ -23,6 +23,7 @@
 package com.codename1.payment.terminal.tap;
 
 import com.codename1.io.Log;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
 import com.codename1.payment.terminal.TerminalResult;
 import com.codename1.payment.terminal.spi.TapToPayBridge;
 import com.codename1.ui.CN;
@@ -52,6 +53,10 @@ public final class TapToPayCallbacks {
     /// PaymentIntent could not be retrieved); completes the request with an
     /// error rather than a result.
     public static final int STATUS_ERROR = 4;
+    /// The card may have been charged and the SDK could not say: completes
+    /// the request with a [TerminalOutcomeUnknownException] carrying the
+    /// transaction ID.
+    public static final int STATUS_UNKNOWN = 5;
 
     private static final Map<Integer, Pending> PENDING = new HashMap<Integer, Pending>();
     private static TapToPay tokenOwner;
@@ -60,9 +65,9 @@ public final class TapToPayCallbacks {
     private TapToPayCallbacks() {
     }
 
-    static int register(TapToPay owner, AsyncResource<TerminalResult> out) {
+    static int register(TapToPay owner, AsyncResource<TerminalResult> out, String reference) {
         int id = nextId++;
-        PENDING.put(Integer.valueOf(id), new Pending(owner, out));
+        PENDING.put(Integer.valueOf(id), new Pending(owner, out, reference));
         tokenOwner = owner;
         return id;
     }
@@ -161,11 +166,16 @@ public final class TapToPayCallbacks {
                     case STATUS_FAILED:
                         s = TerminalResult.Status.FAILED;
                         break;
+                    case STATUS_UNKNOWN:
+                        p.out.error(new TerminalOutcomeUnknownException(
+                                message == null ? "The payment's outcome is unknown" : message, transactionId));
+                        return;
                     default:
                         p.out.error(new IOException(message == null ? "Tap to Pay failed" : message));
                         return;
                 }
-                p.out.complete(new TerminalResult(s, transactionId, message));
+                p.out.complete(new TerminalResult.Builder(s).transactionId(transactionId).message(message)
+                        .reference(p.reference).build());
             }
         });
     }
@@ -173,10 +183,12 @@ public final class TapToPayCallbacks {
     private static final class Pending {
         final TapToPay owner;
         final AsyncResource<TerminalResult> out;
+        final String reference;
 
-        Pending(TapToPay owner, AsyncResource<TerminalResult> out) {
+        Pending(TapToPay owner, AsyncResource<TerminalResult> out, String reference) {
             this.owner = owner;
             this.out = out;
+            this.reference = reference;
         }
     }
 }

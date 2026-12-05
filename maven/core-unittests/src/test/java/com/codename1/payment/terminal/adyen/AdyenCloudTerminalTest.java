@@ -105,6 +105,11 @@ class AdyenCloudTerminalTest extends UITestBase {
         assertEquals("\"a\\\"b\\\\c\\u000a\"", AdyenCloudTerminal.quote("a\"b\\c\n"));
     }
 
+    private static TerminalResult await(AsyncResource<TerminalResult> r) {
+        assertTrue(r.isDone(), "answered");
+        return r.get();
+    }
+
     /// Runs the status retries at once instead of on a timer.
     private static AdyenCloudTerminal immediate(ScriptedTransport t) {
         AdyenCloudTerminal term = new AdyenCloudTerminal(null, "POS1", "V400m-123") {
@@ -192,5 +197,80 @@ class AdyenCloudTerminalTest extends UITestBase {
                 AdyenCloudTerminal.parseResponse("{\"SaleToPOIResponse\":{}}", false).getStatus());
         assertNull(AdyenCloudTerminal.parseStatusResponse("{}", false));
         assertNull(AdyenCloudTerminal.parseStatusResponse("[1,2]", false));
+    }
+
+    @Test
+    void approvalCarriesAmountsReceiptAndCardFields() {
+        String body = "{\"SaleToPOIResponse\":{\"PaymentResponse\":{"
+                + "\"Response\":{\"Result\":\"Success\",\"AdditionalResponse\":"
+                + "\"pspReference=PSP1&paymentMethod=visa&cardSummary=1111&authCode=ABC&posEntryMode=CLESS_CHIP\"},"
+                + "\"SaleData\":{\"SaleTransactionID\":{\"TransactionID\":\"order-1\"}},"
+                + "\"PaymentResult\":{\"AmountsResp\":{\"Currency\":\"EUR\",\"AuthorizedAmount\":11.5,\"TipAmount\":1.5}},"
+                + "\"PaymentReceipt\":[{\"DocumentQualifier\":\"CustomerReceipt\",\"OutputContent\":{\"OutputText\":"
+                + "[{\"Text\":\"name=Total&value=11.50\"},{\"Text\":\"name=APPROVED&value=\"}]}}]}}}";
+        TerminalResult r = await(immediate(new ScriptedTransport().answer(200, body))
+                .collect(new TerminalPaymentRequest(1000, "EUR").setReference("order-1").setAskForTip(true)));
+        assertTrue(r.isApproved());
+        assertEquals("PSP1", r.getTransactionId());
+        assertEquals(1150, r.getApprovedAmount());
+        assertEquals(150, r.getTipAmount());
+        assertEquals("order-1", r.getReference());
+        assertEquals("visa", r.getReceipt().getBrand());
+        assertEquals("ABC", r.getReceipt().getAuthorizationCode());
+        assertEquals(com.codename1.payment.terminal.CardReceipt.EntryMode.CONTACTLESS, r.getReceipt().getEntryMode());
+        assertArrayEquals(new String[] {"Total: 11.50", "APPROVED"}, r.getReceipt().getCustomerReceipt());
+    }
+
+    @Test
+    void preAuthTipAndCashbackGoIntoTheRequest() {
+        ScriptedTransport t = new ScriptedTransport().answer(200, payment("Success", null, "pspReference=P"));
+        await(immediate(t).collect(new TerminalPaymentRequest(1000, "EUR").setPreAuthorization(true)
+                .setAskForTip(true).setCashbackAmount(500)));
+        String sent = t.sent.get(0).body;
+        assertTrue(sent.contains("authorisationType=PreAuth&tenderOption=AskGratuity"), sent);
+        assertTrue(sent.contains("\"CashBackAmount\":5.00"), sent);
+    }
+
+    @Test
+    void linkedAndUnlinkedRefunds() {
+        ScriptedTransport t = new ScriptedTransport()
+                .answer(200, payment("Success", null, "pspReference=R1"))
+                .answer(200, payment("Success", null, "pspReference=R2"));
+        AdyenCloudTerminal term = immediate(t);
+        assertTrue(await(term.refund(new com.codename1.payment.terminal.TerminalRefundRequest(500, "EUR")
+                .setOriginalTransactionId("PSP1"))).isApproved());
+        assertTrue(t.sent.get(0).body.contains("\"PaymentType\":\"Refund\""));
+        assertTrue(t.sent.get(0).body.contains("\"TransactionID\":\"PSP1\""));
+        assertTrue(await(term.refund(new com.codename1.payment.terminal.TerminalRefundRequest(500, "EUR")))
+                .isApproved());
+        assertFalse(t.sent.get(1).body.contains("OriginalPOITransaction"));
+    }
+
+    @Test
+    void reversalSendsAReversalRequest() {
+        String body = "{\"SaleToPOIResponse\":{\"ReversalResponse\":{\"Response\":{\"Result\":\"Success\","
+                + "\"AdditionalResponse\":\"pspReference=PSP1\"}}}}";
+        ScriptedTransport t = new ScriptedTransport().answer(200, body);
+        TerminalResult r = await(immediate(t).reverse("PSP1"));
+        assertTrue(r.isApproved());
+        assertTrue(t.sent.get(0).body.contains("\"ReversalRequest\""));
+        assertTrue(t.sent.get(0).body.contains("\"MessageCategory\":\"Reversal\""));
+    }
+
+    @Test
+    void lookupAsksTheTerminalAboutAKnownReference() {
+        ScriptedTransport t = new ScriptedTransport()
+                .answer(200, payment("Success", null, "pspReference=P"))
+                .answer(200, status("{\"Response\":{\"Result\":\"Success\",\"AdditionalResponse\":\"pspReference=P\"}}"));
+        AdyenCloudTerminal term = immediate(t);
+        await(term.collect(new TerminalPaymentRequest(100, "EUR").setReference("o-9")));
+        TerminalResult r = await(term.lookup("o-9"));
+        assertTrue(r.isApproved());
+        assertTrue(t.sent.get(1).body.contains("TransactionStatusRequest"));
+        AsyncResource<TerminalResult> unknown = term.lookup("unknown");
+        assertTrue(unknown.isDone());
+        Throwable[] seen = new Throwable[1];
+        unknown.except(e -> seen[0] = e);
+        assertNotNull(seen[0]);
     }
 }

@@ -24,15 +24,20 @@ package com.codename1.payment.terminal.stripe;
 
 import com.codename1.io.JSONParser;
 import com.codename1.io.Util;
+import com.codename1.payment.terminal.CardReceipt;
 import com.codename1.payment.terminal.HttpTerminalTransport;
 import com.codename1.payment.terminal.PaymentTerminal;
+import com.codename1.payment.terminal.TerminalOperation;
+import com.codename1.payment.terminal.TerminalOutcomeUnknownException;
 import com.codename1.payment.terminal.TerminalPaymentRequest;
+import com.codename1.payment.terminal.TerminalRefundRequest;
 import com.codename1.payment.terminal.TerminalResult;
 import com.codename1.payment.terminal.TerminalTransport;
 import com.codename1.ui.CN;
 import com.codename1.util.AsyncResource;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /// A Stripe smart reader (WisePOS E, S700, S710) on the counter, driven
@@ -65,9 +70,27 @@ import java.util.Map;
 /// ```
 ///
 /// A request with a [TerminalPaymentRequest#getProviderReference()] uses
-/// that PaymentIntent (`pi_...`), created by your server. Without one, a
-/// card-present PaymentIntent with automatic capture is created first.
-public class StripeReaderTerminal implements PaymentTerminal {
+/// that PaymentIntent (`pi_...`), created by your server, as it is: its
+/// amount, capture method and metadata are the server's. Without one, a
+/// card-present PaymentIntent is created first, with manual capture for a
+/// pre-authorization and the request's reference in its metadata, where
+/// [#lookup(String)] finds it.
+///
+/// #### What else it does
+///
+/// - [#capture(String, long, String)] captures a pre-authorization.
+/// - [#reverse(String)] cancels a PaymentIntent that is not captured yet.
+/// - [#refund(TerminalRefundRequest)] refunds a payment by its PaymentIntent
+///   ID. Stripe refunds a card-present payment to the card without the
+///   reader, so unlinked refunds are not supported.
+/// - [#lookup(String)] reads a PaymentIntent by ID (`pi_...`), or finds one
+///   by the reference a sale was started with.
+/// - Tipping on the reader needs a tipping configuration on the reader's
+///   Stripe location.
+///
+/// Settlement happens on Stripe's side, so there is no reconciliation, and
+/// cashback is not offered.
+public class StripeReaderTerminal extends PaymentTerminal {
     private final String readerId;
     private final String apiKey;
     private String apiBase = "https://api.stripe.com";
@@ -140,24 +163,55 @@ public class StripeReaderTerminal implements PaymentTerminal {
     }
 
     @Override
+    public boolean supports(TerminalOperation operation) {
+        switch (operation) {
+            case SALE:
+            case PRE_AUTHORIZATION:
+            case CAPTURE:
+            case REVERSAL:
+            case REFUND:
+            case LOOKUP:
+            case TIPPING:
+            case RECEIPT_DATA:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    @Override
     public AsyncResource<TerminalResult> collect(TerminalPaymentRequest request) {
+        TerminalOperation missing = missingCapability(request);
+        if (missing != null) {
+            return unsupported(missing);
+        }
         AsyncResource<TerminalResult> out = new AsyncResource<TerminalResult>();
         if (current != null) {
             out.error(new IllegalStateException("A payment is already in progress on " + readerId));
             return out;
         }
         final Payment p = new Payment(out, System.currentTimeMillis() + maxWait);
+        p.reference = request.getReference();
+        p.askForTip = request.isAskForTip();
+        p.tipEligibleAmount = request.getAmount() - request.getTipAmount();
         current = p;
         String pi = request.getProviderReference();
         if (pi != null && pi.length() > 0) {
             process(p, pi);
             return out;
         }
-        String body = "amount=" + request.getAmount()
-                + "&currency=" + Util.encodeUrl(asciiLower(request.getCurrency()))
-                + "&payment_method_types%5B%5D=card_present"
-                + "&capture_method=automatic";
-        post("/v1/payment_intents", body, new Step(p) {
+        StringBuilder body = new StringBuilder();
+        body.append("amount=").append(request.getAmount())
+                .append("&currency=").append(Util.encodeUrl(asciiLower(request.getCurrency())))
+                .append("&payment_method_types%5B%5D=card_present")
+                .append("&capture_method=").append(request.isPreAuthorization() ? "manual" : "automatic");
+        if (request.getTipAmount() > 0) {
+            body.append("&amount_details%5Btip%5D%5Bamount%5D=").append(request.getTipAmount());
+        }
+        if (request.getReference() != null) {
+            body.append("&metadata%5Breference%5D=").append(Util.encodeUrl(request.getReference()));
+        }
+        post("/v1/payment_intents", body.toString(), new Step(p) {
             @Override
             void ok(Map<String, Object> json) {
                 Object id = json.get("id");
@@ -192,7 +246,13 @@ public class StripeReaderTerminal implements PaymentTerminal {
             return;
         }
         String path = "/v1/terminal/readers/" + Util.encodeUrl(readerId) + "/process_payment_intent";
-        post(path, "payment_intent=" + Util.encodeUrl(paymentIntentId), new Step(p, true) {
+        String body = "payment_intent=" + Util.encodeUrl(paymentIntentId);
+        if (p.askForTip) {
+            body += "&process_config%5Btipping%5D%5Bamount_eligible%5D=" + p.tipEligibleAmount;
+        } else {
+            body += "&process_config%5Bskip_tipping%5D=true";
+        }
+        post(path, body, new Step(p, true) {
             @Override
             void ok(Map<String, Object> json) {
                 if (!evaluate(p, json)) {
@@ -226,8 +286,8 @@ public class StripeReaderTerminal implements PaymentTerminal {
                 // Not FAILED: the action may still complete (a customer in
                 // the middle of PIN entry cannot be canceled), and FAILED
                 // invites a second charge.
-                fail(p, new IOException("The reader did not report an outcome; check PaymentIntent "
-                        + p.paymentIntentId + " on the server before charging again"));
+                fail(p, new TerminalOutcomeUnknownException("The reader did not report an outcome; check PaymentIntent "
+                        + p.paymentIntentId + " before charging again", p.paymentIntentId));
                 return;
             } else {
                 p.pollsAfterTimeout++;
@@ -271,7 +331,7 @@ public class StripeReaderTerminal implements PaymentTerminal {
         }
         Object status = action.get("status");
         if ("succeeded".equals(status)) {
-            finish(p, new TerminalResult(TerminalResult.Status.APPROVED, p.paymentIntentId, null));
+            approved(p);
             return true;
         }
         if ("failed".equals(status)) {
@@ -314,6 +374,344 @@ public class StripeReaderTerminal implements PaymentTerminal {
         return pi == null || pi.equals(p.paymentIntentId);
     }
 
+    /// The reader approved: reads the PaymentIntent for the amounts and the
+    /// receipt fields. The money has moved, so a failure to read them still
+    /// reports the approval, without the details.
+    private void approved(final Payment p) {
+        transport.send("GET", apiBase + "/v1/payment_intents/" + Util.encodeUrl(p.paymentIntentId)
+                + "?expand%5B%5D=latest_charge", headers(), null, null, new TerminalTransport.Callback() {
+                    @Override
+                    public void onResponse(int status, String body) {
+                        TerminalResult r = null;
+                        if (status >= 200 && status < 300) {
+                            try {
+                                r = paymentIntentResult(JSONParser.parseJSON(body == null ? "{}" : body));
+                            } catch (IOException e) {
+                                r = null;
+                            }
+                        }
+                        finish(p, r != null && r.isApproved() ? r
+                                : new TerminalResult.Builder(TerminalResult.Status.APPROVED)
+                                        .transactionId(p.paymentIntentId).reference(p.reference).build());
+                    }
+
+                    @Override
+                    public void onError(Throwable error) {
+                        finish(p, new TerminalResult.Builder(TerminalResult.Status.APPROVED)
+                                .transactionId(p.paymentIntentId).reference(p.reference).build());
+                    }
+                });
+    }
+
+    @Override
+    public AsyncResource<TerminalResult> capture(String transactionId, long amount, String currency) {
+        if (transactionId == null || transactionId.length() == 0) {
+            return failed(new IllegalArgumentException("transactionId"));
+        }
+        return moneyCall("/v1/payment_intents/" + Util.encodeUrl(transactionId) + "/capture",
+                "amount_to_capture=" + amount, transactionId, false);
+    }
+
+    @Override
+    public AsyncResource<TerminalResult> reverse(String transactionId) {
+        if (transactionId == null || transactionId.length() == 0) {
+            return failed(new IllegalArgumentException("transactionId"));
+        }
+        return moneyCall("/v1/payment_intents/" + Util.encodeUrl(transactionId) + "/cancel",
+                "", transactionId, false);
+    }
+
+    @Override
+    public AsyncResource<TerminalResult> refund(TerminalRefundRequest request) {
+        if (request.isUnlinked()) {
+            return unsupported(TerminalOperation.UNLINKED_REFUND);
+        }
+        String body = "payment_intent=" + Util.encodeUrl(request.getOriginalTransactionId())
+                + "&amount=" + request.getAmount();
+        if (request.getReference() != null) {
+            body += "&metadata%5Breference%5D=" + Util.encodeUrl(request.getReference());
+        }
+        return moneyCall("/v1/refunds", body, request.getOriginalTransactionId(), true);
+    }
+
+    @Override
+    public AsyncResource<TerminalResult> lookup(String reference) {
+        final AsyncResource<TerminalResult> out = new AsyncResource<TerminalResult>();
+        if (reference == null || reference.length() == 0) {
+            out.error(new IllegalArgumentException("reference"));
+            return out;
+        }
+        final boolean byId = reference.startsWith("pi_");
+        String url = byId
+                ? apiBase + "/v1/payment_intents/" + Util.encodeUrl(reference) + "?expand%5B%5D=latest_charge"
+                : apiBase + "/v1/payment_intents/search?query="
+                        + Util.encodeUrl("metadata['reference']:'" + reference.replace("'", "\\'") + "'")
+                        + "&expand%5B%5D=data.latest_charge";
+        final String ref = reference;
+        transport.send("GET", url, headers(), null, null, new JsonCallback(out) {
+            @Override
+            void ok(Map<String, Object> json) {
+                Map<String, Object> pi = json;
+                if (!byId) {
+                    Object data = json.get("data");
+                    if (!(data instanceof List) || ((List<?>) data).isEmpty()
+                            || !(((List<?>) data).get(0) instanceof Map)) {
+                        out.error(new IOException("Stripe has no PaymentIntent with reference " + ref));
+                        return;
+                    }
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> first = (Map<String, Object>) ((List<?>) data).get(0);
+                    pi = first;
+                }
+                TerminalResult r = paymentIntentResult(pi);
+                if (r == null) {
+                    out.error(new TerminalOutcomeUnknownException("PaymentIntent " + pi.get("id")
+                            + " is still processing", string(pi.get("id"))));
+                    return;
+                }
+                out.complete(r);
+            }
+        });
+        return out;
+    }
+
+    /// A capture, cancel or refund: one POST that moves money. A lost
+    /// answer is an unknown outcome, not a failure.
+    private AsyncResource<TerminalResult> moneyCall(String path, String body, final String paymentIntentId,
+            final boolean isRefund) {
+        final AsyncResource<TerminalResult> out = new AsyncResource<TerminalResult>();
+        post(path, body, new TerminalTransport.Callback() {
+            @Override
+            public void onResponse(int status, String text) {
+                if (status == 429 || status >= 500) {
+                    out.error(new TerminalOutcomeUnknownException("Stripe answered HTTP " + status
+                            + "; check " + paymentIntentId + " before retrying", paymentIntentId));
+                    return;
+                }
+                Map<String, Object> json;
+                try {
+                    json = JSONParser.parseJSON(text == null ? "{}" : text);
+                } catch (IOException e) {
+                    out.error(new TerminalOutcomeUnknownException("Stripe's answer could not be read; check "
+                            + paymentIntentId + " before retrying", paymentIntentId));
+                    return;
+                }
+                if (status < 200 || status >= 300) {
+                    out.complete(new TerminalResult.Builder(TerminalResult.Status.FAILED)
+                            .transactionId(paymentIntentId).message(errorMessage(json, status)).build());
+                    return;
+                }
+                if (isRefund) {
+                    out.complete(refundResult(json, paymentIntentId));
+                    return;
+                }
+                TerminalResult r = paymentIntentResult(json);
+                out.complete(r != null ? r : new TerminalResult.Builder(TerminalResult.Status.APPROVED)
+                        .transactionId(paymentIntentId).build());
+            }
+
+            @Override
+            public void onError(Throwable error) {
+                out.error(new TerminalOutcomeUnknownException("No answer from Stripe (" + error.getMessage()
+                        + "); check " + paymentIntentId + " before retrying", paymentIntentId));
+            }
+        });
+        return out;
+    }
+
+    /// Maps a refund object. Package-private for the tests.
+    static TerminalResult refundResult(Map<String, Object> refund, String paymentIntentId) {
+        String status = string(refund.get("status"));
+        TerminalResult.Status s;
+        if ("succeeded".equals(status) || "pending".equals(status)) {
+            s = TerminalResult.Status.APPROVED;
+        } else if ("canceled".equals(status)) {
+            s = TerminalResult.Status.CANCELED;
+        } else {
+            s = TerminalResult.Status.FAILED;
+        }
+        TerminalResult.Builder b = new TerminalResult.Builder(s)
+                .transactionId(string(refund.get("id")) != null ? string(refund.get("id")) : paymentIntentId)
+                .message(string(refund.get("failure_reason")) != null ? string(refund.get("failure_reason")) : status);
+        long amount = number(refund.get("amount"));
+        if (amount >= 0) {
+            b.amount(amount, upper(string(refund.get("currency"))));
+        }
+        Object metadata = refund.get("metadata");
+        if (metadata instanceof Map) {
+            b.reference(string(((Map<?, ?>) metadata).get("reference")));
+        }
+        return b.build();
+    }
+
+    /// Maps a PaymentIntent, ideally with `latest_charge` expanded; null
+    /// while it is still processing. Package-private for the tests.
+    static TerminalResult paymentIntentResult(Map<String, Object> pi) {
+        String status = string(pi.get("status"));
+        String id = string(pi.get("id"));
+        TerminalResult.Status s;
+        String message = null;
+        if ("succeeded".equals(status) || "requires_capture".equals(status)) {
+            s = TerminalResult.Status.APPROVED;
+        } else if ("canceled".equals(status)) {
+            s = TerminalResult.Status.CANCELED;
+            message = string(pi.get("cancellation_reason"));
+        } else if ("processing".equals(status)) {
+            return null;
+        } else {
+            // requires_payment_method / requires_confirmation /
+            // requires_action: no money moved. A decline leaves its reason
+            // in last_payment_error.
+            Object err = pi.get("last_payment_error");
+            if (err instanceof Map) {
+                String code = string(((Map<?, ?>) err).get("code"));
+                message = string(((Map<?, ?>) err).get("message"));
+                s = "card_declined".equals(code) || "expired_card".equals(code)
+                        || "incorrect_pin".equals(code) || "insufficient_funds".equals(code)
+                        ? TerminalResult.Status.DECLINED : TerminalResult.Status.FAILED;
+            } else {
+                s = TerminalResult.Status.FAILED;
+                message = status;
+            }
+        }
+        TerminalResult.Builder b = new TerminalResult.Builder(s).transactionId(id).message(message);
+        long amount = number(pi.get("amount_received"));
+        if (amount <= 0) {
+            amount = number(pi.get("amount_capturable"));
+        }
+        if (amount <= 0) {
+            amount = number(pi.get("amount"));
+        }
+        b.amount(amount, upper(string(pi.get("currency"))));
+        Object details = pi.get("amount_details");
+        if (details instanceof Map) {
+            Object tip = ((Map<?, ?>) details).get("tip");
+            if (tip instanceof Map) {
+                long t = number(((Map<?, ?>) tip).get("amount"));
+                if (t > 0) {
+                    b.tip(t);
+                }
+            }
+        }
+        Object metadata = pi.get("metadata");
+        if (metadata instanceof Map) {
+            b.reference(string(((Map<?, ?>) metadata).get("reference")));
+        }
+        Object charge = pi.get("latest_charge");
+        if (charge instanceof Map) {
+            b.receipt(receipt((Map<?, ?>) charge));
+        }
+        return b.build();
+    }
+
+    private static CardReceipt receipt(Map<?, ?> charge) {
+        Object pmd = charge.get("payment_method_details");
+        if (!(pmd instanceof Map)) {
+            return null;
+        }
+        Object cp = ((Map<?, ?>) pmd).get("card_present");
+        if (!(cp instanceof Map)) {
+            cp = ((Map<?, ?>) pmd).get("interac_present");
+        }
+        if (!(cp instanceof Map)) {
+            return null;
+        }
+        Map<?, ?> card = (Map<?, ?>) cp;
+        CardReceipt r = new CardReceipt().setBrand(string(card.get("brand")));
+        String last4 = string(card.get("last4"));
+        if (last4 != null) {
+            r.setMaskedPan("**** **** **** " + last4);
+        }
+        String read = string(card.get("read_method"));
+        if (read != null) {
+            if (read.startsWith("contactless")) {
+                r.setEntryMode(CardReceipt.EntryMode.CONTACTLESS);
+            } else if ("contact_emv".equals(read)) {
+                r.setEntryMode(CardReceipt.EntryMode.CHIP);
+            } else if (read.startsWith("magnetic_stripe")) {
+                r.setEntryMode(CardReceipt.EntryMode.MAGSTRIPE);
+            }
+        }
+        Object rc = card.get("receipt");
+        if (rc instanceof Map) {
+            Map<?, ?> m = (Map<?, ?>) rc;
+            r.setApplicationLabel(string(m.get("application_preferred_name")));
+            r.setApplicationId(string(m.get("dedicated_file_name")));
+            r.setAuthorizationCode(string(m.get("authorization_code")));
+            String cvm = string(m.get("cardholder_verification_method"));
+            if (cvm != null) {
+                if (cvm.indexOf("pin") >= 0) {
+                    r.setVerification(CardReceipt.Verification.PIN);
+                } else if (cvm.indexOf("signature") >= 0) {
+                    r.setVerification(CardReceipt.Verification.SIGNATURE);
+                } else if ("none".equals(cvm)) {
+                    r.setVerification(CardReceipt.Verification.NONE);
+                }
+            }
+        }
+        return r;
+    }
+
+    private static String errorMessage(Map<String, Object> json, int status) {
+        Object err = json.get("error");
+        if (err instanceof Map) {
+            Object m = ((Map<?, ?>) err).get("message");
+            if (m instanceof String) {
+                return (String) m;
+            }
+        }
+        return "Stripe answered HTTP " + status;
+    }
+
+    private static long number(Object o) {
+        return o instanceof Number ? ((Number) o).longValue() : -1;
+    }
+
+    /// Upper-cases an ASCII token without consulting the locale.
+    private static String upper(String s) {
+        if (s == null) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            b.append(c >= 'a' && c <= 'z' ? (char) (c - ('a' - 'A')) : c);
+        }
+        return b.toString();
+    }
+
+    /// Parses a 2xx JSON answer into `ok`; anything else fails `out`.
+    private abstract static class JsonCallback implements TerminalTransport.Callback {
+        private final AsyncResource<TerminalResult> out;
+
+        JsonCallback(AsyncResource<TerminalResult> out) {
+            this.out = out;
+        }
+
+        abstract void ok(Map<String, Object> json);
+
+        @Override
+        public void onResponse(int status, String body) {
+            Map<String, Object> json;
+            try {
+                json = JSONParser.parseJSON(body == null ? "{}" : body);
+            } catch (IOException e) {
+                out.error(e);
+                return;
+            }
+            if (status < 200 || status >= 300) {
+                out.error(new IOException(errorMessage(json, status)));
+                return;
+            }
+            ok(json);
+        }
+
+        @Override
+        public void onError(Throwable error) {
+            out.error(error);
+        }
+    }
+
     private void sendCancelAction() {
         // The next poll reads the outcome.
         post("/v1/terminal/readers/" + Util.encodeUrl(readerId) + "/cancel_action", "", TerminalTransport.IGNORE);
@@ -345,6 +743,9 @@ public class StripeReaderTerminal implements PaymentTerminal {
     }
 
     private void finish(Payment p, TerminalResult r) {
+        if (r.getReference() == null && p.reference != null) {
+            r = withReference(r, p.reference);
+        }
         if (p.done) {
             return;
         }
@@ -366,6 +767,12 @@ public class StripeReaderTerminal implements PaymentTerminal {
         p.out.error(t);
     }
 
+    private static TerminalResult withReference(TerminalResult r, String reference) {
+        return new TerminalResult.Builder(r.getStatus()).transactionId(r.getTransactionId())
+                .message(r.getMessage()).amount(r.getApprovedAmount(), r.getCurrency())
+                .tip(r.getTipAmount()).receipt(r.getReceipt()).reference(reference).build();
+    }
+
     private static String string(Object o) {
         return o instanceof String ? (String) o : null;
     }
@@ -385,6 +792,9 @@ public class StripeReaderTerminal implements PaymentTerminal {
         final AsyncResource<TerminalResult> out;
         final long deadline;
         String paymentIntentId;
+        String reference;
+        boolean askForTip;
+        long tipEligibleAmount;
         boolean cancelRequested;
         boolean timedOut;
         int pollsAfterTimeout;

@@ -411,8 +411,9 @@ public class AndroidTapToPay implements TapToPayBridge {
                         // Stripe: a confirm that fails for any other reason
                         // (network, timeout) may still have charged the
                         // card. Not FAILED, which invites a second charge.
-                        finishError(requestId, "The payment's outcome is unknown; check PaymentIntent "
-                                + id + " on the server before charging again (" + describe(e) + ")");
+                        finish(requestId, TapToPayCallbacks.STATUS_UNKNOWN, id,
+                                "The payment's outcome is unknown; check PaymentIntent "
+                                + id + " before charging again (" + describe(e) + ")");
                         return;
                     } else if (afterCollect) {
                         status = TapToPayCallbacks.STATUS_FAILED;
