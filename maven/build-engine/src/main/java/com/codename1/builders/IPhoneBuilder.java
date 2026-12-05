@@ -7385,6 +7385,24 @@ public class IPhoneBuilder extends Executor {
                 throw new BuildException("Failed to update infoplist file", ex);
             }
 
+            // ios.sizeOptimizedClasses: compile the named classes with -Oz. See
+            // XcodeSizeOptimizedSources for why; the cloud builder does the same.
+            java.util.List<String> sizeOptimized = XcodeSizeOptimizedSources.filePrefixes(
+                    request.getArg("ios.sizeOptimizedClasses", null));
+            if (!sizeOptimized.isEmpty()) {
+                try {
+                    java.nio.file.Path pbxPath = new File(tmpFile, "dist/" + request.getMainClass()
+                            + ".xcodeproj/project.pbxproj").toPath();
+                    String before = new String(java.nio.file.Files.readAllBytes(pbxPath), "UTF-8");
+                    String after = XcodeSizeOptimizedSources.apply(before, sizeOptimized);
+                    if (!after.equals(before)) {
+                        java.nio.file.Files.write(pbxPath, after.getBytes("UTF-8"));
+                    }
+                } catch (IOException ex) {
+                    throw new BuildException("Failed to apply ios.sizeOptimizedClasses", ex);
+                }
+            }
+
             try {
                 normalizeAssetCatalogs(request);
             } catch (Exception ex) {

@@ -300,6 +300,14 @@ A generated shim overrides the framework method and asks the interpreter for it.
 
 That's what the `super_` bridges on every shim are for: `super.paint(g)` from interpreted code is dispatched to `super_paint`, which is the only path to the framework implementation. The same applies to any `super.` call on a host superclass.
 
+=== Shim methods are a call, not a template
+
+Every shim overrides every method its class inherits, so the shims are most of the app: about 1,650 classes and 104,000 overrides. When each override carried its own argument array, its own `try`/`catch` and its own exception unwrapping, they averaged 2.3 KB of machine code each. Together they were two thirds of the executable and pushed it past the App Store's 500 MB limit. Each new framework method also grew every shim that inherits it.
+
+An override now calls a helper in the generated `InterpCalls` class, one helper per parameter shape (about 260 shapes cover the framework). It tests the result with `InterpCalls.miss` and calls `super` itself, because Java allows a `super` call only inside the subclass. Only a method that declares a checked exception keeps a handler, so that the exception reaches its caller by its own type. Keep new shim behavior in the helpers, not in the emitted method body.
+
+The device runtime also sets the `ios.sizeOptimizedClasses` build hint for the generated package, so the iOS build compiles the shims with `-Oz`. They only forward calls into the interpreter, where the speed difference doesn't show. The rest of the app keeps the project's optimization. Together these changes cut the shims' machine code from 396 MB to 86 MB.
+
 === Pushing an application, not a file
 
 `cn1:push` sends the module's whole compiled tree with all of its source roots,
