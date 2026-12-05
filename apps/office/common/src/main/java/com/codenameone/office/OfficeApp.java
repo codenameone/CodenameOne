@@ -59,6 +59,7 @@ import com.codenameone.office.server.RelayTransport;
 import com.codenameone.office.server.ServerStorageProvider;
 import com.codenameone.office.server.PrivacyUi;
 import com.codenameone.office.server.ShareDialog;
+import com.codenameone.office.server.DeviceApprovalDialog;
 import com.codenameone.office.e2ee.DocumentCrypto;
 import com.codenameone.office.storage.CloudAccounts;
 import com.codenameone.office.storage.FileEntry;
@@ -210,8 +211,8 @@ public class OfficeApp extends Lifecycle {
     private void setUpDevice() {
         if (storage instanceof ServerStorageProvider) {
             try {
-                com.codenameone.office.server.DeviceApprovalDialog.afterSignIn((ServerStorageProvider) storage);
-            } catch (java.io.IOException e) {
+                DeviceApprovalDialog.afterSignIn((ServerStorageProvider) storage);
+            } catch (IOException e) {
                 com.codename1.io.Log.e(e);
             }
         }

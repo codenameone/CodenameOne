@@ -126,10 +126,13 @@ public class KeyService {
         return new KeyDto(username, bundle(username, line));
     }
 
-    /// The caller's own published bundle, or null when none.
+    /// The caller's own published bundle; its keys are null when none.
     public KeyDto own(String username) throws IOException {
         DeviceKey row = keys.findById(username);
-        return row == null ? null : new KeyDto(username, bundle(username, row.getKeys()));
+        // An account with nothing published yet is an answer, not a missing resource:
+        // a null return is served as 404, which the client's await reports as a failure,
+        // so every fresh account's first device setup failed. Keys null means "none yet".
+        return new KeyDto(username, row == null ? null : bundle(username, row.getKeys()));
     }
 
     /// The published keys of the document's owner and every member.

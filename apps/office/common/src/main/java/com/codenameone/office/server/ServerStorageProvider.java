@@ -329,7 +329,13 @@ public final class ServerStorageProvider implements StorageProvider {
         if (e2ee == null) {
             return DEVICE_NONE;
         }
-        publishOnce();
+        if (published) {
+            // asked again while waiting: re-read the chain, or an approval made on
+            // another device is never seen and this one waits forever
+            e2ee.load();
+        } else {
+            publishOnce();
+        }
         if (!e2ee.isTrusted()) {
             return DEVICE_WAITING;
         }

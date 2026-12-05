@@ -76,8 +76,8 @@ public final class DeviceApprovalDialog {
                 return;
             }
             TextField key = new TextField("", "Recovery key", 40, TextField.ANY);
-            if (Dialog.show("Use recovery key", key, new Command("Approve"), new Command("Cancel")).getCommandName()
-                    .equals("Approve") && p.useRecoveryKey(key.getText())) {
+            if ("Approve".equals(Dialog.show("Use recovery key", key, new Command("Approve"), new Command("Cancel"))
+                    .getCommandName()) && p.useRecoveryKey(key.getText())) {
                 return;
             }
         }
