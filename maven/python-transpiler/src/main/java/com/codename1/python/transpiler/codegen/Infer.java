@@ -10532,12 +10532,14 @@ final class Infer {
     /// answers a float with anything but a number or an error.
     private static final Set<String> NUMBER_SAFE_MODULES = new HashSet<String>(java.util.Arrays.asList(
             "math", "time", "sys", "random", "abc", "enum", "typing", "functools", "itertools",
-            "collections", "dataclasses", "string", "re", "os"));
+            "collections", "dataclasses", "string", "re", "os", "_cn1op", "_cn1fs", "_cn1collections",
+            "_cn1functools", "_cn1itertools", "_cn1bisect", "_cn1heapq", "_cn1copy", "_cn1re", "_cn1json",
+            "_cn1struct", "_cn1hash"));
 
     private static final Set<String> NUMERIC_DUNDERS = new HashSet<String>(java.util.Arrays.asList(
             "__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__truediv__", "__rtruediv__",
             "__floordiv__", "__rfloordiv__", "__mod__", "__rmod__", "__iadd__", "__isub__", "__imul__",
-            "__itruediv__", "__ifloordiv__", "__imod__", "__float__", "__index__", "__int__"));
+            "__itruediv__", "__ifloordiv__", "__imod__"));
 
     /// An arithmetic result the operand types alone do not settle, when one
     /// operand is a float and the other is of no known type (the generic
@@ -10545,8 +10547,8 @@ final class Infer {
     /// a closed program with no complex numbers, arrays or Java objects and
     /// no class defining an arithmetic operator. Every other value the
     /// operand may be (str, list, None, an instance) raises with a float,
-    /// and a number with a float is a float. `%` is left out: a str on the
-    /// left formats.
+    /// and a number with a float is a float. `%` only with the float on the
+    /// left: a str there formats.
     private Ty floatWith(String op, Ty l, Ty r, Ty t) {
         if (!t.wide() && !t.unseen() || shadow && p.done) {
             return t;
@@ -10571,9 +10573,11 @@ final class Infer {
         }
         if (p.numericClosed == null) {
             boolean ok = true;
-            for (String d : NUMERIC_DUNDERS) {
-                if (facts.javaAnswers(d)) {
-                    ok = false;
+            for (Infer m : p.modules.values()) {
+                for (String d : NUMERIC_DUNDERS) {
+                    if (m.facts == null || m.facts.javaAnswers(d)) {
+                        ok = false;
+                    }
                 }
             }
             for (Fn f : p.fns.values()) {
@@ -10603,7 +10607,14 @@ final class Infer {
         }
         String n = o instanceof Name ? ((Name) o).id : o instanceof Attribute ? ((Attribute) o).attr : null;
         if (n != null && ("complex".equals(n) || "cmath".equals(n) || "pow".equals(n) || "__pow__".equals(n)
-                || "numpy".equals(n) || "__complex__".equals(n))) {
+                || "numpy".equals(n) || "__complex__".equals(n) || importer(n) || "importlib".equals(n)
+                || NUMERIC_DUNDERS.contains(n))) {
+            // An operator may be bound without a def (`__radd__ = f`,
+            // `setattr(A, "__radd__", f)`), and a module imported by a
+            // computed name may be anything.
+            bad[0] = true;
+        } else if (o instanceof Constant && ((Constant) o).kind == Constant.Kind.STR && ((Constant) o).text != null
+                && NUMERIC_DUNDERS.contains(((Constant) o).text)) {
             bad[0] = true;
         } else if (o instanceof Constant && ((Constant) o).text != null && (((Constant) o).text.endsWith("j") || ((Constant) o).text.endsWith("J"))
                 && ((Constant) o).kind != Constant.Kind.STR) {
@@ -10626,10 +10637,8 @@ final class Infer {
             for (String t : mods) {
                 int dot = t.indexOf('.');
                 String top = dot < 0 ? t : t.substring(0, dot);
-                // `_cn1*` are the runtime's own modules the desugaring
-                // imports; `_time` and the like the runtime halves of the
-                // safe ones.
-                if (!modules.containsKey(t) && !t.startsWith("_cn1") && !NUMBER_SAFE_MODULES.contains(top)
+                // `_time` and the like are the runtime halves of the safe ones.
+                if (!modules.containsKey(t) && !NUMBER_SAFE_MODULES.contains(top)
                         && !(top.startsWith("_") && NUMBER_SAFE_MODULES.contains(top.substring(1)))) {
                     // A module the build does not compile (pandas, numpy)
                     // may hand out objects that answer the operators.
@@ -13326,6 +13335,7 @@ final class Infer {
         return b.toString();
     }
 }
+
 
 
 
