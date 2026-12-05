@@ -213,6 +213,22 @@ public class JavaMacroTest {
     }
 
     @Test
+    public void primitiveFunctionalInterfacesWork() throws Exception {
+        OfficeScripting h = host(PartKind.DOCUMENT, "D");
+        String out = h.run("prim.java",
+                "List<String> xs = new ArrayList<String>(Arrays.asList(\"pear\", \"fig\", \"banana\"));\n"
+                + "xs.sort(Comparator.comparingInt(s -> s.length()));\n"
+                + "java.util.function.IntPredicate even = n -> n % 2 == 0;\n"
+                + "java.util.function.IntUnaryOperator twice = n -> n * 2;\n"
+                + "java.util.function.IntBinaryOperator add = (a, b) -> a + b;\n"
+                + "java.util.function.IntFunction<String> star = n -> \"*\" + n;\n"
+                + "java.util.function.ToDoubleFunction<String> half = s -> s.length() / 2.0;\n"
+                + "office.print(xs + \" \" + even.test(4) + \" \" + twice.applyAsInt(5) + \" \"\n"
+                + "    + add.applyAsInt(2, 3) + \" \" + star.apply(1) + \" \" + half.applyAsDouble(\"abc\"));\n");
+        assertEquals("[fig, pear, banana] true 10 5 *1 1.5\n", out);
+    }
+
+    @Test
     public void javaMacroDefinesASheetFunction() throws Exception {
         OfficeScripting h = host(PartKind.SHEET, "S");
         assertEquals("", h.run("f.java",

@@ -744,8 +744,9 @@ public final class DocumentLayout {
 
     /// Knuth and Plass's total-fit line breaking: the break points, hyphenation points
     /// included, that minimise the summed demerits of every line of the paragraph rather
-    /// than filling each line in turn. Lines never shrink below their natural width, so a
-    /// planned line always fits where the greedy breaker would have put it.
+    /// than filling each line in turn. A line's spaces may stretch, and shrink by up to
+    /// [#SPACE_SHRINK] of their width (TeX's adjustment ratio down to -1), so a tight line
+    /// can take one more word instead of leaving a loose one.
     ///
     /// #### Parameters
     ///
@@ -760,6 +761,10 @@ public final class DocumentLayout {
     /// `{pieceIndex, offset}` pairs, one per line but the last: the line ends before piece
     /// `pieceIndex` when `offset` is 0 and inside it, hyphenated, otherwise; null when no
     /// break sequence fits
+    /// How far a justified line's interword spaces may shrink, as a fraction of their
+    /// natural width: TeX's plain format gives a space a third of its width in shrink.
+    static final float SPACE_SHRINK = 1f / 3f;
+
     int[][] totalFit(List<Piece> pieces, float firstAvail, float avail) {
         int n = pieces.size();
         float[] cum = new float[n + 1];
@@ -827,7 +832,9 @@ public final class DocumentLayout {
                         stretch -= trailing;
                     }
                 }
-                if (nat > room + 0.01f) {
+                // the last line is set ragged, so it never shrinks
+                float give = b == m - 1 ? 0 : stretch * SPACE_SHRINK;
+                if (nat > room + give + 0.01f) {
                     if (cb[1] == 0) {
                         // every later candidate is wider still
                         break;
@@ -866,7 +873,11 @@ public final class DocumentLayout {
             return 1;
         }
         float badness;
-        if (stretch <= 0.01f) {
+        if (slack < -0.01f) {
+            // shrinking: the adjustment ratio runs from 0 down to -1
+            float r = -slack / (stretch * SPACE_SHRINK);
+            badness = Math.min(10000, 100 * r * r * r);
+        } else if (stretch <= 0.01f) {
             badness = slack > 0.5f ? 10000 : 0;
         } else {
             float r = slack / (stretch * 0.5f);
@@ -1169,7 +1180,15 @@ public final class DocumentLayout {
                     q.width = tabWidth(p, pieces, i, x0 + x, left, scale);
                 }
                 float w = q.width;
-                if (x + w - q.spaceWidth > avail + 0.01f && !line.isEmpty()) {
+                // a planned line may shrink its spaces, as totalFit allowed it to
+                float shrink = 0;
+                if (planned != null) {
+                    for (int k = 0; k < line.size(); k++) {
+                        shrink += line.get(k).spaceWidth;
+                    }
+                    shrink *= SPACE_SHRINK;
+                }
+                if (x + w - q.spaceWidth > avail + shrink + 0.01f && !line.isEmpty()) {
                     // the plan no longer matches the room: break greedily from here on
                     plan = null;
                     Piece head = q.kind == Piece.WORD ? hyphenate(q, avail - x) : null;
@@ -1183,7 +1202,7 @@ public final class DocumentLayout {
                     pushDown = true;
                     break;
                 }
-                if (x + w - q.spaceWidth > avail + 0.01f && q.kind == Piece.WORD
+                if (x + w - q.spaceWidth > avail + shrink + 0.01f && q.kind == Piece.WORD
                         && q.text.length() > 1) {
                     // a word wider than the line: break it between letters
                     Piece head = splitWord(q, avail - x);
@@ -1430,14 +1449,16 @@ public final class DocumentLayout {
         if (tail != null && tail.kind == Piece.WORD) {
             used -= tail.spaceWidth;
         }
-        float extra = Math.max(0, avail - used);
+        boolean justified = Paragraph.JUSTIFY.equals(p.align) && !lastLine && gaps > 0;
+        // a justified line that totalFit planned tight shrinks its spaces: negative extra
+        float extra = justified ? avail - used : Math.max(0, avail - used);
         float x = x0;
         float gapExtra = 0;
         if (Paragraph.CENTER.equals(p.align)) {
             x += extra / 2;
         } else if (Paragraph.RIGHT.equals(p.align)) {
             x += extra;
-        } else if (Paragraph.JUSTIFY.equals(p.align) && !lastLine && gaps > 0
+        } else if (justified
                 || Paragraph.DISTRIBUTE.equals(p.align) && gaps > 0) {
             gapExtra = extra / gaps;
         } else if (Paragraph.DISTRIBUTE.equals(p.align)) {

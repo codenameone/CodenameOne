@@ -34,8 +34,15 @@ import java.util.function.BiFunction;
 import java.util.function.BinaryOperator;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntBinaryOperator;
+import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
+import java.util.function.IntUnaryOperator;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToDoubleFunction;
+import java.util.function.ToIntFunction;
+import java.util.function.ToLongFunction;
 import java.util.function.UnaryOperator;
 
 /// The host side of a macro's lambdas. A macro may not extend or implement a library
@@ -57,7 +64,16 @@ final class MacroPeers implements InterpObjectFactory {
         "java/util/function/Consumer",
         "java/util/function/BiConsumer",
         "java/util/function/Predicate",
+        "java/util/function/IntPredicate",
+        "java/util/function/IntFunction",
+        "java/util/function/IntUnaryOperator",
+        "java/util/function/IntBinaryOperator",
+        "java/util/function/ToIntFunction",
+        "java/util/function/ToLongFunction",
+        "java/util/function/ToDoubleFunction",
     };
+
+    private static final String FN = "java/util/function/";
 
     private static final String O = "Ljava/lang/Object;";
 
@@ -106,7 +122,9 @@ final class MacroPeers implements InterpObjectFactory {
         return new IllegalStateException("Java macros cannot extend or implement "
                 + (type == null ? "library classes" : type.replace('/', '.'))
                 + "; a lambda may be a Runnable, Comparator, Function, BiFunction, UnaryOperator,"
-                + " BinaryOperator, Supplier, Consumer, BiConsumer or Predicate");
+                + " BinaryOperator, Supplier, Consumer, BiConsumer, Predicate, IntPredicate,"
+                + " IntFunction, IntUnaryOperator, IntBinaryOperator, ToIntFunction,"
+                + " ToLongFunction or ToDoubleFunction");
     }
 
     private static boolean contains(String[] a, String s) {
@@ -152,7 +170,39 @@ final class MacroPeers implements InterpObjectFactory {
         if ("java/util/function/BiConsumer".equals(iface)) {
             return new BiConsume(this, o, iface);
         }
-        return new Test(this, o, iface);
+        if ((FN + "Predicate").equals(iface)) {
+            return new Test(this, o, iface);
+        }
+        if ((FN + "IntPredicate").equals(iface)) {
+            return new IntTest(this, o, iface);
+        }
+        if ((FN + "IntFunction").equals(iface)) {
+            return new IntFn(this, o, iface);
+        }
+        if ((FN + "IntUnaryOperator").equals(iface)) {
+            return new IntUnary(this, o, iface);
+        }
+        if ((FN + "IntBinaryOperator").equals(iface)) {
+            return new IntBinary(this, o, iface);
+        }
+        if ((FN + "ToIntFunction").equals(iface)) {
+            return new ToInt(this, o, iface);
+        }
+        if ((FN + "ToLongFunction").equals(iface)) {
+            return new ToLong(this, o, iface);
+        }
+        return new ToDouble(this, o, iface);
+    }
+
+    private static int asInt(Object v) {
+        return v instanceof Number ? ((Number) v).intValue() : 0;
+    }
+
+    private static boolean asBoolean(Object v) {
+        if (v instanceof Boolean) {
+            return ((Boolean) v).booleanValue();
+        }
+        return v instanceof Number && ((Number) v).intValue() != 0;
     }
 
     /// A peer: the interpreted object it stands for and how to call into it.
@@ -301,6 +351,89 @@ final class MacroPeers implements InterpObjectFactory {
                 return ((Boolean) v).booleanValue();
             }
             return v instanceof Number && ((Number) v).intValue() != 0;
+        }
+    }
+
+    static final class IntTest extends Peer implements IntPredicate {
+        IntTest(MacroPeers p, InterpObject o, String i) {
+            super(p, o, i);
+        }
+
+        @Override
+        public boolean test(int a) {
+            return asBoolean(call("test", "(I)Z", new Object[] {Integer.valueOf(a)}));
+        }
+    }
+
+    @SuppressWarnings("rawtypes")
+    static final class IntFn extends Peer implements IntFunction {
+        IntFn(MacroPeers p, InterpObject o, String i) {
+            super(p, o, i);
+        }
+
+        @Override
+        public Object apply(int a) {
+            return call("apply", "(I)" + O, new Object[] {Integer.valueOf(a)});
+        }
+    }
+
+    static final class IntUnary extends Peer implements IntUnaryOperator {
+        IntUnary(MacroPeers p, InterpObject o, String i) {
+            super(p, o, i);
+        }
+
+        @Override
+        public int applyAsInt(int a) {
+            return asInt(call("applyAsInt", "(I)I", new Object[] {Integer.valueOf(a)}));
+        }
+    }
+
+    static final class IntBinary extends Peer implements IntBinaryOperator {
+        IntBinary(MacroPeers p, InterpObject o, String i) {
+            super(p, o, i);
+        }
+
+        @Override
+        public int applyAsInt(int a, int b) {
+            return asInt(call("applyAsInt", "(II)I", new Object[] {Integer.valueOf(a), Integer.valueOf(b)}));
+        }
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    static final class ToInt extends Peer implements ToIntFunction {
+        ToInt(MacroPeers p, InterpObject o, String i) {
+            super(p, o, i);
+        }
+
+        @Override
+        public int applyAsInt(Object a) {
+            return asInt(call("applyAsInt", "(" + O + ")I", new Object[] {a}));
+        }
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    static final class ToLong extends Peer implements ToLongFunction {
+        ToLong(MacroPeers p, InterpObject o, String i) {
+            super(p, o, i);
+        }
+
+        @Override
+        public long applyAsLong(Object a) {
+            Object v = call("applyAsLong", "(" + O + ")J", new Object[] {a});
+            return v instanceof Number ? ((Number) v).longValue() : 0L;
+        }
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    static final class ToDouble extends Peer implements ToDoubleFunction {
+        ToDouble(MacroPeers p, InterpObject o, String i) {
+            super(p, o, i);
+        }
+
+        @Override
+        public double applyAsDouble(Object a) {
+            Object v = call("applyAsDouble", "(" + O + ")D", new Object[] {a});
+            return v instanceof Number ? ((Number) v).doubleValue() : 0d;
         }
     }
 }

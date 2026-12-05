@@ -284,4 +284,24 @@ public class NearbyTest {
         air.flush();
         assertEquals(sa, a.getText("body").toString());
     }
+
+    @Test
+    void discoveryListsDevicesAndConnectsOnlyOnPick() {
+        List<String> dialed = new ArrayList<String>();
+        NearbyUi ui = new NearbyUi(dialed::add);
+        ui.peer("e1", "Tablet", false);
+        ui.peer("e2", "Phone", false);
+        assertEquals(2, ui.inRange().size(), "both devices are listed");
+        assertTrue(dialed.isEmpty(), "discovery never connects, so no device is asked");
+        List<String> ran = new ArrayList<String>();
+        ui.whenConnected("e2", () -> ran.add("share"));
+        assertEquals(1, dialed.size());
+        assertEquals("e2", dialed.get(0), "only the picked device is dialed");
+        assertTrue(ran.isEmpty(), "the action waits for the connection");
+        ui.peer("e2", "Phone", true);
+        assertEquals(1, ran.size(), "and runs once it is up");
+        ui.whenConnected("e2", () -> ran.add("again"));
+        assertEquals(1, dialed.size(), "a connected device is not dialed twice");
+        assertEquals(2, ran.size());
+    }
 }

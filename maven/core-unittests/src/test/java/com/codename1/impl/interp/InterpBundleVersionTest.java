@@ -30,7 +30,9 @@ import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Method;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The framework version a bundle carries, which the device compares with its
@@ -63,5 +65,61 @@ class InterpBundleVersionTest {
     void missingVersionIsUnknown() throws Exception {
         assertNull(roundTrip(null).getFrameworkVersion());
         assertNull(roundTrip("").getFrameworkVersion());
+    }
+
+    private static byte[] bundleOf(boolean localNames) throws Exception {
+        Class<?> writerClass = Class.forName("com.codename1.tools.translator.InterpBundleWriter");
+        Object writer = writerClass.getDeclaredConstructor().newInstance();
+        writerClass.getMethod("setMainClass", String.class).invoke(writer, "com/example/Main");
+        if (localNames) {
+            writerClass.getMethod("setLocalNames", boolean.class).invoke(writer, Boolean.TRUE);
+        }
+        java.io.InputStream in = InterpBundleVersionTest.class.getResourceAsStream("InterpBundleVersionTest.class");
+        ByteArrayOutputStream cls = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+            cls.write(buf, 0, n);
+        }
+        in.close();
+        writerClass.getMethod("addClass", byte[].class).invoke(writer, cls.toByteArray());
+        String src = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/test/java/com/codename1/impl/interp/InterpBundleVersionTest.java")), "UTF-8");
+        Object key = writerClass.getMethod("sourceKey", String.class, String.class)
+                .invoke(null, "com.codename1.impl.interp", "InterpBundleVersionTest.java");
+        writerClass.getMethod("addSource", String.class, String.class).invoke(writer, key, src);
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        writerClass.getMethod("write", java.io.OutputStream.class).invoke(writer, bos);
+        return bos.toByteArray();
+    }
+
+    private static int formatOf(byte[] b) {
+        return ((b[4] & 0xff) << 24) | ((b[5] & 0xff) << 16) | ((b[6] & 0xff) << 8) | (b[7] & 0xff);
+    }
+
+    @Test
+    @DisplayName("a default bundle is version 7 so runtimes installed before 8 accept it")
+    void defaultBundleIsVersion7() throws Exception {
+        byte[] plain = bundleOf(false);
+        assertEquals(7, formatOf(plain));
+        byte[] named = bundleOf(true);
+        assertEquals(8, formatOf(named));
+        // Version 7 is version 8 minus the per-method local table: the named
+        // bundle is strictly larger, and the plain one carries no locals.
+        assertTrue(named.length > plain.length);
+        InterpBundle p = InterpBundleReader.read(new ByteArrayInputStream(plain));
+        InterpBundle n = InterpBundleReader.read(new ByteArrayInputStream(named));
+        boolean anyNames = false;
+        for (InterpClass c : n.classes) {
+            for (InterpMethod m : c.methods) {
+                anyNames |= m.localNames.length > 0;
+            }
+        }
+        assertTrue(anyNames, "version 8 carries local names");
+        for (InterpClass c : p.classes) {
+            for (InterpMethod m : c.methods) {
+                assertEquals(0, m.localNames.length);
+            }
+        }
+        assertNotNull(p.getMainClass());
     }
 }

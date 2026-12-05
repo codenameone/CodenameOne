@@ -950,6 +950,27 @@ MenuItem.pressed {
     background-color: #e3e6ec;
 }
 
+/* a design system tile in the design wizard: thumbnail over its name */
+DesignWizardItem {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.4pt;
+    border: 1px solid #e2e5ea;
+    border-radius: 1.6mm;
+    padding: 1.6mm;
+    margin: 1mm;
+    text-align: center;
+}
+
+DesignWizardItem.hover {
+    background-color: #eef0f4;
+}
+
+DesignWizardItem.pressed {
+    background-color: #e3e6ec;
+}
+
 MenuItemSelected {
     color: #3a45b8;
     background-color: #eceefd;
@@ -1798,6 +1819,19 @@ ScriptSource.selected {
     }
 
     MenuItem.pressed {
+        background-color: #2a2f38;
+    }
+
+    DesignWizardItem {
+        color: #e8eaef;
+        border: 1px solid #2a2f38;
+    }
+
+    DesignWizardItem.hover {
+        background-color: #22262e;
+    }
+
+    DesignWizardItem.pressed {
         background-color: #2a2f38;
     }
 

@@ -55,8 +55,18 @@ public final class NearbyUi implements TransportLink.Peers {
     private LinkCollab collab;
     private CollabSession collabSession;
     private final List<String> coPeers = new ArrayList<String>();
+    /// What to do with a device the person picked, once its connection is up.
+    private final Map<String, Runnable> pending = new LinkedHashMap<String, Runnable>();
+    /// Starts a connection. Discovery never calls it: a device in range is only listed,
+    /// and connecting (which asks the person on the other device) waits for a pick here.
+    private final Consumer<String> connector;
 
     private NearbyUi() {
+        this(null);
+    }
+
+    NearbyUi(Consumer<String> connector) {
+        this.connector = connector != null ? connector : p -> link.connect(p);
         opener = f -> { };
     }
 
@@ -178,7 +188,7 @@ public final class NearbyUi implements TransportLink.Peers {
         }
         attachCollab(s, peer);
         if (!connected.containsKey(peer)) {
-            link.connect(peer);
+            connector.accept(peer);
         }
     }
 
@@ -207,15 +217,33 @@ public final class NearbyUi implements TransportLink.Peers {
         if (file == null || !ensureLink()) {
             return;
         }
-        String peer = pickPeer("Share nearby", connected);
+        String peer = pickPeer("Share nearby", inRange);
         if (peer == null) {
             return;
         }
-        try {
-            share.offer(peer, file);
-        } catch (IOException | IllegalArgumentException e) {
-            Ask.tell("Share nearby", e.getMessage());
+        whenConnected(peer, () -> {
+            try {
+                share.offer(peer, file);
+            } catch (IOException | IllegalArgumentException e) {
+                Ask.tell("Share nearby", e.getMessage());
+            }
+        });
+    }
+
+    /// Runs `action` with `peer` connected: at once when it already is, otherwise after
+    /// connecting to it, which is the only place a connection starts from a pick.
+    void whenConnected(String peer, Runnable action) {
+        if (connected.containsKey(peer)) {
+            action.run();
+            return;
         }
+        pending.put(peer, action);
+        connector.accept(peer);
+    }
+
+    /// The devices in range, by endpoint, for the picker and for tests.
+    Map<String, String> inRange() {
+        return inRange;
     }
 
     private void teach() {
@@ -234,11 +262,13 @@ public final class NearbyUi implements TransportLink.Peers {
         if (!ensureLink()) {
             return;
         }
-        String peer = pickPeer("Join a classroom", connected);
+        String peer = pickPeer("Join a classroom", inRange);
         String code = peer == null ? null : Ask.value("Join a classroom", "The code your teacher shows", null);
         if (code != null) {
-            classroom = Classroom.attend(link, me, listener());
-            classroom.join(peer, code.trim());
+            whenConnected(peer, () -> {
+                classroom = Classroom.attend(link, me, listener());
+                classroom.join(peer, code.trim());
+            });
         }
     }
 
@@ -321,15 +351,20 @@ public final class NearbyUi implements TransportLink.Peers {
             if (collab != null && coPeers.contains(peer)) {
                 collab.addPeer(peer);
             }
-        } else {
-            link.connect(peer);
+            Runnable next = pending.remove(peer);
+            if (next != null) {
+                next.run();
+            }
         }
+        // a device merely in range is listed, never connected to: connecting asks the
+        // person on the other device, so it waits until someone here picks it
     }
 
     @Override
     public void lost(String peer) {
         inRange.remove(peer);
         connected.remove(peer);
+        pending.remove(peer);
         if (collab != null) {
             collab.removePeer(peer);
         }

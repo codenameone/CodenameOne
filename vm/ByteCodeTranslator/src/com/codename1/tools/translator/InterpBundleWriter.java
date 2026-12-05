@@ -61,8 +61,11 @@ public class InterpBundleWriter {
     // also lose the volatile flag the runtime now needs to fence field
     // accesses. 6 added the framework version after the main class. Kept in
     // sync with InterpBundle.VERSION on the reader side.
-    // 8 added a local variable table per method (empty unless setLocalNames).
-    private static final int VERSION = 8;
+    // 8 added a local variable table per method. It is written only when
+    // setLocalNames is on: a default bundle stays version 7, byte for byte, so
+    // runtimes installed before 8 existed keep accepting it.
+    private static final int VERSION = 7;
+    private static final int VERSION_LOCAL_NAMES = 8;
 
     private static final int EXTERN_CLASS = 0;
     private static final int EXTERN_METHOD = 1;
@@ -602,7 +605,7 @@ public class InterpBundleWriter {
 
         DataOutputStream out = new DataOutputStream(rawOut);
         out.writeInt(MAGIC);
-        out.writeInt(VERSION);
+        out.writeInt(localNames ? VERSION_LOCAL_NAMES : VERSION);
         out.writeUTF(mainClass == null ? "" : mainClass);
         out.writeUTF(frameworkVersion == null ? "" : frameworkVersion);
 
@@ -847,9 +850,11 @@ public class InterpBundleWriter {
         for (Integer l : enc.lines) {
             out.writeInt(l.intValue());
         }
-        out.writeInt(enc.locals.size() / 5);
-        for (Integer l : enc.locals) {
-            out.writeInt(l.intValue());
+        if (localNames) {
+            out.writeInt(enc.locals.size() / 5);
+            for (Integer l : enc.locals) {
+                out.writeInt(l.intValue());
+            }
         }
     }
 

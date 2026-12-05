@@ -51,10 +51,10 @@ class TypesettingTest extends UITestBase {
     void justifiedParagraphBreaksForTotalFit() {
         String text = "aaaaaa bb ccccccc ddddd eeee ffffff";
         // greedy fills the first line with "aaaaaa bb" and leaves "ccccccc ddddd" loose;
-        // total fit sets "bb ccccccc ddddd" exactly to the measure instead
+        // total fit, which may shrink spaces by a third, sets "aaaaaa bb ccccccc" 2pt
+        // tight (ratio -0.5) rather than any loose first line
         assertEquals("aaaaaa bb", firstLine(Paragraph.LEFT, text));
-        assertEquals("aaaaaa", firstLine(Paragraph.JUSTIFY, text));
-        assertEquals("bb ccccccc ddddd", line(Paragraph.JUSTIFY, text, 1));
+        assertEquals("aaaaaa bb ccccccc", firstLine(Paragraph.JUSTIFY, text));
     }
 
     @Test
@@ -65,6 +65,17 @@ class TypesettingTest extends UITestBase {
         assertEquals("abcdefghi paper-", line(Paragraph.JUSTIFY, text, 0, PageSpec.HYPHENATE));
         assertEquals("work", line(Paragraph.JUSTIFY, text, 1, PageSpec.HYPHENATE));
         assertEquals("abcdefghi", line(Paragraph.JUSTIFY, text, 0, 0));
+    }
+
+    @Test
+    void justifiedLineShrinksItsSpacesRatherThanSetLoose() {
+        // "aaaa bbbb cccc dd" is 17 characters, 2pt over the 100pt measure, but its three
+        // spaces give 6pt of shrink: total fit sets it tight instead of leaving
+        // "aaaa bbbb cccc" with 16pt to spread over two spaces
+        String text = "aaaa bbbb cccc dd eeee";
+        assertEquals("aaaa bbbb cccc", firstLine(Paragraph.LEFT, text));
+        assertEquals("aaaa bbbb cccc dd", firstLine(Paragraph.JUSTIFY, text));
+        assertEquals("eeee", line(Paragraph.JUSTIFY, text, 1));
     }
 
     @Test
