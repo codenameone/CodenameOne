@@ -82,6 +82,72 @@ public final class ScriptDebugger {
         int paused(ScriptDebugger debugger, int line);
     }
 
+    /// The call stack of an interpreter outside this package -- the bytecode
+    /// interpreter that runs Java -- as `step` sees it while paused.
+    public interface Frames {
+        /// The number of frames.
+        int count();
+
+        /// The name of a frame, 0 being the innermost.
+        String name(int frame);
+
+        /// The line a frame is on.
+        int line(int frame);
+
+        /// The variables of a frame, by name, shown as text.
+        Map<String, String> variables(int frame);
+    }
+
+    private Frames foreign;
+    private int foreignPrevLine = -1;
+    private int foreignPrevDepth = -1;
+
+    /// Called by an interpreter outside this package before each source line,
+    /// with breakpoints, stepping and pausing decided as for a script.
+    ///
+    /// #### Parameters
+    ///
+    /// - `frames`: the interpreter's stack, read by the inspection methods while paused
+    /// - `line`: the line about to run
+    ///
+    /// #### Returns
+    ///
+    /// false when the listener chose `STOP` and the program should end
+    public boolean step(Frames frames, int line) {
+        if (paused) {
+            return true;
+        }
+        int depth = frames.count();
+        boolean bp = breakpoints.contains(Integer.valueOf(line))
+                && !(line == foreignPrevLine && depth == foreignPrevDepth);
+        foreignPrevLine = line;
+        foreignPrevDepth = depth;
+        boolean stop = pauseRequested || bp
+                || mode == STEP_INTO
+                || mode == STEP_OVER && depth <= stepDepth
+                || mode == STEP_OUT && depth < stepDepth;
+        if (!stop || listener == null) {
+            return true;
+        }
+        pauseRequested = false;
+        paused = true;
+        foreign = frames;
+        int action;
+        try {
+            action = listener.paused(this, line);
+        } finally {
+            paused = false;
+            foreign = null;
+        }
+        if (action == STOP) {
+            mode = CONTINUE;
+            return false;
+        }
+        mode = action;
+        stepDepth = depth;
+        return true;
+    }
+
     private final Set<Integer> breakpoints = new HashSet<Integer>();
     private final List<String> names = new ArrayList<String>();
     private final List<Integer> lines = new ArrayList<Integer>();
@@ -181,6 +247,9 @@ public final class ScriptDebugger {
     ///
     /// the count, 0 when nothing runs
     public int getFrameCount() {
+        if (foreign != null) {
+            return foreign.count();
+        }
         return names.size();
     }
 
@@ -194,6 +263,9 @@ public final class ScriptDebugger {
     ///
     /// the function's name, `<anonymous>` for one without, `<script>` for the script
     public String getFrameName(int frame) {
+        if (foreign != null) {
+            return foreign.name(frame);
+        }
         return names.get(names.size() - 1 - frame);
     }
 
@@ -207,6 +279,9 @@ public final class ScriptDebugger {
     ///
     /// the 1 based line of the statement the frame runs
     public int getFrameLine(int frame) {
+        if (foreign != null) {
+            return foreign.line(frame);
+        }
         return lines.get(lines.size() - 1 - frame).intValue();
     }
 
@@ -222,6 +297,10 @@ public final class ScriptDebugger {
     ///
     /// the names in order, each to its value; an inner variable hides an outer one
     public Map<String, String> getVariables(int frame, boolean globals) {
+        if (foreign != null) {
+            return frame < 0 || frame >= foreign.count() ? new TreeMap<String, String>()
+                    : new TreeMap<String, String>(foreign.variables(frame));
+        }
         Map<String, String> out = new TreeMap<String, String>();
         if (frame < 0 || frame >= scopes.size()) {
             return out;

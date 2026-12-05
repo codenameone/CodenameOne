@@ -54,6 +54,8 @@ public final class InterpRuntime {
 
     private int maxDepth = 512;
     private int fuelPerCheck = 20000;
+    private long stepBudget;
+    private LineHook lineHook;
     private long edtBudgetMs = 2000;
 
     private volatile boolean cancelRequested;  //NOPMD AvoidUsingVolatile - written from another thread on purpose
@@ -177,6 +179,8 @@ public final class InterpRuntime {
         int fuel;
         int hostCallDepth;
         long runStartMs;
+        /// Fuel spent by the current fresh entry, counted at each checkpoint.
+        long steps;
         final Vector callStack = new Vector();
         Failure lastFailure;
         /// Set once an InterpCancelled has been caught anywhere on this
@@ -222,6 +226,102 @@ public final class InterpRuntime {
     /// milliseconds. Zero disables the check.
     public void setEdtBudgetMs(long edtBudgetMs) {
         this.edtBudgetMs = edtBudgetMs;
+    }
+
+    /// A cooperative step budget that applies on every thread, unlike the
+    /// event-thread wall clock: a fresh entry into the interpreter that spends
+    /// more than this many steps (loop back edges and method entries) is
+    /// cancelled with `InterpCancelled`. It is checked at the same checkpoints
+    /// as cancellation, so it is enforced to the nearest `fuelPerCheck` steps
+    /// and costs nothing per instruction. Zero, the default, disables it.
+    public void setStepBudget(long steps) {
+        this.stepBudget = steps;
+    }
+
+    /// How often, in steps, the checkpoints run. Smaller is more precise and
+    /// slower; the default is 20000.
+    public void setStepsPerCheck(int steps) {
+        this.fuelPerCheck = Math.max(1, steps);
+    }
+
+    /// Told before the first instruction of every source line, for a
+    /// debugger. It runs on the interpreting thread, and may block there
+    /// (a modal loop) to pause the program.
+    public interface LineHook {
+        /// The program is about to run `line` of the method on top of the stack.
+        ///
+        /// #### Parameters
+        ///
+        /// - `runtime`: the runtime, whose `getDebug*` methods describe the stack until this returns
+        /// - `line`: the source line, from the method's line number table
+        ///
+        /// #### Returns
+        ///
+        /// false to stop the program, which unwinds it with `InterpCancelled`
+        boolean line(InterpRuntime runtime, int line);
+    }
+
+    /// Installs or removes (null) the line hook. With none -- the default --
+    /// the interpreter pays one local null check per instruction. Set it
+    /// before the run starts; a run already in progress keeps what it had
+    /// when each method was entered.
+    public void setLineHook(LineHook hook) {
+        this.lineHook = hook;
+    }
+
+    /// The number of interpreted frames on this thread, valid inside a `LineHook`.
+    public int getDebugFrameCount() {
+        return state().callStack.size();
+    }
+
+    private InterpFrame debugFrame(int frame) {
+        Vector cs = state().callStack;
+        return (InterpFrame) cs.elementAt(cs.size() - 1 - frame);
+    }
+
+    /// The name of a frame, `Class.method`, frame 0 being the innermost.
+    public String getDebugFrameName(int frame) {
+        InterpMethod m = debugFrame(frame).method;
+        String c = m.owner.name;
+        return c.substring(c.lastIndexOf('/') + 1) + "." + m.name;
+    }
+
+    /// The source line a frame is on.
+    public int getDebugFrameLine(int frame) {
+        InterpFrame f = debugFrame(frame);
+        return f.method.lineFor(f.insn);
+    }
+
+    /// The local variable slots of a frame. A slot holding a reference is
+    /// shown with `String.valueOf`; a primitive slot as the integer it holds,
+    /// since the bundle does not record which slots are floating point.
+    /// Slot 0 of an instance method is `this` and is left out.
+    public java.util.Map getDebugFrameLocals(int frame) {
+        InterpFrame f = debugFrame(frame);
+        java.util.Map out = new java.util.LinkedHashMap();
+        int first = f.method.isStatic() ? 0 : 1;
+        for (int i = first; i < f.refs.length; i++) {
+            Object r = f.refs[i];
+            String v;
+            if (r == null) {
+                if (f.prim[i] == 0) {
+                    continue;
+                }
+                v = String.valueOf(f.prim[i]);
+            } else if (r instanceof InterpObject) {
+                v = ((InterpObject) r).type.name;
+            } else {
+                v = String.valueOf(r);
+            }
+            out.put("slot" + i, v);
+        }
+        return out;
+    }
+
+    private void fireLine(LineHook hook, int line) throws InterpThrowable {
+        if (!hook.line(this, line)) {
+            throw new InterpThrowable(new InterpCancelled("stopped by the debugger"), snapshotStack());
+        }
     }
 
     /// Asks the running program to stop at the next checkpoint. Safe to call
@@ -662,10 +762,12 @@ public final class InterpRuntime {
         int enclosingHostCalls = 0;
         long enclosingRunStart = st.runStartMs;
         int enclosingFuel = st.fuel;
+        long enclosingSteps = st.steps;
         boolean enclosingCancelCaughtOnce = st.cancelCaughtOnce;
         if (freshEntry) {
             st.runStartMs = System.currentTimeMillis();
             st.fuel = fuelPerCheck;
+            st.steps = 0;
             // The host calls below this entry are not this entry's business:
             // leaving them counted would exempt every reentrant callback from
             // the budget, which is exactly the wedge the budget exists to stop.
@@ -710,6 +812,7 @@ public final class InterpRuntime {
                 st.hostCallDepth = enclosingHostCalls;
                 st.runStartMs = enclosingRunStart;
                 st.fuel = enclosingFuel;
+                st.steps = enclosingSteps;
                 st.cancelCaughtOnce = enclosingCancelCaughtOnce;
             }
             throw new InterpThrowable(new StackOverflowError(
@@ -735,6 +838,7 @@ public final class InterpRuntime {
                 // iteration and never reach a checkpoint -- so Stop would have
                 // nothing to act on, which is the thing the counter is for.
                 st.fuel = enclosingFuel;
+                st.steps = enclosingSteps;
                 // And the cancel-in-flight flag. The outer entry may have
                 // already caught InterpCancelled once through a typed
                 // handler; leaving this callback's clean slate in place
@@ -759,6 +863,10 @@ public final class InterpRuntime {
         final InterpMethod m = f.method;
         final int[] code = m.code;
         int insn = startInsn;
+        // Read once per method entry: with no debugger this is a null local,
+        // and the per-instruction cost is one compare of it.
+        final LineHook hook = lineHook;
+        final int[] lineStarts = hook == null ? null : m.lineStarts();
 
         while (true) {
             f.insn = insn;
@@ -767,6 +875,9 @@ public final class InterpRuntime {
             int next = insn + 1;
 
             try {
+                if (lineStarts != null && lineStarts[insn] > 0) {
+                    fireLine(hook, lineStarts[insn]);
+                }
                 switch (op) {
                     case InterpOpcodes.NOP:
                         break;
@@ -1412,7 +1523,13 @@ public final class InterpRuntime {
     // ------------------------------------------------------------ checkpoint
 
     private void checkpoint(ThreadState st) throws InterpThrowable {
+        st.steps += fuelPerCheck - st.fuel;
         st.fuel = fuelPerCheck;
+        if (stepBudget > 0 && st.steps > stepBudget) {
+            throw new InterpThrowable(new InterpCancelled(
+                    "pushed program ran for more than " + stepBudget + " steps"),
+                    snapshotStack());
+        }
         if (cancelRequested) {
             throw new InterpThrowable(new InterpCancelled("stopped by request"),
                     snapshotStack());

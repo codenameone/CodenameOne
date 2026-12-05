@@ -128,8 +128,8 @@ public final class OfficeScripting {
             return errorMessage + "\n";
         }
         if (name != null && name.endsWith(".java")) {
-            // compiled by Codename One's javac and interpreted; no debugger hook yet
-            Object[] failed = JavaMacros.run(source, new JavaOffice());
+            // compiled by Codename One's javac and interpreted, debugged through the line hook
+            Object[] failed = JavaMacros.run(source, new JavaOffice(), debugger);
             if (failed != null) {
                 errorLine = ((Integer) failed[0]).intValue();
                 errorMessage = (String) failed[1];

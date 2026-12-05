@@ -29,6 +29,7 @@ import com.codename1.impl.interp.InterpObject;
 import com.codename1.impl.interp.InterpObjectFactory;
 import com.codename1.impl.interp.InterpPlatform;
 import com.codename1.impl.interp.InterpRuntime;
+import com.codename1.script.ScriptDebugger;
 import com.codename1.io.Util;
 import com.codename1.tools.javac.ClassLibrary;
 import com.codename1.tools.javac.Diagnostic;
@@ -350,15 +351,38 @@ public final class JavaMacros {
     ///
     /// null on success, else `{line, message}`
     static Object[] run(String source, office.Office facade) {
+        return run(source, facade, null);
+    }
+
+    /// Compiles and runs a macro under a debugger.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: the macro
+    /// - `facade`: what `office` is
+    /// - `debugger`: told before each line of the macro, or null to run at full speed
+    ///
+    /// #### Returns
+    ///
+    /// null on success, else `{line, message}`
+    static Object[] run(String source, office.Office facade, ScriptDebugger debugger) {
         Compiled c = compile(source);
         if (!c.isSuccess()) {
             Problem p = c.problems.get(0);
             return new Object[] {Integer.valueOf(p.line), p.message};
         }
-        return runCompiled(c, source, facade);
+        return runCompiled(c, source, facade, debugger);
     }
 
     static Object[] runCompiled(Compiled c, String source, office.Office facade) {
+        return runCompiled(c, source, facade, null);
+    }
+
+    /// Steps a macro may take on any thread before it is stopped; the event
+    /// thread's wall clock does not reach a macro run on a worker thread.
+    static long stepBudget = 200000000L;
+
+    static Object[] runCompiled(Compiled c, String source, office.Office facade, ScriptDebugger debugger) {
         InterpLinker platform = InterpPlatform.getLinker();
         if (platform == null) {
             return new Object[] {Integer.valueOf(0), "Java macros are not available on this platform"};
@@ -371,6 +395,15 @@ public final class JavaMacros {
             return new Object[] {Integer.valueOf(0), ex.getMessage()};
         }
         rt.setEdtBudgetMs(10000);
+        rt.setStepBudget(stepBudget);
+        if (stepBudget < 20000) {
+            rt.setStepsPerCheck((int) Math.max(1, stepBudget / 4));
+        }
+        if (debugger != null) {
+            // paused time is the user's, not the macro's
+            rt.setEdtBudgetMs(0);
+            rt.setLineHook(new DebugHook(debugger));
+        }
         office.Office.install(facade);
         try {
             rt.runMain(new String[0]);
@@ -534,6 +567,55 @@ public final class JavaMacros {
         @Override
         public Object classObject(Object hostClass) {
             throw new IllegalStateException("Java macros cannot use java.lang.Class");
+        }
+    }
+
+    /// Feeds the interpreter's lines to the script debugger. Only frames of the
+    /// macro's own source count: the generated launcher has no line the user wrote.
+    static final class DebugHook implements InterpRuntime.LineHook, ScriptDebugger.Frames {
+        private final ScriptDebugger debugger;
+        private InterpRuntime rt;
+
+        DebugHook(ScriptDebugger debugger) {
+            this.debugger = debugger;
+        }
+
+        private boolean launcher(int frame) {
+            return rt.getDebugFrameName(frame).startsWith(MAIN_CLASS + ".");
+        }
+
+        @Override
+        public boolean line(InterpRuntime runtime, int line) {
+            rt = runtime;
+            return launcher(0) || debugger.step(this, line);
+        }
+
+        @Override
+        public int count() {
+            int n = rt.getDebugFrameCount();
+            int user = 0;
+            for (int i = 0; i < n; i++) {
+                if (!launcher(i)) {
+                    user++;
+                }
+            }
+            return user;
+        }
+
+        @Override
+        public String name(int frame) {
+            return rt.getDebugFrameName(frame);
+        }
+
+        @Override
+        public int line(int frame) {
+            return rt.getDebugFrameLine(frame);
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public Map<String, String> variables(int frame) {
+            return rt.getDebugFrameLocals(frame);
         }
     }
 

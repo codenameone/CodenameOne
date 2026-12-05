@@ -138,4 +138,68 @@ public class JavaMacroTest {
         assertTrue(out.startsWith("Error on line 2"), out);
         assertEquals(2, h.getErrorLine());
     }
+
+    @Test
+    public void debuggerStopsAtJavaBreakpointsAndSteps() throws Exception {
+        OfficeScripting h = host(PartKind.DOCUMENT, "D");
+        final com.codename1.script.ScriptDebugger d = new com.codename1.script.ScriptDebugger();
+        d.setBreakpoint(2);
+        final List<String> seen = new java.util.ArrayList<String>();
+        d.setListener((dbg, line) -> {
+            seen.add(line + ":" + dbg.getFrameCount() + ":" + dbg.getVariables(0, false).values());
+            return seen.size() < 3 ? com.codename1.script.ScriptDebugger.STEP_OVER
+                    : com.codename1.script.ScriptDebugger.CONTINUE;
+        });
+        assertEquals("", h.run("dbg.java", "int a = 41;\nint b = a + 1;\nint c = b * 2;\noffice.append(\"x\" + c);\n", null, d));
+        assertEquals(3, seen.size(), seen.toString());
+        assertTrue(seen.get(0).startsWith("2:1:"), seen.toString());
+        assertTrue(seen.get(0).contains("41"), seen.toString());
+        assertTrue(seen.get(1).startsWith("3:"), seen.toString());
+        assertTrue(seen.get(2).startsWith("4:"), seen.toString());
+    }
+
+    @Test
+    public void debuggerStopEndsTheJavaMacro() throws Exception {
+        OfficeScripting h = host(PartKind.DOCUMENT, "D");
+        com.codename1.script.ScriptDebugger d = new com.codename1.script.ScriptDebugger();
+        d.setBreakpoint(2);
+        d.setListener((dbg, line) -> com.codename1.script.ScriptDebugger.STOP);
+        String out = h.run("stop.java", "office.append(\"a\");\noffice.append(\"b\");\n", null, d);
+        assertTrue(out.contains("stopped by the debugger"), out);
+    }
+
+    @Test
+    public void stepBudgetStopsARunawayMacroOffTheEventThread() throws Exception {
+        long old = JavaMacros.stepBudget;
+        JavaMacros.stepBudget = 5000;
+        try {
+            final OfficeScripting h = host(PartKind.DOCUMENT, "D");
+            final String[] r = new String[1];
+            Thread t = new Thread(() -> r[0] = h.run("loop.java", "long n = 0; while (true) { n++; }", null, null));
+            t.start();
+            t.join(20000);
+            assertFalse(t.isAlive(), "runaway macro was not stopped");
+            assertNotNull(r[0]);
+            assertTrue(r[0].contains("steps"), r[0]);
+        } finally {
+            JavaMacros.stepBudget = old;
+        }
+    }
+
+    @Test
+    public void completionOffersStubMembers() {
+        assertTrue(labels("office.").contains("append()"), labels("office.").toString());
+        assertTrue(labels("String s = null;\ns.").contains("length()"));
+        assertTrue(labels("var xs = new ArrayList<String>();\nxs.").contains("add()"));
+        assertTrue(labels("List<String> xs = null;\nxs.").contains("size()"));
+        assertTrue(labels("var s = \"a\";\ns.tri").contains("trim()"));
+    }
+
+    private static List<String> labels(String code) {
+        List<String> out = new java.util.ArrayList<String>();
+        for (com.codename1.ui.CodeCompletion c : JavaMacroAssist.complete(code, code.length())) {
+            out.add(c.getDisplayText());
+        }
+        return out;
+    }
 }

@@ -76,6 +76,9 @@ public final class ScriptConsole {
 
     /// The language a macro name is highlighted as.
     static String language(String name) {
+        if (name != null && name.endsWith(".java")) {
+            return "java";
+        }
         return name != null && name.endsWith(".py") ? "python" : "javascript";
     }
 
@@ -86,6 +89,9 @@ public final class ScriptConsole {
 
     /// Completions at the cursor of a macro with the given name.
     static List<CodeCompletion> complete(String name, String code, int cursor) {
+        if (name != null && name.endsWith(".java")) {
+            return JavaMacroAssist.complete(code, cursor);
+        }
         return MacroAssist.complete(MacroAssist.isPython(name), code, cursor);
     }
 
