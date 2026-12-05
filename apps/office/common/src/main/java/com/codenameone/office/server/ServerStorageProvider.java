@@ -590,15 +590,18 @@ public final class ServerStorageProvider implements StorageProvider {
     /// - `id`: the document
     /// - `user`: the member
     public void unshareWith(final String id, final String user) throws IOException {
+        // read the content under the current key first: once the key rotates, the
+        // stored snapshot would still be sealed under the old one, and every member
+        // (the owner included) would fail to open it until the next save
+        final byte[] content = sealed.contains(id) ? load(id) : null;
         this.<List<ShareDto>>await((a, d) -> a.unshare(id, new ShareDto(user, null), d));
         if (sealed.contains(id)) {
             e2ee.unshare(cryptoFor(id), id, user);
-            // the title follows the content to the new key: no data means title only
+            // the title and the content both move to the new key
             String plain = plainTitles.get(id);
-            if (plain != null) {
-                final String sealedTitle = sealTitle(id, plain);
-                this.<DocumentDto>await((a, d) -> a.save(id, new ContentDto(sealedTitle, null), d));
-            }
+            final String sealedTitle = plain == null ? null : sealTitle(id, plain);
+            final String body = sealContent(id, content);
+            this.<DocumentDto>await((a, d) -> a.save(id, new ContentDto(sealedTitle, body), d));
         }
     }
 

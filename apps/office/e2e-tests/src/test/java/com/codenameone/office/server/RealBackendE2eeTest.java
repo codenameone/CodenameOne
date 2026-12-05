@@ -317,6 +317,9 @@ public class RealBackendE2eeTest {
         byte[] after = utf8(MARKER + " after revocation");
         assertEquals(TITLE, titleIn(client(aliceId, new KeyPins()), id),
                 "the title re-sealed under the rotated key opens on a fresh client");
+        assertArrayEquals(edited, client(aliceId, new KeyPins()).load(id),
+                "the content opens under the rotated key before any new save");
+        assertArrayEquals(edited, alice.load(id), "and on the client that rotated it");
         alice.save(id, TITLE, after);
         assertArrayEquals(after, client(aliceId, new KeyPins()).load(id));
         current = b[1];

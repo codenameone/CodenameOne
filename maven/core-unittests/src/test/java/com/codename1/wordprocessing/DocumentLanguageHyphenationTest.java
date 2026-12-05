@@ -57,6 +57,36 @@ class DocumentLanguageHyphenationTest extends UITestBase {
     }
 
     @Test
+    void theCarriedStylesPartHoldsOnlyTheNewLanguage() throws IOException {
+        Document src = docx("<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val=\"24\"/>"
+                + "<w:lang w:val=\"en-US\"/></w:rPr></w:rPrDefault></w:docDefaults>", "");
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        src.withLanguage("de-DE").write(out, Document.Format.DOCX);
+        String styles = stylesPart(out.toByteArray());
+        org.junit.jupiter.api.Assertions.assertTrue(styles.indexOf("en-US") < 0, styles);
+        org.junit.jupiter.api.Assertions.assertTrue(styles.indexOf("de-DE") >= 0, styles);
+        assertEquals("de-DE", Document.read(new ByteArrayInputStream(out.toByteArray()),
+                Document.Format.DOCX).getLanguage());
+        // a language cleared on the model is not put back from the source's styles part
+        out = new java.io.ByteArrayOutputStream();
+        src.withLanguage(null).write(out, Document.Format.DOCX);
+        styles = stylesPart(out.toByteArray());
+        org.junit.jupiter.api.Assertions.assertTrue(styles.indexOf("en-US") < 0, styles);
+        assertEquals("", Document.read(new ByteArrayInputStream(
+                out.toByteArray()), Document.Format.DOCX).getLanguage());
+    }
+
+    private static String stylesPart(byte[] docx) throws IOException {
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new ByteArrayInputStream(docx));
+        for (java.util.zip.ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+            if ("word/styles.xml".equals(e.getName())) {
+                return new String(com.codename1.io.Util.readInputStream(z), "UTF-8");
+            }
+        }
+        throw new IOException("no styles part");
+    }
+
+    @Test
     void germanDocxDefaultHyphenatesAsGerman() throws IOException {
         Document d = docx("<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val=\"24\"/><w:lang w:val=\"de-DE\"/></w:rPr>"
                 + "</w:rPrDefault></w:docDefaults>", "");
