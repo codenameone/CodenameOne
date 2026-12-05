@@ -162,7 +162,7 @@ class FoldLayoutTest extends UITestBase {
     }
 
     @FormTest
-    void collapsedSecondaryIsHiddenAndComesBackWhenTheDeviceOpens() {
+    void collapsedSecondaryKeepsItsVisibilityAndComesBackWhenTheDeviceOpens() {
         FoldLayout fl = new FoldLayout();
         fl.setFoldState(FoldState.NONE);
         Container c = host(fl);
@@ -170,7 +170,8 @@ class FoldLayoutTest extends UITestBase {
         Label s = pane("s");
         c.add(FoldLayout.PRIMARY, p).add(FoldLayout.SECONDARY, s);
         c.layoutContainer();
-        assertFalse(s.isVisible());
+        assertTrue(s.isVisible());
+        assertEquals(0, s.getWidth());
         fl.setFoldState(BOOK);
         c.setShouldCalcPreferredSize(true);
         c.layoutContainer();

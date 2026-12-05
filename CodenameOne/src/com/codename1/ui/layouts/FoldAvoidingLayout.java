@@ -106,8 +106,8 @@ public class FoldAvoidingLayout extends Layout {
         com.codename1.ui.plaf.Style st = parent.getStyle();
         boolean rtl = parent.isRTL();
         int lo = vertical ? st.getPaddingLeft(rtl) : st.getPaddingTop();
-        int hi = vertical ? parent.getWidth() - st.getPaddingRight(rtl)
-                : parent.getHeight() - st.getPaddingBottom();
+        int hi = vertical ? parent.getLayoutWidth() - parent.getSideGap() - st.getPaddingRight(rtl)
+                : parent.getLayoutHeight() - parent.getBottomGap() - st.getPaddingBottom();
         if (hi - lo <= 1) {
             return;
         }

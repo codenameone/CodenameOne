@@ -39,7 +39,9 @@ import com.codename1.ui.plaf.Style;
 ///   posture): the primary pane is above the hinge and the secondary below it.
 /// - **No separating fold**: the fallback chosen with `#setFallback(int)` applies -- the primary
 ///   pane alone (`#FALLBACK_PRIMARY_ONLY`, the default, the secondary pane collapses to zero width
-///   at the trailing edge), the two stacked (`#FALLBACK_STACK`), or split side by side
+///   at the trailing edge, so it slides in and out with the fold animation; the layout never
+///   changes its visibility, so hide it yourself in `Form#onFoldChanged` if it must not take
+///   focus while collapsed), the two stacked (`#FALLBACK_STACK`), or split side by side
 ///   (`#FALLBACK_SPLIT`, as on a large unfolded screen).
 ///
 /// The layout's `#getFoldBehavior()` is `#FOLD_ANIMATE`, so the form animates the panes into place
@@ -73,7 +75,6 @@ public class FoldLayout extends Layout {
     private float splitRatio = 0.5f;
     private int foldBehavior = FOLD_ANIMATE;
     private int foldAnimationDuration = 300;
-    private Component collapsedByLayout;
 
     /// Creates a fold layout that shows only the primary pane when there is no separating fold.
     public FoldLayout() {
@@ -172,10 +173,6 @@ public class FoldLayout extends Layout {
 
     @Override
     public void removeLayoutComponent(Component comp) {
-        if (comp == collapsedByLayout) { //NOPMD CompareObjectsWithEquals
-            comp.setVisible(true);
-            collapsedByLayout = null;
-        }
         if (comp == primary) { //NOPMD CompareObjectsWithEquals
             primary = null;
         } else if (comp == secondary) { //NOPMD CompareObjectsWithEquals
@@ -234,7 +231,6 @@ public class FoldLayout extends Layout {
         int left = s.getPaddingLeft(rtl);
         int right = parent.getLayoutWidth() - parent.getSideGap() - s.getPaddingRight(rtl);
         FoldState fold = getFoldState(parent);
-        setCollapsed(secondary, false);
         if (fold.isVerticalSeparation()) {
             int fs = clamp(fold.getFoldStart(), left, right);
             int fe = clamp(fold.getFoldEnd(), fs, right);
@@ -251,8 +247,6 @@ public class FoldLayout extends Layout {
                 int edge = rtl ? left : right;
                 place(secondary, edge, top, edge, bottom);
             }
-            setCollapsed(secondary, true);
-            return;
         } else if (fallback == FALLBACK_STACK) {
             int ph = primary == null ? 0 : primary.getPreferredH()
                     + primary.getStyle().getVerticalMargins();
@@ -262,22 +256,6 @@ public class FoldLayout extends Layout {
         } else {
             int split = left + (int) ((right - left) * splitRatio);
             placeSideBySide(left, split, split, right, top, bottom, rtl);
-        }
-    }
-
-    /// A collapsed pane must not take focus or traversal: it is still a child, at zero width.
-    private void setCollapsed(Component c, boolean collapsed) {
-        if (c == null) {
-            return;
-        }
-        if (collapsed) {
-            if (c.isVisible()) {
-                c.setVisible(false);
-                collapsedByLayout = c;
-            }
-        } else if (c == collapsedByLayout) { //NOPMD CompareObjectsWithEquals
-            c.setVisible(true);
-            collapsedByLayout = null;
         }
     }
 
