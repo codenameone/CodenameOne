@@ -212,6 +212,9 @@ public final class PythonTranspiler {
                     com.codename1.python.transpiler.codegen.EntryPointTable.source(
                             Parser.parse(distributions, "_cn1_distributions.py"), modules));
         }
+        // A class built in several places gets a copy per place
+        // (SiteCloneLowering), before anything reads the sources.
+        com.codename1.python.transpiler.codegen.SiteCloneLowering.rewrite(sources);
         for (Map.Entry<String, String> e : sources.entrySet()) {
             String path = e.getKey().replace('\\', '/');
             if (path.endsWith(".py")

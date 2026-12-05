@@ -6774,7 +6774,10 @@ final class Infer {
             // kept the guess -- and every call missed into generic code.
             escapeFuncs(r);
             r = Ty.OBJECT;
-        } else if (g) {
+        } else if (g && !exactRead(r, list.sites)) {
+            // Nothing typed in it yet (only None so far): read as it is,
+            // since a guess of nothing is OBJECT, and an OBJECT copied into
+            // another list (a resize loop) loses that one for good.
             r = guessRead(r);
         }
         if (r.wide() && !p.done) {
@@ -6922,8 +6925,14 @@ final class Infer {
             }
             if (v.wide() && !callableSet(v)) {
                 // Not kept: a function it may be is entered from where the
-                // pass no longer follows it.
-                if (p.lostSites.add(Integer.valueOf(site))) {
+                // pass no longer follows it. A store only the generic view
+                // makes (its parameters untyped) is not lost: what typed
+                // code stores is still known, and a read of it is a guess
+                // with the generic way beside it ([#elem0]). Read as OBJECT,
+                // a container whose `append` a generic `acc.append(..)`
+                // elsewhere resolved to by name lost every element type
+                // (AWFY's som Vector, through CD's `_Motion`s).
+                if (!shadow && p.lostSites.add(Integer.valueOf(site))) {
                     p.changed = true;
                 }
                 escapeFuncs(v);
@@ -9209,8 +9218,9 @@ final class Infer {
         // `_voxel_hash` of a guessed position built `_Vector2D(x, y)` from
         // guessed floats, and the generic constructor guarded both fields).
         boolean g = read && !construction(e, t, sc);
-        boolean sure = g && e instanceof BinOp && t.k == Ty.K.FLOAT && !t.opt && generic != null
-                && generic.equals(t) && numericClosed();
+        // So is a list repeated by a guessed count (`[None] * SIZE`).
+        boolean sure = g && e instanceof BinOp && (t.k == Ty.K.FLOAT || t.k == Ty.K.LIST
+                && "*".equals(((BinOp) e).op)) && !t.opt && generic != null && generic.equals(t) && numericClosed();
         // An unseen value is no evidence of a slot's type (Ty#UNSEEN), but
         // it is a value the slot really gets: whatever it lands in holds
         // what the other sources say as a guess, guarded, the generic way
@@ -10550,7 +10560,21 @@ final class Infer {
     /// and a number with a float is a float. `%` only with the float on the
     /// left: a str there formats.
     private Ty floatWith(String op, Ty l, Ty r, Ty t) {
-        if (!t.wide() && !t.unseen() || shadow && p.done) {
+        if (!t.wide() && !t.unseen()) {
+            return t;
+        }
+        // `[None] * n` with `n` unknown is a list like the one repeated, or
+        // a TypeError: only an `__rmul__` on `n`'s class could answer
+        // anything else, and a closed program defines none. (An
+        // `__index__` still gives the list.) Exact in the generic view
+        // too, where the store of such a list would otherwise guard the
+        // field and lose its element type: AWFY's som Vector sizes its
+        // storage that way.
+        if ("*".equals(op) && (l.k == Ty.K.LIST && !l.opt && unknownCount(r) || r.k == Ty.K.LIST && !r.opt
+                && unknownCount(l)) && numericClosed()) {
+            return l.k == Ty.K.LIST && !l.opt ? l : r;
+        }
+        if (shadow && p.done) {
             return t;
         }
         boolean lf = l.k == Ty.K.FLOAT && !l.opt;
@@ -10561,6 +10585,10 @@ final class Infer {
             return t;
         }
         return Ty.FLOAT;
+    }
+
+    private static boolean unknownCount(Ty t) {
+        return t.wide() || t.unseen() || t.k == Ty.K.INT || t.k == Ty.K.BOOL;
     }
 
     private static boolean unknownNumber(Ty t) {
@@ -13335,6 +13363,8 @@ final class Infer {
         return b.toString();
     }
 }
+
+
 
 
 

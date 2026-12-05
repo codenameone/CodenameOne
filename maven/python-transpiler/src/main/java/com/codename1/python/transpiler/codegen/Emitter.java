@@ -2492,7 +2492,7 @@ public final class Emitter {
         } else {
             out.append("final PyType ").append(k);
         }
-        out.append(" = PyType.newClass(").append(javaString(c.name));
+        out.append(" = PyType.newClass(").append(javaString(SiteCloneLowering.shownName(c.name)));
         if (starred) {
             out.append(", Py.spread(new Object[] {").append(bases).append("}, new boolean[] {").append(stars)
                     .append("}));\n");
@@ -2502,7 +2502,7 @@ public final class Emitter {
         indent(out, ind);
         out.append(k).append(".define(\"__module__\", G[0]);\n");
         indent(out, ind);
-        out.append(k).append(".define(\"__qualname__\", Py.str(").append(javaString(c.name)).append("));\n");
+        out.append(k).append(".define(\"__qualname__\", Py.str(").append(javaString(SiteCloneLowering.shownName(c.name))).append("));\n");
         if (annotatesName(c.body)) {
             indent(out, ind);
             out.append(k).append(".define(\"__annotations__\", new PyDict());\n");
@@ -2556,7 +2556,7 @@ public final class Emitter {
         StringBuilder q = new StringBuilder(fs.name);
         for (Scope s = fs.parent; s != null && s.kind != Scope.Kind.MODULE; s = s.parent) {
             if (s.kind == Scope.Kind.CLASS) {
-                q.insert(0, s.name + ".");
+                q.insert(0, SiteCloneLowering.shownName(s.name) + ".");
             } else if (s.kind != Scope.Kind.COMPREHENSION) {
                 q.insert(0, s.name + ".<locals>.");
             }
@@ -2686,7 +2686,7 @@ public final class Emitter {
     private String removedBody;
 
     private String removedNote(FunctionDef f) {
-        String q = (sc.kind == Scope.Kind.CLASS && sc.name != null ? sc.name + "." : "") + f.name;
+        String q = (sc.kind == Scope.Kind.CLASS && sc.name != null ? SiteCloneLowering.shownName(sc.name) + "." : "") + f.name;
         return moduleName + "." + q + " was left out of this build: nothing in the program calls it or"
                 + " takes it as a value. If it is reached in a way the build cannot see (by a computed name,"
                 + " or from Java), add the line keep=" + moduleName + "." + q + " to cn1-python.properties";
