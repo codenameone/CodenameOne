@@ -212,6 +212,9 @@ final class Infer {
         /// (a `__getattr__` that returns): see [Infer#closedName]. Null
         /// until first asked; the set of functions is fixed by then.
         Set<String> defNames;
+        /// Whether a number with a float is a float, whatever the number
+        /// ([#floatWith]); null until computed.
+        Boolean numericClosed;
         /// The `__getattr__`/`__getattribute__` methods that answer a name
         /// with something other than the same name read off another object.
         List<Fn> answering;
@@ -7615,7 +7618,7 @@ final class Infer {
             // As for a plain operator: an operand nothing reaches yet leaves
             // the result to a later pass, where OBJECT now would stay for good.
             Ty r = v.k == Ty.K.BOT || cur.k == Ty.K.BOT && !(a.target instanceof Name) ? Ty.BOT
-                    : binop(a.op, cur, v, a.value);
+                    : floatWith(a.op, cur, v, binop(a.op, cur, v, a.value));
             if (cur.k == Ty.K.LIST && "+".equals(a.op)) {
                 storeElem(cur, elem(v));
                 r = cur;
@@ -9183,18 +9186,7 @@ final class Infer {
         guessSeen = false;
         Ty t = loc(type0(e, fn, sc));
         boolean read = guessSeen;
-        boolean g = read && !construction(e, t, sc);
-        // An unseen value is no evidence of a slot's type (Ty#UNSEEN), but
-        // it is a value the slot really gets: whatever it lands in holds
-        // what the other sources say as a guess, guarded, the generic way
-        // of computing it taking over when the guess misses.
-        guessSeen = saved || g || t.unseen() && !shadow;
-        if (g) {
-            p.guessedExprs.add(e);
-            if ((t.k == Ty.K.LIST || t.k == Ty.K.TUPLE || t.k == Ty.K.DICT) && t.sites.length > 0) {
-                guessSites(t.sites);
-            }
-        }
+        Ty generic = null;
         if (read) {
             // The generic way of computing it, which runs when a guess
             // fails: as the generic code does, over values of no known type.
@@ -9206,9 +9198,28 @@ final class Infer {
             // was a `_Vector3D`, reached a str-only slot and raised).
             shadow = true;
             try {
-                type0(e, fn, sc);
+                generic = loc(type0(e, fn, sc));
             } finally {
                 shadow = false;
+            }
+        }
+        // A float the generic way computes too is a float whichever way
+        // ran ([#floatWith]): it is still computed typed while the guess
+        // holds, but what it lands in is typed, not guessed (AWFY CD:
+        // `_voxel_hash` of a guessed position built `_Vector2D(x, y)` from
+        // guessed floats, and the generic constructor guarded both fields).
+        boolean g = read && !construction(e, t, sc);
+        boolean sure = g && e instanceof BinOp && t.k == Ty.K.FLOAT && !t.opt && generic != null
+                && generic.equals(t) && numericClosed();
+        // An unseen value is no evidence of a slot's type (Ty#UNSEEN), but
+        // it is a value the slot really gets: whatever it lands in holds
+        // what the other sources say as a guess, guarded, the generic way
+        // of computing it taking over when the guess misses.
+        guessSeen = saved || g && !sure || t.unseen() && !shadow;
+        if (g) {
+            p.guessedExprs.add(e);
+            if ((t.k == Ty.K.LIST || t.k == Ty.K.TUPLE || t.k == Ty.K.DICT) && t.sites.length > 0) {
+                guessSites(t.sites);
             }
         }
         return t;
@@ -9542,6 +9553,7 @@ final class Infer {
                 return Ty.BOT;
             }
             Ty t = realPow(b, l, r) ? Ty.FLOAT : binop(b.op, l, r, b.right);
+            t = floatWith(b.op, l, r, t);
             if (t.wide()) {
                 escape(l);
                 escape(r);
@@ -10514,6 +10526,118 @@ final class Infer {
             }
         }
         return false;
+    }
+
+    /// Runtime modules whose values are builtin ones: no operator of theirs
+    /// answers a float with anything but a number or an error.
+    private static final Set<String> NUMBER_SAFE_MODULES = new HashSet<String>(java.util.Arrays.asList(
+            "math", "time", "sys", "random", "abc", "enum", "typing", "functools", "itertools",
+            "collections", "dataclasses", "string", "re", "os"));
+
+    private static final Set<String> NUMERIC_DUNDERS = new HashSet<String>(java.util.Arrays.asList(
+            "__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__truediv__", "__rtruediv__",
+            "__floordiv__", "__rfloordiv__", "__mod__", "__rmod__", "__iadd__", "__isub__", "__imul__",
+            "__itruediv__", "__ifloordiv__", "__imod__", "__float__", "__index__", "__int__"));
+
+    /// An arithmetic result the operand types alone do not settle, when one
+    /// operand is a float and the other is of no known type (the generic
+    /// code a failed guess falls back to computes such values): a float, in
+    /// a closed program with no complex numbers, arrays or Java objects and
+    /// no class defining an arithmetic operator. Every other value the
+    /// operand may be (str, list, None, an instance) raises with a float,
+    /// and a number with a float is a float. `%` is left out: a str on the
+    /// left formats.
+    private Ty floatWith(String op, Ty l, Ty r, Ty t) {
+        if (!t.wide() && !t.unseen() || shadow && p.done) {
+            return t;
+        }
+        boolean lf = l.k == Ty.K.FLOAT && !l.opt;
+        boolean rf = r.k == Ty.K.FLOAT && !r.opt;
+        boolean ok = "+".equals(op) || "-".equals(op) || "*".equals(op) || "/".equals(op) || "//".equals(op)
+                || "%".equals(op) && lf;
+        if (!ok || !(lf && unknownNumber(r) || rf && unknownNumber(l)) || !numericClosed()) {
+            return t;
+        }
+        return Ty.FLOAT;
+    }
+
+    private static boolean unknownNumber(Ty t) {
+        return t.wide() || t.unseen() || t.k == Ty.K.FLOAT || t.k == Ty.K.INT || t.k == Ty.K.BOOL;
+    }
+
+    private boolean numericClosed() {
+        if (!p.closed || facts == null) {
+            return false;
+        }
+        if (p.numericClosed == null) {
+            boolean ok = true;
+            for (String d : NUMERIC_DUNDERS) {
+                if (facts.javaAnswers(d)) {
+                    ok = false;
+                }
+            }
+            for (Fn f : p.fns.values()) {
+                if (f.cls != null && NUMERIC_DUNDERS.contains(f.def.name)) {
+                    ok = false;
+                }
+            }
+            final boolean[] bad = {!ok};
+            for (Infer m : p.modules.values()) {
+                if (m.body != null && !bad[0]) {
+                    for (Stmt st : m.body) {
+                        numericScan(st, bad, p.modules);
+                    }
+                }
+            }
+            p.numericClosed = Boolean.valueOf(!bad[0]);
+        }
+        return p.numericClosed.booleanValue();
+    }
+
+    /// Sets `bad[0]` at anything that may make a complex number or an
+    /// array: a complex literal, `**`, or a mention of complex, cmath,
+    /// pow or numpy.
+    private static void numericScan(Object o, boolean[] bad, Map<String, Infer> modules) {
+        if (bad[0]) {
+            return;
+        }
+        String n = o instanceof Name ? ((Name) o).id : o instanceof Attribute ? ((Attribute) o).attr : null;
+        if (n != null && ("complex".equals(n) || "cmath".equals(n) || "pow".equals(n) || "__pow__".equals(n)
+                || "numpy".equals(n) || "__complex__".equals(n))) {
+            bad[0] = true;
+        } else if (o instanceof Constant && ((Constant) o).text != null && (((Constant) o).text.endsWith("j") || ((Constant) o).text.endsWith("J"))
+                && ((Constant) o).kind != Constant.Kind.STR) {
+            bad[0] = true;
+        } else if (o instanceof BinOp && "**".equals(((BinOp) o).op) || o instanceof AugAssign
+                && "**".equals(((AugAssign) o).op)) {
+            bad[0] = true;
+        } else if (o instanceof Import || o instanceof ImportFrom) {
+            List<String> mods = new ArrayList<String>();
+            if (o instanceof ImportFrom) {
+                if (((ImportFrom) o).level == 0) {
+                    // A relative import is of the program's own package.
+                    mods.add(String.valueOf(((ImportFrom) o).module));
+                }
+            } else {
+                for (Alias a : ((Import) o).names) {
+                    mods.add(a.name);
+                }
+            }
+            for (String t : mods) {
+                int dot = t.indexOf('.');
+                String top = dot < 0 ? t : t.substring(0, dot);
+                // `_cn1*` are the runtime's own modules the desugaring
+                // imports; `_time` and the like the runtime halves of the
+                // safe ones.
+                if (!modules.containsKey(t) && !t.startsWith("_cn1") && !NUMBER_SAFE_MODULES.contains(top)
+                        && !(top.startsWith("_") && NUMBER_SAFE_MODULES.contains(top.substring(1)))) {
+                    // A module the build does not compile (pandas, numpy)
+                    // may hand out objects that answer the operators.
+                    bad[0] = true;
+                }
+            }
+        }
+        children(o, x -> numericScan(x, bad, modules));
     }
 
     static Ty binop(String op, Ty l, Ty r, Expr right) {
@@ -13202,6 +13326,10 @@ final class Infer {
         return b.toString();
     }
 }
+
+
+
+
 
 
 

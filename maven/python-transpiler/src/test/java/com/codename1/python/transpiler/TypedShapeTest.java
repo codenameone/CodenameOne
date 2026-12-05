@@ -283,7 +283,10 @@ class TypedShapeTest {
                 + "def poke(o, v):\n    o.x = v\n\n"
                 + "for q in [B(2.0), 3]:\n    try:\n        poke(q, q)\n    except Exception:\n        pass\n"
                 + "print(S().step(0.5))\n");
-        assertTrue(Pattern.compile("if \\(x_d == null\\) \\{\\s*v_mag = h_div\\(").matcher(j).find(),
+        // The quotient is a float whichever way ran (no class of the program
+        // answers an operator), so the generic way's answer comes back into
+        // the typed local instead of guessing it.
+        assertTrue(Pattern.compile("v_mag = \\(x_d == null \\? h_div\\(v_dt, .*: Typed\\.asFloat\\(").matcher(j).find(),
                 "a division over a guessed local runs typed while the guess holds");
     }
 }
