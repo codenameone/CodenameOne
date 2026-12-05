@@ -23,6 +23,10 @@
 package com.codenameone.office.server;
 
 import com.codenameone.office.api.PolicyDto;
+import com.codenameone.office.api.PrivacyDto;
+
+import java.util.HashSet;
+import java.util.Set;
 
 /// The organization policy of the server the app is signed in to, as the
 /// commands enforce it. With no server, or before the policy arrives, nothing
@@ -33,6 +37,8 @@ import com.codenameone.office.api.PolicyDto;
 /// are for what only the client can see (running a macro, which AI is used).
 public final class OrgPolicy {
     private static PolicyDto current;
+    private static PrivacyDto privacy;
+    private static Set<String> classRoster = new HashSet<String>();
 
     private OrgPolicy() {
     }
@@ -48,6 +54,81 @@ public final class OrgPolicy {
         // the organization's look goes with its policy: applied when it arrives,
         // reverted when signing out sets null
         com.codenameone.office.ui.Branding.apply(policy);
+    }
+
+    /// The privacy policy the server applies to this account, or null when the
+    /// app is not managed (or the server predates privacy policies).
+    public static PrivacyDto privacy() {
+        return privacy;
+    }
+
+    /// Replaces the privacy policy (null when signing out).
+    public static void setPrivacy(PrivacyDto p) {
+        privacy = p;
+    }
+
+    /// The nearby device names of the student's class, which the Classroom
+    /// preset limits nearby sharing and co-editing to.
+    public static void setClassRoster(Set<String> devices) {
+        classRoster = devices == null ? new HashSet<String>() : new HashSet<String>(devices);
+    }
+
+    /// The AI level this account may use: `off`, `local`, `server` or `cloud`.
+    public static String aiLevel() {
+        if (privacy == null) {
+            return "cloud";
+        }
+        String level = privacy.student() ? privacy.studentAi() : privacy.staffAi();
+        return level == null ? "cloud" : level;
+    }
+
+    /// Whether the AI panel is shown at all.
+    public static boolean aiPanelVisible() {
+        return !"off".equals(aiLevel());
+    }
+
+    /// Null when a document labelled `label` may be exported (downloaded in
+    /// another format), else the message to show.
+    public static String exportRefusal(String label) {
+        if ("Restricted".equals(label)) {
+            return "A Restricted document cannot leave Office.";
+        }
+        if (privacy != null && privacy.student() && !privacy.studentExport()) {
+            return "Your school does not allow students to export documents.";
+        }
+        return null;
+    }
+
+    /// Null when a document labelled `label` may be printed, else the message.
+    public static String printRefusal(String label) {
+        if ("Restricted".equals(label)) {
+            return "A Restricted document cannot be printed.";
+        }
+        if (privacy != null && privacy.student() && !privacy.studentPrint()) {
+            return "Your school does not allow students to print.";
+        }
+        return null;
+    }
+
+    /// Whether the share dialog offers "anyone with the link" for a document
+    /// labelled `label`.
+    public static boolean publicLinkOffered(String label) {
+        if ("Restricted".equals(label) || "Confidential".equals(label)) {
+            return false;
+        }
+        if (current != null && !current.publicLinks()) {
+            return false;
+        }
+        return privacy == null || !privacy.student() || privacy.studentPublicLinks();
+    }
+
+    /// Whether the nearby device `name` may be offered: with the class-only
+    /// setting, a student sees only devices on the class roster.
+    public static boolean nearbyAllowed(String name) {
+        if (privacy == null || !privacy.student() || !privacy.classOnlyNearby()) {
+            return true;
+        }
+        return name != null && classRoster.contains(name);
     }
 
     /// Whether the named macro may run, verifying its detached `signature`
@@ -87,6 +168,13 @@ public final class OrgPolicy {
     /// `any`, what a server answers when its administrator set no AI policy, matches
     /// none of the cases below and so is exactly as unrestricted as no policy.
     public static String aiRefusal(String kind, String endpointUrl) {
+        String level = aiLevel();
+        if ("off".equals(level)) {
+            return "Your organization has turned the AI assistant off for your account.";
+        }
+        if ("local".equals(level) && "endpoint".equals(kind)) {
+            return "Your organization only allows AI that runs on this device.";
+        }
         String a = current == null ? null : current.ai();
         if ("none".equals(a)) {
             return "Your organization has turned the AI assistant off.";

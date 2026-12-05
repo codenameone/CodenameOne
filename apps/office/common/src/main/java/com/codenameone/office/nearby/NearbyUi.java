@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.nearby;
 
+import com.codenameone.office.server.OrgPolicy;
 import com.codename1.l10n.SimpleDateFormat;
 import com.codename1.ui.FontImage;
 import com.codenameone.office.commands.Ask;
@@ -142,7 +143,17 @@ public final class NearbyUi implements TransportLink.Peers {
             Ask.tell(title, "No device is in range yet. Open Office on the other device and try again.");
             return null;
         }
-        List<String> ids = new ArrayList<String>(from.keySet());
+        List<String> ids = new ArrayList<String>();
+        for (Map.Entry<String, String> e : from.entrySet()) {
+            // Classroom: a student sees only the devices of their class
+            if (OrgPolicy.nearbyAllowed(e.getValue())) {
+                ids.add(e.getKey());
+            }
+        }
+        if (ids.isEmpty()) {
+            Ask.tell(title, "No device of your class is in range.");
+            return null;
+        }
         String[] labels = new String[ids.size()];
         for (int i = 0; i < labels.length; i++) {
             labels[i] = from.get(ids.get(i));

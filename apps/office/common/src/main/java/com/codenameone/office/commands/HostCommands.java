@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.commands;
 
+import com.codenameone.office.server.OrgPolicy;
 import com.codename1.ui.FontImage;
 import com.codenameone.office.edit.Imports;
 import com.codenameone.office.model.PartKind;
@@ -153,7 +154,9 @@ public final class HostCommands {
         for (String[] fmt : Imports.exportFormats(kind)) {
             final String ext = fmt[1];
             set.add(new OfficeCommand(exportId(ext), "File", "Export", "Download as " + fmt[0],
-                    FontImage.MATERIAL_DOWNLOAD, a -> host.export(ext)).hide().keywords("export save as " + ext));
+                    FontImage.MATERIAL_DOWNLOAD, a -> host.export(ext))
+                    .enabledWhen(() -> OrgPolicy.exportRefusal(null) == null, "Your organization does not allow exporting")
+                    .hide().keywords("export save as " + ext));
         }
         boolean pdf = false;
         for (String[] fmt : Imports.exportFormats(kind)) {
@@ -161,7 +164,9 @@ public final class HostCommands {
         }
         if (pdf) {
             set.add(new OfficeCommand("file.print", "File", "File", "Print", FontImage.MATERIAL_PRINT,
-                    a -> host.print()).hide().keywords("printer paper"));
+                    a -> host.print())
+                    .enabledWhen(() -> OrgPolicy.printRefusal(null) == null, "Your organization does not allow printing")
+                    .hide().keywords("printer paper"));
         }
         set.add(new OfficeCommand("file.encrypt", "File", "Info", "Encrypt with password", FontImage.MATERIAL_LOCK,
                 a -> Ask.choose(a, "Encrypt with password", new String[]{"Set a password", "Remove the password"}, -1,
@@ -196,6 +201,8 @@ public final class HostCommands {
                 .hide().keywords("account settings token integration automation"));
         set.add(new OfficeCommand("file.serverSettings", "File", "File", "Server settings", FontImage.MATERIAL_ADMIN_PANEL_SETTINGS,
                 a -> com.codenameone.office.server.ServerSettingsUi.show())
+                .enabledWhen(com.codenameone.office.server.OfficeServer::isAdmin,
+                        "Only an administrator of this server can open its settings")
                 .hide().keywords("admin administrator secret lti scim registration sign-in storage"));
         set.add(new OfficeCommand("file.submit", "File", "File", "Submit", FontImage.MATERIAL_SEND, a -> {
             com.codenameone.office.workflow.ApprovalsUi.Doc d = host.approvalDoc();

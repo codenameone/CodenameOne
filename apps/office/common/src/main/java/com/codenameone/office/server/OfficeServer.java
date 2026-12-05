@@ -42,6 +42,7 @@ import com.codenameone.office.api.ApiKeysApi;
 import com.codenameone.office.api.DocumentApi;
 import com.codenameone.office.api.KeyApi;
 import com.codenameone.office.api.PolicyApi;
+import com.codenameone.office.api.PrivacyApi;
 import com.codenameone.office.api.ServerSettingsApi;
 import com.codenameone.office.api.WorkflowApi;
 
@@ -94,6 +95,8 @@ public final class OfficeServer {
     private static ServerSettingsApi serverSettings;
     private static KeyApi keys;
     private static PolicyApi policy;
+    private static PrivacyApi privacyApi;
+    private static boolean admin;
     private static WorkflowApi workflows;
 
     private OfficeServer() {
@@ -217,9 +220,17 @@ public final class OfficeServer {
         serverSettings = RestClients.create(ServerSettingsApi.class, base);
         keys = RestClients.create(KeyApi.class, base);
         policy = RestClients.create(PolicyApi.class, base);
+        privacyApi = RestClients.create(PrivacyApi.class, base);
         workflows = RestClients.create(WorkflowApi.class, base);
         OrgPolicy.set(null);
+        OrgPolicy.setPrivacy(null);
+        admin = false;
         refreshPolicy();
+    }
+
+    /// Whether the signed-in account administers this server.
+    public static boolean isAdmin() {
+        return admin && isSignedIn();
     }
 
     /// Fetches the organization policy into [OrgPolicy]. Until it arrives, or
@@ -232,6 +243,19 @@ public final class OfficeServer {
         policy.policy(resp -> {
             if (resp != null && resp.getResponseCode() == 200 && resp.getResponseData() != null) {
                 CN.callSerially(() -> OrgPolicy.set(resp.getResponseData()));
+            }
+        });
+        // the privacy policy as it applies to this account (student or staff), so the
+        // client hides what the server would refuse anyway
+        // the token carries no roles; the settings endpoint answers 200 to an
+        // administrator only, which is the role the Server settings command needs
+        serverSettings.settings(resp -> {
+            boolean ok = resp != null && resp.getResponseCode() == 200;
+            CN.callSerially(() -> admin = ok);
+        });
+        privacyApi.privacy(resp -> {
+            if (resp != null && resp.getResponseCode() == 200 && resp.getResponseData() != null) {
+                CN.callSerially(() -> OrgPolicy.setPrivacy(resp.getResponseData()));
             }
         });
     }

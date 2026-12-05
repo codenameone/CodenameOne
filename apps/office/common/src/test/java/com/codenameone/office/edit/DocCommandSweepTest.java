@@ -67,7 +67,10 @@ public class DocCommandSweepTest {
             "tools.search",
             // compare and combine open the other version through the file chooser; DocCommandsTest
             // runs them on a file given as their argument
-            "review.compare", "review.combine"));
+            "review.compare", "review.combine",
+            // offered only to a server's administrator, which the sweep's unsigned app is not;
+            // PrivacyPolicyClientTest covers what it decides
+            "file.serverSettings"));
 
     /// Copying formatting only feeds pasting it, which the sweep runs after a copy.
     /// The ink tools only switch what a drag on the page does, hiding ink only changes what is

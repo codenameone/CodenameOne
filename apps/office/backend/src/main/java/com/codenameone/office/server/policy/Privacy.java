@@ -27,6 +27,7 @@ import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codenameone.office.api.ExportDto;
 import com.codenameone.office.api.PrivacyDto;
+import com.codenameone.office.api.ShareDto;
 import com.codenameone.office.server.account.Accounts;
 import com.codenameone.office.server.documents.Documents;
 import com.codenameone.office.server.documents.OfficeDocument;
@@ -34,6 +35,8 @@ import com.codenameone.office.server.scim.Groups;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 /// The school and business privacy guards. Every path by which content leaves
 /// the server -- a share, a public link, an export, an assistant, a submission
@@ -55,6 +58,8 @@ public class Privacy {
     public static final String RESTRICTED = "Restricted";
 
     public static final String STUDENT_ROLE = "STUDENT";
+    /// How another student appears to a student under the minimal-profile setting.
+    public static final String HIDDEN_STUDENT = "A student";
 
     public static final String CHANGED = "privacy";
     public static final String LABELED = "label";
@@ -288,16 +293,58 @@ public class Privacy {
             // the server cannot read an end-to-end document; the device checks it
             return;
         }
-        String found = Dlp.scan(Dlp.base64Text(d.getData()));
+        String found = Dlp.scan(Dlp.documentText(d.getData()));
         if (found == null) {
             found = Dlp.scan(d.getOps());
         }
         if (found == null) {
             found = Dlp.scan(d.getSnapshot());
         }
+        verdict(username, id, action, found);
+    }
+
+    /// DLP over the file that is about to leave, as a submission sends it: an
+    /// exported DOCX, XLSX or PPTX is read through its XML parts.
+    public void checkFile(String username, String id, byte[] file, String action) throws IOException {
+        if ("off".equals(settings().dlp())) {
+            return;
+        }
+        verdict(username, id, action, Dlp.scan(Dlp.fileText(file)));
+    }
+
+    /// Before any submission: the document's label and DLP over the document
+    /// the file came from (when there is one), then DLP over the file itself.
+    public void checkSubmit(String username, String id, byte[] file) throws IOException {
+        if (id != null && !id.isEmpty()) {
+            checkSubmit(username, id);
+        }
+        checkFile(username, id == null ? "" : id, file, "submit");
+    }
+
+    /// What `viewer` may see of the names on a document's share list. With the
+    /// minimal-profile setting on, a student who does not own the document sees
+    /// other students only as [#HIDDEN_STUDENT]; staff and owners see everyone.
+    public List<ShareDto> visibleShares(String viewer, String id, List<ShareDto> shares) throws IOException {
+        if (!settings().minimalProfile() || !isStudent(viewer)
+                || Documents.OWNER.equals(documents.role(viewer, id))) {
+            return shares;
+        }
+        List<ShareDto> out = new ArrayList<ShareDto>(shares.size());
+        for (ShareDto s : shares) {
+            String name = s.username();
+            if (name != null && !name.equals(viewer) && !name.startsWith(Groups.PREFIX) && isStudent(name)) {
+                name = HIDDEN_STUDENT;
+            }
+            out.add(new ShareDto(name, s.role()));
+        }
+        return out;
+    }
+
+    private void verdict(String username, String id, String action, String found) throws IOException {
         if (found == null) {
             return;
         }
+        String mode = settings().dlp();
         if ("block".equals(mode)) {
             policies.record(username, DLP_BLOCKED, id, action + ": " + found);
             throw new ResponseStatusException(403, "This document holds " + found

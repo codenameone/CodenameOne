@@ -39,6 +39,7 @@ import com.codenameone.office.api.WorkflowDto;
 import com.codenameone.office.api.WorkflowEventDto;
 import com.codenameone.office.server.Ids;
 import com.codenameone.office.server.account.Accounts;
+import com.codenameone.office.server.policy.Privacy;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -51,8 +52,11 @@ public class WorkflowEndpoint implements WorkflowApiServer {
     private final Workflows workflows;
     private final SubmitTargetRepository targets;
     private final LtiSubmissions lti;
+    private final Privacy privacy;
 
-    public WorkflowEndpoint(Workflows workflows, SubmitTargetRepository targets, LtiSubmissions lti) {
+    public WorkflowEndpoint(Workflows workflows, SubmitTargetRepository targets, LtiSubmissions lti,
+            Privacy privacy) {
+        this.privacy = privacy;
         this.workflows = workflows;
         this.targets = targets;
         this.lti = lti;
@@ -146,6 +150,9 @@ public class WorkflowEndpoint implements WorkflowApiServer {
         byte[] file = Base64.decode(in.data());
         String name = in.fileName() == null ? "document" : in.fileName();
         String type = in.contentType() == null ? "application/octet-stream" : in.contentType();
+        // label (Restricted never leaves) and DLP, over the source document and over the
+        // file itself, before any kind of target sees a byte -- LTI included
+        privacy.checkSubmit(Caller.name(), in.documentId(), file);
         String receipt;
         String returnPage = "";
         if ("email".equals(t.getKind())) {

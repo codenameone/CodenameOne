@@ -22,6 +22,12 @@
  */
 package com.codenameone.office.server.policy;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
 /// Finds sensitive data in text without regular expressions: payment card
 /// numbers (13 to 19 digits, spaces or dashes between them, passing the Luhn
 /// check), national-id style numbers (`ddd-dd-dddd`), and e-mail addresses or
@@ -132,6 +138,118 @@ public final class Dlp {
             }
         }
         return out.toString();
+    }
+
+    /// The text a file holds, for [#scan]: the words of an Office Open XML
+    /// package (DOCX, XLSX, PPTX), read out of its XML parts, or the bytes as
+    /// Latin-1 for anything else. Scanning the zipped bytes themselves finds
+    /// nothing, since deflate hides every digit.
+    public static String fileText(byte[] file) {
+        if (file == null) {
+            return "";
+        }
+        if (file.length > 3 && file[0] == 'P' && file[1] == 'K' && file[2] == 3 && file[3] == 4) {
+            try {
+                return ooxmlText(file);
+            } catch (IOException e) {
+                // a damaged package still gets its raw bytes looked at
+                return latin1(file);
+            }
+        }
+        return latin1(file);
+    }
+
+    /// [#fileText] of a Base64 value, as a document's stored data is kept.
+    public static String documentText(String b64) {
+        String raw = base64Text(b64);
+        byte[] bytes = new byte[raw.length()];
+        for (int k = 0; k < bytes.length; k++) {
+            bytes[k] = (byte) raw.charAt(k);
+        }
+        return fileText(bytes);
+    }
+
+    private static String latin1(byte[] file) {
+        StringBuilder out = new StringBuilder(file.length);
+        for (byte b : file) {
+            out.append((char) (b & 0xff));
+        }
+        return out.toString();
+    }
+
+    private static String ooxmlText(byte[] file) throws IOException {
+        StringBuilder out = new StringBuilder();
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(file))) {
+            byte[] buf = new byte[8192];
+            ZipEntry e = zip.getNextEntry();
+            while (e != null) {
+                if (!e.isDirectory() && e.getName().endsWith(".xml")) {
+                    ByteArrayOutputStream part = new ByteArrayOutputStream();
+                    int n = zip.read(buf);
+                    while (n > 0) {
+                        part.write(buf, 0, n);
+                        n = zip.read(buf);
+                    }
+                    xmlText(new String(part.toByteArray(), "UTF-8"), out);
+                    out.append(' ');
+                }
+                e = zip.getNextEntry();
+            }
+        }
+        return out.toString();
+    }
+
+    /// Appends the character data of `xml`. Runs of one paragraph are joined
+    /// as they are, since a word processor splits a number across runs freely;
+    /// the end of a paragraph, cell or shared string becomes a space.
+    static void xmlText(String xml, StringBuilder out) {
+        int n = xml.length();
+        int i = 0;
+        while (i < n) {
+            char c = xml.charAt(i);
+            if (c == '<') {
+                int end = xml.indexOf('>', i);
+                if (end < 0) {
+                    return;
+                }
+                if (separates(xml, i + 1, end)) {
+                    out.append(' ');
+                }
+                i = end + 1;
+            } else if (c == '&') {
+                int end = xml.indexOf(';', i);
+                if (end < 0 || end - i > 8) {
+                    out.append(c);
+                    i++;
+                    continue;
+                }
+                String ent = xml.substring(i + 1, end);
+                if ("amp".equals(ent)) {
+                    out.append('&');
+                } else if ("lt".equals(ent)) {
+                    out.append('<');
+                } else if ("gt".equals(ent)) {
+                    out.append('>');
+                } else {
+                    out.append(' ');
+                }
+                i = end + 1;
+            } else {
+                out.append(c);
+                i++;
+            }
+        }
+    }
+
+    private static boolean separates(String xml, int from, int end) {
+        if (from >= end || xml.charAt(from) != '/') {
+            return false;
+        }
+        int colon = xml.lastIndexOf(':', end);
+        int start = colon > from ? colon + 1 : from + 1;
+        String name = xml.substring(start, end).trim();
+        return "p".equals(name) || "c".equals(name) || "si".equals(name) || "row".equals(name)
+                || "tc".equals(name) || "br".equals(name);
     }
 
     private static int value(char c) {

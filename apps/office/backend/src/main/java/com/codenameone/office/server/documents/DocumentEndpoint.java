@@ -108,7 +108,7 @@ public class DocumentEndpoint implements DocumentApiServer {
 
     @Override
     public List<ShareDto> shares(String id) throws Exception {
-        return documents.shares(Caller.name(), id);
+        return privacy.visibleShares(Caller.name(), id, documents.shares(Caller.name(), id));
     }
 
     @Override
