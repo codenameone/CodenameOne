@@ -836,6 +836,7 @@ public class Parser extends ClassVisitor {
             // the proxy side; the proxy filters to "declared here" itself.
             for (ByteCodeClass bc : classes) {
                 int classId = bc.getClassOffset();
+                if (!InterpHostScope.classInScope(bc)) continue;
                 for (ByteCodeField bf : bc.getFields()) {
                     if (bf.isStaticField()) continue;
                     int fid = getOrAssignFieldId(bc.getClsName(), bf.getFieldName());

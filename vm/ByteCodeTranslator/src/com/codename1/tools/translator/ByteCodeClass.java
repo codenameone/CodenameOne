@@ -2308,7 +2308,11 @@ public class ByteCodeClass {
         // class. Wrapped in CN1_ON_DEVICE_DEBUG so release builds don't pay
         // the data or registration cost.
         if (BytecodeMethod.isOnDeviceDebug()) {
-            appendOnDeviceDebugFieldTable(b);
+            // Scoped interp host: only a class the interpreter may reach publishes its
+            // field offsets (the sidecar's field rows follow the same rule).
+            if (InterpHostScope.classInScope(this)) {
+                appendOnDeviceDebugFieldTable(b);
+            }
             appendOnDeviceDebugInvokeThunks(b);
         }
 
