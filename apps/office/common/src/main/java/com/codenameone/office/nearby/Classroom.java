@@ -232,6 +232,40 @@ public final class Classroom implements NearbyLink.Receiver {
         return roster.size();
     }
 
+    /// Hands a document to the students on the roster a target group reaches:
+    /// those whose stable key (see [#getRosterIds]) is among `keys`, which the
+    /// caller takes from the group's members, a grade's including all its
+    /// classes. Students outside the group get nothing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `file`: the assignment
+    /// - `keys`: the user ids (or names) the target reaches
+    ///
+    /// #### Returns
+    ///
+    /// how many students it was sent to
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when it cannot be written
+    public int broadcastTo(OfficeFile file, java.util.Collection<String> keys) throws IOException {
+        byte[] data = null;
+        int sent = 0;
+        for (Map.Entry<String, String> e : keyByPeer.entrySet()) {
+            if (keys == null || !keys.contains(e.getValue()) || !roster.containsKey(e.getKey())) {
+                continue;
+            }
+            if (data == null) {
+                data = new NearbyMessage(NearbyMessage.ASSIGNMENT, name, file.getTitle(), null,
+                        System.currentTimeMillis(), file.toBytes()).encode();
+            }
+            link.send(e.getKey(), data);
+            sent++;
+        }
+        return sent;
+    }
+
     /// Hands work back to the teacher.
     ///
     /// #### Parameters

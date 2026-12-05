@@ -276,7 +276,7 @@ public class Documents {
         if (canWrite(best)) {
             return best;
         }
-        for (String group : groups.groupsOf(username)) {
+        for (String group : groups.reachedBy(username)) {
             DocumentShare g = shares.findById(DocumentShare.key(id, Groups.PREFIX + group));
             if (g != null && (best == null || canWrite(g.getRole()))) {
                 best = g.getRole();
@@ -298,7 +298,7 @@ public class Documents {
         for (DocumentShare row : shares.findByDocumentId(id)) {
             String name = row.getUsername();
             if (name.startsWith(Groups.PREFIX)) {
-                for (String m : groups.membersOf(name.substring(Groups.PREFIX.length()))) {
+                for (String m : groups.membersUnder(name.substring(Groups.PREFIX.length()))) {
                     if (!out.contains(m)) {
                         out.add(m);
                     }
@@ -326,7 +326,7 @@ public class Documents {
         }
         List<String> seen = new ArrayList<String>();
         List<DocumentShare> given = new ArrayList<DocumentShare>(shares.findByUsername(username));
-        for (String group : groups.groupsOf(username)) {
+        for (String group : groups.reachedBy(username)) {
             given.addAll(shares.findByUsername(Groups.PREFIX + group));
         }
         for (DocumentShare share : given) {

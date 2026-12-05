@@ -48,6 +48,7 @@ import com.codename1.backend.security.ratelimit.InMemoryRateLimiter;
 import com.codename1.backend.security.ratelimit.RateLimitKeys;
 import com.codename1.backend.security.saml2.RelyingPartyRegistrations;
 import com.codenameone.office.server.account.FederatedAccounts;
+import com.codenameone.office.server.apikeys.ApiKeyClock;
 import com.codenameone.office.server.apikeys.ApiKeyFilter;
 import com.codenameone.office.server.apikeys.ApiKeys;
 import com.codenameone.office.server.scim.ScimEndpoint;
@@ -220,13 +221,15 @@ public class SecurityConfig {
     /// enforces its scopes and limits its rate (a token bucket per key).
     @Bean
     @Order(2)
-    public SecurityFilterChain apiKeyChain(HttpSecurity http, ApiKeys keys,
+    public SecurityFilterChain apiKeyChain(HttpSecurity http, ApiKeys keys, ApiKeyClock clock,
             @Value("${office.apikey.per-minute:120}") int perMinute) throws IOException {
+        InMemoryRateLimiter limiter = new InMemoryRateLimiter(perMinute, 60);
+        limiter.setClock(clock);
         http.securityMatcher(request -> ApiKeyFilter.presents(request)
                         && request.getTarget().startsWith("/api/"))
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .addFilterBefore(new ApiKeyFilter(keys, new InMemoryRateLimiter(perMinute, 60)),
+                .addFilterBefore(new ApiKeyFilter(keys, limiter),
                         AnonymousAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth.anyRequest().authenticated());
         return http.build();

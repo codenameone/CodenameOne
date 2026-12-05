@@ -65,6 +65,11 @@ public final class LtiTool {
     public interface Http {
         /// Posts a body and answers the platform's status and body.
         Reply post(String url, List<String> headers, byte[] body) throws IOException;
+
+        /// Sends one HTTP GET. A fake platform that only takes posts answers 501.
+        default Reply get(String url, List<String> headers) throws IOException {
+            return new Reply(501, "");
+        }
     }
 
     /// What the platform answered.
@@ -111,10 +116,85 @@ public final class LtiTool {
 
     /// A tool that posts with [Web#request].
     public LtiTool(Jwk key, String clientId) {
-        this(key, clientId, (url, headers, body) -> {
-            Web.Result r = Web.request("POST", url, headers, body);
-            return new Reply(r.getStatus(), r.getBodyAsString());
+        this(key, clientId, new Http() {
+            @Override
+            public Reply post(String url, List<String> headers, byte[] body) throws IOException {
+                Web.Result r = Web.request("POST", url, headers, body);
+                return new Reply(r.getStatus(), r.getBodyAsString());
+            }
+
+            @Override
+            public Reply get(String url, List<String> headers) throws IOException {
+                Web.Result r = Web.request("GET", url, headers, null);
+                return new Reply(r.getStatus(), r.getBodyAsString());
+            }
         });
+    }
+
+    /// The Names and Role Provisioning Services scope.
+    public static final String ROSTER_SCOPE =
+            "https://purl.imsglobal.org/spec/lti-nrps/scope/contextmembership.readonly";
+    /// The Names and Role Provisioning Services membership container media type.
+    public static final String ROSTER_TYPE = "application/vnd.ims.lti-nrps.v2.membershipcontainer+json";
+
+    /// Fetches a course roster from the platform's Names and Role Provisioning
+    /// Services endpoint (the launch's `context_memberships_url`) with a
+    /// service token, as members keyed by their LTI `user_id`: the external id
+    /// [com.codenameone.office.server.scim.GroupDirectory#syncLti] matches on,
+    /// so a member the platform renamed stays matched. The user name is the
+    /// member's e-mail when the platform shares it. An `Instructor` (or
+    /// `Administrator`) role makes a lead. Inactive members are left out. Only
+    /// the first page is read (`Link: rel="next"` paging is not followed
+    /// yet), so a roster longer than the platform's page size is cut short.
+    ///
+    /// #### Throws
+    ///
+    /// - `ResponseStatusException`: 502 when the platform refuses
+    public List<com.codenameone.office.api.MemberDto> roster(String tokenUrl, String membershipsUrl)
+            throws IOException {
+        String token = accessToken(tokenUrl, ROSTER_SCOPE);
+        List<String> headers = new ArrayList<>();
+        headers.add("Accept: " + ROSTER_TYPE);
+        headers.add("Authorization: Bearer " + token);
+        List<com.codenameone.office.api.MemberDto> out = new ArrayList<>();
+        Reply r = http.get(membershipsUrl, headers);
+        if (!r.isSuccess()) {
+            throw new ResponseStatusException(502, "The platform's roster endpoint answered " + r.getStatus());
+        }
+        Object members = Json.parseObject(r.getBody()).get("members");
+        if (!(members instanceof List)) {
+            return out;
+        }
+        for (Object o : (List<?>) members) {
+            if (!(o instanceof Map)) {
+                continue;
+            }
+            Map<?, ?> m = (Map<?, ?>) o;
+            Object id = m.get("user_id");
+            Object status = m.get("status");
+            if (!(id instanceof String) || ((String) id).isEmpty()
+                    || status instanceof String && !"Active".equals(status)) {
+                continue;
+            }
+            Object email = m.get("email");
+            String user = email instanceof String ? (String) email : "";
+            out.add(new com.codenameone.office.api.MemberDto(user, lead(m.get("roles")) ? "lead" : "member",
+                    "lti", (String) id, 0L, 0L));
+        }
+        return out;
+    }
+
+    private static boolean lead(Object roles) {
+        if (!(roles instanceof List)) {
+            return false;
+        }
+        for (Object r : (List<?>) roles) {
+            if (r instanceof String && (((String) r).endsWith("Instructor")
+                    || ((String) r).endsWith("#Administrator") || "Administrator".equals(r))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// The tool's public JWK Set, as the platform fetches it.

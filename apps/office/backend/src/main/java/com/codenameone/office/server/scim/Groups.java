@@ -169,6 +169,72 @@ public class Groups {
         return out;
     }
 
+    /// The group and every group under it, at any depth; a cycle stops the walk.
+    public List<String> descendants(String id) {
+        List<String> out = new ArrayList<String>();
+        if (id == null || id.length() == 0) {
+            return out;
+        }
+        out.add(id);
+        for (int i = 0; i < out.size(); i++) { // NOPMD ForLoopCanBeForeach - the list grows while it is walked
+            for (GroupInfo child : infos.findByParentId(out.get(i))) {
+                if (!out.contains(child.getId())) {
+                    out.add(child.getId());
+                }
+            }
+        }
+        return out;
+    }
+
+    /// Everybody a target naming this group reaches: its own active members
+    /// and those of every active group under it, so a grade reaches all its
+    /// classes. An archived group reaches nobody, and neither does what is
+    /// under it through it.
+    public List<String> membersUnder(String id) throws IOException {
+        List<String> out = new ArrayList<String>();
+        for (String g : descendants(id)) {
+            if (!lineageActive(g, id)) {
+                continue;
+            }
+            for (String m : membersOf(g)) {
+                if (!out.contains(m)) {
+                    out.add(m);
+                }
+            }
+        }
+        return out;
+    }
+
+    /// Whether every group from `g` up to `top` is active.
+    private boolean lineageActive(String g, String top) {
+        for (String at : lineage(g)) {
+            if (!groupActive(at)) {
+                return false;
+            }
+            if (at.equals(top)) {
+                return true;
+            }
+        }
+        return true;
+    }
+
+    /// The groups whose targets reach `username`: the groups they are in and
+    /// every active group above those, nearest first.
+    public List<String> reachedBy(String username) throws IOException {
+        List<String> out = new ArrayList<String>();
+        for (String g : groupsOf(username)) {
+            for (String at : lineage(g)) {
+                if (!groupActive(at)) {
+                    break;
+                }
+                if (!out.contains(at)) {
+                    out.add(at);
+                }
+            }
+        }
+        return out;
+    }
+
     /// Whether `username` is in the group with that display name. `Name#lead`
     /// (any role after the `#`) asks for that role in the group, which is how an
     /// approval step names "a teacher of 7B" rather than everyone in it.

@@ -210,6 +210,13 @@ public class NearbyTest {
         assertTrue(a.isJoined());
         assertFalse(x.isJoined());
         assertEquals("Ms Lee/Biology", r1.welcome);
+        assertEquals(1, teacher.broadcastTo(withMacro("Group only"), java.util.Arrays.asList("Bo")),
+                "a group target reaches only its members on the roster");
+        assertEquals(0, teacher.broadcastTo(withMacro("Nobody"), java.util.Arrays.asList("Eve")));
+        air.flush();
+        assertEquals(0, r1.assignments.size());
+        assertEquals("Group only", r2.assignments.get(0).getTitle());
+        r2.assignments.clear();
         assertEquals(2, teacher.broadcast(withMacro("Worksheet")));
         air.flush();
         assertEquals(1, r1.assignments.size());

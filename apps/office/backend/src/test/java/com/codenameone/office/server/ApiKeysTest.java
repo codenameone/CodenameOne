@@ -29,6 +29,7 @@ import com.codename1.backend.test.MockMvc;
 import com.codename1.backend.test.MockRequestBuilder;
 import com.codenameone.office.api.AuditDto;
 import com.codenameone.office.server.account.Accounts;
+import com.codenameone.office.server.apikeys.ApiKeyClock;
 import com.codenameone.office.server.policy.Policies;
 import org.junit.jupiter.api.Test;
 
@@ -42,7 +43,6 @@ import static com.codenameone.office.server.Http.json;
 import static com.codenameone.office.server.Http.status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @BackendTest
@@ -53,6 +53,8 @@ class ApiKeysTest {
     private Accounts accounts;
     @Autowired
     private Policies policies;
+    @Autowired
+    private ApiKeyClock clock;
 
     private String document(String owner, String title) throws Exception {
         Map made = Json.parseObject(Http.body(mvc, as(json(post("/api/documents"),
@@ -135,6 +137,9 @@ class ApiKeysTest {
         String dan = Http.account(accounts, "dan-keys");
         String fast = (String) key(dan, "documents:read", "").get("secret");
         String calm = (String) key(dan, "documents:read", "").get("secret");
+        // a frozen clock: the bucket cannot refill between requests however slow the run
+        long frozen = System.currentTimeMillis();
+        clock.use(() -> frozen);
         int ok = 0;
         int limited = 0;
         for (int i = 0; i < 40; i++) {
@@ -148,6 +153,8 @@ class ApiKeysTest {
         assertEquals(30, ok);
         assertEquals(10, limited);
         assertEquals(200, status(mvc, bearer(get("/api/documents"), calm)));
-        assertNull(null);
+        clock.use(() -> frozen + 61_000L);
+        assertEquals(200, status(mvc, bearer(get("/api/documents"), fast)), "the next window refills it");
+        clock.use(null);
     }
 }

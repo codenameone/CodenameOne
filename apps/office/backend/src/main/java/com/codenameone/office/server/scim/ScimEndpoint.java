@@ -377,7 +377,7 @@ public class ScimEndpoint {
     private void removeMember(String groupId, String userId) throws IOException {
         ScimUser u = scimUsers.findById(userId);
         if (u != null) {
-            directory.drop(groupId, u.getLogin());
+            directory.unlink(groupId, u.getLogin(), GroupDirectory.SCIM);
         }
     }
 

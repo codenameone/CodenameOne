@@ -24,16 +24,21 @@ package com.codenameone.office.server;
 
 import com.codename1.backend.Json;
 import com.codename1.backend.annotations.Autowired;
+import com.codename1.backend.security.crypto.Jwk;
+import com.codename1.backend.security.oauth2.server.authorization.AuthorizationServerKeys;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.MockMvc;
 import com.codename1.backend.test.MockRequestBuilder;
+import com.codenameone.office.api.MemberDto;
 import com.codenameone.office.server.account.Accounts;
 import com.codenameone.office.server.scim.GroupDirectory;
 import com.codenameone.office.server.scim.Groups;
 import com.codenameone.office.server.workflow.ApprovalChain;
+import com.codenameone.office.server.workflow.LtiTool;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.security.KeyPairGenerator;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -272,5 +277,111 @@ class GroupsTest {
                 "{\"kind\":\"class\",\"archived\":true}"))));
         assertFalse(groups.groupsOf(kim).contains(g));
         assertFalse(groups.isMember("Archived class", kim));
+    }
+
+    @Test
+    void sourcesKeepTheirOwnLinksAndThePersonLeavesWithTheLast() throws Exception {
+        String kim = Http.account(accounts, "kim-sources");
+        String lee = Http.account(accounts, "lee-sources");
+        String g = create("Sources class", "class", "", "");
+        assertEquals(200, adminAssign(g, kim, "lead"));
+        String body = "{\"csv\":\"email,external_id\\n" + kim + ",s-k\\n" + lee + ",s-l\\n\",\"dryRun\":false}";
+        report(admin(json(post("/api/groups/" + g + "/import"), body)));
+        assertTrue(directory.sourcesOf(g, kim).contains(GroupDirectory.ADMIN), "a re-import keeps the admin link");
+        assertTrue(directory.sourcesOf(g, kim).contains(GroupDirectory.CSV));
+        directory.applyClaims(kim, Arrays.asList("Sources class"));
+        report(admin(json(post("/api/groups/" + g + "/lti-sync"), "{\"members\":[{\"username\":\"" + kim
+                + "\",\"externalId\":\"sub-k\",\"role\":\"lead\"},{\"username\":\"" + lee
+                + "\",\"externalId\":\"sub-l\",\"role\":\"member\"}]}")));
+        assertEquals(4, directory.sourcesOf(g, kim).size(), directory.sourcesOf(g, kim).toString());
+        directory.applyClaims(kim, new ArrayList<String>());
+        Map r = report(admin(json(post("/api/groups/" + g + "/lti-sync"), "{\"members\":[]}")));
+        assertEquals(2, n(r, "removed"));
+        List<String> now = groups.membersOf(g);
+        assertTrue(now.contains(kim) && now.contains(lee), "admin and csv links still hold: " + now);
+        assertEquals(Arrays.asList(GroupDirectory.ADMIN, GroupDirectory.CSV), directory.sourcesOf(g, kim));
+        assertEquals(Arrays.asList(GroupDirectory.CSV), directory.sourcesOf(g, lee));
+        assertTrue(groups.isLead(g, kim));
+        assertEquals(200, status(mvc, admin(json(post("/api/groups/" + g + "/members/remove"),
+                "{\"value\":\"" + kim + "\"}"))));
+        assertFalse(groups.membersOf(g).contains(kim), "an explicit removal removes the person");
+        assertTrue(directory.sourcesOf(g, kim).isEmpty());
+    }
+
+    @Test
+    void aTargetNamingAGradeReachesEveryClassUnderIt() throws Exception {
+        String owner = Http.account(accounts, "own-grade");
+        String pupil = Http.account(accounts, "pupil-grade");
+        String other = Http.account(accounts, "other-grade");
+        String school = create("School reach", "school", "", "");
+        String grade = create("Grade reach", "grade", school, "");
+        String cls = create("Class reach", "class", grade, "");
+        String elsewhere = create("Class elsewhere", "class", "", "");
+        assertEquals(200, adminAssign(cls, pupil, "member"));
+        assertEquals(200, adminAssign(elsewhere, other, "member"));
+        assertEquals(Arrays.asList(pupil), groups.membersUnder(school));
+        assertTrue(groups.reachedBy(pupil).contains(grade));
+        String data = Base64.getEncoder().encodeToString("task".getBytes(StandardCharsets.ISO_8859_1));
+        Map made = Json.parseObject(Http.body(mvc, as(json(post("/api/documents"),
+                "{\"title\":\"Task\",\"data\":\"" + data + "\"}"), owner)));
+        String doc = "/api/documents/" + made.get("id");
+        assertEquals(200, status(mvc, as(json(put(doc + "/shares"),
+                "{\"username\":\"group:Grade reach\",\"role\":\"reader\"}"), owner)));
+        assertEquals(200, status(mvc, as(get(doc + "/content"), pupil)), "a grade's assignment reaches its class");
+        assertTrue(status(mvc, as(get(doc + "/content"), other)) >= 400);
+        assertTrue(Http.body(mvc, as(get("/api/documents"), pupil)).contains("Task"));
+        status(mvc, admin(json(put("/api/groups/" + grade),
+                "{\"name\":\"Grade reach\",\"kind\":\"grade\",\"parentId\":\"" + school + "\",\"archived\":true}")));
+        assertTrue(groups.membersUnder(school).isEmpty(), "an archived grade reaches nobody below it");
+    }
+
+    @Test
+    void anNrpsRosterSyncsByExternalIdAcrossARename() throws Exception {
+        String before = Http.account(accounts, "before-nrps");
+        String after = Http.account(accounts, "after-nrps");
+        String g = create("Nrps course", "class", "", "");
+        KeyPairGenerator kg = KeyPairGenerator.getInstance("RSA");
+        kg.initialize(2048);
+        Jwk key = AuthorizationServerKeys.usable(Jwk.ofPrivateKey(kg.generateKeyPair().getPrivate().getEncoded()),
+                "tool");
+        String[] email = {before};
+        List<String> asked = new ArrayList<String>();
+        LtiTool tool = new LtiTool(key, "office-tool", new LtiTool.Http() {
+            @Override
+            public LtiTool.Reply post(String url, List<String> headers, byte[] body) {
+                return new LtiTool.Reply(200, "{\"access_token\":\"t-1\"}");
+            }
+
+            @Override
+            public LtiTool.Reply get(String url, List<String> headers) {
+                asked.add(url + " " + String.join("|", headers));
+                return new LtiTool.Reply(200, "{\"members\":[{\"user_id\":\"nrps-1\",\"email\":\"" + email[0]
+                        + "\",\"status\":\"Active\",\"roles\":[\"http://purl.imsglobal.org/vocab/lis/v2/"
+                        + "membership#Learner\"]},{\"user_id\":\"nrps-2\",\"status\":\"Inactive\"}]}");
+            }
+        });
+        List<MemberDto> first = tool.roster("https://lms.test/token", "https://lms.test/nrps");
+        assertEquals(1, first.size());
+        assertEquals("nrps-1", first.get(0).externalId());
+        assertTrue(asked.get(0).contains("Bearer t-1") && asked.get(0).contains(LtiTool.ROSTER_TYPE));
+        report(admin(json(post("/api/groups/" + g + "/lti-sync"), rosterJson(first))));
+        assertEquals(Arrays.asList(before), groups.membersOf(g));
+        email[0] = after;
+        Map r = report(admin(json(post("/api/groups/" + g + "/lti-sync"),
+                rosterJson(tool.roster("https://lms.test/token", "https://lms.test/nrps")))));
+        assertEquals(Arrays.asList(after), groups.membersOf(g), "the renamed member stays matched");
+        assertEquals(1, n(r, "changed"));
+        assertEquals(Arrays.asList(GroupDirectory.LTI), directory.sourcesOf(g, after));
+    }
+
+    private static String rosterJson(List<MemberDto> roster) {
+        StringBuilder b = new StringBuilder("{\"members\":[");
+        for (int i = 0; i < roster.size(); i++) {
+            MemberDto m = roster.get(i);
+            b.append(i == 0 ? "" : ",").append("{\"username\":\"").append(m.username())
+                    .append("\",\"externalId\":\"").append(m.externalId()).append("\",\"role\":\"")
+                    .append(m.role()).append("\"}");
+        }
+        return b.append("]}").toString();
     }
 }

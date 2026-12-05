@@ -71,6 +71,7 @@ public class GroupDirectory {
     private final GroupMemberRepository members;
     private final GroupInfoRepository infos;
     private final MembershipRepository memberships;
+    private final MembershipLinkRepository links;
     private final GroupInviteRepository invites;
     private final JoinRequestRepository requests;
     private final Groups model;
@@ -78,12 +79,13 @@ public class GroupDirectory {
     private final Policies policies;
 
     public GroupDirectory(ScimGroupRepository groups, GroupMemberRepository members, GroupInfoRepository infos,
-            MembershipRepository memberships, GroupInviteRepository invites, JoinRequestRepository requests,
-            Groups model, Accounts accounts, Policies policies) {
+            MembershipRepository memberships, MembershipLinkRepository links, GroupInviteRepository invites,
+            JoinRequestRepository requests, Groups model, Accounts accounts, Policies policies) {
         this.groups = groups;
         this.members = members;
         this.infos = infos;
         this.memberships = memberships;
+        this.links = links;
         this.invites = invites;
         this.requests = requests;
         this.model = model;
@@ -263,6 +265,8 @@ public class GroupDirectory {
     }
 
     /// Removes a member; the caller must manage the group, or be leaving it.
+    /// This removes the person outright, every source's link with them: an
+    /// explicit removal is a decision about the person, not about one source.
     public void remove(String caller, String id, String username) throws IOException {
         if (username == null || !username.equals(caller)) {
             manage(caller, id);
@@ -275,11 +279,13 @@ public class GroupDirectory {
     void dropGroup(String id) {
         members.deleteByGroupId(id);
         memberships.deleteByGroupId(id);
+        links.deleteByGroupId(id);
     }
 
     /// Removes every membership of a user, after SCIM deleted the account.
     void dropUser(String username) {
         members.deleteByUsername(username);
+        links.deleteByUsername(username);
         for (Membership m : memberships.findByUsername(username)) {
             memberships.deleteById(m.getId());
         }
@@ -291,9 +297,10 @@ public class GroupDirectory {
     void provision(String id, String username, String scimId) {
         Membership old = memberships.findById(id + "/" + username);
         put(id, username, old == null ? Groups.MEMBER : old.getRole(), SCIM, scimId == null ? "" : scimId,
-                0L, 0L, false);
+                old == null ? 0L : old.getActiveFrom(), old == null ? 0L : old.getActiveUntil(), false);
     }
 
+    /// Removes `username` from the group outright, with every source's link.
     void drop(String id, String username) {
         String key = id + "/" + username;
         if (members.existsById(key)) {
@@ -301,6 +308,67 @@ public class GroupDirectory {
         }
         if (memberships.existsById(key)) {
             memberships.deleteById(key);
+        }
+        for (MembershipLink l : links.findByUsername(username)) {
+            if (id.equals(l.getGroupId())) {
+                links.deleteById(l.getId());
+            }
+        }
+    }
+
+    /// The source links of a membership. A membership written before links
+    /// existed has none; it gets one for the source it records, so it is not
+    /// mistaken for a membership no source holds.
+    List<MembershipLink> linksOf(String id, String username, Membership m) {
+        List<MembershipLink> out = new ArrayList<MembershipLink>();
+        for (MembershipLink l : links.findByUsername(username)) {
+            if (id.equals(l.getGroupId())) {
+                out.add(l);
+            }
+        }
+        if (out.isEmpty() && m != null) {
+            MembershipLink l = new MembershipLink();
+            l.setId(MembershipLink.key(id, username, m.getSource()));
+            l.setGroupId(id);
+            l.setUsername(username);
+            l.setSource(m.getSource());
+            l.setExternalId(m.getExternalId());
+            links.insert(l);
+            out.add(l);
+        }
+        return out;
+    }
+
+    /// The sources `username` is in the group through; empty when not a member.
+    public List<String> sourcesOf(String id, String username) {
+        List<String> out = new ArrayList<String>();
+        for (MembershipLink l : linksOf(id, username, memberships.findById(id + "/" + username))) {
+            out.add(l.getSource());
+        }
+        return out;
+    }
+
+    /// Withdraws one source's link with `username`. Other sources' links stay,
+    /// and the membership with them; the person leaves only when no link is
+    /// left.
+    void unlink(String id, String username, String source) {
+        Membership m = memberships.findById(id + "/" + username);
+        MembershipLink rest = null;
+        boolean had = false;
+        for (MembershipLink l : linksOf(id, username, m)) {
+            if (source.equals(l.getSource())) {
+                links.deleteById(l.getId());
+                had = true;
+            } else if (rest == null) {
+                rest = l;
+            }
+        }
+        if (rest == null) {
+            drop(id, username);
+        } else if (had && m != null && source.equals(m.getSource())) {
+            m.setSource(rest.getSource());
+            m.setExternalId(rest.getExternalId());
+            memberships.save(m);
         }
     }
 
@@ -312,8 +380,16 @@ public class GroupDirectory {
         String key = id + "/" + username;
         boolean exists = members.existsById(key);
         Membership m = memberships.findById(key);
-        if (exists && m != null && m.getRole().equals(role) && m.getExternalId().equals(externalId)
-                && source.equals(m.getSource())
+        MembershipLink link = null;
+        if (exists) {
+            for (MembershipLink l : linksOf(id, username, m)) {
+                if (source.equals(l.getSource())) {
+                    link = l;
+                }
+            }
+        }
+        if (exists && m != null && link != null && m.getRole().equals(role)
+                && link.getExternalId().equals(externalId)
                 && m.getActiveFrom() == from && m.getActiveUntil() == until) {
             return UNCHANGED;
         }
@@ -327,6 +403,18 @@ public class GroupDirectory {
             g.setUsername(username);
             members.insert(g);
         }
+        if (link == null) {
+            link = new MembershipLink();
+            link.setId(MembershipLink.key(id, username, source));
+            link.setGroupId(id);
+            link.setUsername(username);
+            link.setSource(source);
+            link.setExternalId(externalId);
+            links.insert(link);
+        } else if (!link.getExternalId().equals(externalId)) {
+            link.setExternalId(externalId);
+            links.save(link);
+        }
         boolean fresh = m == null;
         if (fresh) {
             m = new Membership();
@@ -336,7 +424,9 @@ public class GroupDirectory {
         }
         m.setSource(source);
         m.setRole(role);
-        m.setExternalId(externalId);
+        if (fresh || externalId.length() > 0) {
+            m.setExternalId(externalId);
+        }
         m.setActiveFrom(from);
         m.setActiveUntil(until);
         if (fresh) {
@@ -351,6 +441,10 @@ public class GroupDirectory {
     private String byExternalId(String externalId) {
         if (externalId.length() == 0) {
             return null;
+        }
+        List<MembershipLink> linked = links.findByExternalId(externalId);
+        if (!linked.isEmpty()) {
+            return linked.get(0).getUsername();
         }
         List<Membership> found = memberships.findByExternalId(externalId);
         return found.isEmpty() ? null : found.get(0).getUsername();
@@ -401,7 +495,10 @@ public class GroupDirectory {
             }
             Membership old = model.details(id, user);
             String ext = x.length() == 0 && old != null ? old.getExternalId() : x;
-            count(counts, put(id, user, role(Csv.cell(row, cr)), CSV, ext,
+            // a row that names no role keeps the one another source gave
+            String rc = Csv.cell(row, cr);
+            String rowRole = rc.length() == 0 && old != null ? old.getRole() : role(rc);
+            count(counts, put(id, user, rowRole, CSV, ext,
                     old == null ? 0L : old.getActiveFrom(), old == null ? 0L : old.getActiveUntil(), dryRun));
         }
         if (!dryRun) {
@@ -433,7 +530,14 @@ public class GroupDirectory {
         int removed = 0;
         List<String> unknown = new ArrayList<String>();
         List<String> seen = new ArrayList<String>();
-        List<Membership> current = memberships.findByGroupId(id);
+        List<MembershipLink> current = new ArrayList<MembershipLink>();
+        for (Membership m : memberships.findByGroupId(id)) {
+            for (MembershipLink l : linksOf(id, m.getUsername(), m)) {
+                if (LTI.equals(l.getSource())) {
+                    current.add(l);
+                }
+            }
+        }
         List<MemberDto> rows = roster == null ? new ArrayList<MemberDto>() : roster;
         for (MemberDto in : rows) {
             String ext = text(in.externalId());
@@ -442,10 +546,10 @@ public class GroupDirectory {
                 continue;
             }
             seen.add(ext);
-            Membership prior = null;
-            for (Membership m : current) {
-                if (LTI.equals(m.getSource()) && ext.equals(m.getExternalId())) {
-                    prior = m;
+            MembershipLink prior = null;
+            for (MembershipLink l : current) {
+                if (ext.equals(l.getExternalId())) {
+                    prior = l;
                 }
             }
             String user = resolve(text(in.username()), "", "");
@@ -459,18 +563,18 @@ public class GroupDirectory {
             if (prior != null && !prior.getUsername().equals(user)) {
                 counts[1]++;
                 if (!dryRun) {
-                    drop(id, prior.getUsername());
-                    put(id, user, role(in.role()), LTI, ext, 0L, 0L, false);
+                    unlink(id, prior.getUsername(), LTI);
+                    putKeepingWindow(id, user, role(in.role()), LTI, ext, false);
                 }
                 continue;
             }
-            count(counts, put(id, user, role(in.role()), LTI, ext, 0L, 0L, dryRun));
+            count(counts, putKeepingWindow(id, user, role(in.role()), LTI, ext, dryRun));
         }
-        for (Membership m : current) {
-            if (LTI.equals(m.getSource()) && !seen.contains(m.getExternalId())) {
+        for (MembershipLink l : current) {
+            if (!seen.contains(l.getExternalId())) {
                 removed++;
                 if (!dryRun) {
-                    drop(id, m.getUsername());
+                    unlink(id, l.getUsername(), LTI);
                 }
             }
         }
@@ -479,6 +583,24 @@ public class GroupDirectory {
                     + " removed=" + removed);
         }
         return new RosterReportDto(counts[0], counts[1], counts[2], removed, unknown, dryRun);
+    }
+
+    /// Fetches a group's roster from the LTI platform (Names and Role
+    /// Provisioning Services, with the tool's service token) and syncs it as
+    /// [#syncLti] does, by external id with source [#LTI].
+    public RosterReportDto syncLtiFromPlatform(String caller, String id,
+            com.codenameone.office.server.workflow.LtiTool tool, String tokenUrl, String membershipsUrl)
+            throws IOException {
+        manage(caller, id);
+        return syncLti(caller, id, tool.roster(tokenUrl, membershipsUrl), false);
+    }
+
+    /// [#put] keeping the activity window another source may have set.
+    private String putKeepingWindow(String id, String username, String role, String source, String ext,
+            boolean dryRun) {
+        Membership old = model.details(id, username);
+        return put(id, username, role, source, ext, old == null ? 0L : old.getActiveFrom(),
+                old == null ? 0L : old.getActiveUntil(), dryRun);
     }
 
     /// Applies an identity provider's group claims (OIDC `groups`, SAML
@@ -504,15 +626,18 @@ public class GroupDirectory {
         }
         for (String id : ids) {
             Membership old = model.details(id, username);
-            boolean member = members.existsById(id + "/" + username);
-            if (!member || old != null && OIDC.equals(old.getSource())) {
-                put(id, username, old == null ? Groups.MEMBER : old.getRole(), OIDC, "", 0L, 0L, false);
+            putKeepingWindow(id, username, old == null ? Groups.MEMBER : old.getRole(), OIDC, "", false);
+        }
+        List<String> stale = new ArrayList<String>();
+        for (Membership m : memberships.findByUsername(username)) {
+            for (MembershipLink l : linksOf(m.getGroupId(), username, m)) {
+                if (OIDC.equals(l.getSource()) && !ids.contains(m.getGroupId())) {
+                    stale.add(m.getGroupId());
+                }
             }
         }
-        for (Membership m : memberships.findByUsername(username)) {
-            if (OIDC.equals(m.getSource()) && !ids.contains(m.getGroupId())) {
-                drop(m.getGroupId(), username);
-            }
+        for (String id : stale) {
+            unlink(id, username, OIDC);
         }
         policies.record(username, "group.claims", username, "groups=" + ids.size());
     }
