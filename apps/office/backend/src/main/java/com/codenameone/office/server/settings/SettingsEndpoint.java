@@ -71,6 +71,14 @@ public class SettingsEndpoint implements ServerSettingsApiServer {
         change(ServerSettings.REGISTRATION, registration);
         change(ServerSettings.SIGNIN_PROVIDERS, in.signInProviders());
         change(ServerSettings.STORAGE_DIR, in.storageDir());
+        String address = in.publicAddress() == null ? "" : in.publicAddress().trim();
+        if (address.length() > 0) {
+            if (ServerSettings.validAddress(address) == null) {
+                throw new ResponseStatusException(400,
+                        "The public address is an http or https address with no path");
+            }
+            change(ServerSettings.PUBLIC_ADDRESS, address);
+        }
         return current();
     }
 
@@ -145,7 +153,7 @@ public class SettingsEndpoint implements ServerSettingsApiServer {
         StringBuilder explicit = new StringBuilder();
         String[] keys = {ServerSettings.NAME, ServerSettings.REGISTRATION, ServerSettings.SIGNIN_PROVIDERS,
             ServerSettings.STORAGE_DIR, ServerSettings.LTI_FILE_SECRET, ServerSettings.SCIM_TOKEN,
-            ServerSettings.LTI_PLATFORMS};
+            ServerSettings.LTI_PLATFORMS, ServerSettings.PUBLIC_ADDRESS};
         for (String k : keys) {
             if (settings.explicit(k).length() > 0) {
                 if (explicit.length() > 0) {
@@ -156,7 +164,8 @@ public class SettingsEndpoint implements ServerSettingsApiServer {
         }
         return new ServerSettingsDto(settings.get(ServerSettings.NAME, "Codename One Office"),
                 settings.get(ServerSettings.REGISTRATION, ""), settings.get(ServerSettings.SIGNIN_PROVIDERS, ""),
-                settings.get(ServerSettings.STORAGE_DIR, "data/blobs"), explicit.toString());
+                settings.get(ServerSettings.STORAGE_DIR, "data/blobs"), explicit.toString(),
+                settings.get(ServerSettings.PUBLIC_ADDRESS, ""));
     }
 
     private void change(String key, String value) throws IOException {

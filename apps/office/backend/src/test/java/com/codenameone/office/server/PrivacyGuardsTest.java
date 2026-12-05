@@ -151,6 +151,68 @@ class PrivacyGuardsTest {
         assertEquals(200, status(mvc, admin(json(put("/api/privacy"), preset(Privacy.CUSTOM)))));
     }
 
+    private static String dlpPreset(String mode) {
+        return preset(Privacy.CUSTOM).replace("\"dlp\":\"block\"", "\"dlp\":\"" + mode + "\"");
+    }
+
+    private List auditOf(String user, String action) throws Exception {
+        return (List) Json.parse(Http.body(mvc, admin(json(post("/api/audit/search"),
+                "{\"user\":\"" + user + "\",\"action\":\"" + action + "\",\"from\":\"\",\"to\":\"\"}"))));
+    }
+
+    @Test
+    void dlpCheckWarnsOrBlocksAsThePolicySays() throws Exception {
+        assertEquals(200, status(mvc, admin(json(put("/api/policy"), OPEN_POLICY))));
+        String alice = Http.account(accounts, "alice-dlpcheck");
+        String card = create(alice, "Pay with 4111 1111 1111 1111 please");
+        String clean = create(alice, "Nothing here");
+        try {
+            assertEquals(200, status(mvc, admin(json(put("/api/privacy"), dlpPreset("warn")))));
+            Map warned = Json.parseObject(Http.body(mvc, as(json(post(card + "/dlp"),
+                    "{\"value\":\"share\"}"), alice)));
+            assertTrue(warned.get("value").toString().contains("payment card"), warned.toString());
+            Map none = Json.parseObject(Http.body(mvc, as(json(post(clean + "/dlp"),
+                    "{\"value\":\"export\"}"), alice)));
+            assertEquals("", none.get("value"));
+            assertEquals(400, status(mvc, as(json(post(card + "/dlp"), "{\"value\":\"print\"}"), alice)));
+            assertEquals(0, auditOf(alice, Privacy.DLP_BLOCKED).size(), "a warning is not a block");
+
+            assertEquals(200, status(mvc, admin(json(put("/api/privacy"), dlpPreset("block")))));
+            assertEquals(403, status(mvc, as(json(post(card + "/dlp"), "{\"value\":\"share\"}"), alice)));
+            assertEquals(1, auditOf(alice, Privacy.DLP_BLOCKED).size());
+
+            assertEquals(200, status(mvc, admin(json(put("/api/privacy"), dlpPreset("off")))));
+            Map off = Json.parseObject(Http.body(mvc, as(json(post(card + "/dlp"),
+                    "{\"value\":\"share\"}"), alice)));
+            assertEquals("", off.get("value"));
+        } finally {
+            assertEquals(200, status(mvc, admin(json(put("/api/privacy"), preset(Privacy.CUSTOM)))));
+        }
+    }
+
+    @Test
+    void dlpChoiceIsAuditedAndNeedsAccess() throws Exception {
+        String alice = Http.account(accounts, "alice-dlpchoice");
+        String eve = Http.account(accounts, "eve-dlpchoice");
+        String doc = create(alice, "Pay with 4111 1111 1111 1111 please");
+        Map back = Json.parseObject(Http.body(mvc, as(json(post(doc + "/dlp-choice"),
+                "{\"value\":\"share:proceed\"}"), alice)));
+        assertEquals("share:proceed", back.get("value"));
+        assertEquals(200, status(mvc, as(json(post(doc + "/dlp-choice"), "{\"value\":\"export:cancel\"}"),
+                alice)));
+        List proceeded = auditOf(alice, Privacy.DLP_PROCEEDED);
+        assertEquals(1, proceeded.size(), proceeded.toString());
+        assertTrue(((Map) proceeded.get(0)).get("detail").toString().contains("share"));
+        assertEquals(1, auditOf(alice, Privacy.DLP_CANCELLED).size());
+        assertEquals(400, status(mvc, as(json(post(doc + "/dlp-choice"), "{\"value\":\"share:maybe\"}"),
+                alice)));
+        int choice = status(mvc, as(json(post(doc + "/dlp-choice"), "{\"value\":\"share:proceed\"}"), eve));
+        assertTrue(choice == 403 || choice == 404, "a stranger recorded a choice: " + choice);
+        int check = status(mvc, as(json(post(doc + "/dlp"), "{\"value\":\"share\"}"), eve));
+        assertTrue(check == 403 || check == 404, "a stranger scanned the document: " + check);
+        assertEquals(0, auditOf(eve, Privacy.DLP_PROCEEDED).size());
+    }
+
     @Test
     void aConfidentialExportCarriesTheWatermark() throws Exception {
         assertEquals(200, status(mvc, admin(json(put("/api/privacy"), preset(Privacy.BUSINESS)))));

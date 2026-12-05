@@ -22,7 +22,10 @@
  */
 package com.codenameone.office.server;
 
+import com.codename1.backend.Base64Url;
 import com.codename1.backend.Config;
+import com.codename1.backend.Json;
+import com.codenameone.office.server.account.Accounts;
 import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.MockMvc;
@@ -71,6 +74,45 @@ class ServerSettingsTest {
     private Documents documents;
     @Autowired
     private LtiJwksEndpoint keys;
+    @Autowired
+    private Accounts accounts;
+    @Autowired
+    private ServerSettings settings;
+
+    private static String issuerOf(String token) throws Exception {
+        int a = token.indexOf('.');
+        int b = token.indexOf('.', a + 1);
+        Object iss = Json.parseObject(new String(Base64Url.decode(token.substring(a + 1, b)), "UTF-8"))
+                .get("iss");
+        return iss instanceof String ? (String) iss : null;
+    }
+
+    private static MockRequestBuilder bearer(String token) {
+        return get("/api/documents").header("Host", Http.HOST).header("Authorization", "Bearer " + token);
+    }
+
+    @Test
+    void changingThePublicAddressAppliesWithoutARestart() throws Exception {
+        String user = Http.account(accounts, "issuer-change");
+        String before = Http.token(mvc, user, Http.PASSWORD);
+        assertEquals(200, Http.status(mvc, bearer(before)));
+        try {
+            assertEquals(400, Http.status(mvc, admin(json(put("/api/settings"),
+                    "{\"publicAddress\":\"https://x.test/path\"}"))));
+            String body = Http.body(mvc, admin(json(put("/api/settings"),
+                    "{\"publicAddress\":\"https://moved.office.test\"}")));
+            assertTrue(body.indexOf("https://moved.office.test") >= 0, body);
+            String after = Http.token(mvc, user, Http.PASSWORD);
+            assertEquals("https://moved.office.test", issuerOf(after));
+            assertEquals(200, Http.status(mvc, bearer(after)));
+            assertEquals(401, Http.status(mvc, bearer(before)),
+                    "a token naming the old issuer still validates");
+            String log = policies.audit().toString();
+            assertTrue(log.indexOf("https://moved.office.test") >= 0, log);
+        } finally {
+            settings.set(ServerSettings.SERVER, ServerSettings.PUBLIC_ADDRESS, "", false);
+        }
+    }
 
     private static MockRequestBuilder admin(MockRequestBuilder r) {
         return r.with(jwt().subject(DemoAccounts.ALICE).authorities("ROLE_USER", "ROLE_ADMIN"));

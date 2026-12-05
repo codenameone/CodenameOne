@@ -850,6 +850,11 @@ public class OfficeApp extends Lifecycle {
             return storage instanceof ServerStorageProvider ? fileId[0] : null;
         }
 
+        boolean ownsServerDocument() {
+            return storage instanceof ServerStorageProvider
+                    && ((ServerStorageProvider) storage).isOwner(fileId[0]);
+        }
+
         void share() {
             if (live != null && storage instanceof ServerStorageProvider && fileId[0] != null) {
                 // DLP first: a warning is answered (and audited) before the dialog opens
@@ -1078,6 +1083,11 @@ public class OfficeApp extends Lifecycle {
                     @Override
                     public String serverId() {
                         return doc.serverId();
+                    }
+
+                    @Override
+                    public boolean ownsServerDocument() {
+                        return doc.ownsServerDocument();
                     }
 
                     @Override

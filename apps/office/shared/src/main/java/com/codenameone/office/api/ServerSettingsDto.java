@@ -27,8 +27,10 @@ import com.codename1.annotations.Mapped;
 /// The server settings an administrator manages. `registration` is `open`, `invite` or
 /// `closed`; `signInProviders` is a comma separated list of the providers offered (empty
 /// offers every configured one). `explicit` names, comma separated, the settings a
-/// property or environment variable fixes, which this API cannot change.
+/// property or environment variable fixes, which this API cannot change. `publicAddress`
+/// is the address clients reach the server at, the issuer of its tokens: changing it
+/// signs everyone out.
 @Mapped
 public record ServerSettingsDto(String name, String registration, String signInProviders, String storageDir,
-        String explicit) {
+        String explicit, String publicAddress) {
 }

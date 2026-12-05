@@ -119,11 +119,13 @@ public final class ServerSettingsUi {
         final TextField providers = field(form, "Sign-in providers", s.signInProviders(),
                 "comma separated; empty offers every configured one");
         final TextField storage = field(form, "Storage directory", s.storageDir(), "data/blobs");
+        final TextField address = field(form, "Public address", s.publicAddress(),
+                "https://office.example.com; changing it signs everyone out");
         if (s.explicit() != null && s.explicit().length() > 0) {
             form.add(new Label("Fixed by configuration: " + s.explicit()));
         }
         form.add(button("Save", () -> api.update(new ServerSettingsDto(name.getText(), registration.getText(),
-                providers.getText(), storage.getText(), ""), rr -> {
+                providers.getText(), storage.getText(), "", address.getText()), rr -> {
                     if (!failed(rr)) {
                         ToastBar.showInfoMessage("Server settings saved");
                     }

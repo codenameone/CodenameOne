@@ -82,6 +82,8 @@ public final class ServerStorageProvider implements StorageProvider {
     private final DocumentApi api;
     private final E2eeClient e2ee;
     private final Set<String> sealed = new HashSet<String>();
+    /// The documents the signed-in user owns, as the server's list and saves said.
+    private final Set<String> owned = new HashSet<String>();
     private final Map<String, DocumentCrypto> cryptos = new HashMap<String, DocumentCrypto>();
     private boolean published;
 
@@ -161,9 +163,20 @@ public final class ServerStorageProvider implements StorageProvider {
         return out;
     }
 
+    /// Whether the signed-in user owns document `id`, as the server last said; false
+    /// for a document this provider has not seen yet.
+    public boolean isOwner(String id) {
+        return id != null && owned.contains(id);
+    }
+
     private void remember(DocumentDto doc) {
         if (doc == null || doc.id() == null) {
             return;
+        }
+        if ("owner".equals(doc.role())) {
+            owned.add(doc.id());
+        } else {
+            owned.remove(doc.id());
         }
         if (doc.endToEnd()) {
             sealed.add(doc.id());

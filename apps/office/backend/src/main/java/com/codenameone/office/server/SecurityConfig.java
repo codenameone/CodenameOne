@@ -53,6 +53,7 @@ import com.codenameone.office.server.apikeys.ApiKeys;
 import com.codenameone.office.server.scim.ScimEndpoint;
 
 import com.codename1.backend.security.oauth2.server.authorization.AuthorizationServerKeys;
+import com.codename1.backend.security.oauth2.server.authorization.AuthorizationServerSettings;
 import com.codename1.backend.security.crypto.Jwk;
 import com.codenameone.office.server.settings.ServerSettings;
 import java.io.IOException;
@@ -168,10 +169,11 @@ public class SecurityConfig {
             @Value("${cn1.server.port:8080}") int port,
             @Value("${office.signin.per-minute:10}") int signInsPerMinute,
             @Value("${office.federation.trusted-email:}") String trustedEmail,
-            FederatedAccounts federated, JdbcUserDetailsManager users) throws IOException {
+            FederatedAccounts federated, JdbcUserDetailsManager users,
+            ServerSettings settings) throws IOException {
         final FederatedSignIn providers = new FederatedSignIn(federated, users, trustedEmail);
         // The issuer has a first-run default; see tokenIssuer.
-        AccountSecurity.signInChain(http, tokenIssuer(issuer, config, port),
+        AccountSecurity.signInChain(http, issuerSource(settings, issuer, config, port),
                 signInsPerMinute, AUDIENCE)
                 .formLogin(form -> form.successHandler(providers::passwordSignedIn));
         if (!ClientRegistrations.fromConfig(config).isEmpty()) {
@@ -236,12 +238,31 @@ public class SecurityConfig {
         return "http://localhost:" + port;
     }
 
+    /// The issuer read on every request: the configured property, else the
+    /// "Public address" an administrator stored in the server settings, else
+    /// [#tokenIssuer]. A change to the stored value takes effect on the next
+    /// request for the tokens signed and the tokens accepted alike, so every
+    /// token issued under the old address stops validating and everyone signs in
+    /// again; the change itself is audited by [ServerSettings#set].
+    static AuthorizationServerSettings.IssuerSource issuerSource(final ServerSettings settings,
+            String configured, Config config, int port) {
+        String computed = tokenIssuer(configured, config, port);
+        final String fallback = computed == null ? "" : computed;
+        return () -> {
+            try {
+                return settings.get(AccountSecurity.ISSUER_KEY, fallback);
+            } catch (IOException e) {
+                return fallback;
+            }
+        };
+    }
+
     @Bean
     @Order(3)
     public SecurityFilterChain api(HttpSecurity http, JwkSource signingKeys, Config config,
             @Value("${cn1.server.port:8080}") int port,
             @Value("${" + AccountSecurity.ISSUER_KEY + ":}") String issuer,
-            JdbcUserDetailsManager users) throws IOException {
+            JdbcUserDetailsManager users, ServerSettings settings) throws IOException {
         http.securityMatcher("/api/**")
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -254,7 +275,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.decoder(
                         AccountSecurity.tokenDecoder(signingKeys,
-                                tokenIssuer(issuer, config, port), AUDIENCE))
+                                issuerSource(settings, issuer, config, port), AUDIENCE))
                         .jwtAuthenticationConverter(AccountSecurity.accountRoles(users))));
         return http.build();
     }

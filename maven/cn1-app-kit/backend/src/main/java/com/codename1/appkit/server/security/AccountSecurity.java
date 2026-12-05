@@ -209,6 +209,12 @@ public final class AccountSecurity {
     /// one is let through: there is no cookie jar of somebody else's for it to
     /// be riding on.
     public static SecurityFilter sameOrigin(final String issuer) {
+        return sameOrigin(() -> issuer);
+    }
+
+    /// [#sameOrigin(String)] with the issuer read on every request, so a
+    /// changed public address is trusted at once.
+    public static SecurityFilter sameOrigin(final AuthorizationServerSettings.IssuerSource issuer) {
         return (request, chain) -> {
             String method = request.getMethod();
             if ("GET".equals(method) || "HEAD".equals(method) || "OPTIONS".equals(method)) {
@@ -218,7 +224,7 @@ public final class AccountSecurity {
             if (origin == null || origin.length() == 0) {
                 return chain.doFilter(request);
             }
-            String here = here(issuer);
+            String here = here(issuer.issuer());
             if (here != null && sameOrigin(origin, here)) {
                 return chain.doFilter(request);
             }
@@ -290,6 +296,24 @@ public final class AccountSecurity {
     /// @return `http`, configured
     public static HttpSecurity signInChain(HttpSecurity http, final String issuer,
             int signInsPerMinute, String audience) throws IOException {
+        return signInChain(http, issuerSettings(issuer), () -> issuer, signInsPerMinute,
+                audience);
+    }
+
+    /// [#signInChain(HttpSecurity, String, int, String)] with the issuer read
+    /// from `issuer` on every request: the tokens it signs, its discovery
+    /// documents and the trusted origin all follow a change without a restart.
+    ///
+    /// @return `http`, configured
+    public static HttpSecurity signInChain(HttpSecurity http, final AuthorizationServerSettings.IssuerSource issuer,
+            int signInsPerMinute, String audience) throws IOException {
+        return signInChain(http, AuthorizationServerSettings.builder().issuerSource(issuer),
+                issuer, signInsPerMinute, audience);
+    }
+
+    private static HttpSecurity signInChain(HttpSecurity http,
+            final AuthorizationServerSettings.Builder settings, final AuthorizationServerSettings.IssuerSource issuer,
+            int signInsPerMinute, String audience) throws IOException {
         http.securityMatcher("/oauth2/**", "/.well-known/**", "/userinfo", "/login", "/login/**",
                     "/logout")
             .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
@@ -328,7 +352,7 @@ public final class AccountSecurity {
             .rateLimit("/login", RateLimitKeys.clientAddress(),
                     new InMemoryRateLimiter(signInsPerMinute, 60))
             .authorizationServer(server -> server
-                    .settings(issuerSettings(issuer).defaultAudience(audience).build()));
+                    .settings(settings.defaultAudience(audience).build()));
         return http;
     }
 
@@ -347,7 +371,7 @@ public final class AccountSecurity {
     /// rather than to its origin.
     public static final String SAML_SSO_PREFIX = "/login/saml2/sso/";
 
-    private static SecurityFilter sameOriginExceptSaml(String issuer) {
+    private static SecurityFilter sameOriginExceptSaml(AuthorizationServerSettings.IssuerSource issuer) {
         final SecurityFilter sameOrigin = sameOrigin(issuer);
         return (request, chain) -> {
             // The target is the path with any query; the prefix test reads both alike.
@@ -408,6 +432,21 @@ public final class AccountSecurity {
     }
 
     /// Reads and checks an access token this server issued for `audience`.
+    public static DefaultJwtDecoder tokenDecoder(JwkSource signingKeys, final AuthorizationServerSettings.IssuerSource issuer,
+            String audience) {
+        DefaultJwtDecoder decoder = DefaultJwtDecoder.withJwkSource(signingKeys).build();
+        decoder.setJwtValidator(JwtValidators.createDefaultWithValidators(
+                new JwtAudienceValidator(audience),
+                new JwtClaimValidator("iss", iss -> {
+                    String now = issuer.issuer();
+                    return now != null && now.length() > 0 ? now.equals(iss)
+                            : issuedAtThisAddress(iss);
+                })));
+        return decoder;
+    }
+
+    /// [#tokenDecoder(JwkSource, AuthorizationServerSettings.IssuerSource, String)]
+    /// with a fixed issuer.
     public static DefaultJwtDecoder tokenDecoder(JwkSource signingKeys, String issuer,
             String audience) {
         DefaultJwtDecoder decoder = DefaultJwtDecoder.withJwkSource(signingKeys).build();

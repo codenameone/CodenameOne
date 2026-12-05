@@ -118,6 +118,16 @@ public class Accounts {
     public void createAdmin(String username, String password) throws IOException {
         if (settings.stored(ServerSettings.ADMIN_CLAIMED).isEmpty()) {
             settings.generated(ServerSettings.ADMIN_CLAIMED, username);
+            // First run: the address the first administrator reached the server at is
+            // the best guess at its public address; they can correct it in the settings.
+            com.codename1.backend.security.SecurityExchange exchange =
+                    com.codename1.backend.security.SecurityExchange.current();
+            if (exchange != null) {
+                com.codename1.backend.HttpServer.Request r = exchange.getRequest();
+                settings.prefillAddress(ServerSettings.SERVER, exchange.isSecure() ? "https" : "http",
+                        r.getHeader("Host"), r.getHeader("X-Forwarded-Proto"),
+                        r.getHeader("X-Forwarded-Host"));
+            }
         }
         if (!users.userExists(username)) {
             users.createUser(User.withUsername(username).password(encoder.encode(password))

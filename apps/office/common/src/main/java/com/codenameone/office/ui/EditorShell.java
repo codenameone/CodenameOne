@@ -110,6 +110,12 @@ public final class EditorShell {
         default String serverId() {
             return null;
         }
+
+        /// Whether the signed-in user owns the open server document, which decides
+        /// (with being an administrator) whether the label picker is offered.
+        default boolean ownsServerDocument() {
+            return false;
+        }
     }
 
     private final Container liveSlot = new Container(BoxLayout.xCenter());
@@ -203,7 +209,8 @@ public final class EditorShell {
         if (serverId != null && com.codenameone.office.server.OfficeServer.isSignedIn()) {
             // the sensitivity label of a server document; the server decides who may
             // change it (owner or administrator) and refuses everyone else
-            status.add(BorderLayout.CENTER, com.codenameone.office.server.PrivacyUi.badge(serverId, true));
+            status.add(BorderLayout.CENTER, com.codenameone.office.server.PrivacyUi.badge(serverId,
+                    host.ownsServerDocument()));
         }
         if (!narrow) {
             status.add(BorderLayout.EAST, hint);

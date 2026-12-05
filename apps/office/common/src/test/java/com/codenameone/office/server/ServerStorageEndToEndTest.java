@@ -98,9 +98,10 @@ public class ServerStorageEndToEndTest {
             return max;
         }
 
-        DocumentDto describe(String id) {
+        DocumentDto describe(String id, String user) {
             Doc d = docs.get(id);
-            return new DocumentDto(id, d.title, d.owner, "owner", 0L, 0L, d.endToEnd);
+            return new DocumentDto(id, d.title, d.owner, d.owner.equals(user) ? "owner" : "editor", 0L, 0L,
+                    d.endToEnd);
         }
     }
 
@@ -123,7 +124,7 @@ public class ServerStorageEndToEndTest {
                 List<DocumentDto> out = new ArrayList<DocumentDto>();
                 for (String id : s.docs.keySet()) {
                     if (s.member(user, id)) {
-                        out.add(s.describe(id));
+                        out.add(s.describe(id, user));
                     }
                 }
                 answer(c, true, out);
@@ -137,7 +138,7 @@ public class ServerStorageEndToEndTest {
                 doc.endToEnd = d.endToEnd();
                 s.bodies.add(d.data());
                 s.docs.put(id, doc);
-                answer(c, true, s.describe(id));
+                answer(c, true, s.describe(id, user));
             }
 
             public void content(String id, OnComplete<Response<ContentDto>> c) {
@@ -151,7 +152,7 @@ public class ServerStorageEndToEndTest {
                     s.docs.get(id).data = d.data();
                     s.bodies.add(d.data());
                 }
-                answer(c, ok, ok ? s.describe(id) : null);
+                answer(c, ok, ok ? s.describe(id, user) : null);
             }
 
             public void delete(String id, OnComplete<Response<DocumentDto>> c) {
@@ -178,7 +179,7 @@ public class ServerStorageEndToEndTest {
                 if (ok) {
                     s.docs.put(id, s.trashed.remove(id));
                 }
-                answer(c, ok, ok ? s.describe(id) : null);
+                answer(c, ok, ok ? s.describe(id, user) : null);
             }
 
             public void shares(String id, OnComplete<Response<List<ShareDto>>> c) {
@@ -221,7 +222,7 @@ public class ServerStorageEndToEndTest {
                         }
                     }
                 }
-                answer(c, ok, ok ? s.describe(id) : null);
+                answer(c, ok, ok ? s.describe(id, user) : null);
             }
         };
     }
@@ -343,6 +344,11 @@ public class ServerStorageEndToEndTest {
         bob.list();
         refused(bob, id);
         assertEquals(ServerStorageProvider.SHARED, alice.shareWith(id, "bob", "editor"));
+        bob.list();
+        // only the owner is offered the sensitivity label picker
+        alice.list();
+        assertTrue(alice.isOwner(id));
+        assertFalse(bob.isOwner(id));
         assertEquals(KeyPins.safetyNumber(aliceId.publicKeys(), bobId.publicKeys()), alice.safetyNumber(id, "bob"));
         assertArrayEquals(secret, bob.load(id));
 

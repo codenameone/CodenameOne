@@ -63,6 +63,9 @@ public class ServerSettings {
     public static final String NAME = "office.name";
     /// The authorization server's signing key when no key file is configured.
     public static final String SIGNING_KEY = "office.signing-key";
+    /// The public address, which is the issuer of the server's tokens. The same key as the
+    /// authorization server's issuer property, so a configured property still wins.
+    public static final String PUBLIC_ADDRESS = "cn1.security.authorizationserver.issuer";
     /// Set once the first administrator exists.
     public static final String ADMIN_CLAIMED = "office.setup.admin";
 
@@ -97,6 +100,59 @@ public class ServerSettings {
         }
         v = stored(key);
         return v.length() > 0 ? v : fallback;
+    }
+
+    /// `address` when it is an `http` or `https` origin with a plain host name and an
+    /// optional port and no path, else null. A forwarded header is the client's to
+    /// write, so nothing else is accepted as a public address.
+    public static String validAddress(String address) {
+        if (address == null) {
+            return null;
+        }
+        int start;
+        if (address.startsWith("https://")) {
+            start = 8;
+        } else if (address.startsWith("http://")) {
+            start = 7;
+        } else {
+            return null;
+        }
+        int len = address.length();
+        if (len == start || len > 255) {
+            return null;
+        }
+        for (int i = start; i < len; i++) {
+            char c = address.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                    || c == '-' || c == '.' || c == ':' || c == '[' || c == ']')) {
+                return null;
+            }
+        }
+        return address;
+    }
+
+    /// On first run, with no public address configured or stored, stores the one the
+    /// first administrator reached the server at: `X-Forwarded-Proto` and
+    /// `X-Forwarded-Host` when a proxy set them, else the scheme and `Host`.
+    public void prefillAddress(String actor, String scheme, String host, String forwardedProto,
+            String forwardedHost) throws IOException {
+        if (explicit(PUBLIC_ADDRESS).length() > 0 || stored(PUBLIC_ADDRESS).length() > 0) {
+            return;
+        }
+        String h = forwardedHost != null && forwardedHost.length() > 0 ? first(forwardedHost) : host;
+        String p = forwardedProto != null && forwardedProto.length() > 0 ? first(forwardedProto) : scheme;
+        if (h == null || h.length() == 0 || !("https".equals(p) || "http".equals(p))) {
+            return;
+        }
+        String address = validAddress(p + "://" + h);
+        if (address != null) {
+            set(actor, PUBLIC_ADDRESS, address, false);
+        }
+    }
+
+    private static String first(String list) {
+        int comma = list.indexOf(',');
+        return (comma < 0 ? list : list.substring(0, comma)).trim();
     }
 
     /// The effective secret for `key`; one is generated and stored when there is none.
