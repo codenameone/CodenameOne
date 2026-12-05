@@ -84,7 +84,10 @@ import java.util.Map;
 ///   ID. Stripe refunds a card-present payment to the card without the
 ///   reader, so unlinked refunds are not supported.
 /// - [#lookup(String)] reads a PaymentIntent by ID (`pi_...`), or finds one
-///   by the reference a sale was started with.
+///   by the reference a sale was started with. The ID is the reliable key:
+///   Stripe's search trails its writes by up to a minute, and a
+///   PaymentIntent your server created carries no reference unless it set
+///   `metadata[reference]`.
 /// - Tipping on the reader needs a tipping configuration on the reader's
 ///   Stripe location.
 ///
@@ -246,13 +249,13 @@ public class StripeReaderTerminal extends PaymentTerminal {
             return;
         }
         String path = "/v1/terminal/readers/" + Util.encodeUrl(readerId) + "/process_payment_intent";
-        String body = "payment_intent=" + Util.encodeUrl(paymentIntentId);
+        StringBuilder body = new StringBuilder("payment_intent=").append(Util.encodeUrl(paymentIntentId));
         if (p.askForTip) {
-            body += "&process_config%5Btipping%5D%5Bamount_eligible%5D=" + p.tipEligibleAmount;
+            body.append("&process_config%5Btipping%5D%5Bamount_eligible%5D=").append(p.tipEligibleAmount);
         } else {
-            body += "&process_config%5Bskip_tipping%5D=true";
+            body.append("&process_config%5Bskip_tipping%5D=true");
         }
-        post(path, body, new Step(p, true) {
+        post(path, body.toString(), new Step(p, true) {
             @Override
             void ok(Map<String, Object> json) {
                 if (!evaluate(p, json)) {
@@ -409,7 +412,7 @@ public class StripeReaderTerminal extends PaymentTerminal {
             return failed(new IllegalArgumentException("transactionId"));
         }
         return moneyCall("/v1/payment_intents/" + Util.encodeUrl(transactionId) + "/capture",
-                "amount_to_capture=" + amount, transactionId, false);
+                "amount_to_capture=" + amount, transactionId, false, false);
     }
 
     @Override
@@ -418,7 +421,7 @@ public class StripeReaderTerminal extends PaymentTerminal {
             return failed(new IllegalArgumentException("transactionId"));
         }
         return moneyCall("/v1/payment_intents/" + Util.encodeUrl(transactionId) + "/cancel",
-                "", transactionId, false);
+                "", transactionId, true, false);
     }
 
     @Override
@@ -426,12 +429,13 @@ public class StripeReaderTerminal extends PaymentTerminal {
         if (request.isUnlinked()) {
             return unsupported(TerminalOperation.UNLINKED_REFUND);
         }
-        String body = "payment_intent=" + Util.encodeUrl(request.getOriginalTransactionId())
-                + "&amount=" + request.getAmount();
+        StringBuilder body = new StringBuilder("payment_intent=")
+                .append(Util.encodeUrl(request.getOriginalTransactionId()))
+                .append("&amount=").append(request.getAmount());
         if (request.getReference() != null) {
-            body += "&metadata%5Breference%5D=" + Util.encodeUrl(request.getReference());
+            body.append("&metadata%5Breference%5D=").append(Util.encodeUrl(request.getReference()));
         }
-        return moneyCall("/v1/refunds", body, request.getOriginalTransactionId(), true);
+        return moneyCall("/v1/refunds", body.toString(), request.getOriginalTransactionId(), false, true);
     }
 
     @Override
@@ -456,7 +460,12 @@ public class StripeReaderTerminal extends PaymentTerminal {
                     Object data = json.get("data");
                     if (!(data instanceof List) || ((List<?>) data).isEmpty()
                             || !(((List<?>) data).get(0) instanceof Map)) {
-                        out.error(new IOException("Stripe has no PaymentIntent with reference " + ref));
+                        // Stripe's search index trails its writes by up to a
+                        // minute, so "not found" right after a lost answer
+                        // is not proof that nothing was charged.
+                        out.error(new TerminalOutcomeUnknownException("Stripe's search finds no PaymentIntent"
+                                + " with reference " + ref + " yet; search lags by up to a minute, so ask again"
+                                + " or look up the pi_ ID", null));
                         return;
                     }
                     @SuppressWarnings("unchecked")
@@ -478,45 +487,67 @@ public class StripeReaderTerminal extends PaymentTerminal {
     /// A capture, cancel or refund: one POST that moves money. A lost
     /// answer is an unknown outcome, not a failure.
     private AsyncResource<TerminalResult> moneyCall(String path, String body, final String paymentIntentId,
-            final boolean isRefund) {
+            final boolean isReversal, final boolean isRefund) {
         final AsyncResource<TerminalResult> out = new AsyncResource<TerminalResult>();
-        post(path, body, new TerminalTransport.Callback() {
-            @Override
-            public void onResponse(int status, String text) {
-                if (status == 429 || status >= 500) {
-                    out.error(new TerminalOutcomeUnknownException("Stripe answered HTTP " + status
-                            + "; check " + paymentIntentId + " before retrying", paymentIntentId));
-                    return;
-                }
-                Map<String, Object> json;
-                try {
-                    json = JSONParser.parseJSON(text == null ? "{}" : text);
-                } catch (IOException e) {
-                    out.error(new TerminalOutcomeUnknownException("Stripe's answer could not be read; check "
-                            + paymentIntentId + " before retrying", paymentIntentId));
-                    return;
-                }
-                if (status < 200 || status >= 300) {
-                    out.complete(new TerminalResult.Builder(TerminalResult.Status.FAILED)
-                            .transactionId(paymentIntentId).message(errorMessage(json, status)).build());
-                    return;
-                }
-                if (isRefund) {
-                    out.complete(refundResult(json, paymentIntentId));
-                    return;
-                }
-                TerminalResult r = paymentIntentResult(json);
-                out.complete(r != null ? r : new TerminalResult.Builder(TerminalResult.Status.APPROVED)
-                        .transactionId(paymentIntentId).build());
-            }
-
-            @Override
-            public void onError(Throwable error) {
-                out.error(new TerminalOutcomeUnknownException("No answer from Stripe (" + error.getMessage()
-                        + "); check " + paymentIntentId + " before retrying", paymentIntentId));
-            }
-        });
+        post(path, body, new MoneyCallback(out, paymentIntentId, isReversal, isRefund));
         return out;
+    }
+
+    /// Delivers the answer to a capture, cancel or refund.
+    private static final class MoneyCallback implements TerminalTransport.Callback {
+        private final AsyncResource<TerminalResult> out;
+        private final String paymentIntentId;
+        private final boolean isReversal;
+        private final boolean isRefund;
+
+        MoneyCallback(AsyncResource<TerminalResult> out, String paymentIntentId, boolean isReversal,
+                boolean isRefund) {
+            this.out = out;
+            this.paymentIntentId = paymentIntentId;
+            this.isReversal = isReversal;
+            this.isRefund = isRefund;
+        }
+
+        @Override
+        public void onResponse(int status, String text) {
+            if (status == 429 || status >= 500) {
+                out.error(new TerminalOutcomeUnknownException("Stripe answered HTTP " + status
+                        + "; check " + paymentIntentId + " before retrying", paymentIntentId));
+                return;
+            }
+            Map<String, Object> json;
+            try {
+                json = JSONParser.parseJSON(text == null ? "{}" : text);
+            } catch (IOException e) {
+                out.error(new TerminalOutcomeUnknownException("Stripe's answer could not be read; check "
+                        + paymentIntentId + " before retrying", paymentIntentId));
+                return;
+            }
+            if (status < 200 || status >= 300) {
+                out.complete(new TerminalResult.Builder(TerminalResult.Status.FAILED)
+                        .transactionId(paymentIntentId).message(errorMessage(json, status)).build());
+                return;
+            }
+            if (isRefund) {
+                out.complete(refundResult(json, paymentIntentId));
+                return;
+            }
+            TerminalResult r = paymentIntentResult(json);
+            if (isReversal && r != null && r.getStatus() == TerminalResult.Status.CANCELED) {
+                // A canceled PaymentIntent is a reversal that went through.
+                r = new TerminalResult.Builder(TerminalResult.Status.APPROVED)
+                        .transactionId(r.getTransactionId()).message(r.getMessage())
+                        .amount(r.getApprovedAmount(), r.getCurrency()).reference(r.getReference()).build();
+            }
+            out.complete(r != null ? r : new TerminalResult.Builder(TerminalResult.Status.APPROVED)
+                    .transactionId(paymentIntentId).build());
+        }
+
+        @Override
+        public void onError(Throwable error) {
+            out.error(new TerminalOutcomeUnknownException("No answer from Stripe (" + error.getMessage()
+                    + "); check " + paymentIntentId + " before retrying", paymentIntentId));
+        }
     }
 
     /// Maps a refund object. Package-private for the tests.
@@ -742,10 +773,9 @@ public class StripeReaderTerminal extends PaymentTerminal {
         return h;
     }
 
-    private void finish(Payment p, TerminalResult r) {
-        if (r.getReference() == null && p.reference != null) {
-            r = withReference(r, p.reference);
-        }
+    private void finish(Payment p, TerminalResult result) {
+        TerminalResult r = result.getReference() == null && p.reference != null
+                ? withReference(result, p.reference) : result;
         if (p.done) {
             return;
         }

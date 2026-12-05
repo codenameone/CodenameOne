@@ -205,15 +205,17 @@ public class AdyenCloudTerminal extends PaymentTerminal {
     public AsyncResource<TerminalResult> refund(TerminalRefundRequest request) {
         String serviceId = nextServiceId();
         String reference = request.getReference() != null ? request.getReference() : serviceId;
-        String original = "";
         if (!request.isUnlinked()) {
-            original = ",\"OriginalPOITransaction\":{\"POITransactionID\":{\"TransactionID\":"
-                    + quote(request.getOriginalTransactionId()) + ",\"TimeStamp\":" + quote(timestamp()) + "}}";
+            // A referenced refund is a reversal with an amount; it needs no card.
+            String body = "\"ReversalRequest\":{" + original(request.getOriginalTransactionId()) + ","
+                    + "\"ReversalReason\":\"MerchantCancel\",\"ReversedAmount\":"
+                    + majorUnits(request.getAmount(), request.getCurrency()) + "}";
+            return run("Reversal", serviceId, null, body);
         }
         String body = "\"PaymentRequest\":{" + saleData(reference, "") + ","
                 + "\"PaymentTransaction\":{\"AmountsReq\":{\"Currency\":" + quote(request.getCurrency())
-                + ",\"RequestedAmount\":" + majorUnits(request.getAmount(), request.getCurrency()) + "}"
-                + original + "},\"PaymentData\":{\"PaymentType\":\"Refund\"}}";
+                + ",\"RequestedAmount\":" + majorUnits(request.getAmount(), request.getCurrency()) + "}},"
+                + "\"PaymentData\":{\"PaymentType\":\"Refund\"}}";
         return run("Payment", serviceId, reference, body);
     }
 
@@ -223,8 +225,7 @@ public class AdyenCloudTerminal extends PaymentTerminal {
             return failed(new IllegalArgumentException("transactionId"));
         }
         String serviceId = nextServiceId();
-        String body = "\"ReversalRequest\":{\"OriginalPOITransaction\":{\"POITransactionID\":{"
-                + "\"TransactionID\":" + quote(transactionId) + ",\"TimeStamp\":" + quote(timestamp()) + "}},"
+        String body = "\"ReversalRequest\":{" + original(transactionId) + ","
                 + "\"ReversalReason\":\"MerchantCancel\"}";
         return run("Reversal", serviceId, null, body);
     }
@@ -243,31 +244,17 @@ public class AdyenCloudTerminal extends PaymentTerminal {
             return out;
         }
         transport.send("POST", base + "/sync", headers(), "application/json",
-                statusRequest("Payment", serviceId), new TerminalTransport.Callback() {
-                    @Override
-                    public void onResponse(int status, String responseBody) {
-                        TerminalResult r = null;
-                        if (status >= 200 && status < 300) {
-                            try {
-                                r = parseStatusResponse(responseBody, false);
-                            } catch (IOException e) {
-                                r = null;
-                            }
-                        }
-                        if (r != null) {
-                            out.complete(r);
-                        } else {
-                            out.error(new TerminalOutcomeUnknownException("The terminal could not report the"
-                                    + " payment yet; ask again shortly", null));
-                        }
-                    }
-
-                    @Override
-                    public void onError(Throwable error) {
-                        out.error(error);
-                    }
-                });
+                statusRequest("Payment", serviceId), new LookupCallback(out));
         return out;
+    }
+
+    /// The payment being reversed or refunded. Adyen identifies it by the
+    /// `tenderReference.pspReference` the payment answered with, which is
+    /// what [TerminalResult#getTransactionId()] carries.
+    private String original(String transactionId) {
+        return "\"OriginalPOITransaction\":{\"SaleID\":" + quote(saleId) + ",\"POIID\":" + quote(poiId)
+                + ",\"POITransactionID\":{\"TransactionID\":" + quote(transactionId)
+                + ",\"TimeStamp\":" + quote(timestamp()) + "}}";
     }
 
     private String saleData(String reference, String acquirerData) {
@@ -489,11 +476,13 @@ public class AdyenCloudTerminal extends PaymentTerminal {
         String result = response == null ? null : string(response.get("Result"));
         String condition = response == null ? null : string(response.get("ErrorCondition"));
         String additional = response == null ? null : string(response.get("AdditionalResponse"));
-        String pspReference = formValue(additional, "pspReference");
+        // tenderReference.pspReference: the identifier a referenced refund
+        // or reversal needs. The bare pspReference only when it is missing.
+        Map<String, Object> poiData = map(payment.get("POIData"));
+        Map<String, Object> poiTx = poiData == null ? null : map(poiData.get("POITransactionID"));
+        String pspReference = poiTx == null ? null : string(poiTx.get("TransactionID"));
         if (pspReference == null) {
-            Map<String, Object> poiData = map(payment.get("POIData"));
-            Map<String, Object> poiTx = poiData == null ? null : map(poiData.get("POITransactionID"));
-            pspReference = poiTx == null ? null : string(poiTx.get("TransactionID"));
+            pspReference = formValue(additional, "pspReference");
         }
         if ("Success".equals(result) || "Partial".equals(result)) {
             TerminalResult.Builder b = new TerminalResult.Builder(TerminalResult.Status.APPROVED)
@@ -797,5 +786,37 @@ public class AdyenCloudTerminal extends PaymentTerminal {
 
     private static String string(Object o) {
         return o instanceof String ? (String) o : null;
+    }
+
+    /// Delivers a lookup's status answer.
+    private static final class LookupCallback implements TerminalTransport.Callback {
+        private final AsyncResource<TerminalResult> out;
+
+        LookupCallback(AsyncResource<TerminalResult> out) {
+            this.out = out;
+        }
+
+        @Override
+        public void onResponse(int status, String responseBody) {
+            TerminalResult r = null;
+            if (status >= 200 && status < 300) {
+                try {
+                    r = parseStatusResponse(responseBody, false);
+                } catch (IOException e) {
+                    r = null;
+                }
+            }
+            if (r != null) {
+                out.complete(r);
+            } else {
+                out.error(new TerminalOutcomeUnknownException("The terminal could not report the"
+                        + " payment yet; ask again shortly", null));
+            }
+        }
+
+        @Override
+        public void onError(Throwable error) {
+            out.error(error);
+        }
     }
 }

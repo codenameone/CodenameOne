@@ -42,9 +42,16 @@ import com.codename1.util.AsyncResource;
 /// says what this one can; an unsupported operation completes with an
 /// [UnsupportedOperationException] without touching the card.
 ///
-/// One operation runs at a time per terminal. Starting a second while one
-/// is in progress completes it with an [IllegalStateException] and leaves
-/// the first alone; [#cancel()] is the exception.
+/// For every operation, [TerminalResult.Status#APPROVED] means the
+/// operation went through: the sale was charged, the reversal or refund was
+/// accepted, the capture took the money. A lookup reports the payment's own
+/// status instead.
+///
+/// One operation that drives the terminal itself (a sale, or a refund taken
+/// on the card) runs at a time per terminal; starting a second completes it
+/// with an [IllegalStateException] and leaves the first alone. Operations a
+/// provider carries out on its servers without the terminal may run
+/// alongside one.
 ///
 /// The implementations in this tree:
 ///
@@ -52,17 +59,8 @@ import com.codename1.util.AsyncResource;
 ///   the card (Tap to Pay on iPhone and Android, over the Stripe Terminal SDK).
 /// - `com.codename1.payment.terminal.stripe.StripeReaderTerminal` -- a Stripe
 ///   smart reader on the counter, driven over Stripe's API.
-/// - `com.codename1.payment.terminal.adyen.AdyenCloudTerminal` and
-///   `AdyenLocalTerminal` -- any Adyen terminal, through Adyen's cloud, or
-///   directly over the shop's network.
-/// - `com.codename1.payment.terminal.square.SquareTerminal` -- a Square
-///   Terminal, through Square's API.
-/// - `com.codename1.payment.terminal.zvt.ZvtTerminal` -- any terminal that
-///   speaks ZVT, the German ECR standard, over a serial cable, USB or TCP.
-/// - `com.codename1.payment.terminal.nexo.NexoTerminal` -- a terminal that
-///   speaks the nexo Retailer protocol over the network.
-/// - `com.codename1.payment.terminal.mdb.MdbCashlessTerminal` -- a cashless
-///   payment module on a vending machine's MDB bus.
+/// - `com.codename1.payment.terminal.adyen.AdyenCloudTerminal` -- any Adyen
+///   terminal, through Adyen's cloud.
 public abstract class PaymentTerminal {
     /// Whether this terminal can perform `operation`.
     ///

@@ -233,17 +233,32 @@ class AdyenCloudTerminalTest extends UITestBase {
 
     @Test
     void linkedAndUnlinkedRefunds() {
+        String reversal = "{\"SaleToPOIResponse\":{\"ReversalResponse\":{\"Response\":{\"Result\":\"Success\","
+                + "\"AdditionalResponse\":\"pspReference=R1\"}}}}";
         ScriptedTransport t = new ScriptedTransport()
-                .answer(200, payment("Success", null, "pspReference=R1"))
+                .answer(200, reversal)
                 .answer(200, payment("Success", null, "pspReference=R2"));
         AdyenCloudTerminal term = immediate(t);
         assertTrue(await(term.refund(new com.codename1.payment.terminal.TerminalRefundRequest(500, "EUR")
                 .setOriginalTransactionId("PSP1"))).isApproved());
-        assertTrue(t.sent.get(0).body.contains("\"PaymentType\":\"Refund\""));
+        // Referenced: a reversal with an amount, no card needed.
+        assertTrue(t.sent.get(0).body.contains("\"ReversalRequest\""), t.sent.get(0).body);
+        assertTrue(t.sent.get(0).body.contains("\"ReversedAmount\":5.00"));
         assertTrue(t.sent.get(0).body.contains("\"TransactionID\":\"PSP1\""));
         assertTrue(await(term.refund(new com.codename1.payment.terminal.TerminalRefundRequest(500, "EUR")))
                 .isApproved());
         assertFalse(t.sent.get(1).body.contains("OriginalPOITransaction"));
+        assertTrue(t.sent.get(1).body.contains("\"PaymentType\":\"Refund\""));
+    }
+
+    @Test
+    void theTenderReferenceIsTheTransactionId() {
+        String body = "{\"SaleToPOIResponse\":{\"PaymentResponse\":{\"Response\":{\"Result\":\"Success\","
+                + "\"AdditionalResponse\":\"pspReference=PSP1\"},"
+                + "\"POIData\":{\"POITransactionID\":{\"TransactionID\":\"TR1.PSP1\"}}}}}";
+        TerminalResult r = await(immediate(new ScriptedTransport().answer(200, body))
+                .collect(new TerminalPaymentRequest(100, "EUR")));
+        assertEquals("TR1.PSP1", r.getTransactionId());
     }
 
     @Test

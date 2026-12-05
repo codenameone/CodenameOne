@@ -320,6 +320,26 @@ class StripeReaderTerminalTest extends UITestBase {
     }
 
     @Test
+    void aCanceledIntentIsASuccessfulReversal() {
+        ScriptedTransport t = new ScriptedTransport()
+                .answer(200, "{\"id\":\"pi_1\",\"status\":\"canceled\",\"amount\":500,\"currency\":\"usd\"}");
+        TerminalResult r = await(new Immediate(t).reverse("pi_1"));
+        assertTrue(r.isApproved());
+        assertTrue(t.sent.get(0).url.endsWith("/v1/payment_intents/pi_1/cancel"));
+    }
+
+    @Test
+    void aDeclineKeepsTheReference() {
+        ScriptedTransport t = new ScriptedTransport()
+                .answer(200, "{\"id\":\"pi_1\"}")
+                .answer(200, "{\"action\":{\"status\":\"failed\",\"failure_code\":\"card_declined\"}}");
+        TerminalResult r = await(new Immediate(t).collect(new TerminalPaymentRequest(100, "USD").setReference("o-1")));
+        assertEquals(TerminalResult.Status.DECLINED, r.getStatus());
+        assertEquals("o-1", r.getReference());
+        assertEquals(-1, r.getApprovedAmount());
+    }
+
+    @Test
     void lookupFindsByReference() {
         ScriptedTransport t = new ScriptedTransport()
                 .answer(200, "{\"data\":[{\"id\":\"pi_7\",\"status\":\"canceled\",\"amount\":100,\"currency\":\"usd\"}]}")
@@ -330,7 +350,8 @@ class StripeReaderTerminalTest extends UITestBase {
         assertEquals("pi_7", r.getTransactionId());
         assertTrue(t.sent.get(0).url.contains("/v1/payment_intents/search"));
         AsyncResource<TerminalResult> missing = term.lookup("order-8");
-        assertThrowsAsync(missing, java.io.IOException.class);
+        // Search lags writes: not found is not proof nothing was charged.
+        assertThrowsAsync(missing, com.codename1.payment.terminal.TerminalOutcomeUnknownException.class);
     }
 
     @Test
