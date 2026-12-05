@@ -25,6 +25,7 @@ package com.codenameone.office.edit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.codename1.wordprocessing.DocumentModel;
@@ -106,6 +107,25 @@ public class DocMailingsTest {
             d.run("fields.unlink", null);
             assertTrue(!(((Paragraph) m.getBlock(0)).text.objectAt(1) instanceof Field));
             d.view.setCaret(new TextPosition(id, 0));
+        });
+    }
+
+    @Test
+    public void lettersNeedRecipientsAndEnvelopesAskBeforeReplacing() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            DocCommandsTest.Doc d = new DocCommandsTest.Doc();
+            DocumentModel m = d.view.getModel();
+            assertEquals("Choose recipients first", d.run("mailings.start", "letters"));
+            assertNull(d.run("mailings.recipients", "Name\nAda"));
+            assertNull(d.run("mailings.greetingLine", "Hello"));
+            d.run("mailings.preview", null);
+            assertNull(d.run("mailings.start", "letters"));
+            assertTrue(text(m, 0).indexOf("Ada") < 0, text(m, 0));
+            // the answerer cancels every confirmation: the letter must survive
+            com.codename1.wordprocessing.Document before = m.getDocument();
+            d.run("mailings.envelopes", null);
+            d.run("mailings.labels", null);
+            assertSame(before, m.getDocument());
         });
     }
 }

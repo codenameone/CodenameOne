@@ -815,7 +815,7 @@ public class OfficeApp extends Lifecycle {
             }
             String path = FileSystemStorage.getInstance().getAppHomePath() + "print-" + System.currentTimeMillis() + ".pdf";
             try {
-                byte[] data = Imports.export(editor, "pdf");
+                byte[] data = Imports.export(editor, "pdf", null, exportWatermark());
                 try (java.io.OutputStream out = FileSystemStorage.getInstance().openOutputStream(path)) {
                     out.write(data);
                 }
@@ -824,6 +824,15 @@ public class OfficeApp extends Lifecycle {
                 return;
             }
             Printer.printPDF(path, result -> FileSystemStorage.getInstance().delete(path));
+        }
+
+        // the organization's export watermark for this document, or "" (privacy settings)
+        private String exportWatermark() {
+            String id = serverId();
+            return id == null ? "" : com.codenameone.office.server.PrivacyModel.exportWatermark(
+                    com.codenameone.office.server.OrgPolicy.privacy(),
+                    com.codenameone.office.server.OrgPolicy.labelOf(id),
+                    OfficeServer.user(), new java.util.Date().toString());
         }
 
         void export(final String ext) {
@@ -844,7 +853,7 @@ public class OfficeApp extends Lifecycle {
             final String ext = "images".equals(format) ? "zip" : format;
             final byte[] data;
             try {
-                data = Imports.export(editor, format, file.getPassword());
+                data = Imports.export(editor, format, file.getPassword(), exportWatermark());
             } catch (IOException ex) {
                 Dialog.show("Cannot export", ex.getMessage(), "OK", null);
                 return;

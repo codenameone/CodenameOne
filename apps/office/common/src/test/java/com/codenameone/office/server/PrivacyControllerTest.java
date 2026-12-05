@@ -238,6 +238,30 @@ public class PrivacyControllerTest {
     }
 
     @Test
+    public void watermarkStampsOnlyConfidentialExportsWhenSwitchedOn() {
+        PrivacyDto on = new PrivacyDto("school", "students", false, "local", "server", false, false, true,
+                "off", false, false, false, false);
+        assertEquals("Confidential - ada - now", PrivacyModel.exportWatermark(on, "Confidential", "ada", "now"));
+        assertEquals("", PrivacyModel.exportWatermark(on, "Internal", "ada", "now"));
+        assertEquals("", PrivacyModel.exportWatermark(dlp("off"), "Confidential", "ada", "now"));
+        assertEquals("", PrivacyModel.exportWatermark(null, "Confidential", "ada", "now"));
+        // the exported copy carries the stamp; the open document does not
+        try {
+            com.codenameone.office.edit.PartEditor ed = com.codenameone.office.edit.PartEditors.open(
+                    com.codenameone.office.model.PartKind.DOCUMENT, "hello".getBytes("UTF-8"), "md", null);
+            byte[] marked = com.codenameone.office.edit.Imports.exportMarked(ed, "docx", "Confidential - ada - now");
+            com.codename1.wordprocessing.Document back = com.codename1.wordprocessing.Document.read(
+                    new java.io.ByteArrayInputStream(marked), com.codename1.wordprocessing.Document.Format.DOCX);
+            assertEquals("Confidential - ada - now", back.watermark);
+            byte[] plain = com.codenameone.office.edit.Imports.export(ed, "docx");
+            assertEquals("", com.codename1.wordprocessing.Document.read(new java.io.ByteArrayInputStream(plain),
+                    com.codename1.wordprocessing.Document.Format.DOCX).watermark);
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    @Test
     public void togglesAndDlpModeMakeThePolicyCustom() {
         PrivacyDto school = new PrivacyDto("school", "students", false, "local", "server", false, false, true,
                 "block", true, true, true, false);

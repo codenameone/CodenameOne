@@ -514,7 +514,7 @@ Reuses snippets of text you save. Give it a name: if the selection exists it is 
 Stores and recalls frequently typed text. Enter a name to save the selection under it, or to insert the entry already saved under it.
 
 ## mailings.start
-Opens a menu of merge kinds: Letters, Envelopes, Labels and Normal document. Letters changes nothing by itself; you write the letter and add merge fields. Envelopes and Labels replace the document (see those commands), and Normal document turns the merge off and drops the loaded recipient list.
+Opens a menu of merge kinds: Letters, Envelopes, Labels and Normal document. Letters starts a letter merge on the open document: with no recipient list loaded it first asks for one (a CSV file name, or the rows with a header), then goes back to the first record and shows the field codes, ready for you to add merge fields and preview. Envelopes and Labels replace the document after asking you to confirm (see those commands), and Normal document turns the merge off and drops the loaded recipient list.
 
 ## mailings.recipients
 Loads the recipient list. Type CSV text with a header row of column names first, or the name of a .csv file in the app's home folder. The list needs a header and at least one record; loading it starts the preview over at the first record.
@@ -523,10 +523,10 @@ Loads the recipient list. Type CSV text with a header row of column names first,
 Changes one value in the loaded recipient list. Type the record number (counting from 1), the column name and the new value, separated by commas; commas after the column belong to the value. It needs a loaded recipient list.
 
 ## mailings.envelopes
-Replaces the whole document with an envelope addressed to the current recipient. With no recipient list loaded it asks for the address instead.
+Replaces the whole document with an envelope addressed to the current recipient. With no recipient list loaded it asks for the address instead. When the document has content it first asks you to confirm the replacement; Undo brings the document back.
 
 ## mailings.labels
-Replaces the whole document with a sheet of address labels, one per recipient, three across. From the command line you can give 1 to 4 labels across. It needs a loaded recipient list.
+Replaces the whole document with a sheet of address labels, one per recipient, three across. From the command line you can give 1 to 4 labels across. It needs a loaded recipient list. When the document has content it first asks you to confirm the replacement; Undo brings the document back.
 
 ## mailings.highlightFields
 Turns a shaded background on or off behind the merge fields already in the document, so you can see which text the merge will replace. Fields inserted afterwards are shaded the next time you turn it on.

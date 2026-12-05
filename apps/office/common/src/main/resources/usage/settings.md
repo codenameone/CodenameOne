@@ -61,16 +61,16 @@ Lets students download and export files. Off, the app refuses export for a stude
 Lets students print files. Off, the app refuses printing for a student account.
 
 ## settings.privacy.watermark
-Turns on watermarking in the server's privacy settings. The switch is saved with the settings, but nothing in this version of the app adds a watermark yet.
+Turns on export watermarks in the server's privacy settings. With it on, every export, download and print of a Confidential server document is stamped with the label, who exported it and when: a text document carries the stamp as its page watermark in the exported copy (the open document is unchanged), and the server's export check returns the same stamp and records it in the audit log. Spreadsheets, presentations and drawings have no page watermark and are exported unstamped.
 
 ## settings.privacy.minimalProfile
-Asks for minimal student profiles in the server's privacy settings. The switch is saved with the settings, but nothing in this version of the app acts on it yet.
+Asks for minimal student profiles in the server's privacy settings. With it on, a student looking at the share list of a document they do not own sees other students' names replaced by a hidden placeholder; staff, the document's owner and the student themself still see every name. The server applies this before the list leaves it.
 
 ## settings.privacy.classOnlyNearby
 Limits nearby classroom sharing for students to the members of their own class.
 
 ## settings.privacy.staffViewSubmissions
-Records whether staff may view student submissions in the server's privacy settings. The switch is saved with the settings, but nothing in this version of the app enforces it yet.
+Records whether staff may view student submissions in the server's privacy settings. Submissions in this version go straight to their target (an email address, a webhook or an LTI course) and the app has no screen where staff browse them, so there is nothing yet for the switch to allow or hide; it is kept for when that screen exists.
 
 ## settings.privacy.dlp
 Data loss prevention checks what is shared for sensitive content: off does nothing, warn asks before sending, and block refuses to send.

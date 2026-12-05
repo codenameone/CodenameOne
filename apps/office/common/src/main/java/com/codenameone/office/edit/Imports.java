@@ -424,10 +424,32 @@ public final class Imports {
     ///
     /// - `IOException`: when writing fails
     public static byte[] export(PartEditor editor, String ext, String password) throws IOException {
+        return export(editor, ext, password, "");
+    }
+
+    /// As `export(PartEditor, String, String)`, stamped with `watermark` ("" for none).
+    ///
+    /// #### Parameters
+    ///
+    /// - `editor`: the editor
+    /// - `ext`: the extension of the format
+    /// - `password`: the password, or null
+    /// - `watermark`: the stamp
+    ///
+    /// #### Returns
+    ///
+    /// the file's content
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when writing fails
+    public static byte[] export(PartEditor editor, String ext, String password, String watermark)
+            throws IOException {
+        byte[] plain = exportMarked(editor, ext, watermark);
         if (password == null || password.length() == 0) {
-            return export(editor, ext);
+            return plain;
         }
-        return protect(export(editor, ext), ext, password);
+        return protect(plain, ext, password);
     }
 
     /// Encrypts a written package with a password.
@@ -488,16 +510,42 @@ public final class Imports {
     ///
     /// - `IOException`: when writing fails
     public static byte[] export(PartEditor editor, String ext) throws IOException {
+        return exportMarked(editor, ext, "");
+    }
+
+    /// Writes an editor's content in another format, stamped with an organization
+    /// watermark (see `PrivacyModel.exportWatermark`). A text document carries it as the
+    /// page watermark of the copy only; the open document is untouched. Workbooks, decks
+    /// and drawings have no page watermark and are written as they are.
+    ///
+    /// #### Parameters
+    ///
+    /// - `editor`: the editor
+    /// - `ext`: the extension of the format
+    /// - `watermark`: the stamp, or "" for none
+    ///
+    /// #### Returns
+    ///
+    /// the file's content
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when writing fails
+    public static byte[] exportMarked(PartEditor editor, String ext, String watermark) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         if (editor instanceof PartEditors.DocEditor) {
             PartEditors.DocEditor d = (PartEditors.DocEditor) editor;
             d.save();
+            Document doc = d.getModel().getDocument();
+            if (watermark != null && watermark.length() > 0) {
+                doc = doc.withWatermark(watermark);
+            }
             if ("png".equals(ext)) {
-                pageImages(d.getModel().getDocument(), out);
+                pageImages(doc, out);
                 return out.toByteArray();
             }
             Document.Format f = Document.Format.forFileName("x." + ext);
-            d.getModel().getDocument().write(out, f == null ? Document.Format.DOCX : f);
+            doc.write(out, f == null ? Document.Format.DOCX : f);
         } else if (editor instanceof PartEditors.SheetEditor) {
             Workbook.Format f = "ods".equals(ext) ? Workbook.Format.ODS : "csv".equals(ext) ? Workbook.Format.CSV
                     : Workbook.Format.XLSX;

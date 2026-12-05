@@ -18,4 +18,4 @@ With the assignment's file open, choose Submit in the File menu to send it for r
 Choose Encrypt in the File menu and set a password; from then on the file cannot be opened without it. Run the command again to remove the password. Nobody can recover a lost password, so keep it somewhere safe.
 
 ## task.joinGroup
-In a classroom, choose Join a classroom on the Tools tab, under Classroom, pick your teacher's device from the ones in range and type the code your teacher shows. Joining classes and groups through a server is still being built, and this guide describes it once it is in the app.
+On a server, choose Join a group in the File tab and type the invite code your teacher or group lead gave you. You join at once, or, when the code needs approval, your request waits until a lead approves it. File > Groups then lists the classes, departments and teams you belong to, with your role in each. In a classroom without a server, choose Join a classroom on the Tools tab, under Classroom, pick your teacher's device from the ones in range and type the code your teacher shows.

@@ -65,6 +65,28 @@ public final class PrivacyModel {
                 mark, p.dlp(), minimal, nearby, submissions, p.student());
     }
 
+    /// The watermark an export, download or print of a document carries: with the
+    /// organization's watermark switch on, a Confidential document is stamped with its
+    /// label, who exported it and when -- the same text the server's export check returns.
+    /// Every other case answers "".
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the organization's privacy settings, or null when unknown
+    /// - `label`: the document's label
+    /// - `user`: who is exporting
+    /// - `when`: the time to print
+    ///
+    /// #### Returns
+    ///
+    /// the stamp, or ""
+    public static String exportWatermark(PrivacyDto p, String label, String user, String when) {
+        if (p == null || !p.watermark() || !"Confidential".equals(label)) {
+            return "";
+        }
+        return label + " - " + (user == null ? "" : user) + " - " + when;
+    }
+
     /// The text and colour role of a document's label badge; Internal when unset.
     public static String badge(String label) {
         if (label == null || label.length() == 0) {

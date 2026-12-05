@@ -96,12 +96,20 @@ final class DocMailings {
                     }
                 }).arg("record, column, value", v -> editRecipient(v)));
         set.add(new OfficeCommand("mailings.envelopes", TAB, "Create", "Envelopes", FontImage.MATERIAL_EMAIL,
-                a -> start("envelopes")).arg("the address, lines separated by |", v -> {
+                a -> {
+                    if (confirmReplace("Envelope")) {
+                        start("envelopes");
+                    }
+                }).arg("the address, lines separated by |", v -> {
                     model().setDocument(MailMerge.envelope(v.replace('|', '\n'), model().getAuthor()));
                     return null;
                 }));
         set.add(new OfficeCommand("mailings.labels", TAB, "Create", "Labels", FontImage.MATERIAL_LABEL,
-                a -> report(start("labels"))).arg("labels across, 1 to 4", v -> labels((int) Ask.number(v, 3))));
+                a -> {
+                    if (confirmReplace("Labels")) {
+                        report(start("labels"));
+                    }
+                }).arg("labels across, 1 to 4", v -> labels((int) Ask.number(v, 3))));
         set.add(new OfficeCommand("mailings.highlightFields", TAB, "Write and insert fields",
                 "Highlight merge fields", FontImage.MATERIAL_HIGHLIGHT, a -> highlight())
                 .on(() -> highlighted));
@@ -203,12 +211,45 @@ final class DocMailings {
 
     private void startMenu(com.codename1.ui.Component a) {
         Runnable[] acts = new Runnable[4];
-        acts[0] = () -> start("letters");
-        acts[1] = () -> start("envelopes");
-        acts[2] = () -> report(start("labels"));
+        acts[0] = this::startLetters;
+        acts[1] = () -> {
+            if (confirmReplace("Envelope")) {
+                start("envelopes");
+            }
+        };
+        acts[2] = () -> {
+            if (confirmReplace("Labels")) {
+                report(start("labels"));
+            }
+        };
         acts[3] = () -> report(start("normal"));
         Ask.choose(a, "Start mail merge", new String[] {"Letters", "Envelopes", "Labels", "Normal document"},
                 -1, acts);
+    }
+
+    /// Starts a letter merge from the menu: asks for the recipients first when none are chosen.
+    private void startLetters() {
+        if (source == null) {
+            String v = Ask.value("Select recipients", "a CSV file name, or the rows with a header", "");
+            if (v == null) {
+                return;
+            }
+            String err = recipients(v);
+            if (err != null) {
+                report(err);
+                return;
+            }
+        }
+        report(start("letters"));
+    }
+
+    /// Envelopes and labels replace the whole document. That is one undo step, but it is
+    /// still asked first when there is anything to lose.
+    private boolean confirmReplace(String what) {
+        Document d = doc();
+        boolean empty = d.blocks.size() <= 1 && (d.blocks.isEmpty() || !(d.blocks.get(0) instanceof Paragraph)
+                || ((Paragraph) d.blocks.get(0)).text.length() == 0);
+        return empty || Ask.confirm(what, "This replaces the whole document. Undo brings it back.", "Replace");
     }
 
     private void finishMenu(com.codename1.ui.Component a) {
@@ -235,6 +276,15 @@ final class DocMailings {
             return null;
         }
         if ("letters".equalsIgnoreCase(kind)) {
+            // the document itself is the letter: merge mode on, back to the first record,
+            // showing the field codes until the person previews
+            if (source == null) {
+                return NO_SOURCE;
+            }
+            record = 0;
+            if (previewing) {
+                preview(false);
+            }
             return null;
         }
         if ("envelopes".equalsIgnoreCase(kind)) {

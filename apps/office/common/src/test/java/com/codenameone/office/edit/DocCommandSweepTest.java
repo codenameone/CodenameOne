@@ -281,7 +281,9 @@ public class DocCommandSweepTest {
 
             @Override
             public int choice(String title, String[] labels) {
-                return labels.length - 1;
+                // a confirmation to replace the document is accepted, so the command is
+                // seen doing its work; every other choice takes the last answer
+                return "Replace".equals(labels[0]) ? 0 : labels.length - 1;
             }
 
             @Override
