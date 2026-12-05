@@ -134,7 +134,7 @@ class ServerSettingsTest {
         LtiLaunchRecord r = new LtiLaunchRecord();
         r.setId(Ids.next());
         r.setUsername(DemoAccounts.BOB);
-        r.setTargetId("t-" + r.getId());
+        r.setTargetId(Ids.next());
         r.setFileData("ZmlsZQ==");
         launches.insert(r);
         return r;

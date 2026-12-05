@@ -99,7 +99,11 @@ public class RealBackendE2eeTest {
         // a fresh database: let the ORM create the schema rather than refuse it
         cmd.add("-Dcn1.orm.createTables=true");
         cmd.add("-Doffice.registration=open");
-        cmd.add("-Dcn1.datasource.url=jdbc:sqlite:" + new File(dir, "office.db").getAbsolutePath());
+        // OFFICE_E2E_DATABASE_URL points the server at an empty PostgreSQL or MySQL
+        // database instead (apps/office/scripts/test-on-database.sh sets it).
+        String database = System.getenv("OFFICE_E2E_DATABASE_URL");
+        cmd.add("-Dcn1.datasource.url=" + (database != null && database.length() > 0 ? database
+                : "jdbc:sqlite:" + new File(dir, "office.db").getAbsolutePath()));
         cmd.add("-Doffice.storage.dir=" + new File(dir, "blobs").getAbsolutePath());
         cmd.add("-Dcn1.security.authorizationserver.issuer=" + base);
         // the token signing key, made here the way `openssl genpkey` would (PKCS#8 PEM)

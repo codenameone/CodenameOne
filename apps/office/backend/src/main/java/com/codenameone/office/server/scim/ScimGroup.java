@@ -30,7 +30,9 @@ import com.codename1.annotations.Id;
 @Entity
 public class ScimGroup {
     @Id(autoIncrement = false)
-    @Column(nullable = false, type = "VARCHAR(32)")
+    // No declared type: the ORM types a key itself, with the case-sensitive
+    // NO PAD collation MySQL and MariaDB need, and a declared VARCHAR drops it.
+    @Column(nullable = false)
     private String id = "";
 
     @Column(nullable = false, type = "VARCHAR(190)")

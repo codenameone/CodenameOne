@@ -38,13 +38,18 @@ import java.time.Instant;
 @Entity
 public class OfficeDocument {
     @Id(autoIncrement = false)
-    @Column(nullable = false, type = "VARCHAR(32)")
+    // No declared type: the ORM types a key itself, with the case-sensitive
+    // NO PAD collation MySQL and MariaDB need, and a declared VARCHAR drops it.
+    @Column(nullable = false)
     private String id = "";
 
     @Column(nullable = false, type = "VARCHAR(190)")
     private String owner = "";
 
-    @Column(nullable = false, type = "VARCHAR(200)")
+    // Unbounded: a sealed title (Documents.MAX_SEALED_TITLE, 16384 characters) is far
+    // longer than a plain one. SQLite ignores a VARCHAR's length; PostgreSQL and MySQL
+    // refused every end-to-end document saved under the VARCHAR(200) this was.
+    @Column(nullable = false)
     private String title = "";
 
     @Column(nullable = false)

@@ -24,6 +24,8 @@ on:
       # The app kit's server classes are the backend's own.
       - 'maven/cn1-app-kit/**'
       - '.github/workflows/office.yml'
+      # the database job's runner (its schema reset and per-class loop)
+      - 'scripts/ci/sample-server-tests-on-database.sh'
   workflow_dispatch:
   schedule:
     - cron: '11 0 * * *'
@@ -113,6 +115,102 @@ jobs:
         with:
           name: office-backend-tests
           path: apps/office/backend/target/surefire-reports
+
+  databases:
+    needs: golden-plan
+    if: needs.golden-plan.outputs.run == 'true'
+    # The server's tests and the end-to-end test on real servers. SQLite ignores
+    # column lengths and types, so a schema wrong for these passes the backend job.
+    name: Server tests on ${{ matrix.engine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: postgres
+            port: 5432
+          - engine: mysql
+            port: 3306
+          - engine: mariadb
+            port: 3307
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: cn1
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: cn1
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U cn1" --health-interval 5s --health-retries 30
+      mysql:
+        image: mysql:8
+        env:
+          MYSQL_ROOT_PASSWORD: secret
+          MYSQL_DATABASE: cn1
+          MYSQL_USER: cn1
+          MYSQL_PASSWORD: secret
+        ports: ['3306:3306']
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -ucn1 -psecret" --health-interval 5s --health-retries 30
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: secret
+          MARIADB_DATABASE: cn1
+          MARIADB_USER: cn1
+          MARIADB_PASSWORD: secret
+        ports: ['3307:3306']
+        options: --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Install the database clients
+        run: |
+          bash scripts/ci/apt-get-update.sh
+          sudo apt-get install -y postgresql-client mysql-client
+      - name: Set up JDK 8
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '8'
+          cache: 'maven'
+      - name: Save JDK 8 Path
+        run: echo "JDK_8_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Save JDK 17 Path
+        run: echo "JDK_17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+      - name: Install the framework, the backend runtime and the plugin
+        working-directory: maven
+        run: |
+          bash "$GITHUB_WORKSPACE/scripts/ci/retry.sh" mvn -B -pl core,javase,backend,backend-test,codenameone-maven-plugin,cn1-app-kit/backend \
+            -am install -DskipTests -Plocal-dev-javase \
+            -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true \
+            -Dmaven.javadoc.skip=true \
+            -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+        env:
+          JAVA_HOME: ${{ env.JDK_8_HOME }}
+          RETRY_ONLY_MATCHING: transient
+      - name: Run the server and end-to-end tests on ${{ matrix.engine }}
+        run: |
+          if [ "$ENGINE" = postgres ]; then
+            export CN1_TEST_DATABASE_URL="postgres://cn1:secret@127.0.0.1:$PORT/cn1?sslmode=disable"
+            export CN1_TEST_DATABASE_RESET="psql '$CN1_TEST_DATABASE_URL' -q -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS public CASCADE' -c 'CREATE SCHEMA public'"
+          else
+            export CN1_TEST_DATABASE_URL="mysql://cn1:secret@127.0.0.1:$PORT/cn1?sslmode=disable"
+            export CN1_TEST_DATABASE_RESET="MYSQL_PWD=secret mysql --protocol=TCP -h 127.0.0.1 -P $PORT -uroot -e 'DROP DATABASE IF EXISTS cn1; CREATE DATABASE cn1; GRANT ALL ON cn1.* TO \"cn1\"@\"%\"'"
+          fi
+          apps/office/scripts/test-on-database.sh "$ENGINE" -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+        env:
+          JAVA_HOME: ${{ env.JDK_17_HOME }}
+          ENGINE: ${{ matrix.engine }}
+          PORT: ${{ matrix.port }}
 
   app:
     needs: golden-plan
