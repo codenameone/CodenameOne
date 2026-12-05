@@ -22,6 +22,8 @@
  */
 package com.codenameone.office.server.account;
 
+import com.codenameone.office.server.settings.ServerSettings;
+
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.security.oauth2.client.FederatedIdentityRepository;
 
@@ -51,13 +53,32 @@ public class FederatedAccounts {
     private final Accounts accounts;
     private final RegistrationPolicy policy;
     private final Invites invites;
+    private final ServerSettings settings;
+
+    /// The refusal code for a provider the administrator has not allowed.
+    public static final String PROVIDER_DISABLED = "provider-disabled";
 
     public FederatedAccounts(FederatedIdentityRepository identities, Accounts accounts,
-            RegistrationPolicy policy, Invites invites) {
+            RegistrationPolicy policy, Invites invites, ServerSettings settings) {
+        this.settings = settings;
         this.identities = identities;
         this.accounts = accounts;
         this.policy = policy;
         this.invites = invites;
+    }
+
+    /// Whether `id` is one of the comma separated `list`, compared without case.
+    static boolean listed(String list, String id) {
+        int from = 0;
+        while (from <= list.length()) {
+            int comma = list.indexOf(',', from);
+            int end = comma < 0 ? list.length() : comma;
+            if (list.substring(from, end).trim().equalsIgnoreCase(id)) {
+                return true;
+            }
+            from = end + 1;
+        }
+        return false;
     }
 
     /// The local user name for `subject` at `registrationId`, opening and
@@ -72,6 +93,12 @@ public class FederatedAccounts {
                 || subject.length() == 0) {
             throw new FederatedRefusal(EMAIL_NOT_VERIFIED,
                     "The identity provider did not say who you are.");
+        }
+        // before the linked lookup: turning a provider off also stops people it already signed in
+        String allowed = settings == null ? "" : settings.get(ServerSettings.SIGNIN_PROVIDERS, "");
+        if (allowed.length() > 0 && !listed(allowed, registrationId)) {
+            throw new FederatedRefusal(PROVIDER_DISABLED,
+                    "Your organization does not allow signing in with this provider.");
         }
         String linked = identities.findUsername(registrationId, subject);
         if (linked != null) {

@@ -33,6 +33,7 @@ import com.codenameone.office.api.TicketDto;
 import com.codenameone.office.server.account.Accounts;
 import com.codenameone.office.server.keys.KeyService;
 import com.codenameone.office.server.policy.Policies;
+import com.codenameone.office.server.policy.Privacy;
 import com.codenameone.office.server.relay.DocTickets;
 import com.codenameone.office.server.relay.RelayHub;
 
@@ -48,9 +49,11 @@ public class DocumentEndpoint implements DocumentApiServer {
     private final RelayHub hub;
     private final KeyService keys;
     private final Policies policies;
+    private final Privacy privacy;
 
     public DocumentEndpoint(Documents documents, DocTickets tickets, RelayHub hub, KeyService keys,
-            Policies policies) {
+            Policies policies, Privacy privacy) {
+        this.privacy = privacy;
         this.policies = policies;
         this.keys = keys;
         this.documents = documents;
@@ -111,7 +114,13 @@ public class DocumentEndpoint implements DocumentApiServer {
     @Override
     public List<ShareDto> share(String id, ShareDto share) throws Exception {
         String with = share == null ? null : share.username();
-        policies.checkShare(Accounts.email(with));
+        String target = Accounts.email(with);
+        if (!Documents.ANYONE.equals(target)) {
+            policies.checkShare(target);
+        }
+        // labels, student limits and DLP come before the share is looked up, so a
+        // refused public link is a 403 and never a 404
+        privacy.checkShare(Caller.name(), id, target);
         List<ShareDto> out = documents.share(Caller.name(), id, with,
                 share == null ? null : share.role());
         policies.record(Caller.name(), Policies.SHARED, id, Accounts.email(with) + " " + (share == null ? "" : share.role()));

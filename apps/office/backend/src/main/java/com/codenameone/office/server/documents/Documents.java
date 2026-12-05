@@ -39,7 +39,9 @@ import com.codenameone.office.api.ShareDto;
 import com.codenameone.office.server.Ids;
 import com.codenameone.office.server.account.Accounts;
 import com.codenameone.office.server.policy.Policies;
+import com.codenameone.office.server.settings.ServerSettings;
 import com.codenameone.office.server.storage.OfficeStorage;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.codenameone.office.server.scim.Groups;
 
@@ -66,6 +68,8 @@ public class Documents {
     public static final String OWNER = "owner";
     public static final String EDITOR = "editor";
     public static final String READER = "reader";
+    /// The share target of a public link: anyone who has the link may read.
+    public static final String ANYONE = "anyone";
     static final int MAX_TITLE = 200;
     /// The longest content accepted, in Base64 characters (about 24 MB).
     static final int MAX_DATA = 32 * 1024 * 1024;
@@ -77,6 +81,11 @@ public class Documents {
     private final Policies policies;
     private final OfficeStorage storage;
     private final Groups groups;
+    private final ServerSettings serverSettings;
+    private final String storageUrl;
+    private final String storageDir;
+    private final String storageBucket;
+    private final Map<String, OfficeStorage> stores = new ConcurrentHashMap<>();
 
     /// The document service.
     ///
@@ -90,7 +99,7 @@ public class Documents {
     /// `azblob://`, ...); the row then keeps only a stub naming the size. Unset,
     /// content stays in the row as before.
     public Documents(OfficeDocumentRepository documents, DocumentShareRepository shares,
-            Accounts accounts, Policies policies, Groups groups,
+            Accounts accounts, Policies policies, Groups groups, ServerSettings serverSettings,
             @Value("${office.compaction.ops:2000}") String compactAfter,
             @Value("${office.storage.url:}") String storageUrl,
             @Value("${office.storage.dir:data/blobs}") String storageDir,
@@ -100,6 +109,10 @@ public class Documents {
         this.accounts = accounts;
         this.policies = policies;
         this.groups = groups;
+        this.serverSettings = serverSettings;
+        this.storageUrl = storageUrl == null ? "" : storageUrl.trim();
+        this.storageDir = storageDir;
+        this.storageBucket = storageBucket;
         this.compactAfter = parseLimit(compactAfter);
         this.storage = openStorage(storageUrl, storageDir, storageBucket);
     }
@@ -136,8 +149,12 @@ public class Documents {
             document.setData(data);
             return;
         }
-        storage.put(blobKey(document.getId()), data.getBytes(StandardCharsets.ISO_8859_1));
-        document.setData(STORED + data.length());
+        // The storage directory an administrator stores in the settings applies to a
+        // file: store and to content written from then on; the stub names a directory
+        // other than the configured one, so what was written before stays readable.
+        String dir = storageUrl.startsWith("file:") ? serverSettings.get(ServerSettings.STORAGE_DIR, storageDir) : storageDir;
+        store(dir).put(blobKey(document.getId()), data.getBytes(StandardCharsets.ISO_8859_1));
+        document.setData(STORED + data.length() + (dir.equals(storageDir) ? "" : "\t" + dir));
     }
 
     /// The document's content, read from [OfficeStorage] when the row holds a stub.
@@ -149,16 +166,38 @@ public class Documents {
         if (storage == null) {
             throw new ResponseStatusException(503, "The document store is not configured");
         }
-        return new String(storage.get(blobKey(document.getId())), StandardCharsets.ISO_8859_1);
+        return new String(store(stubDir(d)).get(blobKey(document.getId())), StandardCharsets.ISO_8859_1);
     }
 
     private void removeData(OfficeDocument document) throws IOException {
         if (storage != null && document.getData().startsWith(STORED)) {
-            storage.delete(blobKey(document.getId()));
+            store(stubDir(document.getData())).delete(blobKey(document.getId()));
         }
     }
 
     private static final String STORED = "@";
+
+    /// The directory a stub names, or the configured one.
+    private String stubDir(String stub) {
+        int tab = stub.indexOf('\t');
+        return tab < 0 ? storageDir : stub.substring(tab + 1);
+    }
+
+    /// The store for `dir`; only a file: store has more than one.
+    private OfficeStorage store(String dir) throws IOException {
+        if (dir.equals(storageDir) || !storageUrl.startsWith("file:")) {
+            return storage;
+        }
+        OfficeStorage s = stores.get(dir);
+        if (s == null) {
+            s = openStorage(storageUrl, dir, storageBucket);
+            OfficeStorage raced = stores.putIfAbsent(dir, s);
+            if (raced != null) {
+                s = raced;
+            }
+        }
+        return s;
+    }
 
     /// Permanently deletes every document that has been in the trash for longer
     /// than the policy's `retentionDays`, with its shares and stored content.
@@ -450,7 +489,7 @@ public class Documents {
         if (target.equals(username)) {
             throw new ResponseStatusException(400, "You own this document");
         }
-        if (!target.startsWith(Groups.PREFIX) && !accounts.exists(target)) {
+        if (!target.startsWith(Groups.PREFIX) && !ANYONE.equals(target) && !accounts.exists(target)) {
             throw new ResponseStatusException(404, "There is no account with that e-mail");
         }
         DocumentShare share = shares.findById(DocumentShare.key(id, target));
@@ -700,7 +739,8 @@ public class Documents {
     private static long dataLength(String data) {
         if (data.startsWith(STORED)) {
             try {
-                return Long.parseLong(data.substring(STORED.length()));
+                int tab = data.indexOf('\t');
+                return Long.parseLong(data.substring(STORED.length(), tab < 0 ? data.length() : tab));
             } catch (NumberFormatException bad) {
                 return 0;
             }

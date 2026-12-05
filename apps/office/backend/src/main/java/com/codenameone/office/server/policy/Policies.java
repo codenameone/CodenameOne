@@ -22,6 +22,11 @@
  */
 package com.codenameone.office.server.policy;
 
+import com.codenameone.office.api.AuditQueryDto;
+import com.codenameone.office.server.settings.ServerSetting;
+import com.codenameone.office.server.settings.ServerSettingRepository;
+import com.codenameone.office.server.settings.ServerSettings;
+
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
@@ -68,12 +73,14 @@ public class Policies {
     private final PolicySettingRepository settings;
     private final AuditEntryRepository audit;
     private final String storageResidency;
+    private final ServerSettingRepository server;
 
-    public Policies(PolicySettingRepository settings, AuditEntryRepository audit,
+    public Policies(PolicySettingRepository settings, AuditEntryRepository audit, ServerSettingRepository server,
             @Value("${office.storage.residency:}") String storageResidency) {
         this.storageResidency = storageResidency == null ? "" : storageResidency;
         this.settings = settings;
         this.audit = audit;
+        this.server = server;
     }
 
     /// The policy in force; a server nobody configured is open, allows macros
@@ -83,7 +90,9 @@ public class Policies {
         for (PolicySetting s : settings.findAll()) {
             v.put(s.getId(), s.getValue());
         }
-        return new PolicyDto(text(v, "orgName", ""), text(v, "logoUrl", ""), text(v, "logoData", ""),
+        // the server name an administrator stored names the organization until it is given its own
+        ServerSetting name = server.findById(ServerSettings.NAME);
+        return new PolicyDto(text(v, "orgName", name == null ? "" : name.getValue()), text(v, "logoUrl", ""), text(v, "logoData", ""),
                 text(v, "primaryColor", ""), text(v, "accentColor", ""), text(v, "fontFamily", ""),
                 text(v, "sharing", SHARING_OPEN), text(v, "allowedDomains", ""),
                 flag(v, "publicLinks", true), text(v, "macros", "allowed"), text(v, "ai", AI_ANY),
@@ -199,6 +208,26 @@ public class Policies {
                     e.getSubject(), e.getDetail()));
         }
         return out;
+    }
+
+    /// The audit log filtered by actor, action and a range of time; every
+    /// field of `q` that is empty matches everything.
+    public List<AuditDto> audit(AuditQueryDto q) {
+        List<AuditDto> out = new ArrayList<>();
+        for (AuditDto e : audit()) {
+            if (q != null && (!empty(q.user()) && !q.user().equalsIgnoreCase(e.actor())
+                    || !empty(q.action()) && !q.action().equals(e.action())
+                    || !empty(q.from()) && e.at().compareTo(q.from()) < 0
+                    || !empty(q.to()) && e.at().compareTo(q.to()) > 0 && !e.at().startsWith(q.to()))) {
+                continue;
+            }
+            out.add(e);
+        }
+        return out;
+    }
+
+    private static boolean empty(String s) {
+        return s == null || s.isEmpty();
     }
 
     private void put(String key, String value) {

@@ -51,7 +51,7 @@ class FederatedAccountsTest {
 
     private FederatedAccounts federated(String mode, String domains) {
         return new FederatedAccounts(new InMemoryFederatedIdentityRepository(), accounts,
-                new RegistrationPolicy(mode, domains, false), invites);
+                new RegistrationPolicy(mode, domains, false), invites, null);
     }
 
     private static String code(Runnable signIn) {
