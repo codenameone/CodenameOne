@@ -59,8 +59,9 @@ import com.codename1.util.AsyncResource;
 ///   the card (Tap to Pay on iPhone and Android, over the Stripe Terminal SDK).
 /// - `com.codename1.payment.terminal.stripe.StripeReaderTerminal` -- a Stripe
 ///   smart reader on the counter, driven over Stripe's API.
-/// - `com.codename1.payment.terminal.adyen.AdyenCloudTerminal` -- any Adyen
-///   terminal, through Adyen's cloud.
+/// - `com.codename1.payment.terminal.adyen.AdyenCloudTerminal` and
+///   `AdyenLocalTerminal` -- any Adyen terminal, through Adyen's cloud or
+///   directly over the shop's network.
 /// - `com.codename1.payment.terminal.square.SquareTerminal` -- a Square
 ///   Terminal, through Square's API.
 public abstract class PaymentTerminal {

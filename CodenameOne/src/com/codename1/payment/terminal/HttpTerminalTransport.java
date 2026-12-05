@@ -37,6 +37,7 @@ import java.util.Map;
 /// turned into a dialog.
 public class HttpTerminalTransport implements TerminalTransport {
     private int timeout = 180000;
+    private boolean insecure;
 
     /// The read timeout in milliseconds. Defaults to three minutes, because
     /// a synchronous terminal request is answered only once the customer has
@@ -60,6 +61,19 @@ public class HttpTerminalTransport implements TerminalTransport {
     /// #### Returns
     ///
     /// true when two or more network threads are running
+    /// Skips the platform's certificate check, for a terminal on the shop's
+    /// network whose certificate names no host a device can verify. Only for
+    /// a protocol that authenticates its messages itself, as Adyen's local
+    /// Terminal API does with its shared key: without that, anyone on the
+    /// network could answer in the terminal's place.
+    ///
+    /// #### Parameters
+    ///
+    /// - `insecure`: true to skip the check
+    public void setInsecure(boolean insecure) {
+        this.insecure = insecure;
+    }
+
     public boolean prepareForLongRequest() {
         NetworkManager nm = NetworkManager.getInstance();
         if (nm.getThreadCount() >= 2) {
@@ -83,6 +97,7 @@ public class HttpTerminalTransport implements TerminalTransport {
         req.setFailSilently(true);
         req.setDuplicateSupported(true);
         req.setTimeout(timeout);
+        req.setInsecure(insecure);
         req.setReadTimeout(timeout);
         for (Map.Entry<String, String> h : headers.entrySet()) {
             req.addRequestHeader(h.getKey(), h.getValue());
