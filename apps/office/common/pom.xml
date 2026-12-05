@@ -60,6 +60,23 @@
             <scope>test</scope>
         </dependency>
 
+        <!--
+          Java macros: Codename One's javac and the interpreter's bundle writer
+          run on the device. Both are unpacked into this module's classes below
+          (the subset the device runtime ships), so every target carries them.
+        -->
+        <dependency>
+            <groupId>com.codenameone</groupId>
+            <artifactId>codenameone-javac</artifactId>
+            <version>${cn1.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.codenameone</groupId>
+            <artifactId>codenameone-parparvm</artifactId>
+            <version>${cn1.version}</version>
+            <scope>provided</scope>
+        </dependency>
         <!-- INJECT DEPENDENCIES -->
     </dependencies>
 
@@ -1271,6 +1288,89 @@
 
     <build>
         <plugins>
+            <!-- Java macros: the compiler and bundle writer subset, and the device java.* API for the stubs. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>unpack-java-macro-compiler</id>
+                        <phase>process-classes</phase>
+                        <goals><goal>unpack</goal></goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>com.codenameone</groupId>
+                                    <artifactId>codenameone-parparvm</artifactId>
+                                    <version>${cn1.version}</version>
+                                    <type>jar</type>
+                                    <includes>com/codename1/tools/translator/classfile/**,com/codename1/tools/translator/InterpBundleWriter*.class,com/codename1/tools/translator/InterpLambdaDesugar*.class</includes>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.codenameone</groupId>
+                                    <artifactId>codenameone-javac</artifactId>
+                                    <version>${cn1.version}</version>
+                                    <type>jar</type>
+                                    <includes>com/codename1/tools/javac/**</includes>
+                                    <excludes>com/codename1/tools/javac/Main*.class,com/codename1/tools/javac/BuildStubLibrary*.class</excludes>
+                                </artifactItem>
+                            </artifactItems>
+                            <outputDirectory>${project.build.outputDirectory}</outputDirectory>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>unpack-java-macro-api</id>
+                        <phase>process-classes</phase>
+                        <goals><goal>unpack</goal></goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>com.codenameone</groupId>
+                                    <artifactId>codenameone-parparvm</artifactId>
+                                    <version>${cn1.version}</version>
+                                    <classifier>bundle</classifier>
+                                    <type>jar</type>
+                                    <includes>parparvm-java-api.jar</includes>
+                                </artifactItem>
+                            </artifactItems>
+                            <outputDirectory>${project.build.directory}/parparvm-bundle</outputDirectory>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!--
+              The library a Java macro compiles against: the device's java.* and
+              the office facade (package office), everything else excluded. The
+              allow-list in JavaMacros narrows it further, at compile and run time.
+            -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>build-java-macro-stubs</id>
+                        <phase>process-classes</phase>
+                        <goals><goal>java</goal></goals>
+                        <configuration>
+                            <mainClass>com.codename1.tools.javac.BuildStubLibrary</mainClass>
+                            <classpathScope>compile</classpathScope>
+                            <arguments>
+                                <argument>${project.build.outputDirectory}/office-java-macros.cn1stubs</argument>
+                                <argument>--exclude</argument>
+                                <argument>com/</argument>
+                                <argument>--exclude</argument>
+                                <argument>org/</argument>
+                                <argument>--exclude</argument>
+                                <argument>javax/</argument>
+                                <argument>--exclude</argument>
+                                <argument>kotlin/</argument>
+                                <argument>${project.build.directory}/parparvm-bundle/parparvm-java-api.jar</argument>
+                                <argument>${project.build.outputDirectory}</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
       <plugin>
         <groupId>com.github.spotbugs</groupId>
         <artifactId>spotbugs-maven-plugin</artifactId>

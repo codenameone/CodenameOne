@@ -127,6 +127,16 @@ public final class OfficeScripting {
             errorMessage = "This macro is a draft awaiting review. Delete its first line to enable it.";
             return errorMessage + "\n";
         }
+        if (name != null && name.endsWith(".java")) {
+            // compiled by Codename One's javac and interpreted; no debugger hook yet
+            Object[] failed = JavaMacros.run(source, new JavaOffice());
+            if (failed != null) {
+                errorLine = ((Integer) failed[0]).intValue();
+                errorMessage = (String) failed[1];
+                output.append("Error on line ").append(errorLine).append(": ").append(errorMessage).append('\n');
+            }
+            return output.toString();
+        }
         ScriptEngine e = engine(name);
         e.setDebugger(debugger);
         try {
@@ -337,6 +347,57 @@ public final class OfficeScripting {
 
     private static String text(Object[] a, int i) {
         return a.length > i && a[i] != null ? String.valueOf(a[i]) : null;
+    }
+
+    /// The `office` variable of a Java macro: the same calls over the same tools.
+    private final class JavaOffice extends office.Office {
+        @Override
+        public Object cell(String ref) {
+            Object cells = member(tool("sheet_read", "{\"values\":true,\"range\":" + q(ref) + "}"), "cells");
+            String v = cells instanceof String ? ((String) cells).trim() : "";
+            try {
+                return Double.valueOf(Double.parseDouble(v));
+            } catch (NumberFormatException ex) {
+                return v;
+            }
+        }
+
+        @Override
+        public void setCell(String ref, Object value) {
+            tool("sheet_write", "{\"cell\":" + q(ref) + ",\"value\":" + q(fmt(value)) + "}");
+        }
+
+        @Override
+        public String read() {
+            Object m = member(tool("document_read", "{}"), "markdown");
+            return m == null ? "" : String.valueOf(m);
+        }
+
+        @Override
+        public void append(String text) {
+            tool("document_append", "{\"text\":" + q(text) + "}");
+        }
+
+        @Override
+        public Object addSlide() {
+            return member(tool("deck_add_slide", "{}"), "slide");
+        }
+
+        @Override
+        public String run(String id, Object value) {
+            return tool("office_run_command", "{\"id\":" + q(id)
+                    + (value != null ? ",\"value\":" + q(fmt(value)) : "") + "}");
+        }
+
+        @Override
+        public String commands() {
+            return tool("office_list_commands", "{}");
+        }
+
+        @Override
+        public void print(Object value) {
+            output.append(fmt(value)).append('\n');
+        }
     }
 
     /// The `office` global.

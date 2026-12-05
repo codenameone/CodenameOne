@@ -92,6 +92,32 @@ public final class MacroAssist {
         return out;
     }
 
+    /// The problems in a macro of any language, by its name: a `.java` macro is compiled
+    /// against its allow-listed library, so a class outside it is marked where it is named.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the macro name
+    /// - `code`: its source
+    ///
+    /// #### Returns
+    ///
+    /// the markers, empty when the macro compiles
+    public static List<CodeDiagnostic> diagnose(String name, String code) {
+        if (name == null || !name.endsWith(".java") || code == null) {
+            return diagnose(isPython(name), code);
+        }
+        List<CodeDiagnostic> out = new ArrayList<CodeDiagnostic>();
+        if (MacroGuidelines.isDisabled(code)) {
+            out.add(new CodeDiagnostic(1, 1, 1, lineLength(code, 1) + 1,
+                    "Disabled: review it, then enable it to run").setSeverity(CodeDiagnostic.INFO));
+        }
+        for (JavaMacros.Problem p : JavaMacros.check(code)) {
+            out.add(new CodeDiagnostic(p.line, p.column, p.endLine, p.endColumn, p.message));
+        }
+        return out;
+    }
+
     /// Marks exactly the text a parse error names: the parsers report the offending token's
     /// offsets, and only an error without them (a runtime one) falls back to its whole line.
     static CodeDiagnostic errorMarker(String code, ScriptException e) {

@@ -113,7 +113,7 @@ public final class ScriptConsole {
             final OfficeScripting host, final Runnable afterRun, String current, String text) {
         final Form f = new Form("Scripts", new BorderLayout());
         f.getToolbar().setBackCommand("", e -> back.showBack());
-        final TextField name = new TextField(current, "Name, ending .js or .py", 20, TextField.ANY);
+        final TextField name = new TextField(current, "Name, ending .js, .py or .java", 20, TextField.ANY);
         name.setUIID("SearchInput");
         final CodeEditor source = new CodeEditor(language(current), text);
         source.setUIID("ScriptSource");
@@ -126,7 +126,7 @@ public final class ScriptConsole {
         source.setSignatureHelpProvider((ed, code, offset, argument, result) ->
                 result.onSucess(MacroAssist.signatureHelp(code, offset)));
         name.addDataChangedListener((type, index) -> source.setLanguage(language(name.getText())));
-        source.setDiagnostics(MacroAssist.diagnose(MacroAssist.isPython(current), text));
+        source.setDiagnostics(MacroAssist.diagnose(current, text));
         liveDiagnostics(source, name, f);
 
         // the file's macros, one tab each, the open one marked; + starts a new one
@@ -166,7 +166,7 @@ public final class ScriptConsole {
                         status.setText("Ran");
                     }
                     if (marks.isEmpty()) {
-                        marks = MacroAssist.diagnose(MacroAssist.isPython(name.getText()), code);
+                        marks = MacroAssist.diagnose(name.getText(), code);
                     }
                     source.setDiagnostics(marks);
                     out.setText(said.length() == 0 ? "Finished, nothing printed." : said);
@@ -238,7 +238,7 @@ public final class ScriptConsole {
                 source.getText(code -> {
                     String n = name.getText();
                     if (!OfficeFile.isMacroName(n)) {
-                        Dialog.show("Name", "Use letters, digits, _ or -, then .js or .py", "OK", null);
+                        Dialog.show("Name", "Use letters, digits, _ or -, then .js, .py or .java", "OK", null);
                         return;
                     }
                     file.putMacro(n, code);
@@ -250,7 +250,7 @@ public final class ScriptConsole {
                     // organization's private key, which is never stored in the file
                     String n = name.getText();
                     if (!OfficeFile.isMacroName(n)) {
-                        Dialog.show("Name", "Use letters, digits, _ or -, then .js or .py", "OK", null);
+                        Dialog.show("Name", "Use letters, digits, _ or -, then .js, .py or .java", "OK", null);
                         return;
                     }
                     TextField key = new TextField("", "Private signing key (Base64)", 20, TextField.PASSWORD);
@@ -411,7 +411,7 @@ public final class ScriptConsole {
     // re-parses the macro a moment after typing stops; the timer runs on the EDT
     private static void liveDiagnostics(final CodeEditor source, final TextField name, Form f) {
         final UITimer timer = new UITimer(() -> source.getText(code ->
-                source.setDiagnostics(MacroAssist.diagnose(MacroAssist.isPython(name.getText()), code))));
+                source.setDiagnostics(MacroAssist.diagnose(name.getText(), code))));
         source.addKeyListener(e -> timer.schedule(400, false, f));
     }
 

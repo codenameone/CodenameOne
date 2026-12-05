@@ -188,4 +188,28 @@
     <Package name="com.codenameone.office.e2ee"/>
     <Bug pattern="PZLA_PREFER_ZERO_LENGTH_ARRAYS"/>
   </Match>
+    <!-- Java macros: Codename One's javac and the bundle writer are unpacked into this
+         module's classes so every target ships them. They are analysed in their own
+         modules (maven/javac, vm/ByteCodeTranslator), not here. -->
+    <Match>
+        <Or>
+            <Package name="~com\.codename1\.tools\.javac.*"/>
+            <Package name="~com\.codename1\.tools\.translator.*"/>
+        </Or>
+    </Match>
+    <!-- The macro library loads once, on the EDT; a race only loads it twice. -->
+    <Match>
+        <Class name="com.codenameone.office.script.JavaMacros"/>
+        <Bug pattern="LI_LAZY_INIT_STATIC"/>
+    </Match>
+    <!-- ClassLibrary's contract: null means the class is not in the library. -->
+    <Match>
+        <Class name="~com\.codenameone\.office\.script\.JavaMacros\$.*"/>
+        <Bug pattern="PZLA_PREFER_ZERO_LENGTH_ARRAYS"/>
+    </Match>
+    <!-- The facade a Java macro runs against is shared with the host by design. -->
+    <Match>
+        <Class name="office.Office"/>
+        <Bug pattern="EI_EXPOSE_STATIC_REP2,MS_EXPOSE_REP"/>
+    </Match>
 </FindBugsFilter>

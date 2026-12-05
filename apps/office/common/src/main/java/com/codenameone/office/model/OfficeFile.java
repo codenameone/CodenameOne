@@ -558,10 +558,11 @@ public final class OfficeFile implements VersionStore {
     ///
     /// true when it is
     public static boolean isMacroName(String name) {
-        if (name == null || !(name.endsWith(".js") || name.endsWith(".py")) || name.length() < 4) {
+        int ext = name == null ? 0 : name.endsWith(".java") ? 5 : name.endsWith(".js") || name.endsWith(".py") ? 3 : 0;
+        if (ext == 0 || name.length() <= ext) {
             return false;
         }
-        for (int i = 0; i < name.length() - 3; i++) {
+        for (int i = 0; i < name.length() - ext; i++) {
             char c = name.charAt(i);
             boolean ok = c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-';
             if (!ok) {
