@@ -341,8 +341,10 @@ public class MdbCashlessTerminal extends PaymentTerminal {
                                 .reference(request.getReference()).build();
                     }
                 }
+            } catch (TerminalOutcomeUnknownException e) {
+                error = e;
             } catch (IOException e) {
-                error = vendSent && !(e instanceof TerminalOutcomeUnknownException) ? unknown(e) : e;
+                error = vendSent ? unknown(e) : e;
             } catch (RuntimeException e) {
                 error = e;
             }
