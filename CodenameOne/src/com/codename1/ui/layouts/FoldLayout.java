@@ -73,6 +73,7 @@ public class FoldLayout extends Layout {
     private float splitRatio = 0.5f;
     private int foldBehavior = FOLD_ANIMATE;
     private int foldAnimationDuration = 300;
+    private Component collapsedByLayout;
 
     /// Creates a fold layout that shows only the primary pane when there is no separating fold.
     public FoldLayout() {
@@ -154,21 +155,27 @@ public class FoldLayout extends Layout {
 
     @Override
     public void addLayoutComponent(Object value, Component comp, Container c) {
+        // Never removes a component from here: Container.setLayout re-adds every child while it
+        // iterates them, and a removal inside that loop would skip the next child. A pane added
+        // over an existing one takes its place in the layout; the one it displaced stays a child
+        // and is laid out at zero size until removed. A constraint that is neither PRIMARY nor
+        // SECONDARY (another layout's, when a container switches to this one) fills the primary
+        // slot, then the secondary.
         if (SECONDARY.equals(value)) {
-            if (secondary != null && secondary != comp) { //NOPMD CompareObjectsWithEquals
-                c.removeComponent(secondary);
-            }
             secondary = comp;
-        } else {
-            if (primary != null && primary != comp) { //NOPMD CompareObjectsWithEquals
-                c.removeComponent(primary);
-            }
+        } else if (PRIMARY.equals(value) || primary == null) {
             primary = comp;
+        } else if (secondary == null) {
+            secondary = comp;
         }
     }
 
     @Override
     public void removeLayoutComponent(Component comp) {
+        if (comp == collapsedByLayout) { //NOPMD CompareObjectsWithEquals
+            comp.setVisible(true);
+            collapsedByLayout = null;
+        }
         if (comp == primary) { //NOPMD CompareObjectsWithEquals
             primary = null;
         } else if (comp == secondary) { //NOPMD CompareObjectsWithEquals
@@ -212,6 +219,14 @@ public class FoldLayout extends Layout {
 
     @Override
     public void layoutContainer(Container parent) {
+        int count = parent.getComponentCount();
+        for (int i = 0; i < count; i++) {
+            Component c = parent.getComponentAt(i);
+            if (c != primary && c != secondary) { //NOPMD CompareObjectsWithEquals
+                c.setWidth(0);
+                c.setHeight(0);
+            }
+        }
         Style s = parent.getStyle();
         boolean rtl = parent.isRTL();
         int top = s.getPaddingTop();
@@ -219,6 +234,7 @@ public class FoldLayout extends Layout {
         int left = s.getPaddingLeft(rtl);
         int right = parent.getLayoutWidth() - parent.getSideGap() - s.getPaddingRight(rtl);
         FoldState fold = getFoldState(parent);
+        setCollapsed(secondary, false);
         if (fold.isVerticalSeparation()) {
             int fs = clamp(fold.getFoldStart(), left, right);
             int fe = clamp(fold.getFoldEnd(), fs, right);
@@ -235,6 +251,8 @@ public class FoldLayout extends Layout {
                 int edge = rtl ? left : right;
                 place(secondary, edge, top, edge, bottom);
             }
+            setCollapsed(secondary, true);
+            return;
         } else if (fallback == FALLBACK_STACK) {
             int ph = primary == null ? 0 : primary.getPreferredH()
                     + primary.getStyle().getVerticalMargins();
@@ -244,6 +262,22 @@ public class FoldLayout extends Layout {
         } else {
             int split = left + (int) ((right - left) * splitRatio);
             placeSideBySide(left, split, split, right, top, bottom, rtl);
+        }
+    }
+
+    /// A collapsed pane must not take focus or traversal: it is still a child, at zero width.
+    private void setCollapsed(Component c, boolean collapsed) {
+        if (c == null) {
+            return;
+        }
+        if (collapsed) {
+            if (c.isVisible()) {
+                c.setVisible(false);
+                collapsedByLayout = c;
+            }
+        } else if (c == collapsedByLayout) { //NOPMD CompareObjectsWithEquals
+            c.setVisible(true);
+            collapsedByLayout = null;
         }
     }
 
@@ -336,7 +370,7 @@ public class FoldLayout extends Layout {
         }
         FoldLayout f = (FoldLayout) o;
         return fallback == f.fallback && Float.floatToIntBits(splitRatio) == Float.floatToIntBits(f.splitRatio)
-                && foldBehavior == f.foldBehavior;
+                && foldBehavior == f.foldBehavior && foldAnimationDuration == f.foldAnimationDuration;
     }
 
     @Override

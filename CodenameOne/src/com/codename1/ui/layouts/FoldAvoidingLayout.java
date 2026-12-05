@@ -102,13 +102,18 @@ public class FoldAvoidingLayout extends Layout {
         if (!vertical && !fold.isHorizontalSeparation()) {
             return;
         }
-        int size = vertical ? parent.getWidth() : parent.getHeight();
-        int fs = Math.max(0, Math.min(size, fold.getFoldStart()));
-        int fe = Math.max(fs, Math.min(size, fold.getFoldEnd()));
-        int mid = size / 2;
-        if (mid <= 0 || mid >= size) {
+        // Map over the padded inner range, so asymmetric padding does not move the split.
+        com.codename1.ui.plaf.Style st = parent.getStyle();
+        boolean rtl = parent.isRTL();
+        int lo = vertical ? st.getPaddingLeft(rtl) : st.getPaddingTop();
+        int hi = vertical ? parent.getWidth() - st.getPaddingRight(rtl)
+                : parent.getHeight() - st.getPaddingBottom();
+        if (hi - lo <= 1) {
             return;
         }
+        int fs = Math.max(lo, Math.min(hi, fold.getFoldStart()));
+        int fe = Math.max(fs, Math.min(hi, fold.getFoldEnd()));
+        int mid = lo + (hi - lo) / 2;
         int count = parent.getComponentCount();
         for (int i = 0; i < count; i++) {
             Component c = parent.getComponentAt(i);
@@ -117,11 +122,11 @@ public class FoldAvoidingLayout extends Layout {
             int newStart;
             int newEnd;
             if (start + end <= 2 * mid) {
-                newStart = mapLow(start, mid, fs);
-                newEnd = Math.min(mapLow(end, mid, fs), fs);
+                newStart = mapLow(start, lo, mid, fs);
+                newEnd = Math.min(mapLow(end, lo, mid, fs), fs);
             } else {
-                newStart = Math.max(mapHigh(start, mid, fe, size), fe);
-                newEnd = mapHigh(end, mid, fe, size);
+                newStart = Math.max(mapHigh(start, mid, fe, hi), fe);
+                newEnd = mapHigh(end, mid, fe, hi);
             }
             int len = Math.max(0, newEnd - newStart);
             if (vertical) {
@@ -134,18 +139,24 @@ public class FoldAvoidingLayout extends Layout {
         }
     }
 
-    private static int mapLow(int v, int mid, int foldStart) {
+    private static int mapLow(int v, int lo, int mid, int foldStart) {
         if (v >= mid) {
             return foldStart;
         }
-        return (int) ((long) v * foldStart / mid);
+        if (v <= lo) {
+            return v;
+        }
+        return lo + (int) ((long) (v - lo) * (foldStart - lo) / (mid - lo));
     }
 
-    private static int mapHigh(int v, int mid, int foldEnd, int size) {
+    private static int mapHigh(int v, int mid, int foldEnd, int hi) {
         if (v <= mid) {
             return foldEnd;
         }
-        return foldEnd + (int) ((long) (v - mid) * (size - foldEnd) / (size - mid));
+        if (v >= hi) {
+            return v;
+        }
+        return foldEnd + (int) ((long) (v - mid) * (hi - foldEnd) / (hi - mid));
     }
 
     @Override
@@ -200,7 +211,8 @@ public class FoldAvoidingLayout extends Layout {
     @Override
     public boolean equals(Object o) {
         return super.equals(o) && delegate.equals(((FoldAvoidingLayout) o).delegate)
-                && foldBehavior == ((FoldAvoidingLayout) o).foldBehavior;
+                && foldBehavior == ((FoldAvoidingLayout) o).foldBehavior
+                && foldAnimationDuration == ((FoldAvoidingLayout) o).foldAnimationDuration;
     }
 
     @Override

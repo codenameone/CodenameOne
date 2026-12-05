@@ -131,16 +131,51 @@ class FoldLayoutTest extends UITestBase {
     }
 
     @FormTest
-    void addingASecondPrimaryReplacesTheFirst() {
+    void addingASecondPrimaryReplacesTheFirstWithoutRemovingIt() {
         FoldLayout fl = new FoldLayout();
+        fl.setFoldState(FoldState.NONE);
         Container c = host(fl);
         Label first = pane("a");
         Label second = pane("b");
         c.add(FoldLayout.PRIMARY, first);
         c.add(FoldLayout.PRIMARY, second);
         assertSame(second, fl.getPrimary());
-        assertNull(first.getParent());
-        assertEquals(FoldLayout.PRIMARY, fl.getComponentConstraint(second));
+        assertSame(c, first.getParent());
+        c.layoutContainer();
+        assertEquals(0, first.getWidth());
+        assertEquals(400, second.getWidth());
+    }
+
+    @FormTest
+    void switchingABorderLayoutContainerKeepsEveryChild() {
+        Container c = host(new BorderLayout());
+        Label north = pane("n");
+        Label center = pane("c");
+        Label south = pane("s");
+        c.add(BorderLayout.NORTH, north).add(BorderLayout.CENTER, center).add(BorderLayout.SOUTH, south);
+        FoldLayout fl = new FoldLayout();
+        fl.setFoldState(BOOK);
+        c.setLayout(fl);
+        assertEquals(3, c.getComponentCount());
+        assertSame(north, fl.getPrimary());
+        assertSame(center, fl.getSecondary());
+    }
+
+    @FormTest
+    void collapsedSecondaryIsHiddenAndComesBackWhenTheDeviceOpens() {
+        FoldLayout fl = new FoldLayout();
+        fl.setFoldState(FoldState.NONE);
+        Container c = host(fl);
+        Label p = pane("p");
+        Label s = pane("s");
+        c.add(FoldLayout.PRIMARY, p).add(FoldLayout.SECONDARY, s);
+        c.layoutContainer();
+        assertFalse(s.isVisible());
+        fl.setFoldState(BOOK);
+        c.setShouldCalcPreferredSize(true);
+        c.layoutContainer();
+        assertTrue(s.isVisible());
+        assertEquals(190, s.getWidth());
     }
 
     @FormTest
@@ -191,6 +226,22 @@ class FoldLayoutTest extends UITestBase {
             boolean clear = t.getX() + t.getWidth() <= 190 || t.getX() >= 210;
             assertTrue(clear, "tile " + i + " at " + t.getX() + "+" + t.getWidth() + " overlaps the hinge");
         }
+    }
+
+    @FormTest
+    void avoidingLayoutSplitsAtTheMiddleOfThePaddedArea() {
+        FoldAvoidingLayout l = new FoldAvoidingLayout(new GridLayout(1, 2));
+        l.setFoldState(BOOK);
+        Container c = host(l);
+        c.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_PIXELS);
+        c.getAllStyles().setPadding(0, 0, 20, 0);
+        Label a = pane("a");
+        Label b = pane("b");
+        c.add(a).add(b);
+        c.layoutContainer();
+        assertTrue(a.getX() + a.getWidth() <= 190);
+        assertTrue(b.getX() >= 210);
+        assertTrue(a.getX() >= 20, "left padding is kept");
     }
 
     @FormTest

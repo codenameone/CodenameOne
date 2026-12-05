@@ -69,7 +69,7 @@ public abstract class Layout {
         return 300;
     }
 
-    /// Fixes the fold this layout lays out against, instead of the live device fold. Useful for a
+    /// Fixes the fold this layout lays out against (`#equals(Object)` does not compare it), instead of the live device fold. Useful for a
     /// preview, for a large screen that wants a "virtual hinge", and for tests on a device that
     /// does not fold.
     ///

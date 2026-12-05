@@ -101,7 +101,11 @@ public final class FoldState {
         }
         Rectangle r = dp.getFoldBounds(null);
         if (r != null && relativeTo != null) {
-            r = new Rectangle(r.getX() - relativeTo.getAbsoluteX(), r.getY() - relativeTo.getAbsoluteY(),
+            // getAbsoluteX/Y subtract the component's own scroll; a layout works in unscrolled
+            // child coordinates, so add it back or the hinge would move as the container scrolls.
+            int ax = relativeTo.getAbsoluteX() + relativeTo.getScrollX();
+            int ay = relativeTo.getAbsoluteY() + relativeTo.getScrollY();
+            r = new Rectangle(r.getX() - ax, r.getY() - ay,
                     r.getWidth(), r.getHeight());
         }
         return new FoldState(dp.getPosture(), dp.getFoldOrientation(), dp.isSeparating(), r);
