@@ -35,6 +35,8 @@ import com.codename1.backend.security.crypto.PasswordEncoder;
 import com.codenameone.office.api.RegisterDto;
 import com.codenameone.office.api.UserDto;
 
+import com.codenameone.office.server.settings.ServerSettings;
+
 import java.io.IOException;
 
 /// Local accounts. The user name is the e-mail address, folded to lower case by
@@ -56,8 +58,11 @@ public class Accounts {
     private final RegistrationPolicy policy;
     private final Invites invites;
 
+    private final ServerSettings settings;
+
     public Accounts(JdbcUserDetailsManager users, PasswordEncoder encoder,
-            RegistrationPolicy policy, Invites invites) {
+            RegistrationPolicy policy, Invites invites, ServerSettings settings) {
+        this.settings = settings;
         this.users = users;
         this.encoder = encoder;
         this.policy = policy;
@@ -83,6 +88,14 @@ public class Accounts {
         if (users.userExists(username)) {
             throw new ResponseStatusException(409, "That e-mail already has an account");
         }
+        if (settings.stored(ServerSettings.ADMIN_CLAIMED).isEmpty()) {
+            // First run: the first account on a server nobody administers yet becomes its
+            // administrator, whatever the registration mode, so a private server needs no
+            // configuration file to get its first admin.
+            createAdmin(username, password);
+            invites.used(username);
+            return new UserDto(username);
+        }
         policy.check(username, invites.waiting(username));
         create(username, password);
         invites.used(username);
@@ -103,6 +116,9 @@ public class Accounts {
     /// Creates the first admin, or makes the account of that name one.
     @Transactional(rollbackFor = IOException.class)
     public void createAdmin(String username, String password) throws IOException {
+        if (settings.stored(ServerSettings.ADMIN_CLAIMED).isEmpty()) {
+            settings.generated(ServerSettings.ADMIN_CLAIMED, username);
+        }
         if (!users.userExists(username)) {
             users.createUser(User.withUsername(username).password(encoder.encode(password))
                     .roles(ROLE, ADMIN).build());
@@ -130,6 +146,19 @@ public class Accounts {
     void create(String username, String password) throws IOException {
         users.createUser(User.withUsername(username).password(encoder.encode(password))
                 .roles(ROLE).build());
+    }
+
+    /// Whether the account holds [#ADMIN].
+    public boolean isAdmin(String username) {
+        if (!exists(username)) {
+            return false;
+        }
+        for (GrantedAuthority held : users.loadUserByUsername(username).getAuthorities()) {
+            if (("ROLE_" + ADMIN).equals(held.getAuthority())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Whether the account exists.

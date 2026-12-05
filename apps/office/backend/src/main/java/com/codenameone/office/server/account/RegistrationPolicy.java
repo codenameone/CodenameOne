@@ -28,6 +28,9 @@ import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Value;
 
+import com.codenameone.office.server.settings.ServerSettings;
+
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -53,13 +56,17 @@ public class RegistrationPolicy {
     public static final String CLOSED = "closed";
 
     private final String mode;
+    private ServerSettings settings;
     private final List<String> domains;
 
     @Autowired
     public RegistrationPolicy(Config config,
             @Value("${office.registration:}") String mode,
-            @Value("${office.registration.domains:}") String domains) {
+            @Value("${office.registration.domains:}") String domains, ServerSettings settings) {
         this(mode, domains, config.isDevelopmentProfile());
+        // An administrator's stored office.registration replaces the default; a property
+        // still wins, as it does for every server setting.
+        this.settings = settings;
     }
 
     /// The policy itself, for tests: `mode` empty takes the default for the
@@ -91,6 +98,16 @@ public class RegistrationPolicy {
 
     /// `open`, `invite` or `closed`.
     public String mode() {
+        if (settings != null) {
+            try {
+                String chosen = Accounts.email(settings.get(ServerSettings.REGISTRATION, ""));
+                if (OPEN.equals(chosen) || INVITE.equals(chosen) || CLOSED.equals(chosen)) {
+                    return chosen;
+                }
+            } catch (IOException err) {
+                return mode;
+            }
+        }
         return mode;
     }
 
@@ -115,13 +132,13 @@ public class RegistrationPolicy {
     /// The reason `email` may not open an account, or null when it may.
     /// `invited` says whether an invitation for it is waiting.
     public String refusal(String email, boolean invited) {
-        if (CLOSED.equals(mode)) {
+        if (CLOSED.equals(mode())) {
             return "This server is not opening new accounts. Ask its administrator for one.";
         }
         if (!allowsDomain(email)) {
             return "Accounts here are for addresses at " + String.join(", ", domains) + " only.";
         }
-        if (INVITE.equals(mode) && !invited) {
+        if (INVITE.equals(mode()) && !invited) {
             return "Accounts here are by invitation. Ask an administrator to invite "
                     + Accounts.email(email) + ".";
         }

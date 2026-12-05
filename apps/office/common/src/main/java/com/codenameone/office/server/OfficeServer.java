@@ -42,6 +42,7 @@ import com.codenameone.office.api.ApiKeysApi;
 import com.codenameone.office.api.DocumentApi;
 import com.codenameone.office.api.KeyApi;
 import com.codenameone.office.api.PolicyApi;
+import com.codenameone.office.api.ServerSettingsApi;
 import com.codenameone.office.api.WorkflowApi;
 
 import java.io.ByteArrayInputStream;
@@ -90,6 +91,7 @@ public final class OfficeServer {
     private static DocumentApi documents;
     private static AccountApi account;
     private static ApiKeysApi apiKeys;
+    private static ServerSettingsApi serverSettings;
     private static KeyApi keys;
     private static PolicyApi policy;
     private static WorkflowApi workflows;
@@ -212,6 +214,7 @@ public final class OfficeServer {
         documents = RestClients.create(DocumentApi.class, base);
         account = RestClients.create(AccountApi.class, base);
         apiKeys = RestClients.create(ApiKeysApi.class, base);
+        serverSettings = RestClients.create(ServerSettingsApi.class, base);
         keys = RestClients.create(KeyApi.class, base);
         policy = RestClients.create(PolicyApi.class, base);
         workflows = RestClients.create(WorkflowApi.class, base);
@@ -318,6 +321,15 @@ public final class OfficeServer {
     /// the client, or `null` before [#connect]
     public static ApiKeysApi apiKeys() {
         return apiKeys;
+    }
+
+    /// The server settings client, which only an administrator may use.
+    ///
+    /// #### Returns
+    ///
+    /// the client, or `null` before [#connect]
+    public static ServerSettingsApi serverSettings() {
+        return serverSettings;
     }
 
     /// The approval and submission API.

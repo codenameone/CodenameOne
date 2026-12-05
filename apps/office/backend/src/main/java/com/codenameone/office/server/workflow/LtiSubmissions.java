@@ -30,6 +30,7 @@ import com.codename1.backend.annotations.Value;
 import com.codename1.backend.security.oauth2.jwt.Jwt;
 import com.codenameone.office.server.Ids;
 import com.codenameone.office.server.documents.Documents;
+import com.codenameone.office.server.settings.ServerSettings;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -116,26 +117,25 @@ public class LtiSubmissions {
     /// How long a file link handed to a platform stays valid.
     static final long LINK_SECONDS = 24L * 3600L;
 
-    private final Map<String, Platform> platforms;
+    private final ServerSettings settings;
     private final LtiLaunchRecordRepository launches;
     private final Documents documents;
-    private final byte[] linkSecret;
     private final String publicUrl;
     private ToolFactory tools;
 
     /// The submissions for the configured platforms, signing with the tool key that
     /// `LtiJwksEndpoint` publishes. File links are signed with `office.lti.file-secret`;
-    /// when it is unset a random secret is drawn, so links stop working on a restart.
-    public LtiSubmissions(@Value("${office.lti.platforms:}") String config, LtiLaunchRecordRepository launches,
+    /// when no property sets it the server generates one and keeps it in [ServerSettings],
+    /// so links survive a restart. Platforms are those of `office.lti.platforms` and those
+    /// an administrator added; both are read on every use, so a change needs no restart.
+    public LtiSubmissions(ServerSettings settings, LtiLaunchRecordRepository launches,
             LtiJwksEndpoint keys, Documents documents,
-            @Value("${office.lti.file-secret:}") String fileSecret,
             @Value("${cn1.security.authorizationserver.issuer:}") String publicUrl) throws IOException {
-        this.platforms = parse(config);
+        this.settings = settings;
+        parse(settings.explicit(ServerSettings.LTI_PLATFORMS));
         this.launches = launches;
         this.documents = documents;
         this.tools = keys::tool;
-        this.linkSecret = fileSecret == null || fileSecret.isEmpty() ? Crypto.randomBytes(32)
-                : fileSecret.getBytes("UTF-8");
         String base = publicUrl == null ? "" : publicUrl.trim();
         this.publicUrl = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
     }
@@ -147,8 +147,38 @@ public class LtiSubmissions {
     }
 
     /// The platform registered for an issuer, or null.
-    public Platform platform(String issuer) {
-        return issuer == null ? null : platforms.get(issuer);
+    public Platform platform(String issuer) throws IOException {
+        return issuer == null ? null : platforms().get(issuer);
+    }
+
+    /// A platform record, for the settings API that stores administrator-added platforms.
+    public static Platform newPlatform(String issuer, String clientId, String tokenUrl, String jwksUrl) {
+        return new Platform(issuer, clientId, tokenUrl, jwksUrl);
+    }
+
+    /// Every platform in force: the configured ones, then those an administrator added
+    /// whose issuer no property already names.
+    public Map<String, Platform> platforms() throws IOException {
+        Map<String, Platform> out = parse(settings.stored(ServerSettings.LTI_PLATFORMS));
+        out.putAll(parse(settings.explicit(ServerSettings.LTI_PLATFORMS)));
+        return out;
+    }
+
+    /// The platforms an administrator added, in the stored `office.lti.platforms` form.
+    public static String format(Map<String, Platform> platforms) {
+        StringBuilder b = new StringBuilder();
+        for (Platform p : platforms.values()) {
+            if (b.length() > 0) {
+                b.append(';');
+            }
+            b.append(p.getIssuer()).append('|').append(p.getClientId()).append('|')
+                    .append(p.getTokenUrl()).append('|').append(p.getJwksUrl());
+        }
+        return b.toString();
+    }
+
+    private byte[] linkSecret() throws IOException {
+        return settings.secret(ServerSettings.LTI_FILE_SECRET).getBytes("UTF-8");
     }
 
     /// Verifies a launch `id_token` for an LTI target against its platform and records it.
@@ -261,9 +291,9 @@ public class LtiSubmissions {
     /// The signed link token for the record's current file: `id.version.expiry.hmac`, the
     /// HMAC-SHA256 under the link secret covering the record (and so the document), the
     /// file version and the expiry.
-    String token(LtiLaunchRecord r, long expiresAt) throws IOException {
+    public String token(LtiLaunchRecord r, long expiresAt) throws IOException {
         String payload = r.getId() + "." + r.getFileVersion() + "." + expiresAt;
-        return payload + "." + Ids.hex(Crypto.hmacSha256(linkSecret, payload.getBytes("UTF-8")));
+        return payload + "." + Ids.hex(Crypto.hmacSha256(linkSecret(), payload.getBytes("UTF-8")));
     }
 
     /// The record whose file `token` names, when the token is authentic, unexpired and for
@@ -279,7 +309,7 @@ public class LtiSubmissions {
             return null;
         }
         String payload = token.substring(0, c);
-        byte[] expected = Ids.hex(Crypto.hmacSha256(linkSecret, payload.getBytes("UTF-8"))).getBytes("UTF-8");
+        byte[] expected = Ids.hex(Crypto.hmacSha256(linkSecret(), payload.getBytes("UTF-8"))).getBytes("UTF-8");
         if (!Crypto.equalsConstantTime(expected, token.substring(c + 1).getBytes("UTF-8"))) {
             return null;
         }
@@ -369,7 +399,7 @@ public class LtiSubmissions {
         return false;
     }
 
-    static Map<String, Platform> parse(String config) {
+    public static Map<String, Platform> parse(String config) {
         Map<String, Platform> out = new HashMap<>();
         if (config == null) {
             return out;

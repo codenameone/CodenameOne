@@ -194,6 +194,9 @@ public final class HostCommands {
         set.add(new OfficeCommand("file.apiKeys", "File", "File", "API keys", FontImage.MATERIAL_KEY,
                 a -> com.codenameone.office.server.ApiKeysUi.show())
                 .hide().keywords("account settings token integration automation"));
+        set.add(new OfficeCommand("file.serverSettings", "File", "File", "Server settings", FontImage.MATERIAL_ADMIN_PANEL_SETTINGS,
+                a -> com.codenameone.office.server.ServerSettingsUi.show())
+                .hide().keywords("admin administrator secret lti scim registration sign-in storage"));
         set.add(new OfficeCommand("file.submit", "File", "File", "Submit", FontImage.MATERIAL_SEND, a -> {
             com.codenameone.office.workflow.ApprovalsUi.Doc d = host.approvalDoc();
             if (d == null) {

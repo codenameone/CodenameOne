@@ -1,0 +1,137 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.server;
+
+import com.codename1.backend.Config;
+import com.codename1.backend.annotations.Autowired;
+import com.codename1.backend.test.BackendTest;
+import com.codename1.backend.test.MockMvc;
+import com.codename1.backend.test.MockRequestBuilder;
+import com.codenameone.office.server.account.DemoAccounts;
+import com.codenameone.office.server.documents.Documents;
+import com.codenameone.office.server.policy.Policies;
+import com.codenameone.office.server.settings.ServerSettingRepository;
+import com.codenameone.office.server.settings.ServerSettings;
+import com.codenameone.office.server.workflow.LtiJwksEndpoint;
+import com.codenameone.office.server.workflow.LtiLaunchRecord;
+import com.codenameone.office.server.workflow.LtiLaunchRecordRepository;
+import com.codenameone.office.server.workflow.LtiSubmissions;
+import org.junit.jupiter.api.Test;
+
+import static com.codename1.backend.test.MockMvcRequestBuilders.get;
+import static com.codename1.backend.test.MockMvcRequestBuilders.post;
+import static com.codename1.backend.test.MockMvcRequestBuilders.put;
+import static com.codename1.backend.test.SecurityMockMvcRequestPostProcessors.jwt;
+import static com.codenameone.office.server.Http.as;
+import static com.codenameone.office.server.Http.json;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// The database-backed server settings: a generated LTI file-link secret survives a
+/// restart, only an administrator reaches `/api/settings`, a custom secret set there
+/// invalidates the links signed before it, and a platform added there is the one a launch
+/// resolves.
+@BackendTest
+class ServerSettingsTest {
+    @Autowired
+    private MockMvc mvc;
+    @Autowired
+    private LtiSubmissions lti;
+    @Autowired
+    private LtiLaunchRecordRepository launches;
+    @Autowired
+    private ServerSettingRepository store;
+    @Autowired
+    private Config config;
+    @Autowired
+    private Policies policies;
+    @Autowired
+    private Documents documents;
+    @Autowired
+    private LtiJwksEndpoint keys;
+
+    private static MockRequestBuilder admin(MockRequestBuilder r) {
+        return r.with(jwt().subject(DemoAccounts.ALICE).authorities("ROLE_USER", "ROLE_ADMIN"));
+    }
+
+    private LtiLaunchRecord launch() throws Exception {
+        LtiLaunchRecord r = new LtiLaunchRecord();
+        r.setId(Ids.next());
+        r.setUsername(DemoAccounts.BOB);
+        r.setTargetId("t-" + r.getId());
+        r.setFileData("ZmlsZQ==");
+        launches.insert(r);
+        return r;
+    }
+
+    private long later() {
+        return System.currentTimeMillis() / 1000L + 3600L;
+    }
+
+    @Test
+    void restartKeepsTheLtiFileLinkValid() throws Exception {
+        LtiLaunchRecord r = launch();
+        String token = lti.token(r, later());
+        assertNotNull(lti.file(token, System.currentTimeMillis() / 1000L));
+        // a restart: fresh beans over the same database
+        LtiSubmissions restarted = new LtiSubmissions(new ServerSettings(store, config, policies), launches,
+                keys, documents, "");
+        assertNotNull(restarted.file(token, System.currentTimeMillis() / 1000L), "link died on restart");
+    }
+
+    @Test
+    void onlyAnAdministratorReachesSettings() throws Exception {
+        assertEquals(403, Http.status(mvc, as(get("/api/settings"), DemoAccounts.BOB)));
+        assertEquals(403, Http.status(mvc, as(json(post("/api/settings/secrets/lti-file"), "{}"),
+                DemoAccounts.BOB)));
+        assertEquals(200, Http.status(mvc, admin(get("/api/settings"))));
+    }
+
+    @Test
+    void customSecretInvalidatesOldLinks() throws Exception {
+        LtiLaunchRecord r = launch();
+        String old = lti.token(r, later());
+        assertNotNull(lti.file(old, System.currentTimeMillis() / 1000L));
+        String body = Http.body(mvc, admin(json(post("/api/settings/secrets/lti-file"),
+                "{\"value\":\"a-custom-secret-of-length\"}")));
+        assertTrue(body.indexOf("a-custom-secret-of-length") >= 0, body);
+        assertNull(lti.file(old, System.currentTimeMillis() / 1000L), "old link still valid");
+        assertNotNull(lti.file(lti.token(r, later()), System.currentTimeMillis() / 1000L));
+        String log = policies.audit().toString();
+        assertTrue(log.indexOf(ServerSettings.LTI_FILE_SECRET) >= 0, log);
+        assertTrue(log.indexOf("a-custom-secret-of-length") < 0, "the audit log never carries a secret");
+    }
+
+    @Test
+    void platformAddedThroughTheApiIsUsed() throws Exception {
+        assertNull(lti.platform("https://lms2.test"));
+        assertEquals(200, Http.status(mvc, admin(json(put("/api/settings/lti"),
+                "{\"issuer\":\"https://lms2.test\",\"clientId\":\"c2\",\"tokenUrl\":\"https://lms2.test/token\","
+                        + "\"jwksUrl\":\"https://lms2.test/jwks\"}"))));
+        assertEquals("c2", lti.platform("https://lms2.test").getClientId());
+        // the configured platform is still there
+        assertNotNull(lti.platform("https://lms.test"));
+    }
+}

@@ -126,4 +126,5 @@ insert.receipt	yes
 file.startApproval	yes
 file.approvals	yes
 file.apiKeys	yes
+file.serverSettings	yes
 file.submit	yes

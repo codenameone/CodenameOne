@@ -29,6 +29,8 @@ import com.codename1.backend.annotations.Value;
 import com.codename1.backend.security.crypto.Jwk;
 import com.codename1.backend.security.crypto.KeyFiles;
 
+import com.codenameone.office.server.settings.ServerSettings;
+
 import java.io.IOException;
 
 /// Publishes the LTI tool's public keys at [#PATH], the "public keyset URL" an LMS
@@ -40,20 +42,28 @@ public class LtiJwksEndpoint {
     public static final String PATH = "/lti/jwks";
 
     private final String keyPath;
+    private final ServerSettings settings;
 
-    /// The endpoint for the configured key.
-    public LtiJwksEndpoint(@Value("${office.lti.tool-key:}") String keyPath) {
+    /// The endpoint for the key file `office.lti.tool-key` names, or, with none configured,
+    /// for a key the server generates once and keeps in [ServerSettings], so the platforms
+    /// that registered its JWKS keep trusting it across restarts.
+    public LtiJwksEndpoint(@Value("${office.lti.tool-key:}") String keyPath, ServerSettings settings) {
         this.keyPath = keyPath;
+        this.settings = settings;
     }
 
-    /// The tool for the configured key, or null when none is configured.
+    private byte[] storedKey() throws IOException {
+        return settings.rsaKey(ServerSettings.LTI_TOOL_KEY);
+    }
+
+    /// The tool for the configured key, or for the stored one when none is configured.
     ///
     /// #### Parameters
     ///
     /// - `clientId`: the client id the platform issued to Office
     public LtiTool tool(String clientId) throws IOException {
         if (keyPath == null || keyPath.isEmpty()) {
-            return null;
+            return new LtiTool(Jwk.ofPrivateKey(storedKey()), clientId);
         }
         return new LtiTool(Jwk.ofPrivateKey(KeyFiles.readPrivateKey(keyPath)), clientId);
     }
@@ -61,8 +71,7 @@ public class LtiJwksEndpoint {
     /// The JWK Set.
     @GetMapping(PATH)
     public HttpServer.Response jwks() throws IOException {
-        LtiTool t = tool("");
-        String json = t == null ? "{\"keys\":[]}" : t.jwks();
+        String json = tool("").jwks();
         return new HttpServer.Response(200, "application/json", json.getBytes("UTF-8"));
     }
 }

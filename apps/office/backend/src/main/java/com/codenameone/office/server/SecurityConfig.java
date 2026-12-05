@@ -52,6 +52,9 @@ import com.codenameone.office.server.apikeys.ApiKeyFilter;
 import com.codenameone.office.server.apikeys.ApiKeys;
 import com.codenameone.office.server.scim.ScimEndpoint;
 
+import com.codename1.backend.security.oauth2.server.authorization.AuthorizationServerKeys;
+import com.codename1.backend.security.crypto.Jwk;
+import com.codenameone.office.server.settings.ServerSettings;
 import java.io.IOException;
 
 /// Who may call what.
@@ -119,7 +122,15 @@ public class SecurityConfig {
     }
 
     @Bean
-    public JwkSource signingKeys(Config config) throws IOException {
+    public JwkSource signingKeys(Config config, ServerSettings settings) throws IOException {
+        String listed = config.get(AuthorizationServerKeys.KEYS, "");
+        if ((listed == null || listed.trim().isEmpty()) && !config.isDevelopmentProfile()) {
+            // No key file configured: sign with a key generated once and kept in the
+            // database, so a private server needs no configuration and its tokens keep
+            // verifying across restarts.
+            return AuthorizationServerKeys.of(java.util.Collections.singletonList(AuthorizationServerKeys.usable(
+                    Jwk.ofPrivateKey(settings.rsaKey(ServerSettings.SIGNING_KEY)), "the stored key")));
+        }
         return AccountSecurity.signingKeys(config);
     }
 

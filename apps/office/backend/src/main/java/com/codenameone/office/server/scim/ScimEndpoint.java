@@ -41,6 +41,8 @@ import com.codename1.backend.security.core.userdetails.UserDetails;
 import com.codenameone.office.server.Ids;
 import com.codenameone.office.server.account.Accounts;
 
+import com.codenameone.office.server.settings.ServerSettings;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -74,23 +76,37 @@ public class ScimEndpoint {
     private final JdbcUserDetailsManager users;
     private final Accounts accounts;
     private final Grants grants;
-    private final byte[] token;
+    private final byte[] configured;
+    private final ServerSettings settings;
 
     public ScimEndpoint(ScimUserRepository scimUsers, ScimGroupRepository scimGroups,
             GroupMemberRepository members, JdbcUserDetailsManager users, Accounts accounts,
-            Grants grants, @Value("${office.scim.token:}") String token) {
+            Grants grants, @Value("${office.scim.token:}") String token, ServerSettings settings) {
+        this.settings = settings;
         this.scimUsers = scimUsers;
         this.scimGroups = scimGroups;
         this.members = members;
         this.users = users;
         this.accounts = accounts;
         this.grants = grants;
-        this.token = token == null ? new byte[0] : token.getBytes(StandardCharsets.UTF_8);
+        this.configured = token == null ? new byte[0] : token.trim().getBytes(StandardCharsets.UTF_8);
+    }
+
+    // An administrator sets or rotates the token through the server settings; a property
+    // still wins. No token is generated on first start: one nobody was shown would only
+    // turn SCIM's 404 into a 401, so the service stays off until an administrator rotates
+    // one into force.
+    private byte[] token() {
+        if (configured.length > 0) {
+            return configured;
+        }
+        return settings.stored(ServerSettings.SCIM_TOKEN).getBytes(StandardCharsets.UTF_8);
     }
 
     /// Whether `authorization` carries the configured token, compared in time
     /// that does not depend on where the two differ.
     boolean authorized(String authorization) {
+        byte[] token = token();
         if (token.length == 0 || authorization == null || !authorization.startsWith("Bearer ")) {
             return false;
         }
@@ -106,7 +122,7 @@ public class ScimEndpoint {
     }
 
     private HttpServer.Response refused() {
-        return token.length == 0 ? error(404, "Not found") : error(401, "Bad or missing bearer token");
+        return token().length == 0 ? error(404, "Not found") : error(401, "Bad or missing bearer token");
     }
 
     // ---- users
