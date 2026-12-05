@@ -58,6 +58,11 @@
 @property (nonatomic, assign) float bearingY;    // bbox.origin.y — distance baseline → bbox bottom (CT y-up)
 @property (nonatomic, assign) float bboxWidth;   // bbox.size.width  (no padding)
 @property (nonatomic, assign) float bboxHeight;  // bbox.size.height (no padding)
+// Non-nil for a glyph too large to pack (bigger than the per-glyph cap,
+// e.g. a 20mm Material icon at 360+ px): it is rasterised into a texture
+// of its own at (0, 0), and atlasX/atlasY index that texture instead of
+// the atlas. Retained by the slot.
+@property (nonatomic, retain, nullable) id<MTLTexture> ownTexture;
 @end
 
 @interface CN1MetalGlyphAtlas : NSObject

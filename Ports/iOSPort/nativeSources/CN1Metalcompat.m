@@ -1433,9 +1433,10 @@ void CN1MetalDrawString(NSString *str, CN1Font *font, int color, int alpha, int 
             // can trigger tryGrowAtlas, which replaces the MTLTexture and
             // doubles textureWidth/Height. Capturing before the loop would
             // sample a freed texture / wrong UVs for everything past the grow.
-            id<MTLTexture> atlasTex = atlas.texture;
-            int textureW = atlas.textureWidth;
-            int textureH = atlas.textureHeight;
+            // An oversized glyph lives in a texture of its own (#6393).
+            id<MTLTexture> atlasTex = slot.ownTexture != nil ? slot.ownTexture : atlas.texture;
+            int textureW = slot.ownTexture != nil ? slot.width : atlas.textureWidth;
+            int textureH = slot.ownTexture != nil ? slot.height : atlas.textureHeight;
 
             // Slot bitmap covers (bbox + 2px padding). Place the slot's
             // top-left so the glyph art lines up with where CT expects:

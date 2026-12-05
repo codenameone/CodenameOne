@@ -46,7 +46,12 @@
 #define CN1_METAL_ATLAS_MAX_W     2048
 #define CN1_METAL_ATLAS_MAX_H     2048
 #define CN1_METAL_ATLAS_PADDING   1
-#define CN1_METAL_ATLAS_GLYPH_MAX 256  // sanity limit on per-glyph bitmap dim
+#define CN1_METAL_ATLAS_GLYPH_MAX 256  // largest glyph packed into the shared atlas
+// Glyphs above CN1_METAL_ATLAS_GLYPH_MAX get a texture of their own instead of
+// being dropped (issue #6393: a 20mm Material icon is 360-400px on an iPhone
+// and drew nothing at all). This cap only guards the bitmap allocation against
+// absurd font metrics; it is far below every Metal device's 8192 texture limit.
+#define CN1_METAL_OVERSIZE_GLYPH_MAX 4096
 
 extern id<MTLDevice> CN1MetalDevice(void);
 
@@ -75,6 +80,12 @@ static int                     atlasCacheCount = 0;
 static uint64_t                atlasCacheTick = 0;
 
 @implementation CN1MetalGlyphSlot
+- (void)dealloc {
+    [_ownTexture release]; _ownTexture = nil;
+#ifndef CN1_USE_ARC
+    [super dealloc];
+#endif
+}
 @end
 
 @interface CN1MetalGlyphAtlas () {
@@ -319,38 +330,56 @@ static int cn1AtlasInitialDim(void) {
 
     int gw = (int)ceilf((float)bbox.size.width)  + 2 * CN1_METAL_ATLAS_PADDING;
     int gh = (int)ceilf((float)bbox.size.height) + 2 * CN1_METAL_ATLAS_PADDING;
-    // Refuse oversized glyphs: protects the bitmap allocation if a font
-    // returns absurd metrics. A 256x256 cap is plenty for system text.
-    if (gw > CN1_METAL_ATLAS_GLYPH_MAX || gh > CN1_METAL_ATLAS_GLYPH_MAX) return nil;
-
-    // Shelf-pack: open a new shelf if current one is too narrow to fit.
-    if (_cursorX + gw > _textureWidth - CN1_METAL_ATLAS_PADDING) {
-        _shelfY += _shelfHeight + CN1_METAL_ATLAS_PADDING;
-        _cursorX = CN1_METAL_ATLAS_PADDING;
-        _shelfHeight = 0;
-    }
-    // Grow while the glyph fails to fit in EITHER dimension. Testing height
-    // alone was sufficient only because the atlas used to start at 1024 with
-    // glyphs capped at CN1_METAL_ATLAS_GLYPH_MAX (256), so a fresh shelf always
-    // had room across and the width test could never fire. At the smaller
-    // starting sizes cn1AtlasInitialDim now allows, a glyph can be as wide as
-    // the whole atlas -- and without a width test the slot below is handed to
-    // replaceRegion: as a region running past the texture edge.
-    //
-    // tryGrowAtlas drops every slot and resets the shelf cursor to the origin
-    // of the new, larger texture, so each iteration re-tests against it and the
-    // loop terminates either by fitting or by hitting the growth ceiling.
-    while (_cursorX + gw > _textureWidth - CN1_METAL_ATLAS_PADDING ||
-           _shelfY + gh > _textureHeight - CN1_METAL_ATLAS_PADDING) {
-        if (![self tryGrowAtlas]) {
-            return nil;
+    // A glyph above the packing cap (large icon-font glyphs, display-size
+    // text) is rasterised into a texture of its own. Dropping it, as this
+    // once did, left the space reserved and drew nothing (#6393).
+    BOOL oversize = (gw > CN1_METAL_ATLAS_GLYPH_MAX || gh > CN1_METAL_ATLAS_GLYPH_MAX);
+    if (gw > CN1_METAL_OVERSIZE_GLYPH_MAX || gh > CN1_METAL_OVERSIZE_GLYPH_MAX) return nil;
+    id<MTLTexture> targetTex = _texture;
+    id<MTLTexture> ownTex = nil;
+    int slotX = 0;
+    int slotY = 0;
+    if (oversize) {
+        id<MTLDevice> device = CN1MetalDevice();
+        if (device == nil) return nil;
+        MTLTextureDescriptor *desc = [MTLTextureDescriptor
+            texture2DDescriptorWithPixelFormat:(_isColor ? MTLPixelFormatBGRA8Unorm : MTLPixelFormatR8Unorm)
+            width:(NSUInteger)gw height:(NSUInteger)gh mipmapped:NO];
+        desc.usage = MTLTextureUsageShaderRead;
+        ownTex = [device newTextureWithDescriptor:desc];
+        CN1_TEX_NOTE("glyphOversize", ownTex);
+        if (ownTex == nil) return nil;
+        targetTex = ownTex;
+    } else {
+        // Shelf-pack: open a new shelf if current one is too narrow to fit.
+        if (_cursorX + gw > _textureWidth - CN1_METAL_ATLAS_PADDING) {
+            _shelfY += _shelfHeight + CN1_METAL_ATLAS_PADDING;
+            _cursorX = CN1_METAL_ATLAS_PADDING;
+            _shelfHeight = 0;
         }
-    }
-    if (gh > _shelfHeight) _shelfHeight = gh;
+        // Grow while the glyph fails to fit in EITHER dimension. Testing height
+        // alone was sufficient only because the atlas used to start at 1024 with
+        // glyphs capped at CN1_METAL_ATLAS_GLYPH_MAX (256), so a fresh shelf always
+        // had room across and the width test could never fire. At the smaller
+        // starting sizes cn1AtlasInitialDim now allows, a glyph can be as wide as
+        // the whole atlas -- and without a width test the slot below is handed to
+        // replaceRegion: as a region running past the texture edge.
+        //
+        // tryGrowAtlas drops every slot and resets the shelf cursor to the origin
+        // of the new, larger texture, so each iteration re-tests against it and the
+        // loop terminates either by fitting or by hitting the growth ceiling.
+        while (_cursorX + gw > _textureWidth - CN1_METAL_ATLAS_PADDING ||
+               _shelfY + gh > _textureHeight - CN1_METAL_ATLAS_PADDING) {
+            if (![self tryGrowAtlas]) {
+                return nil;
+            }
+        }
+        if (gh > _shelfHeight) _shelfHeight = gh;
 
-    int slotX = _cursorX;
-    int slotY = _shelfY;
-    _cursorX += gw + CN1_METAL_ATLAS_PADDING;
+        slotX = _cursorX;
+        slotY = _shelfY;
+        _cursorX += gw + CN1_METAL_ATLAS_PADDING;
+    }
 
     // Rasterise into a local buffer. Monochrome fonts use DeviceGray +
     // kCGImageAlphaNone + white fill: CTFontDrawGlyphs paints the glyph paths
@@ -372,7 +401,10 @@ static int cn1AtlasInitialDim(void) {
     int bytesPerPixel = _isColor ? 4 : 1;
     size_t bytesPerRow = (size_t)gw * (size_t)bytesPerPixel;
     void *pixels = calloc((size_t)gh * bytesPerRow, 1);
-    if (pixels == NULL) return nil;
+    if (pixels == NULL) {
+        [ownTex release];
+        return nil;
+    }
     CGColorSpaceRef cs = _isColor ? CGColorSpaceCreateDeviceRGB()
                                   : CGColorSpaceCreateDeviceGray();
     CGBitmapInfo bitmapInfo = _isColor
@@ -384,6 +416,7 @@ static int cn1AtlasInitialDim(void) {
     CGColorSpaceRelease(cs);
     if (ctx == NULL) {
         free(pixels);
+        [ownTex release];
         return nil;
     }
     if (!_isColor) {
@@ -417,7 +450,7 @@ static int cn1AtlasInitialDim(void) {
     }
     CGContextRelease(ctx);
 
-    [_texture replaceRegion:MTLRegionMake2D((NSUInteger)slotX, (NSUInteger)slotY,
+    [targetTex replaceRegion:MTLRegionMake2D((NSUInteger)slotX, (NSUInteger)slotY,
                                             (NSUInteger)gw, (NSUInteger)gh)
                 mipmapLevel:0
                   withBytes:pixels
@@ -433,6 +466,10 @@ static int cn1AtlasInitialDim(void) {
     slot.bearingY = (float)bbox.origin.y;
     slot.bboxWidth = (float)bbox.size.width;
     slot.bboxHeight = (float)bbox.size.height;
+    if (ownTex != nil) {
+        slot.ownTexture = ownTex;   // retained by the property
+        [ownTex release];           // drop the +1 from newTextureWithDescriptor:
+    }
     _slots[key] = slot;
     return slot;
 }
