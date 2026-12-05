@@ -165,11 +165,14 @@ public class SecurityConfig {
     @Order(1)
     public SecurityFilterChain signIn(HttpSecurity http, Config config,
             @Value("${" + AccountSecurity.ISSUER_KEY + ":}") String issuer,
+            @Value("${cn1.server.port:8080}") int port,
             @Value("${office.signin.per-minute:10}") int signInsPerMinute,
             @Value("${office.federation.trusted-email:}") String trustedEmail,
             FederatedAccounts federated, JdbcUserDetailsManager users) throws IOException {
         final FederatedSignIn providers = new FederatedSignIn(federated, users, trustedEmail);
-        AccountSecurity.signInChain(http, issuer, signInsPerMinute, AUDIENCE)
+        // The issuer has a first-run default; see tokenIssuer.
+        AccountSecurity.signInChain(http, tokenIssuer(issuer, config, port),
+                signInsPerMinute, AUDIENCE)
                 .formLogin(form -> form.successHandler(providers::passwordSignedIn));
         if (!ClientRegistrations.fromConfig(config).isEmpty()) {
             http.oauth2Login(oauth2 -> oauth2
@@ -219,9 +222,24 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /// The issuer tokens are signed and checked with. A PRIVATE SERVER STARTED
+    /// WITH NO CONFIGURATION AT ALL has to boot, and the authorization server
+    /// refuses to start without an issuer outside the development profile, so a
+    /// jar run from an empty directory died before its first request. With none
+    /// configured the issuer is this machine on the port it listens on, the
+    /// address a first run is reached at; a server reached from elsewhere sets
+    /// the issuer. The signing chain and the API's decoder must agree on it.
+    static String tokenIssuer(String configured, Config config, int port) {
+        if (configured != null && configured.length() > 0 || config.isDevelopmentProfile()) {
+            return configured;
+        }
+        return "http://localhost:" + port;
+    }
+
     @Bean
     @Order(3)
-    public SecurityFilterChain api(HttpSecurity http, JwkSource signingKeys,
+    public SecurityFilterChain api(HttpSecurity http, JwkSource signingKeys, Config config,
+            @Value("${cn1.server.port:8080}") int port,
             @Value("${" + AccountSecurity.ISSUER_KEY + ":}") String issuer,
             JdbcUserDetailsManager users) throws IOException {
         http.securityMatcher("/api/**")
@@ -235,7 +253,8 @@ public class SecurityConfig {
                                 "/api/account/register")).permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.decoder(
-                        AccountSecurity.tokenDecoder(signingKeys, issuer, AUDIENCE))
+                        AccountSecurity.tokenDecoder(signingKeys,
+                                tokenIssuer(issuer, config, port), AUDIENCE))
                         .jwtAuthenticationConverter(AccountSecurity.accountRoles(users))));
         return http.build();
     }

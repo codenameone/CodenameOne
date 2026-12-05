@@ -328,9 +328,18 @@ public final class AccountSecurity {
             .rateLimit("/login", RateLimitKeys.clientAddress(),
                     new InMemoryRateLimiter(signInsPerMinute, 60))
             .authorizationServer(server -> server
-                    .settings(AuthorizationServerSettings.builder()
-                            .defaultAudience(audience).build()));
+                    .settings(issuerSettings(issuer).defaultAudience(audience).build()));
         return http;
+    }
+
+    /// The settings builder with `issuer` when one is given; without one the
+    /// authorization server reads the configured setting itself.
+    private static AuthorizationServerSettings.Builder issuerSettings(String issuer) {
+        AuthorizationServerSettings.Builder b = AuthorizationServerSettings.builder();
+        if (issuer != null && issuer.length() > 0) {
+            b.issuer(issuer);
+        }
+        return b;
     }
 
     /// Where an identity provider posts its SAML answer, under the runtime's
