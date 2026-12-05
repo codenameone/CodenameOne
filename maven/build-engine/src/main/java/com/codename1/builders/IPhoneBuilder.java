@@ -7429,6 +7429,13 @@ public class IPhoneBuilder extends Executor {
                     || vpnTunnelBuilder.isEnabled()
                     || documentProviderEnabled
                     || inviteAppClipTargetWanted
+                    // The ARC sources (CN1Vision.m and its siblings) get their
+                    // per-file -fobjc-arc from arcPhaseFixScript, which runs only
+                    // inside this block. An app with Vision and no pods or
+                    // extension got the define switched on and no flag, and
+                    // failed on the file's own "#error ... requires ARC".
+                    || usesCn1Vision || usesCn1Language || usesCn1Inference
+                    || usesWebRtc
                     || hasAppExtensionArchives(appExtensionArchiveDir);
             if (needsXcodeProjectMutation) {
                 try {

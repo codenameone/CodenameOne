@@ -69,6 +69,19 @@ public class InviteAppClipProjectMutationTest {
     }
 
     @Test
+    void arcSourcesAreEnoughToMutateTheProject() throws IOException {
+        String source = source();
+        int at = source.indexOf("boolean needsXcodeProjectMutation =");
+        String condition = source.substring(at, source.indexOf("if (needsXcodeProjectMutation)", at));
+        String[] flags = {"usesCn1Vision", "usesCn1Language", "usesCn1Inference", "usesWebRtc"};
+        for (String flag : flags) {
+            assertTrue(condition.contains(flag), flag + " switches on a source that requires "
+                    + "-fobjc-arc, which only the mutation block adds; without pods the file "
+                    + "fails on its own #error");
+        }
+    }
+
+    @Test
     void theGlobalDeploymentPassLeavesTheClipAlone() throws IOException {
         // fix_xcode_schemes.rb runs twice -- again after pods integration --
         // and the global pass rewrites IPHONEOS_DEPLOYMENT_TARGET on every
