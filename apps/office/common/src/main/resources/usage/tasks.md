@@ -1,0 +1,21 @@
+# Tasks
+
+One section per task page; `UsageDocs.tasks()` lists them and the guide's index links each.
+
+## task.trackChanges
+Turn on Track changes on the Review tab before you edit; while it is on, every insertion and deletion is recorded under your author name, set in Tracking options. Use Next change and Previous change to step through the edits, Accept or Reject for the one at the caret, or Accept all and Reject all for every change at once. Changes lists them all with their authors, and Markup chooses how much of the markup the page shows.
+
+## task.share
+Save the file to a server, then choose Share in the File menu. The sharing dialog sets who can view or edit the file and creates links to it. A sensitivity label on the file, and your organization's privacy settings, can limit what the dialog allows; a student account may not be allowed public links.
+
+## task.macro
+Open the script editor with Macros on the Tools tab to write, run and manage the scripts saved with the file. A script reaches the open file through the office object and can run any command by its id, which this guide shows on every command page. To start from what you do by hand, choose Record macro, run the commands, and choose it again to stop: the recording opens in the script editor to be named and saved with the file.
+
+## task.submitAssignment
+With the assignment's file open, choose Submit in the File menu to send it for review in the workflow it belongs to. The app tells you when the file is not part of a workflow, so a file you created yourself cannot be submitted this way.
+
+## task.encrypt
+Choose Encrypt in the File menu and set a password; from then on the file cannot be opened without it. Run the command again to remove the password. Nobody can recover a lost password, so keep it somewhere safe.
+
+## task.joinGroup
+In a classroom, choose Join a classroom on the Tools tab, under Classroom, pick your teacher's device from the ones in range and type the code your teacher shows. Joining classes and groups through a server is still being built, and this guide describes it once it is in the app.

@@ -115,23 +115,56 @@ public final class UsageDocs {
         return out;
     }
 
-    /// The docs bundled with the app, read when help opens (rarely, so not kept).
+    /// The docs bundled with the app, read when help opens (rarely, so not kept): the command
+    /// entries, the settings entries and the task pages, which share one format.
     ///
     /// #### Returns
     ///
-    /// the bundled docs, empty when the file is missing
+    /// the bundled docs, empty when no file is there
     public static UsageDocs bundled() {
-        InputStream in = UsageDocs.class.getResourceAsStream("/usage/commands.md"); //NOPMD CloseResource - closed by Util.cleanup in the finally
-        if (in == null) {
-            return new UsageDocs();
+        StringBuilder all = new StringBuilder();
+        String[] files = {"/usage/commands.md", "/usage/settings.md", "/usage/tasks.md"};
+        for (String name : files) {
+            InputStream in = UsageDocs.class.getResourceAsStream(name); //NOPMD CloseResource - closed by Util.cleanup in the finally
+            if (in == null) {
+                continue;
+            }
+            try {
+                all.append(read(in)).append('\n');
+            } catch (IOException ex) {
+                return new UsageDocs();
+            } finally {
+                com.codename1.io.Util.cleanup(in);
+            }
         }
-        try {
-            return parse(read(in));
-        } catch (IOException ex) {
-            return new UsageDocs();
-        } finally {
-            com.codename1.io.Util.cleanup(in);
-        }
+        return parse(all.toString());
+    }
+
+    /// Every settings screen and option the guide must cover, as the ids of their entries in
+    /// `usage/settings.md`. `UsageGuideTest` adds one per privacy switch from the server's own
+    /// list, so a new switch fails the gate until it is written up.
+    ///
+    /// #### Returns
+    ///
+    /// a fresh array of `settings.*` ids
+    public static String[] settings() {
+        return new String[] {"settings.appearance", "settings.darkPage", "settings.zoom",
+            "settings.assistant", "settings.assistant.builtIn", "settings.assistant.download",
+            "settings.assistant.server", "settings.server", "settings.server.name",
+            "settings.server.registration", "settings.server.providers", "settings.server.storage",
+            "settings.server.address", "settings.server.secrets", "settings.server.lti",
+            "settings.privacy", "settings.privacy.dlp", "settings.audit"};
+    }
+
+    /// The task pages, as the ids of their entries in `usage/tasks.md`; the guide's index
+    /// links each.
+    ///
+    /// #### Returns
+    ///
+    /// a fresh array of `task.*` ids
+    public static String[] tasks() {
+        return new String[] {"task.trackChanges", "task.share", "task.macro", "task.submitAssignment",
+            "task.encrypt", "task.joinGroup"};
     }
 
     private static String read(InputStream in) throws IOException {
@@ -252,10 +285,16 @@ public final class UsageDocs {
     }
 
     private static boolean hasResource(String path) {
-        InputStream in = UsageDocs.class.getResourceAsStream(path); //NOPMD CloseResource - closed by Util.cleanup below
-        boolean found = in != null;
-        com.codename1.io.Util.cleanup(in);
-        return found;
+        InputStream in = UsageDocs.class.getResourceAsStream(path); //NOPMD CloseResource - closed just below
+        if (in == null) {
+            return false;
+        }
+        try {
+            in.close();
+        } catch (IOException ex) {
+            // found either way; a resource stream that fails to close changes nothing here
+        }
+        return true;
     }
 
     /// Words that carry no meaning of their own when judging whether an entry says anything.

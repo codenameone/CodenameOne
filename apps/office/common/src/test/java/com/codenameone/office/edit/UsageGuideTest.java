@@ -54,6 +54,9 @@ import static org.junit.jupiter.api.Assertions.fail;
 @CodenameOneTest
 public class UsageGuideTest {
     private static final File OUT = new File("target/usage-guide");
+    /// The index's names for `UsageDocs.tasks()`, in the same order.
+    private static final String[] TASK_TITLES = {"Track changes", "Share a document", "Write a macro",
+        "Submit an assignment", "Encrypt a document", "Join a class or group"};
 
     /// A command and the set it came from.
     static final class Registered {
@@ -246,6 +249,14 @@ public class UsageGuideTest {
                             .append(json(UsageDocs.location(c))).append("\",\"text\":\"")
                             .append(json(docs.get(c.getId()).getBody())).append("\"}");
                 }
+            }
+            index.append("\n## Tasks\n\n");
+            for (String id : UsageDocs.tasks()) {
+                String body = docs.get(id).getBody();
+                String title = TASK_TITLES[java.util.Arrays.asList(UsageDocs.tasks()).indexOf(id)];
+                index.append("- [").append(title).append("](tasks/").append(id).append(".html)\n");
+                write(new File(OUT, variant + "/tasks/" + id + ".html"),
+                        html(title, "# " + title + "\n\n" + body + "\n", dark, "../../"));
             }
             index.append("\n## Macros\n\n- [The office object](macros.html)\n");
             write(new File(OUT, variant + "/index.html"), html("User guide", index.toString(), dark, "../"));
