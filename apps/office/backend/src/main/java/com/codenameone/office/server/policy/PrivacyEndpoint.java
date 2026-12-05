@@ -33,6 +33,7 @@ import com.codenameone.office.api.PrivacyApiServer;
 import com.codenameone.office.api.PrivacyDto;
 import com.codenameone.office.server.account.Accounts;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /// `/api/privacy`, document labels, export and AI checks, and the audit search.
@@ -76,6 +77,15 @@ public class PrivacyEndpoint implements PrivacyApiServer {
     @Override
     public LabelDto ai(String id, LabelDto level) throws Exception {
         return new LabelDto(privacy.checkAi(Caller.name(), id, level == null ? null : level.value()));
+    }
+
+    @Override
+    public List<LabelDto> roster() throws Exception {
+        List<LabelDto> out = new ArrayList<LabelDto>();
+        for (String name : privacy.roster(Caller.name())) {
+            out.add(new LabelDto(name));
+        }
+        return out;
     }
 
     @Override

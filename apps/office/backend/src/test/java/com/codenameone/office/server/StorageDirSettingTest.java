@@ -62,6 +62,9 @@ class StorageDirSettingTest {
 
     @Test
     void newContentGoesToTheStoredDirectory() throws Exception {
+        // anything written before the first setting (the new account's own content)
+        // goes under target/ too, never into the default data/blobs of the source tree
+        settings.set("root@office.test", ServerSettings.STORAGE_DIR, "target/stored-blobs-first", false);
         String alice = Http.account(accounts, "alice-dir");
         File first = new File("target/stored-blobs-" + System.nanoTime());
         settings.set("root@office.test", ServerSettings.STORAGE_DIR, first.getPath(), false);

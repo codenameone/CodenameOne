@@ -88,8 +88,16 @@ public final class ShareDialog {
             share(who.getText());
             who.setText("");
         });
+        Container body = BoxLayout.encloseY(processing, rows, who, add);
+        // the server answers 403 to a public link the policy or the label forbids,
+        // so the option is not offered at all then
+        if (OrgPolicy.publicLinkOffered(OrgPolicy.labelOf(id))) {
+            Button anyone = new Button(ANYONE_WITH_LINK);
+            anyone.addActionListener(e -> shareWithAnyone());
+            body.add(anyone);
+        }
         refresh();
-        Dialog.show("Share " + title, BoxLayout.encloseY(processing, rows, who, add), new Command("Done"));
+        Dialog.show("Share " + title, body, new Command("Done"));
     }
 
     private void toggleProcessing(CheckBox box) {
@@ -105,6 +113,22 @@ public final class ShareDialog {
         } catch (IOException ex) {
             box.setSelected(!allow);
             Dialog.show("Cannot change", ex.getMessage(), "OK", null);
+        }
+        refresh();
+    }
+
+    /// The label of the option that makes a document readable by anyone who
+    /// has its link.
+    static final String ANYONE_WITH_LINK = "Anyone with the link";
+
+    /// The share target the server reads as "anyone with the link".
+    static final String ANYONE = "anyone";
+
+    private void shareWithAnyone() {
+        try {
+            storage.shareWith(id, ANYONE, "reader");
+        } catch (IOException ex) {
+            Dialog.show("Cannot share", ex.getMessage(), "OK", null);
         }
         refresh();
     }

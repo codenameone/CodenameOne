@@ -224,6 +224,7 @@ public final class OfficeServer {
         workflows = RestClients.create(WorkflowApi.class, base);
         OrgPolicy.set(null);
         OrgPolicy.setPrivacy(null);
+        OrgPolicy.setClassRoster(null);
         admin = false;
         refreshPolicy();
     }
@@ -256,6 +257,18 @@ public final class OfficeServer {
         privacyApi.privacy(resp -> {
             if (resp != null && resp.getResponseCode() == 200 && resp.getResponseData() != null) {
                 CN.callSerially(() -> OrgPolicy.setPrivacy(resp.getResponseData()));
+            }
+        });
+        // the class roster: who a student under the Classroom preset may reach nearby
+        privacyApi.roster(resp -> {
+            if (resp != null && resp.getResponseCode() == 200 && resp.getResponseData() != null) {
+                java.util.Set<String> names = new java.util.HashSet<String>();
+                for (com.codenameone.office.api.LabelDto d : resp.getResponseData()) {
+                    if (d != null && d.value() != null) {
+                        names.add(d.value());
+                    }
+                }
+                CN.callSerially(() -> OrgPolicy.setClassRoster(names));
             }
         });
     }

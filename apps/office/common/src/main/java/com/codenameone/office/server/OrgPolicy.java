@@ -39,6 +39,7 @@ public final class OrgPolicy {
     private static PolicyDto current;
     private static PrivacyDto privacy;
     private static Set<String> classRoster = new HashSet<String>();
+    private static final java.util.Map<String, String> LABELS = new java.util.HashMap<String, String>();
 
     private OrgPolicy() {
     }
@@ -71,6 +72,26 @@ public final class OrgPolicy {
     /// preset limits nearby sharing and co-editing to.
     public static void setClassRoster(Set<String> devices) {
         classRoster = devices == null ? new HashSet<String>() : new HashSet<String>(devices);
+    }
+
+    /// The sensitivity label of document `id` as last read from or set on the
+    /// server; `Internal` (the server's default) when it is not known. The
+    /// export, print, public-link and AI checks are asked with this.
+    public static String labelOf(String id) {
+        String l = id == null ? null : LABELS.get(id);
+        return l == null ? "Internal" : l;
+    }
+
+    /// Records the label of document `id` (null forgets it).
+    public static void setLabel(String id, String label) {
+        if (id == null) {
+            return;
+        }
+        if (label == null) {
+            LABELS.remove(id);
+        } else {
+            LABELS.put(id, label);
+        }
     }
 
     /// The AI level this account may use: `off`, `local`, `server` or `cloud`.

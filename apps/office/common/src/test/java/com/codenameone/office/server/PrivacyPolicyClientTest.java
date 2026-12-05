@@ -80,6 +80,17 @@ public class PrivacyPolicyClientTest {
     }
 
     @Test
+    public void theTrackedLabelDecidesThePublicLinkOption() {
+        assertEquals("Internal", OrgPolicy.labelOf("doc-label"));
+        assertTrue(OrgPolicy.publicLinkOffered(OrgPolicy.labelOf("doc-label")));
+        OrgPolicy.setLabel("doc-label", "Confidential");
+        assertFalse(OrgPolicy.publicLinkOffered(OrgPolicy.labelOf("doc-label")));
+        OrgPolicy.setLabel("doc-label", null);
+        assertEquals("Internal", OrgPolicy.labelOf("doc-label"));
+        assertEquals("anyone", ShareDialog.ANYONE);
+    }
+
+    @Test
     public void theViewModelTogglesBadgesPromptsAndExports() {
         PrivacyDto p = PrivacyModel.toggle(school(false), "studentExport", true);
         assertEquals("custom", p.preset());

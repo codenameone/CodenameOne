@@ -179,6 +179,31 @@ public class Privacy {
         return group != null && !group.isEmpty() && groups.isMember(group, username);
     }
 
+    /// The classmates of `username`: everyone who shares a class with them,
+    /// where a class is any group they are in other than the organization-wide
+    /// student group -- a group the teacher made, an LTI course's members, a
+    /// SCIM group. Under the Classroom preset a student's nearby picker offers
+    /// these names only. The caller is not listed.
+    public List<String> roster(String username) throws IOException {
+        List<String> out = new ArrayList<String>();
+        if (username == null) {
+            return out;
+        }
+        String studentGroup = settings().studentGroup();
+        String skip = studentGroup == null || studentGroup.isEmpty() ? null : groups.idOf(studentGroup);
+        for (String id : groups.groupsOf(username)) {
+            if (id.equals(skip)) {
+                continue;
+            }
+            for (String member : groups.membersOf(id)) {
+                if (!member.equals(username) && !out.contains(member)) {
+                    out.add(member);
+                }
+            }
+        }
+        return out;
+    }
+
     /// A document's label; Internal when none was set.
     public String label(String username, String id) throws IOException {
         documents.role(username, id);

@@ -55,6 +55,11 @@ public interface PrivacyApi {
     @POST("/api/documents/{id}/ai")
     void ai(@Path("id") String id, @Body LabelDto level, OnComplete<Response<LabelDto>> callback);
 
+    /// The caller's classmates (one name per entry), which the Classroom
+    /// preset limits nearby sharing to.
+    @GET("/api/privacy/roster")
+    void roster(OnComplete<Response<List<LabelDto>>> callback);
+
     @POST("/api/audit/search")
     void searchAudit(@Body AuditQueryDto query, OnComplete<Response<List<AuditDto>>> callback);
 }

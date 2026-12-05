@@ -1,0 +1,3 @@
+# What a server run from this directory writes: the default SQLite database
+# and file: blob storage. Tests store under target/ instead.
+data/
