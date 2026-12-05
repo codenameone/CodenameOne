@@ -1617,6 +1617,13 @@ public class DeviceRuntimeService {
     private final Object installLock = new Object();
 
     private String loadAndRun(byte[] payload, boolean local) throws Throwable {
+        if (!InterpPlatform.isAvailable()) {
+            // A build without interpreter bindings (the ios.interpHost hint not
+            // honoured) used to fail deep in the install with a bare
+            // NullPointerException, which is all the editor's console showed.
+            throw new IllegalStateException("This build of the app has no interpreter"
+                    + " bindings, so it cannot run programs (rebuild with ios.interpHost=true)");
+        }
         synchronized (installLock) {
             // Under the install lock, so a push racing an editor run cannot
             // leave this naming the other one's origin.
