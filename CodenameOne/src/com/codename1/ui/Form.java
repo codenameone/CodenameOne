@@ -286,7 +286,8 @@ public class Form extends Container implements TopLevelContainer {
         initAdPadding(d);
 
         contentPane.setUIID("ContentPane");
-        contentPane.setScrollableY(true);
+        // A FoldLayout pane fills its side of the hinge and scrolls by itself, see setLayout.
+        contentPane.setScrollableY(!(contentPaneLayout instanceof FoldLayout));
 
         if (title.getText() != null && title.shouldTickerStart()) {
             title.startTicker(getUIManager().getLookAndFeel().getTickerSpeed(), true);

@@ -89,9 +89,12 @@ class FormFoldBehaviorTest extends UITestBase {
     void panesFillTheFormInsteadOfScrolling() {
         FoldLayout fl = new FoldLayout();
         Label p = new Label("p");
+        // Far taller than the screen: a scrolling content pane would stretch it to this height.
+        p.setPreferredH(Display.getInstance().getDisplayHeight() * 3);
         Label s = new Label("s");
         CountingForm f = showFoldForm(fl, p, s);
-        assertFalse(f.getContentPane().isScrollableY());
+        assertFalse(f.getContentPane().scrollableYFlag());
+        assertTrue(p.getHeight() <= f.getContentPane().getHeight());
         Container cp = f.getContentPane();
         int inner = cp.getHeight() - cp.getStyle().getVerticalPadding();
         assertEquals(inner, p.getHeight() + p.getStyle().getVerticalMargins());
