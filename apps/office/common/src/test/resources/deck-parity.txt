@@ -94,6 +94,7 @@ edit.repeat	yes
 file.saveAs	yes
 file.startApproval	yes
 file.approvals	yes
+file.submissions	yes
 file.apiKeys	yes
 file.groups	yes
 file.joinGroup	yes

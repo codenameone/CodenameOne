@@ -218,6 +218,12 @@ public class Privacy {
         return labelOf(id);
     }
 
+    /// A document's label for the server's own records, read without the access check
+    /// [#label] makes: a group lead listing submissions is not a reader of the documents.
+    public String labelForRecords(String id) {
+        return labelOf(id);
+    }
+
     String labelOf(String id) {
         DocumentLabel l = labels.findById(id);
         return l == null ? INTERNAL : l.getValue();

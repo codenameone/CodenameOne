@@ -125,6 +125,7 @@ insert.photoTable	yes
 insert.receipt	yes
 file.startApproval	yes
 file.approvals	yes
+file.submissions	yes
 file.apiKeys	yes
 file.groups	yes
 file.joinGroup	yes

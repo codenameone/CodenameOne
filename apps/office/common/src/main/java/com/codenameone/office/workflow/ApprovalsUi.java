@@ -37,6 +37,7 @@ import com.codenameone.office.api.DecisionDto;
 import com.codenameone.office.api.StartWorkflowDto;
 import com.codenameone.office.api.SubmitDto;
 import com.codenameone.office.api.SubmitTargetDto;
+import com.codenameone.office.api.SubmissionDto;
 import com.codenameone.office.api.WorkflowApi;
 import com.codenameone.office.api.WorkflowDto;
 import com.codenameone.office.commands.Ask;
@@ -166,6 +167,85 @@ public final class ApprovalsUi {
             }));
             d.show();
         });
+    }
+
+    /// The Submissions screen: the caller's own submissions, and, for a group lead while the
+    /// server's privacy settings let staff view submissions, those of the groups they lead.
+    /// The server decides what is listed; this only shows it.
+    public static void submissions() {
+        WorkflowApi api = OfficeServer.isSignedIn() ? OfficeServer.workflows() : null;
+        if (api == null) {
+            Ask.tell("Submissions", "Sign in to a server to see submissions.");
+            return;
+        }
+        api.submissions(r -> {
+            if (failed(r, "Submissions")) {
+                return;
+            }
+            List<SubmissionDto> items = r.getResponseData();
+            final Dialog d = new Dialog("Submissions");
+            d.setLayout(BoxLayout.y());
+            Container list = new Container(BoxLayout.y());
+            list.setScrollableY(true);
+            if (items.isEmpty()) {
+                list.add(new com.codename1.ui.Label("No submissions yet."));
+            }
+            for (SubmissionDto s : items) {
+                TextArea row = new TextArea(describe(s));
+                row.setEditable(false);
+                row.setFocusable(false);
+                row.setUIID("Label");
+                row.setGrowByContent(true);
+                list.add(row);
+            }
+            d.add(list);
+            d.add(new Button(new Command("Close") {
+                @Override
+                public void actionPerformed(com.codename1.ui.events.ActionEvent ev) {
+                    d.dispose();
+                }
+            }));
+            d.show();
+        });
+    }
+
+    /// One submission as the screen lists it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the submission
+    ///
+    /// #### Returns
+    ///
+    /// the line
+    public static String describe(SubmissionDto s) {
+        StringBuilder b = new StringBuilder();
+        b.append(s.fileName().isEmpty() ? "A " + s.label() + " document" : s.fileName());
+        b.append(" by ").append(s.submitter());
+        if (!s.groupName().isEmpty()) {
+            b.append(" (").append(s.groupName()).append(')');
+        }
+        b.append(" to ").append(s.targetName()).append(", ").append(s.at());
+        b.append(" - ").append(statusText(s.status()));
+        if (!s.label().isEmpty()) {
+            b.append(", labeled ").append(s.label());
+        }
+        b.append("\n").append(s.size()).append(" bytes, SHA-256 ")
+                .append(s.digest().length() > 12 ? s.digest().substring(0, 12) : s.digest());
+        if (!s.version().isEmpty()) {
+            b.append(", version ").append(s.version());
+        }
+        return b.toString();
+    }
+
+    private static String statusText(String status) {
+        if ("failed".equals(status)) {
+            return "delivery failed";
+        }
+        if ("sending".equals(status)) {
+            return "sending";
+        }
+        return "delivered (" + status + ")";
     }
 
     /// The decision dialog. With the document open, the decision is signed with this

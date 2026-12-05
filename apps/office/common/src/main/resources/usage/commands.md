@@ -514,7 +514,7 @@ Reuses snippets of text you save. Give it a name: if the selection exists it is 
 Stores and recalls frequently typed text. Enter a name to save the selection under it, or to insert the entry already saved under it.
 
 ## mailings.start
-Opens a menu of merge kinds: Letters, Envelopes, Labels and Normal document. Letters starts a letter merge on the open document: with no recipient list loaded it first asks for one (a CSV file name, or the rows with a header), then goes back to the first record and shows the field codes, ready for you to add merge fields and preview. Envelopes and Labels replace the document after asking you to confirm (see those commands), and Normal document turns the merge off and drops the loaded recipient list.
+Opens a menu of merge kinds: Letters, Envelopes, Labels and Normal document. Letters starts a letter merge on the open document: with no recipient list loaded it first asks for one (a CSV file name, or the rows with a header), then goes back to the first record and shows the field codes, ready for you to add merge fields and preview. Envelopes and Labels replace the document after asking you to confirm, or on the command line only as replace:envelopes or replace:labels (see those commands), and Normal document turns the merge off and drops the loaded recipient list.
 
 ## mailings.recipients
 Loads the recipient list. Type CSV text with a header row of column names first, or the name of a .csv file in the app's home folder. The list needs a header and at least one record; loading it starts the preview over at the first record.
@@ -523,10 +523,10 @@ Loads the recipient list. Type CSV text with a header row of column names first,
 Changes one value in the loaded recipient list. Type the record number (counting from 1), the column name and the new value, separated by commas; commas after the column belong to the value. It needs a loaded recipient list.
 
 ## mailings.envelopes
-Replaces the whole document with an envelope addressed to the current recipient. With no recipient list loaded it asks for the address instead. When the document has content it first asks you to confirm the replacement; Undo brings the document back.
+Replaces the whole document with an envelope addressed to the current recipient. With no recipient list loaded it asks for the address instead. When the document has content it first asks you to confirm the replacement; Undo brings the document back. From the command line, which cannot ask, a document with content is replaced only when the argument starts with replace: (for example replace:Ada|London); without it the command refuses and changes nothing.
 
 ## mailings.labels
-Replaces the whole document with a sheet of address labels, one per recipient, three across. From the command line you can give 1 to 4 labels across. It needs a loaded recipient list. When the document has content it first asks you to confirm the replacement; Undo brings the document back.
+Replaces the whole document with a sheet of address labels, one per recipient, three across. From the command line you can give 1 to 4 labels across. It needs a loaded recipient list. When the document has content it first asks you to confirm the replacement; Undo brings the document back. From the command line, which cannot ask, a document with content is replaced only when the argument starts with replace: (for example replace:Ada|London); without it the command refuses and changes nothing.
 
 ## mailings.highlightFields
 Turns a shaded background on or off behind the merge fields already in the document, so you can see which text the merge will replace. Fields inserted afterwards are shaded the next time you turn it on.
@@ -1431,6 +1431,9 @@ Sends the open file through an approval workflow, asking the chosen people to ap
 
 ## file.approvals
 Opens your approvals inbox listing files waiting for you to approve or reject, with their status.
+
+## file.submissions
+Opens the Submissions screen. Every submission you send to the Office server is recorded there: the file, the assignment target, your group, the time, the document version and the file's size and fingerprint, and whether delivery succeeded. You see your own. A lead of a group also sees the group's submissions, but only while the server's privacy settings let staff view submissions; students never see anyone else's. A Restricted document is listed without its file name, and each time a lead views a group's submissions the server writes it to the audit log.
 
 ## file.apiKeys
 Opens the account page for creating and revoking API keys, which scripts and integrations use to act on your files.

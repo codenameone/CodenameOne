@@ -74,9 +74,14 @@ public class DocMailingsTest {
             assertNull(d.run("mailings.finish", "combined"));
             assertEquals(1, m.getDocument().blocks.size());
             assertTrue(text(m, 0).startsWith("Hello Ada,London"), text(m, 0));
-            assertNull(d.run("mailings.labels", "2"));
+            // over content a command line must say replace: itself, as the dialog asks
+            assertTrue(d.run("mailings.labels", "2").contains("replace:"));
+            assertTrue(text(m, 0).startsWith("Hello Ada,London"), "refused, nothing replaced");
+            assertNotNull(d.run("mailings.start", "labels"));
+            assertNull(d.run("mailings.labels", "replace:2"));
             assertTrue(m.getBlock(0) instanceof Table);
-            assertNull(d.run("mailings.envelopes", "Ada|London"));
+            assertNotNull(d.run("mailings.envelopes", "Ada|London"));
+            assertNull(d.run("mailings.envelopes", "replace:Ada|London"));
             assertEquals(684f, m.getDocument().page.width, 0.01f);
             d.run("mailings.start", "normal");
         });

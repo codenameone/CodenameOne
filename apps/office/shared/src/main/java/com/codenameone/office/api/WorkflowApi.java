@@ -62,4 +62,13 @@ public interface WorkflowApi {
 
     @POST("/api/submit")
     void submit(@Body SubmitDto submit, OnComplete<Response<WorkflowEventDto>> callback);
+
+    /// The caller's own submissions, and those of the groups the caller leads when the
+    /// privacy switch lets staff view submissions.
+    @GET("/api/submissions")
+    void submissions(OnComplete<Response<List<SubmissionDto>>> callback);
+
+    /// One group's submissions, for its lead (when the switch allows) or an administrator.
+    @GET("/api/submissions/groups/{id}")
+    void groupSubmissions(@Path("id") String id, OnComplete<Response<List<SubmissionDto>>> callback);
 }

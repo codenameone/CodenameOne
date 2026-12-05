@@ -80,7 +80,17 @@ final class DocMailings {
     private void mailings(CommandSet set) {
         set.add(new OfficeCommand("mailings.start", TAB, "Start", "Start mail merge", FontImage.MATERIAL_MAIL,
                 a -> startMenu(a))
-                .arg("letters, envelopes, labels or normal", v -> start(v.trim())));
+                .arg("letters, envelopes, labels or normal; replace:envelopes or replace:labels over a "
+                        + "document with content", v -> {
+                            String kind = v.trim();
+                            boolean replace = isReplace(kind);
+                            kind = replace ? kind.substring(REPLACE.length()).trim() : kind;
+                            if (("envelopes".equalsIgnoreCase(kind) || "labels".equalsIgnoreCase(kind))
+                                    && !replace && !isEmpty()) {
+                                return replaceRefused(kind);
+                            }
+                            return start(kind);
+                        }));
         set.add(new OfficeCommand("mailings.recipients", TAB, "Start", "Select recipients",
                 FontImage.MATERIAL_CONTACTS, a -> {
                     String v = Ask.value("Recipients", "CSV text or a .csv file, header row first", "");
@@ -100,16 +110,28 @@ final class DocMailings {
                     if (confirmReplace("Envelope")) {
                         start("envelopes");
                     }
-                }).arg("the address, lines separated by |", v -> {
-                    model().setDocument(MailMerge.envelope(v.replace('|', '\n'), model().getAuthor()));
-                    return null;
-                }));
+                }).arg("the address, lines separated by |; start with replace: over a document with content",
+                        v -> {
+                            boolean replace = isReplace(v);
+                            if (!replace && !isEmpty()) {
+                                return replaceRefused("envelopes");
+                            }
+                            String to = replace ? v.substring(REPLACE.length()) : v;
+                            model().setDocument(MailMerge.envelope(to.replace('|', '\n'), model().getAuthor()));
+                            return null;
+                        }));
         set.add(new OfficeCommand("mailings.labels", TAB, "Create", "Labels", FontImage.MATERIAL_LABEL,
                 a -> {
                     if (confirmReplace("Labels")) {
                         report(start("labels"));
                     }
-                }).arg("labels across, 1 to 4", v -> labels((int) Ask.number(v, 3))));
+                }).arg("labels across, 1 to 4; start with replace: over a document with content", v -> {
+                    boolean replace = isReplace(v);
+                    if (!replace && !isEmpty()) {
+                        return replaceRefused("labels");
+                    }
+                    return labels((int) Ask.number(replace ? v.substring(REPLACE.length()) : v, 3));
+                }));
         set.add(new OfficeCommand("mailings.highlightFields", TAB, "Write and insert fields",
                 "Highlight merge fields", FontImage.MATERIAL_HIGHLIGHT, a -> highlight())
                 .on(() -> highlighted));
@@ -246,10 +268,27 @@ final class DocMailings {
     /// Envelopes and labels replace the whole document. That is one undo step, but it is
     /// still asked first when there is anything to lose.
     private boolean confirmReplace(String what) {
+        return isEmpty() || Ask.confirm(what, "This replaces the whole document. Undo brings it back.", "Replace");
+    }
+
+    // A command line cannot be asked, so over a document with content it must say so itself:
+    // the argument starts with "replace:", the same consent the dialog's Replace button gives.
+    private static final String REPLACE = "replace:";
+
+    private static boolean isReplace(String v) {
+        return v != null && v.regionMatches(true, 0, REPLACE, 0, REPLACE.length());
+    }
+
+    private static String replaceRefused(String kind) {
+        return "This replaces the whole document; give replace: before the argument to " + kind
+                + " to confirm";
+    }
+
+    private boolean isEmpty() {
         Document d = doc();
-        boolean empty = d.blocks.size() <= 1 && (d.blocks.isEmpty() || !(d.blocks.get(0) instanceof Paragraph)
-                || ((Paragraph) d.blocks.get(0)).text.length() == 0);
-        return empty || Ask.confirm(what, "This replaces the whole document. Undo brings it back.", "Replace");
+        // a lone table or picture is content: only no block, or one empty paragraph, is nothing
+        return d.blocks.isEmpty() || d.blocks.size() == 1 && d.blocks.get(0) instanceof Paragraph
+                && ((Paragraph) d.blocks.get(0)).text.length() == 0;
     }
 
     private void finishMenu(com.codename1.ui.Component a) {

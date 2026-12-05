@@ -31,6 +31,7 @@ import com.codename1.backend.mail.Mail;
 import com.codename1.backend.mail.MailSender;
 import com.codenameone.office.api.DecisionDto;
 import com.codenameone.office.api.StartWorkflowDto;
+import com.codenameone.office.api.SubmissionDto;
 import com.codenameone.office.api.SubmitDto;
 import com.codenameone.office.api.SubmitTargetDto;
 import com.codenameone.office.api.WorkflowApiServer;
@@ -53,10 +54,12 @@ public class WorkflowEndpoint implements WorkflowApiServer {
     private final SubmitTargetRepository targets;
     private final LtiSubmissions lti;
     private final Privacy privacy;
+    private final Submissions submissions;
 
     public WorkflowEndpoint(Workflows workflows, SubmitTargetRepository targets, LtiSubmissions lti,
-            Privacy privacy) {
+            Privacy privacy, Submissions submissions) {
         this.privacy = privacy;
+        this.submissions = submissions;
         this.workflows = workflows;
         this.targets = targets;
         this.lti = lti;
@@ -155,6 +158,39 @@ public class WorkflowEndpoint implements WorkflowApiServer {
         privacy.checkSubmit(Caller.name(), in.documentId(), file);
         String receipt;
         String returnPage = "";
+        // recorded before delivery, so a failed delivery is on the record too
+        List<String> recorded = submissions.record(Caller.name(), t.getName(), in.documentId(), name, file,
+                "sending");
+        try {
+            receipt = deliver(t, in, name, type, file);
+        } catch (IOException | RuntimeException e) {
+            submissions.settle(recorded, "failed");
+            throw e;
+        }
+        int bar = receipt.indexOf('\n');
+        if (bar >= 0) {
+            returnPage = receipt.substring(bar + 1);
+            receipt = receipt.substring(0, bar);
+        }
+        submissions.settle(recorded, receipt);
+        return new WorkflowEventDto(Instant.now().toString(), Caller.name(), "submit", 0, receipt, "", returnPage);
+    }
+
+    @Override
+    public List<SubmissionDto> submissions() throws Exception {
+        return submissions.visible(Caller.name());
+    }
+
+    @Override
+    public List<SubmissionDto> groupSubmissions(String id) throws Exception {
+        return submissions.ofGroup(Caller.name(), Caller.hasRole(Accounts.ADMIN), id);
+    }
+
+    // the receipt, and for an LTI deep link the return page after a newline
+    private String deliver(SubmitTarget t, SubmitDto in, String name, String type, byte[] file)
+            throws IOException {
+        String receipt;
+        String returnPage = "";
         if ("email".equals(t.getKind())) {
             MailSender.current().send(Mail.to(t.getUrl()).subject("Submission: " + name)
                     .text(Caller.name() + " submitted " + name + ".").attach(name, type, file).build());
@@ -168,7 +204,7 @@ public class WorkflowEndpoint implements WorkflowApiServer {
         } else {
             receipt = post(t, name, type, file, in.documentId());
         }
-        return new WorkflowEventDto(Instant.now().toString(), Caller.name(), "submit", 0, receipt, "", returnPage);
+        return returnPage.isEmpty() ? receipt : receipt + "\n" + returnPage;
     }
 
     /// Webhook: the file is the body, the

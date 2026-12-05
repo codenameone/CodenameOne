@@ -70,7 +70,7 @@ Asks for minimal student profiles in the server's privacy settings. With it on, 
 Limits nearby classroom sharing for students to the members of their own class.
 
 ## settings.privacy.staffViewSubmissions
-Records whether staff may view student submissions in the server's privacy settings. Submissions in this version go straight to their target (an email address, a webhook or an LTI course) and the app has no screen where staff browse them, so there is nothing yet for the switch to allow or hide; it is kept for when that screen exists.
+Lets group leads view their groups' submissions in the server's privacy settings. Every submission is recorded on the server, whatever its target (an email address, a webhook or an LTI course), and the submitter always sees their own in the Submissions screen. With this on, a lead also sees the submissions of the groups they lead, never another group's; with it off, only administrators do. Students never see another person's submission, a Restricted document is listed without its file name, and every view and refused view is in the audit log.
 
 ## settings.privacy.dlp
 Data loss prevention checks what is shared for sensitive content: off does nothing, warn asks before sending, and block refuses to send.
