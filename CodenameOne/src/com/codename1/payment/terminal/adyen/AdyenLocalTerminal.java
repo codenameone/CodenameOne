@@ -218,7 +218,7 @@ public class AdyenLocalTerminal extends AdyenCloudTerminal {
         try {
             return s.getBytes("UTF-8");
         } catch (UnsupportedEncodingException e) {
-            throw new IllegalStateException("UTF-8");
+            throw new IllegalStateException("UTF-8"); //NOPMD PreserveStackTrace - UTF-8 always exists
         }
     }
 

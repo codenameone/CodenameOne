@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 ///
 /// ```java
 /// LinkScanner scanner = new LinkScanner(new SerialLink("/dev/ttyACM0", 9600));
-/// scanner.start(code -> addItem(code));
+/// scanner.start(code -> System.out.println("Scanned " + code));
 /// ```
 public class LinkScanner {
     private final ByteLink link;

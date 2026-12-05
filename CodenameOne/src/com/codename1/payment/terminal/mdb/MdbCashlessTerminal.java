@@ -38,11 +38,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 /// commands.
 ///
 /// ```java
+/// MdbBus myAdapter = (block, timeout) -> new byte[0]; // your adapter board
 /// MdbCashlessTerminal reader = new MdbCashlessTerminal(myAdapter);
 /// reader.setItemNumber(12);
 /// reader.collect(new TerminalPaymentRequest(250, "EUR")).ready(result -> {
 ///     if (result.isApproved()) {
-///         boolean ok = dispense(12);
+///         boolean ok = true; // whether the machine dispensed item 12
 ///         reader.completeVend(ok);
 ///     }
 /// });

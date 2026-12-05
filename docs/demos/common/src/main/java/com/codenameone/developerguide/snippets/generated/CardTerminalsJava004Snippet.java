@@ -24,10 +24,12 @@ package com.codenameone.developerguide.snippets.generated;
 
 import com.codename1.io.Log;
 import com.codename1.payment.terminal.*;
+import com.codename1.payment.terminal.square.*;
 
 class CardTerminalsJava004Snippet {
-    void sample(PaymentTerminal terminal) {
+    void sample() {
         // tag::card-terminals-java-004[]
+        PaymentTerminal terminal = new SquareTerminal("device-id", null);
         TerminalPaymentRequest hold = new TerminalPaymentRequest(5000, "USD")
                 .setReference("table-7")
                 .setPreAuthorization(true);

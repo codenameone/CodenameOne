@@ -80,7 +80,7 @@ public class SerialLink extends ByteLink {
         try {
             port = Hardware.getInstance().openSerial(device, baud, dataBits, parity, stopBits);
         } catch (HardwareException e) {
-            throw new IOException("Cannot open " + device + ": " + e.getMessage());
+            throw io("Cannot open " + device + ": " + e.getMessage(), e);
         }
     }
 
@@ -99,7 +99,7 @@ public class SerialLink extends ByteLink {
         try {
             p.write(data, offset, length);
         } catch (HardwareException e) {
-            throw new IOException(e.getMessage());
+            throw io(e.getMessage(), e);
         }
     }
 
@@ -113,8 +113,14 @@ public class SerialLink extends ByteLink {
         try {
             return Math.max(0, p.read(buffer, offset, length, timeout));
         } catch (HardwareException e) {
-            throw new IOException(e.getMessage());
+            throw io(e.getMessage(), e);
         }
+    }
+
+    private static IOException io(String message, Throwable cause) {
+        IOException out = new IOException(message);
+        out.initCause(cause);
+        return out;
     }
 
     @Override

@@ -26,19 +26,15 @@ import com.codename1.payment.terminal.*;
 import com.codename1.payment.terminal.mdb.*;
 
 class CardTerminalsJava007Snippet {
-    MdbBus adapter = (block, timeout) -> new byte[0];
-
-    boolean dispense(int item) {
-        return true;
-    }
-
     void sample() {
         // tag::card-terminals-java-007[]
+        MdbBus adapter = (block, timeout) -> new byte[0]; // your adapter board
         MdbCashlessTerminal reader = new MdbCashlessTerminal(adapter);
         reader.setItemNumber(12);
         reader.collect(new TerminalPaymentRequest(250, "EUR")).ready(result -> {
             if (result.isApproved()) {
-                reader.completeVend(dispense(12));
+                boolean dispensed = true; // what the machine reported for item 12
+                reader.completeVend(dispensed);
             }
         });
         // end::card-terminals-java-007[]

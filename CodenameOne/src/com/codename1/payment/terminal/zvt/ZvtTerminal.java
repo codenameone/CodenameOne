@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /// ZvtTerminal terminal = new ZvtTerminal(new TcpLink("192.168.1.80", 20007), 0);
 /// terminal.collect(new TerminalPaymentRequest(1250, "EUR")).ready(result -> {
 ///     if (result.isApproved()) {
-///         saveForReversal(result.getTransactionId());
+///         System.out.println("Keep " + result.getTransactionId() + " to reverse it");
 ///     }
 /// });
 /// ```
@@ -364,7 +364,10 @@ public class ZvtTerminal extends PaymentTerminal {
             throw e;
         } catch (IOException e) {
             // Accepted and then lost: the terminal may have charged the card.
-            throw new TerminalOutcomeUnknownException("Lost the terminal mid-operation: " + e.getMessage(), null);
+            TerminalOutcomeUnknownException lost = new TerminalOutcomeUnknownException(
+                    "Lost the terminal mid-operation: " + e.getMessage(), null);
+            lost.initCause(e);
+            throw lost;
         }
     }
 
@@ -613,6 +616,24 @@ public class ZvtTerminal extends PaymentTerminal {
         return b.build();
     }
 
+    /// The end-of-day receipt lines, or null; copied by hand so no cast sits
+    /// under the caller's catch (ParparVM does not check casts).
+    private static String[] report(Exchange ex) {
+        int n = ex.merchant.size() + ex.customer.size();
+        if (n == 0) {
+            return null;
+        }
+        String[] out = new String[n];
+        int i = 0;
+        for (String s : ex.merchant) {
+            out[i++] = s;
+        }
+        for (String s : ex.customer) {
+            out[i++] = s;
+        }
+        return out;
+    }
+
     private void dropLink() {
         registered = false;
         link.close();
@@ -726,11 +747,9 @@ public class ZvtTerminal extends PaymentTerminal {
                 String cur = s != null && s[0x49] != null
                         ? ZvtCodec.currencyCode((int) ZvtCodec.number(s[0x49], 0, 2)) : null;
                 closeReceipt(ex, 0);
-                List<String> lines = new ArrayList<String>(ex.merchant);
-                lines.addAll(ex.customer);
                 rec = new TerminalReconciliation(ex.completed, -1, total, cur,
                         ex.completed ? null : describe(ex.abortCode < 0 ? 0xff : ex.abortCode),
-                        lines.isEmpty() ? null : lines.toArray(new String[lines.size()]));
+                        report(ex));
             } catch (IOException e) {
                 dropLink();
                 err = e;

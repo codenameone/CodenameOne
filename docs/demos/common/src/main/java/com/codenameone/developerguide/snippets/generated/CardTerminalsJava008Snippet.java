@@ -27,10 +27,6 @@ import com.codename1.io.link.*;
 import com.codename1.pos.*;
 
 class CardTerminalsJava008Snippet {
-    void addItem(String code) {
-        Log.p("Scanned " + code);
-    }
-
     void sample() {
         // tag::card-terminals-java-008[]
         EscPosPrinter printer = new EscPosPrinter(new TcpLink("192.168.1.60", 9100));
@@ -42,7 +38,7 @@ class CardTerminalsJava008Snippet {
         printer.print().except(err -> Log.p("Printer: " + err.getMessage()));
 
         LinkScanner scanner = new LinkScanner(new SerialLink("/dev/ttyACM0", 9600));
-        scanner.start(code -> addItem(code));
+        scanner.start(code -> Log.p("Scanned " + code));
         // end::card-terminals-java-008[]
     }
 }

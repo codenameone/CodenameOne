@@ -97,8 +97,8 @@ final class ZvtCodec {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.write(DLE);
         out.write(STX);
-        for (int i = 0; i < apdu.length; i++) {
-            int b = apdu[i] & 0xff;
+        for (byte raw : apdu) {
+            int b = raw & 0xff;
             out.write(b);
             if (b == DLE) {
                 out.write(DLE);
@@ -263,8 +263,8 @@ final class ZvtCodec {
 
     static String hex(byte[] data) {
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < data.length; i++) {
-            sb.append(hex(data[i]));
+        for (byte b : data) {
+            sb.append(hex(b));
         }
         return sb.toString();
     }

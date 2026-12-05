@@ -73,9 +73,9 @@ public class UsbLink extends ByteLink {
         if (!Usb.hasPermission(device)) {
             throw new IOException("No permission for " + device.getDeviceName() + "; call Usb.requestPermission");
         }
-        out = Usb.openOutputStream(device, outEndpoint);
+        out = Usb.openOutputStream(device, outEndpoint); //NOPMD CloseResource - held open until close()
         if (inEndpoint >= 0) {
-            in = Usb.openInputStream(device, inEndpoint);
+            in = Usb.openInputStream(device, inEndpoint); //NOPMD CloseResource - held open until close()
         }
     }
 
@@ -87,7 +87,7 @@ public class UsbLink extends ByteLink {
     @Override
     public void write(byte[] data, int offset, int length) throws IOException {
         checkNotEdt();
-        OutputStream o = out;
+        OutputStream o = out; //NOPMD CloseResource - the link owns the stream
         if (o == null) {
             throw new IOException("The link is closed");
         }
@@ -102,7 +102,7 @@ public class UsbLink extends ByteLink {
         if (out == null) {
             throw new IOException("The link is closed");
         }
-        InputStream i = in;
+        InputStream i = in; //NOPMD CloseResource - the link owns the stream
         if (i == null) {
             pause(timeout);
             return 0;
@@ -120,8 +120,8 @@ public class UsbLink extends ByteLink {
 
     @Override
     public void close() {
-        InputStream i = in;
-        OutputStream o = out;
+        InputStream i = in; //NOPMD CloseResource - closed below
+        OutputStream o = out; //NOPMD CloseResource - closed below
         in = null;
         out = null;
         try {
