@@ -471,6 +471,7 @@ final class DocxReader {
         if (normal != null) {
             d.language = normal;
         }
+        d.sourceLanguage = d.language;
         Map<String, String> langs = new HashMap<String, String>();
         for (Style st : styles.values()) {
             String l = "paragraph".equals(st.type) ? styleLanguage(st) : null;

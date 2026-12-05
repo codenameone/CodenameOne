@@ -324,6 +324,9 @@ public final class Document {
     // those defaults into the runs it reads and holds no edit of them, so a save repeats it in
     // place of the writer's own. Carried by every copy.
     String sourceDocDefaults;
+    // the language the reader derived (the Normal style's before the docDefaults'), so a
+    // writer can tell an edited language from the one the source's defaults already state
+    String sourceLanguage;
 
     // The document's default language as a BCP 47 tag, or null: the language a run, and its
     // paragraph's style, leave unstated. Readers set it from the format's own default (the
@@ -444,6 +447,7 @@ public final class Document {
         d.sourceEvenAndOdd = sourceEvenAndOdd;
         d.sourceEvenAndOddOff = sourceEvenAndOddOff;
         d.sourceDocDefaults = sourceDocDefaults;
+        d.sourceLanguage = sourceLanguage;
         d.language = language;
         d.styleLanguages = styleLanguages;
         d.sourceCommentBodies = sourceCommentBodies;

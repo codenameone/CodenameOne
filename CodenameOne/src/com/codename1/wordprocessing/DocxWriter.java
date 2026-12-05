@@ -722,7 +722,10 @@ final class DocxWriter {
         String lang = doc.getLanguage();
         if (doc.sourceDocDefaults != null) {
             // the source's defaults, with the model's language in place of the one read
-            b.append(defaultsWithLanguage(doc.sourceDocDefaults, lang));
+            // (an unchanged language may be the Normal style's, which the defaults need not state)
+            String read = doc.sourceLanguage == null ? "" : doc.sourceLanguage;
+            b.append(lang.equals(read) ? doc.sourceDocDefaults
+                    : defaultsWithLanguage(doc.sourceDocDefaults, lang));
         } else {
             b.append("<w:docDefaults><w:rPrDefault><w:rPr>")
                     .append("<w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/>")
