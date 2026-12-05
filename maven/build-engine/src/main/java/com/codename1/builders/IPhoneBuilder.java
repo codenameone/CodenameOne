@@ -5019,10 +5019,13 @@ public class IPhoneBuilder extends Executor {
             // Linked with the define the AddressBook natives compile under,
             // INCLUDE_CONTACTS_USAGE, which the contacts usage description turns
             // on; the scan supplies that description for an app that calls the
-            // contacts API without one.
+            // contacts API without one. Contacts.framework comes with them: the
+            // permission natives (CN1_PERM_CONTACTS in IOSNative.m) compile under
+            // the same define and call CNContactStore.
             if (contactsScan.readPermissionRequired() || contactsScan.writePermissionRequired()
                     || privacyUsageDescriptions.containsKey("NSContactsUsageDescription")) {
-                addLibs = appendFrameworks(addLibs, "AddressBookUI.framework", "AddressBook.framework");
+                addLibs = appendFrameworks(addLibs, "AddressBookUI.framework", "AddressBook.framework",
+                        "Contacts.framework");
             }
 
             // LocalAuthentication is required only when the app actually uses
