@@ -81,6 +81,9 @@ final class FederatedSignIn {
     private final OidcUserService oidcDelegate = new OidcUserService();
     private final DefaultOAuth2UserService oauth2Delegate = new DefaultOAuth2UserService();
 
+    private com.codenameone.office.server.scim.GroupDirectory directory;
+    private String groupsClaim = "";
+
     FederatedSignIn(FederatedAccounts accounts, JdbcUserDetailsManager users,
             String trustedEmailRegistrations) {
         this.accounts = accounts;
@@ -91,6 +94,64 @@ final class FederatedSignIn {
                 trustedEmail.add(trimmed);
             }
         }
+    }
+
+    /// Makes every OIDC or OAuth 2 sign-in bring the account's group memberships
+    /// in line with the claim `claim` (`office.oidc.groups-claim`, `groups` by
+    /// default; empty turns it off).
+    void syncGroupsFrom(com.codenameone.office.server.scim.GroupDirectory groups, String claim) {
+        this.directory = groups;
+        this.groupsClaim = claim == null ? "" : claim.trim();
+    }
+
+    /// Applies the groups a sign-in's claims name to `username` through
+    /// [com.codenameone.office.server.scim.GroupDirectory#applyClaims]. A
+    /// provider that sends no such claim at all leaves the memberships alone --
+    /// most providers only send it when configured to, and its absence is not
+    /// "in no group". The claim may be a list or one space- or comma-separated
+    /// string.
+    static void syncGroups(com.codenameone.office.server.scim.GroupDirectory groups, String claim,
+            String username, Map<String, Object> claims) {
+        if (groups == null || claim == null || claim.length() == 0 || claims == null
+                || !claims.containsKey(claim)) {
+            return;
+        }
+        try {
+            groups.applyClaims(username, claimedGroups(claims.get(claim)));
+        } catch (IOException err) {
+            throw new OAuth2AuthenticationException(new OAuth2Error("server_error"),
+                    "The group memberships could not be updated", err);
+        }
+    }
+
+    /// The group names a claim value carries.
+    static List<String> claimedGroups(Object value) {
+        List<String> out = new ArrayList<String>();
+        if (value instanceof java.util.Collection) {
+            for (Object o : (java.util.Collection<?>) value) {
+                if (o != null && o.toString().trim().length() > 0) {
+                    out.add(o.toString().trim());
+                }
+            }
+        } else if (value instanceof Object[]) {
+            for (Object o : (Object[]) value) {
+                if (o != null && o.toString().trim().length() > 0) {
+                    out.add(o.toString().trim());
+                }
+            }
+        } else if (value instanceof String) {
+            String s = (String) value;
+            int start = 0;
+            for (int i = 0; i <= s.length(); i++) {
+                if (i == s.length() || s.charAt(i) == ',' || s.charAt(i) == ' ') {
+                    if (i > start) {
+                        out.add(s.substring(start, i));
+                    }
+                    start = i + 1;
+                }
+            }
+        }
+        return out;
     }
 
     private List<GrantedAuthority> authorities(String username) {
@@ -130,6 +191,7 @@ final class FederatedSignIn {
             OAuth2User remote = oauth2Delegate.loadUser(request);
             String username = local(request.getClientRegistration().getRegistrationId(),
                     remote.getName(), remote.getAttributes());
+            syncGroups(directory, groupsClaim, username, remote.getAttributes());
             return new DefaultOAuth2User(username, authorities(username), remote.getAttributes());
         };
     }
@@ -140,6 +202,7 @@ final class FederatedSignIn {
             OidcUser remote = oidcDelegate.loadUser(request);
             String username = local(request.getClientRegistration().getRegistrationId(),
                     remote.getSubject(), remote.getClaims());
+            syncGroups(directory, groupsClaim, username, remote.getClaims());
             return new DefaultOidcUser(username, authorities(username), remote.getIdToken(),
                     remote.getClaims());
         };

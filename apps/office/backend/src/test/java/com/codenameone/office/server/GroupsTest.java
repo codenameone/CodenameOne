@@ -211,6 +211,27 @@ class GroupsTest {
     }
 
     @Test
+    void anOidcSignInAppliesTheConfiguredGroupsClaim() throws Exception {
+        String user = Http.account(accounts, "user-oidc-claim");
+        String ops = create("Ops oidc", "division", "", "");
+        Map<String, Object> claims = new java.util.HashMap<String, Object>();
+        claims.put("roles", Arrays.asList("Ops oidc", "NoSuchGroup"));
+        // a different claim name is configured: nothing happens
+        FederatedSignIn.syncGroups(directory, "groups", user, claims);
+        assertFalse(groups.groupsOf(user).contains(ops));
+        FederatedSignIn.syncGroups(directory, "roles", user, claims);
+        assertTrue(groups.groupsOf(user).contains(ops));
+        assertEquals(GroupDirectory.OIDC, groups.details(ops, user).getSource());
+        // a sign-in without the claim leaves memberships alone; an empty one clears them
+        FederatedSignIn.syncGroups(directory, "roles", user, new java.util.HashMap<String, Object>());
+        assertTrue(groups.groupsOf(user).contains(ops));
+        claims.put("roles", "");
+        FederatedSignIn.syncGroups(directory, "roles", user, claims);
+        assertFalse(groups.groupsOf(user).contains(ops));
+        assertEquals(Arrays.asList("a", "b", "c"), FederatedSignIn.claimedGroups("a, b c"));
+    }
+
+    @Test
     void identityProviderClaimsAddAndRemoveTheirOwnMemberships() throws Exception {
         String user = Http.account(accounts, "user-claims");
         String sales = create("Sales claims", "division", "", "");

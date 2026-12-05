@@ -174,9 +174,12 @@ public class SecurityConfig {
             @Value("${cn1.server.port:8080}") int port,
             @Value("${office.signin.per-minute:10}") int signInsPerMinute,
             @Value("${office.federation.trusted-email:}") String trustedEmail,
+            @Value("${office.oidc.groups-claim:groups}") String groupsClaim,
             FederatedAccounts federated, JdbcUserDetailsManager users,
-            ServerSettings settings) throws IOException {
+            ServerSettings settings, com.codenameone.office.server.scim.GroupDirectory directory)
+            throws IOException {
         final FederatedSignIn providers = new FederatedSignIn(federated, users, trustedEmail);
+        providers.syncGroupsFrom(directory, groupsClaim);
         // The issuer has a first-run default; see tokenIssuer.
         AccountSecurity.signInChain(http, issuerSource(settings, issuer, config, port),
                 signInsPerMinute, AUDIENCE)

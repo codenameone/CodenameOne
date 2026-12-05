@@ -58,6 +58,8 @@ public class GroupDirectory {
     public static final String LTI = "lti";
     /// Membership source: identity-provider group claims.
     public static final String OIDC = "oidc";
+    /// Membership source: a SCIM provisioning client.
+    public static final String SCIM = "scim";
 
     static final String ADDED = "added";
     static final String CHANGED = "changed";
@@ -269,6 +271,29 @@ public class GroupDirectory {
         policies.record(caller, "group.remove", id, username);
     }
 
+    /// Removes every membership record of a group, after SCIM deleted it.
+    void dropGroup(String id) {
+        members.deleteByGroupId(id);
+        memberships.deleteByGroupId(id);
+    }
+
+    /// Removes every membership of a user, after SCIM deleted the account.
+    void dropUser(String username) {
+        members.deleteByUsername(username);
+        for (Membership m : memberships.findByUsername(username)) {
+            memberships.deleteById(m.getId());
+        }
+    }
+
+    /// Makes `username` a member as a SCIM client asks, stamped with source
+    /// [#SCIM] and the SCIM user id as its external id; a role a lead gave is
+    /// kept.
+    void provision(String id, String username, String scimId) {
+        Membership old = memberships.findById(id + "/" + username);
+        put(id, username, old == null ? Groups.MEMBER : old.getRole(), SCIM, scimId == null ? "" : scimId,
+                0L, 0L, false);
+    }
+
     void drop(String id, String username) {
         String key = id + "/" + username;
         if (members.existsById(key)) {
@@ -288,6 +313,7 @@ public class GroupDirectory {
         boolean exists = members.existsById(key);
         Membership m = memberships.findById(key);
         if (exists && m != null && m.getRole().equals(role) && m.getExternalId().equals(externalId)
+                && source.equals(m.getSource())
                 && m.getActiveFrom() == from && m.getActiveUntil() == until) {
             return UNCHANGED;
         }

@@ -58,6 +58,8 @@ class ScimTest {
     @Autowired
     private ScimEndpoint scim;
     @Autowired
+    private com.codenameone.office.server.scim.Groups groupModel;
+    @Autowired
     private JdbcUserDetailsManager users;
     @Autowired
     private Accounts accounts;
@@ -77,6 +79,26 @@ class ScimTest {
                 + "\"],\"userName\":\"" + name + "\",\"active\":true}");
         assertEquals(201, r.getStatus());
         return (String) body(r).get("id");
+    }
+
+    @Test
+    void scimMembershipsAreStampedWithTheirSource() throws Exception {
+        String ann = createUser("ann-scim@office.test");
+        String bea = createUser("bea-scim@office.test");
+        HttpServer.Response g = scim.createGroup(AUTH, "{\"displayName\":\"Audit\",\"members\":[{\"value\":\""
+                + ann + "\"}]}");
+        String gid = (String) body(g).get("id");
+        assertEquals("scim", groupModel.details(gid, "ann-scim@office.test").getSource());
+        assertEquals(ann, groupModel.details(gid, "ann-scim@office.test").getExternalId());
+        scim.patchGroup(AUTH, gid, "{\"Operations\":[{\"op\":\"add\",\"path\":\"members\",\"value\":[{\"value\":\""
+                + bea + "\"}]}]}");
+        assertEquals("scim", groupModel.details(gid, "bea-scim@office.test").getSource());
+        scim.patchGroup(AUTH, gid, "{\"Operations\":[{\"op\":\"remove\",\"path\":\"members[value eq \\\""
+                + ann + "\\\"]\"}]}");
+        assertFalse(groupModel.isMember("Audit", "ann-scim@office.test"));
+        assertEquals(null, groupModel.details(gid, "ann-scim@office.test"));
+        assertEquals(204, scim.deleteGroup(AUTH, gid).getStatus());
+        assertEquals(null, groupModel.details(gid, "bea-scim@office.test"));
     }
 
     @Test

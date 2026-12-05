@@ -78,11 +78,14 @@ public class ScimEndpoint {
     private final Grants grants;
     private final byte[] configured;
     private final ServerSettings settings;
+    private final GroupDirectory directory;
 
     public ScimEndpoint(ScimUserRepository scimUsers, ScimGroupRepository scimGroups,
             GroupMemberRepository members, JdbcUserDetailsManager users, Accounts accounts,
-            Grants grants, @Value("${office.scim.token:}") String token, ServerSettings settings) {
+            Grants grants, @Value("${office.scim.token:}") String token, ServerSettings settings,
+            GroupDirectory directory) {
         this.settings = settings;
+        this.directory = directory;
         this.scimUsers = scimUsers;
         this.scimGroups = scimGroups;
         this.members = members;
@@ -220,7 +223,7 @@ public class ScimEndpoint {
             return error(404, "No such user");
         }
         setActive(row, false);
-        members.deleteByUsername(row.getLogin());
+        directory.dropUser(row.getLogin());
         scimUsers.deleteById(id);
         return HttpServer.Response.empty(204, CONTENT, null);
     }
@@ -325,7 +328,7 @@ public class ScimEndpoint {
                 scimGroups.save(g);
             } else if (lowered.startsWith("members")) {
                 if ("replace".equals(kind)) {
-                    members.deleteByGroupId(id);
+                    directory.dropGroup(id);
                     addMembers(id, value);
                 } else if ("add".equals(kind)) {
                     addMembers(id, value);
@@ -334,7 +337,7 @@ public class ScimEndpoint {
                     if (one != null) {
                         removeMember(id, one);
                     } else if (value == null) {
-                        members.deleteByGroupId(id);
+                        directory.dropGroup(id);
                     } else {
                         for (String userId : memberIds(value)) {
                             removeMember(id, userId);
@@ -355,7 +358,7 @@ public class ScimEndpoint {
         if (scimGroups.findById(id) == null) {
             return error(404, "No such group");
         }
-        members.deleteByGroupId(id);
+        directory.dropGroup(id);
         scimGroups.deleteById(id);
         return HttpServer.Response.empty(204, CONTENT, null);
     }
@@ -366,24 +369,15 @@ public class ScimEndpoint {
             if (u == null) {
                 continue;
             }
-            String key = groupId + "/" + u.getLogin();
-            if (!members.existsById(key)) {
-                GroupMember m = new GroupMember();
-                m.setId(key);
-                m.setGroupId(groupId);
-                m.setUsername(u.getLogin());
-                members.insert(m);
-            }
+            // through the directory, so the membership records where it came from
+            directory.provision(groupId, u.getLogin(), userId);
         }
     }
 
     private void removeMember(String groupId, String userId) throws IOException {
         ScimUser u = scimUsers.findById(userId);
         if (u != null) {
-            String key = groupId + "/" + u.getLogin();
-            if (members.existsById(key)) {
-                members.deleteById(key);
-            }
+            directory.drop(groupId, u.getLogin());
         }
     }
 
