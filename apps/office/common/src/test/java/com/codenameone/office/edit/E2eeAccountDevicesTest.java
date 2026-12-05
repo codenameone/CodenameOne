@@ -1,0 +1,197 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.testing.junit.CodenameOneTest;
+import com.codenameone.office.e2ee.AccountChain;
+import com.codenameone.office.e2ee.DeviceIdentity;
+import com.codenameone.office.e2ee.DocumentCrypto;
+import com.codenameone.office.e2ee.E2eeClient;
+import com.codenameone.office.e2ee.KeyPins;
+import com.codenameone.office.e2ee.MemberKeys;
+import com.codenameone.office.e2ee.RecoveryKey;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// Account-level device attestation: a device's keys count for other members only
+/// with a certificate chain to the account root they pinned.
+@CodenameOneTest
+public class E2eeAccountDevicesTest {
+    private static final String DOC = "d1";
+
+    /// One published bundle per account, as the backend keeps it.
+    static final class Server {
+        final Map<String, String> keys = new HashMap<String, String>();
+
+        E2eeClient.Exchange as(final String user) {
+            return new E2eeClient.Exchange() {
+                public void publish(String k) {
+                    keys.put(user, k);
+                }
+
+                public List<String> members(String id) {
+                    return new ArrayList<String>(keys.values());
+                }
+
+                public List<String> wraps(String id) {
+                    return new ArrayList<String>();
+                }
+
+                public void store(String id, int epoch, List<String> lines) {
+                }
+
+                public String own() {
+                    return keys.get(user);
+                }
+            };
+        }
+    }
+
+    private static E2eeClient client(Server s, DeviceIdentity id) {
+        return new E2eeClient(id, s.as(id.getMember()), new KeyPins());
+    }
+
+    private static boolean bobShares(E2eeClient bob, DeviceIdentity bobId) throws Exception {
+        return bob.share(bob.create(DOC), DOC, "alice");
+    }
+
+    @Test
+    public void unvouchedDeviceIsRejectedByPeers() throws Exception {
+        Server s = new Server();
+        client(s, DeviceIdentity.generate("alice")).publish();
+        DeviceIdentity alice2 = DeviceIdentity.generate("alice");
+        client(s, alice2).publish();
+        DeviceIdentity bobId = DeviceIdentity.generate("bob");
+        E2eeClient bob = client(s, bobId);
+        bob.publish();
+        assertFalse(bobShares(bob, bobId));
+        assertTrue(bob.getChangedMembers().contains("alice"));
+    }
+
+    @Test
+    public void vouchedDeviceIsAcceptedAndRevokingRemovesIt() throws Exception {
+        Server s = new Server();
+        DeviceIdentity alice1Id = DeviceIdentity.generate("alice");
+        E2eeClient alice1 = client(s, alice1Id);
+        alice1.publish();
+        DeviceIdentity bobId = DeviceIdentity.generate("bob");
+        E2eeClient bob = client(s, bobId);
+        bob.publish();
+        assertTrue(bobShares(bob, bobId));
+
+        DeviceIdentity alice2Id = DeviceIdentity.generate("alice");
+        E2eeClient alice2 = client(s, alice2Id);
+        alice2.publish();
+        MemberKeys pending = alice1.pendingDevice();
+        assertNotNull(pending);
+        assertEquals(AccountChain.approvalCode(alice2Id.publicKeys()), AccountChain.approvalCode(pending));
+        alice1.approve(pending);
+        assertNull(alice1.pendingDevice());
+        assertTrue(bobShares(bob, bobId));
+        assertTrue(bob.getChangedMembers().isEmpty());
+
+        alice1.revoke(alice2Id.publicKeys());
+        assertFalse(alice1.getTrust().accepts(alice2Id.publicKeys()));
+        assertTrue(alice1.getTrust().accepts(alice1Id.publicKeys()));
+        // the server relays the revoked device's keys with the current chain: refused
+        s.keys.put("alice", AccountChain.bundle(alice2Id.publicKeys(), AccountChain.parse("alice", alice1.getChainText())));
+        assertFalse(bobShares(bob, bobId));
+    }
+
+    @Test
+    public void serverInjectedDeviceIsRefused() throws Exception {
+        Server s = new Server();
+        E2eeClient alice = client(s, DeviceIdentity.generate("alice"));
+        alice.publish();
+        DeviceIdentity bobId = DeviceIdentity.generate("bob");
+        E2eeClient bob = client(s, bobId);
+        bob.publish();
+        assertTrue(bobShares(bob, bobId));
+        DeviceIdentity injected = DeviceIdentity.generate("alice");
+        s.keys.put("alice", AccountChain.bundle(injected.publicKeys(), AccountChain.parse("alice", alice.getChainText())));
+        assertFalse(bobShares(bob, bobId));
+        assertTrue(bob.getChangedMembers().contains("alice"));
+    }
+
+    @Test
+    public void recoveryKeyVouches() throws Exception {
+        Server s = new Server();
+        E2eeClient alice1 = client(s, DeviceIdentity.generate("alice"));
+        alice1.publish();
+        RecoveryKey key = alice1.createRecoveryKey();
+        RecoveryKey typed = RecoveryKey.parse(key.text());
+        assertNotNull(typed);
+        assertEquals(key.text(), typed.text());
+
+        DeviceIdentity bobId = DeviceIdentity.generate("bob");
+        E2eeClient bob = client(s, bobId);
+        bob.publish();
+        DeviceIdentity alice3Id = DeviceIdentity.generate("alice");
+        E2eeClient alice3 = client(s, alice3Id);
+        alice3.publish();
+        assertFalse(bobShares(bob, bobId));
+        alice3.approveWithRecovery(alice3Id.publicKeys(), typed);
+        assertTrue(bobShares(bob, bobId));
+        // a recovery key the root never certified vouches for nothing
+        DeviceIdentity alice4Id = DeviceIdentity.generate("alice");
+        E2eeClient alice4 = client(s, alice4Id);
+        alice4.publish();
+        alice4.approveWithRecovery(alice4Id.publicKeys(), RecoveryKey.generate());
+        assertFalse(bobShares(bob, bobId));
+    }
+
+    @Test
+    public void rootChangeIsFlagged() throws Exception {
+        Server s = new Server();
+        E2eeClient alice = client(s, DeviceIdentity.generate("alice"));
+        alice.publish();
+        DeviceIdentity bobId = DeviceIdentity.generate("bob");
+        E2eeClient bob = client(s, bobId);
+        bob.publish();
+        assertTrue(bobShares(bob, bobId));
+        String before = bob.accountSafetyNumber("alice");
+        assertNotNull(before);
+
+        // the server drops the account's chain and roots a new one of its own
+        DeviceIdentity fake = DeviceIdentity.generate("alice");
+        s.keys.put("alice", AccountChain.bundle(fake.publicKeys(),
+                AccountChain.root(fake.publicKeys(), fake.getSigner())));
+        assertFalse(bobShares(bob, bobId));
+        assertTrue(bob.getChangedMembers().contains("alice"));
+        KeyPins restored = KeyPins.parse(bob.getPins().serialize());
+        AccountChain.Trust t = AccountChain.parse("alice", AccountChain.chainText(s.keys.get("alice"))).verify();
+        assertEquals(KeyPins.CHANGED, restored.checkRoot("alice", t.getRoot()));
+        assertNotEquals(before, KeyPins.safetyNumber(t.getRoot(), alice.getTrust().getRoot()));
+    }
+}

@@ -1,0 +1,305 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.e2ee;
+
+import com.codename1.security.Hash;
+import com.codename1.util.Base64;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/// The device certificates of one account. A device's keys count only when an
+/// already trusted device of the same account vouched for them: the first device
+/// signs a `ROOT` certificate for itself and becomes the account root other
+/// members pin; it may certify a [RecoveryKey] (`RK`), which can then vouch too;
+/// every later device gets a `DEV` certificate signed with [HybridSigner] by a
+/// trusted device or the recovery key; `REV` takes a device back. The server only
+/// stores and relays these lines and cannot sign one, so a device it injects has
+/// no chain to the root members pinned.
+///
+/// A certificate is one line: `D1`, kind, account, subject, time, issuer algorithm,
+/// issuer key and signature, tab separated. A device's subject is
+/// `deviceId.keysDigest`: the device id is the SHA-256 of its signing key, the
+/// digest covers all of its current keys. An `RK` subject is the recovery public
+/// key. Validity does not depend on line order, so reordering the lines changes
+/// nothing. A server that drops a revocation is not prevented; that is the rollback
+/// any relay can do, and out of scope here.
+public final class AccountChain {
+    static final String ROOT = "ROOT";
+    static final String DEV = "DEV";
+    static final String RK = "RK";
+    static final String REV = "REV";
+
+    private final String account;
+    private final List<String> lines = new ArrayList<String>();
+
+    /// An empty chain for `account`.
+    public AccountChain(String account) {
+        this.account = account;
+    }
+
+    /// The account the chain belongs to.
+    public String getAccount() {
+        return account;
+    }
+
+    /// A chain rooted at the account's first device, which vouches for itself.
+    public static AccountChain root(MemberKeys firstDevice, Signer signer) {
+        AccountChain c = new AccountChain(firstDevice.getMember());
+        c.add(ROOT, deviceSubject(firstDevice), signer);
+        return c;
+    }
+
+    /// Certifies `recovery` as able to vouch for devices; signed by the root device.
+    public void addRecovery(RecoveryKey recovery, Signer rootSigner) {
+        add(RK, Base64.encodeNoNewline(recovery.signer().publicKey()), rootSigner);
+    }
+
+    /// Vouches for `device` with the signing key of a trusted device or the recovery key.
+    public void vouch(MemberKeys device, Signer issuer) {
+        add(DEV, deviceSubject(device), issuer);
+    }
+
+    /// Takes `device` back, signed by a trusted device or the recovery key. A device
+    /// the revoked one vouched for loses that vouch too, and needs another.
+    public void revoke(MemberKeys device, Signer issuer) {
+        add(REV, deviceSubject(device), issuer);
+    }
+
+    /// The certificate lines, newline separated.
+    public String serialize() {
+        StringBuilder sb = new StringBuilder();
+        for (String l : lines) {
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(l);
+        }
+        return sb.toString();
+    }
+
+    /// Reads [#serialize()]; lines that are not certificates are skipped.
+    public static AccountChain parse(String account, String text) {
+        AccountChain c = new AccountChain(account);
+        int at = 0;
+        while (text != null && at < text.length()) {
+            int end = text.indexOf('\n', at);
+            if (end < 0) {
+                end = text.length();
+            }
+            String l = text.substring(at, end);
+            if (l.startsWith("D1\t")) {
+                c.lines.add(l);
+            }
+            at = end + 1;
+        }
+        return c;
+    }
+
+    /// True when the chain holds no certificate.
+    public boolean isEmpty() {
+        return lines.isEmpty();
+    }
+
+    /// The published bundle: `keys` on the first line, the chain below.
+    public static String bundle(MemberKeys keys, AccountChain chain) {
+        String c = chain == null ? "" : chain.serialize();
+        return c.length() == 0 ? keys.serialize() : keys.serialize() + "\n" + c;
+    }
+
+    /// The keys line of a published bundle.
+    public static String keysLine(String bundle) {
+        int nl = bundle == null ? -1 : bundle.indexOf('\n');
+        return nl < 0 ? bundle : bundle.substring(0, nl);
+    }
+
+    /// The chain lines of a published bundle, or "" when it carries none.
+    public static String chainText(String bundle) {
+        int nl = bundle == null ? -1 : bundle.indexOf('\n');
+        return nl < 0 ? "" : bundle.substring(nl + 1);
+    }
+
+    /// The six digit code both devices show while one approves the other. It is
+    /// derived from the new device's own keys, so a server substituting keys makes
+    /// the two screens disagree.
+    public static String approvalCode(MemberKeys device) {
+        byte[] h = Hash.sha256(Envelope.utf8("A1\n" + device.serializeBase()));
+        int v = ((h[0] & 0xff) << 16 | (h[1] & 0xff) << 8 | (h[2] & 0xff)) % 1000000;
+        return String.valueOf(v + 1000000).substring(1);
+    }
+
+    /// The trust a valid chain establishes, or null when it has no single valid root.
+    public Trust verify() {
+        List<String[]> certs = new ArrayList<String[]>();
+        String root = null;
+        for (String l : lines) {
+            String[] f = Envelope.fields(l, 8);
+            if (f == null || !account.equals(f[2]) || !signatureValid(f)) {
+                continue;
+            }
+            if (ROOT.equals(f[1])) {
+                if (!f[3].startsWith(keyId(f[6]) + ".")) {
+                    continue;
+                }
+                if (root != null && !root.equals(f[6])) {
+                    return null;
+                }
+                root = f[6];
+            }
+            certs.add(f);
+        }
+        if (root == null) {
+            return null;
+        }
+        Set<String> recovery = new HashSet<String>();
+        for (String[] f : certs) {
+            if (RK.equals(f[1]) && root.equals(f[6])) {
+                recovery.add(f[3]);
+            }
+        }
+        Set<String> revoked = new HashSet<String>();
+        Trust t = trusted(certs, root, recovery, revoked);
+        for (int round = 0; round <= certs.size(); round++) {
+            Set<String> next = new HashSet<String>();
+            for (String[] f : certs) {
+                if (REV.equals(f[1]) && t.canIssue(f[6])) {
+                    next.add(idOf(f[3]));
+                }
+            }
+            if (next.equals(revoked)) {
+                break;
+            }
+            revoked = next;
+            t = trusted(certs, root, recovery, revoked);
+        }
+        return t;
+    }
+
+    private static Trust trusted(List<String[]> certs, String root, Set<String> recovery, Set<String> revoked) {
+        Trust t = new Trust(root, recovery);
+        boolean grew = true;
+        while (grew) {
+            grew = false;
+            for (String[] f : certs) {
+                boolean device = ROOT.equals(f[1]) || DEV.equals(f[1]);
+                String id = idOf(f[3]);
+                if (device && !revoked.contains(id) && !t.devices.containsKey(id) && t.canIssue(f[6])) {
+                    t.devices.put(id, digestOf(f[3]));
+                    grew = true;
+                }
+            }
+        }
+        return t;
+    }
+
+    private void add(String kind, String subject, Signer issuer) {
+        String time = String.valueOf(System.currentTimeMillis());
+        String alg = String.valueOf(issuer.algorithm());
+        String key = Base64.encodeNoNewline(issuer.publicKey());
+        String sig = Base64.encodeNoNewline(issuer.sign(Envelope.utf8(
+                statement(kind, account, subject, time, alg, key))));
+        lines.add("D1\t" + kind + "\t" + account + "\t" + subject + "\t" + time + "\t" + alg + "\t" + key + "\t"
+                + sig);
+    }
+
+    private static boolean signatureValid(String[] f) {
+        int alg = Envelope.parseInt(f[5]);
+        byte[] key = Envelope.b64(f[6]);
+        byte[] sig = Envelope.b64(f[7]);
+        return alg == HybridSigner.ALGORITHM && key != null && sig != null
+                && HybridSigner.verify(alg, key, Envelope.utf8(statement(f[1], f[2], f[3], f[4], f[5], f[6])), sig);
+    }
+
+    private static String statement(String kind, String account, String subject, String time, String alg,
+            String key) {
+        return "D1\n" + kind + "\n" + account + "\n" + subject + "\n" + time + "\n" + alg + "\n" + key;
+    }
+
+    static String deviceSubject(MemberKeys k) {
+        return hex(Hash.sha256(k.signPublic)) + "." + digest(k);
+    }
+
+    static String digest(MemberKeys k) {
+        return hex(Hash.sha256(Envelope.utf8(k.serializeBase())));
+    }
+
+    static String keyId(String keyB64) {
+        byte[] k = Envelope.b64(keyB64);
+        return k == null ? "" : hex(Hash.sha256(k));
+    }
+
+    private static String idOf(String subject) {
+        int dot = subject.indexOf('.');
+        return dot < 0 ? subject : subject.substring(0, dot);
+    }
+
+    private static String digestOf(String subject) {
+        int dot = subject.indexOf('.');
+        return dot < 0 ? "" : subject.substring(dot + 1);
+    }
+
+    static String hex(byte[] h) {
+        StringBuilder sb = new StringBuilder();
+        for (byte x : h) {
+            int b = x & 0xff;
+            sb.append("0123456789abcdef".charAt(b >> 4)).append("0123456789abcdef".charAt(b & 15));
+        }
+        return sb.toString();
+    }
+
+    /// What a valid chain vouches for: the root key and the trusted devices.
+    public static final class Trust {
+        private final String root;
+        private final Set<String> recovery;
+        final Map<String, String> devices = new HashMap<String, String>();
+
+        Trust(String root, Set<String> recovery) {
+            this.root = root;
+            this.recovery = recovery;
+        }
+
+        /// The account root's public signing key, base64: what members pin.
+        public String getRoot() {
+            return root;
+        }
+
+        /// True when `keys` are the current keys of a trusted, unrevoked device.
+        public boolean accepts(MemberKeys keys) {
+            String d = devices.get(hex(Hash.sha256(keys.signPublic)));
+            return d != null && d.equals(digest(keys));
+        }
+
+        /// The number of trusted devices.
+        public int deviceCount() {
+            return devices.size();
+        }
+
+        boolean canIssue(String keyB64) {
+            return root.equals(keyB64) || recovery.contains(keyB64) || devices.containsKey(keyId(keyB64));
+        }
+    }
+}

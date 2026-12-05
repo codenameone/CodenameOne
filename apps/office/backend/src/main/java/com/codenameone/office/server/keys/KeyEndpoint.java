@@ -47,6 +47,11 @@ public class KeyEndpoint implements KeyApiServer {
     }
 
     @Override
+    public KeyDto own() throws Exception {
+        return keys.own(Caller.name());
+    }
+
+    @Override
     public List<KeyDto> members(String id) throws Exception {
         return keys.members(Caller.name(), id);
     }

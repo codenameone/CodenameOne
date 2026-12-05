@@ -70,8 +70,45 @@ public final class KeyPins {
         return false;
     }
 
+    /// Checks an account root (see [AccountChain.Trust#getRoot()]) against the root
+    /// pinned for `account`, pinning a first sighting. A different root is a
+    /// safety-number change: a new account identity, or the server's own. Root pins
+    /// are kept under a key starting with TAB, which older pin text never has.
+    public int checkRoot(String account, String root) {
+        String fp = digestText(root);
+        String pinned = pins.get("\t" + account);
+        if (pinned == null) {
+            pins.put("\t" + account, fp);
+            return NEW;
+        }
+        return pinned.equals(fp) ? SAME : CHANGED;
+    }
+
+    /// Pins `root` for `account` after the user accepted the change.
+    public void acceptRoot(String account, String root) {
+        pins.put("\t" + account, digestText(root));
+    }
+
+    /// The safety number of two account roots. Unlike the per-device number it
+    /// stays the same when either account approves another device.
+    public static String safetyNumber(String rootA, String rootB) {
+        return number(rootA.compareTo(rootB) <= 0 ? rootA + "\n" + rootB : rootB + "\n" + rootA);
+    }
+
+    /// True when the user accepted exactly `keys` by hand ([#accept]) after
+    /// comparing the safety number; a pin taken on trust does not count. Pins nothing.
+    public boolean matches(MemberKeys keys) {
+        return digest(keys).equals(pins.get("!" + keys.getMember()));
+    }
+
+    /// Pins `keys` on the strength of a chain or a signed history, not a person.
+    void pin(MemberKeys keys) {
+        pins.put(keys.getMember(), digest(keys));
+    }
+
     /// Pins `keys` after the user accepted a change.
     public void accept(MemberKeys keys) {
+        pins.put("!" + keys.getMember(), digest(keys));
         pins.put(keys.getMember(), digest(keys));
     }
 
@@ -96,7 +133,7 @@ public final class KeyPins {
             if (end < 0) {
                 end = text.length();
             }
-            int tab = text.indexOf('\t', at);
+            int tab = text.indexOf('\t', at < end && text.charAt(at) == '\t' ? at + 1 : at);
             if (tab > at && tab < end) {
                 p.pins.put(text.substring(at, tab), text.substring(tab + 1, end));
             }
@@ -111,7 +148,10 @@ public final class KeyPins {
     public static String safetyNumber(MemberKeys a, MemberKeys b) {
         String x = a.serializeBase();
         String y = b.serializeBase();
-        String joined = x.compareTo(y) <= 0 ? x + "\n" + y : y + "\n" + x;
+        return number(x.compareTo(y) <= 0 ? x + "\n" + y : y + "\n" + x);
+    }
+
+    private static String number(String joined) {
         byte[] h = Hash.sha256(Envelope.utf8(joined));
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < 12; i++) {
@@ -126,7 +166,11 @@ public final class KeyPins {
     }
 
     private static String digest(MemberKeys keys) {
-        byte[] h = Hash.sha256(Envelope.utf8(keys.serializeBase()));
+        return digestText(keys.serializeBase());
+    }
+
+    private static String digestText(String text) {
+        byte[] h = Hash.sha256(Envelope.utf8(text));
         StringBuilder sb = new StringBuilder();
         for (byte x : h) {
             int b = x & 0xff;

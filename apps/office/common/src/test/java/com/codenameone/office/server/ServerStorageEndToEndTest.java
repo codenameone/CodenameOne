@@ -244,6 +244,11 @@ public class ServerStorageEndToEndTest {
                 answer(c, ok, k);
             }
 
+            public void own(OnComplete<Response<KeyDto>> c) {
+                String k = s.keys.get(user);
+                answer(c, true, k == null ? null : new KeyDto(user, k));
+            }
+
             public void members(String id, OnComplete<Response<List<KeyDto>>> c) {
                 List<KeyDto> out = new ArrayList<KeyDto>();
                 Doc d = s.docs.get(id);

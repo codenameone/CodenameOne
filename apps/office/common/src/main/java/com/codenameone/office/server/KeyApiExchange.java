@@ -58,6 +58,12 @@ final class KeyApiExchange implements E2eeClient.Exchange {
     }
 
     @Override
+    public String own() throws IOException {
+        KeyDto k = ServerStorageProvider.<KeyApi, KeyDto>await(api, (a, d) -> a.own(d));
+        return k == null ? null : k.keys();
+    }
+
+    @Override
     public List<String> members(final String documentId) throws IOException {
         List<KeyDto> keys = ServerStorageProvider.<KeyApi, List<KeyDto>>await(api, (a, d) -> a.members(documentId, d));
         List<String> out = new ArrayList<String>();

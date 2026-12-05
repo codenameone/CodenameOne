@@ -41,6 +41,11 @@ public interface KeyApi {
     @PUT("/api/keys")
     void publish(@Body KeyDto keys, OnComplete<Response<KeyDto>> callback);
 
+    /// The caller's own published keys and device certificates, so a new device
+    /// can find the account chain and an existing one a device awaiting approval.
+    @GET("/api/keys")
+    void own(OnComplete<Response<KeyDto>> callback);
+
     /// The published keys of every member of a document; members only.
     @GET("/api/documents/{id}/keys")
     void members(@Path("id") String id, OnComplete<Response<List<KeyDto>>> callback);

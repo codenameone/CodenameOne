@@ -47,25 +47,110 @@ public final class E2eeClient {
 
         /// Stores wraps for `epoch`.
         void store(String documentId, int epoch, List<String> lines) throws IOException;
+
+        /// The caller's own published bundle (keys line and [AccountChain]), or null
+        /// when there is none or the server does not say.
+        default String own() throws IOException {
+            return null;
+        }
     }
 
     private final DeviceIdentity identity;
     private final Exchange exchange;
     private final KeyPins pins;
+    private AccountChain chain;
     private final List<String> changed = new ArrayList<String>();
     private final List<String> rotated = new ArrayList<String>();
     private final java.util.Map<String, MemberKeys> changedKeys = new java.util.HashMap<String, MemberKeys>();
+    private final java.util.Map<String, String> changedRoots = new java.util.HashMap<String, String>();
+    private final java.util.Map<String, String> roots = new java.util.HashMap<String, String>();
 
-    /// A client for `identity`, pinning keys in `pins`.
+    /// A client for `identity`, pinning keys in `pins`. The account chain is read
+    /// from the server on the first [#publish()], or rooted at this device when the
+    /// account has none.
     public E2eeClient(DeviceIdentity identity, Exchange exchange, KeyPins pins) {
+        this(identity, exchange, pins, (String) null);
+    }
+
+    /// A client with the account's device certificates, as [#getChainText()] gave them.
+    public E2eeClient(DeviceIdentity identity, Exchange exchange, KeyPins pins, String chainText) {
         this.identity = identity;
         this.exchange = exchange;
         this.pins = pins;
+        this.chain = chainText == null ? null : AccountChain.parse(identity.getMember(), chainText);
     }
 
-    /// Publishes this device's public keys.
+    /// Publishes this device's public keys with the account's certificates. A
+    /// device on an account that already has a valid chain publishes it unchanged:
+    /// its keys count only after a trusted device approves it ([#approve]).
     public void publish() throws IOException {
-        exchange.publish(identity.publicKeys().serialize());
+        if (chain == null) {
+            String own = exchange.own();
+            AccountChain c = own == null ? null : AccountChain.parse(identity.getMember(), AccountChain.chainText(own));
+            chain = c != null && c.verify() != null ? c : AccountChain.root(identity.publicKeys(), identity.getSigner());
+        }
+        exchange.publish(AccountChain.bundle(identity.publicKeys(), chain));
+    }
+
+    /// The account's device certificates as text, for the app to keep.
+    public String getChainText() {
+        return chain == null ? null : chain.serialize();
+    }
+
+    /// What the account's chain vouches for; null before [#publish()].
+    public AccountChain.Trust getTrust() {
+        return chain == null ? null : chain.verify();
+    }
+
+    /// The keys of a device of this account waiting for approval: published under
+    /// the account but not vouched for. Null when there is none.
+    public MemberKeys pendingDevice() throws IOException {
+        String own = exchange.own();
+        MemberKeys k = own == null ? null : MemberKeys.parse(AccountChain.keysLine(own));
+        if (k == null || chain == null || !identity.getMember().equals(k.getMember())) {
+            return null;
+        }
+        AccountChain.Trust t = chain.verify();
+        return t == null || t.accepts(k) ? null : k;
+    }
+
+    /// Vouches for a new device of this account after the user compared
+    /// [AccountChain#approvalCode] on both screens, and republishes the chain.
+    public void approve(MemberKeys device) throws IOException {
+        chain.vouch(device, identity.getSigner());
+        exchange.publish(AccountChain.bundle(device, chain));
+    }
+
+    /// Creates the account's recovery key, certified by this device (which must be
+    /// the root device), and republishes. The caller shows [RecoveryKey#text()] once.
+    public RecoveryKey createRecoveryKey() throws IOException {
+        if (chain == null) {
+            publish();
+        }
+        RecoveryKey key = RecoveryKey.generate();
+        chain.addRecovery(key, identity.getSigner());
+        publish();
+        return key;
+    }
+
+    /// Vouches for a new device of this account with the user's recovery key.
+    public void approveWithRecovery(MemberKeys device, RecoveryKey key) throws IOException {
+        chain.vouch(device, key.signer());
+        exchange.publish(AccountChain.bundle(device, chain));
+    }
+
+    /// Revokes a device of this account and republishes the chain.
+    public void revoke(MemberKeys device) throws IOException {
+        chain.revoke(device, identity.getSigner());
+        publish();
+    }
+
+    /// The account-level safety number with `member`, which stays the same when
+    /// either side approves a device; null until the member's root was seen.
+    public String accountSafetyNumber(String member) {
+        String theirs = roots.get(member);
+        AccountChain.Trust mine = chain == null ? null : chain.verify();
+        return theirs == null || mine == null ? null : KeyPins.safetyNumber(mine.getRoot(), theirs);
     }
 
     /// The members whose keys changed since they were pinned, as last seen.
@@ -135,17 +220,48 @@ public final class E2eeClient {
         java.util.Map<String, MemberKeys> out = new java.util.HashMap<String, MemberKeys>();
         changed.clear();
         changedKeys.clear();
+        changedRoots.clear();
         for (String line : exchange.members(documentId)) {
-            MemberKeys k = MemberKeys.parse(line);
+            MemberKeys k = MemberKeys.parse(AccountChain.keysLine(line));
             if (k == null) {
                 continue;
             }
+            AccountChain.Trust trust = AccountChain.parse(k.getMember(), AccountChain.chainText(line)).verify();
+            if ((trust == null || !trust.accepts(k)) && !pins.matches(k)) {
+                // Not vouched for by a device of the member's account: the server's
+                // keys, or a device nobody approved yet. Never pinned, never shared to,
+                // unless the user compared the safety number and accepted these exact
+                // keys ([#accept]): an out-of-band check is a vouch of its own.
+                changed.add(k.getMember());
+                changedKeys.put(k.getMember(), k);
+                continue;
+            }
+            if (trust == null || !trust.accepts(k)) {
+                out.put(k.getMember(), k);
+                c.addMember(k);
+                continue;
+            }
+            int rootSeen = pins.checkRoot(k.getMember(), trust.getRoot());
             int seen = pins.check(k);
-            if (seen == KeyPins.CHANGED && pins.continues(k)) {
-                pins.accept(k);
+            boolean continues = seen == KeyPins.CHANGED && pins.continues(k);
+            if (rootSeen == KeyPins.CHANGED && !continues) {
+                changed.add(k.getMember());
+                changedKeys.put(k.getMember(), k);
+                changedRoots.put(k.getMember(), trust.getRoot());
+                continue;
+            }
+            if (rootSeen == KeyPins.CHANGED) {
+                pins.acceptRoot(k.getMember(), trust.getRoot());
+            }
+            roots.put(k.getMember(), trust.getRoot());
+            if (continues) {
+                pins.pin(k);
                 if (!rotated.contains(k.getMember())) {
                     rotated.add(k.getMember());
                 }
+            } else if (seen == KeyPins.CHANGED && rootSeen == KeyPins.SAME) {
+                // Another device of the same account, vouched for under the pinned root.
+                pins.pin(k);
             } else if (seen == KeyPins.CHANGED) {
                 changed.add(k.getMember());
                 changedKeys.put(k.getMember(), k);
@@ -194,6 +310,10 @@ public final class E2eeClient {
     /// - `keys`: the member's new keys
     public void accept(MemberKeys keys) {
         pins.accept(keys);
+        String root = changedRoots.remove(keys.getMember());
+        if (root != null) {
+            pins.acceptRoot(keys.getMember(), root);
+        }
         changed.remove(keys.getMember());
         changedKeys.remove(keys.getMember());
     }

@@ -41,8 +41,9 @@ import java.util.List;
 /// epoch (adding a member) or the next one (a rotation, as after an unshare).
 @Component
 public class KeyService {
-    /// The longest public key text accepted.
-    static final int MAX_KEYS = 16 * 1024;
+    /// The longest public key text accepted: the keys line plus the account's device
+    /// certificates, each about 7K of hybrid key and signature.
+    static final int MAX_KEYS = 256 * 1024;
 
     private final DeviceKeyRepository keys;
     private final DocumentWrapRepository wraps;
@@ -74,6 +75,12 @@ public class KeyService {
             keys.save(row);
         }
         return new KeyDto(username, text);
+    }
+
+    /// The caller's own published bundle, or null when none.
+    public KeyDto own(String username) throws IOException {
+        DeviceKey row = keys.findById(username);
+        return row == null ? null : new KeyDto(username, row.getKeys());
     }
 
     /// The published keys of the document's owner and every member.
