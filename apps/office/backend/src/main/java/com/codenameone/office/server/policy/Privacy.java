@@ -109,6 +109,11 @@ public class Privacy {
     /// The policy as it applies to `username`; `student` says which half binds.
     public PrivacyDto forUser(String username) throws IOException {
         PrivacyDto p = settings();
+        // a group of theirs, or an ancestor of one, with its own preset wins
+        String fromGroup = groups.presetFor(username);
+        if (SCHOOL.equals(fromGroup) || BUSINESS.equals(fromGroup)) {
+            return preset(fromGroup, p.studentGroup(), isStudent(username));
+        }
         return new PrivacyDto(p.preset(), p.studentGroup(), p.studentPublicLinks(), p.studentAi(),
                 p.staffAi(), p.studentExport(), p.studentPrint(), p.watermark(), p.dlp(),
                 p.minimalProfile(), p.classOnlyNearby(), p.staffViewSubmissions(), isStudent(username));

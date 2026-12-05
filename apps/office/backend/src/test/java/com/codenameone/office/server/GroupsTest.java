@@ -1,0 +1,255 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.server;
+
+import com.codename1.backend.Json;
+import com.codename1.backend.annotations.Autowired;
+import com.codename1.backend.test.BackendTest;
+import com.codename1.backend.test.MockMvc;
+import com.codename1.backend.test.MockRequestBuilder;
+import com.codenameone.office.server.account.Accounts;
+import com.codenameone.office.server.scim.GroupDirectory;
+import com.codenameone.office.server.scim.Groups;
+import com.codenameone.office.server.workflow.ApprovalChain;
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+
+import static com.codename1.backend.test.MockMvcRequestBuilders.get;
+import static com.codename1.backend.test.MockMvcRequestBuilders.post;
+import static com.codename1.backend.test.MockMvcRequestBuilders.put;
+import static com.codename1.backend.test.SecurityMockMvcRequestPostProcessors.jwt;
+import static com.codenameone.office.server.Http.as;
+import static com.codenameone.office.server.Http.json;
+import static com.codenameone.office.server.Http.status;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// The group model: many groups per person, hierarchy, every way of joining
+/// ending in the same membership, and the consumers reading it.
+@BackendTest
+class GroupsTest {
+    private static final String ADMIN = "root-groups@office.test";
+
+    @Autowired
+    private MockMvc mvc;
+    @Autowired
+    private Accounts accounts;
+    @Autowired
+    private Groups groups;
+    @Autowired
+    private GroupDirectory directory;
+
+    private static MockRequestBuilder admin(MockRequestBuilder request) {
+        return request.with(jwt().subject(ADMIN)
+                .authorities("ROLE_" + Accounts.ROLE, "ROLE_" + Accounts.ADMIN));
+    }
+
+    private String create(String name, String kind, String parent, String preset) throws Exception {
+        Map made = Json.parseObject(Http.body(mvc, admin(json(post("/api/groups"), "{\"name\":\"" + name
+                + "\",\"kind\":\"" + kind + "\",\"parentId\":\"" + parent + "\",\"policyPreset\":\"" + preset
+                + "\"}"))));
+        return (String) made.get("id");
+    }
+
+    private int adminAssign(String group, String user, String role) throws Exception {
+        return status(mvc, admin(json(put("/api/groups/" + group + "/members"),
+                "{\"username\":\"" + user + "\",\"role\":\"" + role + "\"}")));
+    }
+
+    private Map report(MockRequestBuilder r) throws Exception {
+        return Json.parseObject(Http.body(mvc, r));
+    }
+
+    private static int n(Map m, String key) {
+        return ((Number) m.get(key)).intValue();
+    }
+
+    @Test
+    void aPersonInSeveralGroupsIsInEach() throws Exception {
+        String kim = Http.account(accounts, "kim-multi");
+        String math = create("Math multi", "class", "", "");
+        String art = create("Art multi", "class", "", "");
+        assertEquals(200, adminAssign(math, kim, "member"));
+        assertEquals(200, adminAssign(art, kim, "lead"));
+        List<String> mine = groups.groupsOf(kim);
+        assertTrue(mine.contains(math) && mine.contains(art), mine.toString());
+        assertTrue(groups.isMember("Art multi#lead", kim));
+        assertFalse(groups.isMember("Math multi#lead", kim), "a member is not a lead");
+        String listed = Http.body(mvc, as(get("/api/groups"), kim));
+        assertTrue(listed.contains("Math multi") && listed.contains("Art multi"), listed);
+        assertTrue(ApprovalChain.isAssignee("group:Art multi#lead", kim, r -> false, g -> {
+            try {
+                return groups.isMember(g, kim);
+            } catch (java.io.IOException e) {
+                return false;
+            }
+        }));
+    }
+
+    @Test
+    void aClassInheritsItsSchoolsPolicy() throws Exception {
+        String pupil = Http.account(accounts, "pupil-inherit");
+        String school = create("School inherit", "school", "", "school");
+        String grade = create("Grade inherit", "grade", school, "");
+        String cls = create("Class inherit", "class", grade, "");
+        assertEquals(200, adminAssign(cls, pupil, "member"));
+        assertEquals("school", groups.presetFor(pupil));
+        assertEquals("school", Json.parseObject(Http.body(mvc, as(get("/api/privacy"), pupil))).get("preset"));
+        assertEquals(400, status(mvc, admin(json(put("/api/groups/" + school), "{\"name\":\"x\",\"kind\":"
+                + "\"school\",\"parentId\":\"" + cls + "\",\"policyPreset\":\"school\"}"))), "no cycles");
+    }
+
+    @Test
+    void csvImportIsIdempotentAndDryRunChangesNothing() throws Exception {
+        String a = Http.account(accounts, "a-csv");
+        String b = Http.account(accounts, "b-csv");
+        String g = create("Csv class", "class", "", "");
+        String csv = "Email,Role,External_Id\\n" + a + ",member,s-1\\n\\\"" + b + "\\\",lead,s-2\\nnobody@x.test,,s-9\\n";
+        String body = "{\"csv\":\"" + csv + "\",\"dryRun\":true}";
+        Map dry = report(admin(json(post("/api/groups/" + g + "/import"), body)));
+        assertEquals(2, n(dry, "added"));
+        assertTrue(groups.membersOf(g).isEmpty(), "a dry run writes nothing");
+        Map first = report(admin(json(post("/api/groups/" + g + "/import"), body.replace("true", "false"))));
+        assertEquals(2, n(first, "added"));
+        assertEquals(1, ((List) first.get("unknown")).size());
+        Map again = report(admin(json(post("/api/groups/" + g + "/import"), body.replace("true", "false"))));
+        assertEquals(0, n(again, "added"));
+        assertEquals(0, n(again, "changed"));
+        assertEquals(2, n(again, "unchanged"));
+        assertTrue(groups.isLead(g, b));
+    }
+
+    @Test
+    void ltiSyncFollowsTheExternalIdWhenTheUsernameChanges() throws Exception {
+        String old = Http.account(accounts, "old-lti");
+        String renamed = Http.account(accounts, "new-lti");
+        String gone = Http.account(accounts, "gone-lti");
+        String g = create("Lti course", "class", "", "");
+        report(admin(json(post("/api/groups/" + g + "/lti-sync"), "{\"members\":[{\"username\":\"" + old
+                + "\",\"externalId\":\"sub-1\",\"role\":\"member\"},{\"username\":\"" + gone
+                + "\",\"externalId\":\"sub-2\",\"role\":\"member\"}]}")));
+        assertTrue(groups.membersOf(g).contains(old));
+        Map r = report(admin(json(post("/api/groups/" + g + "/lti-sync"), "{\"members\":[{\"username\":\""
+                + renamed + "\",\"externalId\":\"sub-1\",\"role\":\"member\"}]}")));
+        List<String> now = groups.membersOf(g);
+        assertEquals(Arrays.asList(renamed), now);
+        assertEquals(1, n(r, "changed"));
+        assertEquals(1, n(r, "removed"));
+    }
+
+    @Test
+    void invitesExpireAndCanNeedApproval() throws Exception {
+        String lead = Http.account(accounts, "lead-inv");
+        String joiner = Http.account(accounts, "join-inv");
+        String late = Http.account(accounts, "late-inv");
+        String g = create("Invite team", "team", "", "");
+        assertEquals(200, adminAssign(g, lead, "lead"));
+        Map code = Json.parseObject(Http.body(mvc, as(json(post("/api/groups/" + g + "/invites"), "{}"), lead)));
+        assertEquals("joined", Json.parseObject(Http.body(mvc, as(json(post("/api/groups/join"),
+                "{\"value\":\"" + code.get("code") + "\"}"), joiner))).get("value"));
+        assertTrue(groups.membersOf(g).contains(joiner));
+        Map expired = Json.parseObject(Http.body(mvc, as(json(post("/api/groups/" + g + "/invites"),
+                "{\"expiresAt\":1000}"), lead)));
+        assertEquals(410, status(mvc, as(json(post("/api/groups/join"), "{\"value\":\"" + expired.get("code")
+                + "\"}"), late)));
+        assertFalse(groups.membersOf(g).contains(late));
+        Map gated = Json.parseObject(Http.body(mvc, as(json(post("/api/groups/" + g + "/invites"),
+                "{\"approval\":true}"), lead)));
+        assertEquals("pending", Json.parseObject(Http.body(mvc, as(json(post("/api/groups/join"),
+                "{\"value\":\"" + gated.get("code") + "\"}"), late))).get("value"));
+        assertFalse(groups.membersOf(g).contains(late));
+        assertEquals(200, status(mvc, as(json(post("/api/groups/" + g + "/requests/decide"),
+                "{\"value\":\"" + late + ":approve\"}"), lead)));
+        assertTrue(groups.membersOf(g).contains(late));
+    }
+
+    @Test
+    void selfEnrolmentWaitsForALeadAndOnlyLeadsManage() throws Exception {
+        String lead = Http.account(accounts, "lead-self");
+        String pupil = Http.account(accounts, "pupil-self");
+        String other = Http.account(accounts, "other-self");
+        String g = create("Self class", "class", "", "");
+        assertEquals(200, adminAssign(g, lead, "lead"));
+        assertEquals(200, adminAssign(g, other, "member"));
+        assertEquals(200, status(mvc, as(post("/api/groups/" + g + "/requests"), pupil)));
+        assertFalse(groups.membersOf(g).contains(pupil));
+        assertEquals(403, status(mvc, as(json(post("/api/groups/" + g + "/requests/decide"),
+                "{\"value\":\"" + pupil + ":approve\"}"), other)), "a member cannot decide");
+        assertEquals(403, status(mvc, as(json(put("/api/groups/" + g + "/members"),
+                "{\"username\":\"" + pupil + "\",\"role\":\"lead\"}"), other)), "a member cannot assign");
+        assertEquals(403, status(mvc, as(json(post("/api/groups"), "{\"name\":\"rogue\"}"), lead)));
+        assertEquals(200, status(mvc, as(json(post("/api/groups/" + g + "/requests/decide"),
+                "{\"value\":\"" + pupil + ":approve\"}"), lead)));
+        assertTrue(groups.membersOf(g).contains(pupil));
+    }
+
+    @Test
+    void identityProviderClaimsAddAndRemoveTheirOwnMemberships() throws Exception {
+        String user = Http.account(accounts, "user-claims");
+        String sales = create("Sales claims", "division", "", "");
+        String eng = create("Eng claims", "division", "", "");
+        assertEquals(200, adminAssign(eng, user, "member"));
+        directory.applyClaims(user, Arrays.asList("Sales claims"));
+        assertTrue(groups.groupsOf(user).contains(sales));
+        directory.applyClaims(user, new ArrayList<String>());
+        List<String> after = groups.groupsOf(user);
+        assertFalse(after.contains(sales), "an unclaimed claim membership goes");
+        assertTrue(after.contains(eng), "an assigned membership stays");
+    }
+
+    @Test
+    void sharingWithAGroupGrantsMembersAndRevokesOnLeave() throws Exception {
+        String owner = Http.account(accounts, "own-gshare");
+        String kim = Http.account(accounts, "kim-gshare");
+        String g = create("Share team", "team", "", "");
+        assertEquals(200, adminAssign(g, kim, "member"));
+        String data = Base64.getEncoder().encodeToString("plan".getBytes(StandardCharsets.ISO_8859_1));
+        Map made = Json.parseObject(Http.body(mvc, as(json(post("/api/documents"),
+                "{\"title\":\"Plan\",\"data\":\"" + data + "\"}"), owner)));
+        String doc = "/api/documents/" + made.get("id");
+        assertEquals(200, status(mvc, as(json(put(doc + "/shares"),
+                "{\"username\":\"group:Share team\",\"role\":\"reader\"}"), owner)));
+        assertEquals(200, status(mvc, as(get(doc + "/content"), kim)));
+        assertEquals(200, status(mvc, as(json(post("/api/groups/" + g + "/members/remove"),
+                "{\"value\":\"" + kim + "\"}"), kim)), "a member may leave");
+        assertTrue(status(mvc, as(get(doc + "/content"), kim)) >= 400, "leaving revokes the share");
+    }
+
+    @Test
+    void anArchivedGroupGrantsNothing() throws Exception {
+        String kim = Http.account(accounts, "kim-arch");
+        String g = create("Archived class", "class", "", "");
+        assertEquals(200, adminAssign(g, kim, "member"));
+        assertEquals(200, status(mvc, admin(json(put("/api/groups/" + g),
+                "{\"kind\":\"class\",\"archived\":true}"))));
+        assertFalse(groups.groupsOf(kim).contains(g));
+        assertFalse(groups.isMember("Archived class", kim));
+    }
+}
