@@ -15,7 +15,8 @@ package com.codename1.wordprocessing;
 import java.util.HashMap;
 import java.util.Map;
 
-/// Liang's pattern hyphenation for English, with Knuth's original TeX patterns. A pattern
+/// Liang's pattern hyphenation: English with Knuth's original TeX patterns, German, French
+/// and Spanish with the hyph-utf8 sets, picked by the text's language. A pattern
 /// such as `a1b` says a break between `a` and `b` is allowed; the digits of every pattern
 /// that matches a word are combined by taking the highest, and an odd value allows a break.
 /// The patterns are a class constant rather than a resource, so an application that never
@@ -369,34 +370,107 @@ final class Hyphenator {
             + "presents project projects reci-procity re-cog-ni-zance ref-or-ma-tion "
             + "ret-ri-bu-tion ta-ble ";
 
-    /// The parsed tables, built when a word is first hyphenated: the class initializer of
-    /// a holder runs once, on first use, with no lock of ours.
-    private static final class Tables {
-        static final Map<String, int[]> PATTERN_MAP = parsePatterns();
-        static final Map<String, int[]> EXCEPTION_MAP = parseExceptions();
-        static final int LONGEST = longest(PATTERN_MAP);
+    /// One language's parsed patterns and exceptions and its hyphen minimums.
+    static final class Table {
+        final Map<String, int[]> patterns;
+        final Map<String, int[]> exceptions;
+        final int longest;
+        final int leftMin;
+        final int rightMin;
+        /// True when the patterns know only ASCII letters, as the English ones do.
+        final boolean ascii;
+
+        Table(String[] patternText, String exceptionText, int leftMin, int rightMin, boolean ascii) {
+            patterns = new HashMap<String, int[]>();
+            for (String text : patternText) {
+                parsePatterns(text, patterns);
+            }
+            exceptions = parseExceptions(exceptionText);
+            longest = longest(patterns);
+            this.leftMin = leftMin;
+            this.rightMin = rightMin;
+            this.ascii = ascii;
+        }
+    }
+
+    /// Each table is built when a word of its language is first hyphenated: the class
+    /// initializer of a holder runs once, on first use, with no lock of ours.
+    private static final class English {
+        static final Table T = new Table(englishPatterns(), EXCEPTIONS, LEFT_MIN, RIGHT_MIN, true);
+    }
+
+    private static final class German {
+        static final Table T = new Table(HyphenationGerman.patterns(), HyphenationGerman.EXCEPTIONS, 2, 2, false);
+    }
+
+    private static final class French {
+        static final Table T = new Table(HyphenationFrench.patterns(), HyphenationFrench.EXCEPTIONS, 2, 2, false);
+    }
+
+    private static final class Spanish {
+        static final Table T = new Table(HyphenationSpanish.patterns(), HyphenationSpanish.EXCEPTIONS, 2, 2, false);
     }
 
     private Hyphenator() {
     }
 
-    /// The break offsets Liang's patterns allow in a lowercase ASCII word: each offset is
-    /// the number of letters before the break, at least `LEFT_MIN` and leaving at least
-    /// `RIGHT_MIN` after it.
+    /// Read here, so the long constant lives in this class file alone.
+    private static String[] englishPatterns() {
+        return new String[] {PATTERNS};
+    }
+
+    /// The table for a BCP 47 language tag such as `de-AT`: English when no language is
+    /// stated, null for a language without patterns, which then does not hyphenate.
+    static Table forLanguage(String tag) {
+        if (tag == null || tag.length() == 0) {
+            return English.T;
+        }
+        int end = 0;
+        while (end < tag.length() && tag.charAt(end) != '-' && tag.charAt(end) != '_') {
+            end++;
+        }
+        if (end != 2) {
+            return null;
+        }
+        if (tag.regionMatches(true, 0, "en", 0, 2)) {
+            return English.T;
+        }
+        if (tag.regionMatches(true, 0, "de", 0, 2)) {
+            return German.T;
+        }
+        if (tag.regionMatches(true, 0, "fr", 0, 2)) {
+            return French.T;
+        }
+        if (tag.regionMatches(true, 0, "es", 0, 2)) {
+            return Spanish.T;
+        }
+        return null;
+    }
+
+    /// The English break offsets of a lowercase ASCII word; see `points(String, Table)`.
+    static int[] points(String word) {
+        return points(word, English.T);
+    }
+
+    /// The break offsets Liang's patterns allow in a lowercase word: each offset is the
+    /// number of letters before the break, at least the table's left minimum and leaving
+    /// at least its right minimum after it.
     ///
     /// #### Parameters
     ///
-    /// - `word`: the word, lowercase letters `a` to `z` only
+    /// - `word`: the word, lowercase
+    ///
+    /// - `t`: the language's table
     ///
     /// #### Returns
     ///
     /// the offsets in increasing order, possibly empty
-    static int[] points(String word) {
+    static int[] points(String word, Table t) {
         int n = word.length();
-        if (n < LEFT_MIN + RIGHT_MIN) {
+        if (n < t.leftMin + t.rightMin) {
             return new int[0];
         }
-        int[] ex = Tables.EXCEPTION_MAP.get(word);
+        int[] ex = t.exceptions.get(word);
         if (ex != null) {
             return ex;
         }
@@ -404,9 +478,9 @@ final class Hyphenator {
         int len = w.length();
         int[] values = new int[len + 1];
         for (int i = 0; i < len; i++) {
-            int stop = Math.min(len, i + Tables.LONGEST);
+            int stop = Math.min(len, i + t.longest);
             for (int j = i + 1; j <= stop; j++) {
-                int[] v = Tables.PATTERN_MAP.get(w.substring(i, j));
+                int[] v = t.patterns.get(w.substring(i, j));
                 if (v != null) {
                     for (int k = 0; k < v.length; k++) {
                         if (v[k] > values[i + k]) {
@@ -420,7 +494,7 @@ final class Hyphenator {
         // first m letters of the word is values[m + 1]
         int[] tmp = new int[n];
         int count = 0;
-        for (int m = LEFT_MIN; m <= n - RIGHT_MIN; m++) {
+        for (int m = t.leftMin; m <= n - t.rightMin; m++) {
             if ((values[m + 1] & 1) != 0) {
                 tmp[count++] = m;
             }
@@ -430,14 +504,13 @@ final class Hyphenator {
         return r;
     }
 
-    private static Map<String, int[]> parsePatterns() {
-        Map<String, int[]> p = new HashMap<String, int[]>();
+    private static void parsePatterns(String text, Map<String, int[]> p) {
         int start = 0;
-        int n = PATTERNS.length();
+        int n = text.length();
         for (int i = 0; i <= n; i++) {
-            if (i == n || PATTERNS.charAt(i) == ' ') {
+            if (i == n || text.charAt(i) == ' ') {
                 if (i > start) {
-                    String pat = PATTERNS.substring(start, i);
+                    String pat = text.substring(start, i);
                     StringBuilder letters = new StringBuilder();
                     int[] v = new int[pat.length() + 1];
                     for (int k = 0; k < pat.length(); k++) {
@@ -455,7 +528,6 @@ final class Hyphenator {
                 start = i + 1;
             }
         }
-        return p;
     }
 
     private static int longest(Map<String, int[]> p) {
@@ -466,14 +538,14 @@ final class Hyphenator {
         return max;
     }
 
-    private static Map<String, int[]> parseExceptions() {
+    private static Map<String, int[]> parseExceptions(String text) {
         Map<String, int[]> e = new HashMap<String, int[]>();
         int start = 0;
-        int n = EXCEPTIONS.length();
+        int n = text.length();
         for (int i = 0; i <= n; i++) {
-            if (i == n || EXCEPTIONS.charAt(i) == ' ') {
+            if (i == n || text.charAt(i) == ' ') {
                 if (i > start) {
-                    String ex = EXCEPTIONS.substring(start, i);
+                    String ex = text.substring(start, i);
                     StringBuilder letters = new StringBuilder();
                     int[] at = new int[ex.length()];
                     int count = 0;

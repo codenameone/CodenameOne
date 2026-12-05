@@ -48,6 +48,81 @@ class TypesettingTest extends UITestBase {
     }
 
     @Test
+    void liangPatternsHyphenateGerman() {
+        assertArrayEquals(new int[] {3, 6, 10}, LineBreaking.hyphenPoints("Silbentrennung", true, "de-DE"),
+                "Sil-ben-tren-nung");
+        assertArrayEquals(new int[] {2, 5, 10, 16},
+                LineBreaking.hyphenPoints("Donaudampfschifffahrt", true, "de"), "Do-nau-dampf-schiff-fahrt");
+        assertArrayEquals(new int[] {3, 7, 11},
+                LineBreaking.hyphenPoints("Fu\u00dfballmannschaft", true, "de-AT"), "Fuss-ball-mann-schaft, sharp s");
+        assertArrayEquals(new int[] {2, 5}, LineBreaking.hyphenPoints("K\u00d6nigreich", true, "de"),
+                "Koe-nig-reich, a Latin-1 capital folded");
+    }
+
+    @Test
+    void liangPatternsHyphenateFrench() {
+        assertArrayEquals(new int[] {2, 5, 7}, LineBreaking.hyphenPoints("hyph\u00e9nation", true, "fr-FR"),
+                "hy-phe-na-tion");
+        assertArrayEquals(new int[] {2, 5, 7}, LineBreaking.hyphenPoints("informatique", true, "fr"),
+                "in-for-ma-tique");
+    }
+
+    @Test
+    void liangPatternsHyphenateSpanish() {
+        assertArrayEquals(new int[] {2, 4, 6}, LineBreaking.hyphenPoints("espa\u00f1ola", true, "es-ES"),
+                "es-pa-nio-la");
+        assertArrayEquals(new int[] {3, 6, 8}, LineBreaking.hyphenPoints("murci\u00e9lago", true, "es"),
+                "mur-cie-la-go");
+    }
+
+    @Test
+    void languagesWithoutPatternsDoNotHyphenate() {
+        assertEquals(0, LineBreaking.hyphenPoints("hyphenation", true, "it").length);
+        assertEquals(0, LineBreaking.hyphenPoints("Silbentrennung", true, "deu").length);
+        assertArrayEquals(new int[] {2, 6}, LineBreaking.hyphenPoints("hyphenation", true, ""),
+                "no stated language reads as English");
+        assertArrayEquals(new int[] {2, 6}, LineBreaking.hyphenPoints("hyphenation", true, "en-GB"));
+        assertArrayEquals(new int[] {4}, LineBreaking.hyphenPoints("abc\u00addefgh", true, "it"),
+                "a soft hyphen still breaks");
+    }
+
+    @Test
+    void layoutHyphenatesInTheTextsLanguage() {
+        assertEquals("abcdefg silben-", languageLine("de-DE", 0));
+        assertEquals("abcdefg", languageLine("it", 0));
+    }
+
+    private static String languageLine(String language, int index) {
+        List<Block> blocks = new ArrayList<Block>();
+        blocks.add(new Paragraph("p1", "Normal", Paragraph.JUSTIFY, Paragraph.NO_LIST, 0, 0, 0, 0, 0, 1,
+                false, false, RichText.of("abcdefg silbentrennung abc",
+                TextStyle.DEFAULT.withLanguage(language))));
+        DocumentLayout l = new DocumentLayout(new Document(blocks,
+                DocumentLayoutTest.SMALL.withTextFlags(PageSpec.HYPHENATE), null, 1000), DocumentLayoutTest.FIXED);
+        List<Float> ys = new ArrayList<Float>();
+        for (LayoutItem it : l.getPage(0).getItems()) {
+            if (it.kind == LayoutItem.TEXT && it.text.trim().length() > 0
+                    && !ys.contains(Float.valueOf(it.y))) {
+                ys.add(Float.valueOf(it.y));
+            }
+        }
+        java.util.Collections.sort(ys);
+        float y = ys.get(index).floatValue();
+        StringBuilder out = new StringBuilder();
+        for (LayoutItem it : l.getPage(0).getItems()) {
+            if (it.kind == LayoutItem.TEXT && it.y == y && it.text.trim().length() > 0) {
+                String t = it.text.trim();
+                if ("-".equals(t) || out.length() == 0) {
+                    out.append(t);
+                } else {
+                    out.append(' ').append(t);
+                }
+            }
+        }
+        return out.toString();
+    }
+
+    @Test
     void justifiedParagraphBreaksForTotalFit() {
         String text = "aaaaaa bb ccccccc ddddd eeee ffffff";
         // greedy fills the first line with "aaaaaa bb" and leaves "ccccccc ddddd" loose;

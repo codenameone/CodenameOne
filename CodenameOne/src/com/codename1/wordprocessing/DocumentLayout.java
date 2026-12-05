@@ -708,7 +708,7 @@ public final class DocumentLayout {
     /// The head of `q` up to the last hyphenation point that fits `room` with its hyphen, or
     /// null when none does. `q` keeps the rest.
     private Piece hyphenate(Piece q, float room) {
-        int[] at = LineBreaking.hyphenPoints(q.text, spec.has(PageSpec.HYPHENATE));
+        int[] at = LineBreaking.hyphenPoints(q.text, spec.has(PageSpec.HYPHENATE), q.style.getLanguage());
         int k = at.length - 1;
         while (k >= 0 && measurer.width(visible(q.text.substring(0, at[k])) + "-", q.style) > room) {
             k--;
@@ -785,7 +785,7 @@ public final class DocumentLayout {
                 sizes.add(new float[] {0, 0});
             }
             if (q.kind == Piece.WORD) {
-                int[] at = LineBreaking.hyphenPoints(q.text, auto);
+                int[] at = LineBreaking.hyphenPoints(q.text, auto, q.style.getLanguage());
                 for (int off : at) {
                     float head = measurer.width(visible(q.text.substring(0, off)) + "-", q.style);
                     float rest = measurer.width(q.text.substring(off), q.style);
@@ -1183,8 +1183,8 @@ public final class DocumentLayout {
                 // a planned line may shrink its spaces, as totalFit allowed it to
                 float shrink = 0;
                 if (planned != null) {
-                    for (int k = 0; k < line.size(); k++) {
-                        shrink += line.get(k).spaceWidth;
+                    for (Piece lp : line) {
+                        shrink += lp.spaceWidth;
                     }
                     shrink *= SPACE_SHRINK;
                 }

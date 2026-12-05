@@ -828,7 +828,11 @@ public class InterpBundleWriter {
             out.writeInt(0);   // code length
             out.writeInt(0);   // exception entries
             out.writeInt(0);   // line entries
-            out.writeInt(0);   // local variable entries
+            if (localNames) {
+                // Version 8 only: a version 7 bundle has no local table at
+                // all, and the reader skips the count for it.
+                out.writeInt(0);   // local variable entries
+            }
             return;
         }
 

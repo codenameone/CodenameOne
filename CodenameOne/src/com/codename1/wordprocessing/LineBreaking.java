@@ -132,10 +132,33 @@ public final class LineBreaking {
     ///
     /// the break offsets, possibly empty
     public static int[] hyphenPoints(String word, boolean auto) {
+        return hyphenPoints(word, auto, null);
+    }
+
+    /// The offsets inside `word` where it may be hyphenated in `language`, ascending. With
+    /// `auto` false only the soft hyphens count; an offset is the length of the part before
+    /// the break. English, German, French and Spanish have patterns; a word with no stated
+    /// language is taken as English, and one in any other language gets its soft hyphens only.
+    ///
+    /// #### Parameters
+    ///
+    /// - `word`: the word, possibly ending in spaces
+    ///
+    /// - `auto`: true to add the break points the language's patterns allow
+    ///
+    /// - `language`: a BCP 47 tag such as `de-DE`, or null or empty when none is stated
+    ///
+    /// #### Returns
+    ///
+    /// the break offsets, possibly empty
+    public static int[] hyphenPoints(String word, boolean auto, String language) {
         int n = word.length();
         while (n > 0 && word.charAt(n - 1) == ' ') {
             n--;
         }
+        Hyphenator.Table table = auto ? Hyphenator.forLanguage(language) : null;
+        // English patterns are ASCII; the others also know the Latin letters of their language
+        boolean latin = table != null && !table.ascii;
         int[] out = new int[n];
         int count = 0;
         boolean letters = true;
@@ -145,11 +168,11 @@ public final class LineBreaking {
                 if (i > 0) {
                     out[count++] = i + 1;
                 }
-            } else if (!isLetter(c)) {
+            } else if (!isLetter(c) && !(latin && isLatinLetter(c))) {
                 letters = false;
             }
         }
-        if (count > 0 || !auto || !letters || n < 5) {
+        if (count > 0 || table == null || !letters || n < 4) {
             int[] r = new int[count];
             System.arraycopy(out, 0, r, 0, count);
             return r;
@@ -159,14 +182,26 @@ public final class LineBreaking {
         for (int i = 0; i < n; i++) {
             folded.append(fold(word.charAt(i)));
         }
-        return Hyphenator.points(folded.toString());
+        return Hyphenator.points(folded.toString(), table);
     }
 
     private static boolean isLetter(char c) {
         return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z';
     }
 
+    /// The Latin-1 letters and the Latin Extended-A ones (the oe ligature among them).
+    private static boolean isLatinLetter(char c) {
+        return c >= 0xc0 && c <= 0x17f && c != 0xd7 && c != 0xf7;
+    }
+
+    /// A lowercase fold for ASCII, Latin-1 and the oe ligature that never consults a locale.
     private static char fold(char c) {
-        return c >= 'A' && c <= 'Z' ? (char) (c - 'A' + 'a') : c;
+        if (c >= 'A' && c <= 'Z') {
+            return (char) (c - 'A' + 'a');
+        }
+        if (c >= 0xc0 && c <= 0xde && c != 0xd7) {
+            return (char) (c + 0x20);
+        }
+        return c == 0x152 ? (char) 0x153 : c;
     }
 }
