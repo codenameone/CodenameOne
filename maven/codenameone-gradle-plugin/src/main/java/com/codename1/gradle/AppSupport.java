@@ -299,6 +299,7 @@ final class AppSupport {
             t.getFrame().set(project.getProviders().gradleProperty("cn1.design.frame"));
             t.getPackageName().set(project.getProviders().gradleProperty("cn1.design.package"));
             t.getGui().set(project.getProviders().gradleProperty("cn1.design.gui"));
+            t.getMcpPort().set(project.getProviders().gradleProperty("cn1.design.mcp.port"));
             t.getOutputs().upToDateWhen(x -> false);
         });
 
