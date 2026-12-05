@@ -48,6 +48,7 @@ public class LargeGlyphScreenshotTest extends BaseTest {
     private static final int ORANGE = 0xff8500;
     private static final int ICON_PX = 300;
     private static final int HUGE_PX = 1300;
+    private static final int TOP_GAP = 16;
 
     @Override
     public boolean runTest() {
@@ -75,7 +76,14 @@ public class LargeGlyphScreenshotTest extends BaseTest {
         public void paint(Graphics g) {
             g.setColor(0x1a237e);
             g.setFont(font);
-            g.drawString(String.valueOf(FontImage.MATERIAL_HOME), getX(), getY());
+            // drawString takes the top of the line, and a Material glyph sits
+            // high in its em box (roughly 0.875em to 0.125em above the
+            // baseline). Drawn at getY() its top lands ~500px down, below the
+            // bottom of a small phone screen, so the capture showed nothing of
+            // it there. Anchor the glyph's top just under the component's top
+            // instead, so every screen shows a part of it.
+            int baseline = getY() + TOP_GAP + HUGE_PX * 7 / 8;
+            g.drawString(String.valueOf(FontImage.MATERIAL_HOME), getX(), baseline - font.getAscent());
         }
 
         @Override
