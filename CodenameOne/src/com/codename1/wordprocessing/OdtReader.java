@@ -237,6 +237,18 @@ final class OdtReader {
         }
         Document d = new Document(blocks, page, title, ids.peek(), comments, trackChanges);
         Style standard = styles.get("Standard");
+        d.language = styleLanguage(styles.get("!default-paragraph"));
+        Map<String, String> langs = new HashMap<String, String>();
+        for (Style st : styles.values()) {
+            String l = "paragraph".equals(st.family) ? styleLanguage(st) : null;
+            if (l != null && !l.equals(d.language)) {
+                langs.put(st.name, l);
+                if (st.display != null) {
+                    langs.put(st.display, l);
+                }
+            }
+        }
+        d.styleLanguages = langs.isEmpty() ? null : langs;
         d.odtStandardFill = standard == null ? null : standard.paraFill;
         List<StyleDef> defs = new ArrayList<StyleDef>();
         for (Style st : styles.values()) {
@@ -1831,6 +1843,17 @@ final class OdtReader {
                 .withCharStyle(p.charStyle).withThemeRefs(p.themeColor, p.themeFill)
                 .withLanguage(ownLanguage(p.language))
                 .withOdfRuby(p.ruby == null || p.ruby.length() == 0 ? null : p.rubyOdf);
+    }
+
+    /// The language a style states for its text, or the nearest parent's; null when none.
+    private String styleLanguage(Style st) {
+        for (int guard = 0; st != null && guard < 64; guard++) {
+            if (st.run != null && st.run.language != null) {
+                return st.run.language;
+            }
+            st = st.parent == null ? null : styles.get(st.parent);
+        }
+        return null;
     }
 
     /// A run's language when it differs from the document's default one, else null: the

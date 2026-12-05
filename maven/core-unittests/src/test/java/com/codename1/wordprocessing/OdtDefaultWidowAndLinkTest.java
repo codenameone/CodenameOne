@@ -40,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// The source's default paragraph style comes back with its real widow control, and a
 /// drawing inside a `draw:a` link keeps the link while it is unedited.
 class OdtDefaultWidowAndLinkTest extends UITestBase {
-    private static final String NS = " xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\""
+    static final String NS = " xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\""
             + " xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\""
             + " xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\""
             + " xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\""
@@ -49,7 +49,7 @@ class OdtDefaultWidowAndLinkTest extends UITestBase {
             + " xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\""
             + " xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\"";
 
-    private static byte[] odt(String styles, String body) throws IOException {
+    static byte[] odt(String styles, String body) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         com.codename1.io.zip.ZipArchiveOutputStream zip = new com.codename1.io.zip.ZipArchiveOutputStream(out);
         put(zip, "mimetype", "application/vnd.oasis.opendocument.text".getBytes("UTF-8"));

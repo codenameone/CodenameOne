@@ -79,6 +79,8 @@ final class DocxReader {
 
     // the docDefaults element of the styles part as the source wrote it, or null
     private String docDefaults;
+    // the w:lang of the docDefaults run properties, the document's default language, or null
+    private String docDefaultLanguage;
     // widow control as the docDefaults paragraph properties set it: a styles part whose
     // defaults omit it leaves every paragraph without it (ECMA-376 17.3.1.44), so
     // FALSE there; null when the package has no docDefaults at all
@@ -464,6 +466,22 @@ final class DocxReader {
         d.sourceStyleDefs = asRead;
         d.sourceBookmarkIds = bookmarkIds;
         d.sourceDocDefaults = docDefaults;
+        d.language = docDefaultLanguage;
+        String normal = defaultParagraphStyle == null ? null : styleLanguage(styles.get(defaultParagraphStyle));
+        if (normal != null) {
+            d.language = normal;
+        }
+        Map<String, String> langs = new HashMap<String, String>();
+        for (Style st : styles.values()) {
+            String l = "paragraph".equals(st.type) ? styleLanguage(st) : null;
+            if (l != null && !l.equals(d.language)) {
+                langs.put(st.id, l);
+                if (st.name != null) {
+                    langs.put(st.name, l);
+                }
+            }
+        }
+        d.styleLanguages = langs.isEmpty() ? null : langs;
         if (!commentBodies.isEmpty()) {
             d.sourceCommentBodies = commentBodies;
         }
@@ -1166,6 +1184,7 @@ final class DocxReader {
                 // so a save repeats the source's own rather than the writer's
                 String raw = x.rawElement();
                 docDefaults = wordOnly(raw) ? raw : null;
+                docDefaultLanguage = wordLanguage(rPrOf(raw));
                 XmlScanner dx = new XmlScanner(new ByteArrayInputStream(raw.getBytes("UTF-8")));
                 defaultWidow = Boolean.FALSE;
                 for (int f = dx.next(); f != XmlScanner.EOF; f = dx.next()) {
@@ -3077,6 +3096,29 @@ final class DocxReader {
             t = t.withThemeFill(p.themeFill, p.background.intValue());
         }
         return t;
+    }
+
+    /// The run properties inside a docDefaults element, or null.
+    private static String rPrOf(String raw) {
+        int at = raw == null ? -1 : raw.indexOf("<w:rPr");
+        if (at < 0) {
+            return null;
+        }
+        int end = raw.indexOf("</w:rPr>", at);
+        return end < 0 ? raw.substring(at) : raw.substring(at, end);
+    }
+
+    /// The language a style's run properties state, or its nearest basedOn ancestor's; null
+    /// when none does.
+    private String styleLanguage(Style st) {
+        for (int guard = 0; st != null && guard < 64; guard++) {
+            String l = wordLanguage(rPrOf(st.raw));
+            if (l != null) {
+                return l;
+            }
+            st = st.basedOn == null ? null : styles.get(st.basedOn);
+        }
+        return null;
     }
 
     /// The `w:val` of a `w:lang` in carried run markup, the run's language, or null.

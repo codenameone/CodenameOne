@@ -116,6 +116,7 @@ final class TexFormat {
             issues.addAll(r.issues);
         }
         Document d = new Document(r.out, null, r.title, r.ids.peek());
+        d.language = Document.babelLanguage(tex);
         return bib == null ? d : d.withSources(r.bib.sources());
     }
 

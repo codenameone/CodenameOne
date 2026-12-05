@@ -155,7 +155,9 @@ final class MarkdownFormat {
             i++;
         }
         flush(out, ids, para);
-        return new Document(out, null, null, ids.peek());
+        Document d = new Document(out, null, null, ids.peek());
+        d.language = md != null && md.startsWith("---") ? Document.headerLanguage(md, "lang:") : null;
+        return d;
     }
 
     private static String[] splitLines(String s) {

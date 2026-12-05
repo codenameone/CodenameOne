@@ -325,6 +325,16 @@ public final class Document {
     // place of the writer's own. Carried by every copy.
     String sourceDocDefaults;
 
+    // The document's default language as a BCP 47 tag, or null: the language a run, and its
+    // paragraph's style, leave unstated. Readers set it from the format's own default (the
+    // ODT default style, DOCX docDefaults, front matter); hyphenation follows it. Carried by
+    // every copy.
+    String language;
+
+    // The language each named paragraph style states, by style name, or null for none.
+    // Carried by every copy.
+    java.util.Map<String, String> styleLanguages;
+
     // The paragraphs of each comment of the source as written, by comment id, with the text
     // the model read them as: {text, markup}. A writer repeats them while the comment's text is
     // that text. Carried by every copy.
@@ -434,6 +444,8 @@ public final class Document {
         d.sourceEvenAndOdd = sourceEvenAndOdd;
         d.sourceEvenAndOddOff = sourceEvenAndOddOff;
         d.sourceDocDefaults = sourceDocDefaults;
+        d.language = language;
+        d.styleLanguages = styleLanguages;
         d.sourceCommentBodies = sourceCommentBodies;
         d.sourceCommentBlocks = sourceCommentBlocks;
         d.sourceCommentRefRuns = sourceCommentRefRuns;
@@ -971,6 +983,110 @@ public final class Document {
     public Document withStyles(List<StyleDef> value) {
         return keep(new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
                 firstHeader, firstFooter, sources, protection, value, evenHeader, evenFooter, watermark, theme));
+    }
+
+    /// The document's default language as a BCP 47 tag, such as `de-DE`: the language of every
+    /// run whose own language and paragraph style state none.
+    ///
+    /// #### Returns
+    ///
+    /// the tag, or empty when the document states none
+    public String getLanguage() {
+        return language == null ? "" : language;
+    }
+
+    /// A copy with another default language.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: a BCP 47 tag, or null or empty for none
+    ///
+    /// #### Returns
+    ///
+    /// the new document
+    public Document withLanguage(String value) {
+        Document d = keep(new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
+                firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme));
+        d.language = value == null || value.length() == 0 ? null : value;
+        return d;
+    }
+
+    /// The language a paragraph's text is in when a run states none: its style's, else the
+    /// document's.
+    ///
+    /// #### Parameters
+    ///
+    /// - `styleName`: the paragraph's style name, or null
+    ///
+    /// #### Returns
+    ///
+    /// the tag, or empty when neither states one
+    public String languageFor(String styleName) {
+        if (styleName != null && styleLanguages != null) {
+            String l = styleLanguages.get(styleName);
+            if (l != null && l.length() > 0) {
+                return l;
+            }
+        }
+        return getLanguage();
+    }
+
+    /// The value of the first line of a source header that starts with `key` (`lang:` in
+    /// Markdown front matter, `:lang:` in an AsciiDoc header), trimmed and unquoted, or null.
+    /// Only the first 60 lines are looked at, where a header lives.
+    static String headerLanguage(String src, String key) {
+        if (src == null) {
+            return null;
+        }
+        int at = 0;
+        for (int line = 0; line < 60 && at < src.length(); line++) {
+            int end = src.indexOf('\n', at);
+            if (end < 0) {
+                end = src.length();
+            }
+            if (src.startsWith(key, at)) {
+                String v = src.substring(at + key.length(), end).trim();
+                if (v.length() > 1 && (v.charAt(0) == '"' || v.charAt(0) == '\'')
+                        && v.charAt(v.length() - 1) == v.charAt(0)) {
+                    v = v.substring(1, v.length() - 1).trim();
+                }
+                return v.length() == 0 ? null : v;
+            }
+            at = end + 1;
+        }
+        return null;
+    }
+
+    /// The main language of a LaTeX source's `babel` package, the last option of
+    /// the babel usepackage line, as a tag for the languages hyphenation knows; null otherwise.
+    static String babelLanguage(String tex) {
+        int at = tex == null ? -1 : tex.indexOf("{babel}");
+        if (at < 0) {
+            return null;
+        }
+        int close = tex.lastIndexOf(']', at);
+        int open = close < 0 ? -1 : tex.lastIndexOf('[', close);
+        if (open < 0 || close != at - 1) {
+            return null;
+        }
+        String opts = tex.substring(open + 1, close);
+        String last = opts.substring(opts.lastIndexOf(',') + 1).trim();
+        if ("ngerman".equals(last) || "german".equals(last)) {
+            return "de";
+        }
+        if ("french".equals(last) || "francais".equals(last)) {
+            return "fr";
+        }
+        if ("spanish".equals(last)) {
+            return "es";
+        }
+        if ("english".equals(last) || "american".equals(last)) {
+            return "en";
+        }
+        if ("british".equals(last)) {
+            return "en-GB";
+        }
+        return null;
     }
 
     /// The style definition with a name.

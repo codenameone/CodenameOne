@@ -62,6 +62,8 @@ public final class DocumentLayout {
     /// Every section's page when the layout reflows to a screen, or null for the document's.
     private final PageSpec override;
     private final Document doc;
+    // the language of the paragraph being laid out when its runs state none
+    private String paraLanguage = "";
     /// The page of the section being sliced or paged.
     private PageSpec cur;
     private final List<LayoutPage> pages = new ArrayList<LayoutPage>();
@@ -708,7 +710,7 @@ public final class DocumentLayout {
     /// The head of `q` up to the last hyphenation point that fits `room` with its hyphen, or
     /// null when none does. `q` keeps the rest.
     private Piece hyphenate(Piece q, float room) {
-        int[] at = LineBreaking.hyphenPoints(q.text, spec.has(PageSpec.HYPHENATE), q.style.getLanguage());
+        int[] at = LineBreaking.hyphenPoints(q.text, spec.has(PageSpec.HYPHENATE), language(q));
         int k = at.length - 1;
         while (k >= 0 && measurer.width(visible(q.text.substring(0, at[k])) + "-", q.style) > room) {
             k--;
@@ -785,7 +787,7 @@ public final class DocumentLayout {
                 sizes.add(new float[] {0, 0});
             }
             if (q.kind == Piece.WORD) {
-                int[] at = LineBreaking.hyphenPoints(q.text, auto, q.style.getLanguage());
+                int[] at = LineBreaking.hyphenPoints(q.text, auto, language(q));
                 for (int off : at) {
                     float head = measurer.width(visible(q.text.substring(0, off)) + "-", q.style);
                     float rest = measurer.width(q.text.substring(off), q.style);
@@ -1061,6 +1063,24 @@ public final class DocumentLayout {
     /// space after. Each line takes the stretch of the column the floats leave free at its
     /// height, and moves down past them when that stretch is too narrow to hold text.
     private List<Slice> paragraph(Paragraph p, Flow flow, List<Note> endnotes, float scale) {
+        String outer = paraLanguage;
+        paraLanguage = doc == null ? "" : doc.languageFor(p.style);
+        try {
+            return paragraphIn(p, flow, endnotes, scale);
+        } finally {
+            paraLanguage = outer;
+        }
+    }
+
+    /// The language a piece's text hyphenates in: its run's own, else its paragraph style's,
+    /// else the document's default. A reader leaves a run's language unset when it equals the
+    /// default, so the default has to be looked up here or a German document breaks as English.
+    private String language(Piece q) {
+        String own = q.style.getLanguage();
+        return own.length() > 0 ? own : paraLanguage;
+    }
+
+    private List<Slice> paragraphIn(Paragraph p, Flow flow, List<Note> endnotes, float scale) {
         float width = flow.width;
         String marker = marker(p);
         float left = Math.min(width * 0.8f, Math.max(0, p.indent * scale));

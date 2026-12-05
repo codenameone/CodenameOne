@@ -59,7 +59,9 @@ final class AsciiDocFormat {
     static Document read(String src) {
         Reader r = new Reader(src);
         r.parse();
-        return new Document(r.out, null, null, r.ids.peek());
+        Document d = new Document(r.out, null, null, r.ids.peek());
+        d.language = Document.headerLanguage(src, ":lang:");
+        return d;
     }
 
     /// One pass over the source. Every construct is emitted with the source it covers, from the
