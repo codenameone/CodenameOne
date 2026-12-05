@@ -652,15 +652,14 @@ final class BuildHintsIos {
                         + "on-device interpreter app (scripts/cn1-device-runtime). A regular app "
                         + "leaves this false and gets a smaller binary."));
 
-        h.add(new Hint("ios.sizeOptimizedClasses")
+        h.add(new Hint("ios.optimizationLevel")
                 .group(HintGroup.IOS)
                 .type(HintType.STRING)
                 .platform("ios")
-                .doc("Comma-separated class-name prefixes (com.example.gen.) whose translated "
-                        + "sources are compiled for size (-Oz) instead of the project's speed "
-                        + "optimization. Meant for large generated code off the hot paths, such "
-                        + "as the device runtime's interpreter shims, where it halves the machine "
-                        + "code and keeps the executable under the App Store's limit."));
+                .doc("The clang optimization level of the release build: 0, 1, 2, 3, s, z or fast. "
+                        + "Debug builds stay unoptimized. Set z for an app whose executable is too "
+                        + "large, such as the device runtime: the code is smaller and somewhat "
+                        + "slower."));
 
         h.add(new Hint("ios.featureScanExclude")
                 .group(HintGroup.IOS)

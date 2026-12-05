@@ -7385,21 +7385,25 @@ public class IPhoneBuilder extends Executor {
                 throw new BuildException("Failed to update infoplist file", ex);
             }
 
-            // ios.sizeOptimizedClasses: compile the named classes with -Oz. See
-            // XcodeSizeOptimizedSources for why; the cloud builder does the same.
-            java.util.List<String> sizeOptimized = XcodeSizeOptimizedSources.filePrefixes(
-                    request.getArg("ios.sizeOptimizedClasses", null));
-            if (!sizeOptimized.isEmpty()) {
+            // ios.optimizationLevel: the clang level of the optimized configurations.
+            // See XcodeOptimizationLevel; the cloud builder does the same.
+            String optimizationLevel = request.getArg("ios.optimizationLevel", null);
+            if (optimizationLevel != null && optimizationLevel.trim().length() > 0) {
+                optimizationLevel = optimizationLevel.trim();
+                if (!XcodeOptimizationLevel.isValid(optimizationLevel)) {
+                    throw new BuildException("ios.optimizationLevel must be one of 0, 1, 2, 3, s, z or fast, not "
+                            + optimizationLevel);
+                }
                 try {
                     java.nio.file.Path pbxPath = new File(tmpFile, "dist/" + request.getMainClass()
                             + ".xcodeproj/project.pbxproj").toPath();
                     String before = new String(java.nio.file.Files.readAllBytes(pbxPath), "UTF-8");
-                    String after = XcodeSizeOptimizedSources.apply(before, sizeOptimized);
+                    String after = XcodeOptimizationLevel.apply(before, optimizationLevel);
                     if (!after.equals(before)) {
                         java.nio.file.Files.write(pbxPath, after.getBytes("UTF-8"));
                     }
                 } catch (IOException ex) {
-                    throw new BuildException("Failed to apply ios.sizeOptimizedClasses", ex);
+                    throw new BuildException("Failed to apply ios.optimizationLevel", ex);
                 }
             }
 

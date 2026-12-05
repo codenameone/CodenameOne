@@ -306,7 +306,7 @@ Every shim overrides every method its class inherits, so the shims are most of t
 
 An override now calls a helper in the generated `InterpCalls` class, one helper per parameter shape (about 260 shapes cover the framework). It tests the result with `InterpCalls.miss` and calls `super` itself, because Java allows a `super` call only inside the subclass. Only a method that declares a checked exception keeps a handler, so that the exception reaches its caller by its own type. Keep new shim behavior in the helpers, not in the emitted method body.
 
-The device runtime also sets the `ios.sizeOptimizedClasses` build hint for the generated package, so the iOS build compiles the shims with `-Oz`. They only forward calls into the interpreter, where the speed difference doesn't show. The rest of the app keeps the project's optimization. Together these changes cut the shims' machine code from 396 MB to 86 MB.
+The device runtime also sets the `ios.optimizationLevel=z` build hint, so the whole iOS release build is compiled for size. The code is somewhat slower, which a development tool can afford.
 
 === Pushing an application, not a file
 
