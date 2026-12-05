@@ -24,6 +24,10 @@ import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.MockMvc;
 import com.codename1.backend.test.MockRequestBuilder;
 import com.codenameone.examples.reel.account.Accounts;
+import com.codenameone.examples.reel.api.TitleAnalyticsDto;
+import com.codenameone.examples.reel.domain.Progress;
+import com.codenameone.examples.reel.repository.ProgressRepository;
+import com.codenameone.examples.reel.studio.Studio;
 import com.codename1.appkit.server.push.PushSender;
 import com.codename1.appkit.server.push.RecordingPushSender;
 import org.junit.jupiter.api.Test;
@@ -53,6 +57,10 @@ class StudioTest {
     private Accounts accounts;
     @Autowired
     private PushSender push;
+    @Autowired
+    private ProgressRepository progress;
+    @Autowired
+    private Studio studio;
 
     private Map json(MockRequestBuilder request, int expected) throws Exception {
         String body = mvc.perform(request).andExpect(status().is(expected)).andReturn().getResponse()
@@ -238,5 +246,37 @@ class StudioTest {
                 .andExpect(status().isOk());
         approve(moderator, titleId);
         assertEquals(0, sent.sentTo("fan-wants-releases").size(), String.valueOf(sent.all()));
+    }
+
+    /// Retention deciles and completion are counted by the database; the
+    /// edges are a truncated 9.5% (bucket 0), exactly 10%, a zero duration
+    /// (0%) and a completed row (100% whatever its position).
+    @Test
+    void analyticsCountsRetentionDecilesLikeTruncatingPercentages() throws Exception {
+        String creator = People.viewer(accounts, "decile-maker");
+        Map title = json(People.asCreator(post("/api/studio/titles"), creator).contentType("application/json")
+                .content("{\"kind\":\"MOVIE\",\"name\":\"Deciles\",\"synopsis\":\"A test.\",\"year\":2026,"
+                        + "\"rating\":\"PG\",\"genres\":[\"comedy\"],\"tags\":[],\"access\":\"FREE\"}"), 200);
+        String titleId = (String) title.get("id");
+        int[][] rows = {{0, 100, 0}, {15, 100, 0}, {55, 100, 0}, {99, 100, 0}, {5, 0, 0}, {10, 100, 1},
+            {19, 200, 0}, {21, 200, 0}};
+        for (int iter = 0; iter < rows.length; iter++) {
+            Progress p = new Progress();
+            p.setId(titleId + "-decile-" + iter);
+            p.setProfileId("profile-" + iter);
+            p.setUsername(creator);
+            p.setTitleId(titleId);
+            p.setVideoId("video-" + iter);
+            p.setPositionSeconds(rows[iter][0]);
+            p.setDurationSeconds(rows[iter][1]);
+            p.setCompleted(rows[iter][2] == 1);
+            p.setUpdatedAt(java.time.Instant.now());
+            progress.insert(p);
+        }
+        TitleAnalyticsDto a = studio.analytics(creator, titleId, 30);
+        assertEquals(List.of(100, 62, 37, 37, 37, 37, 25, 25, 25, 25), a.retention());
+        assertEquals(12, a.completionPercent());
+        assertEquals(0, a.quizAttempts());
+        assertEquals(0L, a.revenueCents());
     }
 }

@@ -338,6 +338,28 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor {
         javaMigrations.add(item);
     }
 
+    /// A class of this module implementing `MigrationCallback`, which the generated
+    /// set constructs and registers, as Spring Boot hands Flyway its `Callback` beans.
+    private void collectMigrationCallback(AnnotatedClass cls, ProcessorContext ctx) {
+        if (!BuildHintAnnotationProcessor.hasBackingSource(cls, ctx.getCompileSourceRoots(),
+                ctx.getSourceEncoding())) {
+            return;
+        }
+        if (cls.isInterface() || cls.isAbstract()) {
+            return;
+        }
+        if (!cls.isPublic() || !cls.getSourceName().equals(cls.getBinaryName())) {
+            ctx.error(cls, "MigrationCallback " + cls.getBinaryName() + " must be a public, top-level class "
+                    + "with a public no-argument constructor: the generated migration set constructs it.");
+            return;
+        }
+        MigrationGenerator.Item item = new MigrationGenerator.Item();
+        item.event = "java";
+        item.description = cls.getBinaryName();
+        item.javaClass = cls.getBinaryName();
+        javaMigrations.add(item);
+    }
+
     /// @param fromThisModule whether `cls` came out of this module's own
     ///     `target/classes`, and so must still have a source file behind it.
     ///     False for the classpath scan, whose entities live in a DEPENDENCY and
@@ -348,6 +370,9 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor {
         if (fromThisModule && dependencyOverlays.contains(cls.getBinaryName())) return;
         if (fromThisModule && cls.getClassAnnotation(MIGRATION_DESC) != null) {
             collectJavaMigration(cls, ctx);
+        }
+        if (fromThisModule && cls.getInterfaceInternalNames().contains("com/codename1/migration/MigrationCallback")) {
+            collectMigrationCallback(cls, ctx);
         }
         AnnotationValues entityAnn = cls.getClassAnnotation(ENTITY_DESC);
         if (entityAnn == null) return;

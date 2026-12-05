@@ -1,0 +1,216 @@
+/*
+ * The look of the Platformer Gallery's menus and HUD.
+ *
+ * The games draw themselves (com.codename1.gaming.platformer); this file
+ * dresses only the widgets around them: a deep night backdrop, one card per
+ * game with its poster, chips naming what the game shows of the engine, and
+ * a translucent HUD bar over play. Fonts: Lilita One (OFL, fonts/).
+ */
+@font-face {
+    font-family: "Lilita One";
+    src: url("fonts/LilitaOne-Regular.ttf");
+}
+#Constants {
+    includeNativeBool: true;
+    defaultSourceDPIInt: "0";
+    scrollVisibleBool: false;
+    dialogTransitionIn: "fade";
+    dialogTransitionOut: "fade";
+}
+Form, GalleryForm, PlayForm, ContentPane {
+    background-color: #12142a;
+    padding: 0;
+    margin: 0;
+}
+Container {
+    background-color: transparent;
+}
+Label, SpanLabel, TextArea {
+    color: #f2f0ff;
+    font-family: "native:MainRegular";
+    font-size: 3mm;
+    background-color: transparent;
+}
+Intro {
+    background-color: transparent;
+    color: #ffffff;
+    font-family: "Lilita One";
+    font-size: 7mm;
+    padding: 4mm 3mm 0 3mm;
+}
+IntroSub {
+    background-color: transparent;
+    color: #a9a6d6;
+    font-family: "native:MainRegular";
+    font-size: 3mm;
+    padding: 1mm 3mm 3mm 3mm;
+}
+GameCard {
+    background-color: #1e2142;
+    border: 1px solid #343868;
+    border-radius: 3mm;
+    margin: 2mm;
+    padding: 0 0 2mm 0;
+}
+Poster {
+    margin: 0;
+    padding: 0;
+    border-radius: 3mm;
+}
+CardTitle {
+    background-color: transparent;
+    color: #ffffff;
+    font-family: "Lilita One";
+    font-size: 5mm;
+    padding: 2mm 3mm 0 3mm;
+}
+CardText {
+    background-color: transparent;
+    color: #c8c5ee;
+    font-family: "native:MainRegular";
+    font-size: 2.8mm;
+    padding: 1mm 3mm;
+}
+Chip {
+    color: #7ff5ee;
+    background-color: #173a48;
+    border-radius: 2mm;
+    font-family: "native:MainBold";
+    font-size: 2.2mm;
+    padding: 0.6mm 1.6mm;
+    margin: 0.6mm;
+}
+Button {
+    color: #1b1030;
+    background-color: #ffb547;
+    border-radius: 2mm;
+    font-family: "Lilita One";
+    font-size: 3.6mm;
+    padding: 1.8mm 4mm;
+    margin: 1mm;
+    text-align: center;
+}
+Button.pressed {
+    background-color: #e0902a;
+}
+Secondary {
+    color: #f2f0ff;
+    background-color: #343868;
+    border-radius: 2mm;
+    font-family: "Lilita One";
+    font-size: 3.6mm;
+    padding: 1.8mm 4mm;
+    margin: 1mm;
+    text-align: center;
+}
+Secondary.pressed {
+    background-color: #4a4f8c;
+}
+HudBar {
+    background-color: rgba(10, 12, 30, 0.62);
+    border-radius: 2mm;
+    padding: 1mm 2.4mm;
+    margin: 0;
+}
+HudTitle {
+    background-color: transparent;
+    color: #ffd27a;
+    font-family: "Lilita One";
+    font-size: 3.2mm;
+    padding: 0;
+}
+HudText {
+    background-color: transparent;
+    color: #ffffff;
+    font-family: "native:MainBold";
+    font-size: 2.8mm;
+    padding: 0;
+}
+HudButton {
+    color: #ffffff;
+    background-color: rgba(10, 12, 30, 0.62);
+    border-radius: 2mm;
+    padding: 1.4mm;
+    margin: 0;
+}
+HudButton.pressed {
+    background-color: rgba(60, 64, 120, 0.8);
+}
+Scrim {
+    background-color: rgba(6, 6, 18, 0.66);
+}
+Card {
+    background-color: #1e2142;
+    border: 1px solid #4a4f8c;
+    border-radius: 3mm;
+    padding: 4mm;
+}
+Title {
+    color: #ffffff;
+    background-color: transparent;
+    font-family: "Lilita One";
+    font-size: 4.2mm;
+    padding: 1.5mm;
+}
+TitleCommand {
+    color: #ffffff;
+    background-color: transparent;
+}
+Toolbar, TitleArea, StatusBar {
+    background-color: #12142a;
+    background-image: none;
+    border: none;
+}
+PadChip {
+    color: #ffffff;
+    background-color: rgba(10, 12, 30, 0.72);
+    border-radius: 2mm;
+    font-family: "native:MainBold";
+    font-size: 3mm;
+    padding: 1.2mm 2.5mm 1.2mm 2mm;
+}
+WorkshopHead {
+    background-color: transparent;
+    padding: 1.5mm 3mm 1mm 3mm;
+}
+WorkshopSource {
+    background-color: #1b1e3a;
+    border-radius: 2mm;
+    padding: 2mm;
+    margin: 1mm 2mm 2mm 2mm;
+}
+Mono {
+    color: #ffd166;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.6mm;
+}
+MonoSmall {
+    color: #9fb3d9;
+    background-color: transparent;
+    font-family: "native:MainLight";
+    font-size: 1.6mm;
+}
+Swatch {
+    padding: 2mm;
+    margin: 0.5mm;
+}
+Tabs, TabsContainer, TabbedPane {
+    background-color: #12142a;
+    padding: 0;
+    margin: 0;
+}
+Tab {
+    color: #a9a6d6;
+    background-color: #12142a;
+    font-family: "native:MainBold";
+    font-size: 2.8mm;
+    padding: 2mm 1mm;
+    border: none;
+    text-align: center;
+}
+Tab.selected, Tab.pressed {
+    color: #ffd166;
+    background-color: #1e2142;
+    border: none;
+}

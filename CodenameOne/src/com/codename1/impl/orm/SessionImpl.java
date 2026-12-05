@@ -494,6 +494,13 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     private boolean transaction;
     private boolean rollbackOnly;
     private boolean flushing;
+    // A read-only unit of work: queries do not flush first. Every auto-flush
+    // dirty-checks every entity the session holds, so a read that loads N
+    // entities and runs M queries did N x M comparisons -- the larger part of
+    // a storefront page's CPU. Commit still flushes, once: a write made in a
+    // read-only transaction (a REQUIRED read-write call that joined it, a
+    // side-effect save) persisted before and must not be lost silently.
+    private boolean manualFlush;
 
     public SessionImpl(SqlAccess sql) {
         this(sql, Models.snapshot());
@@ -660,6 +667,16 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     @Override
     public boolean isRollbackOnly() {
         return rollbackOnly;
+    }
+    /// Makes this a read-only unit of work: queries stop flushing first. Commit
+    /// and an explicit [#flush()] still write. The backend sets it for
+    /// `@Transactional(readOnly = true)`.
+    public void setManualFlush(boolean manualFlush) {
+        this.manualFlush = manualFlush;
+    }
+    /// True when queries do not flush first; see [#setManualFlush(boolean)].
+    public boolean isManualFlush() {
+        return manualFlush;
     }
     @Override
     public boolean contains(Object entity) {
@@ -3480,7 +3497,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     }
     void autoFlush() {
         check();
-        if (transaction && !flushing && loading == 0 && mergeDepth == 0) {
+        if (transaction && !manualFlush && !flushing && loading == 0 && mergeDepth == 0) {
             flush();
         }
     }

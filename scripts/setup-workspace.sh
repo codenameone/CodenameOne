@@ -134,10 +134,12 @@ install_jdk() {
   fi
 
   local extracted="$DOWNLOAD_DIR/$top"
-  if [ -d "$extracted" ]; then
+  # Same purge as Maven below: test for a java binary, not the directory.
+  if [ -n "$(find "$extracted" -path '*/bin/java' -type f 2>/dev/null | head -1)" ]; then
     log "JDK already extracted at $extracted"
   else
     log "Extracting JDK to $DOWNLOAD_DIR"
+    rm -rf "$extracted"
     tar -xzf "$archive" -C "$DOWNLOAD_DIR"
   fi
 
@@ -202,10 +204,13 @@ if [ -z "${MAVEN_HOME:-}" ] || ! [ -x "$MAVEN_HOME/bin/mvn" ]; then
     log "Unable to determine extracted directory from $(basename "$mvn_archive")" >&2
     exit 1
   fi
-  if [ -n "$mvn_top" ] && [ -d "$DOWNLOAD_DIR/$mvn_top" ]; then
+  # Test the binary, not the directory: macOS purges old files under its temp
+  # directory and leaves the folders, so an extracted tree can lose bin/mvn.
+  if [ -n "$mvn_top" ] && [ -x "$DOWNLOAD_DIR/$mvn_top/bin/mvn" ]; then
     log "Maven already extracted at $DOWNLOAD_DIR/$mvn_top"
   else
     log "Extracting Maven to $DOWNLOAD_DIR"
+    rm -rf "${DOWNLOAD_DIR:?}/$mvn_top"
     tar -xzf "$mvn_archive" -C "$DOWNLOAD_DIR"
   fi
   MAVEN_HOME="$DOWNLOAD_DIR/$mvn_top"

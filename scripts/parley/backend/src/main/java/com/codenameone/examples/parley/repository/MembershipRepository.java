@@ -46,4 +46,10 @@ public interface MembershipRepository extends CrudRepository<Membership, String>
     int deleteByUsername(String username);
 
     List<Membership> findByConversationIdIn(List<String> conversationIds);
+
+    /// Everyone sharing a conversation with `username`, answered by the
+    /// database instead of loading every membership of every conversation.
+    @Query("select distinct m.username from Membership m where m.username <> :username"
+            + " and m.conversationId in (select x.conversationId from Membership x where x.username = :username)")
+    List<String> peersOf(@Param("username") String username);
 }

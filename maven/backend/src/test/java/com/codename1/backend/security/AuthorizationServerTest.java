@@ -259,6 +259,39 @@ class AuthorizationServerTest {
         }
     }
 
+    @Test
+    void aRefreshTokenIssuedWithAProofNeedsAProofByTheSameKey() throws Exception {
+        try (SecuredServer server = start()) {
+            String token = issuer + "/oauth2/token";
+            com.codename1.backend.security.crypto.Jwk key = DPoPTest.key();
+            String verifier = OAuth2Parameters.random(32);
+            String code = code(server, "app", APP_REDIRECT, "openid", verifier);
+            Reply first = server.post("/oauth2/token", form("grant_type", "authorization_code",
+                    "client_id", "app", "code", code, "redirect_uri", APP_REDIRECT,
+                    "code_verifier", verifier), "DPoP", proof(key, token));
+            assertEquals(200, first.status, first.toString());
+            Map tokens = json(first);
+            assertEquals("DPoP", tokens.get("token_type"));
+            String renewal = form("grant_type", "refresh_token", "client_id", "app",
+                    "refresh_token", (String) tokens.get("refresh_token"));
+            refused(server.post("/oauth2/token", renewal), 400, "invalid_dpop_proof");
+            refused(server.post("/oauth2/token", renewal, "DPoP", proof(DPoPTest.key(), token)),
+                    400, "invalid_dpop_proof");
+            Reply renewed = server.post("/oauth2/token", renewal, "DPoP", proof(key, token));
+            assertEquals(200, renewed.status, renewed.toString());
+            Map again = json(renewed);
+            assertEquals("DPoP", again.get("token_type"));
+            // The rotated refresh token is bound as well.
+            refused(server.post("/oauth2/token", form("grant_type", "refresh_token", "client_id", "app",
+                    "refresh_token", (String) again.get("refresh_token"))), 400, "invalid_dpop_proof");
+        }
+    }
+
+    private String proof(com.codename1.backend.security.crypto.Jwk key, String uri) {
+        return DPoPTest.proof(key, "POST", uri, null, clock.currentTimeMillis() / 1000L, "dpop+jwt",
+                OAuth2Parameters.random(12));
+    }
+
     static RegisteredClientRepository clients() {
         return new InMemoryRegisteredClientRepository(
                 RegisteredClient.withId("1").clientId("app").clientName("Acme App")
@@ -384,8 +417,7 @@ class AuthorizationServerTest {
                 assertEquals(issuer + "/userinfo", m.get("userinfo_endpoint"));
                 assertEquals(issuer + "/oauth2/revoke", m.get("revocation_endpoint"));
                 assertEquals(issuer + "/oauth2/jwks", m.get("jwks_uri"));
-                // No RP-initiated logout, and none advertised.
-                assertNull(m.get("end_session_endpoint"));
+                assertEquals(issuer + "/connect/logout", m.get("end_session_endpoint"));
                 // The repository also holds orders:read, but cannot enumerate all scopes.
                 assertFalse(m.containsKey("scopes_supported"));
                 assertEquals(issuer + "/oauth2/device_authorization",

@@ -88,7 +88,7 @@ int main(void) {
             source_file = path / "font-test.m"
             binary = path / "font-test"
             source_file.write_text(harness.replace("RESOLVER", resolver).replace("BINDING", binding))
-            subprocess.run(["xcrun", "clang", "-fobjc-arc", "-Wall", "-Wextra", "-Werror",
+            subprocess.run(["xcrun", "clang", "-fno-objc-arc", "-Wall", "-Wextra", "-Werror",
                             "-Wno-unused-parameter", "-framework", "AppKit", str(source_file), "-o", str(binary)], check=True)
             subprocess.run([str(binary)], check=True)
 

@@ -132,11 +132,12 @@ public final class SessionSignIn {
     public HttpServer.Response complete(HttpServer.Request request, Authentication authentication,
                                         boolean rememberMe, AuthenticationSuccessHandler handler,
                                         boolean secondFactor) throws Exception {
-        sessionAuthentication.onAuthentication(request);
+        sessionAuthentication.onAuthentication(request, authentication);
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
         repository.saveContext(context, request);
+        sessionAuthentication.registered(request, authentication);
         for (Listener listener : listeners) {
             listener.success(request, authentication, rememberMe, secondFactor);
         }
@@ -149,5 +150,11 @@ public final class SessionSignIn {
         for (Listener listener : listeners) {
             listener.failure(request);
         }
+    }
+
+    /// Forgets `sessionId` in the session registry, for a filter that rotates
+    /// the id outside a sign-in.
+    void forgetSession(String sessionId) {
+        sessionAuthentication.forget(sessionId);
     }
 }

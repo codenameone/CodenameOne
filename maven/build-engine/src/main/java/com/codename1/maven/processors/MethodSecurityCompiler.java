@@ -71,6 +71,7 @@ final class MethodSecurityCompiler {
     static final String RUNTIME = "com.codename1.impl.backend.security.MethodSecurity";
     static final String AUTH = "cn1Auth";
     private static final String AUTHENTICATION_TYPE = "com/codename1/backend/security/Authentication";
+    static final String PERMISSION_EVALUATOR = "com/codename1/backend/security/PermissionEvaluator";
 
     /// An expression the build cannot compile, with why.
     static final class Refused extends Exception {
@@ -99,6 +100,12 @@ final class MethodSecurityCompiler {
     private final List<String[]> tokens = new ArrayList<String[]>();
     private int at;
     private final Result result = new Result();
+    /// The word an expression reads the method's result or the filtered
+    /// element by (`returnObject`, `filterObject`), the local holding it and
+    /// its type; null outside `@PostAuthorize`, `@PreFilter` and `@PostFilter`.
+    private String valueWord;
+    private String valueVar;
+    private Type valueType;
 
     MethodSecurityCompiler(BackendBeans beans, AnnotatedClass caller, MethodInfo method) {
         this.beans = beans;
@@ -106,6 +113,16 @@ final class MethodSecurityCompiler {
         this.caller = caller;
         this.method = method;
         this.argumentTypes = Type.getArgumentTypes(method.getDescriptor());
+    }
+
+    /// Lets the expression read `word` (`returnObject` or `filterObject`): the
+    /// local `javaVar`, of `type`. Property chains on it are resolved here, at
+    /// build time, to getter calls.
+    MethodSecurityCompiler bind(String word, Type type, String javaVar) {
+        this.valueWord = word;
+        this.valueType = type;
+        this.valueVar = javaVar;
+        return this;
     }
 
     /// The name of the accessor [BackendSources] generates for a bean.
@@ -340,14 +357,16 @@ final class MethodSecurityCompiler {
                 return RUNTIME + "." + word + "(" + AUTH + ")";
             }
             if ("hasPermission".equals(word)) {
-                throw new Refused("hasPermission(...) is not supported: there is no "
-                        + "PermissionEvaluator. Write the decision as a bean method and call "
-                        + "it: @permissions.canRead(authentication, #id)");
+                at++;
+                return hasPermission();
             }
-            if ("returnObject".equals(word) || "filterObject".equals(word)) {
-                throw new Refused(word + " is not supported: an expression is checked before "
-                        + "the method runs and never sees what it returns or filters. Check "
-                        + "the result in the method, or in a bean it calls");
+            if (("returnObject".equals(word) || "filterObject".equals(word))
+                    && !word.equals(valueWord)) {
+                throw new Refused(word + " is read only by "
+                        + ("returnObject".equals(word) ? "@PostAuthorize and @PostFilter"
+                        : "@PreFilter and @PostFilter") + "; this expression is checked "
+                        + ("returnObject".equals(word) ? "before the method runs"
+                        : "once, not per element"));
             }
             if ("T".equals(word) && at + 1 < tokens.size() && "(".equals(tokens.get(at + 1)[0])) {
                 throw new Refused("T(...) is not supported: an expression cannot name a "
@@ -414,6 +433,10 @@ final class MethodSecurityCompiler {
                         + "instead: @bean.method(authentication, #" + tokens.get(at - 1)[1] + ")");
             }
             return "a" + index;
+        }
+        if (valueWord != null && isWord(valueWord)) {
+            at++;
+            return value()[0];
         }
         if (isWord("authentication")) {
             at++;
@@ -549,6 +572,11 @@ final class MethodSecurityCompiler {
             int index = parameter();
             return new String[] {"parameter", String.valueOf(index), name};
         }
+        if (valueWord != null && isWord(valueWord)) {
+            at++;
+            String[] v = value();
+            return new String[] {"value", v[0], v[2], v[1]};
+        }
         if (isWord("authentication") || isWord("principal")) {
             String word = text();
             at++;
@@ -678,6 +706,9 @@ final class MethodSecurityCompiler {
                 }
             } else if ("parameter".equals(kind)) {
                 invocation.append('(').append(wantedSource).append(") a").append(argument[1]);
+            } else if ("value".equals(kind)) {
+                // Assignable, as mismatch() checked: an upcast, never a check.
+                invocation.append('(').append(wantedSource).append(") ").append(argument[1]);
             } else if ("string".equals(kind)) {
                 invocation.append(BackendSources.quote(argument[1]));
             } else if ("number".equals(kind)) {
@@ -728,7 +759,8 @@ final class MethodSecurityCompiler {
             return wanted.getSort() == Type.BOOLEAN ? null
                     : position + " is a boolean, and the method takes a " + wanted.getClassName();
         }
-        Type given = argumentTypes[Integer.parseInt(argument[1])];
+        Type given = "value".equals(kind) ? Type.getType(argument[3])
+                : argumentTypes[Integer.parseInt(argument[1])];
         if (given.equals(wanted)) {
             return null;
         }
@@ -741,8 +773,163 @@ final class MethodSecurityCompiler {
         if (given.getSort() == Type.ARRAY && "java/lang/Object".equals(wantedInternal)) {
             return null;
         }
-        return position + " is #" + argument[2] + ", a " + given.getClassName()
+        return position + " is " + ("value".equals(kind) ? "" : "#") + argument[2] + ", a "
+                + given.getClassName()
                 + ", and the method takes a " + wanted.getClassName();
+    }
+
+    /// The bound value, with any property chain after it, as {java, descriptor,
+    /// shown}. The word itself has been taken.
+    private String[] value() throws Refused {
+        String java = valueVar;
+        Type type = valueType;
+        StringBuilder shown = new StringBuilder(valueWord);
+        while (take(".")) {
+            if (!"id".equals(kind())) {
+                throw unexpected("after '.', which reads a property of " + shown);
+            }
+            String property = text();
+            at++;
+            if ("(".equals(kind())) {
+                throw new Refused(shown + "." + property + "(...) is a method call; an "
+                        + "expression reads properties, which the build turns into getter "
+                        + "calls. Pass " + valueWord + " to a bean method for anything else");
+            }
+            String[] access = property(type, property, shown.toString());
+            java = "(" + java + ")." + access[0];
+            type = Type.getType(access[1]);
+            shown.append('.').append(property);
+        }
+        return new String[] {java, type.getDescriptor(), shown.toString()};
+    }
+
+    /// {java access, descriptor} of `property` on `type`: a public getter
+    /// (`getX()` or `isX()`) or a public field, found up the class hierarchy.
+    private String[] property(Type type, String property, String of) throws Refused {
+        if (type.getSort() != Type.OBJECT) {
+            throw new Refused(of + " is a " + type.getClassName() + ", which has no "
+                    + "property " + property);
+        }
+        String cap = Character.toUpperCase(property.charAt(0)) + property.substring(1);
+        Set<String> seen = new LinkedHashSet<String>();
+        List<String> queue = new ArrayList<String>();
+        queue.add(type.getInternalName());
+        while (!queue.isEmpty()) {
+            String next = queue.remove(0);
+            if (next == null || !seen.add(next)) {
+                continue;
+            }
+            AnnotatedClass c = RestControllerAnnotationProcessor.resolveClass(beans.ctx, next);
+            if (c == null) {
+                continue;
+            }
+            for (MethodInfo m : c.getMethods()) {
+                if (m.isPublic() && !m.isStatic() && m.getDescriptor().startsWith("()")
+                        && (m.getName().equals("get" + cap) || (m.getName().equals("is" + cap)
+                        && m.getDescriptor().endsWith(")Z")))) {
+                    return new String[] {m.getName() + "()",
+                        Type.getReturnType(m.getDescriptor()).getDescriptor()};
+                }
+            }
+            for (com.codename1.maven.annotations.FieldInfo f : c.getFields()) {
+                if (f.getName().equals(property) && f.isPublic() && !f.isStatic()) {
+                    return new String[] {property, f.getDescriptor()};
+                }
+            }
+            queue.add(c.getSuperInternalName());
+            queue.addAll(c.getInterfaceInternalNames());
+        }
+        throw new Refused(of + "." + property + " cannot be read: " + type.getClassName()
+                + " has no public get" + cap + "() or is" + cap + "() and no public field "
+                + property);
+    }
+
+    /// `hasPermission(target, permission)` or `hasPermission(id, 'Type',
+    /// permission)`, the name taken: a call on the application's
+    /// `PermissionEvaluator` bean, or a denial when it has none.
+    private String hasPermission() throws Refused {
+        expect("(", "starts the arguments of hasPermission");
+        List<String> args = new ArrayList<String>();
+        do {
+            args.add(permissionArgument());
+        } while (take(","));
+        expect(")", "ends the arguments of hasPermission");
+        if (args.size() != 2 && args.size() != 3) {
+            throw new Refused("hasPermission takes (target, permission) or (id, 'Type', "
+                    + "permission); it was given " + args.size() + " arguments");
+        }
+        if (args.size() == 3 && !args.get(1).startsWith("\"")) {
+            throw new Refused("hasPermission(id, type, permission) takes the type as a quoted "
+                    + "name, as in hasPermission(#id, 'Document', 'read')");
+        }
+        String evaluator = "null";
+        BackendBeans.Bean found = null;
+        for (BackendBeans.Bean b : beans.beans) {
+            if (b.mockType == null && b.types.contains(PERMISSION_EVALUATOR)) {
+                if (found != null) {
+                    throw new Refused("hasPermission needs one PermissionEvaluator bean, and "
+                            + found.name + " and " + b.name + " both are");
+                }
+                found = b;
+            }
+        }
+        if (found != null) {
+            if (!found.isEager()) {
+                throw new Refused("the PermissionEvaluator bean " + found.name + " is lazy or "
+                        + "scoped; an expression can call a singleton bean only");
+            }
+            result.beans.put(found.name, sources.sourceOf(found.type));
+            evaluator = "(com.codename1.backend.security.PermissionEvaluator) "
+                    + accessor(found.name) + "()";
+        }
+        StringBuilder sb = new StringBuilder(RUNTIME).append(".hasPermission(").append(AUTH)
+                .append(", ").append(evaluator);
+        for (String a : args) {
+            sb.append(", ").append(a);
+        }
+        return sb.append(')').toString();
+    }
+
+    private String permissionArgument() throws Refused {
+        if ("str".equals(kind())) {
+            String value = text();
+            at++;
+            return BackendSources.quote(value);
+        }
+        if ("num".equals(kind())) {
+            String value = text();
+            at++;
+            return "Long.valueOf(" + value + "L)";
+        }
+        if (take("#")) {
+            int index = parameter();
+            Type t = argumentTypes[index];
+            return t.getSort() == Type.OBJECT || t.getSort() == Type.ARRAY ? "(Object) a" + index
+                    : boxed(t, "a" + index);
+        }
+        if (valueWord != null && isWord(valueWord)) {
+            at++;
+            String[] v = value();
+            Type t = Type.getType(v[1]);
+            return t.getSort() == Type.OBJECT || t.getSort() == Type.ARRAY ? "(Object) " + v[0]
+                    : boxed(t, v[0]);
+        }
+        throw unexpected("as an argument of hasPermission: an argument is a parameter "
+                + "written #name, " + (valueWord == null ? "" : valueWord + ", ")
+                + "a quoted string or a whole number");
+    }
+
+    private static String boxed(Type t, String java) {
+        switch (t.getSort()) {
+            case Type.INT: return "Integer.valueOf(" + java + ")";
+            case Type.LONG: return "Long.valueOf(" + java + ")";
+            case Type.BOOLEAN: return "Boolean.valueOf(" + java + ")";
+            case Type.SHORT: return "Short.valueOf(" + java + ")";
+            case Type.BYTE: return "Byte.valueOf(" + java + ")";
+            case Type.CHAR: return "Character.valueOf(" + java + ")";
+            case Type.FLOAT: return "Float.valueOf(" + java + ")";
+            default: return "Double.valueOf(" + java + ")";
+        }
     }
 
     private static boolean fits(String digits, boolean asLong) {

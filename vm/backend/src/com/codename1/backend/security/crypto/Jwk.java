@@ -222,6 +222,29 @@ public final class Jwk {
         return privateKey != null;
     }
 
+    /// The RFC 7638 SHA-256 thumbprint of the public key, base64url encoded:
+    /// the hash of its required members in lexical order with no whitespace.
+    /// It names a key for DPoP's `jkt` and the `cnf` claim of a token bound
+    /// to it.
+    ///
+    /// @throws IllegalStateException for a shared secret
+    public String getThumbprint() {
+        Map<String, Object> json = toPublicJson();
+        String canonical;
+        if (Der.RSA.equals(keyType)) {
+            canonical = "{\"e\":\"" + json.get("e") + "\",\"kty\":\"RSA\",\"n\":\"" + json.get("n") + "\"}";
+        } else {
+            canonical = "{\"crv\":\"" + json.get("crv") + "\",\"kty\":\"EC\",\"x\":\"" + json.get("x")
+                    + "\",\"y\":\"" + json.get("y") + "\"}";
+        }
+        // Every member is base64url or a fixed name: ASCII, one byte a char.
+        byte[] bytes = new byte[canonical.length()];
+        for (int iter = 0 ; iter < bytes.length ; iter++) {
+            bytes[iter] = (byte) canonical.charAt(iter);
+        }
+        return Base64Url.encode(Crypto.sha256(bytes));
+    }
+
     /// The key as the JSON a key set publishes: its type, id and public
     /// numbers, with `alg` and `use` when it has them. Nothing private is ever
     /// in it.

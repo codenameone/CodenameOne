@@ -221,6 +221,85 @@ Refresh the Firebase session at app launch:
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/AuthenticationAndIdentityJava020Snippet.java[tag=authentication-and-identity-java-020,indent=0]
 ----
 
+[[firestore-section]]
+=== Cloud Firestore
+
+`com.codename1.cloud.firebase.Firestore` is a Firestore client written in Java over the REST API. It needs no native SDK, Gradle dependency or pod, so it works the same on every platform. Requests carry the ID token of the user signed in with `FirebaseAuth`, so your security rules apply as usual.
+
+Paths are relative to the database root. `cities` is a collection and `cities/SF` is a document. Values map to Java types: numbers, strings, booleans, `Date`, `byte[]`, `GeoPoint`, `DocumentReference`, `List` and `Map`.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CloudSnippets.java[tag=firestore-basics,indent=0]
+----
+
+`update` changes only the fields you pass. `set` replaces the whole document. A `WriteBatch` applies several writes in one atomic commit.
+
+==== Live updates
+
+A snapshot listener receives the current state first and then every change:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CloudSnippets.java[tag=firestore-listen,indent=0]
+----
+
+The listener speaks the Firestore `Listen` protocol over WebChannel, the HTTP channel the JavaScript SDK uses. If the channel fails, stalls or a proxy blocks it, the listener switches to polling. It reads the document or runs the query every 10 seconds and reports the differences by update time. It keeps retrying the channel with growing delays and returns to it once it works. Your listener receives the same callbacks either way. `QuerySnapshot.isFromPolling()` and `ListenerRegistration.isLive()` tell you which mode is active.
+
+An open listener holds one network thread. If your app makes other requests while it listens, call `NetworkManager.getInstance().setThreadCount(2)` or more at startup.
+
+[[remote-config-section]]
+=== Remote Config and feature flags
+
+`com.codename1.cloud.RemoteConfig` adds remote values and feature flags with local defaults. `fetch()` downloads values into a pending set, and `activate()` makes them visible. This way a screen doesn't change while the user is looking at it. Both sets persist across restarts, and a fetch within the minimum interval makes no request.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CloudSnippets.java[tag=remote-config,indent=0]
+----
+
+`FirebaseRemoteConfigProvider` reads Firebase Remote Config over REST. The project ID, Web API key and app ID are in `google-services.json` or the Firebase console. To host the values yourself, use `JsonUrlRemoteConfigProvider` with the URL of a flat JSON object.
+
+[[firebase-storage-section]]
+=== Cloud Storage for Firebase
+
+`com.codename1.cloud.firebase.FirebaseStorage` uploads and downloads files over the Firebase Storage REST API. Like `Firestore`, it needs no native SDK. Requests carry the ID token of the signed-in user, so your storage rules apply. A rejected token is refreshed once and the request is retried.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CloudSnippets.java[tag=firebase-storage,indent=0]
+----
+
+`upload` sends a file in one request. `uploadResumable` sends it in chunks of 1 MiB and reports progress after each chunk, which suits photos and videos. `download`, `delete`, `getMetadata` and `updateMetadata` work on a single object. `getDownloadUrl` builds a long-lived URL from the object's download token. Anyone with that URL can read the file.
+
+[[supabase-section]]
+=== Supabase
+
+`com.codename1.cloud.supabase.Supabase` is a Supabase client written in Java over the project's REST endpoints. Create it with the project URL and the anon key. It covers four services:
+
+* **Database**: `from(table)` builds a PostgREST query with filters such as `eq`, `neq`, `gt`, `lt`, `like` and `in`, plus `order`, `limit` and `range`. The same builder inserts, upserts, updates and deletes rows. Call `returning(true)` to get the written rows back.
+* **Auth**: `auth()` signs users up and in with email and password. The session is saved in `Preferences`, so the user stays signed in across launches. An expired session is refreshed before the next request.
+* **Storage**: `storage()` uploads, downloads and removes files in buckets. `getPublicUrl` builds the URL of a file in a public bucket without a request.
+* **Realtime**: `realtime()` streams database changes over a WebSocket.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CloudSnippets.java[tag=supabase-queries,indent=0]
+----
+
+Requests carry the user's access token once a user signs in, so your row level security policies apply.
+
+==== Database changes in real time
+
+Realtime uses the core `WebSocket` client. Enable replication for the table in the Supabase dashboard, then listen on a channel:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CloudSnippets.java[tag=supabase-realtime,indent=0]
+----
+
+The client sends a heartbeat every 25 seconds and rejoins its channels after a reconnect. On a platform without WebSocket support, `SupabaseRealtime.isSupported()` returns false and `subscribe()` does nothing. Poll with a query instead in that case.
+
 === Passkeys / WebAuthn
 
 Codename One ships a portable WebAuthn client at `com.codename1.io.webauthn.WebAuthnClient`. It wraps the OS public-key credential APIs (`ASAuthorizationPlatformPublicKeyCredentialProvider` on iOS 16+, `androidx.credentials.CredentialManager` on Android API 28+) behind a JSON-friendly Java surface so you can talk to any relying-party server with the same code on every supported platform.

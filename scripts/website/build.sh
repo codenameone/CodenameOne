@@ -760,6 +760,9 @@ build_skindesigner_for_site() {
       fi
     }
 
+    # Every "${arr[@]}" of a possibly empty array below is written
+    # ${arr[@]+"${arr[@]}"}: bash 3.2 (macOS) treats an empty one as unbound
+    # under set -u, bash 4.4 and later do not.
     local skindesigner_workspace_args=()
     if [ "${WEBSITE_BOOTSTRAP_CN1_SNAPSHOTS}" = "true" ]; then
       skindesigner_workspace_args+=(-Dcn1.localWorkspace=true)

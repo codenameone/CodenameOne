@@ -113,6 +113,7 @@ public final class ClientRegistration {
         b.userEmailsUri = p.userEmailsUri;
         b.userNameAttributeName = p.userNameAttributeName;
         b.jwkSetUri = p.jwkSetUri;
+        b.endSessionUri = p.endSessionUri;
         b.issuerUri = p.issuerUri;
         b.issuerTemplate = p.issuerTemplate;
         b.idTokenAlgorithms = p.idTokenAlgorithms;
@@ -185,6 +186,7 @@ public final class ClientRegistration {
         private final String userEmailsUri;
         private final String userNameAttributeName;
         private final String jwkSetUri;
+        private final String endSessionUri;
         private final String issuerUri;
         private final String issuerTemplate;
         private final String[] idTokenAlgorithms;
@@ -197,6 +199,7 @@ public final class ClientRegistration {
             this.userEmailsUri = b.userEmailsUri;
             this.userNameAttributeName = b.userNameAttributeName;
             this.jwkSetUri = b.jwkSetUri;
+            this.endSessionUri = b.endSessionUri;
             this.issuerUri = b.issuerUri;
             this.issuerTemplate = b.issuerTemplate;
             this.idTokenAlgorithms = b.idTokenAlgorithms;
@@ -229,6 +232,12 @@ public final class ClientRegistration {
 
         public String getUserNameAttributeName() {
             return userNameAttributeName;
+        }
+
+        /// The provider's end-session endpoint (OpenID Connect RP-Initiated
+        /// Logout), or null.
+        public String getEndSessionUri() {
+            return endSessionUri;
         }
 
         /// Where the keys that sign ID tokens are published, or null.
@@ -323,6 +332,7 @@ public final class ClientRegistration {
         private String userEmailsUri;
         private String userNameAttributeName;
         private String jwkSetUri;
+        private String endSessionUri;
         private String issuerUri;
         private String issuerTemplate;
         private String[] idTokenAlgorithms;
@@ -424,6 +434,15 @@ public final class ClientRegistration {
 
         public Builder userNameAttributeName(String userNameAttributeName) {
             this.userNameAttributeName = userNameAttributeName;
+            return this;
+        }
+
+        /// The provider's OpenID Connect end-session endpoint, where
+        /// [com.codename1.backend.security.OidcClientInitiatedLogoutSuccessHandler]
+        /// sends a user who signs out; read from the issuer's metadata when
+        /// not set.
+        public Builder endSessionUri(String endSessionUri) {
+            this.endSessionUri = endSessionUri;
             return this;
         }
 

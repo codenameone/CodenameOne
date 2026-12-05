@@ -20,6 +20,7 @@ package com.codenameone.examples.reel.catalog;
 
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.orm.repository.PageRequest;
 import com.codenameone.examples.reel.Rows;
 import com.codenameone.examples.reel.domain.Progress;
 import com.codenameone.examples.reel.domain.Title;
@@ -129,11 +130,10 @@ public class Recommender {
         Map<String, Double> taste = new HashMap<String, Double>();
         weigh(taste, seed, 1.0);
         Map<String, Double> together = new HashMap<String, Double>();
-        List<Progress> viewers = progress.findByTitleId(seed.getId());
-        Set<String> profiles = new HashSet<String>();
-        for (int iter = 0; iter < viewers.size() && profiles.size() < NEIGHBOURS; iter++) {
-            profiles.add(viewers.get(iter).getProfileId());
-        }
+        // At most NEIGHBOURS viewers, cut in SQL rather than after loading
+        // every progress row of a popular title.
+        Set<String> profiles = new HashSet<String>(progress.viewers(seed.getId(),
+                new PageRequest(0, NEIGHBOURS)));
         for (String p : profiles) {
             Set<String> theirs = new HashSet<String>();
             List<Progress> rows = progress.findTop50ByProfileIdOrderByUpdatedAtDesc(p);
@@ -171,9 +171,12 @@ public class Recommender {
         }
         Map<String, Integer> overlap = new HashMap<String, Integer>();
         for (String titleId : watched) {
-            List<Progress> rows = progress.findByTitleId(titleId);
+            // A bounded, distinct sample per title (one more than NEIGHBOURS,
+            // since the caller may be among them): overlap counts shared
+            // titles, so per-episode rows no longer inflate it either.
+            List<String> rows = progress.viewers(titleId, new PageRequest(0, NEIGHBOURS + 1));
             for (int iter = 0; iter < rows.size() && overlap.size() < NEIGHBOURS; iter++) {
-                String other = rows.get(iter).getProfileId();
+                String other = rows.get(iter);
                 if (!other.equals(profileId)) {
                     Integer n = overlap.get(other);
                     overlap.put(other, Integer.valueOf(n == null ? 1 : n.intValue() + 1));

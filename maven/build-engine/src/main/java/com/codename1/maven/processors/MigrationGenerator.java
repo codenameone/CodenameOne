@@ -80,7 +80,20 @@ final class MigrationGenerator {
         int checksum;
         boolean transactional = true;
         String javaClass;
+        /// An undo script of `version`, run by `undo` and never by `migrate`.
+        boolean undo;
+        /// The event of a callback (a script named after it, or a Java callback),
+        /// or null for a migration.
+        String event;
     }
+
+    /// Flyway's callback events, restated for the same reason as [#isVersion]: the
+    /// build does not depend on the runtime classes.
+    static final String[] EVENTS = {"beforeMigrate", "beforeEachMigrate", "afterEachMigrate",
+        "afterEachMigrateError", "afterMigrate", "afterMigrateError", "beforeUndo", "beforeEachUndo",
+        "afterEachUndo", "afterUndo", "afterUndoError", "beforeValidate", "afterValidate",
+        "afterValidateError", "beforeClean", "afterClean", "beforeInfo", "afterInfo", "beforeRepair",
+        "afterRepair", "beforeBaseline", "afterBaseline"};
 
     private MigrationGenerator() {
     }
@@ -211,19 +224,36 @@ final class MigrationGenerator {
         }
     }
 
-    /// `V<version>__<description>.sql` or `R__<description>.sql`.
+    /// `V<version>__<description>.sql`, `R__<description>.sql`, the undo script
+    /// `U<version>__<description>.sql`, or a callback named after its event,
+    /// `beforeMigrate.sql` or `beforeMigrate__<description>.sql`.
     private static Item parseName(ProcessorContext ctx, File file) {
         String name = file.getName();
         String stem = name.substring(0, name.length() - ".sql".length());
         int separator = stem.indexOf("__");
-        if (stem.startsWith("U") && separator > 0 && isVersion(stem.substring(1, separator))) {
-            ctx.error("Undo migrations are not supported: " + file + ". Keep rollback scripts outside the "
-                    + "migration directory, and write a forward migration to undo a change.");
-            return null;
+        for (String event : EVENTS) {
+            if (stem.equals(event) || stem.startsWith(event + "__") && stem.length() > event.length() + 2) {
+                Item item = new Item();
+                item.scriptName = name;
+                item.event = event;
+                item.description = stem.equals(event) ? "" : stem.substring(event.length() + 2).replace('_', ' ');
+                return item;
+            }
+        }
+        if (stem.startsWith("U") && separator > 0 && isVersion(stem.substring(1, separator))
+                && separator + 2 < stem.length()) {
+            Item item = new Item();
+            item.scriptName = name;
+            item.undo = true;
+            item.version = stem.substring(1, separator).replace('_', '.');
+            item.description = stem.substring(separator + 2).replace('_', ' ');
+            return item;
         }
         if (separator < 1 || separator + 2 >= stem.length()) {
             ctx.error("Not a migration file name: " + file + ". Name it V<version>__<description>.sql, "
-                    + "such as V3__add_created_column.sql, or R__<description>.sql for a repeatable script.");
+                    + "such as V3__add_created_column.sql, R__<description>.sql for a repeatable script, "
+                    + "U<version>__<description>.sql for an undo script, or after a callback event such as "
+                    + "beforeMigrate.sql.");
             return null;
         }
         Item item = new Item();
@@ -343,7 +373,9 @@ final class MigrationGenerator {
     private static void checkDuplicates(ProcessorContext ctx, List<Item> items) {
         Map<String, Item> seen = new HashMap<String, Item>();
         for (Item item : items) {
-            String identity = item.version == null ? "R:" + item.description : "V:" + canonical(item.version);
+            String identity = item.event != null ? "C:" + (item.javaClass != null ? item.javaClass : item.scriptName)
+                    : item.undo ? "U:" + canonical(item.version)
+                    : item.version == null ? "R:" + item.description : "V:" + canonical(item.version);
             String key = identity + "@" + (item.dialect == null ? "" : item.dialect);
             Item earlier = seen.put(key, item);
             if (earlier != null) {
@@ -353,9 +385,31 @@ final class MigrationGenerator {
         }
         // A version may have a common script and an engine's own beside it: the
         // engine's replaces the common one there (MigrationEngine.resolve).
+        for (Item item : items) {
+            if (!item.undo) {
+                continue;
+            }
+            boolean found = false;
+            for (Item other : items) {
+                if (!other.undo && other.event == null && other.version != null
+                        && canonical(other.version).equals(canonical(item.version))) {
+                    found = true;
+                }
+            }
+            if (!found) {
+                ctx.error("Undo script " + where(item) + " has no migration V" + item.version
+                        + "__ to undo.");
+            }
+        }
     }
 
     private static String label(Item item) {
+        if (item.event != null) {
+            return "callback " + where(item);
+        }
+        if (item.undo) {
+            return "the undo script of version " + item.version;
+        }
         return item.version == null ? "repeatable migration '" + item.description + "'"
                 : "version " + item.version;
     }
@@ -370,8 +424,13 @@ final class MigrationGenerator {
     /// Adds the annotated Java migrations to the scripts and checks the two against each other.
     static void addJava(ProcessorContext ctx, List<Item> items, List<Item> java) {
         for (Item candidate : java) {
+            if (candidate.event != null) {
+                items.add(candidate);
+                continue;
+            }
             for (Item item : items) {
-                if (item.version != null && canonical(item.version).equals(canonical(candidate.version))) {
+                if (item.version != null && !item.undo && item.event == null
+                        && canonical(item.version).equals(canonical(candidate.version))) {
                     ctx.error("Two migrations share version " + candidate.version + ": " + where(item) + " and "
                             + candidate.javaClass + ".");
                 }
@@ -438,6 +497,24 @@ final class MigrationGenerator {
                 + "com.codename1.migration.MigrationSet.builder(\"default\");\n");
         for (int i = 0; i < items.size(); i++) {
             Item item = items.get(i);
+            if (item.javaClass != null && item.event != null) {
+                sb.append("        set.callback(new ").append(item.javaClass).append("());\n");
+                continue;
+            }
+            if (item.event != null) {
+                sb.append("        set.compiledCallback(").append(literal(item.event)).append(", ")
+                        .append(literal(item.description)).append(", ").append(literal(item.scriptName))
+                        .append(", ").append(item.dialect == null ? "null" : literal(item.dialect))
+                        .append(", source, ").append(i).append(");\n");
+                continue;
+            }
+            if (item.undo) {
+                sb.append("        set.compiledUndo(").append(literal(item.version)).append(", ")
+                        .append(literal(item.description)).append(", ").append(literal(item.scriptName))
+                        .append(", ").append(item.dialect == null ? "null" : literal(item.dialect)).append(", ")
+                        .append(item.transactional).append(", source, ").append(i).append(");\n");
+                continue;
+            }
             if (item.javaClass != null) {
                 sb.append("        set.java(").append(literal(item.version)).append(", ")
                         .append(literal(item.description)).append(", new ").append(item.javaClass)

@@ -1,5 +1,24 @@
 /*
  * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
  */
 package com.codename1.maven;
 
@@ -124,13 +143,48 @@ class GenerateGrpcMojoTest {
     }
 
     @Test
-    void streamingRpcRejected() {
-        String src = "syntax = \"proto3\"; service S { rpc R (stream Req) returns (Resp); }\n";
+    void streamingRpcRejectedForTheApplicationClient(@TempDir Path tmp) {
+        String src = "syntax = \"proto3\";\nservice S {\n rpc R (stream Req) returns (Resp); }\n";
+        GenerateGrpcMojo.ProtoFile parsed = parse(src);
+        parsed.fileName = "t.proto";
         GenerateGrpcMojo.ProtoParseException ex = assertThrows(
                 GenerateGrpcMojo.ProtoParseException.class,
-                () -> new GenerateGrpcMojo.ProtoParser(src, "t.proto").parseFile());
-        assertTrue(ex.getMessage().contains("Streaming RPCs"),
+                () -> new GenerateGrpcMojo.Generator(parsed, "com.example", tmp.toFile(), true,
+                        true, new SystemStreamLog()).run());
+        assertTrue(ex.getMessage().contains("t.proto:3: streaming RPCs are not supported"),
                 "expected streaming rejection; got: " + ex.getMessage());
+    }
+
+    private static final String STREAMING_PROTO = "syntax = \"proto3\";\npackage test;\n"
+            + "message Msg { string text = 1; }\n"
+            + "service Echo {\n"
+            + "  rpc Say (Msg) returns (Msg);\n"
+            + "  rpc Count (Msg) returns (stream Msg);\n"
+            + "  rpc Join (stream Msg) returns (Msg);\n"
+            + "  rpc Chat (stream Msg) returns (stream Msg);\n"
+            + "}\n";
+
+    @Test
+    void backendTargetEmitsAServiceInterfaceAndAClient(@TempDir Path tmp) throws Exception {
+        GenerateGrpcMojo.Generator gen = new GenerateGrpcMojo.Generator(parse(STREAMING_PROTO),
+                "com.example", tmp.toFile(), true, false, new SystemStreamLog());
+        gen.backend = true;
+        gen.run();
+        String svc = readString(tmp.toFile(), "com/example/EchoService.java");
+        String m = "com.example.Msg";
+        assertTrue(svc.contains("@Rpc(value = \"Say\", service = \"test.Echo\")\n    "
+                + m + " say(" + m + " request);"), svc);
+        assertTrue(svc.contains("void count(" + m + " request, StreamObserver<" + m
+                + "> responses);"), svc);
+        assertTrue(svc.contains(m + " join(Iterator<" + m + "> requests);"), svc);
+        assertTrue(svc.contains("void chat(Iterator<" + m + "> requests, StreamObserver<" + m
+                + "> responses);"), svc);
+        String cli = readString(tmp.toFile(), "com/example/EchoClient.java");
+        assertTrue(cli.contains("return channel.unary(\"/test.Echo/Say\", " + m
+                + "ProtoCodec.INSTANCE, " + m + "ProtoCodec.INSTANCE, request);"), cli);
+        assertTrue(cli.contains("public Iterator<" + m + "> count(" + m + " request)"), cli);
+        assertTrue(cli.contains("public " + m + " join(Iterator<" + m + "> requests)"), cli);
+        assertTrue(cli.contains("public GrpcChannel.Call<" + m + ", " + m + "> chat()"), cli);
     }
 
     @Test

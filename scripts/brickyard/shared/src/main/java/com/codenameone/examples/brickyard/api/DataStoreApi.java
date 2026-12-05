@@ -46,7 +46,11 @@ public interface DataStoreApi {
             @Path("scope") String scope, @Path("key") String key, @Body IncrementDto delta,
             OnComplete<Response<DataValueDto>> callback);
 
+    /// One page of keys in key order. `after` is the cursor: the last key of
+    /// the previous page (absent for the first); `limit` (optional) at most
+    /// `DataStores.LIST_LIMIT`, 0 for that. A page shorter than the limit is the last.
     @GET("/api/data/{experienceId}/{store}/{scope}")
     void list(@Path("experienceId") String experienceId, @Path("store") String store,
-            @Path("scope") String scope, OnComplete<Response<List<DataValueDto>>> callback);
+            @Path("scope") String scope, @Query("after") String after, @Query("limit") Integer limit,
+            OnComplete<Response<List<DataValueDto>>> callback);
 }

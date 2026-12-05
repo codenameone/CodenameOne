@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.savor.courier;
 
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
@@ -245,17 +246,26 @@ public class Couriers {
         Map<String, Long> done = Rows.counts(deliveries.countByCourier(DeliveryState.COMPLETED));
         Map<String, Long> accepted = Rows.counts(events.countByActor(DeliveryState.ACCEPTED));
         Map<String, Long> passed = Rows.counts(passes.countByCourier());
+        // A page of couriers, then only their profiles and applications, so
+        // the list does not load every courier the service has ever had.
+        // Intentional cap: the admin board shows 500 couriers, online and most recently seen first (username breaks ties).
+        List<CourierState> states = couriers.onLineFirst(new PageRequest(0, 500));
+        List<String> names = new ArrayList<String>();
+        for (int iter = 0; iter < states.size(); iter++) {
+            names.add(states.get(iter).getUsername());
+        }
         Map<String, Profile> people = new HashMap<String, Profile>();
-        List<Profile> profilesOfAll = profiles.couriers();
-        for (int iter = 0; iter < profilesOfAll.size(); iter++) {
-            people.put(profilesOfAll.get(iter).getUsername(), profilesOfAll.get(iter));
-        }
         Map<String, CourierApplication> forms = new HashMap<String, CourierApplication>();
-        List<CourierApplication> applicationsOfAll = made.ofCouriers();
-        for (int iter = 0; iter < applicationsOfAll.size(); iter++) {
-            forms.put(applicationsOfAll.get(iter).getUsername(), applicationsOfAll.get(iter));
+        if (!names.isEmpty()) {
+            List<Profile> profilesOfAll = profiles.findByUsernameIn(names);
+            for (int iter = 0; iter < profilesOfAll.size(); iter++) {
+                people.put(profilesOfAll.get(iter).getUsername(), profilesOfAll.get(iter));
+            }
+            List<CourierApplication> applicationsOfAll = made.findByUsernameIn(names);
+            for (int iter = 0; iter < applicationsOfAll.size(); iter++) {
+                forms.put(applicationsOfAll.get(iter).getUsername(), applicationsOfAll.get(iter));
+            }
         }
-        List<CourierState> states = couriers.onLineFirst();
         List<CourierDto> out = new ArrayList<CourierDto>();
         for (int iter = 0; iter < states.size(); iter++) {
             CourierState state = states.get(iter);

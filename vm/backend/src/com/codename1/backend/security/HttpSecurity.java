@@ -104,6 +104,9 @@ public final class HttpSecurity {
     private final Map<String, Integer> filterOrder = new HashMap<String, Integer>();
     private static final String PACKAGE = "com.codename1.backend.security.";
     static final int ORDER_RATE_LIMIT = 50;
+    // Before the context is read: a session the provider logged out is
+    // invalidated first.
+    static final int ORDER_OIDC_LOGOUT = 90;
     static final int ORDER_SECURITY_CONTEXT = 100;
     static final int ORDER_HEADERS = 200;
     static final int ORDER_CSRF = 400;
@@ -293,6 +296,17 @@ public final class HttpSecurity {
         OAuth2ResourceServerConfigurer configurer = getConfigurer(OAuth2ResourceServerConfigurer.class);
         if (configurer == null) {
             configurer = new OAuth2ResourceServerConfigurer();
+            apply(configurer);
+        }
+        customizer.customize(configurer);
+        return this;
+    }
+
+    /// OpenID Connect logout for [#oauth2Login]: see [OidcLogoutConfigurer].
+    public HttpSecurity oidcLogout(Customizer<OidcLogoutConfigurer> customizer) {
+        OidcLogoutConfigurer configurer = getConfigurer(OidcLogoutConfigurer.class);
+        if (configurer == null) {
+            configurer = new OidcLogoutConfigurer();
             apply(configurer);
         }
         customizer.customize(configurer);

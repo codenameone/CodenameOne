@@ -237,6 +237,132 @@ class OAuth2StoresTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER"})
+    void privateKeyJwtClientsKeepTheirKeys(String engine) throws Exception {
+        DataSource pool = open(engine);
+        JdbcRegisteredClientRepository clients = new JdbcRegisteredClientRepository(pool);
+        String jwks = "{\"keys\":[{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"a\",\"y\":\"b\"}]}";
+        clients.save(RegisteredClient.withId("k-1").clientId("inline")
+                .clientAuthenticationMethod(ClientAuthenticationMethod.PRIVATE_KEY_JWT)
+                .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS).scope("api")
+                .clientSettings(ClientSettings.builder().jwks(jwks)
+                        .tokenEndpointAuthenticationSigningAlgorithm(
+                                com.codename1.backend.security.oauth2.jose.jws.SignatureAlgorithm.ES256)
+                        .build()).build());
+        clients.save(RegisteredClient.withId("k-2").clientId("remote")
+                .clientAuthenticationMethod(ClientAuthenticationMethod.PRIVATE_KEY_JWT)
+                .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS).scope("api")
+                .clientSettings(ClientSettings.builder().jwkSetUrl("https://client.example/jwks")
+                        .build()).build());
+        RegisteredClient inline = clients.findByClientId("inline");
+        assertTrue(inline.getClientAuthenticationMethods().contains(
+                ClientAuthenticationMethod.PRIVATE_KEY_JWT));
+        assertEquals(jwks, inline.getClientSettings().getJwks());
+        assertEquals("ES256", inline.getClientSettings()
+                .getTokenEndpointAuthenticationSigningAlgorithm().getName());
+        assertEquals("https://client.example/jwks",
+                clients.findByClientId("remote").getClientSettings().getJwkSetUrl());
+        assertNull(clients.findByClientId("remote").getClientSettings().getJwks());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER"})
+    void certificateClientsKeepTheirNamesAndBinding(String engine) throws Exception {
+        JdbcRegisteredClientRepository clients = new JdbcRegisteredClientRepository(open(engine));
+        clients.save(RegisteredClient.withId("m-1").clientId("pki")
+                .clientAuthenticationMethod(ClientAuthenticationMethod.TLS_CLIENT_AUTH)
+                .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS).scope("api")
+                .clientSettings(ClientSettings.builder().tlsClientAuthSanDns("svc.example.com").build())
+                .tokenSettings(com.codename1.backend.security.oauth2.server.authorization.TokenSettings
+                        .builder().x509CertificateBoundAccessTokens(true).build()).build());
+        clients.save(RegisteredClient.withId("m-2").clientId("dn")
+                .clientAuthenticationMethod(ClientAuthenticationMethod.TLS_CLIENT_AUTH)
+                .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS).scope("api")
+                .clientSettings(ClientSettings.builder().tlsClientAuthSubjectDn("CN=svc,O=Acme").build())
+                .build());
+        RegisteredClient pki = clients.findByClientId("pki");
+        assertTrue(pki.getClientAuthenticationMethods().contains(ClientAuthenticationMethod.TLS_CLIENT_AUTH));
+        assertEquals("svc.example.com", pki.getClientSettings().getTlsClientAuthSanDns());
+        assertNull(pki.getClientSettings().getTlsClientAuthSubjectDn());
+        assertTrue(pki.getTokenSettings().isX509CertificateBoundAccessTokens());
+        RegisteredClient dn = clients.findByClientId("dn");
+        assertEquals("CN=svc,O=Acme", dn.getClientSettings().getTlsClientAuthSubjectDn());
+        assertFalse(dn.getTokenSettings().isX509CertificateBoundAccessTokens());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER"})
+    void referenceTokensKeepTheirClaimsUntilRevokedOrExpired(String engine) throws Exception {
+        JdbcOAuth2AuthorizationService store = new JdbcOAuth2AuthorizationService(open(engine));
+        String hash = OAuth2Parameters.sha256("opaque-token");
+        String claims = "{\"sub\":\"svc\",\"scope\":\"orders:read\"}";
+        store.addTokenData(OAuth2AuthorizationService.ACCESS_TOKEN, "", hash, 2000L, claims);
+        String[] found = store.findTokenData(OAuth2AuthorizationService.ACCESS_TOKEN, hash, 1000L);
+        assertEquals(claims, found[0]);
+        assertEquals("", found[1]);
+        assertNull(store.findTokenData(OAuth2AuthorizationService.ACCESS_TOKEN, hash, 2000L), "expired");
+        assertNull(store.findTokenData(OAuth2AuthorizationService.ACCESS_TOKEN, OAuth2Parameters.sha256("other"), 1000L));
+        assertTrue(store.consumeToken(OAuth2AuthorizationService.ACCESS_TOKEN, hash, 1000L));
+        assertNull(store.findTokenData(OAuth2AuthorizationService.ACCESS_TOKEN, hash, 1000L), "revoked");
+        // A pushed request of the same hash is a different row.
+        store.addTokenData(OAuth2AuthorizationService.PUSHED_REQUEST, "", OAuth2Parameters.sha256("urn"),
+                2000L, "client_id=web&scope=openid");
+        assertEquals("client_id=web&scope=openid", store.findTokenData(
+                OAuth2AuthorizationService.PUSHED_REQUEST, OAuth2Parameters.sha256("urn"), 1000L)[0]);
+        assertNull(store.findTokenData(OAuth2AuthorizationService.ACCESS_TOKEN,
+                OAuth2Parameters.sha256("urn"), 1000L));
+        assertTrue(store.consumeToken(OAuth2AuthorizationService.PUSHED_REQUEST,
+                OAuth2Parameters.sha256("urn"), 1000L));
+        assertFalse(store.consumeToken(OAuth2AuthorizationService.PUSHED_REQUEST,
+                OAuth2Parameters.sha256("urn"), 1000L), "a request_uri is used once");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER"})
+    void oneAssertionIsClaimedByExactlyOneOfManyProcesses(String engine) throws Exception {
+        final DataSource one = open(engine);
+        final DataSource two = again(engine);
+        for (int round = 0 ; round < 6 ; round++) {
+            final String hash = OAuth2Parameters.sha256("jti-" + round);
+            final AtomicInteger won = new AtomicInteger();
+            final AtomicInteger failed = new AtomicInteger();
+            final CountDownLatch go = new CountDownLatch(1);
+            List<Thread> threads = new ArrayList<Thread>();
+            for (int t = 0 ; t < 8 ; t++) {
+                final JdbcOAuth2AuthorizationService process = new JdbcOAuth2AuthorizationService(
+                        t % 2 == 0 ? one : two);
+                Thread thread = new Thread(() -> {
+                    try {
+                        go.await();
+                        if (process.claimOnce(OAuth2AuthorizationService.CLIENT_ASSERTION, hash,
+                                Long.MAX_VALUE / 2)) {
+                            won.incrementAndGet();
+                        }
+                    } catch (Exception err) {
+                        failed.incrementAndGet();
+                    }
+                });
+                threads.add(thread);
+                thread.start();
+            }
+            go.countDown();
+            for (Thread thread : threads) {
+                thread.join(30000);
+            }
+            assertEquals(0, failed.get());
+            assertEquals(1, won.get(), "round " + round + ": a jti was accepted " + won.get()
+                    + " times");
+        }
+        // A claim never answers for a secret of another kind under the same hash.
+        JdbcOAuth2AuthorizationService service = new JdbcOAuth2AuthorizationService(one);
+        service.save(grant("g", OAuth2Authorization.ACTIVE, Long.MAX_VALUE / 2));
+        String shared = OAuth2Parameters.sha256("shared");
+        service.addToken("g", OAuth2AuthorizationService.CODE, shared, Long.MAX_VALUE / 2);
+        assertTrue(service.claimOnce(OAuth2AuthorizationService.CLIENT_ASSERTION, shared, Long.MAX_VALUE / 2));
+        assertTrue(service.consumeToken(OAuth2AuthorizationService.CODE, shared, 1L));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER"})
     void registeredClients(String engine) throws Exception {
         DataSource pool = open(engine);
         JdbcRegisteredClientRepository clients = new JdbcRegisteredClientRepository(pool);

@@ -19,11 +19,64 @@ to a predictable path for the comparison tool to read.
 > **independent reference**, so comparing against it actually measures whether you built the right
 > thing.
 
-> **Need a whole screen, not just a starting theme?** The Design Import tool
-> (`scripts/designimport`, see the developer guide's "Design Import" chapter) turns a Figma,
-> Sketch, PSD or SVG frame into a form, a stylesheet and a unit test, and serves the same steps
-> as `designimport_*` MCP tools. Its `designimport_score` gives the similarity this loop
-> measures. Use the tools below when you build the screen yourself.
+## Importing a whole screen: Design Import
+
+When the user has a design for a whole screen -- a Figma link or `.fig` file, a Sketch file, a
+PSD, an SVG, or a React/HTML prototype -- use **Design Import**, not the starter tools below. It
+writes a form (a generated base class plus a subclass the user owns), the form's stylesheet and
+a unit test into the project.
+
+It is **deterministic, not a language model**: the same design gives the same form every time,
+and every guess it makes is recorded as an issue with a severity, the layer and a suggested fix.
+Your job is to act on those issues (set a role, a layout, a UIID), not to invent layout, colors
+or spacing -- those come from the design file.
+
+**Headless, one shot** (prints the issues and writes the sources; renders `preview.png` and
+`design.png` to `target/design-import`, Gradle `build/design-import`):
+
+```bash
+./mvnw cn1:import-design -Dcn1.design=designs/login.fig -Dcn1.design.class=LoginForm
+# Gradle: ./gradlew importDesign -Pcn1.design=designs/login.fig -Pcn1.design.class=LoginForm
+# Figma link: -Dcn1.design=https://www.figma.com/design/KEY/... with FIGMA_TOKEN in the environment
+# A frame other than the most screen-like one: -Dcn1.design.frame="Page 1/Login"
+```
+
+**Interactive, with the user watching** -- the usual way when the user asks you to import a
+design. The wizard opens a window and serves its tools over MCP on a loopback port (8767, a free
+one when that is taken, or `-Dcn1.design.mcp.port=N`), and writes the port to
+`target/cn1-design-import.port` (Gradle `build/cn1-design-import.port`) while it is open:
+
+```bash
+./mvnw cn1:import-design -Dcn1.design=designs/login.fig -Dcn1.design.gui=true &
+# Gradle: ./gradlew importDesign -Pcn1.design=designs/login.fig -Pcn1.design.gui=true &
+S=.agent-skills/codename-one/tools/Sim.java
+java $S --design-import tools                     # retry for a few seconds while the window opens
+java $S --design-import call designimport_issues '{}'
+```
+
+Open it once; if `target/cn1-design-import.port` exists the user already has it open, so use
+that one. You drive the same session the user sees:
+
+| Tool | What it does |
+|---|---|
+| `designimport_open` | Opens a design from a path or from base64 data. |
+| `designimport_frames` | Lists the frames that look like screens. |
+| `designimport_options` | Reads or sets the class and package names, the frames and the responsive settings. |
+| `designimport_run` | Runs every stage, or up to one (`scope`, `detect`, `structure`, `classify`, `layout`, `responsive`, `style`, `emit`). |
+| `designimport_tree` | The classified layer tree. |
+| `designimport_issues` | The open issues. |
+| `designimport_set` | Overrides a layer's role, layout, alignment or UIID. |
+| `designimport_resolve` | Marks an issue as handled. |
+| `designimport_preview` | Renders the form, and the design, at a width. |
+| `designimport_score` | How well the form matches the design (the similarity this loop measures). |
+| `designimport_emit` | Writes the sources into the project, or returns them. |
+
+The loop: `designimport_issues`, fix each with `designimport_set` (a label that should be a
+link, a row that should stretch), `designimport_preview` and `designimport_score` to confirm,
+then `designimport_emit`. A `flattened` issue means the design has no real layers (a
+screenshot, a merged PSD): tell the user rather than shipping an image of a UI. Importing again
+rewrites the base class and stylesheet and leaves the user's subclass alone, so put behaviour in
+the subclass. Use the starter tools below when you build the screen yourself.
 
 ## The loop
 

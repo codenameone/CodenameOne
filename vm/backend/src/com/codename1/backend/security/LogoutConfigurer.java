@@ -147,7 +147,8 @@ public final class LogoutConfigurer extends SecurityConfigurer {
 
     @Override
     public void configure(HttpSecurity http) {
-        List<LogoutHandler> all = new ArrayList<LogoutHandler>(handlers);
+        List<LogoutHandler> all = new ArrayList<LogoutHandler>(http.logoutHooks().early);
+        all.addAll(handlers);
         if (!cookies.isEmpty()) {
             all.add(new CookieClearing(cookies.toArray(new String[cookies.size()])));
         }

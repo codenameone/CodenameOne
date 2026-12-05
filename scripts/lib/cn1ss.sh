@@ -76,7 +76,12 @@ cn1ss_setup() {
   # update dies with NoSuchMethodError. Digest every helper source (content + path) and
   # recompile whenever that digest changes.
   local src_hash
-  src_hash="$(find "$CN1SS_SOURCE_PATH" -type f -name '*.java' -exec shasum {} + 2>/dev/null | awk '{print $1, $2}' | sort | shasum | awk '{print $1}')"
+  # The JDK is part of the key too. Apple suites run in one job and share this cache:
+  # one compiled the helpers with JDK 21 (class file 65) and the macOS suite, on JDK 17,
+  # then refused to load them (UnsupportedClassVersionError) after rendering every image.
+  local jdk_id
+  jdk_id="$("$CN1SS_JAVAC_BIN" -version 2>&1 | head -1) $CN1SS_JAVA_BIN"
+  src_hash="$( { find "$CN1SS_SOURCE_PATH" -type f -name '*.java' -exec shasum {} + 2>/dev/null | awk '{print $1, $2}' | sort; echo "$jdk_id"; } | shasum | awk '{print $1}')"
   local need_compile=1
   if [ -d "$CN1SS_CLASS_DIR" ] && [ -f "$CN1SS_STAMP_FILE" ]; then
     if [ "$(cat "$CN1SS_STAMP_FILE" 2>/dev/null)" = "$src_hash" ]; then

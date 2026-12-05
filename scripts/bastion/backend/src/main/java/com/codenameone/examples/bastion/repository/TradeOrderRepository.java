@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.bastion.repository;
 
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.orm.repository.CrudRepository;
 import com.codename1.orm.repository.Param;
 import com.codename1.orm.repository.Query;
@@ -33,6 +34,19 @@ public interface TradeOrderRepository extends CrudRepository<TradeOrder, String>
     List<TradeOrder> findByOwnerAndStatusOrderByCreatedAtDesc(String owner, String status);
 
     List<TradeOrder> findByMarketAndStatus(String market, String status);
+
+    /// Book levels aggregated by the database, so a book read costs its depth
+    /// rather than every open order: price, sum(quantity), sum(filled), count.
+    @Query("select o.price, sum(o.quantity), sum(o.filled), count(o) from TradeOrder o where o.market = :market"
+            + " and o.side = :side and o.status = :status group by o.price order by o.price asc")
+    List<Object[]> levelsAscending(@Param("market") String market, @Param("side") String side,
+            @Param("status") String status, PageRequest page);
+
+    /// [#levelsAscending], best (highest) price first, for the bids.
+    @Query("select o.price, sum(o.quantity), sum(o.filled), count(o) from TradeOrder o where o.market = :market"
+            + " and o.side = :side and o.status = :status group by o.price order by o.price desc")
+    List<Object[]> levelsDescending(@Param("market") String market, @Param("side") String side,
+            @Param("status") String status, PageRequest page);
 
     /// The sells a buy at `price` crosses, best (lowest) first, then oldest.
     @Query("select o from TradeOrder o where o.market = :market and o.side = :side "

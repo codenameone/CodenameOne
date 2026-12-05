@@ -22,6 +22,7 @@
  */
 package com.codename1.backend.security.oauth2.server.authorization;
 
+import com.codename1.backend.security.oauth2.jose.jws.SignatureAlgorithm;
 import com.codename1.impl.backend.security.SecuritySupport;
 
 import com.codename1.backend.security.SecuritySchema;
@@ -82,6 +83,41 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
         // the flag, would silently stop asking.
         settings.put("requireAuthorizationConsent",
                 Boolean.valueOf(client.getClientSettings().isRequireAuthorizationConsent()));
+        ClientSettings c = client.getClientSettings();
+        if (!c.getPostLogoutRedirectUris().isEmpty()) {
+            settings.put("postLogoutRedirectUris", new ArrayList<Object>(c.getPostLogoutRedirectUris()));
+        }
+        if (c.getBackChannelLogoutUri() != null) {
+            settings.put("backChannelLogoutUri", c.getBackChannelLogoutUri());
+        }
+        if (c.isRequireDPoP()) {
+            settings.put("requireDPoP", Boolean.TRUE);
+        }
+        if (c.getTlsClientAuthSubjectDn() != null) {
+            settings.put("tlsClientAuthSubjectDn", c.getTlsClientAuthSubjectDn());
+        }
+        if (c.getTlsClientAuthSanDns() != null) {
+            settings.put("tlsClientAuthSanDns", c.getTlsClientAuthSanDns());
+        }
+        if (c.getTlsClientAuthSanUri() != null) {
+            settings.put("tlsClientAuthSanUri", c.getTlsClientAuthSanUri());
+        }
+        if (c.isRequirePushedAuthorizationRequests()) {
+            settings.put("requirePushedAuthorizationRequests", Boolean.TRUE);
+        }
+        if (c.isIntrospectAnyToken()) {
+            settings.put("introspectAnyToken", Boolean.TRUE);
+        }
+        if (c.getJwkSetUrl() != null) {
+            settings.put("jwkSetUrl", c.getJwkSetUrl());
+        }
+        if (c.getJwks() != null) {
+            settings.put("jwks", c.getJwks());
+        }
+        if (c.getTokenEndpointAuthenticationSigningAlgorithm() != null) {
+            settings.put("tokenEndpointAuthenticationSigningAlgorithm",
+                    c.getTokenEndpointAuthenticationSigningAlgorithm().getName());
+        }
         TokenSettings t = client.getTokenSettings();
         settings.put("authorizationCodeTimeToLive", Long.valueOf(t.getAuthorizationCodeTimeToLive()));
         settings.put("accessTokenTimeToLive", Long.valueOf(t.getAccessTokenTimeToLive()));
@@ -89,6 +125,12 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
         settings.put("refreshTokenTimeToLive", Long.valueOf(t.getRefreshTokenTimeToLive()));
         settings.put("deviceCodeTimeToLive", Long.valueOf(t.getDeviceCodeTimeToLive()));
         settings.put("reuseRefreshTokens", Boolean.valueOf(t.isReuseRefreshTokens()));
+        if (t.isReferenceAccessTokens()) {
+            settings.put("referenceAccessTokens", Boolean.TRUE);
+        }
+        if (t.isX509CertificateBoundAccessTokens()) {
+            settings.put("x509CertificateBoundAccessTokens", Boolean.TRUE);
+        }
         if (!client.getResources().isEmpty()) {
             settings.put("resources", new ArrayList<Object>(client.getResources()));
         }
@@ -200,8 +242,38 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
             b.scope(scope);
         }
         Map settings = Json.parseObject(SecuritySupport.storedText(row.get("settings")));
-        b.clientSettings(ClientSettings.builder().requireProofKey(flag(settings, "requireProofKey"))
-                .requireAuthorizationConsent(flag(settings, "requireAuthorizationConsent")).build());
+        ClientSettings.Builder c = ClientSettings.builder().requireProofKey(flag(settings, "requireProofKey"))
+                .requireAuthorizationConsent(flag(settings, "requireAuthorizationConsent"))
+                .jwkSetUrl(text(settings, "jwkSetUrl")).jwks(text(settings, "jwks"))
+                .introspectAnyToken(settings.containsKey("introspectAnyToken")
+                        && flag(settings, "introspectAnyToken"))
+                .requirePushedAuthorizationRequests(settings.containsKey("requirePushedAuthorizationRequests")
+                        && flag(settings, "requirePushedAuthorizationRequests"))
+                .requireDPoP(settings.containsKey("requireDPoP") && flag(settings, "requireDPoP"))
+                .backChannelLogoutUri(text(settings, "backChannelLogoutUri"));
+        if (text(settings, "tlsClientAuthSubjectDn") != null) {
+            c.tlsClientAuthSubjectDn(text(settings, "tlsClientAuthSubjectDn"));
+        } else if (text(settings, "tlsClientAuthSanDns") != null) {
+            c.tlsClientAuthSanDns(text(settings, "tlsClientAuthSanDns"));
+        } else if (text(settings, "tlsClientAuthSanUri") != null) {
+            c.tlsClientAuthSanUri(text(settings, "tlsClientAuthSanUri"));
+        }
+        if (settings.get("postLogoutRedirectUris") instanceof List) {
+            for (Object uri : (List) settings.get("postLogoutRedirectUris")) {
+                if (uri instanceof String) {
+                    c.postLogoutRedirectUri((String) uri);
+                }
+            }
+        }
+        String algorithm = text(settings, "tokenEndpointAuthenticationSigningAlgorithm");
+        if (algorithm != null) {
+            SignatureAlgorithm named = SignatureAlgorithm.from(algorithm);
+            if (named == null) {
+                throw new IllegalArgumentException("Unknown signing algorithm " + algorithm);
+            }
+            c.tokenEndpointAuthenticationSigningAlgorithm(named);
+        }
+        b.clientSettings(c.build());
         TokenSettings.Builder t = TokenSettings.builder();
         t.authorizationCodeTimeToLive(seconds(settings, "authorizationCodeTimeToLive", 300));
         t.accessTokenTimeToLive(seconds(settings, "accessTokenTimeToLive", 300));
@@ -209,6 +281,10 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
         t.refreshTokenTimeToLive(seconds(settings, "refreshTokenTimeToLive", 3600));
         t.deviceCodeTimeToLive(seconds(settings, "deviceCodeTimeToLive", 300));
         t.reuseRefreshTokens(flag(settings, "reuseRefreshTokens"));
+        t.referenceAccessTokens(settings.containsKey("referenceAccessTokens")
+                && flag(settings, "referenceAccessTokens"));
+        t.x509CertificateBoundAccessTokens(settings.containsKey("x509CertificateBoundAccessTokens")
+                && flag(settings, "x509CertificateBoundAccessTokens"));
         b.tokenSettings(t.build());
         Object audience = settings.get("audience");
         if (audience != null) {
@@ -238,6 +314,14 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
             throw new IllegalArgumentException(name + " must be a boolean");
         }
         return ((Boolean) value).booleanValue();
+    }
+
+    private static String text(Map settings, String name) {
+        Object value = settings.get(name);
+        if (value != null && !(value instanceof String)) {
+            throw new IllegalArgumentException(name + " must be a string");
+        }
+        return (String) value;
     }
 
     private static long seconds(Map settings, String name, long fallback) {

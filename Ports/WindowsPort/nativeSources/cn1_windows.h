@@ -191,7 +191,13 @@ typedef enum {
      * through the same queue as every other event so the command runs on the EDT rather
      * than on the pump thread, which is the rule the whole bridge is built on. */
     CN1_EVENT_MENU_COMMAND = 23,
-    CN1_EVENT_THEME_SETTINGS_CHANGED = 24
+    CN1_EVENT_THEME_SETTINGS_CHANGED = 24,
+    /* The application tray icon (cn1_windows_systray.c): a left click, a chosen menu item
+     * (keyCode is its index) and a registered hotkey (keyCode is its Java id). Queued like
+     * the menu command so SystemTray and GlobalHotkeys fire on the EDT. */
+    CN1_EVENT_TRAY_CLICK = 25,
+    CN1_EVENT_TRAY_MENU = 26,
+    CN1_EVENT_HOTKEY = 27
 } CN1EventType;
 
 /* Fixed-point scale for the gesture keyCode field (see CN1_EVENT_PINCH). */
@@ -455,6 +461,20 @@ LRESULT cn1WinFileDialogExHandleMessage(WPARAM wParam);
  * callback message (WM_CN1_TRAY, sent when the user clicks the balloon) here. */
 #define WM_CN1_NOTIFY (WM_APP + 20)
 #define WM_CN1_TRAY   (WM_APP + 21)
+
+/* The application tray icon and hotkeys (cn1_windows_systray.c, com.codename1.desktop).
+ * The EDT SENDS WM_CN1_APPTRAY_SET and WM_CN1_HOTKEY_OP to the pump thread, which owns
+ * the icon and the window RegisterHotKey binds to; WM_CN1_APPTRAY is the icon's own
+ * callback. A second icon id beside the notification balloon's, so neither replaces
+ * the other. */
+#define WM_CN1_APPTRAY_SET (WM_APP + 30)
+#define WM_CN1_APPTRAY     (WM_APP + 31)
+#define WM_CN1_HOTKEY_OP   (WM_APP + 32)
+void cn1WinAppTraySetHandleMessage(WPARAM wParam);
+void cn1WinAppTrayHandleMessage(WPARAM wParam, LPARAM lParam);
+UINT cn1WinTaskbarCreatedMessage(void);
+void cn1WinAppTrayReAdd(void);
+LRESULT cn1WinHotkeyOpHandleMessage(WPARAM wParam);
 void cn1WinNotifyHandleMessage(WPARAM wParam);
 void cn1WinTrayHandleMessage(WPARAM wParam, LPARAM lParam);
 

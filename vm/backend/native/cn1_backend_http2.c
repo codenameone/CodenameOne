@@ -110,8 +110,38 @@ typedef struct CN1H2Request {
     /* The largest body this stream may carry, decided from its headers on its
        first DATA chunk (0 until then); see cn1H2BodyCap. */
     long bodyCap;
+    /* Delivered at the end of its HEADERS (gRPC), so `body` stays empty and the
+       DATA that follows goes to the stream's CN1H2Inbound instead. */
+    int streaming;
     struct CN1H2Request* next;
 } CN1H2Request;
+
+/*
+ * The request body of a STREAMING request (gRPC), received while the handler runs.
+ *
+ * Not a field of CN1H2Request, because that request leaves every list Java can
+ * reach the moment it is delivered: nextRequest frees it as soon as Java moves
+ * on to the next one, which for a bidirectional call is long before the client
+ * has finished sending. This lives on the session from the end of the HEADERS
+ * until the stream closes, and takeData empties it. Its memory is charged to the
+ * same process-wide inbound total as any other request body, at its capacity.
+ */
+typedef struct CN1H2Inbound {
+    int32_t streamId;
+    unsigned char* data;
+    size_t length;
+    size_t capacity;
+    /* remoteState: 0 open, 1 the peer sent END_STREAM, -1 reset. */
+    int state;
+    struct CN1H2Inbound* next;
+} CN1H2Inbound;
+
+/* How much of a streaming body may wait for takeData. One maximum gRPC message
+   (4 MiB default, 8 MiB is the budget the plain body path already allows) plus
+   its 5-byte frame prefix: a client that sends more than one full message ahead
+   of a handler that is not reading is resetting itself, not being throttled --
+   flow control is nghttp2's automatic window, which does not wait on Java. */
+#define CN1_H2_MAX_STREAMING_BYTES (CN1_H2_MAX_BODY_BYTES + 5)
 
 /*
  * One response body, owned by the stream that is sending it.
@@ -136,6 +166,12 @@ typedef struct CN1H2Body {
     size_t offset;
     int streaming;
     int finished;
+    /* streamEnd's trailer section: the "name: value" block (owned, terminated)
+       and the nghttp2_nv entries pointing into it, submitted from the read
+       callback at EOF. NULL when the stream ends with its last DATA frame. */
+    char* trailerBlock;
+    nghttp2_nv* trailerNva;
+    size_t trailerCount;
     struct CN1H2Body* next;
 } CN1H2Body;
 
@@ -165,6 +201,8 @@ typedef struct {
        NO_ERROR closes with error code 0 -- exactly like a response sent in full.
        This is how the close tells the two apart. */
     int32_t resetStream;
+    /* Streaming request bodies, one per stream; see CN1H2Inbound. */
+    CN1H2Inbound* inbound;
 } CN1H2Session;
 
 /*
@@ -315,6 +353,8 @@ static void cn1H2FreeBody(CN1H2Body* body) {
         close(body->fd);
     }
     free(body->data);
+    free(body->trailerBlock);
+    free(body->trailerNva);
     free(body);
 }
 
@@ -387,6 +427,118 @@ static void cn1H2Unlink(CN1H2Request** list, CN1H2Request* target) {
         }
         link = &(*link)->next;
     }
+}
+
+static CN1H2Inbound* cn1H2FindInbound(CN1H2Session* s, int32_t streamId) {
+    CN1H2Inbound* in;
+    if(s == NULL) {
+        return NULL;
+    }
+    for(in = s->inbound; in != NULL; in = in->next) {
+        if(in->streamId == streamId) {
+            return in;
+        }
+    }
+    return NULL;
+}
+
+/* Frees a streaming buffer's bytes and returns their charge. The entry itself
+   stays (state still answers remoteState) until cn1H2FreeInbound. */
+static void cn1H2DropInboundData(CN1H2Inbound* in) {
+    if(in->capacity > 0) {
+        cn1H2ReleaseInboundBytes((long)in->capacity);
+    }
+    free(in->data);
+    in->data = NULL;
+    in->length = 0;
+    in->capacity = 0;
+}
+
+static void cn1H2FreeInbound(CN1H2Session* s, int32_t streamId) {
+    CN1H2Inbound** link = &s->inbound;
+    while(*link != NULL) {
+        if((*link)->streamId == streamId) {
+            CN1H2Inbound* gone = *link;
+            *link = gone->next;
+            cn1H2DropInboundData(gone);
+            free(gone);
+            return;
+        }
+        link = &(*link)->next;
+    }
+}
+
+/* Whether a request is gRPC: content-type "application/grpc" followed by
+   nothing, "+proto"-style suffixes or parameters -- a prefix match, ASCII case
+   folded by hand (see the CLAUDE.md note on toLowerCase; the same holds here). */
+static int cn1H2IsGrpc(CN1H2Request* r) {
+    static const char prefix[] = "application/grpc";
+    int i;
+    for(i = 0 ; i < r->headerCount ; i++) {
+        if(strcmp(r->headers[i].name, "content-type") == 0) {
+            const char* v = r->headers[i].value;
+            size_t k;
+            for(k = 0 ; k < sizeof(prefix) - 1 ; k++) {
+                char c = v[k];
+                if(c >= 'A' && c <= 'Z') {
+                    c = (char)(c - 'A' + 'a');
+                }
+                if(c != prefix[k]) {
+                    return 0;   /* also stops at the terminator of a short value */
+                }
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Appends one DATA chunk of a streaming request. Over the bound, or out of
+   memory, the stream is reset and remoteState answers -1 from then on: a handler
+   reading a message that silently lost its middle would decode garbage. */
+static void cn1H2AppendInbound(CN1H2Session* s, CN1H2Inbound* in,
+                               const uint8_t* data, size_t length) {
+    if(in->state < 0 || length == 0) {
+        return;
+    }
+    if(in->length + length > CN1_H2_MAX_STREAMING_BYTES) {
+        in->state = -1;
+        cn1H2DropInboundData(in);
+        nghttp2_submit_rst_stream(s->session, NGHTTP2_FLAG_NONE, in->streamId,
+                                  NGHTTP2_ENHANCE_YOUR_CALM);
+        return;
+    }
+    if(in->length + length > in->capacity) {
+        size_t grown = in->capacity == 0 ? 16384 : in->capacity * 2;
+        unsigned char* bigger;
+        while(grown < in->length + length) {
+            grown *= 2;
+        }
+        if(grown > CN1_H2_MAX_STREAMING_BYTES) {
+            grown = CN1_H2_MAX_STREAMING_BYTES;
+        }
+        /* Charged before the allocation, given back if it fails -- the order
+           cn1H2ReserveInboundBytes explains. */
+        if(!cn1H2ReserveInboundBytes((long)(grown - in->capacity))) {
+            bigger = NULL;
+        } else {
+            bigger = (unsigned char*)realloc(in->data, grown);
+            if(bigger == NULL) {
+                cn1H2ReleaseInboundBytes((long)(grown - in->capacity));
+            }
+        }
+        if(bigger == NULL) {
+            in->state = -1;
+            cn1H2DropInboundData(in);
+            nghttp2_submit_rst_stream(s->session, NGHTTP2_FLAG_NONE, in->streamId,
+                                      NGHTTP2_ENHANCE_YOUR_CALM);
+            return;
+        }
+        in->data = bigger;
+        in->capacity = grown;
+    }
+    memcpy(in->data + in->length, data, length);
+    in->length += length;
 }
 
 static void cn1H2Enqueue(CN1H2Session* s, CN1H2Request* r) {
@@ -668,8 +820,16 @@ static void cn1H2RefuseTooLarge(CN1H2Session* s, CN1H2Request* r);
 static int cn1H2OnData(nghttp2_session* session, uint8_t flags, int32_t streamId,
                        const uint8_t* data, size_t length, void* userData) {
     CN1H2Session* s = (CN1H2Session*)userData;
-    CN1H2Request* open = cn1H2FindOpen(s, streamId);
+    CN1H2Request* open;
     int result;
+    CN1H2Inbound* in = cn1H2FindInbound(s, streamId);
+    if(in != NULL) {
+        /* Never the body cap, the 413 or the spool: none of them fit a body that
+           is consumed while it arrives. CN1_H2_MAX_STREAMING_BYTES bounds it. */
+        cn1H2AppendInbound(s, in, data, length);
+        return 0;
+    }
+    open = cn1H2FindOpen(s, streamId);
     /* Too large is answered, as HTTP/1 answers it: a 413 the client can read,
        then RST_STREAM(NO_ERROR) so it stops sending (RFC 9113 8.1). Only a
        plain reset used to follow, which an uploader reports as a protocol
@@ -1085,9 +1245,46 @@ static int cn1H2OnFrameRecv(nghttp2_session* session, const nghttp2_frame* frame
     if(frame->hd.type != NGHTTP2_HEADERS && frame->hd.type != NGHTTP2_DATA) {
         return 0;
     }
+    {
+        /* A streaming request was delivered already; all that is left to learn
+           is that the peer finished -- on its last DATA frame or a trailer
+           HEADERS, whose fields are dropped as on_header drops every trailer. */
+        CN1H2Inbound* in = cn1H2FindInbound(s, frame->hd.stream_id);
+        if(in != NULL) {
+            if(endStream && in->state == 0) {
+                in->state = 1;
+            }
+            return 0;
+        }
+    }
     r = cn1H2FindOpen(s, frame->hd.stream_id);
     if(r == NULL || r->refused) {
         return 0;   /* a refused stream is freed when its reset closes it */
+    }
+    if(frame->hd.type == NGHTTP2_HEADERS
+            && frame->headers.cat == NGHTTP2_HCAT_REQUEST
+            && cn1H2IsGrpc(r)) {
+        /* gRPC: delivered at the end of its HEADERS, because a streaming call
+           needs its handler running before the client stops sending -- waiting
+           for END_STREAM would deadlock every bidirectional call. Expect is not
+           resolved: gRPC clients do not send it. END_STREAM may already be on
+           this frame (a call with no request message), hence the initial state. */
+        CN1H2Inbound* in = (CN1H2Inbound*)calloc(1, sizeof(CN1H2Inbound));
+        if(in == NULL) {
+            r->refused = 1;
+            nghttp2_submit_rst_stream(s->session, NGHTTP2_FLAG_NONE, r->streamId,
+                                      NGHTTP2_INTERNAL_ERROR);
+            return 0;
+        }
+        in->streamId = r->streamId;
+        in->state = endStream ? 1 : 0;
+        in->next = s->inbound;
+        s->inbound = in;
+        cn1H2Unlink(&s->open, r);
+        r->complete = 1;
+        r->streaming = 1;
+        cn1H2Enqueue(s, r);
+        return 0;
     }
     /* BEFORE the END_STREAM test below, because a request that is waiting to be
        told to send its body has not set it. */
@@ -1170,6 +1367,9 @@ static int cn1H2OnStreamClose(nghttp2_session* session, int32_t streamId,
        or the body limit above reset it -- would otherwise sit on the list until the
        session ends. */
     cn1H2ReleaseBodyForStream(s, streamId);
+    /* Closed means both sides are done or it was reset; either way no handler
+       can still need what it had not taken, and remoteState answers -1. */
+    cn1H2FreeInbound(s, streamId);
     return 0;
 }
 
@@ -1508,8 +1708,6 @@ static ssize_t cn1H2ReadBody(nghttp2_session* session, int32_t streamId, uint8_t
     CN1H2Session* s = (CN1H2Session*)userData;
     CN1H2Body* body = (CN1H2Body*)source->ptr;
     size_t remaining;
-    (void)session;
-    (void)streamId;
     if(body == NULL) {
         *dataFlags |= NGHTTP2_DATA_FLAG_EOF;
         return 0;
@@ -1562,6 +1760,21 @@ static ssize_t cn1H2ReadBody(nghttp2_session* session, int32_t streamId, uint8_t
     }
     if(body->offset >= body->length && (!body->streaming || body->finished)) {
         *dataFlags |= NGHTTP2_DATA_FLAG_EOF;
+        if(body->trailerNva != NULL) {
+            /* The documented way to end with trailers: EOF without END_STREAM on
+               this DATA frame, and nghttp2_submit_trailer from inside the read
+               callback, which queues the HEADERS(END_STREAM) right behind it.
+               nghttp2 copies the fields during the submit, so the body (which
+               owns them) can go immediately after. If the submit fails the
+               stream is reset instead: closing it without the grpc-status the
+               client waits for would leave it hanging on a half-closed call. */
+            *dataFlags |= NGHTTP2_DATA_FLAG_NO_END_STREAM;
+            if(nghttp2_submit_trailer(session, streamId, body->trailerNva,
+                                      body->trailerCount) != 0) {
+                nghttp2_submit_rst_stream(session, NGHTTP2_FLAG_NONE, streamId,
+                                          NGHTTP2_INTERNAL_ERROR);
+            }
+        }
         cn1H2ReleaseBody(s, body);
     }
     return (ssize_t)remaining;
@@ -1583,7 +1796,11 @@ static long cn1H2BuildHeaders(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT status,
 
     *statusOut = NULL;
     *headerOut = NULL;
-    {
+    /* A NULL status builds a trailer section: the same field validation, and no
+       :status, which a trailer must not carry (RFC 9113 8.1). */
+    if(status == JAVA_NULL) {
+        statusCopy = NULL;
+    } else {
         const char* tmp = stringToUTF8(threadStateData, status);
         if(tmp == NULL) {
             return -1;
@@ -1626,12 +1843,14 @@ static long cn1H2BuildHeaders(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT status,
     *statusOut = statusCopy;
     *headerOut = headerCopy;
 
-    nva[count].name = (uint8_t*)":status";
-    nva[count].namelen = 7;
-    nva[count].value = (uint8_t*)statusCopy;
-    nva[count].valuelen = strlen(statusCopy);
-    nva[count].flags = NGHTTP2_NV_FLAG_NONE;
-    count++;
+    if(statusCopy != NULL) {
+        nva[count].name = (uint8_t*)":status";
+        nva[count].namelen = 7;
+        nva[count].value = (uint8_t*)statusCopy;
+        nva[count].valuelen = strlen(statusCopy);
+        nva[count].flags = NGHTTP2_NV_FLAG_NONE;
+        count++;
+    }
 
     if(headerCopy != NULL) {
         char* line = headerCopy;
@@ -1939,6 +2158,66 @@ JAVA_INT com_codename1_backend_Http2_streamPendingImpl___long_int_R_int(CODENAME
     return body == NULL ? -1 : (JAVA_INT)(body->length - body->offset);
 }
 
+/*
+ * Ends a streamed response with a trailer section. The trailer is not submitted
+ * here: a chunk queued by streamChunk may still be unsent, and nghttp2 requires
+ * the trailer to follow the last DATA frame, so it is stored on the body and
+ * submitted by cn1H2ReadBody when that body reaches EOF. Returns 0, or -1 when
+ * the stream has no open streamed response or the fields are invalid.
+ */
+JAVA_INT com_codename1_backend_Http2_streamEndImpl___long_int_byte_1ARRAY_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle, JAVA_INT streamId, JAVA_OBJECT trailers) {
+    CN1H2Session* s = (CN1H2Session*)(intptr_t)handle;
+    CN1H2Body* body = cn1H2StreamingBody(s, streamId);
+    nghttp2_nv nva[CN1_H2_MAX_HEADERS + 1];
+    char* statusCopy = NULL;
+    char* block = NULL;
+    long count;
+    if(body == NULL || body->finished) {
+        return -1;
+    }
+    count = cn1H2BuildHeaders(threadStateData, JAVA_NULL, trailers, nva, &statusCopy, &block);
+    if(count < 0) {
+        return -1;
+    }
+    if(count > 0) {
+        body->trailerNva = (nghttp2_nv*)malloc((size_t)count * sizeof(nghttp2_nv));
+        if(body->trailerNva == NULL) {
+            free(block);
+            return -1;
+        }
+        /* The entries point into `block`, which the body now owns with them. */
+        memcpy(body->trailerNva, nva, (size_t)count * sizeof(nghttp2_nv));
+        body->trailerBlock = block;
+        body->trailerCount = (size_t)count;
+    } else {
+        /* No fields survived (all connection-specific): end with DATA. */
+        free(block);
+    }
+    body->finished = 1;
+    nghttp2_session_resume_data(s->session, streamId);
+    return 0;
+}
+
+/* A streaming request's body bytes received since the last call, or null. */
+JAVA_OBJECT com_codename1_backend_Http2_takeDataImpl___long_int_R_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle, JAVA_INT streamId) {
+    CN1H2Inbound* in = cn1H2FindInbound((CN1H2Session*)(intptr_t)handle, streamId);
+    JAVA_OBJECT arr;
+    if(in == NULL || in->length == 0) {
+        return JAVA_NULL;
+    }
+    arr = allocArray(threadStateData, (int)in->length, &class_array1__JAVA_BYTE, sizeof(JAVA_ARRAY_BYTE), 1);
+    memcpy((JAVA_ARRAY_BYTE*)CN1_ARRAY_DATA(arr), in->data, in->length);
+    /* Back to empty rather than kept at its high-water mark: a long-lived call
+       that once received a large message would otherwise pin it for its life. */
+    cn1H2DropInboundData(in);
+    return arr;
+}
+
+JAVA_INT com_codename1_backend_Http2_remoteStateImpl___long_int_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle, JAVA_INT streamId) {
+    CN1H2Inbound* in = cn1H2FindInbound((CN1H2Session*)(intptr_t)handle, streamId);
+    return in == NULL ? -1 : (JAVA_INT)in->state;
+}
+
 JAVA_BOOLEAN com_codename1_backend_Http2_wantsMoreImpl___long_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle) {
     CN1H2Session* s = (CN1H2Session*)(intptr_t)handle;
     if(s == NULL) {
@@ -1974,6 +2253,9 @@ JAVA_VOID com_codename1_backend_Http2_destroyImpl___long(CODENAME_ONE_THREAD_STA
         CN1H2Body* next = s->bodies->next;
         cn1H2FreeBody(s->bodies);
         s->bodies = next;
+    }
+    while(s->inbound != NULL) {
+        cn1H2FreeInbound(s, s->inbound->streamId);
     }
     free(s);
 }

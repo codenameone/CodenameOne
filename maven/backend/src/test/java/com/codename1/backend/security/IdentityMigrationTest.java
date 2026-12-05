@@ -320,4 +320,30 @@ class IdentityMigrationTest {
     private static String publicJwk(Jwk key) {
         return com.codename1.backend.Json.write(key.toPublicJson());
     }
+
+    @Test
+    @DisplayName("A Django table mixing PBKDF2 and argon2 rows files each under its own encoder")
+    void mixedDjangoSchemes() {
+        java.util.Map<String, com.codename1.backend.security.crypto.PasswordEncoder> encoders =
+                new java.util.LinkedHashMap<String, com.codename1.backend.security.crypto.PasswordEncoder>();
+        encoders.put("pbkdf2-sha256", new com.codename1.backend.security.crypto.Pbkdf2Sha256PasswordEncoder());
+        encoders.put("django", new ModularPbkdf2PasswordEncoder(ModularPbkdf2PasswordEncoder.Format.DJANGO));
+        com.codename1.backend.security.crypto.Argon2PasswordEncoder argon =
+                new com.codename1.backend.security.crypto.Argon2PasswordEncoder(
+                        com.codename1.backend.security.crypto.Argon2PasswordEncoder.Format.DJANGO,
+                        16, 32, 1, 256, 1);
+        encoders.put("django-argon2", argon);
+        DelegatingPasswordEncoder passwords = new DelegatingPasswordEncoder("pbkdf2-sha256", encoders);
+        InMemoryUserDetailsManager users = new InMemoryUserDetailsManager();
+        IdentityMigration migration = new IdentityMigration(users, passwords);
+        migration.addPasswordPrefix("argon2$", "django-argon2");
+        migration.setPasswordPrefix("django");
+        migration.user("ada", DJANGO, null, true);
+        migration.user("bea", argon.encode("hunter2"), null, true);
+        MigrationReport report = migration.finish();
+        assertEquals(2, report.count(MigrationReport.Outcome.MIGRATED), report.toString());
+        assertTrue(users.loadUserByUsername("bea").getPassword().startsWith("{django-argon2}argon2$"));
+        assertTrue(passwords.matches("hunter2", users.loadUserByUsername("bea").getPassword()));
+        assertTrue(passwords.matches(PASSWORD, users.loadUserByUsername("ada").getPassword()));
+    }
 }

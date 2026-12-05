@@ -212,6 +212,11 @@ public final class Transactions {
         /// changes nothing.
         java.util.List pendingSavepoints;
         com.codename1.orm.session.Session session;
+        /// Read-write calls currently joined to this read-only transaction. While
+        /// one runs, its queries flush first as they would in a read-write
+        /// transaction, so it reads its own saves; the read-only skip resumes when
+        /// the last one returns. Commit flushes either way.
+        int readWriteJoins;
 
         Physical(DataSource pool, boolean readOnly, int timeoutSeconds, Isolation isolation) {
             this.pool = pool;
@@ -236,6 +241,8 @@ public final class Transactions {
         final int synchronizationStart;
         /// A NESTED call asked, by setRollbackOnly(), to undo its own work.
         boolean rollbackRequested;
+        /// A read-write call that joined a read-only transaction; see readWriteJoins.
+        boolean readWriteJoin;
 
         Transaction(int kind, Physical physical, Physical suspended, boolean suspends,
                     String savepoint) {
@@ -320,6 +327,11 @@ public final class Transactions {
         Transaction tx = open(propagation, readOnly, timeoutSeconds, isolation);
         if (tx.physical != null && (tx.kind == KIND_JOINED || tx.kind == KIND_SAVEPOINT)) {
             tx.physical.calls.add(tx);
+            if (!readOnly && tx.physical.readOnly) {
+                tx.readWriteJoin = true;
+                tx.physical.readWriteJoins++;
+                applyManualFlush(tx.physical);
+            }
         }
         return tx;
     }
@@ -543,6 +555,19 @@ public final class Transactions {
     private static void leave(Transaction tx) {
         if (tx.physical != null && (tx.kind == KIND_JOINED || tx.kind == KIND_SAVEPOINT)) {
             tx.physical.calls.remove(tx);
+            if (tx.readWriteJoin) {
+                tx.readWriteJoin = false;
+                tx.physical.readWriteJoins--;
+                applyManualFlush(tx.physical);
+            }
+        }
+    }
+
+    /// A read-only transaction's session skips the flush before each query,
+    /// except while a read-write call has joined it.
+    private static void applyManualFlush(Physical p) {
+        if (p.session instanceof com.codename1.impl.orm.SessionImpl) {
+            ((com.codename1.impl.orm.SessionImpl) p.session).setManualFlush(p.readOnly && p.readWriteJoins == 0);
         }
     }
 
@@ -858,6 +883,7 @@ public final class Transactions {
         // and pins that connection instead of sending a BEGIN of its own.
         session.beginTransaction();
         p.session = session;
+        applyManualFlush(p);
         return session;
     }
 

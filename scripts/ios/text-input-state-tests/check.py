@@ -107,7 +107,7 @@ int main(void) {
 with tempfile.TemporaryDirectory(prefix="cn1-text-input-state-") as directory:
     path = Path(directory)
     (path / "test.m").write_text(harness)
-    subprocess.run(["xcrun", "clang", "-fobjc-arc", "-fblocks", "-Wall", "-Werror",
+    subprocess.run(["xcrun", "clang", "-fno-objc-arc", "-fblocks", "-Wall", "-Werror",
                     "-framework", "Foundation", "-framework", "CoreGraphics",
                     str(path / "test.m"), "-o", str(path / "test")], check=True)
     subprocess.run([str(path / "test")], check=True, timeout=10)

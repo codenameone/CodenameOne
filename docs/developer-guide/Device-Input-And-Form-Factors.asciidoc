@@ -214,3 +214,157 @@ On Apple TV the Siri Remote is delivered through the standard key handling, so t
 directional buttons map to the arrow / game keys, the click maps to enter (fire), the menu button
 maps to the back key, and play/pause maps to the media play/pause key. No TV specific API is
 required.
+
+[[device-services-section]]
+=== Haptics, system bars, brightness and battery
+
+A few small device services have their own classes. On a platform that lacks the feature the call does nothing, or answers a value that means unknown. Every class has an `isSupported()` method for code that needs to know.
+
+==== Haptic feedback
+
+`Haptics` plays typed feedback: an impact (`LIGHT`, `MEDIUM`, `HEAVY`, `SOFT`, `RIGID`), a selection tick, or a notification (`SUCCESS`, `WARNING`, `ERROR`). iOS uses its feedback generators and Android uses the view's haptic feedback constants. Where a port has no typed haptics, the call falls back to `Display.vibrate` with a matching duration:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=haptics,indent=0]
+----
+
+Using `Haptics` makes the Android build declare the `VIBRATE` permission. iOS needs no permission.
+
+==== Status and navigation bars
+
+`SystemBars` sets the status bar icon style, the status bar color, the Android navigation bar color, and whether the app draws behind the bars:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=system-bars,indent=0]
+----
+
+The colors and the navigation bar apply to Android. On iOS the title area of the form shows through the status bar, so only the icon style and visibility matter there. With `setEdgeToEdge(true)` the content draws behind both bars: keep it clear of them with the safe area insets.
+
+==== Screen brightness
+
+`ScreenBrightness` changes the brightness of the app window, from 0 to 1. It needs no permission. `reset()` hands control back to the system, and `setKeepScreenOn` keeps the screen awake:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=brightness,indent=0]
+----
+
+Android applies the value to the window only. iOS has no window brightness, so it changes the screen brightness and `reset()` restores the value from before the first change.
+
+==== Battery
+
+`Battery` reports the charge level, the charging state and low power mode. A listener hears about changes on the EDT:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=battery,indent=0]
+----
+
+The level is -1 when the platform can't tell. The simulator reports a full battery.
+
+==== Dynamic colors
+
+`DynamicColors` reads the system palette, which is Material You on Android 12 and newer. Pass a fallback for platforms with no palette:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=dynamic-colors,indent=0]
+----
+
+==== Permissions
+
+`Permissions` checks and requests runtime permissions in one place. It declares nothing itself. A permission reaches the Android manifest or the iOS `Info.plist` only because the build found a feature class that needs it, such as the camera or location API. A request for a permission that no feature declared answers `DENIED`, and the log says why:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=permissions,indent=0]
+----
+
+`request` blocks until the user answers. On iOS it covers the camera, the microphone, location, contacts, photos, and notifications. Photos and notifications answer `UNKNOWN` unless the app also uses the gallery or push API that links their framework. Any other permission answers `UNKNOWN` on iOS; use the feature's own API there, which asks on first use.
+
+==== Saving to the gallery
+
+`MediaLibrary` saves an image or a video file to the photo gallery. The callback runs on the EDT:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=media-library,indent=0]
+----
+
+Using `MediaLibrary` makes the build declare what it needs. On iOS that's the `NSPhotoLibraryAddUsageDescription` string, which the `ios.NSPhotoLibraryAddUsageDescription` build hint can replace. On Android it's `WRITE_EXTERNAL_STORAGE` for Android 9 and older only, because newer versions need no permission. Android puts the file in a folder named after the album. iOS saves to the camera roll and ignores the album. The simulator copies the file into a `gallery` folder in the app home.
+
+==== App updates
+
+`AppUpdates` finds out whether the store has a newer version of the app:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=app-updates,indent=0]
+----
+
+On Android the build adds the Google Play in-app update library, and `startUpdate` shows the Play update flow. Pass `true` for an immediate update that blocks the app until it's installed. On iOS the check asks the App Store lookup service for the version published under the bundle ID, and `startUpdate` opens the store page.
+
+==== Background transfers
+
+`BackgroundTransfer` downloads a URL to a file, or uploads a file as a form post, and reports progress and completion on the EDT:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=background-transfer,indent=0]
+----
+
+A transfer keeps running while the app is in the background, for as long as the system keeps the app process alive. It doesn't survive the end of the process: `isProcessIndependent()` answers false. Check for incomplete files when the app starts and restart those transfers.
+
+==== Picture in picture
+
+`PictureInPicture` shrinks the app into a floating window, so a video keeps playing while the user works in another app:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=picture-in-picture,indent=0]
+----
+
+It works on Android 8 and newer. The whole app window becomes the floating window, so hide everything but the video while the listener reports `true`. Using the class makes the Android build mark the main activity as supporting picture in picture. On iOS and in the simulator `isSupported()` answers false.
+
+==== Haptic patterns
+
+`Haptics.pattern` plays a sequence of buzzes. The array alternates "off" and "on" times in milliseconds, starting with a pause:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=haptic-pattern,indent=0]
+----
+
+Android plays the pattern with the vibrator. iOS has no vibration pattern call, so each "on" time becomes one impact: short times play a light impact and long times a heavy one. Ports without haptics play the first "on" time with `Display.vibrate`.
+
+==== Apple Pay and Google Pay
+
+`PlatformPay` shows the wallet payment sheet and returns an encrypted payment token. It never charges the card. Send the token to your server, which passes it to your payment service provider, such as Stripe or Adyen:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=platform-pay,indent=0]
+----
+
+On iOS the Apple Pay sheet waits, showing progress, until you call `complete` with the outcome of the charge. Call it once your server answers. Without a call, the sheet shows a failure after 30 seconds. Google Pay closes its sheet when it returns the token, so `complete` does nothing there.
+
+On iOS the token is the base64 form of the Apple Pay `paymentData`. On Android it's the Google Pay token for the gateway you set with `setGateway`. Use `Purchase` for digital goods, because the stores don't allow wallet payments for those.
+
+Using the class makes the iOS build link PassKit. Apple Pay also needs the merchant id in the app's entitlements. List your merchant ids in the `ios.applePayMerchantIds` build hint, separated by commas, and the build writes the `com.apple.developer.in-app-payments` entitlement. The Android build adds the Google Play Services wallet library and enables the Google Pay API in the manifest.
+
+==== Casting media
+
+`Cast` sends media to a TV or a speaker. `Cast.getPlatform()` is AirPlay on iOS. `GoogleCast.getInstance()` is Google Cast on Android:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=cast,indent=0]
+----
+
+`showRoutePicker` opens the system device picker and answers whether it could. iOS has no public call that opens the AirPlay picker, so the port taps the button inside the system route picker view. This is best effort: if a future iOS changes that view, the call answers false. With Google Cast the receiver plays the URL you pass to `load`, and `play`, `pause`, `seek` and `stop` control it. AirPlay moves the app's own audio and video to the chosen device, so `load` answers false there: keep playing the media in the app. Where a route isn't available, `isSupported()` answers false, so the snippet falls back from Google Cast to the platform route.
+
+On Android, referencing `GoogleCast` adds the Google Cast framework to the build and raises the minimum SDK to 23. Apps that use only `Cast.getPlatform()` don't get the dependency. The device picker is a plain list of the Cast devices on the network. State listeners run on the EDT.
+
+The receiver is Google's Default Media Receiver, which plays a media URL with no setup. To use a custom or styled receiver, register it in the Google Cast SDK Developer Console and set its application ID with the `android.googleCastReceiverAppId` build hint.

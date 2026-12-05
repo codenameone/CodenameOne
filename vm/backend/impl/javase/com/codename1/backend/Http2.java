@@ -22,50 +22,62 @@
  */
 package com.codename1.backend;
 
+import com.codename1.backend.h2.H2Connection;
+
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import java.io.UnsupportedEncodingException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/// HTTP/2 is deliberately absent from the local Java SE runtime.
+/// HTTP/2 for the local Java SE runtime, on the pure-Java [H2Connection].
 ///
-/// h2 is only ever reached through ALPN on a TLS connection, and the local runtime
-/// does not terminate TLS (see Tls), so this could not be entered even if it were
-/// implemented. Keeping the shape and refusing at create() means the shared server
-/// code above needs no target-specific branch.
+/// The packaged binary's twin is nghttp2; this one has the same public surface
+/// so the shared server code needs no target-specific branch. The local runtime
+/// does not terminate TLS, so it is reached only by h2c with prior knowledge --
+/// which is how gRPC talks over cleartext, and what the development loop needs
+/// to serve and test gRPC services.
+///
+/// Header names and values are one char per octet, as the native side hands
+/// them over.
 public final class Http2 {
-    /// The ALPN protocol identifier, needed by the shared code even here.
+    /// The ALPN protocol identifier, needed by the shared code.
     public static final String ALPN = "h2";
 
-    private static final String UNSUPPORTED =
-            "HTTP/2 is not available in the local Java SE runtime -- it is reached "
-            + "through ALPN over TLS, which the local runtime does not terminate";
+    private static volatile long maxBodyBytes = 64L * 1024 * 1024; //NOPMD AvoidUsingVolatile - set once at startup before any session exists, read by every session
+
+    private final H2Connection connection = new H2Connection(true);
 
     private Http2() {
+        connection.setMaxBody(maxBodyBytes);
     }
 
+    /// @return a new server session
+    /// @throws IOException never on this arm; kept for the shared signature
     public static Http2 create() throws IOException {
-        throw new IOException(UNSUPPORTED);
+        return new Http2();
     }
 
-    /// Mirrors the native runtime's stream shape so shared code compiles.
+    /// One request, as handed to the shared server.
     public static final class Stream {
-        final int id;
-        final String method;
-        final String path;
-        final String authority;
-        final Map headers;
-        final byte[] body;
-        private long bodyLength;
+        private final int id;
+        private final String method;
+        private final String path;
+        private final String authority;
+        private final Map headers;
+        private final byte[] body;
+        private final boolean streaming;
 
-        Stream(int id, String method, String path, String authority, Map headers, byte[] body) {
+        Stream(int id, String method, String path, String authority, Map headers, byte[] body,
+                boolean streaming) {
             this.id = id;
             this.method = method;
             this.path = path;
             this.authority = authority;
             this.headers = headers;
             this.body = body;
-            this.bodyLength = body == null ? 0 : body.length;
+            this.streaming = streaming;
         }
 
         public int getId() {
@@ -88,116 +100,268 @@ public final class Http2 {
             return headers;
         }
 
-        /// The body as it ARRIVED, so the caller can check it before decoding.
-        /// Empty when the body was spooled; see [#takeBodyFd].
         public byte[] getBody() {
             return body;
         }
 
-        /// The descriptor of a body that went to disk on arrival (an unlinked
-        /// temporary file), or -1 when it is in [#getBody]. Handed over once:
-        /// the caller owns closing it, and a second call answers -1.
+        /// Never spooled on this arm: bodies are bounded by the body limit and
+        /// held in memory.
+        ///
+        /// @return -1
         public int takeBodyFd() {
             return -1;
         }
 
-        /// The body's whole length, wherever it is.
         public long getBodyLength() {
-            return bodyLength;
+            return body == null ? 0 : body.length;
         }
 
         public String getBodyAsString() {
-            if (body == null || body.length == 0) {
+            if (body == null) {
                 return null;
             }
-            // A JDK always has UTF-8, so the old fallback to the platform default
-            // charset could not run -- but it named a charset nobody meant.
-            return new String(body, StandardCharsets.UTF_8);
+            try {
+                return new String(body, "UTF-8");
+            } catch (UnsupportedEncodingException e) {
+                return null;
+            }
+        }
+
+        /// Whether this request was delivered at the end of its HEADERS, before
+        /// its body: true for a content type starting with `application/grpc`,
+        /// whose body then arrives through [Http2#takeData].
+        ///
+        /// @return true for a streaming request
+        public boolean isStreaming() {
+            return streaming;
         }
     }
 
     public void receive(byte[] buffer, int offset, int length) throws IOException {
-        throw new IOException(UNSUPPORTED);
+        if (!connection.receive(buffer, offset, length) && connection.isDead()) {
+            throw new IOException("HTTP/2 framing error: " + connection.getDeathReason());
+        }
     }
 
     public Stream nextRequest() {
-        return null;
+        H2Connection.Stream s = connection.nextReady();
+        if (s == null) {
+            return null;
+        }
+        Map headers = new LinkedHashMap();
+        String method = null;
+        String path = null;
+        String authority = null;
+        List<String> h = s.headers;
+        for (int i = 0; i + 1 < h.size(); i += 2) {
+            String name = h.get(i);
+            String value = h.get(i + 1);
+            if (":method".equals(name)) {
+                method = value;
+            } else if (":path".equals(name)) {
+                path = value;
+            } else if (":authority".equals(name)) {
+                authority = value;
+            } else if (name.charAt(0) != ':') {
+                Object existing = headers.get(name);
+                if (existing == null) {
+                    headers.put(name, value);
+                } else {
+                    // Combined as the native twin combines them: cookies on "; ".
+                    String separator = "cookie".equals(name) ? "; " : ",";
+                    headers.put(name, String.valueOf(existing) + separator + value);
+                }
+            }
+        }
+        byte[] body = null;
+        if (!s.streaming) {
+            body = s.inbound.toByteArray();
+            s.inbound.reset();
+        }
+        return new Stream(s.id, method, path, authority, headers, body, s.streaming);
     }
 
-    /// As [#respond], with the body read from a descriptor rather than the heap.
-    /// Unsupported here for the same reason the rest of this class is: the local run
-    /// does not terminate TLS, so it never speaks HTTP/2.
-    public boolean respondFile(int streamId, int status, String contentType, List extraHeaders,
-            int fd, long offset, long length) throws IOException {
-        throw new IOException(UNSUPPORTED);
+    private static List<String> responseHeaders(int status, String contentType, List extraHeaders) {
+        List<String> out = new ArrayList<String>();
+        out.add(":status");
+        out.add(String.valueOf(status));
+        if (contentType != null) {
+            out.add("content-type");
+            out.add(contentType);
+        }
+        addLines(out, extraHeaders);
+        return out;
     }
 
-    /// No session here, so there is no descriptor ceiling to enforce.
-    public static void setMaxFileBodies(int limit) {
+    private static void addLines(List<String> out, List lines) {
+        if (lines == null) {
+            return;
+        }
+        for (Object entry : lines) {
+            String line = String.valueOf(entry);
+            int colon = line.indexOf(':');
+            if (colon <= 0) {
+                continue;
+            }
+            String name = asciiLower(line.substring(0, colon).trim());
+            String value = line.substring(colon + 1).trim();
+            if (!"connection".equals(name) && !"transfer-encoding".equals(name)
+                    && !"keep-alive".equals(name) && !"upgrade".equals(name)) {
+                out.add(name);
+                out.add(value);
+            }
+        }
+    }
+
+    private static String asciiLower(String s) {
+        StringBuilder b = null;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 'A' && c <= 'Z') {
+                if (b == null) {
+                    b = new StringBuilder(s);
+                }
+                b.setCharAt(i, (char) (c + 32));
+            }
+        }
+        return b == null ? s : b.toString();
     }
 
     public boolean respond(int streamId, int status, String contentType, List extraHeaders,
             byte[] body) throws IOException {
-        throw new IOException(UNSUPPORTED);
+        boolean empty = body == null || body.length == 0;
+        connection.sendHeaders(streamId, responseHeaders(status, contentType, extraHeaders), empty);
+        if (!empty) {
+            connection.sendData(streamId, body, 0, body.length, true);
+        }
+        return true;
     }
 
-    /// Nothing is ever submitted here, so there is no ceiling to enforce.
-    /// Nothing to set: this arm does not serve HTTP/2.
+    /// As [#respond], with the body read from a descriptor. The descriptor is
+    /// owned from here and closed, as the native twin closes it.
+    public boolean respondFile(int streamId, int status, String contentType, List extraHeaders,
+            int fd, long offset, long length) throws IOException {
+        try {
+            if (length > Integer.MAX_VALUE - 16) {
+                throw new IOException("file too large for an HTTP/2 response here");
+            }
+            byte[] data = new byte[(int) length];
+            int done = 0;
+            while (done < data.length) {
+                int n = FileIo.pread(fd, data, done, data.length - done, offset + done);
+                if (n <= 0) {
+                    throw new IOException("short read from a file response");
+                }
+                done += n;
+            }
+            return respond(streamId, status, contentType, extraHeaders, data);
+        } finally {
+            FileIo.close(fd);
+        }
+    }
+
+    /// No descriptor ceiling on this arm.
+    ///
+    /// @param limit ignored
+    public static void setMaxFileBodies(int limit) {
+        // Nothing to bound: files are read into memory and closed at once.
+    }
+
+    /// @param limit the buffered body limit
+    /// @param spoolThreshold ignored: nothing is spooled here
+    /// @param dir ignored
     public static void setBodyLimits(long limit, int spoolThreshold, String dir) {
+        maxBodyBytes = limit;
     }
 
+    /// @param limit ignored: [#setBodyLimits] sets the one limit this arm has
     public static void setMaxBodyBytes(long limit) {
+        // The spool limit above is the effective one on this arm.
     }
 
-    /// Starts a response with one bounded chunk supplied at a time by the server.
     public boolean respondStream(int streamId, int status, String contentType, List headers)
             throws IOException {
-        throw new IOException(UNSUPPORTED);
+        connection.sendHeaders(streamId, responseHeaders(status, contentType, headers), false);
+        return true;
     }
 
-    /// Supplies the next chunk after the previous one has drained.
     public void streamChunk(int streamId, byte[] bytes, int length, boolean end) throws IOException {
-        throw new IOException(UNSUPPORTED);
+        if (length > 16384 || connection.pending(streamId) < 0) {
+            throw new IOException("HTTP/2 streamed response closed or not drained");
+        }
+        connection.sendData(streamId, bytes, 0, length, end);
     }
 
-    /// Aborts a failed response without terminating other streams in the session.
+    /// Ends a stream started with [#respondStream] with trailers, after the data
+    /// already queued.
+    ///
+    /// @param streamId the stream
+    /// @param trailers `name: value` lines
+    /// @throws IOException when the stream is gone
+    public void streamEnd(int streamId, List trailers) throws IOException {
+        if (connection.pending(streamId) < 0) {
+            throw new IOException("HTTP/2 stream " + streamId + " is closed");
+        }
+        List<String> t = new ArrayList<String>();
+        addLines(t, trailers);
+        connection.sendTrailers(streamId, t);
+    }
+
+    /// The request-body bytes of a streaming request received since the last
+    /// call, or null when none are buffered. Never blocks.
+    ///
+    /// @param streamId the stream
+    /// @return the bytes or null
+    public byte[] takeData(int streamId) {
+        return connection.takeData(streamId);
+    }
+
+    /// 0 while the peer may still send, 1 once it ended its side (data may still
+    /// be buffered), -1 when the stream was reset or is gone.
+    ///
+    /// @param streamId the stream
+    /// @return the state
+    public int remoteState(int streamId) {
+        H2Connection.Stream s = connection.stream(streamId);
+        if (s == null || s.reset) {
+            return -1;
+        }
+        return s.remoteEnded ? 1 : 0;
+    }
+
     public void resetStream(int streamId) throws IOException {
-        throw new IOException(UNSUPPORTED);
+        connection.reset(streamId);
     }
 
-    /// Unsent bytes, or -1 if the stream has closed or been reset.
     public int streamPending(int streamId) {
-        return -1;
+        return connection.pending(streamId);
     }
 
     public byte[] drain() throws IOException {
-        throw new IOException(UNSUPPORTED);
+        return connection.drain();
     }
 
     public boolean isAlive() {
-        return false;
+        return !connection.isDead();
     }
 
-    /// No session, so no stream ever closes.
     public int[] closedStreams() {
-        return null;
+        return connection.closedStreams();
     }
 
-    /// Nothing is ever submitted here, so nothing is ever outstanding.
     public long pendingBodyBytes() {
         return 0;
     }
 
-    /// Likewise: no session, so no file-backed body holds a descriptor.
     public static int pendingBodyFiles() {
         return 0;
     }
 
-    /// And nothing is submitted, so no body holds heap either.
     public static long pendingBodyBytesAll() {
         return 0;
     }
 
     public void close() {
+        connection.shutdown();
     }
 }

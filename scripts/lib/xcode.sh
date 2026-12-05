@@ -146,3 +146,52 @@ cn1_select_xcode() {
     "$log" "Using XCODEBUILD=$XCODEBUILD"
     return 0
 }
+
+# cn1_xcodebuild_quiet LOG CMD...
+#
+# Runs an xcodebuild command with its stdout in LOG (stderr stays in the job log) and only what a reader
+# needs in the job log: errors, the final BUILD/TEST verdict, a heartbeat every
+# two minutes, and the last 60 lines on failure.
+#
+# Teeing xcodebuild into the job log made one Apple suites job emit 157 MB, almost
+# all of it ScanDependencies/CompileC command lines. GitHub's log viewer stops
+# rendering long before that, so the real failure was invisible and later steps
+# looked like they ran after it. Streaming that much also loads the runner for
+# nothing. The full log is still in LOG (every caller writes it under its
+# artifacts directory, which the workflow uploads), and the warning census reads
+# the file, not stdout.
+#
+# Returns the command's own exit status. Bash 3.2 compatible (the macOS /bin/bash).
+cn1_xcodebuild_quiet() {
+  local log="$1"
+  shift
+  : > "$log"
+  # stdout only, exactly what the old `| tee "$log"` stored: the warning census
+  # parses this file, and xcodebuild's own stderr notices must not reach it.
+  "$@" > "$log" &
+  local pid=$! start elapsed rc
+  start=$(date +%s)
+  while kill -0 "$pid" 2>/dev/null; do
+    local i=0
+    while [ $i -lt 120 ] && kill -0 "$pid" 2>/dev/null; do
+      sleep 1
+      i=$((i + 1))
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+      elapsed=$(( $(date +%s) - start ))
+      echo "[xcodebuild] still running after ${elapsed}s ($(wc -l < "$log" | tr -d ' ') log lines) -> $log"
+    fi
+  done
+  rc=0
+  wait "$pid" || rc=$?
+  elapsed=$(( $(date +%s) - start ))
+  grep -E '(^|[[:space:]])(fatal )?error: |^\*\* .* (SUCCEEDED|FAILED|INTERRUPTED) \*\*|^Testing failed|^Test Case .* failed|^Failing tests:|^The following build commands failed:' "$log" \
+    | awk '!seen[$0]++' | head -200 || true
+  if [ "$rc" -ne 0 ]; then
+    echo "[xcodebuild] FAILED with exit $rc after ${elapsed}s; last 60 lines of $log:"
+    tail -60 "$log"
+  else
+    echo "[xcodebuild] finished in ${elapsed}s; full log: $log"
+  fi
+  return "$rc"
+}

@@ -108,9 +108,10 @@ final class MvcAssets {
             // Numbered by asset, not by source: the part classes must not move
             // the next asset's name, which incremental builds compare.
             String name = "Asset" + index;
-            // One class per MiB of the asset, each with 1024 methods of 1 KiB:
-            // a method stays far below the JVM's 64 KiB code limit, the class
-            // below its method count, and load() makes one call per MiB -- so
+            // One class per MiB of the asset, whose fill() decodes 1024 Base64
+            // constants of 1 KiB: the method stays below the JVM's 64 KiB code
+            // limit, each constant below the 64 KiB string limit, and load()
+            // makes one call per MiB -- so
             // the size cap is a build-cost choice, not a class-file limit.
             int groups = (data.length + GROUP - 1) / GROUP;
             StringBuilder s =
@@ -125,7 +126,22 @@ final class MvcAssets {
                                     + "];\n");
             for (int group = 0; group < groups; group++)
                 s.append(name).append('_').append(group).append(".fill(data);\n");
-            s.append("return data; }\n}\n");
+            s.append("return data; }\n");
+            // Decodes one Base64 chunk into data at o. Hand-written because the
+            // backend runtime has no Base64 class to call, and a chunk is
+            // standard Base64 with its padding, which this skips.
+            s.append(
+                    "static void put(String s, byte[] d, int o) {\n"
+                            + "int acc = 0; int bits = 0; int n = s.length();\n"
+                            + "for (int i = 0; i < n; i++) { char c = s.charAt(i); int v;\n"
+                            + "if (c >= 'A' && c <= 'Z') v = c - 'A';\n"
+                            + "else if (c >= 'a' && c <= 'z') v = c - 'a' + 26;\n"
+                            + "else if (c >= '0' && c <= '9') v = c - '0' + 52;\n"
+                            + "else if (c == '+') v = 62; else if (c == '/') v = 63;\n"
+                            + "else continue;\n"
+                            + "acc = ((acc << 6) | v) & 0xFFFF; bits += 6;\n"
+                            + "if (bits >= 8) { bits -= 8; d[o++] = (byte) (acc >> bits); } }\n"
+                            + "}\n}\n");
             sources.put("com.codename1.generated.mvc." + name, s.toString());
             for (int group = 0; group < groups; group++) {
                 String part = name + "_" + group;
@@ -137,23 +153,25 @@ final class MvcAssets {
                                         + "@com.codename1.backend.annotations.Generated final class "
                                         + part
                                         + " {\nstatic void fill(byte[] data) {\n");
-                for (int chunk = from; chunk < to; chunk += 1024)
-                    g.append("System.arraycopy(part")
-                            .append(chunk)
-                            .append("(), 0, data, ")
-                            .append(chunk)
-                            .append(", ")
-                            .append(Math.min(1024, to - chunk))
-                            .append(");\n");
-                g.append("}\n");
+                // Each KiB is a Base64 string constant, not a byte[] initializer.
+                // An initializer is four instructions per byte, which ParparVM
+                // turns into about 220 bytes of C: a 913 KiB script became one
+                // 202 MB C file whose clang -O3 compile peaked at 16 GB and
+                // starved a 16 GB CI runner. A string constant translates to
+                // its own text, about 1.4 bytes of C per byte.
+                java.util.Base64.Encoder base64 = java.util.Base64.getEncoder();
                 for (int chunk = from; chunk < to; chunk += 1024) {
-                    g.append("static byte[] part").append(chunk).append("() { return new byte[] {");
-                    for (int i = chunk; i < Math.min(to, chunk + 1024); i++) {
-                        if (i > chunk) g.append(',');
-                        g.append(data[i]);
-                    }
-                    g.append("}; }\n");
+                    int len = Math.min(1024, to - chunk);
+                    byte[] slice = new byte[len];
+                    System.arraycopy(data, chunk, slice, 0, len);
+                    g.append(name)
+                            .append(".put(\"")
+                            .append(base64.encodeToString(slice))
+                            .append("\", data, ")
+                            .append(chunk)
+                            .append(");\n");
                 }
+                g.append("}\n");
                 g.append("}\n");
                 sources.put("com.codename1.generated.mvc." + part, g.toString());
             }
@@ -177,7 +195,8 @@ final class MvcAssets {
 
     /// The largest asset embedded in the jar. It was 2 MiB, which a Codename
     /// One JavaScript-port bundle outgrows (issue 6353); past this the build's
-    /// own cost (about four characters of source per byte) argues for serving
+    /// own cost (about 1.4 characters of source per byte, and the C a
+    /// translation writes from it) argues for serving
     /// the file from disk.
     static final int MAX_ASSET = 32 * 1024 * 1024;
 

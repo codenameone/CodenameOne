@@ -112,7 +112,13 @@ public final class OAuth2LoginAuthenticationFilter implements SecurityFilter {
             signIn.failure(request);
             return failureHandler.onAuthenticationFailure(request, refused);
         }
-        return signIn.success(request, authentication, successHandler);
+        try {
+            return signIn.success(request, authentication, successHandler);
+        } catch (SessionAuthenticationException refused) {
+            // maxSessionsPreventsLogin: refused like bad credentials.
+            signIn.failure(request);
+            return failureHandler.onAuthenticationFailure(request, refused);
+        }
     }
 
     private Authentication authenticate(HttpServer.Request request, String registrationId,

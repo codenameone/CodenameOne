@@ -75,7 +75,19 @@ import java.util.List;
 /// DATABASE_URL=postgres://app:secret@db.internal/app PORT=8080 ./server
 /// ```
 public final class Backend {
+    /// Whether installRuntime ran; it is reached from the static block and
+    /// from prepareRuntime, and may run only once.
+    private static final java.util.concurrent.atomic.AtomicBoolean RUNTIME_INSTALLED =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
     static {
+        installRuntime();
+    }
+
+    private static void installRuntime() {
+        if (!RUNTIME_INSTALLED.compareAndSet(false, true)) {
+            return;
+        }
         // First, so code in another package reaching for the internals while
         // anything below initializes still finds them.
         com.codename1.impl.backend.BackendAccess.install(new Access());
@@ -194,6 +206,19 @@ public final class Backend {
         this.shutdownMillis = shutdownMillis;
         this.ownTracer = ownTracer;
         this.application = application;
+    }
+
+    /// Prepares the runtime a program that never builds a server still needs:
+    /// in a native executable, `getResourceAsStream`, `MessageDigest` and
+    /// `SecureRandom` answer through a host this class installs as it
+    /// initializes. A command-line tool calls this before anything else; the
+    /// generated entry points do. Idempotent, and a no-op on the JVM.
+    public static void prepareRuntime() {
+        // The work itself, not an empty body that relies on the call to
+        // initialize this class: ParparVM emits no class initialization for a
+        // static method that does nothing, so an empty one installed nothing
+        // and a packaged tool still could not read its own resources.
+        installRuntime();
     }
 
     /// A builder whose defaults come from the configuration this process sees.
@@ -962,7 +987,7 @@ public final class Backend {
     /// builder.
     private static final class Serving implements HttpServer.Handler,
             HttpServer.FallbackDecorator, HttpServer.UpgradeGuard, HttpServer.Forwarding,
-            RequestSecurity.Next {
+            HttpServer.GrpcHosting, RequestSecurity.Next {
         /// The routes the server answers on its own behalf -- MCP, the OTLP relay,
         /// management -- which keep their own token guards and are tried first.
         private final HttpServer.Handler[] own;
@@ -993,6 +1018,14 @@ public final class Backend {
         /// `cn1.server.forwardHeaders`: whose word is taken for where a request
         /// came from, or null for nobody's. Set once, before the server starts.
         ForwardedHeaders forwarded;
+        /// The application's gRPC server, or null.
+        com.codename1.backend.grpc.GrpcServer grpc;
+
+        @Override
+        public com.codename1.backend.grpc.GrpcServer grpcServer() {
+            return grpc;
+        }
+
 
         @Override
         public ForwardedHeaders forwardedHeaders() {
@@ -2669,6 +2702,13 @@ public final class Backend {
                         track, active != null ? active : Tracing.NONE, inFlight,
                         cors, Compression.fromConfig(config));
                 serving.forwarded = ForwardedHeaders.fromConfig(config);
+                // The application's gRPC services, if it has any: the HTTP/2
+                // streams that carry gRPC calls are routed to them directly.
+                for (Object element : routers) {
+                    if (element instanceof com.codename1.backend.grpc.GrpcServer) {
+                        serving.grpc = (com.codename1.backend.grpc.GrpcServer) element;
+                    }
+                }
                 serving.notFound = notFoundHooks;
                 String errorPath = config.get(Config.ERROR_PATH, "/error");
                 serving.errorPath = errorPath == null || errorPath.length() == 0 ? null : errorPath;
@@ -2866,7 +2906,22 @@ public final class Backend {
                 }
                 return null;
             }
-            return Tls.create(certificate, key, config.getBoolean(Config.TLS_HTTP2, true));
+            Tls created = Tls.create(certificate, key, config.getBoolean(Config.TLS_HTTP2, true));
+            String clientAuth = blankToNull(config.get(Config.TLS_CLIENT_AUTH));
+            if (clientAuth != null && !"none".equals(clientAuth)) {
+                int mode = "want".equals(clientAuth) ? 1 : "need".equals(clientAuth) ? 2 : 0;
+                if (mode == 0) {
+                    created.close();
+                    throw new IOException(Config.TLS_CLIENT_AUTH + " is none, want or need, not " + clientAuth);
+                }
+                try {
+                    created.requestClientCertificates(mode, blankToNull(config.get(Config.TLS_CLIENT_CA)));
+                } catch (IOException err) {
+                    created.close();
+                    throw err;
+                }
+            }
+            return created;
         }
 
         /// The pool, or null when this server has no database.

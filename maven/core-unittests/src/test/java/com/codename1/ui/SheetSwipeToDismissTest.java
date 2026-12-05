@@ -106,6 +106,38 @@ class SheetSwipeToDismissTest extends UITestBase {
     }
 
     @FormTest
+    void dragUpGrowsToTallerDetentAndDownSettlesBack() throws Exception {
+        Form form = showFormWithSheet("Detents");
+        Sheet sheet = Sheet.getCurrentSheet();
+        sheet.setDetents(0.3f, 0.8f);
+        sheet.getParent().revalidate();
+        int low = sheet.getHeight();
+
+        Container titleBar = getTitleBar(sheet);
+        int x = titleBar.getAbsoluteX() + titleBar.getWidth() / 2;
+        int startY = titleBar.getAbsoluteY() + titleBar.getHeight() / 2;
+        int up = sheet.getParent().getHeight() / 3;
+        dragSheet(x, startY, 0, -up, 6);
+        implementation.dispatchPointerRelease(x, startY - up);
+        flushSerialCalls();
+        awaitAnimations(form);
+
+        assertSame(sheet, Sheet.getCurrentSheet());
+        assertEquals(1, sheet.getDetentIndex(), "an upward drag settles at the taller detent");
+        assertTrue(sheet.getHeight() > low);
+
+        titleBar = getTitleBar(sheet);
+        startY = titleBar.getAbsoluteY() + titleBar.getHeight() / 2;
+        dragSheet(x, startY, 0, up, 6);
+        implementation.dispatchPointerRelease(x, startY + up);
+        flushSerialCalls();
+        awaitAnimations(form);
+
+        assertSame(sheet, Sheet.getCurrentSheet(), "a drag to the lower detent does not dismiss");
+        assertEquals(0, sheet.getDetentIndex());
+    }
+
+    @FormTest
     void smallSwipeSnapsBackInsteadOfDismissing() throws Exception {
         Form form = showFormWithSheet("Snap Back");
         Sheet sheet = Sheet.getCurrentSheet();

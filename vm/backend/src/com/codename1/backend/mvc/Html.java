@@ -150,7 +150,8 @@ public final class Html {
         if (value != null
                 && value.length() > 0
                 && !"application/x-www-form-urlencoded".equalsIgnoreCase(value)
-                && !"multipart/form-data".equalsIgnoreCase(value)) {
+                && !"multipart/form-data".equalsIgnoreCase(value)
+                && !"text/plain".equalsIgnoreCase(value)) {
             throw new IllegalArgumentException("Unsupported form encoding: " + value);
         }
         return value;

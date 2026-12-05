@@ -84,7 +84,13 @@ public final class Saml2WebSsoAuthenticationFilter implements SecurityFilter {
             signIn.failure(request);
             return clear(failureHandler.onAuthenticationFailure(request, refused));
         }
-        return clear(signIn.success(request, authentication, successHandler));
+        try {
+            return clear(signIn.success(request, authentication, successHandler));
+        } catch (SessionAuthenticationException refused) {
+            // maxSessionsPreventsLogin: refused like bad credentials.
+            signIn.failure(request);
+            return clear(failureHandler.onAuthenticationFailure(request, refused));
+        }
     }
 
     private static HttpServer.Response clear(HttpServer.Response response) {

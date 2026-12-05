@@ -177,7 +177,19 @@ public class HTML5Push {
             @Override
             public void onPush(final JSObject data) {
                 if (typedEnvelope) {
-                    typedCallback.push(stringify(data));
+                    // Onto the EDT and through PushDispatcher like every other port, so a push
+                    // that lands during a blocking call (a modal Dialog in start()) is held
+                    // until it returns. The payload is read here, in the browser callback.
+                    final String body = stringify(data);
+                    HTML5Implementation.callSerially(new Runnable() {
+                        public void run() {
+                            com.codename1.impl.PushDispatcher.dispatch(new Runnable() {
+                                public void run() {
+                                    typedCallback.push(body);
+                                }
+                            });
+                        }
+                    });
                     return;
                 }
                 //System.out.println("In onPush");
@@ -247,10 +259,14 @@ public class HTML5Push {
                     final String message = _message;
                     HTML5Implementation.callSerially(new Runnable() {
                         public void run() {
-                            //System.out.println("Now on EDT about to call _pushReceived");
-                            Display.getInstance().setProperty("pushType", pushType);
-                            initPushContent(message, image, String.valueOf(messageType), dataCategory, dataAction);
-                            HTML5Implementation.getInstance()._pushReceived(message);
+                            // Held by PushDispatcher while a blocking call is in progress.
+                            com.codename1.impl.PushDispatcher.dispatch(new Runnable() {
+                                public void run() {
+                                    Display.getInstance().setProperty("pushType", pushType);
+                                    initPushContent(message, image, String.valueOf(messageType), dataCategory, dataAction);
+                                    HTML5Implementation.getInstance()._pushReceived(message);
+                                }
+                            });
                         }
                     });
                 }

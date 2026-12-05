@@ -52,6 +52,8 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 
 /// The work itself: a technician's day, each job's progress, and the evidence
 /// a job is closed on -- the checklist, the photos and the customer's
@@ -237,8 +239,16 @@ public class Jobs {
     public BoardDto board() throws IOException {
         Horizon h = planner.horizon();
         Map<String, Site> siteMap = new HashMap<String, Site>();
-        for (Site s : sites.findAll()) {
-            siteMap.put(s.getId(), s);
+        List<Job> inSpan = jobs.inSpan(h.origin(), h.end());
+        // Only the sites the jobs in view name, not every site on file.
+        Set<String> siteIds = new HashSet<String>();
+        for (Job job : inSpan) {
+            siteIds.add(job.getSiteId());
+        }
+        if (!siteIds.isEmpty()) {
+            for (Site s : sites.findByIdIn(new ArrayList<String>(siteIds))) {
+                siteMap.put(s.getId(), s);
+            }
         }
         Map<String, Technician> techMap = new HashMap<String, Technician>();
         List<Technician> crew = technicians.active();
@@ -249,7 +259,7 @@ public class Jobs {
         Map<String, String> state = new HashMap<String, String>();
         List<JobDto> list = new ArrayList<JobDto>();
         long dayEnd = h.dayStart(1);
-        for (Job job : jobs.inSpan(h.origin(), h.end())) {
+        for (Job job : inSpan) {
             if (Catalog.CANCELLED.equals(job.getStatus())) {
                 continue;
             }

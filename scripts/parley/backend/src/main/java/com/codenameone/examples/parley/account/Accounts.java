@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.parley.account;
 
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.appkit.server.Grants;
 
 import com.codename1.backend.ResponseStatusException;
@@ -192,7 +193,9 @@ public class Accounts {
     @Transactional(readOnly = true)
     public List<UserDto> all() throws IOException {
         List<UserDto> out = new ArrayList<UserDto>();
-        List<Profile> everyone = profiles.newestFirst();
+        // Capped: each row costs a user-store read, so the admin sees the newest 500.
+        // Intentional cap: the admin list shows the newest 500 accounts (createdAt desc, username asc).
+        List<Profile> everyone = profiles.newestPage(new PageRequest(0, 500));
         for (int iter = 0; iter < everyone.size(); iter++) {
             Profile profile = everyone.get(iter);
             // One sign-in read per account. The user store answers for one name

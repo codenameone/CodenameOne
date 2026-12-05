@@ -22,10 +22,16 @@ import com.codename1.orm.repository.CrudRepository;
 import com.codename1.orm.repository.Repository;
 import com.codenameone.examples.fieldline.domain.ManualChunk;
 
+import com.codename1.orm.repository.Query;
 import java.util.List;
 
 /// Manual passages, the assistant's reference library.
 @Repository(entity = ManualChunk.class, key = String.class)
 public interface ManualChunkRepository extends CrudRepository<ManualChunk, String> {
     List<ManualChunk> findByAssetType(String assetType);
+
+    /// The largest id, half of the search index's freshness key with the count:
+    /// a replaced passage keeps the count but (ids being fresh) moves this.
+    @Query("select max(c.id) from ManualChunk c")
+    String maxId();
 }

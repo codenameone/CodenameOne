@@ -348,25 +348,32 @@ public class BuildHintAnnotationProcessor extends AbstractAnnotationProcessor {
         String wholeName = lastDot < 0 ? cls.getBinaryName()
                 : cls.getBinaryName().substring(lastDot + 1);
         boolean sawARoot = false;
+        // Every root's conventional place first, then the walks. A module has
+        // several roots (main, test, generated) and a class lives in one of them:
+        // checking root by root walked the whole of an earlier root, once per
+        // class, before ever looking at the conventional file in the later one
+        // -- the dominant cost of a large backend's build (minutes).
         for (String root : roots) {
             File dir = new File(root);
             if (!dir.isDirectory()) {
                 continue;
             }
             sawARoot = true;
-            // The conventional place first. A Java source lives in its package's
-            // directory, so this answers almost every class with one file read;
-            // walking the whole tree for each annotated class made a large
-            // module's build spend minutes here. The walk below still runs when
-            // the file is elsewhere (Kotlin allows that) or is not there at all.
+            // A Java source lives in its package's directory, so this answers
+            // almost every class with one file read. The walk below still runs
+            // when the file is elsewhere (Kotlin allows that) or is not there.
             File conventional = new File(dir, pkg.length() == 0 ? sourceFile
                     : pkg.replace('.', File.separatorChar) + File.separator + sourceFile);
             if (conventional.isFile()
                     && matches(conventional, pkg, simpleName, nestedName, wholeName, sourceEncoding)) {
                 return true;
             }
-            if (declaresPackage(dir, sourceFile, pkg, simpleName, nestedName, wholeName, 0,
-                    sourceEncoding)) {
+        }
+        for (String root : roots) {
+            File dir = new File(root);
+            if (dir.isDirectory()
+                    && declaresPackage(dir, sourceFile, pkg, simpleName, nestedName, wholeName, 0,
+                            sourceEncoding)) {
                 return true;
             }
         }

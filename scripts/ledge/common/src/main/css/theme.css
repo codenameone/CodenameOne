@@ -1,0 +1,420 @@
+/*
+ * The whole look of Ledge.
+ *
+ * Every screen is built from ordinary Codename One widgets, and this file
+ * dresses them as the game: a twilight sky behind, chunky warm cards with a
+ * hard drop under them like a block standing on the ground, one rounded
+ * display face, ember orange (the hero's scarf) for whatever you should
+ * press next, teal for everything secondary and gold for stars. Change the
+ * palette below to re-skin the game.
+ *
+ * The level itself is not styled here: play/LedgeView.java draws it with
+ * com.codename1.gaming.platformer, and play/Hud.java writes over it.
+ */
+@font-face {
+    font-family: "Lilita One";
+    src: url("fonts/LilitaOne-Regular.ttf");
+}
+#Constants {
+    includeNativeBool: true;
+    defaultSourceDPIInt: "0";
+    transitionSpeedInt: "250";
+    dialogTransitionIn: "fade";
+    dialogTransitionOut: "fade";
+    dlgCommandGridBool: false;
+    dlgButtonCommandUIID: "DialogAction";
+    tintColor: "a03a2a1a";
+    scrollVisibleBool: false;
+    tabsSelectionCapsuleBool: false;
+    tabsAnimatedIndicatorBool: false;
+    /* tag::ledge-palette[] */
+    --sky: #241f45;
+    --sky-dark: #17132f;
+    --card: #fff8ee;
+    --card-edge: #f0dfc6;
+    --ink: #2a1e30;
+    --ink-muted: #7a6b78;
+    --pen: #ff7648;
+    --pen-dark: #d9542a;
+    --ballpoint: #1f9e95;
+    --rule: #f0dfc6;
+    --good: #4fbf6a;
+    --gold: #ffc93c;
+    /* end::ledge-palette[] */
+}
+
+Default {
+    font-family: "Lilita One";
+    font-size: 3.4mm;
+    color: var(--ink);
+}
+
+Form {
+    background-color: var(--sky);
+}
+Container {
+    background-color: transparent;
+}
+ContentPane {
+    background-color: transparent;
+}
+Toolbar {
+    background-color: var(--sky-dark);
+    padding: 1mm 2mm 1mm 2mm;
+    border: none;
+}
+/* The status bar and the notch's safe area sit above the title: without
+   this they keep the native theme's white. */
+StatusBar, TitleArea {
+    background-color: var(--sky-dark);
+    background-image: none;
+    border: none;
+}
+Title {
+    font-family: "Lilita One";
+    font-size: 4.6mm;
+    color: var(--card);
+    background-color: transparent;
+}
+TitleCommand, BackCommand {
+    color: var(--card);
+    font-family: "Lilita One";
+    font-size: 3.6mm;
+    background-color: transparent;
+}
+
+Label {
+    font-family: "Lilita One";
+    font-size: 4mm;
+    color: var(--ink);
+    background-color: transparent;
+}
+SpanLabel, SpanLabelText {
+    color: var(--ink);
+    background-color: transparent;
+}
+
+/* The game's name on the home screen. */
+Logo {
+    font-family: "Lilita One";
+    font-size: 14mm;
+    color: var(--pen);
+    text-align: center;
+    background-color: transparent;
+    text-shadow: 0 0.8mm 0 var(--pen-dark);
+}
+Tagline {
+    font-family: "Lilita One";
+    font-size: 3.6mm;
+    color: #d9d2f0;
+    text-align: center;
+    background-color: transparent;
+}
+
+/* A card: a warm block with a hard drop under it, for groups of content. */
+Card {
+    background-color: var(--card);
+    border-radius: 2.5mm;
+    box-shadow: 0 1mm 0 0 rgba(10, 6, 30, 0.55);
+    padding: 3mm;
+    margin: 1.5mm 2mm 1.5mm 2mm;
+}
+CardTitle {
+    font-family: "Lilita One";
+    font-size: 5mm;
+    color: var(--ink);
+    background-color: transparent;
+}
+CardText {
+    color: var(--ink-muted);
+    background-color: transparent;
+}
+
+/* The main action: an ember-orange pill. */
+Button, RaisedButton {
+    font-family: "Lilita One";
+    font-size: 4.6mm;
+    color: #ffffff;
+    background-color: var(--pen);
+    border-radius: 3mm;
+    box-shadow: 0.3mm 0.7mm 0.8mm 0 rgba(10, 6, 30, 0.6);
+    padding: 1.8mm 4mm 1.8mm 4mm;
+    margin: 1mm;
+    text-align: center;
+}
+Button.pressed, RaisedButton.pressed {
+    background-color: var(--pen-dark);
+    box-shadow: 0.1mm 0.2mm 0.3mm 0 rgba(10, 6, 30, 0.4);
+}
+/* Everything secondary: a card-coloured pill with teal lettering. */
+Secondary {
+    font-family: "Lilita One";
+    font-size: 3.8mm;
+    color: var(--ballpoint);
+    background-color: var(--card);
+    border-radius: 3mm;
+    box-shadow: 0.3mm 0.6mm 0.7mm 0 rgba(10, 6, 30, 0.55);
+    padding: 1.4mm 3mm 1.4mm 3mm;
+    margin: 1mm;
+    text-align: center;
+}
+Secondary.pressed {
+    background-color: var(--card-edge);
+    box-shadow: 0.1mm 0.2mm 0.3mm 0 rgba(10, 6, 30, 0.4);
+}
+/* A link-like button: just the lettering. */
+Plain {
+    font-family: "Lilita One";
+    font-size: 3.6mm;
+    color: var(--ballpoint);
+    background-color: transparent;
+    padding: 1mm 2mm 1mm 2mm;
+    margin: 0;
+    text-align: center;
+}
+Plain.pressed {
+    color: var(--pen);
+}
+/* The small round buttons over the game: pause, the menu tools. */
+HudButton {
+    font-size: 4.2mm;
+    color: var(--ink);
+    background-color: rgba(255, 248, 238, 0.9);
+    border-radius: 50%;
+    padding: 1.4mm;
+    margin: 1.5mm;
+}
+
+/* The overlay when a run ends or the game is paused. */
+Scrim {
+    background-color: rgba(16, 12, 36, 0.66);
+}
+BigScore {
+    font-family: "Lilita One";
+    font-size: 11mm;
+    color: var(--ink);
+    text-align: center;
+    background-color: transparent;
+}
+Accent {
+    font-family: "Lilita One";
+    font-size: 4mm;
+    color: var(--pen);
+    background-color: transparent;
+}
+Muted {
+    font-family: "Lilita One";
+    font-size: 3.4mm;
+    color: var(--ink-muted);
+    background-color: transparent;
+}
+OnDesk {
+    color: var(--card);
+    background-color: transparent;
+}
+
+TextField, TextHint {
+    font-family: "Lilita One";
+    font-size: 4mm;
+    color: var(--ink);
+    background-color: #ffffff;
+    border: 0.3mm solid var(--card-edge);
+    border-radius: 0.8mm;
+    padding: 1.6mm;
+    margin: 1mm 0 1mm 0;
+}
+TextHint {
+    color: #a0a3ad;
+    border: none;
+    background-color: transparent;
+}
+
+Dialog {
+    background-color: var(--card);
+    border-radius: 1.2mm;
+    padding: 3mm;
+}
+DialogTitle {
+    font-family: "Lilita One";
+    font-size: 5mm;
+    color: var(--ink);
+    background-color: transparent;
+}
+DialogBody {
+    color: var(--ink);
+    background-color: transparent;
+}
+DialogAction {
+    font-family: "Lilita One";
+    font-size: 4.2mm;
+    color: var(--pen);
+    background-color: transparent;
+    padding: 1.5mm 3mm 1.5mm 3mm;
+}
+
+/* Tabs are a strip of the card, so they read on any backdrop. */
+Tab, TabSelected {
+    font-family: "Lilita One";
+    font-size: 3.4mm;
+    color: var(--ink-muted);
+    background-color: var(--card);
+    padding: 1.5mm 1.2mm 1.5mm 1.2mm;
+}
+TabSelected {
+    color: var(--pen);
+    border-bottom: 0.6mm solid var(--pen);
+}
+Tabs {
+    background-color: transparent;
+}
+TabsContainer {
+    background-color: var(--card);
+}
+
+/* List rows (boards, shop, console): strips of card, so they read on the
+   sky. */
+Row {
+    background-color: var(--card);
+    border-bottom: 0.2mm solid var(--rule);
+    padding: 1.4mm 2mm 1.4mm 2mm;
+}
+RowMe {
+    background-color: #ffe2d4;
+    border-bottom: 0.2mm solid var(--rule);
+    padding: 1.4mm 2mm 1.4mm 2mm;
+}
+Rank {
+    font-family: "Lilita One";
+    font-size: 4.2mm;
+    color: var(--pen);
+    background-color: transparent;
+}
+
+/* The play screen and the home screen: the level fills them, so no sky. */
+PlayForm {
+    background-color: var(--sky-dark);
+}
+Hud {
+    background-color: transparent;
+}
+
+/* Stars on the result card and the map. */
+StarOn {
+    color: var(--gold);
+    background-color: transparent;
+    padding: 0 0.5mm 0 0.5mm;
+}
+StarOff {
+    color: rgba(42, 30, 48, 0.25);
+    background-color: transparent;
+    padding: 0 0.5mm 0 0.5mm;
+}
+/* An empty star on the world map, which is dark: StarOff is ink for a light card. */
+MapStarOff {
+    color: rgba(255, 255, 255, 0.35);
+    background-color: transparent;
+    padding: 0 0.5mm 0 0.5mm;
+}
+
+/* The three stars under a level tile on the map; they paint themselves. */
+MapStars {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+
+/* The map: one card per world, painted with its backdrop. */
+WorldCard {
+    background-color: var(--sky-dark);
+    border-radius: 3mm;
+    box-shadow: 0 1mm 0 0 rgba(10, 6, 30, 0.55);
+    padding: 2.5mm;
+    margin: 1.5mm 2mm 1.5mm 2mm;
+}
+WorldTitle {
+    font-family: "Lilita One";
+    font-size: 5.5mm;
+    color: #ffffff;
+    background-color: transparent;
+    text-shadow: 0 0.4mm 0 rgba(10, 6, 30, 0.7);
+}
+LevelCell {
+    background-color: transparent;
+    padding: 1mm;
+}
+LevelTile {
+    font-family: "Lilita One";
+    font-size: 5mm;
+    color: var(--ink);
+    background-color: var(--card);
+    border-radius: 2.5mm;
+    box-shadow: 0 0.8mm 0 0 var(--pen-dark);
+    padding: 3mm 1mm 3mm 1mm;
+    margin: 0 0 0.6mm 0;
+    text-align: center;
+}
+LevelTile.pressed {
+    background-color: var(--card-edge);
+    box-shadow: 0 0.2mm 0 0 var(--pen-dark);
+}
+LevelTileLocked {
+    color: rgba(255, 255, 255, 0.8);
+    background-color: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 2.5mm;
+    padding: 3mm 1mm 3mm 1mm;
+    margin: 0 0 0.6mm 0;
+    text-align: center;
+}
+
+/* The level editor */
+EditorCanvas {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+EditorBar {
+    background-color: var(--card);
+    padding: 1mm 1mm 1.5mm 1mm;
+    margin: 0;
+    box-shadow: 0 -0.6mm 0 0 rgba(10, 6, 30, 0.35);
+}
+Brush {
+    background-color: rgba(30, 22, 60, 0.08);
+    border-radius: 1.5mm;
+    padding: 0.8mm;
+    margin: 0.6mm;
+    font-family: "Lilita One";
+    font-size: 4mm;
+    color: var(--ink);
+}
+BrushOn {
+    background-color: rgba(255, 196, 64, 0.95);
+    border-radius: 1.5mm;
+    padding: 0.8mm;
+    margin: 0.6mm;
+    font-family: "Lilita One";
+    font-size: 4mm;
+    color: var(--ink);
+}
+EditorTool {
+    font-family: "Lilita One";
+    font-size: 2.6mm;
+    color: var(--ink);
+    background-color: transparent;
+    padding: 0.8mm 0.2mm 0.8mm 0.2mm;
+    margin: 0;
+    text-align: center;
+}
+EditorTool.disabled {
+    color: var(--ink-muted);
+    background-color: transparent;
+}
+EditorStatus {
+    font-family: "Lilita One";
+    font-size: 3mm;
+    color: var(--ink-muted);
+    background-color: transparent;
+    text-align: center;
+    padding: 0.5mm;
+}

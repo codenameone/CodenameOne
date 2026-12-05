@@ -61,11 +61,11 @@ same way it configures everything else it runs:
 |===
 | Variable | Property | Meaning
 
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | `cn1.otel.endpoint` | The collector's base URL; `/v1/traces` is appended. Defaults to `http://localhost:4318`.
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `cn1.otel.endpoint` | The collector's base URL; `/v1/traces` is appended. Defaults to `http://localhost:4318`, or `http://localhost:4317` with gRPC, where only the scheme, host and port are used.
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | `cn1.otel.traces.endpoint` | The full URL, used as it is.
 | `OTEL_EXPORTER_OTLP_HEADERS` | `cn1.otel.headers` | `name=value` pairs, comma separated, with each value URL-encoded.
 | `OTEL_EXPORTER_OTLP_TRACES_HEADERS` | `cn1.otel.traces.headers` | Headers for traces only, in place of the shared ones.
-| `OTEL_EXPORTER_OTLP_PROTOCOL` | `cn1.otel.protocol` | `http/protobuf` or `http/json`. gRPC isn't supported.
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `cn1.otel.protocol` | `http/protobuf`, `http/json`, or `grpc`: OTLP over gRPC, see <<backend-grpc>>.
 | `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` | `cn1.otel.traces.protocol` | The protocol for traces only.
 | `OTEL_SERVICE_NAME` | `cn1.otel.service.name` | Overrides the annotation's `serviceName`.
 | `OTEL_RESOURCE_ATTRIBUTES` | `cn1.otel.resource.attributes` | Extra resource attributes, `key=value` pairs.
@@ -418,7 +418,7 @@ specification gives:
 | `OTEL_METRIC_EXPORT_INTERVAL` | `cn1.otel.metrics.intervalMillis` | How often to export, in milliseconds. A minute by default.
 | `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | `cn1.otel.metrics.endpoint` | The full URL. By default the tracing endpoint's base with `/v1/metrics` appended.
 | `OTEL_EXPORTER_OTLP_METRICS_HEADERS` | `cn1.otel.metrics.headers` | Headers for the metrics requests; by default the tracing ones.
-| `OTEL_EXPORTER_OTLP_METRICS_PROTOCOL` | `cn1.otel.metrics.protocol` | `http/protobuf` or `http/json`; by default the tracing protocol.
+| `OTEL_EXPORTER_OTLP_METRICS_PROTOCOL` | `cn1.otel.metrics.protocol` | `http/protobuf`, `http/json` or `grpc`; by default the tracing protocol.
 | | `cn1.otel.metrics.enabled` | `false` exports traces only.
 |===
 

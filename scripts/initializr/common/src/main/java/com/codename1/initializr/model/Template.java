@@ -111,6 +111,16 @@ public enum Template {
             "The arena shooter template is an app, a server and the contract module they share; "
                     + "an Initializr Gradle project is a single project.",
             new String[0], "/papercut-modules.zip", "/papercut-settings.properties"),
+    // A platformer with a level editor, AI-generated and solver-proven levels, ghosts
+    // and leaderboards whose runs the server replays. It is the project in
+    // scripts/ledge; its resources come from
+    // `scripts/sync-initializr-template.py ledge`. Its look is drawn art, so it has
+    // no colour scheme to choose.
+    LEDGE(false, "/ledge-src.zip", "/ledge-css.zip", "/ledge-pom.xml",
+            "com.codenameone.examples.ledge", "Ledge", "/ledge-preview.jpg",
+            "The platformer template is an app, a server and the contract module they share; "
+                    + "an Initializr Gradle project is a single project.",
+            new String[0], "/ledge-modules.zip", "/ledge-settings.properties"),
     // The same kind of template as WAYLINE: an end-to-end encrypted messaging app
     // (chats, groups, media, calls) and its server. It is the project in
     // scripts/parley, and its resources come from
@@ -165,7 +175,17 @@ public enum Template {
             "com.codenameone.examples.fieldline", "Fieldline", "/fieldline-preview.jpg",
             "The field service template is an app, a server and the module they share, "
                     + "which holds the contract and the scheduling engine; an Initializr Gradle project is a single project.",
-            new String[0], "/fieldline-modules.zip", "/fieldline-settings.properties");
+            new String[0], "/fieldline-modules.zip", "/fieldline-settings.properties"),
+    // The same kind of template as WAYLINE: language learning (learners and
+    // the creators who publish courses and run live classes) and its server,
+    // with the contract in the `shared` module both halves depend on. It is the
+    // project in scripts/lingo, and its resources come from
+    // `scripts/sync-initializr-template.py lingo`.
+    LINGO(false, "/lingo-src.zip", "/lingo-css.zip", "/lingo-pom.xml",
+            "com.codenameone.examples.lingo", "Lingo", "/lingo-preview.jpg",
+            "The language learning template is an app, a server and the contract module they share; "
+                    + "an Initializr Gradle project is a single project.",
+            new String[0], "/lingo-modules.zip", "/lingo-settings.properties");
 
     /// The resource holding the picture shown for a template that has no live
     /// preview, or null for one that has.
@@ -220,7 +240,7 @@ public enum Template {
     /// Whether the developer can choose a colour scheme for the template: false for
     /// one whose look is art and not a palette its stylesheet declares.
     public boolean hasColorScheme() {
-        return this != SKIRMISH && this != DASH && this != SPLAT && this != PAPERCUT;
+        return this != SKIRMISH && this != DASH && this != SPLAT && this != PAPERCUT && this != LEDGE;
     }
 
     public boolean supportsGradle() {

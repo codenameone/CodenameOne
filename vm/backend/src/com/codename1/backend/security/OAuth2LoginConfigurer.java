@@ -237,7 +237,7 @@ public final class OAuth2LoginConfigurer extends SecurityConfigurer {
         return failureUrl != null ? failureUrl : page(http) + "?error";
     }
 
-    private ClientRegistrationRepository registrations(HttpSecurity http) {
+    ClientRegistrationRepository registrations(HttpSecurity http) {
         if (registrations == null) {
             registrations = http.getSharedObject(ClientRegistrationRepository.class);
         }

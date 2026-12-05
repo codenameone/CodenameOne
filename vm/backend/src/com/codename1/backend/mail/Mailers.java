@@ -45,6 +45,8 @@ import java.util.Map;
 /// | `cn1.mail.retry.multiplier` | 4 | what each later wait is multiplied by |
 /// | `cn1.mail.retry.max-backoff` | 3600000 | the longest wait |
 /// | `cn1.mail.outbox.sweep` | 10000 | milliseconds between looks for mails a stopped server left |
+/// | `cn1.mail.dkim.domain`, `cn1.mail.dkim.selector` | | the DKIM signing domain and selector; see [DkimSigner] |
+/// | `cn1.mail.dkim.privateKey` | | the DKIM RSA private key: PEM text, or the path of a PEM file |
 ///
 /// Each transport documents its own settings. Without `cn1.mail.url`, Spring
 /// Boot's `spring.mail.host` selects SMTP, with `spring.mail.port`,
@@ -232,6 +234,14 @@ public final class Mailers {
         if (domain != null && domain.trim().length() == 0) {
             domain = null;
         }
+        DkimSigner dkim;
+        try {
+            dkim = config == null ? null : DkimSigner.configured(config.get("cn1.mail.dkim.domain"),
+                    config.get("cn1.mail.dkim.selector"), config.get("cn1.mail.dkim.privateKey"));
+        } catch (IOException err) {
+            transport.close();
+            throw err;
+        }
         RetryPolicy retry = new RetryPolicy(
                 config == null ? 6 : config.getInt("cn1.mail.retry.max-attempts", 6),
                 config == null ? 30000 : config.getInt("cn1.mail.retry.backoff", 30000),
@@ -245,6 +255,7 @@ public final class Mailers {
                 || transport instanceof LogTransport);
         MailQueue queue = new MailQueue(transport, sends ? dataSource : null, retry,
                 config == null ? 10000 : config.getInt("cn1.mail.outbox.sweep", 10000));
-        return new Mailer(transport, queue, sender, domain == null ? null : domain.trim(), unset);
+        return new Mailer(transport, queue, sender, domain == null ? null : domain.trim(), dkim,
+                unset);
     }
 }

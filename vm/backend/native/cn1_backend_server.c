@@ -61,6 +61,13 @@
 #if defined(__linux__)
 #include <sys/epoll.h>
 #define CN1_HAVE_EPOLL 1
+#include <time.h>
+/* How long a busy reactor polls before it sleeps; see waitImpl. */
+#ifndef CN1_REACTOR_SPIN_NS
+#define CN1_REACTOR_SPIN_NS 20000L
+#endif
+/* Per host thread: whether this thread's last timed wait found work. */
+static __thread int cn1ReactorBusy;
 #elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
 #include <sys/event.h>
 #include <sys/time.h>
@@ -1132,10 +1139,50 @@ JAVA_INT com_codename1_backend_Reactor_waitImpl___int_int_1ARRAY_int_R_int(CODEN
             return -1;
         }
         CN1_YIELD_THREAD;
-        do {
-            n = epoll_wait(poller, events, capacity, timeoutMillis);
-        } while(n < 0 && errno == EINTR);
+        n = 0;
+        /*
+         * While busy, poll without blocking for up to CN1_REACTOR_SPIN_NS before
+         * sleeping. A worker that drains its ready set a few microseconds before
+         * the client's next request lands would otherwise block, and on a small
+         * (2 vCPU) server the halt and wake-up of that sleep sits on the path of
+         * every request. It is a cost that grows as the code gets FASTER: making
+         * the generated code ~8% cheaper took the worker from ~23k to ~72k
+         * sleeps in 6 s on the backend gate's runner (Neoverse-N2) and cost 4%
+         * of throughput, 0.957 of the Rust server against the gate's 0.97.
+         * Interleaved there, a 20 us spin measured 1.00 of Rust and master
+         * 0.998; 100 us measured 0.989. The bound is TIME, not a count of
+         * polls, so it does not shrink again as the code speeds up.
+         *
+         * Only after a wait that found work (cn1ReactorBusy), and never for a
+         * zero timeout: an idle server blocks at once instead of spinning on
+         * every timer tick. Measured cost at 2000 req/s over 4 connections:
+         * 0.6 CPU s per 10 s against 0.3 without. One yield window covers the
+         * spin and the blocking wait. kqueue keeps the plain wait: no
+         * measurement says it needs this.
+         */
+        if(timeoutMillis != 0 && cn1ReactorBusy) {
+            struct timespec t0, t1;
+            clock_gettime(CLOCK_MONOTONIC, &t0);
+            for(;;) {
+                n = epoll_wait(poller, events, capacity, 0);
+                if(n != 0) {
+                    break;
+                }
+                clock_gettime(CLOCK_MONOTONIC, &t1);
+                if((t1.tv_sec - t0.tv_sec) * 1000000000L + (t1.tv_nsec - t0.tv_nsec) >= CN1_REACTOR_SPIN_NS) {
+                    break;
+                }
+            }
+        }
+        if(n <= 0) {
+            do {
+                n = epoll_wait(poller, events, capacity, timeoutMillis);
+            } while(n < 0 && errno == EINTR);
+        }
         CN1_RESUME_THREAD;
+        if(timeoutMillis != 0) {
+            cn1ReactorBusy = n > 0;
+        }
         for(i = 0 ; i < n && count < capacity ; i++) {
             out[count++] = events[i].data.fd;
         }

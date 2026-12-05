@@ -27,6 +27,7 @@ import com.codename1.ui.animations.ComponentAnimation;
 import com.codename1.ui.animations.Motion;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
@@ -136,6 +137,11 @@ public class Sheet extends Container {
             BorderLayout.centerEastWest(null, commandsContainer, backButton)
     ));
     private final Container contentPane = new Container(BoxLayout.y());
+    private Container actionList;
+    private Button actionCancelButton;
+    private String actionCancelText;
+    // false until setCancelText: the text is then the localized "cancel"
+    private boolean actionCancelTextSet;
     private final ActionListener formPointerListener = new ActionListener() {
         @Override
         public void actionPerformed(ActionEvent evt) {
@@ -168,6 +174,12 @@ public class Sheet extends Container {
     private int lastDragPointerX;
     private int lastDragPointerY;
     private float dragVelocity;
+    private int dragStartSheetH;
+    /// Heights the sheet rests at, as fractions of the space it is shown in, ascending;
+    /// null when the sheet simply takes its preferred height.
+    private float[] detents;
+    private int detentIndex;
+    private final EventDispatcher detentListeners = new EventDispatcher();
     private boolean dismissAnimating;
     private final ActionListener formSwipePressedListener = new ActionListener() {
         @Override
@@ -194,6 +206,7 @@ public class Sheet extends Container {
             dragStartPointerY = y;
             dragStartSheetX = getX();
             dragStartSheetY = getY();
+            dragStartSheetH = getHeight();
             lastDragPointerX = x;
             lastDragPointerY = y;
             lastDragTime = System.currentTimeMillis();
@@ -215,7 +228,18 @@ public class Sheet extends Container {
             switch (positionInt) {
                 case S:
                 case C:
-                    if (dy > 0) {
+                    if (dy < 0 && hasDetents()) {
+                        // Dragging up grows the sheet towards its tallest detent while the
+                        // bottom edge stays put.
+                        int grow = Math.min(-dy, detentHeight(detents.length - 1) - dragStartSheetH);
+                        if (grow > 0) {
+                            setY(dragStartSheetY - grow);
+                            setHeight(dragStartSheetH + grow);
+                            moved = true;
+                        } else {
+                            setY(dragStartSheetY);
+                        }
+                    } else if (dy > 0) {
                         setY(dragStartSheetY + dy);
                         moved = true;
                     } else {
@@ -282,6 +306,10 @@ public class Sheet extends Container {
             }
             dragging = false;
             int positionInt = getPositionInt();
+            if (hasDetents()) {
+                releaseToDetent(evt);
+                return;
+            }
             int distance;
             int dimension;
             float velocity = dragVelocity;
@@ -329,6 +357,178 @@ public class Sheet extends Container {
         }
     };
     private boolean allowClose = true;
+
+    private boolean hasDetents() {
+        return detents != null && getPositionInt() == S;
+    }
+
+    private int availableHeight() {
+        Container p = getParent();
+        if (p != null && p.getHeight() > 0) {
+            return p.getHeight();
+        }
+        return Display.getInstance().getDisplayHeight();
+    }
+
+    private int detentHeight(int index) {
+        return Math.round(detents[index] * availableHeight());
+    }
+
+    /// Picks the detent a drag ends at: a flick moves one detent in its direction,
+    /// otherwise the sheet settles at the nearest one. Below the smallest by more than a
+    /// third of it -- or flicked down from it -- the sheet is dismissed.
+    private void releaseToDetent(ActionEvent evt) {
+        int visible = dragStartSheetY + dragStartSheetH - getY();
+        if (getHeight() != dragStartSheetH) {
+            visible = getHeight();
+        }
+        int flickThreshold = Display.getInstance().convertToPixels(50, false);
+        int target;
+        if (dragVelocity > flickThreshold) {
+            target = detentIndex - 1;
+        } else if (dragVelocity < -flickThreshold) {
+            target = Math.min(detentIndex + 1, detents.length - 1);
+        } else {
+            target = 0;
+            for (int i = 1; i < detents.length; i++) {
+                if (Math.abs(detentHeight(i) - visible) < Math.abs(detentHeight(target) - visible)) {
+                    target = i;
+                }
+            }
+            if (visible < detentHeight(0) * 2 / 3) {
+                target = -1;
+            }
+        }
+        evt.consume();
+        if (target < 0) {
+            if (allowClose && swipeToDismissEnabled) {
+                animateDismissFromDrag(DEFAULT_TRANSITION_DURATION);
+                return;
+            }
+            target = 0;
+        }
+        moveToDetent(target, true);
+    }
+
+    private void moveToDetent(int index, boolean animate) {
+        boolean changed = index != detentIndex;
+        detentIndex = index;
+        setShouldCalcPreferredSize(true);
+        Container parent = getParent();
+        if (parent != null) {
+            if (animate && isVisible()) {
+                parent.animateLayout(DEFAULT_TRANSITION_DURATION);
+            } else {
+                parent.revalidate();
+            }
+        }
+        if (changed) {
+            detentListeners.fireActionEvent(new ActionEvent(this));
+        }
+    }
+
+    /// Lets the user drag the sheet between resting heights, as iOS sheet detents and
+    /// Android's half-expanded bottom sheet do. Dragging the title bar up grows the sheet
+    /// to the next height, dragging it down shrinks it, and below the smallest one the
+    /// sheet is dismissed as before. A flick moves one height in its direction.
+    ///
+    /// The heights are fractions of the space the sheet is shown in -- 0.5 is half the
+    /// screen -- and apply to a sheet at the bottom (`BorderLayout#SOUTH`, the default
+    /// position); other positions keep their preferred size. The sheet opens at the first
+    /// height unless `#setDetentIndex(int)` says otherwise.
+    ///
+    /// ```java
+    /// Sheet sheet = new Sheet(null, "Directions");
+    /// sheet.setDetents(0.3f, 0.6f, 1f);
+    /// sheet.show();
+    /// ```
+    ///
+    /// #### Parameters
+    ///
+    /// - `fractions`: the heights, each above 0 and at most 1, in ascending order; none to
+    ///   go back to the preferred height
+    public void setDetents(float... fractions) {
+        if (fractions == null || fractions.length == 0) {
+            detents = null;
+            detentIndex = 0;
+        } else {
+            float prev = 0;
+            for (float f : fractions) {
+                if (f <= prev || f > 1f) {
+                    throw new IllegalArgumentException("Detents must be ascending fractions in (0, 1]");
+                }
+                prev = f;
+            }
+            float[] copy = new float[fractions.length];
+            System.arraycopy(fractions, 0, copy, 0, fractions.length);
+            detents = copy;
+            detentIndex = Math.min(detentIndex, copy.length - 1);
+        }
+        setShouldCalcPreferredSize(true);
+    }
+
+    /// The resting heights set with `#setDetents(float...)`.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the fractions, or an empty array when none are set
+    public float[] getDetents() {
+        if (detents == null) {
+            return new float[0];
+        }
+        float[] copy = new float[detents.length];
+        System.arraycopy(detents, 0, copy, 0, detents.length);
+        return copy;
+    }
+
+    /// The detent the sheet rests at.
+    ///
+    /// #### Returns
+    ///
+    /// an index into `#getDetents()`
+    public int getDetentIndex() {
+        return detentIndex;
+    }
+
+    /// Moves the sheet to one of its detents, animating when it is showing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: an index into `#getDetents()`
+    public void setDetentIndex(int index) {
+        if (detents == null || index < 0 || index >= detents.length) {
+            throw new IndexOutOfBoundsException("Detent " + index);
+        }
+        moveToDetent(index, getParent() != null);
+    }
+
+    /// Listens for the sheet settling at a different detent, by a drag or
+    /// `#setDetentIndex(int)`. The event's source is the sheet.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addDetentListener(ActionListener l) {
+        detentListeners.addListener(l);
+    }
+
+    /// Removes a detent listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeDetentListener(ActionListener l) {
+        detentListeners.removeListener(l);
+    }
+
+    @Override
+    protected Dimension calcPreferredSize() {
+        Dimension d = super.calcPreferredSize();
+        if (hasDetents()) {
+            d.setHeight(detentHeight(detentIndex));
+        }
+        return d;
+    }
     /// The position on the screen where the sheet is displayed on phones.
     /// One of `BorderLayout#CENTER`, `BorderLayout#NORTH`, `BorderLayout#SOUTH`,
     /// `BorderLayout#WEST`. `Default is {@link BorderLayout#SOUTH`.
@@ -882,7 +1082,136 @@ public class Sheet extends Container {
     ///
     /// - #show()
     public void show(final int duration) {
+        installActionCancel();
         showOnHost(duration, null);
+    }
+
+    /// Adds an action row to this sheet, turning it into an action sheet: the
+    /// action sheet of iOS and the bottom sheet menu of Material.
+    ///
+    /// ```java
+    /// Sheet sheet = new Sheet(null, "Photo");
+    /// sheet.addAction("Share", e -> Log.p("Share"));
+    /// sheet.addDestructiveAction("Delete", e -> Log.p("Delete"));
+    /// sheet.show();
+    /// ```
+    ///
+    /// Picking an action closes the sheet and then calls its listener. The rows
+    /// use the UIID `ActionSheetItem` (falling back to `Button`) inside an
+    /// `ActionSheetList` container added to the content pane. Once a sheet has
+    /// actions, `#show()` adds a cancel button under them (UIID
+    /// `ActionSheetCancel`); `#setCancelText(String)` changes or removes it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the label of the action
+    /// - `l`: called when it is picked; may be null
+    ///
+    /// #### Returns
+    ///
+    /// the button added for the action
+    public Button addAction(String text, ActionListener l) {
+        return addActionRow(text, l, false);
+    }
+
+    /// Adds an action that deletes or discards something, drawn in the UIID
+    /// `ActionSheetDestructive` (red in the native themes).
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the label of the action
+    /// - `l`: called when it is picked; may be null
+    ///
+    /// #### Returns
+    ///
+    /// the button added for the action
+    public Button addDestructiveAction(String text, ActionListener l) {
+        return addActionRow(text, l, true);
+    }
+
+    /// Sets the text of the cancel button shown under the actions added with
+    /// `#addAction(String, ActionListener)`; null removes it, and the sheet
+    /// still closes by swiping it down or tapping outside it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text, by default the theme's localization of the key
+    ///   `cancel` ("Cancel")
+    public void setCancelText(String text) {
+        actionCancelText = text;
+        actionCancelTextSet = true;
+        if (actionCancelButton != null) {
+            if (text == null) {
+                actionCancelButton.remove();
+                actionCancelButton = null;
+            } else {
+                actionCancelButton.setText(text);
+            }
+        }
+    }
+
+    /// The text of the cancel button of an action sheet, null for none.
+    ///
+    /// #### Returns
+    ///
+    /// the cancel text
+    public String getCancelText() {
+        if (!actionCancelTextSet) {
+            return getUIManager().localize("cancel", "Cancel");
+        }
+        return actionCancelText;
+    }
+
+    /// The number of actions added with `#addAction(String, ActionListener)`
+    /// and `#addDestructiveAction(String, ActionListener)`.
+    ///
+    /// #### Returns
+    ///
+    /// the action count, the cancel button not counted
+    public int getActionCount() {
+        return actionList == null ? 0 : actionList.getComponentCount();
+    }
+
+    private Button addActionRow(String text, ActionListener l, boolean destructive) {
+        if (actionList == null) {
+            actionList = new Container(BoxLayout.y(), themeUiid("ActionSheetList", "Container"));
+            contentPane.add(actionList);
+        }
+        Button b = new Button(text, destructive ? themeUiid("ActionSheetDestructive", "Button") : themeUiid("ActionSheetItem", "Button"));
+        b.addActionListener(new ActionPick(this, l));
+        actionList.add(b);
+        return b;
+    }
+
+    private void installActionCancel() {
+        String cancelText = getCancelText();
+        if (actionList != null && cancelText != null && actionCancelButton == null) {
+            actionCancelButton = new Button(cancelText, themeUiid("ActionSheetCancel", "Button"));
+            actionCancelButton.addActionListener(new ActionPick(this, null));
+            contentPane.add(actionCancelButton);
+        }
+    }
+
+    private static String themeUiid(String uiid, String fallback) {
+        return UIManager.getInstance().isThemeStyleDefined(uiid) ? uiid : fallback;
+    }
+
+    private static final class ActionPick implements ActionListener {
+        private final Sheet sheet;
+        private final ActionListener target;
+
+        ActionPick(Sheet sheet, ActionListener target) {
+            this.sheet = sheet;
+            this.target = target;
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+            sheet.back();
+            if (target != null) {
+                target.actionPerformed(evt);
+            }
+        }
     }
 
     /// Shows this sheet, optionally on a surface that has already been decided.

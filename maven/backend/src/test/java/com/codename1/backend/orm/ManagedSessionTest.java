@@ -401,6 +401,48 @@ class ManagedSessionTest {
         } finally { db.close(); }
     }
 
+    /// A read-only transaction does not flush before a query -- every such
+    /// flush dirty-checked every entity the session held -- but commit still
+    /// writes what it changed, as it did before; a read-write one flushes both
+    /// times. A read-write REQUIRED call that joins a read-only outer keeps
+    /// its write too.
+    @Test void readOnlyTransactionsDoNotFlush(@org.junit.jupiter.api.io.TempDir java.io.File dir) throws Exception {
+        Models.register(new Model());
+        com.codename1.backend.DataSource pool=com.codename1.backend.DataSource.open(new java.io.File(dir,"ro.db").getAbsolutePath(),1,1000,10000);
+        try {
+            final EntityManager em=EntityManager.open(pool);
+            Session setup=em.openSession();
+            final long id;
+            try { setup.createTables();setup.beginTransaction();Record r=new Record();r.name="kept";setup.persist(r);setup.commitTransaction();id=r.id; }
+            finally { setup.close(); }
+            final Session injected=new com.codename1.impl.backend.TransactionSession(em);
+            final String count="SELECT COUNT(*) FROM managed_record WHERE name=:n";
+            for(final boolean readOnly:new boolean[]{true,false}) {
+                final String name=readOnly?"read-only":"read-write";
+                Long seen=(Long)com.codename1.backend.Transactions.execute(com.codename1.backend.annotations.Propagation.REQUIRED,readOnly,-1,
+                        com.codename1.backend.annotations.Isolation.DEFAULT,()->{
+                    injected.find(Record.class,id).name=name;
+                    return injected.createNativeQuery(count,Long.class).setParameter("n",name).first();
+                });
+                assertEquals(Long.valueOf(readOnly?0:1),seen,name+": query before the end of the transaction");
+                Session check=em.openSession();
+                try { assertEquals(name,check.find(Record.class,id).name,name+": after commit"); }
+                finally { check.close(); }
+            }
+            com.codename1.backend.Transactions.execute(com.codename1.backend.annotations.Propagation.REQUIRED,true,-1,
+                    com.codename1.backend.annotations.Isolation.DEFAULT,()->
+                com.codename1.backend.Transactions.execute(com.codename1.backend.annotations.Propagation.REQUIRED,false,-1,
+                        com.codename1.backend.annotations.Isolation.DEFAULT,()->{
+                    injected.find(Record.class,id).name="joined";
+                    // The joined read-write call reads its own change, as it would in a read-write transaction.
+                    assertEquals(Long.valueOf(1),injected.createNativeQuery(count,Long.class).setParameter("n","joined").first(),"joined call sees its write");
+                    return null; }));
+            Session check=em.openSession();
+            try { assertEquals("joined",check.find(Record.class,id).name,"read-write call joined to a read-only outer"); }
+            finally { check.close(); }
+        } finally { pool.close(); }
+    }
+
     @Test void mergeDoesNotResurrectMissingAssignedVersionedRows() throws Exception {
         for(boolean composite:new boolean[]{false,true}) {
             Database db=Database.open(":memory:");

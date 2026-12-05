@@ -102,6 +102,9 @@ public final class IdentityMigration {
     private UserCredentialRepository credentials;
     private TotpRepository totp;
     private String passwordPrefix;
+    /// Leading text of a bare hash to the `{id}` it is filed under, checked in
+    /// the order added and before [#passwordPrefix].
+    private final java.util.List<String[]> formatPrefixes = new java.util.ArrayList<String[]>();
     private boolean dryRun;
     private MigrationReport report;
     /// The user names this run imported, by their folded key.
@@ -128,6 +131,32 @@ public final class IdentityMigration {
     /// left alone. Null (the default) adds nothing.
     public void setPasswordPrefix(String id) {
         this.passwordPrefix = id;
+    }
+
+    /// Files a bare hash that starts with `marker` under `{id}`, ahead of
+    /// [#setPasswordPrefix(String)]. One framework's table mixes schemes --
+    /// Django's holds `pbkdf2_sha256$` and `argon2$` rows, Werkzeug's
+    /// `pbkdf2:` and `scrypt:` -- and each scheme is a different encoder:
+    ///
+    /// ```java
+    /// migration.addPasswordPrefix("argon2$", "django-argon2");
+    /// migration.addPasswordPrefix("scrypt$", "django-scrypt");
+    /// migration.setPasswordPrefix("django");   // everything else: PBKDF2
+    /// ```
+    public void addPasswordPrefix(String marker, String id) {
+        if (marker == null || marker.length() == 0 || id == null) {
+            throw new IllegalArgumentException("A marker and an id are required");
+        }
+        formatPrefixes.add(new String[] {marker, id});
+    }
+
+    private String prefixFor(String passwordHash) {
+        for (String[] entry : formatPrefixes) {
+            if (passwordHash.startsWith(entry[0])) {
+                return entry[1];
+            }
+        }
+        return passwordPrefix;
     }
 
     public void setFederatedIdentities(FederatedIdentityRepository repository) {
@@ -200,8 +229,8 @@ public final class IdentityMigration {
             stored = unusablePassword();
             reason = "no password was stored; the user signs in another way or sets one";
         } else {
-            stored = passwordPrefix != null && !passwordHash.startsWith("{")
-                    ? "{" + passwordPrefix + "}" + passwordHash : passwordHash;
+            String prefix = passwordHash.startsWith("{") ? null : prefixFor(passwordHash);
+            stored = prefix != null ? "{" + prefix + "}" + passwordHash : passwordHash;
             if (!passwords.isSupported(stored)) {
                 stored = unusablePassword();
                 reason = "the password hash is in a format this server cannot verify; the "

@@ -321,9 +321,6 @@ public class Planner {
         m.capacity = new int[span.days()];
         Horizon h = m.horizon;
         m.now = h.minute(System.currentTimeMillis());
-        for (Site s : sites.findAll()) {
-            m.sites.put(s.getId(), s);
-        }
         Map<String, List<WorkWindow>> weeks = new HashMap<String, List<WorkWindow>>();
         for (WorkWindow w : windows.everyone()) {
             List<WorkWindow> list = weeks.get(w.getTechId());
@@ -410,7 +407,18 @@ public class Planner {
         m.travel = new GeoTravel((int) Math.round(Math.cos(Math.toRadians(lat)) * 1000), 1300, 38, 6);
 
         List<Plan.Visit> visits = new ArrayList<Plan.Visit>();
-        for (Job job : jobs.inSpan(h.origin(), h.end())) {
+        List<Job> inSpan = jobs.inSpan(h.origin(), h.end());
+        // Only the sites the jobs in view name, not every site on file.
+        Set<String> siteIds = new HashSet<String>();
+        for (Job job : inSpan) {
+            siteIds.add(job.getSiteId());
+        }
+        if (!siteIds.isEmpty()) {
+            for (Site s : sites.findByIdIn(new ArrayList<String>(siteIds))) {
+                m.sites.put(s.getId(), s);
+            }
+        }
+        for (Job job : inSpan) {
             // A held job stays out of the model: placed, it would be given a
             // route, and left unplaced it would be reset to UNASSIGNED.
             if (!Catalog.isPlannable(job.getStatus())) {

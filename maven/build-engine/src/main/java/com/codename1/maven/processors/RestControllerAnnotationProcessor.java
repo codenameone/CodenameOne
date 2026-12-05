@@ -381,6 +381,8 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         out.add(CONTROLLER);
         out.add(MVC_CONTROLLER);
         out.add(WEBSOCKET_MAPPING);
+        // A module whose only endpoints are gRPC services still needs the wiring.
+        out.add(BackendGrpc.GRPC_SERVICE);
         out.add(BackendExceptionHandlers.CONTROLLER_ADVICE);
         out.add(BackendExceptionHandlers.REST_CONTROLLER_ADVICE);
         return out;
@@ -1802,7 +1804,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         // would start its listeners.
         if (controllers.isEmpty() && webSockets.isEmpty() && !beans.hasJobs()
                 && !beans.hasListeners() && !beans.hasTools() && !beans.hasManaged()
-                && !beans.hasGraphQL() && !settings.management
+                && !beans.hasGraphQL() && !beans.hasGrpc() && !settings.management
                 && !staticFiles) {
             // NOTHING LEFT, so a marker from an earlier build has to go. Maven
             // keeps target/classes across a build without clean, and returning

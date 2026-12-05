@@ -54,6 +54,18 @@ public final class Tls {
         throw new IllegalStateException(UNSUPPORTED);
     }
 
+    public void requestClientCertificates(int mode, String caPath) throws IOException {
+        throw new IOException(UNSUPPORTED);
+    }
+
+    static byte[] peerCertificate(long session) {
+        return null;
+    }
+
+    static boolean peerVerified(long session) {
+        return false;
+    }
+
     public void close() {
     }
 

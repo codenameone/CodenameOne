@@ -107,6 +107,23 @@ public final class MethodSecurity {
         return a != null && b != null && a.equals(b);
     }
 
+    /// `hasPermission(target, permission)`; denied when the application has no
+    /// `PermissionEvaluator` bean, which the build passes as null.
+    public static boolean hasPermission(Authentication authentication,
+            com.codename1.backend.security.PermissionEvaluator evaluator, Object target,
+            Object permission) {
+        return evaluator != null && authentication != null
+                && evaluator.hasPermission(authentication, target, permission);
+    }
+
+    /// `hasPermission(id, 'Type', permission)`.
+    public static boolean hasPermission(Authentication authentication,
+            com.codename1.backend.security.PermissionEvaluator evaluator, Object id,
+            String type, Object permission) {
+        return evaluator != null && authentication != null
+                && evaluator.hasPermission(authentication, id, type, permission);
+    }
+
     /// The refusal of a call to `method`: a caller who has not signed in is
     /// told to, anybody else is denied.
     public static RuntimeException denied(Authentication authentication, String method) {

@@ -1,0 +1,11 @@
+# Findings StoreAudit raises that were checked and do not apply.
+# Format: <ID> [<path prefix>] -- <reason, written for the App Review notes>
+# History and context: store/review-findings.md
+
+IAP-NO-RESTORE common/src/main/java/com/codenameone/devruntime/MockPurchase.java -- In-app purchase calls are simulated so programs the user writes can run: nothing is sold, no product exists in App Store Connect or Play Console, so there is nothing to restore.
+SUB-NO-MANAGE common/src/main/java/com/codenameone/devruntime/MockPurchase.java -- In-app purchase calls are simulated so programs the user writes can run: nothing is sold, no product exists in App Store Connect or Play Console, so there is nothing to restore.
+SUB-NO-DISCLOSURE common/src/main/java/com/codenameone/devruntime/MockPurchase.java -- In-app purchase calls are simulated so programs the user writes can run: nothing is sold, no product exists in App Store Connect or Play Console, so there is nothing to restore.
+SIWA-MISSING common/src/main/java/com/codename1/social/DeviceRuntimeSocialMocks.java -- Social sign-in calls are simulated with fabricated tokens; the app contacts no identity provider and has no sign-in or accounts of its own, so Sign in with Apple and account deletion do not apply.
+NO-ACCOUNT-DELETION common/src/main/java/com/codename1/social/DeviceRuntimeSocialMocks.java -- Social sign-in calls are simulated with fabricated tokens; the app contacts no identity provider and has no sign-in or accounts of its own, so Sign in with Apple and account deletion do not apply.
+PURPOSE-UNUSED -- The camera, photo, microphone, location and contacts usage descriptions are there for programs the user writes; the app never calls those APIs itself, a prompt appears only when the user's program does, and the result stays on the device.
+DYNAMIC-CODE -- Educational Java editor (2.5.2): every program that runs is source the user can read and edit in the app, compiled and interpreted on the device; nothing is downloaded from a server, and programs from a computer come only from one the user paired with a code.

@@ -65,9 +65,20 @@ import java.util.Set;
 ///   callback. A `static <Self> of(String baseUrl)` factory wires the
 ///   interface to the runtime registry.
 ///
-/// Streaming RPCs (`stream` keyword on request or response) are not
-/// supported in this release and produce a build error pointing at
-/// the offending line.
+/// Streaming RPCs (`stream` keyword on request or response) are a build
+/// error pointing at the offending line in this mode, since the
+/// application client is unary only.
+///
+/// With `-Dcn1.grpc.target=backend` the services are generated for a
+/// Codename One backend instead, and all four RPC shapes are accepted:
+///
+/// - one `<Service>Service` interface per `service`, whose methods carry
+///   `@Rpc`. A `@GrpcService("package.Service")` class that implements it
+///   serves the service; the build wires it to the gRPC server.
+/// - one `<Service>Client` class per `service`, calling it through a
+///   `GrpcChannel`: unary methods return the response, server streaming
+///   returns an `Iterator`, client streaming takes one, and bidirectional
+///   streaming returns the open `GrpcChannel.Call`.
 @Mojo(name = "generate-grpc",
       defaultPhase = LifecyclePhase.NONE,
       requiresProject = true,
@@ -99,6 +110,11 @@ public class GenerateGrpcMojo extends AbstractMojo {
     /// When `true` (default) existing files at the destination are
     /// overwritten. Pass `-Dcn1.grpc.overwrite=false` to keep your
     /// hand-edits and only emit missing files.
+    /// `client` (the default) for an application's `@GrpcClient`, or
+    /// `backend` for a backend's service interface and client.
+    @Parameter(property = "cn1.grpc.target", defaultValue = "client")
+    String grpcTarget;
+
     @Parameter(property = "cn1.grpc.overwrite", defaultValue = "true")
     private boolean overwrite;
 
@@ -131,6 +147,7 @@ public class GenerateGrpcMojo extends AbstractMojo {
         ProtoFile parsed;
         try {
             parsed = new ProtoParser(source, protoFile.getName()).parseFile();
+            parsed.fileName = protoFile.getName();
         } catch (ProtoParseException ppe) {
             throw new MojoFailureException(ppe.getMessage(), ppe);
         }
@@ -141,8 +158,15 @@ public class GenerateGrpcMojo extends AbstractMojo {
                 + " basePackage=" + effectivePackage
                 + " protoPackage=" + (parsed.protoPackage == null ? "(none)" : parsed.protoPackage));
 
+        String mode = effective(grpcTarget, "cn1.grpc.target");
+        boolean backend = "backend".equals(mode);
+        if (!backend && mode != null && mode.length() > 0 && !"client".equals(mode)) {
+            throw new MojoFailureException("cn1.grpc.target is '" + mode
+                    + "'; use client or backend");
+        }
         Generator gen = new Generator(parsed, effectivePackage, outputDirectory, overwrite,
                 emitRecords, getLog());
+        gen.backend = backend;
         try {
             gen.run();
         } catch (IOException ioe) {
@@ -173,6 +197,7 @@ public class GenerateGrpcMojo extends AbstractMojo {
 
     static final class ProtoFile {
         String protoPackage;          // e.g. "helloworld"
+        String fileName;
         final List<ProtoMessage> messages = new ArrayList<ProtoMessage>();
         final List<ProtoEnum> enums = new ArrayList<ProtoEnum>();
         final List<ProtoService> services = new ArrayList<ProtoService>();
@@ -211,6 +236,9 @@ public class GenerateGrpcMojo extends AbstractMojo {
         String name;
         String requestType;
         String responseType;
+        boolean clientStreaming;
+        boolean serverStreaming;
+        int line;
     }
 
     static final class ProtoParseException extends RuntimeException {
@@ -399,9 +427,10 @@ public class GenerateGrpcMojo extends AbstractMojo {
             r.name = readIdent();
             expect('(');
             skipWhitespaceAndComments();
+            r.line = line;
             if (peek("stream")) {
-                throw err("Streaming RPCs are not supported in this release "
-                        + "(service " + serviceName + ".rpc " + r.name + ")");
+                consume("stream");
+                r.clientStreaming = true;
             }
             r.requestType = readDottedIdent();
             expect(')');
@@ -410,8 +439,8 @@ public class GenerateGrpcMojo extends AbstractMojo {
             expect('(');
             skipWhitespaceAndComments();
             if (peek("stream")) {
-                throw err("Streaming RPCs are not supported in this release "
-                        + "(service " + serviceName + ".rpc " + r.name + ")");
+                consume("stream");
+                r.serverStreaming = true;
             }
             r.responseType = readDottedIdent();
             expect(')');
@@ -561,6 +590,8 @@ public class GenerateGrpcMojo extends AbstractMojo {
         private final boolean overwrite;
         private final boolean emitRecords;
         private final org.apache.maven.plugin.logging.Log log;
+        /// Generate for a backend: a service interface and a GrpcChannel client.
+        boolean backend;
 
         /// Simple-name -> kind ("message" | "enum"). Lets a field type
         /// like `Status` (an enum) emit a different ProtoField shape
@@ -599,7 +630,20 @@ public class GenerateGrpcMojo extends AbstractMojo {
                 emitEnum(pkgDir, e, basePackage);
             }
             for (ProtoService s : file.services) {
-                emitService(pkgDir, s);
+                if (backend) {
+                    emitBackendService(pkgDir, s);
+                    emitBackendClient(pkgDir, s);
+                } else {
+                    for (ProtoRpc rpc : s.rpcs) {
+                        if (rpc.clientStreaming || rpc.serverStreaming) {
+                            throw new ProtoParseException(file.fileName + ":" + rpc.line
+                                    + ": streaming RPCs are not supported by the application "
+                                    + "client (service " + s.name + ".rpc " + rpc.name
+                                    + "); generate with -Dcn1.grpc.target=backend for a backend");
+                        }
+                    }
+                    emitService(pkgDir, s);
+                }
             }
 
             log.info("Generated " + file.messages.size() + " @ProtoMessage class(es), "
@@ -779,6 +823,97 @@ public class GenerateGrpcMojo extends AbstractMojo {
             sb.append("    static ").append(className).append(" of(String baseUrl) {\n");
             sb.append("        return GrpcClients.create(").append(className).append(".class, baseUrl);\n");
             sb.append("    }\n");
+            sb.append("}\n");
+            writeFile(f, sb.toString());
+        }
+
+        private String serviceFqn(ProtoService s) {
+            return file.protoPackage == null || file.protoPackage.length() == 0
+                    ? s.name : file.protoPackage + "." + s.name;
+        }
+
+        private void emitBackendService(File dir, ProtoService s) throws IOException {
+            String className = s.name + "Service";
+            File f = new File(dir, className + ".java");
+            if (f.exists() && !overwrite) {
+                return;
+            }
+            String fqn = escapeJava(serviceFqn(s));
+            StringBuilder sb = new StringBuilder(2048);
+            sb.append("// Generated by cn1:generate-grpc.\n");
+            sb.append("package ").append(basePackage).append(";\n\n");
+            sb.append("import com.codename1.annotations.grpc.Rpc;\n");
+            sb.append("import com.codename1.backend.grpc.StreamObserver;\n");
+            sb.append("import java.util.Iterator;\n\n");
+            sb.append("/// The `").append(fqn).append("` service. Serve it from a bean:\n");
+            sb.append("///\n/// ```java\n/// @GrpcService(\"").append(fqn)
+                    .append("\")\n/// public class ").append(s.name).append("Impl implements ")
+                    .append(className).append(" { ... }\n/// ```\n");
+            sb.append("public interface ").append(className).append(" {\n");
+            Set<String> used = new LinkedHashSet<String>();
+            for (ProtoRpc rpc : s.rpcs) {
+                String m = uniqueName(lowerFirst(rpc.name), used);
+                String q = resolveMessageType(rpc.requestType);
+                String a = resolveMessageType(rpc.responseType);
+                sb.append("\n    @Rpc(value = \"").append(escapeJava(rpc.name))
+                        .append("\", service = \"").append(fqn).append("\")\n    ");
+                if (rpc.serverStreaming) {
+                    sb.append("void ").append(m).append('(')
+                            .append(rpc.clientStreaming ? "Iterator<" + q + "> requests" : q + " request")
+                            .append(", StreamObserver<").append(a).append("> responses);\n");
+                } else {
+                    sb.append(a).append(' ').append(m).append('(')
+                            .append(rpc.clientStreaming ? "Iterator<" + q + "> requests" : q + " request")
+                            .append(");\n");
+                }
+            }
+            sb.append("}\n");
+            writeFile(f, sb.toString());
+        }
+
+        private void emitBackendClient(File dir, ProtoService s) throws IOException {
+            String className = s.name + "Client";
+            File f = new File(dir, className + ".java");
+            if (f.exists() && !overwrite) {
+                return;
+            }
+            String fqn = escapeJava(serviceFqn(s));
+            StringBuilder sb = new StringBuilder(2048);
+            sb.append("// Generated by cn1:generate-grpc.\n");
+            sb.append("package ").append(basePackage).append(";\n\n");
+            sb.append("import com.codename1.backend.grpc.GrpcChannel;\n");
+            sb.append("import java.util.Iterator;\n\n");
+            sb.append("/// Calls the `").append(fqn).append("` service through a channel.\n");
+            sb.append("public final class ").append(className).append(" {\n");
+            sb.append("    private final GrpcChannel channel;\n\n");
+            sb.append("    public ").append(className).append("(GrpcChannel channel) {\n");
+            sb.append("        this.channel = channel;\n    }\n");
+            Set<String> used = new LinkedHashSet<String>();
+            for (ProtoRpc rpc : s.rpcs) {
+                String m = uniqueName(lowerFirst(rpc.name), used);
+                String q = resolveMessageType(rpc.requestType);
+                String a = resolveMessageType(rpc.responseType);
+                String path = "\"/" + fqn + "/" + escapeJava(rpc.name) + "\"";
+                String codecs = q + "ProtoCodec.INSTANCE, " + a + "ProtoCodec.INSTANCE";
+                sb.append('\n');
+                if (rpc.clientStreaming && rpc.serverStreaming) {
+                    sb.append("    public GrpcChannel.Call<").append(q).append(", ").append(a)
+                            .append("> ").append(m).append("() {\n        return channel.bidiStreaming(")
+                            .append(path).append(", ").append(codecs).append(");\n    }\n");
+                } else if (rpc.serverStreaming) {
+                    sb.append("    public Iterator<").append(a).append("> ").append(m).append('(')
+                            .append(q).append(" request) {\n        return channel.serverStreaming(")
+                            .append(path).append(", ").append(codecs).append(", request);\n    }\n");
+                } else if (rpc.clientStreaming) {
+                    sb.append("    public ").append(a).append(' ').append(m).append("(Iterator<")
+                            .append(q).append("> requests) {\n        return channel.clientStreaming(")
+                            .append(path).append(", ").append(codecs).append(", requests);\n    }\n");
+                } else {
+                    sb.append("    public ").append(a).append(' ').append(m).append('(').append(q)
+                            .append(" request) {\n        return channel.unary(").append(path)
+                            .append(", ").append(codecs).append(", request);\n    }\n");
+                }
+            }
             sb.append("}\n");
             writeFile(f, sb.toString());
         }

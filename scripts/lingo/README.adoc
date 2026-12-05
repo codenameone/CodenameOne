@@ -1,0 +1,217 @@
+= Lingo
+
+A language learning application and its server, in one Maven project and one
+language. Learners practise speaking with an AI tutor that runs on the phone,
+are scored word by word on their pronunciation, and keep a streak going with
+XP, levels and badges. Teachers publish courses of phrase drills, role-play
+conversations and video lessons, hold live classes over WebRTC, and keep 70% of
+what their paid courses earn. Every completed course ends with a PDF
+certificate the server signs, which anyone can check. Which screens a person
+sees is decided by the roles the server gives their account.
+
+It is a sample of how a Codename One application and a Codename One Backend fit
+together, and the project the Initializr generates when you start from the
+language learning template.
+
+== Start here
+
+https://www.codenameone.com/developer-guide/lingo-users-guide/[The user's guide]
+(link:../../docs/developer-guide/Lingo-Users-Guide.asciidoc[source]) shows the
+application as a learner and a creator see it, with the demo accounts.
+https://www.codenameone.com/developer-guide/lingo-implementors-guide/[The implementor's guide]
+(link:../../docs/developer-guide/Lingo-Implementors-Guide.asciidoc[source])
+explains how it is built and where to change it.
+
+To see it running first, the two commands under <<Running it>> are all it takes.
+
+== The modules
+
+[cols="1,4"]
+|===
+| `shared`
+| The contract: the data classes both sides exchange and the `@RestClient`
+  interfaces that name every call. The app's build generates a client from them
+  and the server's build generates the interfaces it implements, so a change the
+  other side did not follow is a compile error.
+
+| `common`
+| The application. `learn` is the learner's side: today's practice, the
+  catalogue, the three kinds of lesson, rewards, badges, the leaderboard,
+  certificates and the wallet. `studio` is the creator's. `ai` chooses and runs
+  the tutor, `speech` speaks phrases and scores what it hears, and `live` is the
+  live channel and the WebRTC class room. Styled in `src/main/css/theme.css`,
+  whose first block of variables holds the colors and the corner radius
+  everything else is drawn with. The text is in `src/main/l10n`, in English,
+  Spanish, French, German and Hebrew. What it reports to Codename One analytics
+  about how it is used, once the user has agreed, is all in `Telemetry`.
+
+| `backend`
+| The server: accounts and roles, the course catalogue and its seed, progress,
+  XP, streaks and badges, the leaderboard, questions and answers, purchases and
+  the creator's share, live classes and their seats, uploaded video, the signed
+  certificates and the public page that verifies them, the cloud tutor behind
+  the server's own key, push notifications, and a WebSocket that carries live
+  updates and the class rooms' signalling.
+  The data is entity classes in `domain`, read and written by the repository
+  beside each service. The schema is the migration scripts in
+  `src/main/resources/db/migration`, and the same server runs on SQLite,
+  PostgreSQL, MySQL and MariaDB.
+
+|===
+
+There are no platform modules: `common` builds the application for the
+simulator, the desktop, Android, iOS and the browser itself.
+
+== Running it
+
+Start the server on the development profile. It needs nothing installed: the
+database is in memory, push notifications are printed on the console, and the
+cloud tutor answers from rules built into the server.
+
+[source,bash]
+----
+CN1_PROFILE=dev backend/server.sh run
+----
+
+Then run the application in the simulator, from another terminal:
+
+[source,bash]
+----
+mvn verify -Psimulator -DskipTests -Dcodename1.platform=javase
+----
+
+The development profile loads five courses in Spanish and French, two short
+video lessons and a live class, and these accounts, all with the password
+`lingo-demo`:
+
+[cols="2,3"]
+|===
+| `learner@lingo.example` | a learner two lessons into Spanish for Travellers, with a streak
+| `learner2@lingo.example` | a second learner, for the leaderboard and live classes
+| `creator@lingo.example` | a teacher with published courses and a class to hold
+| `admin@lingo.example` | also grants roles and sees every creator's numbers
+|===
+
+Sign in as the creator in one simulator and as a learner in another, start the
+live class from the studio, and join it from the learner's Live tab. On a
+phone, set the server's address on the welcome screen: `localhost` on a phone
+is the phone.
+
+=== In a browser, with nothing installed
+
+The server can host the application itself. Build the browser version once, and
+again when the application changes; it takes about a minute:
+
+[source,bash]
+----
+backend/server.sh web
+CN1_PROFILE=dev backend/server.sh run
+----
+
+Then open `http://localhost:8080/`. `server.sh run --web` does both in one step.
+
+`server.sh web` runs `cn1:backend-webapp`, which builds the application for the
+browser and stages it in `backend/target/webapp`; a server that finds it there
+serves it at `/`, after its own routes. In the browser the application takes the
+page's address as the server's and opens its live channel to the same origin. To
+deploy it, put `backend/target/webapp` beside the server binary as `webapp`.
+
+== What each role does
+
+A learner opens on today: their streak, the XP they still need for the daily
+goal, and the next lesson of the course they are in. A phrase lesson speaks
+each phrase, listens, and colors every word by how well it was heard. A
+conversation lesson is a role-play with the tutor -- ordering a coffee, asking
+the way -- spoken or typed, with corrections as it goes. A video lesson plays
+the teacher's recording. Lessons earn XP, keep the streak, raise the level and
+unlock badges; finishing a course issues its certificate, which they can open,
+share and have checked by anyone at its address. They browse and buy courses,
+ask the teacher questions, take a seat in a live class, and practise freely
+with the tutor.
+
+A creator opens on the studio: what their courses have earned, the learners in
+them, their courses and drafts, and their classes. They write a course, add
+phrase, conversation and video lessons, publish it at a price or free, answer
+questions, schedule a live class and hold it.
+
+An administrator can also grant roles, and sees the studio for every creator.
+
+== What is real and what is simulated
+
+The tutor runs on the phone when it can: the operating system's own model where
+there is one (Apple Intelligence, Gemini Nano), otherwise a 470 MB model the
+learner may download, run with llama.cpp. Only a learner who turns on the cloud
+tutor sends anything to the server, which passes it to Claude when
+`LINGO_AI_KEY` holds a key and otherwise answers from rules. Where none of
+those is available -- the simulator, the tests -- a scripted partner plays the
+scene, so every screen works without a model.
+
+Speech recognition and text to speech are the device's own. The simulator has
+neither, so there a phrase lesson asks for the phrase to be typed and is scored
+the same way.
+
+Payments are simulated: a purchase is recorded, the creator's 70% share is
+credited and nothing is charged. Live classes are real WebRTC between the
+devices, signalled through the server's WebSocket; the media goes peer to
+peer.
+
+Certificates are real PAdES signatures made with the server's key, so any PDF
+reader can check them. With no key configured the server makes a self-signed
+one, and a reader then shows the signature intact but its signer unknown.
+
+Push notifications go through the Codename One push service
+(`lingo.push.app`, `lingo.push.key`). On a development profile they are
+printed on the console instead. A server whose settings are missing still starts
+and logs a configuration error naming each one.
+
+`backend/application.properties` lists every setting a deployment supplies. The
+database is the one named by `DATABASE_URL`: a `postgres://` or `mysql://`
+address, or the path of a SQLite file. Every setting is also read from the
+environment in upper case with `_` for every dot (`LINGO_AI_KEY`). Outside a
+development profile the only account created is the administrator named by
+`lingo.admin.email` and `lingo.admin.password`, who grants the first roles.
+
+== Tests
+
+[source,bash]
+----
+mvn -pl shared,backend -Dcodename1.platform=backend test   # <1>
+mvn -pl shared,backend -Dcodename1.platform=backend test -Dcn1.backend.compiledTests=true   # <2>
+./run-e2e.sh   # <3>
+./check-template.sh   # <4>
+./run-web-e2e.sh   # <5>
+----
+<1> The server's tests, on the JVM.
+<2> The same tests again, translated to a native binary, which is how the server
+    ships.
+<3> Starts the server on the `test` profile and runs the application's tests
+    against it in the simulator: they sign in as a learner and a creator,
+    register, finish a phrase lesson and see their XP rise, and change the
+    settings while a second user acts through the API. The screens they reach
+    are captured in `target/e2e-shots`. Pass `--native` to run them against
+    the compiled server.
+<4> Generates a project from the Initializr template, under another name and
+    package, and builds it.
+<5> Builds the browser version of the application, starts the server hosting
+    it, and drives it in a headless browser: the application loads from the
+    server, signs in as the demo learner and opens its live channel, then signs
+    in as the demo creator and reaches the studio. Needs Node with Playwright and its Chromium (`npm ci` and
+    `npx playwright install chromium` in `scripts/`). Screenshots and logs go
+    to `target/web-e2e`.
+
+`.github/workflows/samples.yml` runs all five, and builds the application for
+Android and iOS through `scripts/build-android-app.sh` and
+`scripts/build-ios-app.sh` with `CN1_APP_DIR=scripts/lingo`.
+
+== The Initializr template
+
+`scripts/sync-initializr-template.py lingo --write` copies this project into the
+Initializr's resources; without `--write` it fails when they differ, which is what
+CI runs. Change the project here, never the copies.
+
+== Licence
+
+Lingo is released under MIT No Attribution (see `LICENSE`), not under the
+GPLv2 with Classpath Exception that covers Codename One itself. Take any of it
+into your own application, under any licence, with no notice to keep. The same
+holds for everything Initializr writes into a generated project.

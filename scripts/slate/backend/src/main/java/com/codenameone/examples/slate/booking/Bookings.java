@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.slate.booking;
 
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Scheduled;
@@ -132,7 +133,8 @@ public class Bookings {
 
     @Transactional(readOnly = true)
     public List<AppointmentDto> history(String client) {
-        return dtos(appointments.history(client, Instant.now()));
+        // Intentional cap: the history screen shows the most recent 100 visits (startsAt desc, id desc).
+        return dtos(appointments.history(client, Instant.now(), new PageRequest(0, 100)));
     }
 
     @Transactional(readOnly = true)

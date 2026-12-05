@@ -20,6 +20,7 @@ package com.codenameone.examples.pulse.repository;
 
 import com.codename1.orm.repository.CrudRepository;
 import com.codename1.orm.repository.Modifying;
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.orm.repository.Param;
 import com.codename1.orm.repository.Query;
 import com.codename1.orm.repository.Repository;
@@ -40,6 +41,12 @@ public interface MembershipRepository extends CrudRepository<Membership, String>
             Instant due);
 
     List<Membership> findByStateIn(List<String> states);
+
+    /// Every membership, a page at a time in id order: pass the last id of the
+    /// previous page ("" for the first). Keyset paging, so a sweep over the
+    /// whole table holds one page and never rescans skipped rows.
+    @Query("select m from Membership m where m.id > :after order by m.id asc")
+    List<Membership> after(@Param("after") String after, PageRequest page);
 
     long countByStateIn(List<String> states);
 

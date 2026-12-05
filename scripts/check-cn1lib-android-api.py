@@ -31,6 +31,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 import zipfile
 
@@ -48,10 +49,16 @@ STUB_GUARDS = [
      'public static void runOnUiThreadAndBlock(final Runnable r)'),
 ]
 
+# Maven Central throttles CI runners by answering 404, not 429, so a pinned
+# artifact that exists reads as missing. Google's mirror of Central is tried
+# before Central itself (as .github/actions/maven-central-mirror does for
+# Maven and Gradle), and every repository is retried before giving up.
 MAVEN_REPOS = [
     'https://dl.google.com/dl/android/maven2',
+    'https://maven-central.storage-download.googleapis.com/maven2',
     'https://repo1.maven.org/maven2',
 ]
+FETCH_ROUNDS = 3
 
 # An "umbrella" artifact carries the version an app declares but none of the
 # classes; the implementation lives in a sibling it pins to the same version.
@@ -112,7 +119,11 @@ def fetch(group, artifact, version, cache):
                                artifact, version)
     for ext in ('aar', 'jar'):
         local = os.path.join(cache, '%s-%s.%s' % (artifact, version, ext))
-        if not os.path.isfile(local):
+        for attempt in range(FETCH_ROUNDS):
+            if os.path.isfile(local):
+                break
+            if attempt:
+                time.sleep(5 * attempt)
             for repo in MAVEN_REPOS:
                 url = '%s/%s.%s' % (repo, base, ext)
                 try:

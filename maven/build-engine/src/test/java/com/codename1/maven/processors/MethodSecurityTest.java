@@ -243,9 +243,11 @@ public class MethodSecurityTest {
 
     @Test
     public void whatIsNotSupportedIsRefusedWithItsReason() throws Exception {
-        refused("hasPermission(#owner, 'read')", "hasPermission(...) is not supported",
-                "@permissions.canRead(authentication, #id)");
-        refused("returnObject == 'x'", "returnObject is not supported", "before the method runs");
+        refused("hasPermission(#owner)", "hasPermission takes (target, permission)");
+        refused("hasPermission(#owner, #owner, 'read')", "takes the type as a quoted name");
+        refused("returnObject == 'x'", "returnObject is read only by @PostAuthorize",
+                "before the method runs");
+        refused("filterObject == 'x'", "filterObject is read only by @PreFilter");
         refused("T(java.lang.Math).abs(1) == 1", "T(...) is not supported");
         refused("#owner.length == 3", "#owner.length is a property chain");
         refused("authentication.details == 'x'", "authentication.details cannot be read");
@@ -427,6 +429,64 @@ public class MethodSecurityTest {
         }
     }
 
+    @Test
+    public void resultChecksFiltersAndPermissionsDecideRealRequests() throws Exception {
+        Map<String, String> s = sample();
+        s.put("com.example.Doc", PKG + "public class Doc {\n"
+                + "    private final String owner; public final String title;\n"
+                + "    public Doc(String owner, String title) { this.owner = owner; this.title = title; }\n"
+                + "    public String getOwner() { return owner; }\n"
+                + "    public String toString() { return title; }\n}\n");
+        s.put("com.example.Perms", PKG + "@Component public class Perms implements PermissionEvaluator {\n"
+                + "    public boolean hasPermission(Authentication a, Object t, Object p) {\n"
+                + "        return t instanceof Doc && \"read\".equals(p)\n"
+                + "            && (((Doc) t).title.startsWith(\"public\") || ((Doc) t).getOwner().equals(a.getName()));\n"
+                + "    }\n"
+                + "    public boolean hasPermission(Authentication a, Object id, String type, Object p) {\n"
+                + "        return \"Doc\".equals(type) && Long.valueOf(7L).equals(id);\n"
+                + "    }\n}\n");
+        s.put("com.example.Docs", PKG + "@Component public class Docs {\n"
+                + "    @PostAuthorize(\"returnObject.owner == authentication.name or hasRole('ADMIN')\")\n"
+                + "    public Doc load(@P(\"who\") String who) { return new Doc(who, \"t\"); }\n"
+                + "    @PostFilter(\"hasPermission(filterObject, 'read')\")\n"
+                + "    public List<Doc> all() {\n"
+                + "        return new ArrayList<Doc>(Arrays.asList(new Doc(\"ada\", \"a\"),\n"
+                + "            new Doc(\"root\", \"r\"), new Doc(\"root\", \"public-r\")));\n    }\n"
+                + "    @PreFilter(\"filterObject != 'secret'\")\n"
+                + "    public String join(@P(\"words\") String[] words) { return Arrays.asList(words).toString(); }\n"
+                + "    @PreAuthorize(\"hasPermission(#id, 'Doc', 'read')\")\n"
+                + "    public String byId(@P(\"id\") long id) { return \"doc \" + id; }\n}\n");
+        s.put("com.example.DocApi", PKG + "@RestController public class DocApi {\n"
+                + "    private final Docs docs;\n"
+                + "    public DocApi(Docs docs) { this.docs = docs; }\n"
+                + "    @GetMapping(\"/doc\") public String doc(@RequestParam(\"o\") String o) { return docs.load(o).getOwner(); }\n"
+                + "    @GetMapping(\"/docs\") public String docs() { return docs.all().toString(); }\n"
+                + "    @GetMapping(\"/join\") public String join() { return docs.join(new String[] {\"a\", \"secret\", \"b\"}); }\n"
+                + "    @GetMapping(\"/byid\") public String byId(@RequestParam(\"id\") long id) { return docs.byId(id); }\n"
+                + "}\n");
+        File classes = compile(s);
+        RestControllerAnnotationProcessor proc = new RestControllerAnnotationProcessor();
+        proc.setDevTools(false);
+        assertNoErrors(process(classes, proc));
+        proc.generateWiring("com.example");
+        URLClassLoader loader = new URLClassLoader(new URL[] {classes.toURI().toURL()},
+                getClass().getClassLoader());
+        int port = freePort();
+        Backend server = start(loader, port);
+        try {
+            assertEquals("ada", call(port, "/doc?o=ada", "ada"));
+            assertTrue(call(port, "/doc?o=bob", "ada"), call(port, "/doc?o=bob", "ada").startsWith("HTTP 403"));
+            assertEquals("bob", call(port, "/doc?o=bob", "root"));
+            assertEquals("[a, public-r]", call(port, "/docs", "ada"));
+            assertEquals("[r, public-r]", call(port, "/docs", "root"));
+            assertEquals("[a, b]", call(port, "/join", "ada"));
+            assertEquals("doc 7", call(port, "/byid?id=7", "ada"));
+            assertTrue(call(port, "/byid?id=8", "ada").startsWith("HTTP 403"));
+        } finally {
+            server.stop();
+        }
+    }
+
     // -------------------------------------------------------------- build errors
 
     private String errors(Map<String, String> sources) throws Exception {
@@ -447,14 +507,10 @@ public class MethodSecurityTest {
     @Test
     public void whatTheBuildCannotApplyIsABuildError() throws Exception {
         Map<String, String> s = sample();
-        s.put("com.example.PostAuthorize", "package com.example;\n"
-                + "public @interface PostAuthorize { String value(); }\n");
-        s.put("com.example.PreFilter", "package com.example;\n"
-                + "public @interface PreFilter { String value(); }\n");
         s.put("com.example.Late", PKG + "@Component public class Late {\n"
-                + "    @PostAuthorize(\"returnObject == 'x'\") public String a() { return \"\"; }\n"
-                + "    @PreFilter(\"filterObject == 'x'\") public void b(List<String> l) { }\n"
-                + "    @PreAuthorize(\"hasPermission(#x, 'read')\") public void c(@P(\"x\") String x) { }\n"
+                + "    @PostAuthorize(\"returnObject == 'x'\") public void a() { }\n"
+                + "    @PreFilter(\"filterObject == 'x'\") public void b(Map<String, String> l) { }\n"
+                + "    @PostFilter(\"filterObject.nope == 'x'\") public List<String> c() { return null; }\n"
                 + "    @PreAuthorize(\"permitAll\") @DenyAll public void d() { }\n"
                 + "    @PreAuthorize(\"isAuthenticated()\") @PostConstruct public void e() { }\n"
                 + "    @Secured({}) public void f() { }\n"
@@ -468,12 +524,11 @@ public class MethodSecurityTest {
                 + "}\n");
         s.put("com.example.Closed", PKG + "@RolesAllowed(\"ADMIN\") public interface Closed { }\n");
         String errors = errors(s);
-        assertTrue(errors, errors.contains("@PostAuthorize on com.example.Late.a is not "
-                + "supported: the check is compiled in before the method runs"));
-        assertTrue(errors, errors.contains("@PreFilter on com.example.Late.b is not supported: "
-                + "the build does not rewrite a method's collections"));
-        assertTrue(errors, errors.contains("@PreAuthorize(\"hasPermission(#x, 'read')\") on "
-                + "com.example.Late.c: hasPermission(...) is not supported"));
+        assertTrue(errors, errors.contains("com.example.Late.a returns nothing, so there is "
+                + "no returnObject to check"));
+        assertTrue(errors, errors.contains("b takes no Collection or array to filter"));
+        assertTrue(errors, errors.contains("filterObject.nope cannot be read: java.lang.String "
+                + "has no public getNope()"));
         assertTrue(errors, errors.contains("carries both @PreAuthorize and @DenyAll"));
         assertTrue(errors, errors.contains("com.example.Late.e is called by the server while "
                 + "it builds and destroys its beans"));

@@ -114,7 +114,13 @@ public final class WebAuthnAuthenticationFilter implements SecurityFilter {
         }
         // Two factors in one when the authenticator verified the user; one
         // when it did not, and the chain's second factor then applies.
-        return signIn.success(request, authentication, successHandler, verified);
+        try {
+            return signIn.success(request, authentication, successHandler, verified);
+        } catch (SessionAuthenticationException refused) {
+            // maxSessionsPreventsLogin: refused like bad credentials.
+            signIn.failure(request);
+            return failureHandler.onAuthenticationFailure(request, refused);
+        }
     }
 
     private HttpServer.Response options(HttpServer.Request request) {

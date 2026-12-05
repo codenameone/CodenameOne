@@ -15,8 +15,10 @@ end = s.index('@end', s.index('@implementation CN1CameraPreviewView')) + len('@e
 (target / 'PreviewProduction.inc').write_text(s[start:end])
 PY
 SRC="$ROOT/scripts/camera-regression/apple/PreviewLayoutTest.m"
-# Check both the manual ownership build and the ARC build.
-for OWNERSHIP in -fno-objc-arc -fobjc-arc; do
+# Manual reference counting only: the port builds with CLANG_ENABLE_OBJC_ARC = NO,
+# and an ARC build checks a memory model the app never ships with
+# (scripts/check-ios-mrc-block-writes.py --arc-flags enforces this).
+for OWNERSHIP in -fno-objc-arc; do
     xcrun --sdk macosx clang "$OWNERSHIP" -Werror -Wno-deprecated-declarations \
         -I "$TMP" -framework AppKit -framework AVFoundation -framework QuartzCore -framework CoreGraphics \
         "$SRC" -o "$TMP/preview-test"
@@ -25,7 +27,7 @@ done
 if [ -n "${1:-}" ]; then
     APP="$TMP/CameraPreviewTest.app"
     mkdir -p "$APP"
-    xcrun --sdk iphonesimulator clang -fobjc-arc -Werror -Wno-deprecated-declarations \
+    xcrun --sdk iphonesimulator clang -fno-objc-arc -Werror -Wno-deprecated-declarations \
         -target arm64-apple-ios15.0-simulator \
         -isysroot "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
         -I "$TMP" -framework UIKit -framework AVFoundation -framework QuartzCore -framework CoreGraphics \

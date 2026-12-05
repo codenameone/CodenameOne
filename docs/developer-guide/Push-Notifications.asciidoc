@@ -104,6 +104,8 @@ Every `PushListener` and `PushRegistrationSink` callback runs on the Codename On
 * `onMessage()` receives one parsed schema-3 envelope. A foreground notification can arrive immediately. A visible background notification normally arrives after the user opens it.
 * `onError()` reports registration and envelope errors. Use `PushError.getCode()` for decisions; diagnostic text isn't a stable contract.
 
+A message that arrives while the application is inside a blocking call on the EDT, such as a modal `Dialog` or `invokeAndBlock()`, is held until that call returns, so a notification tap that launches the app can't run its listener in the middle of startup code. `Push.setDeliveryDeferred(false)` turns this off; see <<LifecycleNoBlocking>>.
+
 Native ports preserve a cold-start notification until the runtime can deliver it. If the runtime starts before the application calls `register()`, `PushClient` keeps a bounded process-local queue and replays it after activation. If the application never registers its client, it has provided no listener and can't expect application callbacks. Silent/background execution remains subject to each OS's power and scheduling rules, so refresh authoritative state whenever the application resumes.
 
 === Build a message

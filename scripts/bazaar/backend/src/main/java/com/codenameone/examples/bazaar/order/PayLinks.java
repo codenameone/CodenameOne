@@ -133,7 +133,8 @@ public class PayLinks {
     /// The order a token pays, or 404 when the token is forged, expired,
     /// replaced or used, or its order no longer awaits payment. One answer
     /// for all of them, so a guess learns nothing.
-    @Transactional(readOnly = true)
+    // Read-write: the store's signing secret is made on first use.
+    @Transactional
     public StoreOrder resolve(String token) throws IOException {
         Map row = row(token);
         StoreOrder order = row == null ? null : orderRows.findById(Rows.text(row.get("order_id")));

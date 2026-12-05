@@ -151,6 +151,11 @@ public final class HttpServer {
         int peerFd = -1;
         /// Whether this server terminated TLS for the connection.
         boolean overTls;
+        // The connection's TLS session, for the client certificate; 0 in plaintext.
+        long tlsSession;
+        private boolean certificateResolved;
+        private byte[] peerCertificate;
+        private boolean peerCertificateVerified;
         /// Whose word is taken for the forwarding headers; null for nobody's.
         ForwardedHeaders forwarded;
         /// The peer's address once asked for; see [#getPeerAddress].
@@ -657,6 +662,10 @@ public final class HttpServer {
             this.sessions = null;
             this.peerFd = -1;
             this.overTls = false;
+            this.tlsSession = 0;
+            this.certificateResolved = false;
+            this.peerCertificate = null;
+            this.peerCertificateVerified = false;
             this.forwarded = null;
             this.peerBytes = null;
             this.peerResolved = false;
@@ -709,6 +718,50 @@ public final class HttpServer {
                 return ForwardedHeaders.format(peer);
             }
             return ForwardedHeaders.format(forwarded.client(peer, getHeader("X-Forwarded-For")));
+        }
+
+        /// The certificate the client authenticated the connection with, as
+        /// DER, or null when it presented none.
+        ///
+        /// With TLS terminated here, that is the handshake's (see
+        /// `cn1.server.tls.clientAuth`). Behind a TLS-terminating proxy, it is
+        /// what a trusted proxy forwarded in the header
+        /// `cn1.server.clientCertificateHeader` names; from any other peer
+        /// that header is ignored, because it is the client's own claim.
+        public byte[] getPeerCertificate() {
+            resolveCertificate();
+            return peerCertificate == null ? null : (byte[]) peerCertificate.clone();
+        }
+
+        /// Whether [#getPeerCertificate] chained to a trusted certificate
+        /// authority: `cn1.server.tls.clientCa` here, or the proxy's own
+        /// check, which it reports in `cn1.server.clientCertificateVerifyHeader`.
+        public boolean isPeerCertificateVerified() {
+            resolveCertificate();
+            return peerCertificateVerified;
+        }
+
+        private void resolveCertificate() {
+            if (certificateResolved) {
+                return;
+            }
+            certificateResolved = true;
+            if (tlsSession != 0) {
+                peerCertificate = Tls.peerCertificate(tlsSession);
+                peerCertificateVerified = peerCertificate != null && Tls.peerVerified(tlsSession);
+                return;
+            }
+            if (forwarded == null || forwarded.certificateHeader() == null || !forwarded.trusts(peer())) {
+                return;
+            }
+            String header = getHeader(forwarded.certificateHeader());
+            if (header == null) {
+                return;
+            }
+            peerCertificate = ForwardedHeaders.certificate(header);
+            String verify = forwarded.certificateVerifyHeader() == null ? null
+                    : getHeader(forwarded.certificateVerifyHeader());
+            peerCertificateVerified = peerCertificate != null && "SUCCESS".equals(verify);
         }
 
         /// Whether the client reached this request's server over TLS: this
@@ -899,6 +952,10 @@ public final class HttpServer {
             this.sessions = null;
             this.peerFd = -1;
             this.overTls = false;
+            this.tlsSession = 0;
+            this.certificateResolved = false;
+            this.peerCertificate = null;
+            this.peerCertificateVerified = false;
             this.forwarded = null;
             this.peerBytes = null;
             this.peerResolved = false;
@@ -1373,8 +1430,9 @@ public final class HttpServer {
 
         /// A request parameter, as `@RequestParam` reads it and as a servlet
         /// container does: the query string first, then the fields of a form body
-        /// -- `application/x-www-form-urlencoded`, or the parts of a
-        /// `multipart/form-data` one that are not files. Null when neither has it.
+        /// -- `application/x-www-form-urlencoded`, the parts of a
+        /// `multipart/form-data` one that are not files, or the `name=value`
+        /// lines of a `text/plain` one. Null when neither has it.
         ///
         /// @throws IllegalArgumentException when the body says it is multipart and
         /// is not well formed, as [#getParts] does; read as "no such field", a
@@ -1394,6 +1452,8 @@ public final class HttpServer {
             String type = getHeader("Content-Type");
             if (Multipart.isForm(type)) {
                 out.addAll(Multipart.formValues(getBody(), name));
+            } else if (Multipart.isTextPlain(type)) {
+                out.addAll(Multipart.textPlainValues(getBody(), name));
             } else if (Multipart.isMultipart(type)) {
                 for (Object each : getParts()) {
                     Part p = (Part) each;
@@ -1413,6 +1473,10 @@ public final class HttpServer {
             String type = getHeader("Content-Type");
             if (Multipart.isForm(type)) {
                 return Multipart.formValue(getBody(), name);
+            }
+            if (Multipart.isTextPlain(type)) {
+                List<String> values = Multipart.textPlainValues(getBody(), name);
+                return values.isEmpty() ? null : values.get(0);
             }
             if (Multipart.isMultipart(type)) {
                 Part p = getPart(name);
@@ -6940,6 +7004,7 @@ public final class HttpServer {
 
             request.peerFd = fd;
             request.overTls = tls != null;
+            request.tlsSession = session;
             request.forwarded = forwardedHeaders;
             boolean keepAlive = wantsKeepAlive(request);
             // BEFORE the handler, or the generated router answers 404 for a path
@@ -7321,6 +7386,14 @@ public final class HttpServer {
                     requestsServed.incrementAndGet();
                     continue;
                 }
+                if (stream.isStreaming()) {
+                    // A gRPC call: its request messages arrive while it runs, so
+                    // it is served here, on this connection's turn, before any of
+                    // the body handling below, which waits for a whole body.
+                    serveGrpc(fd, session, h2, stream, headers);
+                    requestsServed.incrementAndGet();
+                    continue;
+                }
                 byte[] h2RequestBody = stream.getBody();
                 // A body past the spool threshold arrived in a file (the native
                 // receiver spools under the same limits as HTTP/1). Binary and
@@ -7449,6 +7522,7 @@ public final class HttpServer {
                 }
                 request.peerFd = fd;
                 request.overTls = tls != null;
+                request.tlsSession = session;
                 request.forwarded = forwardedHeaders;
                 Response response;
                 inFlightRequests.incrementAndGet();
@@ -7903,6 +7977,145 @@ public final class HttpServer {
             }
         }
         return true;
+    }
+
+    /// Lets the handler a server is started with hand it a gRPC server, which
+    /// then answers every gRPC call on an HTTP/2 stream.
+    interface GrpcHosting {
+        /// The gRPC server, or null when the application has none.
+        com.codename1.backend.grpc.GrpcServer grpcServer();
+    }
+
+    /// Serves one gRPC call on an HTTP/2 stream. Without a gRPC server the call
+    /// is answered UNIMPLEMENTED, as a gRPC client expects, never a 404 page.
+    private void serveGrpc(int fd, long session, Http2 h2, Http2.Stream stream, Map headers) {
+        com.codename1.backend.grpc.GrpcServer grpc = handler instanceof GrpcHosting
+                ? ((GrpcHosting) handler).grpcServer() : null;
+        Map<String, String> lines = new LinkedHashMap<String, String>();
+        for (Object o : headers.entrySet()) {
+            Map.Entry e = (Map.Entry) o;
+            Object k = e.getKey();
+            Object v = e.getValue();
+            if (k != null && v != null) {
+                lines.put(String.valueOf(k), String.valueOf(v));
+            }
+        }
+        H2GrpcTransport transport = new H2GrpcTransport(fd, session, h2, stream.getId());
+        if (grpc == null) {
+            grpc = new com.codename1.backend.grpc.GrpcServer();
+        }
+        String path = stream.getPath();
+        grpc.serve(transport, path == null ? "/" : path, lines);
+        try {
+            flushHttp2(fd, session, h2);
+        } catch (IOException gone) {
+            trace("fd=" + fd + " gRPC flush failed: " + gone);
+        }
+    }
+
+    /// One gRPC call over an HTTP/2 stream. Reading waits for the peer by
+    /// reading the connection, which also takes in other streams' frames; they
+    /// are served when this call ends.
+    private final class H2GrpcTransport implements com.codename1.backend.grpc.GrpcServerTransport {
+        private final int fd;
+        private final long session;
+        private final Http2 h2;
+        private final int id;
+        private final byte[] incoming = new byte[16384];
+
+        H2GrpcTransport(int fd, long session, Http2 h2, int id) {
+            this.fd = fd;
+            this.session = session;
+            this.h2 = h2;
+            this.id = id;
+        }
+
+        @Override
+        public byte[] read() throws IOException {
+            for (;;) {
+                byte[] data = h2.takeData(id);
+                if (data != null && data.length > 0) {
+                    return data;
+                }
+                int state = h2.remoteState(id);
+                if (state > 0) {
+                    data = h2.takeData(id);
+                    return data != null && data.length > 0 ? data : null;
+                }
+                if (state < 0) {
+                    throw new IOException("the gRPC stream was reset");
+                }
+                pump();
+            }
+        }
+
+        private void pump() throws IOException {
+            flushHttp2(fd, session, h2);
+            int n = readFrom(fd, session, incoming, 0, incoming.length);
+            if (n <= 0) {
+                throw new IOException("HTTP/2 connection closed");
+            }
+            h2.receive(incoming, 0, n);
+        }
+
+        private void drain() throws IOException {
+            for (;;) {
+                flushHttp2(fd, session, h2);
+                int pending = h2.streamPending(id);
+                if (pending < 0) {
+                    throw new IOException("the gRPC stream was reset");
+                }
+                if (pending == 0) {
+                    return;
+                }
+                int n = readFrom(fd, session, incoming, 0, incoming.length);
+                if (n <= 0) {
+                    throw new IOException("HTTP/2 connection closed");
+                }
+                h2.receive(incoming, 0, n);
+            }
+        }
+
+        @Override
+        public void sendHeaders(String contentType, List<String> lines) throws IOException {
+            if (!h2.respondStream(id, 200, contentType, new ArrayList(lines))) {
+                throw new IOException("over the response body budget");
+            }
+        }
+
+        @Override
+        public void send(byte[] data) throws IOException {
+            int at = 0;
+            while (at < data.length) {
+                int len = Math.min(16384, data.length - at);
+                byte[] chunk = new byte[len];
+                System.arraycopy(data, at, chunk, 0, len);
+                h2.streamChunk(id, chunk, len, false);
+                drain();
+                at += len;
+            }
+        }
+
+        @Override
+        public void finish(List<String> trailers) throws IOException {
+            if (trailers == null) {
+                h2.streamChunk(id, new byte[0], 0, true);
+            } else {
+                h2.streamEnd(id, new ArrayList(trailers));
+            }
+            flushHttp2(fd, session, h2);
+        }
+
+        @Override
+        public void trailersOnly(String contentType, List<String> lines) throws IOException {
+            h2.respond(id, 200, contentType, new ArrayList(lines), null);
+            flushHttp2(fd, session, h2);
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return h2.remoteState(id) < 0;
+        }
     }
 
     private void flushHttp2(int fd, long session, Http2 h2) throws IOException {

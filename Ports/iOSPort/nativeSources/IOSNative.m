@@ -4390,9 +4390,13 @@ void com_codename1_impl_ios_IOSNative_execute___java_lang_String(CN1_THREAD_STAT
     });
 #else
 #if !TARGET_OS_WATCH && !TARGET_OS_TV
+    // Retained for the main-queue block below: toNSString's result is
+    // autoreleased into this thread's pool, which may drain first. This was
+    // #ifdef CN1_USE_ARC, which is backwards -- the port builds without ARC.
     __block NSString* ns = toNSString(CN1_THREAD_STATE_PASS_ARG n1);
-#ifdef CN1_USE_ARC
+#ifndef CN1_USE_ARC
     [ns retain];
+    NSString* retainedNs = ns;
 #endif
     dispatch_async(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
@@ -4415,8 +4419,9 @@ void com_codename1_impl_ios_IOSNative_execute___java_lang_String(CN1_THREAD_STAT
                 [[UIApplication sharedApplication] openURL:url];
             }
         }
-#ifdef CN1_USE_ARC
-        [ns release];
+#ifndef CN1_USE_ARC
+        // ns may have been reassigned to an autoreleased substring above.
+        [retainedNs release];
 #endif
         POOL_END();
     });
@@ -4693,6 +4698,198 @@ void com_codename1_impl_ios_IOSNative_setDisableScreenshots___boolean(CN1_THREAD
 extern void vibrateDevice();
 void com_codename1_impl_ios_IOSNative_vibrate___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT duration) {
     vibrateDevice();
+}
+
+// ---- Device services: com.codename1.ui.Haptics, com.codename1.system.Battery
+// and ScreenBrightness. iOS only; watchOS, tvOS and the macOS port answer
+// "unsupported" and the Java side falls back. The type constants mirror
+// com.codename1.ui.Haptics.
+#define CN1_HAPTIC_LIGHT 1
+#define CN1_HAPTIC_MEDIUM 2
+#define CN1_HAPTIC_HEAVY 3
+#define CN1_HAPTIC_SOFT 4
+#define CN1_HAPTIC_RIGID 5
+#define CN1_HAPTIC_SELECTION 10
+#define CN1_HAPTIC_SUCCESS 20
+#define CN1_HAPTIC_WARNING 21
+#define CN1_HAPTIC_ERROR 22
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_isHapticsSupported___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS
+    return JAVA_TRUE;
+#else
+    return JAVA_FALSE;
+#endif
+}
+
+void com_codename1_impl_ios_IOSFeatureNative_hapticFeedback___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT type) {
+#if TARGET_OS_IOS
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (type == CN1_HAPTIC_SELECTION) {
+            UISelectionFeedbackGenerator *g = [[UISelectionFeedbackGenerator alloc] init];
+            [g selectionChanged];
+#ifndef CN1_USE_ARC
+            [g release];
+#endif
+            return;
+        }
+        if (type >= CN1_HAPTIC_SUCCESS && type <= CN1_HAPTIC_ERROR) {
+            UINotificationFeedbackGenerator *g = [[UINotificationFeedbackGenerator alloc] init];
+            UINotificationFeedbackType t = UINotificationFeedbackTypeSuccess;
+            if (type == CN1_HAPTIC_WARNING) {
+                t = UINotificationFeedbackTypeWarning;
+            } else if (type == CN1_HAPTIC_ERROR) {
+                t = UINotificationFeedbackTypeError;
+            }
+            [g notificationOccurred:t];
+#ifndef CN1_USE_ARC
+            [g release];
+#endif
+            return;
+        }
+        UIImpactFeedbackStyle style = UIImpactFeedbackStyleMedium;
+        if (type == CN1_HAPTIC_LIGHT) {
+            style = UIImpactFeedbackStyleLight;
+        } else if (type == CN1_HAPTIC_HEAVY) {
+            style = UIImpactFeedbackStyleHeavy;
+        } else if (type == CN1_HAPTIC_SOFT || type == CN1_HAPTIC_RIGID) {
+            if (@available(iOS 13.0, *)) {
+                style = type == CN1_HAPTIC_SOFT ? UIImpactFeedbackStyleSoft : UIImpactFeedbackStyleRigid;
+            }
+        }
+        UIImpactFeedbackGenerator *g = [[UIImpactFeedbackGenerator alloc] initWithStyle:style];
+        [g impactOccurred];
+#ifndef CN1_USE_ARC
+        [g release];
+#endif
+    });
+#endif
+}
+
+JAVA_FLOAT com_codename1_impl_ios_IOSFeatureNative_getScreenBrightness___R_float(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS
+    return (JAVA_FLOAT)[UIScreen mainScreen].brightness;
+#else
+    return -1;
+#endif
+}
+
+#if TARGET_OS_IOS
+static CGFloat cn1SystemBrightness = -1;
+#endif
+
+void com_codename1_impl_ios_IOSFeatureNative_setScreenBrightness___float(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_FLOAT level) {
+#if TARGET_OS_IOS
+    dispatch_async(dispatch_get_main_queue(), ^{
+        // iOS has no per-window brightness: remember the system value the
+        // first time so a negative level can restore it.
+        if (level < 0) {
+            if (cn1SystemBrightness >= 0) {
+                [UIScreen mainScreen].brightness = cn1SystemBrightness;
+                cn1SystemBrightness = -1;
+            }
+            return;
+        }
+        if (cn1SystemBrightness < 0) {
+            cn1SystemBrightness = [UIScreen mainScreen].brightness;
+        }
+        [UIScreen mainScreen].brightness = level;
+    });
+#endif
+}
+
+#if TARGET_OS_IOS
+@interface CN1PhotoSaveTarget : NSObject
+@property (nonatomic, assign) int requestId;
+@end
+
+@implementation CN1PhotoSaveTarget
+- (void)saved:(id)item didFinishSavingWithError:(NSError *)error contextInfo:(void *)ctx {
+    com_codename1_impl_ios_IOSImplementation_mediaLibrarySaved___int_boolean(CN1_THREAD_GET_STATE_PASS_ARG self.requestId, error == nil ? JAVA_TRUE : JAVA_FALSE);
+    CFRelease((BRIDGE_CAST CFTypeRef)self);
+}
+@end
+#endif
+
+// UIKit's camera roll save functions need only the
+// NSPhotoLibraryAddUsageDescription string that PlatformFeatureCatalog adds
+// for com.codename1.media.MediaLibrary, and no framework beyond UIKit. The
+// catalog's string turns on INCLUDE_PHOTOLIBRARYADD_USAGE; without it the calls
+// are not compiled, so an app that never saves to the library does not
+// reference the API with no purpose string (ITMS-90683).
+void com_codename1_impl_ios_IOSFeatureNative_saveToPhotoLibrary___java_lang_String_boolean_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT path, JAVA_BOOLEAN video, JAVA_INT requestId) {
+#if TARGET_OS_IOS && defined(INCLUDE_PHOTOLIBRARYADD_USAGE)
+    NSString *file = toNSString(CN1_THREAD_STATE_PASS_ARG path);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        CN1PhotoSaveTarget *target = [[CN1PhotoSaveTarget alloc] init];
+        target.requestId = requestId;
+        // Held until the completion selector releases it.
+        CFRetain((BRIDGE_CAST CFTypeRef)target);
+#if !__has_feature(objc_arc)
+        [target release];
+#endif
+        if (video) {
+            if (file == nil || !UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(file)) {
+                com_codename1_impl_ios_IOSImplementation_mediaLibrarySaved___int_boolean(CN1_THREAD_GET_STATE_PASS_ARG requestId, JAVA_FALSE);
+                CFRelease((BRIDGE_CAST CFTypeRef)target);
+                return;
+            }
+            UISaveVideoAtPathToSavedPhotosAlbum(file, target, @selector(saved:didFinishSavingWithError:contextInfo:), NULL);
+        } else {
+            UIImage *img = file == nil ? nil : [UIImage imageWithContentsOfFile:file];
+            if (img == nil) {
+                com_codename1_impl_ios_IOSImplementation_mediaLibrarySaved___int_boolean(CN1_THREAD_GET_STATE_PASS_ARG requestId, JAVA_FALSE);
+                CFRelease((BRIDGE_CAST CFTypeRef)target);
+                return;
+            }
+            UIImageWriteToSavedPhotosAlbum(img, target, @selector(saved:didFinishSavingWithError:contextInfo:), NULL);
+        }
+    });
+#else
+    com_codename1_impl_ios_IOSImplementation_mediaLibrarySaved___int_boolean(CN1_THREAD_GET_STATE_PASS_ARG requestId, JAVA_FALSE);
+#endif
+}
+
+JAVA_INT com_codename1_impl_ios_IOSFeatureNative_getBatteryLevel___R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS
+    UIDevice *d = [UIDevice currentDevice];
+    if (!d.batteryMonitoringEnabled) {
+        d.batteryMonitoringEnabled = YES;
+    }
+    float level = d.batteryLevel;
+    if (level < 0) {
+        return -1;
+    }
+    return (JAVA_INT)(level * 100 + 0.5f);
+#else
+    return -1;
+#endif
+}
+
+JAVA_INT com_codename1_impl_ios_IOSFeatureNative_getBatteryState___R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS
+    UIDevice *d = [UIDevice currentDevice];
+    if (!d.batteryMonitoringEnabled) {
+        d.batteryMonitoringEnabled = YES;
+    }
+    // Values mirror com.codename1.system.Battery.STATE_*.
+    switch (d.batteryState) {
+        case UIDeviceBatteryStateUnplugged: return 1;
+        case UIDeviceBatteryStateCharging: return 2;
+        case UIDeviceBatteryStateFull: return 3;
+        default: return 0;
+    }
+#else
+    return 0;
+#endif
+}
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_isLowPowerMode___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS
+    return [NSProcessInfo processInfo].lowPowerModeEnabled ? JAVA_TRUE : JAVA_FALSE;
+#else
+    return JAVA_FALSE;
+#endif
 }
 
 // ---- CoreMotion backed motion sensors (com.codename1.sensors) ----
@@ -9405,11 +9602,11 @@ static NSString *cn1FileDialogCopyToTemp(NSURL *url) {
                 NSError *copyError = nil;
                 copied = [[NSFileManager defaultManager] copyItemAtURL:readURL toURL:destinationURL error:&copyError];
                 if (!copied) {
-                    error = copyError;
+                    error = copyError; // mrr: the accessor runs synchronously, inside this function's pool
                 }
             }];
             if (coordError != nil && error == nil) {
-                error = coordError;
+                error = coordError; // mrr: the accessor block already ran, synchronously
             }
 #if !__has_feature(objc_arc)
             [coordinator release];
@@ -11759,7 +11956,9 @@ static BOOL cn1_renderViewIntoContext(CN1View *renderView, CN1View *rootView, CG
                 __block BOOL snapshotComplete = NO;
                 [webView takeSnapshotWithConfiguration:config completionHandler:^(CN1Image * _Nullable image, NSError * _Nullable error) {
                     if (image != nil) {
-                        snapshotImage = image;
+                        // Retained: the handler runs from the run loop pumped
+                        // below, whose pool may drain before the image is drawn.
+                        snapshotImage = [image retain];
                     } else if (error != nil) {
                         NSLog(@"WKWebView snapshot failed: %@", error);
                     }
@@ -11793,6 +11992,7 @@ static BOOL cn1_renderViewIntoContext(CN1View *renderView, CN1View *rootView, CG
                     [snapshotImage drawInRect:CGRectMake(0, 0, localBounds.size.width, localBounds.size.height)];
                     drawn = YES;
                 }
+                [snapshotImage release];
             }
         }
 #endif
@@ -12102,6 +12302,14 @@ void com_codename1_impl_ios_IOSNative_screenshot__(CN1_THREAD_STATE_MULTI_ARG JA
 #ifndef CN1_USE_ARC
         [wpng retain];
 #endif
+        // Logged here, on the main thread: wimg is autoreleased into this
+        // thread's pool and must not be read after the block returns.
+        if (wpng == nil || [wpng length] == 0) {
+            int logicalW = wv != nil ? [wv logicalWidth] : -1;
+            int logicalH = wv != nil ? [wv logicalHeight] : -1;
+            NSLog(@"CN1SS:ERR:native watch screenshot failed renderingView=%@ image=%@ logical=%dx%d",
+                  wv, wimg, logicalW, logicalH);
+        }
     };
     // CN1SS screenshot requests originate from Java callbacks and are not
     // guaranteed to already be on the watch UI thread.
@@ -12109,12 +12317,6 @@ void com_codename1_impl_ios_IOSNative_screenshot__(CN1_THREAD_STATE_MULTI_ARG JA
         captureWatchFrame();
     } else {
         dispatch_sync(dispatch_get_main_queue(), captureWatchFrame);
-    }
-    if (wpng == nil || [wpng length] == 0) {
-        int logicalW = wv != nil ? [wv logicalWidth] : -1;
-        int logicalH = wv != nil ? [wv logicalHeight] : -1;
-        NSLog(@"CN1SS:ERR:native watch screenshot failed renderingView=%@ image=%@ logical=%dx%d",
-              wv, wimg, logicalW, logicalH);
     }
     JAVA_OBJECT wbyteArr = JAVA_NULL;
     if (wpng != nil && [wpng length] > 0) {
@@ -12534,7 +12736,7 @@ void com_codename1_impl_ios_IOSNative_registerPush__(CN1_THREAD_STATE_MULTI_ARG 
                     [invocation getReturnValue:&settingsInstance];
 
                     // Retain an instance so it can live after quitting method and prevent crash :-)
-                    CFRetain((__bridge CFTypeRef)(settingsInstance));
+                    CFRetain((BRIDGE_CAST CFTypeRef)(settingsInstance));
 
                     // Finally call the desired method with proper settings
                     if (settingsInstance) {
@@ -12880,6 +13082,50 @@ void com_codename1_impl_ios_IOSNative_nsDataToByteArray___long_byte_1ARRAY(CN1_T
 }
 
 
+#if defined(INCLUDE_MICROPHONE_USAGE) && !TARGET_OS_TV && !TARGET_OS_OSX
+// Asks for (or reads) the record permission and waits for the answer.
+// requestRecordPermission: answers asynchronously, on an arbitrary thread, so
+// the recorders below used to ask from inside their main-queue block and
+// return before the answer arrived: a first prompt produced no recorder, a
+// denial was never reported, and createMediaRecorder waited forever for
+// finishedCreatingAudioRecorder. Called from the Java thread that invoked the
+// native, never the main thread -- the answer may be delivered there.
+static BOOL cn1WaitForRecordPermission(void) {
+    if (!isIOS7()) {
+        return YES;
+    }
+    AVAudioSession *audioSession = [AVAudioSession sharedInstance];
+    if ([NSThread isMainThread]) {
+        // Waiting here could deadlock; answer from the recorded decision.
+#if TARGET_OS_WATCH
+        // The watch slice's floor is watchOS 10, where AVAudioSession's getter is
+        // deprecated; calling it there is a new warning kind and fails the census.
+        return [[AVAudioApplication sharedInstance] recordPermission] == AVAudioApplicationRecordPermissionGranted;
+#else
+        return [audioSession recordPermission] == AVAudioSessionRecordPermissionGranted;
+#endif
+    }
+    __block BOOL granted = NO;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    [audioSession requestRecordPermission:^(BOOL answer) {
+        granted = answer;
+        dispatch_semaphore_signal(sem);
+    }];
+    dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+#if !OS_OBJECT_USE_OBJC
+    dispatch_release(sem);
+#endif
+    return granted;
+}
+
+static void cn1ThrowIOException(CN1_THREAD_STATE_MULTI_ARG NSString *message) {
+    JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
+    java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex,
+            fromNSString(CN1_THREAD_GET_STATE_PASS_ARG message));
+    throwException(threadStateData, ex);
+}
+#endif
+
 JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_int_float_float_1ARRAY_R_long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject,
     JAVA_OBJECT path, JAVA_INT audioChannels, JAVA_FLOAT sampleRate, JAVA_OBJECT sampleBuffer) {
 #if defined(INCLUDE_MICROPHONE_USAGE) && TARGET_OS_OSX
@@ -12904,6 +13150,10 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_in
 #elif defined(INCLUDE_MICROPHONE_USAGE) && !TARGET_OS_TV && !TARGET_OS_WATCH
         __block CN1AudioUnit* recorder = nil;
          
+        if (!cn1WaitForRecordPermission()) {
+            cn1ThrowIOException(CN1_THREAD_STATE_PASS_ARG @"Denied access to use the microphone");
+            return (JAVA_LONG)0;
+        }
         __block NSString *exStr = nil;
         dispatch_sync(dispatch_get_main_queue(), ^{
             POOL_BEGIN();
@@ -12913,7 +13163,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_in
             [audioSession setCategory :AVAudioSessionCategoryPlayAndRecord error:&err];
             if(err){
                 CN1Log(@"audioSession: %@ %d %@", [err domain], [err code], [[err userInfo] description]);
-                exStr = [[err userInfo] description];
+                exStr = [[[err userInfo] description] copy];
                 POOL_END();
                 return;
             }
@@ -12921,30 +13171,21 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_in
             [audioSession setActive:YES error:&err];
             if(err){
                 CN1Log(@"audioSession: %@ %d %@", [err domain], [err code], [[err userInfo] description]);
-                exStr = [[err userInfo] description];
+                exStr = [[[err userInfo] description] copy];
                 POOL_END();
                 return;
             }
             
-            if (isIOS7()) {
-                CN1Log(@"Asking for record permission");
-                [audioSession requestRecordPermission:^(BOOL granted) {
-                    POOL_BEGIN();
-                    if (granted) {
-                         recorder = [[CN1AudioUnit alloc] initWithPath:toNSString(CN1_THREAD_STATE_PASS_ARG path) channels:audioChannels sampleRate:sampleRate sampleBuffer:(JAVA_ARRAY)sampleBuffer];
-                    } else {
-                        exStr = @"Denied access to use the microphone";
-                    }
-                    POOL_END();
-                }];
-            } else {
-                recorder = [[CN1AudioUnit alloc] initWithPath:toNSString(CN1_THREAD_STATE_PASS_ARG path) channels:audioChannels sampleRate:sampleRate sampleBuffer:(JAVA_ARRAY)sampleBuffer];
-            }
+            // Permission was settled before this block (cn1WaitForRecordPermission).
+            recorder = [[CN1AudioUnit alloc] initWithPath:toNSString(CN1_THREAD_STATE_PASS_ARG path) channels:audioChannels sampleRate:sampleRate sampleBuffer:(JAVA_ARRAY)sampleBuffer];
             POOL_END();
         });
         if (exStr != nil) {
             JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
             java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG exStr));
+#ifndef CN1_USE_ARC
+        [exStr release]; // copied on the main thread above
+#endif
             throwException(threadStateData, ex);
             return (JAVA_LONG)0;
         } else {
@@ -13025,7 +13266,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
                                                   error:&error];
         if (error != nil) {
             CN1Log(@"Error in recording: %@", [error localizedDescription]);
-            exStr = [error localizedDescription];
+            exStr = [[error localizedDescription] copy];
             POOL_END();
             return;
         }
@@ -13037,11 +13278,18 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
         JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
         java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex,
             fromNSString(CN1_THREAD_GET_STATE_PASS_ARG exStr));
+#ifndef CN1_USE_ARC
+        [exStr release]; // copied on the main thread above
+#endif
         throwException(threadStateData, ex);
         return (JAVA_LONG)0;
     }
     return (JAVA_LONG)((BRIDGE_CAST void*)recorder);
 #elif defined(INCLUDE_MICROPHONE_USAGE) && !TARGET_OS_TV
+    if (!cn1WaitForRecordPermission()) {
+        cn1ThrowIOException(CN1_THREAD_STATE_PASS_ARG @"Permission to record was denied");
+        return (JAVA_LONG)0;
+    }
     __block AVAudioRecorder* recorder = nil;
      
     __block NSString *exStr = nil;
@@ -13052,7 +13300,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
         [audioSession setCategory :AVAudioSessionCategoryPlayAndRecord error:&err];
         if(err){
             CN1Log(@"audioSession: %@ %d %@", [err domain], [err code], [[err userInfo] description]);
-            exStr = [[err userInfo] description];
+            exStr = [[[err userInfo] description] copy];
             POOL_END();
             return;
         }
@@ -13060,85 +13308,56 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
         [audioSession setActive:YES error:&err];
         if(err){
             CN1Log(@"audioSession: %@ %d %@", [err domain], [err code], [[err userInfo] description]);
-            exStr = [[err userInfo] description];
+            exStr = [[[err userInfo] description] copy];
             POOL_END();
             return;
         }
-        if (isIOS7()) {
-            CN1Log(@"Asking for record permission");
-            [audioSession requestRecordPermission:^(BOOL granted) {
-                POOL_BEGIN();
-                if (granted) {
-                    NSString * filePath = toNSString(CN1_THREAD_GET_STATE_PASS_ARG destinationFile);
-                    
-                    // cleanup older file if it exists in this location
-                    NSFileManager* fm = [[NSFileManager alloc] init];
-                    NSString* ns = fixFilePath(filePath);
-                    if([fm fileExistsAtPath:ns]) {
-                        [fm removeItemAtPath:ns error:nil];
-                    }
-                    
-                    CN1Log(@"Recording audio to: %@", filePath);
-                    
-                    // Ignoring bit rate setting as ios doesn't have direct equivalent
-                    // We only support the one mimetype for now also.
-                    NSDictionary *recordSettings = [[NSDictionary alloc] initWithObjectsAndKeys:
-                                                    [NSNumber numberWithFloat: (JAVA_FLOAT)sampleRate], AVSampleRateKey,     
-                                                    [NSNumber numberWithInt: kAudioFormatMPEG4AAC],AVFormatIDKey,
-                                                    [NSNumber numberWithInt: channels], AVNumberOfChannelsKey,
-                                                    nil];
-                    NSError *error = nil;
-                    recorder = [[AVAudioRecorder alloc] initWithURL: [NSURL fileURLWithPath:ns]
-                                                           settings: recordSettings
-                                                              error: &error];
-                    if(error != nil) {
-                        CN1Log(@"Error in recording: %@", [error localizedDescription]);
-                        exStr = [error localizedDescription];
-                        POOL_END();
-                        return;
-                    }
-                    recorder.delegate = [CodenameOne_GLViewController instance];
-                    com_codename1_impl_ios_IOSImplementation_finishedCreatingAudioRecorder___java_io_IOException(CN1_THREAD_GET_STATE_PASS_ARG JAVA_NULL);
-                } else {
-                    recorder = nil;
-                    exStr = @"Permission to record was denied";
-                    
-                }
-                POOL_END();
-            }];
-        } else {
-            NSString * filePath = toNSString(CN1_THREAD_GET_STATE_PASS_ARG destinationFile);
-            
-            // cleanup older file if it exists in this location
-            NSFileManager* fm = [[NSFileManager alloc] init];
-            NSString* ns = fixFilePath(filePath);
-            if([fm fileExistsAtPath:ns]) {
-                [fm removeItemAtPath:ns error:nil];
-            }
-            
-            CN1Log(@"Recording audio to: %@", filePath);
-            NSDictionary *recordSettings = [[NSDictionary alloc] initWithObjectsAndKeys:
-                                            [NSNumber numberWithFloat: 16000.0], AVSampleRateKey,
-                                            [NSNumber numberWithInt: kAudioFormatMPEG4AAC],AVFormatIDKey,
-                                            [NSNumber numberWithInt: 1], AVNumberOfChannelsKey,
-                                            nil];
-            NSError *error = nil;
-            recorder = [[AVAudioRecorder alloc] initWithURL: [NSURL fileURLWithPath:filePath]
-                                                   settings: recordSettings
-                                                      error: &error];
-            if(error != nil) {
-                CN1Log(@"Error in recording: %@", [error localizedDescription]);
-                exStr = [error localizedDescription];
-                POOL_END();
-                return;
-            }
-            recorder.delegate = [CodenameOne_GLViewController instance];
+        // Permission was settled before this block (cn1WaitForRecordPermission).
+        NSString * filePath = toNSString(CN1_THREAD_GET_STATE_PASS_ARG destinationFile);
+
+        // cleanup older file if it exists in this location
+        NSFileManager* fm = [[NSFileManager alloc] init];
+        NSString* ns = fixFilePath(filePath);
+        if([fm fileExistsAtPath:ns]) {
+            [fm removeItemAtPath:ns error:nil];
         }
+#ifndef CN1_USE_ARC
+        [fm release];
+#endif
+
+        CN1Log(@"Recording audio to: %@", filePath);
+
+        // Ignoring bit rate setting as ios doesn't have direct equivalent
+        // We only support the one mimetype for now also.
+        NSDictionary *recordSettings = [[NSDictionary alloc] initWithObjectsAndKeys:
+                                        [NSNumber numberWithFloat: (JAVA_FLOAT)sampleRate], AVSampleRateKey,     
+                                        [NSNumber numberWithInt: kAudioFormatMPEG4AAC],AVFormatIDKey,
+                                        [NSNumber numberWithInt: channels], AVNumberOfChannelsKey,
+                                        nil];
+        NSError *error = nil;
+        recorder = [[AVAudioRecorder alloc] initWithURL: [NSURL fileURLWithPath:ns]
+                                               settings: recordSettings
+                                                  error: &error];
+#ifndef CN1_USE_ARC
+        [recordSettings release];
+#endif
+        if(error != nil) {
+            CN1Log(@"Error in recording: %@", [error localizedDescription]);
+            exStr = [[error localizedDescription] copy];
+            POOL_END();
+            return;
+        }
+        recorder.delegate = [CodenameOne_GLViewController instance];
+        // finishedCreatingAudioRecorder is called once, on the Java thread,
+        // after this block returns.
         POOL_END();
     });
     if (exStr != nil) {
         JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
         java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG exStr));
+#ifndef CN1_USE_ARC
+        [exStr release]; // copied on the main thread above
+#endif
         throwException(threadStateData, ex);
         return (JAVA_LONG)0;
     } else {
@@ -13545,6 +13764,14 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_sqlDbInTransaction___long(CN1_THRE
     return sqlite3_get_autocommit((sqlite3*)dbPeer) ? JAVA_FALSE : JAVA_TRUE;
 }
 
+JAVA_LONG com_codename1_impl_ios_IOSNative_sqlDbChanges___long_R_long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG dbPeer) {
+    return (JAVA_LONG)sqlite3_changes((sqlite3*)dbPeer);
+}
+
+JAVA_LONG com_codename1_impl_ios_IOSNative_sqlDbLastInsertRowid___long_R_long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG dbPeer) {
+    return (JAVA_LONG)sqlite3_last_insert_rowid((sqlite3*)dbPeer);
+}
+
 void com_codename1_impl_ios_IOSNative_sqlDbExecScript___long_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG dbPeer, JAVA_OBJECT sql) {
     sqlite3* db = (sqlite3*)dbPeer;
     const char* chrs = stringToUTF8(CN1_THREAD_STATE_PASS_ARG sql);
@@ -13661,6 +13888,83 @@ void com_codename1_impl_ios_IOSNative_sqlStmtFinalize___long(CN1_THREAD_STATE_MU
     if (statementPeer != 0) {
         sqlite3_finalize((sqlite3_stmt*)statementPeer);
     }
+}
+
+// SQL functions written in Java (Database.createFunction). SQLite calls cn1JavaSqlFunction on the
+// thread stepping the statement; DatabaseImpl.sqlFunctionCall reads the arguments and sets the
+// result back through the natives below. The engine holds only the function's id.
+extern void com_codename1_impl_ios_DatabaseImpl_sqlFunctionCall___long_int_int_long(CODENAME_ONE_THREAD_STATE, JAVA_LONG ctx, JAVA_INT fid, JAVA_INT argc, JAVA_LONG argv);
+
+static void cn1JavaSqlFunction(sqlite3_context* c, int argc, sqlite3_value** v) {
+    com_codename1_impl_ios_DatabaseImpl_sqlFunctionCall___long_int_int_long(getThreadLocalData(),
+            (JAVA_LONG)(intptr_t)c, (JAVA_INT)(intptr_t)sqlite3_user_data(c), argc, (JAVA_LONG)(intptr_t)v);
+}
+
+static JAVA_OBJECT cn1SqlBytes(const void* bytes, int length) {
+    return nsDataToByteArr([NSData dataWithBytes:(bytes == NULL ? "" : bytes) length:(NSUInteger)(length < 0 ? 0 : length)]);
+}
+
+JAVA_INT com_codename1_impl_ios_IOSNative_sqlDbCreateFunction___long_byte_1ARRAY_int_int_R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG dbPeer, JAVA_OBJECT name, JAVA_INT argc, JAVA_INT fid) {
+    JAVA_ARRAY arr = (JAVA_ARRAY)name;
+    char buf[256];
+    int n = arr->length < 255 ? arr->length : 255;
+    memcpy(buf, CN1_ARRAY_DATA(arr), n);
+    buf[n] = 0;
+    return sqlite3_create_function_v2((sqlite3*)(intptr_t)dbPeer, buf, argc, SQLITE_UTF8,
+            (void*)(intptr_t)fid, fid < 0 ? NULL : cn1JavaSqlFunction, NULL, NULL, NULL);
+}
+
+JAVA_INT com_codename1_impl_ios_IOSNative_sqlValueType___long_int_R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG argv, JAVA_INT i) {
+    return sqlite3_value_type(((sqlite3_value**)(intptr_t)argv)[i]);
+}
+
+JAVA_LONG com_codename1_impl_ios_IOSNative_sqlValueLong___long_int_R_long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG argv, JAVA_INT i) {
+    return (JAVA_LONG)sqlite3_value_int64(((sqlite3_value**)(intptr_t)argv)[i]);
+}
+
+JAVA_DOUBLE com_codename1_impl_ios_IOSNative_sqlValueDouble___long_int_R_double(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG argv, JAVA_INT i) {
+    return sqlite3_value_double(((sqlite3_value**)(intptr_t)argv)[i]);
+}
+
+JAVA_OBJECT com_codename1_impl_ios_IOSNative_sqlValueText___long_int_R_byte_1ARRAY(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG argv, JAVA_INT i) {
+    sqlite3_value* v = ((sqlite3_value**)(intptr_t)argv)[i];
+    const unsigned char* t = sqlite3_value_text(v);
+    return cn1SqlBytes(t, t == NULL ? 0 : sqlite3_value_bytes(v));
+}
+
+JAVA_OBJECT com_codename1_impl_ios_IOSNative_sqlValueBlob___long_int_R_byte_1ARRAY(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG argv, JAVA_INT i) {
+    sqlite3_value* v = ((sqlite3_value**)(intptr_t)argv)[i];
+    const void* b = sqlite3_value_blob(v);
+    return cn1SqlBytes(b, b == NULL ? 0 : sqlite3_value_bytes(v));
+}
+
+void com_codename1_impl_ios_IOSNative_sqlResultNull___long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG ctx) {
+    sqlite3_result_null((sqlite3_context*)(intptr_t)ctx);
+}
+
+void com_codename1_impl_ios_IOSNative_sqlResultLong___long_long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG ctx, JAVA_LONG v) {
+    sqlite3_result_int64((sqlite3_context*)(intptr_t)ctx, (sqlite3_int64)v);
+}
+
+void com_codename1_impl_ios_IOSNative_sqlResultDouble___long_double(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG ctx, JAVA_DOUBLE v) {
+    sqlite3_result_double((sqlite3_context*)(intptr_t)ctx, v);
+}
+
+void com_codename1_impl_ios_IOSNative_sqlResultText___long_byte_1ARRAY(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG ctx, JAVA_OBJECT v) {
+    JAVA_ARRAY arr = (JAVA_ARRAY)v;
+    sqlite3_result_text((sqlite3_context*)(intptr_t)ctx, arr->length > 0 ? (const char*)CN1_ARRAY_DATA(arr) : "",
+            arr->length, SQLITE_TRANSIENT);
+}
+
+void com_codename1_impl_ios_IOSNative_sqlResultBlob___long_byte_1ARRAY(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG ctx, JAVA_OBJECT v) {
+    JAVA_ARRAY arr = (JAVA_ARRAY)v;
+    sqlite3_result_blob((sqlite3_context*)(intptr_t)ctx, arr->length > 0 ? CN1_ARRAY_DATA(arr) : (const void*)"",
+            arr->length, SQLITE_TRANSIENT);
+}
+
+void com_codename1_impl_ios_IOSNative_sqlResultError___long_byte_1ARRAY(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG ctx, JAVA_OBJECT v) {
+    JAVA_ARRAY arr = (JAVA_ARRAY)v;
+    sqlite3_result_error((sqlite3_context*)(intptr_t)ctx, (const char*)CN1_ARRAY_DATA(arr), arr->length);
 }
 
 void com_codename1_impl_ios_IOSNative_sqlStmtExecuteAndFinalize___long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG statementPeer) {
@@ -13900,9 +14204,9 @@ SKPayment *paymentInstance = nil;
 NSObject *paymentDiscountInstance = nil;
 #endif
 
-#if defined(CN1_USE_STOREKIT) && (TARGET_OS_TV || TARGET_OS_OSX)
+#if defined(CN1_USE_STOREKIT) && (TARGET_OS_TV || TARGET_OS_OSX || TARGET_OS_WATCH)
 /*
- * Shared by the native macOS port, where the SDK marks the same selector unavailable.
+ * Shared by the native macOS port and the watch slice, where the SDK marks the same selector unavailable.
  * tvOS has no +[SKPayment paymentWithProductIdentifier:]: a payment can only be built from an
  * SKProduct, so the product is looked up first. A product the store does not return is reported
  * through the same itemPurchaseError callback a failed transaction uses. The request keeps this
@@ -14053,7 +14357,7 @@ void com_codename1_impl_ios_IOSNative_purchase___java_lang_String(CN1_THREAD_STA
         }
         
     }
-#if TARGET_OS_TV || TARGET_OS_OSX
+#if TARGET_OS_TV || TARGET_OS_OSX || TARGET_OS_WATCH
     NSString *tvSku = nsSku;
     NSObject *tvDiscount = paymentDiscountInstance;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -17970,11 +18274,8 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isAsyncEditMode___R_boolean(CN1_TH
 }
 
 JAVA_VOID com_codename1_impl_ios_IOSNative_printStackTraceToStream___java_lang_Throwable_java_io_Writer(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT  thisObj, JAVA_OBJECT exception, JAVA_OBJECT writer) {
-    struct obj__java_lang_Throwable* th = (struct obj__java_lang_Throwable*)exception;
-    if(th->java_lang_Throwable_stack == JAVA_NULL) {
-        java_lang_Throwable_fillInStack__(threadStateData, exception);
-    }
-    virtual_java_io_Writer_write___java_lang_String(threadStateData, writer, th->java_lang_Throwable_stack);
+    // A throw records frames only; cn1ThrowableStack renders them.
+    virtual_java_io_Writer_write___java_lang_String(threadStateData, writer, cn1ThrowableStack(threadStateData, exception));
 }
 
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_canExecute___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT url) {
@@ -24406,4 +24707,543 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isFairPlaySupported___R_boolean(CN
 JAVA_LONG com_codename1_impl_ios_IOSNative_createFairPlayVideoComponent___java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_int_R_long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT url, JAVA_OBJECT certificateUrl, JAVA_OBJECT licenseUrl, JAVA_OBJECT contentId, JAVA_OBJECT licenseHeaders, JAVA_INT onCompletionCallbackId) {
     return 0;
 }
+#endif
+
+// ---- Device services: SystemBars, Permissions, Apple Pay and AirPlay.
+
+// SystemBars. The style and the hidden flag are read by
+// CodenameOne_GLViewController's preferredStatusBarStyle and
+// prefersStatusBarHidden. A project that set ios.statusBarFG turns
+// view-controller based appearance off, so the legacy application call is
+// made instead.
+extern int cn1StatusBarStyle;
+extern BOOL cn1UserStatusBarHidden;
+
+#if TARGET_OS_IOS
+static BOOL cn1ViewControllerStatusBarAppearance() {
+    id v = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"UIViewControllerBasedStatusBarAppearance"];
+    return v == nil || [v boolValue];
+}
+#endif
+
+void com_codename1_impl_ios_IOSFeatureNative_setStatusBarStyleNative___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT style) {
+#if TARGET_OS_IOS
+    dispatch_async(dispatch_get_main_queue(), ^{
+        cn1StatusBarStyle = style;
+        if (cn1ViewControllerStatusBarAppearance()) {
+            [[CodenameOne_GLViewController instance] setNeedsStatusBarAppearanceUpdate];
+        } else {
+            UIStatusBarStyle s = UIStatusBarStyleDefault;
+            if (style == 1) {
+                s = UIStatusBarStyleLightContent;
+            } else if (style == 2) {
+                if (@available(iOS 13, *)) {
+                    s = UIStatusBarStyleDarkContent;
+                }
+            }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+            [[UIApplication sharedApplication] setStatusBarStyle:s animated:YES];
+#pragma clang diagnostic pop
+        }
+    });
+#endif
+}
+
+void com_codename1_impl_ios_IOSFeatureNative_setStatusBarHiddenNative___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN hidden) {
+#if TARGET_OS_IOS
+    dispatch_async(dispatch_get_main_queue(), ^{
+        cn1UserStatusBarHidden = hidden ? YES : NO;
+        if (cn1ViewControllerStatusBarAppearance()) {
+            [[CodenameOne_GLViewController instance] setNeedsStatusBarAppearanceUpdate];
+        } else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+            [[UIApplication sharedApplication] setStatusBarHidden:(hidden ? YES : NO) withAnimation:UIStatusBarAnimationFade];
+#pragma clang diagnostic pop
+        }
+    });
+#endif
+}
+
+// Permissions. kind: 0 camera, 1 microphone, 2 photos, 3 location,
+// 4 location always, 5 notifications, 6 contacts. The answer is a
+// com.codename1.system.Permissions status: 0 unknown, 1 not determined,
+// 2 granted, 3 denied, 4 denied permanently, 5 limited. Only frameworks
+// every app links are called unconditionally; photos and notifications
+// compile in only under the feature defines that link their frameworks.
+#define CN1_PERM_UNKNOWN 0
+#define CN1_PERM_NOT_DETERMINED 1
+#define CN1_PERM_GRANTED 2
+#define CN1_PERM_DENIED 3
+#define CN1_PERM_DENIED_PERMANENTLY 4
+#define CN1_PERM_LIMITED 5
+
+#if defined(INCLUDE_PHOTOLIBRARY_USAGE) && defined(ENABLE_GALLERY_MULTISELECT) && defined(USE_PHOTOKIT_FOR_MULTIGALLERY)
+#define CN1_PERM_PHOTOS 1
+#endif
+#if defined(CN1_INCLUDE_NOTIFICATIONS2) || (defined(INCLUDE_CN1_PUSH2) && !TARGET_OS_WATCH)
+#define CN1_PERM_NOTIFICATIONS 1
+#endif
+
+// Each kind below is compiled only when the build declared its usage description
+// (the INCLUDE_*_USAGE defines IPhoneBuilder sets from the ios.NS*UsageDescription
+// hints), like the rest of this file. App Store Connect rejects a binary that
+// references the camera, microphone, location or contacts API without the matching
+// purpose string (ITMS-90683), whether or not the call is ever reached.
+#if TARGET_OS_IOS && defined(INCLUDE_CAMERA_USAGE)
+#define CN1_PERM_CAMERA 1
+#endif
+#if TARGET_OS_IOS && defined(INCLUDE_MICROPHONE_USAGE)
+#define CN1_PERM_MICROPHONE 1
+#endif
+#if TARGET_OS_IOS && defined(INCLUDE_LOCATION_USAGE)
+#define CN1_PERM_LOCATION 1
+#endif
+#if TARGET_OS_IOS && defined(INCLUDE_CONTACTS_USAGE)
+#define CN1_PERM_CONTACTS 1
+// The permission calls below are Contacts.framework (CNContactStore), not the
+// AddressBook API the rest of the contacts natives use. The import at the top of
+// the file is only there for the contact picker, so import it here under this
+// define; IPhoneBuilder links Contacts.framework with the same usage description.
+#import <Contacts/Contacts.h>
+#endif
+#ifdef CN1_PERM_LOCATION
+static CLLocationManager *cn1PermissionLocationManager = nil;
+#endif
+
+#if defined(CN1_PERM_CAMERA) || defined(CN1_PERM_MICROPHONE)
+static JAVA_INT cn1AvStatus(AVMediaType type) {
+    switch ([AVCaptureDevice authorizationStatusForMediaType:type]) {
+        case AVAuthorizationStatusNotDetermined: return CN1_PERM_NOT_DETERMINED;
+        case AVAuthorizationStatusAuthorized: return CN1_PERM_GRANTED;
+        default: return CN1_PERM_DENIED_PERMANENTLY;
+    }
+}
+#endif
+
+JAVA_INT com_codename1_impl_ios_IOSFeatureNative_permissionStatus___int_R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT kind) {
+#if TARGET_OS_IOS
+    switch (kind) {
+        case 0:
+#ifdef CN1_PERM_CAMERA
+            return cn1AvStatus(AVMediaTypeVideo);
+#else
+            return CN1_PERM_UNKNOWN;
+#endif
+        case 1:
+#ifdef CN1_PERM_MICROPHONE
+            return cn1AvStatus(AVMediaTypeAudio);
+#else
+            return CN1_PERM_UNKNOWN;
+#endif
+        case 2:
+#ifdef CN1_PERM_PHOTOS
+            if (@available(iOS 14, *)) {
+                switch ([PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite]) {
+                    case PHAuthorizationStatusNotDetermined: return CN1_PERM_NOT_DETERMINED;
+                    case PHAuthorizationStatusAuthorized: return CN1_PERM_GRANTED;
+                    case PHAuthorizationStatusLimited: return CN1_PERM_LIMITED;
+                    default: return CN1_PERM_DENIED_PERMANENTLY;
+                }
+            }
+#endif
+            return CN1_PERM_UNKNOWN;
+        case 3:
+        case 4: {
+#ifndef CN1_PERM_LOCATION
+            return CN1_PERM_UNKNOWN;
+#else
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+            CLAuthorizationStatus s = [CLLocationManager authorizationStatus];
+#pragma clang diagnostic pop
+            if (s == kCLAuthorizationStatusNotDetermined) {
+                return CN1_PERM_NOT_DETERMINED;
+            }
+            if (s == kCLAuthorizationStatusAuthorizedAlways) {
+                return CN1_PERM_GRANTED;
+            }
+            if (s == kCLAuthorizationStatusAuthorizedWhenInUse) {
+                return kind == 3 ? CN1_PERM_GRANTED : CN1_PERM_DENIED;
+            }
+            return CN1_PERM_DENIED_PERMANENTLY;
+#endif
+        }
+        case 5: {
+#ifdef CN1_PERM_NOTIFICATIONS
+            __block JAVA_INT result = CN1_PERM_UNKNOWN;
+            dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+            [[UNUserNotificationCenter currentNotificationCenter] getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings * _Nonnull settings) {
+                switch (settings.authorizationStatus) {
+                    case UNAuthorizationStatusNotDetermined: result = CN1_PERM_NOT_DETERMINED; break;
+                    case UNAuthorizationStatusDenied: result = CN1_PERM_DENIED_PERMANENTLY; break;
+                    case UNAuthorizationStatusProvisional: result = CN1_PERM_LIMITED; break;
+                    default: result = CN1_PERM_GRANTED; break;
+                }
+                dispatch_semaphore_signal(sem);
+            }];
+            dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)));
+            return result;
+#else
+            return CN1_PERM_UNKNOWN;
+#endif
+        }
+        case 6:
+#ifdef CN1_PERM_CONTACTS
+            switch ([CNContactStore authorizationStatusForEntityType:CNEntityTypeContacts]) {
+                case CNAuthorizationStatusNotDetermined: return CN1_PERM_NOT_DETERMINED;
+                case CNAuthorizationStatusAuthorized: return CN1_PERM_GRANTED;
+                case CNAuthorizationStatusDenied:
+                case CNAuthorizationStatusRestricted: return CN1_PERM_DENIED_PERMANENTLY;
+                default: return CN1_PERM_LIMITED;
+            }
+#else
+            return CN1_PERM_UNKNOWN;
+#endif
+        default:
+            return CN1_PERM_UNKNOWN;
+    }
+#else
+    return CN1_PERM_UNKNOWN;
+#endif
+}
+
+void com_codename1_impl_ios_IOSFeatureNative_requestPermissionNative___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT kind) {
+#if TARGET_OS_IOS
+    dispatch_async(dispatch_get_main_queue(), ^{
+        switch (kind) {
+            case 0:
+#ifdef CN1_PERM_CAMERA
+                [AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo completionHandler:^(BOOL granted) {}];
+#endif
+                break;
+            case 1:
+#ifdef CN1_PERM_MICROPHONE
+                [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted) {}];
+#endif
+                break;
+            case 2:
+#ifdef CN1_PERM_PHOTOS
+                if (@available(iOS 14, *)) {
+                    [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelReadWrite handler:^(PHAuthorizationStatus status) {}];
+                }
+#endif
+                break;
+            case 3:
+            case 4:
+#ifdef CN1_PERM_LOCATION
+                if (cn1PermissionLocationManager == nil) {
+                    cn1PermissionLocationManager = [[CLLocationManager alloc] init];
+                }
+                if (kind == 4) {
+                    [cn1PermissionLocationManager requestAlwaysAuthorization];
+                } else {
+                    [cn1PermissionLocationManager requestWhenInUseAuthorization];
+                }
+#endif
+                break;
+            case 5:
+#ifdef CN1_PERM_NOTIFICATIONS
+                [[UNUserNotificationCenter currentNotificationCenter] requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound | UNAuthorizationOptionBadge) completionHandler:^(BOOL granted, NSError * _Nullable error) {}];
+#endif
+                break;
+            case 6: {
+#ifdef CN1_PERM_CONTACTS
+                CNContactStore *store = [[CNContactStore alloc] init];
+                [store requestAccessForEntityType:CNEntityTypeContacts completionHandler:^(BOOL granted, NSError * _Nullable error) {}];
+#ifndef CN1_USE_ARC
+                [store release];
+#endif
+#endif
+                break;
+            }
+            default:
+                break;
+        }
+    });
+#endif
+}
+
+// Whether requestPermissionNative can put a prompt on screen at all. iOS shows
+// none (and for the camera, microphone and contacts terminates the app) when
+// the Info.plist lacks the usage description, and none for a feature this
+// build did not compile in. IOSImplementation then answers at once instead of
+// polling for an answer that cannot come.
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_canPromptPermission___int_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT kind) {
+#if TARGET_OS_IOS
+    NSString *key = nil;
+    switch (kind) {
+        case 0:
+#ifdef CN1_PERM_CAMERA
+            key = @"NSCameraUsageDescription"; break;
+#else
+            return JAVA_FALSE;
+#endif
+        case 1:
+#ifdef CN1_PERM_MICROPHONE
+            key = @"NSMicrophoneUsageDescription"; break;
+#else
+            return JAVA_FALSE;
+#endif
+        case 2:
+#ifdef CN1_PERM_PHOTOS
+            key = @"NSPhotoLibraryUsageDescription"; break;
+#else
+            return JAVA_FALSE;
+#endif
+#ifdef CN1_PERM_LOCATION
+        case 3: key = @"NSLocationWhenInUseUsageDescription"; break;
+        case 4: key = @"NSLocationAlwaysAndWhenInUseUsageDescription"; break;
+#else
+        case 3:
+        case 4: return JAVA_FALSE;
+#endif
+        case 5:
+#ifdef CN1_PERM_NOTIFICATIONS
+            return JAVA_TRUE;
+#else
+            return JAVA_FALSE;
+#endif
+        case 6:
+#ifdef CN1_PERM_CONTACTS
+            key = @"NSContactsUsageDescription"; break;
+#else
+            return JAVA_FALSE;
+#endif
+        default: return JAVA_FALSE;
+    }
+    id v = [[NSBundle mainBundle] objectForInfoDictionaryKey:key];
+    return ([v isKindOfClass:[NSString class]] && [(NSString *)v length] > 0) ? JAVA_TRUE : JAVA_FALSE;
+#else
+    return JAVA_FALSE;
+#endif
+}
+
+// AirPlay route picker for com.codename1.media.Cast. AVRoutePickerView has
+// no call that opens it, so the picker's own button is sent a tap.
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_isAirPlaySupported___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS && defined(CN1_USE_AVKIT)
+    return JAVA_TRUE;
+#else
+    return JAVA_FALSE;
+#endif
+}
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_showAirPlayPicker___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS && defined(CN1_USE_AVKIT)
+    // Best effort: AVRoutePickerView has no public call that opens it, so the
+    // button it hosts is sent a tap. The answer is whether such a button was
+    // found; a future iOS that changes the view's insides answers false
+    // instead of claiming a picker that never appeared.
+    __block BOOL found = NO;
+    void (^work)(void) = ^{
+        UIView *host = [[CodenameOne_GLViewController instance] view];
+        AVRoutePickerView *picker = [[AVRoutePickerView alloc] initWithFrame:CGRectMake(0, 0, 1, 1)];
+        picker.alpha = 0.01;
+        [host addSubview:picker];
+        for (UIView *v in picker.subviews) {
+            if ([v isKindOfClass:[UIButton class]]) {
+                [(UIButton *)v sendActionsForControlEvents:UIControlEventTouchUpInside];
+                found = YES;
+                break;
+            }
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [picker removeFromSuperview];
+#ifndef CN1_USE_ARC
+            [picker release];
+#endif
+        });
+    };
+    if ([NSThread isMainThread]) {
+        work();
+    } else {
+        // Parked running no Java; the block touches no Java object.
+        CN1_YIELD_THREAD;
+        dispatch_sync(dispatch_get_main_queue(), work);
+        CN1_RESUME_THREAD;
+    }
+    return found ? JAVA_TRUE : JAVA_FALSE;
+#else
+    return JAVA_FALSE;
+#endif
+}
+
+// Apple Pay for com.codename1.payment.PlatformPay. Compiled in only when
+// IPhoneBuilder sees the API, which also links PassKit and writes the
+// in-app-payments entitlement. The result reaches
+// IOSImplementation.applePayResult as "ok:" plus the base64 of the payment
+// token's paymentData, "cancel", or "error:" plus a message.
+//#define CN1_INCLUDE_APPLEPAY
+#if defined(CN1_INCLUDE_APPLEPAY) && TARGET_OS_IOS
+#import <PassKit/PassKit.h>
+
+static NSArray *cn1ApplePayNetworks(NSString *csv) {
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSString *raw in [csv componentsSeparatedByString:@","]) {
+        NSString *n = [raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        if ([n caseInsensitiveCompare:@"VISA"] == NSOrderedSame) {
+            [out addObject:PKPaymentNetworkVisa];
+        } else if ([n caseInsensitiveCompare:@"MASTERCARD"] == NSOrderedSame) {
+            [out addObject:PKPaymentNetworkMasterCard];
+        } else if ([n caseInsensitiveCompare:@"AMEX"] == NSOrderedSame) {
+            [out addObject:PKPaymentNetworkAmex];
+        } else if ([n caseInsensitiveCompare:@"DISCOVER"] == NSOrderedSame) {
+            [out addObject:PKPaymentNetworkDiscover];
+        } else if ([n caseInsensitiveCompare:@"JCB"] == NSOrderedSame) {
+            [out addObject:PKPaymentNetworkJCB];
+        } else if ([n caseInsensitiveCompare:@"INTERAC"] == NSOrderedSame) {
+            [out addObject:PKPaymentNetworkInterac];
+        }
+    }
+    return out;
+}
+
+static void cn1ApplePayDeliver(NSString *result) {
+    com_codename1_impl_ios_IOSImplementation_applePayResult___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG result));
+}
+
+// The sheet stays up, spinning, until the application reports whether it
+// charged the token (PlatformPay.Result.complete -> completeApplePay). The
+// completion block is kept until then; if no answer arrives within 30
+// seconds the sheet is completed as a failure, never as a success, because
+// nothing was charged that we know of. The port is built without ARC, so
+// every object here is retained and released by hand.
+@interface CN1ApplePayDelegate : NSObject <PKPaymentAuthorizationControllerDelegate> {
+    void (^pendingCompletion)(PKPaymentAuthorizationResult *result);
+}
+@property (nonatomic, assign) BOOL delivered;
+- (BOOL)completeWithSuccess:(BOOL)success;
+@end
+
+static CN1ApplePayDelegate *cn1ApplePayDelegate = nil;
+static PKPaymentAuthorizationController *cn1ApplePayController = nil;
+
+@implementation CN1ApplePayDelegate
+- (BOOL)completeWithSuccess:(BOOL)success {
+    if (pendingCompletion == nil) {
+        return NO;
+    }
+    void (^completion)(PKPaymentAuthorizationResult *result) = pendingCompletion;
+    pendingCompletion = nil;
+    PKPaymentAuthorizationResult *r = [[PKPaymentAuthorizationResult alloc]
+            initWithStatus:(success ? PKPaymentAuthorizationStatusSuccess : PKPaymentAuthorizationStatusFailure) errors:nil];
+    completion(r);
+#ifndef CN1_USE_ARC
+    [r release];
+    [completion release];
+#endif
+    return YES;
+}
+
+- (void)paymentAuthorizationController:(PKPaymentAuthorizationController *)controller
+                   didAuthorizePayment:(PKPayment *)payment
+                               handler:(void (^)(PKPaymentAuthorizationResult *result))completion {
+    self.delivered = YES;
+    [self completeWithSuccess:NO];
+    pendingCompletion = [completion copy];
+    // The copied block retains the delegate until the timeout has fired.
+    CN1ApplePayDelegate *me = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [me completeWithSuccess:NO];
+    });
+    NSString *token = [payment.token.paymentData base64EncodedStringWithOptions:0];
+    cn1ApplePayDeliver([@"ok:" stringByAppendingString:(token != nil ? token : @"")]);
+}
+
+- (void)paymentAuthorizationControllerDidFinish:(PKPaymentAuthorizationController *)controller {
+    [self completeWithSuccess:NO];
+    [controller dismissWithCompletion:nil];
+    if (!self.delivered) {
+        self.delivered = YES;
+        cn1ApplePayDeliver(@"cancel");
+    }
+    if (cn1ApplePayController == controller) {
+        cn1ApplePayController.delegate = nil;
+#ifndef CN1_USE_ARC
+        [cn1ApplePayController autorelease];
+        [cn1ApplePayDelegate autorelease];
+#endif
+        cn1ApplePayController = nil;
+        cn1ApplePayDelegate = nil;
+    }
+}
+
+#ifndef CN1_USE_ARC
+- (void)dealloc {
+    [pendingCompletion release];
+    [super dealloc];
+}
+#endif
+@end
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_isApplePayAvailable___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT networks) {
+    if (networks == JAVA_NULL) {
+        return [PKPaymentAuthorizationController canMakePayments] ? JAVA_TRUE : JAVA_FALSE;
+    }
+    NSArray *n = cn1ApplePayNetworks(toNSString(CN1_THREAD_STATE_PASS_ARG networks));
+    return [PKPaymentAuthorizationController canMakePaymentsUsingNetworks:n] ? JAVA_TRUE : JAVA_FALSE;
+}
+
+void com_codename1_impl_ios_IOSFeatureNative_requestApplePay___java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT merchantId, JAVA_OBJECT country, JAVA_OBJECT currency, JAVA_OBJECT label, JAVA_OBJECT amount, JAVA_OBJECT networks) {
+    PKPaymentRequest *req = [[PKPaymentRequest alloc] init];
+    req.merchantIdentifier = toNSString(CN1_THREAD_STATE_PASS_ARG merchantId);
+    req.countryCode = toNSString(CN1_THREAD_STATE_PASS_ARG country);
+    req.currencyCode = toNSString(CN1_THREAD_STATE_PASS_ARG currency);
+    req.supportedNetworks = cn1ApplePayNetworks(toNSString(CN1_THREAD_STATE_PASS_ARG networks));
+    req.merchantCapabilities = PKMerchantCapability3DS;
+    NSDecimalNumber *total = [NSDecimalNumber decimalNumberWithString:toNSString(CN1_THREAD_STATE_PASS_ARG amount)];
+    req.paymentSummaryItems = @[[PKPaymentSummaryItem summaryItemWithLabel:toNSString(CN1_THREAD_STATE_PASS_ARG label) amount:total]];
+    // The block dispatch_async copies retains req; our own reference is
+    // released below.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (cn1ApplePayController != nil) {
+            // IOSImplementation refuses a second request while one is
+            // pending, so this is a stale pair; release it, never leak it.
+            cn1ApplePayController.delegate = nil;
+#ifndef CN1_USE_ARC
+            [cn1ApplePayController release];
+            [cn1ApplePayDelegate release];
+#endif
+            cn1ApplePayController = nil;
+            cn1ApplePayDelegate = nil;
+        }
+        CN1ApplePayDelegate *delegate = [[CN1ApplePayDelegate alloc] init];
+        PKPaymentAuthorizationController *controller = [[PKPaymentAuthorizationController alloc] initWithPaymentRequest:req];
+        cn1ApplePayDelegate = delegate;
+        cn1ApplePayController = controller;
+        controller.delegate = delegate;
+        [controller presentWithCompletion:^(BOOL presented) {
+            if (!presented && !delegate.delivered) {
+                delegate.delivered = YES;
+                cn1ApplePayDeliver(@"error:The Apple Pay sheet could not be shown");
+            }
+        }];
+    });
+#ifndef CN1_USE_ARC
+    [req release];
+#endif
+}
+
+void com_codename1_impl_ios_IOSFeatureNative_completeApplePay___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN success) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [cn1ApplePayDelegate completeWithSuccess:(success ? YES : NO)];
+    });
+}
+
+#else
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_isApplePayAvailable___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT networks) {
+    return JAVA_FALSE;
+}
+
+void com_codename1_impl_ios_IOSFeatureNative_requestApplePay___java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT merchantId, JAVA_OBJECT country, JAVA_OBJECT currency, JAVA_OBJECT label, JAVA_OBJECT amount, JAVA_OBJECT networks) {
+    // Mention keeps IOSImplementation.applePayResult alive for the
+    // dead-code pass: com_codename1_impl_ios_IOSImplementation_applePayResult___java_lang_String
+}
+
+void com_codename1_impl_ios_IOSFeatureNative_completeApplePay___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN success) {
+}
+
 #endif

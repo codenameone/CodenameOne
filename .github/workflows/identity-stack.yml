@@ -328,6 +328,16 @@ jobs:
                 extra="-DCN1_INCLUDE_OIDC -DCN1_INCLUDE_APPLESIGNIN -DCN1_INCLUDE_WEBAUTHN"
               fi
               echo "::group::clang $sdk $label"
+              # -fno-objc-arc because the production target sets
+              # CLANG_ENABLE_OBJC_ARC = NO. This lint used to pass -fobjc-arc,
+              # so it checked these files under a memory model the app never
+              # builds with: CN1OidcBrowser.m handed an autoreleased callback
+              # URL across threads, which is correct under ARC and a
+              # use-after-free without it, and every sign-in on a device
+              # failed while this step stayed green. Same rule as
+              # call-vpn-native.yml. scripts/check-ios-mrc-block-writes.py
+              # catches that class of bug in every native.
+              #
               # -fmodules because the port's Metal sources use @import, and the
               # real build compiles with CLANG_ENABLE_MODULES=YES. The renderer
               # header used to be unreachable here -- CN1_USE_METAL was a
@@ -342,7 +352,8 @@ jobs:
                   -fmodules-cache-path="$STUB/modulecache" \
                   -target "$target" \
                   -isysroot "$SDK" \
-                  -fobjc-arc \
+                  -fno-objc-arc \
+                  -Werror=arc-bridge-casts-disallowed-in-nonarc \
                   -Werror=incompatible-pointer-types \
                   -Werror=objc-method-access \
                   -Wno-unused-parameter \

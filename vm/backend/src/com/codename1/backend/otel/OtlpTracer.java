@@ -57,7 +57,7 @@ import java.util.Set;
 /// | cn1.otel.endpoint | OTEL_EXPORTER_OTLP_ENDPOINT | http://localhost:4318; /v1/traces is appended |
 /// | cn1.otel.traces.endpoint | OTEL_EXPORTER_OTLP_TRACES_ENDPOINT | used as it is, and wins over the one above |
 /// | cn1.otel.headers | OTEL_EXPORTER_OTLP_HEADERS | none; `name=value,name=value` |
-/// | cn1.otel.protocol | OTEL_EXPORTER_OTLP_PROTOCOL | http/protobuf, or http/json |
+/// | cn1.otel.protocol | OTEL_EXPORTER_OTLP_PROTOCOL | http/protobuf, http/json, or grpc (port 4317) |
 /// | cn1.otel.service.name | OTEL_SERVICE_NAME | what the build named it, else unknown_service |
 /// | cn1.otel.resource.attributes | OTEL_RESOURCE_ATTRIBUTES | none |
 /// | cn1.otel.sampler | OTEL_TRACES_SAMPLER | parentbased_always_on |
@@ -165,7 +165,8 @@ public final class OtlpTracer implements Tracer {
 
         String protocol = config.get(TRACES_PROTOCOL, config.get(PROTOCOL, "http/protobuf")).trim();
         boolean protobuf;
-        if ("http/protobuf".equals(protocol)) {
+        boolean grpc = "grpc".equals(protocol);
+        if ("http/protobuf".equals(protocol) || grpc) {
             protobuf = true;
         } else if ("http/json".equals(protocol)) {
             protobuf = false;
@@ -173,15 +174,15 @@ public final class OtlpTracer implements Tracer {
             // grpc is the one other value the specification names, and the one a
             // copied collector config most often carries. Refused by name: the
             // server would otherwise start and send nothing anyone receives.
-            throw new IOException(PROTOCOL + " is '" + protocol + "'; this server exports "
-                    + "OTLP over HTTP, so use http/protobuf or http/json, and point the "
-                    + "endpoint at the collector's HTTP port (4318 by default, not 4317)");
+            throw new IOException(PROTOCOL + " is '" + protocol + "'; use grpc, "
+                    + "http/protobuf or http/json");
         }
 
         String endpoint = config.get(TRACES_ENDPOINT);
         if (endpoint == null || endpoint.trim().length() == 0) {
-            String base = config.get(ENDPOINT, "http://localhost:4318").trim();
-            endpoint = appendTracesPath(base);
+            String base = config.get(ENDPOINT, grpc ? "http://localhost:4317"
+                    : "http://localhost:4318").trim();
+            endpoint = grpc ? base : appendTracesPath(base);
         }
         endpoint = endpoint.trim();
         if (!hasHttpAuthority(endpoint)) {
@@ -208,6 +209,10 @@ public final class OtlpTracer implements Tracer {
         seedIds();
         exporter = new BatchExporter(endpoint, headers, protobuf, resource, queue, batch,
                 delay, relayBytes * 4L);
+        if (grpc) {
+            // gRPC names the method itself, so only scheme, host and port are kept.
+            exporter.useGrpc(OtlpGrpc.target(endpoint));
+        }
         if (config.getBoolean(RELAY, false)) {
             String configuredPath = config.get(RELAY_PATH, "/otel/v1/traces").trim();
             String path = canonicalPath(configuredPath);

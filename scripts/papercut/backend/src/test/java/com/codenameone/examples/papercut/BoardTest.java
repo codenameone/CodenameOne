@@ -23,6 +23,7 @@ import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.MockMvc;
 import com.codenameone.examples.papercut.account.Accounts;
 import com.codenameone.examples.papercut.api.RunDto;
+import com.codenameone.examples.papercut.run.Boards;
 import com.codenameone.examples.papercut.run.DailySeeds;
 import com.codenameone.examples.papercut.run.Runs;
 import java.util.List;
@@ -44,6 +45,36 @@ class BoardTest {
     private Accounts accounts;
     @Autowired
     private Runs runs;
+    @Autowired
+    private Boards boards;
+
+    /// The board is ranked in SQL now: equal bests go to the earlier run, a
+    /// player's weaker runs never take a row, and rank() agrees with the board.
+    @Test
+    void tiesGoToTheEarlierRunAndRankMatchesTheBoard() throws Exception {
+        String early = Api.player(accounts, "tieearly");
+        String late = Api.player(accounts, "tielate");
+        String low = Api.player(accounts, "tielow");
+        long t = System.currentTimeMillis() - 3 * Clock.DAY;
+        runs.accept(late, "CLASSIC", new RunDto(null, "CLASSIC", 8200000, 4060, 40, 3600, 20), t + 1000);
+        runs.accept(early, "CLASSIC", new RunDto(null, "CLASSIC", 8200000, 4060, 40, 3600, 20), t);
+        runs.accept(early, "CLASSIC", new RunDto(null, "CLASSIC", 8200000, 4060, 40, 3600, 20), t + 5000);
+        runs.accept(low, "CLASSIC", new RunDto(null, "CLASSIC", 1, 0, 0, 60, 1), t);
+        List all = Api.list(mvc, Api.as(get("/api/leaderboard?mode=CLASSIC&period=ALL"), late));
+        assertEquals(early, ((Map) all.get(0)).get("username"));
+        assertEquals(late, ((Map) all.get(1)).get("username"));
+        assertEquals(1, count(all, early));
+        assertEquals(1, boards.rank(early, "CLASSIC"));
+        assertEquals(2, boards.rank(late, "CLASSIC"));
+        int lowRank = boards.rank(low, "CLASSIC");
+        assertTrue(lowRank > 2);
+        for (Object row : all) {
+            if (low.equals(((Map) row).get("username"))) {
+                assertEquals((long) lowRank, Api.number((Map) row, "rank"));
+            }
+        }
+        assertEquals(0, boards.rank(Api.player(accounts, "tienone"), "CLASSIC"));
+    }
 
     @Test
     void aBoardKeepsEachPlayersBestWithinItsPeriod() throws Exception {

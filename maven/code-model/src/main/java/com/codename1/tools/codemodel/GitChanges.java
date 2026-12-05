@@ -143,6 +143,7 @@ final class GitChanges {
                 int[] newR = range(l.substring(plus + 1, end < 0 ? l.length() : end));
                 current.deleted += oldR[1];
                 current.added += newR[1];
+                current.hunks.add(new int[]{oldR[0], oldR[1], newR[0], newR[1]});
                 if (newR[1] > 0) {
                     current.changedRanges.add(new int[]{newR[0], newR[0] + newR[1] - 1});
                 } else {
@@ -208,12 +209,7 @@ final class GitChanges {
                     m.change = "M";
                     CodeModel.Method was = oldByKey.get(key);
                     if (was != null) {
-                        m.oldLine = was.line;
-                        m.oldComplexity = was.complexity;
-                        m.oldCalls = new LinkedHashSet<String>();
-                        for (CodeModel.Call c : was.rawCalls) {
-                            m.oldCalls.add(c.name);
-                        }
+                        inherit(m, was, key);
                     }
                 }
                 if (m.change != null && t.change == null) {
@@ -223,6 +219,9 @@ final class GitChanges {
             if (t.change == null && f.touches(t.line, t.endLine)) {
                 t.change = "M";
             }
+        }
+        if (old != null) {
+            followMovedBodies(f, oldByKey);
         }
         for (CodeModel.NativeFunction n : model.natives) {
             if (n.file == f) {
@@ -247,6 +246,102 @@ final class GitChanges {
                 }
             }
         }
+    }
+
+    private static void inherit(CodeModel.Method m, CodeModel.Method was, String key) {
+        m.oldLine = was.line;
+        m.oldKey = key;
+        m.oldComplexity = was.complexity;
+        m.oldCalls = new LinkedHashSet<String>();
+        for (CodeModel.Call c : was.rawCalls) {
+            m.oldCalls.add(c.name);
+        }
+    }
+
+    /// Pairs a changed method with the method its old body really lives in now. Matching by
+    /// signature alone reads `void f() { body }` turned into `void f() { f(true); }` plus a new
+    /// `void f(boolean b) { body' }` as the whole body deleted from `f()` and an unrelated new
+    /// method, although the diff only inserted a few lines. The `-U0` hunks say where each
+    /// surviving line of the old body went; when most of them landed in another method, and
+    /// more of them than stayed, that method is the old one's continuation: it is compared
+    /// against the old body, and `f()` is read as the new delegate it is.
+    private static void followMovedBodies(CodeModel.SourceFile f, Map<String, CodeModel.Method> oldByKey) {
+        List<CodeModel.Method> now = new ArrayList<CodeModel.Method>();
+        for (CodeModel.Type t : f.types) {
+            now.addAll(t.methods);
+        }
+        for (CodeModel.Method m : now) {
+            if (!"M".equals(m.change) || m.oldKey == null || m.bodyMovedTo != null) {
+                continue;
+            }
+            CodeModel.Method was = oldByKey.get(m.oldKey);
+            // The declaration and closing lines are excluded: they are what a split rewrites.
+            int total = 0;
+            int stayed = 0;
+            Map<CodeModel.Method, Integer> landed = new HashMap<CodeModel.Method, Integer>();
+            for (int l = was.line + 1; l < was.endLine; l++) {
+                total++;
+                int n = f.newLineOf(l);
+                if (n == 0) {
+                    continue;
+                }
+                if (n >= m.line && n <= m.endLine) {
+                    stayed++;
+                    continue;
+                }
+                for (CodeModel.Method o : now) {
+                    if (o.owner == m.owner && n > o.line && n < o.endLine) {
+                        Integer c = landed.get(o);
+                        landed.put(o, c == null ? 1 : c + 1);
+                    }
+                }
+            }
+            CodeModel.Method best = null;
+            int most = 0;
+            for (Map.Entry<CodeModel.Method, Integer> e : landed.entrySet()) {
+                CodeModel.Method o = e.getKey();
+                // Only a method no longer paired with a body of its own can take this one.
+                // A delegate already left behind has given its body away and takes no other.
+                boolean free = o.bodyMovedTo == null
+                        && ("A".equals(o.change) || "M".equals(o.change) && o.oldKey == null);
+                if (free && e.getValue() > most) {
+                    best = e.getKey();
+                    most = e.getValue();
+                }
+            }
+            if (best == null || most <= stayed || 2 * most < total || !calls(m, best)) {
+                continue;
+            }
+            best.change = "M";
+            inherit(best, was, m.oldKey);
+            m.bodyMovedTo = best;
+            m.oldLine = 0;
+            m.oldKey = null;
+            m.oldComplexity = 0;
+            // Every call the delegate makes is new; it dropped nothing, its body moved.
+            m.oldCalls = new LinkedHashSet<String>();
+        }
+    }
+
+    /// Whether `m` calls `target` by name: line positions alone can hand a rewritten
+    /// method's old lines to a new neighbour that merely shares statements with it, and
+    /// "now delegates to" is a claim only a real call backs.
+    private static boolean calls(CodeModel.Method m, CodeModel.Method target) {
+        for (CodeModel.Call c : m.rawCalls) {
+            if (c.creation || !c.name.equals(target.name)) {
+                continue;
+            }
+            int n = target.paramTypes.size();
+            // A varargs target takes any count from n - 1 up; the outline may spell the last
+            // parameter either way. Same-arity overloads cannot be told apart without types,
+            // and the line evidence has already picked the target, so they are accepted.
+            String last = n == 0 ? "" : target.paramTypes.get(n - 1);
+            boolean varargs = last.endsWith("...") || last.endsWith("[]");
+            if (c.argCount == n || varargs && c.argCount >= n - 1) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void recordAllRemoved(String gitPath, String mergeBase, String modelPath) throws IOException {

@@ -33,7 +33,8 @@ public final class PasswordEncoderFactories {
 
     /// A [DelegatingPasswordEncoder] that encodes with `{pbkdf2-sha256}` and
     /// also verifies `{bcrypt}`, Spring's `{pbkdf2}` and
-    /// `{pbkdf2@SpringSecurity_v5_8}` and, on a development profile, `{noop}`.
+    /// `{pbkdf2@SpringSecurity_v5_8}`, `{argon2}` and `{scrypt}` (in the layouts
+    /// Spring writes them) and, on a development profile, `{noop}`.
     public static PasswordEncoder createDelegatingPasswordEncoder() {
         // Spring's default here is bcrypt, and this is deliberately not.
         // PBKDF2-HMAC-SHA256 is the one password hash this runtime computes in
@@ -55,6 +56,8 @@ public final class PasswordEncoderFactories {
         encoders.put("pbkdf2", Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_5());
         encoders.put("pbkdf2@SpringSecurity_v5_8",
                 Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8());
+        encoders.put("argon2", Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8());
+        encoders.put("scrypt", SCryptPasswordEncoder.defaultsForSpringSecurity_v5_8());
         encoders.put("noop", NoOpPasswordEncoder.getInstance());
         return new DelegatingPasswordEncoder(encodingId, encoders);
     }

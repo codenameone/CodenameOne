@@ -111,6 +111,8 @@ public final class CodeModel {
         int deleted;
         /// New-side line ranges the branch added or changed, as `[start, end]` pairs.
         final List<int[]> changedRanges = new ArrayList<int[]>();
+        /// The `-U0` hunks in file order, as `[oldStart, oldCount, newStart, newCount]`.
+        final List<int[]> hunks = new ArrayList<int[]>();
 
         SourceFile(int id, String path, String language) {
             this.id = id;
@@ -125,6 +127,22 @@ public final class CodeModel {
                 }
             }
             return false;
+        }
+
+        /// Where a base-revision line sits now, or 0 when the branch deleted or rewrote it.
+        /// The hunks are `-U0`, so every line outside them survived, shifted.
+        int newLineOf(int oldLine) {
+            int delta = 0;
+            for (int[] h : hunks) {
+                if (h[1] == 0 ? oldLine <= h[0] : oldLine < h[0]) {
+                    break;
+                }
+                if (h[1] > 0 && oldLine < h[0] + h[1]) {
+                    return 0;
+                }
+                delta += h[3] - h[1];
+            }
+            return oldLine + delta;
         }
     }
 
@@ -213,6 +231,11 @@ public final class CodeModel {
         int impact = -1;
         /// For a changed method, its declaration line at the base revision; 0 otherwise.
         int oldLine;
+        /// The base-revision method `oldLine` names, as `Type#signature`; null otherwise. It
+        /// differs from this method's own key when the old body moved here (`GitChanges`).
+        String oldKey;
+        /// Set on a method whose old body moved into another one, which now carries it.
+        Method bodyMovedTo;
         /// For a changed method, its complexity at the base revision; 0 otherwise.
         int oldComplexity;
         /// For a changed method, the names it called at the base revision; null otherwise.

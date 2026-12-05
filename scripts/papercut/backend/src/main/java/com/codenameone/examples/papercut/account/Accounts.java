@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.papercut.account;
 
+import com.codenameone.examples.papercut.Clock;
 import com.codename1.appkit.server.Text;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
@@ -149,7 +150,9 @@ public class Accounts {
     /// Whether a player is kept off the boards: banned, or suspended until a
     /// time still to come.
     public static boolean isBenched(Profile p) {
-        return p.isBanned() || p.getSuspendedUntil().toEpochMilli() > System.currentTimeMillis();
+        // Clock.now(), as the boards' SQL bench check and the rest of the app
+        // use: two time sources would let a test's clock shift disagree.
+        return p.isBanned() || p.getSuspendedUntil().toEpochMilli() > Clock.now();
     }
 
     /// Enables or disables sign-in. A disabled account's tokens stop working on

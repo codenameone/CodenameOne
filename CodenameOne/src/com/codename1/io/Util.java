@@ -30,6 +30,7 @@ import com.codename1.io.gzip.GZConnectionRequest;
 import com.codename1.l10n.ParseException;
 import com.codename1.l10n.SimpleDateFormat;
 import com.codename1.properties.PropertyBusinessObject;
+import com.codename1.security.SecureRandom;
 import com.codename1.ui.CN;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.EncodedImage;
@@ -1441,17 +1442,35 @@ public final class Util {
     }
 
     private static String encode(char[] buf, String spaceChar, String doNotEncode) {
+        return encode(buf, spaceChar, doNotEncode, false);
+    }
+
+    /// `strict` keeps only the RFC 3986 unreserved set (and `doNotEncode`):
+    /// `!*'()` and the global ignore set are encoded too.
+    private static String encode(char[] buf, String spaceChar, String doNotEncode, boolean strict) {
         final StringBuilder sbuf = new StringBuilder(buf.length * 3);
         int blen = buf.length;
         for (int i = 0; i < blen; i++) {
             final char ch = buf[i];
 
             if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') ||
-                    (ch == '-' || ch == '_' || ch == '.' || ch == '~' || ch == '!'
-                            || ch == '*' || ch == '\'' || ch == '(' || ch == ')' || ignoreCharsWhenEncoding.indexOf(ch) > -1) || (doNotEncode != null && doNotEncode.indexOf(ch) > -1)) {
+                    ch == '-' || ch == '_' || ch == '.' || ch == '~'
+                    || (!strict && (ch == '!' || ch == '*' || ch == '\'' || ch == '(' || ch == ')'
+                            || ignoreCharsWhenEncoding.indexOf(ch) > -1))
+                    || (doNotEncode != null && doNotEncode.indexOf(ch) > -1)) {
                 sbuf.append(ch);
             } else if (ch == ' ') {
                 sbuf.append(spaceChar);
+            } else if (ch >= 0xD800 && ch <= 0xDBFF && i + 1 < blen
+                    && buf[i + 1] >= 0xDC00 && buf[i + 1] <= 0xDFFF) {
+                // a surrogate pair is one code point: four UTF-8 bytes, not two
+                // three-byte encodings of the halves
+                int cp = 0x10000 + ((ch - 0xD800) << 10) + (buf[i + 1] - 0xDC00);
+                i++;
+                appendByte(sbuf, 0xF0 | (cp >> 18));
+                appendByte(sbuf, 0x80 | ((cp >> 12) & 0x3F));
+                appendByte(sbuf, 0x80 | ((cp >> 6) & 0x3F));
+                appendByte(sbuf, 0x80 | (cp & 0x3F));
             } else {
                 appendHex(sbuf, ch);
             }
@@ -1539,6 +1558,11 @@ public final class Util {
             b[iter] = (char) buf[iter];
         }
         return encode(b, "+");
+    }
+
+    private static void appendByte(StringBuilder sbuf, int b) {
+        String hex = "0123456789ABCDEF";
+        sbuf.append('%').append(hex.charAt((b >> 4) & 0xF)).append(hex.charAt(b & 0xF));
     }
 
     private static void appendHex(StringBuilder sbuf, char ch) {
@@ -3513,5 +3537,69 @@ public final class Util {
             return out;
         }
 
+    }
+
+    /// Percent-encodes a string as one URI component, strictly by RFC 3986.
+    ///
+    /// Every byte of the UTF-8 form is encoded except the unreserved set
+    /// `A-Z a-z 0-9 - _ . ~`, with upper-case hex digits. Unlike
+    /// `#encodeUrl(String)` the result does not depend on
+    /// `#setIgnorCharsWhileEncoding(String)`, so it is safe for path segments
+    /// and query values sent to REST services that sign or route on the exact
+    /// bytes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the component
+    ///
+    /// #### Returns
+    ///
+    /// the encoded component
+    public static String encodeUriComponent(String s) {
+        return encode(toCharArray(s), "%20", null, true);
+    }
+
+    /// Encodes each `/`-separated segment of a path with
+    /// `#encodeUriComponent(String)` and keeps the slashes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the path
+    ///
+    /// #### Returns
+    ///
+    /// the encoded path
+    public static String encodeUriPath(String path) {
+        return encode(toCharArray(path), "%20", "/", true);
+    }
+
+    // Public rather than package-private: OidcClient (com.codename1.io.oidc)
+    // and PlacesAutocomplete (com.codename1.maps.places) both need it, and a
+    // private copy in each is what this replaced.
+
+    /// Returns an unguessable token: `byteLength` bytes from
+    /// `com.codename1.security.SecureRandom`, base64url encoded without
+    /// padding. Suitable for OAuth state and nonce values, session tokens and
+    /// similar identifiers.
+    ///
+    /// #### Parameters
+    ///
+    /// - `byteLength`: the number of random bytes
+    ///
+    /// #### Returns
+    ///
+    /// the token
+    public static String randomToken(int byteLength) {
+        String s = Base64.encodeUrlSafe(SecureRandom.bytes(byteLength));
+        StringBuilder b = new StringBuilder(s.length());
+        int len = s.length();
+        for (int i = 0; i < len; i++) {
+            char c = s.charAt(i);
+            if (c == '=' || c == '\n' || c == '\r') {
+                continue;
+            }
+            b.append(c);
+        }
+        return b.toString();
     }
 }

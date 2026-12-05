@@ -1,0 +1,129 @@
+= Ledge
+
+A platformer and its server, in one Maven project and one language. A small
+hooded hero runs, double-jumps, wall-jumps and dashes through thirteen levels
+across five worlds -- meadow, cavern, foundry, a 2.5D skyway and the forge --
+past slimes, beetles, turrets and bats to a forge golem at the end. Every run is
+recorded as the player's input, tick by tick, and the server replays it to
+verify the time and the score before it reaches the boards.
+
+That replay is what the rest is built on. Runs on the boards are ghosts any
+player can race; the console draws a heat map of where players die, from the
+server's own replays; and the on-device level editor proves a level can be
+finished, by solving it, before it can be played. Describe a level in words and
+a language model draws it, or the built-in generator does when no model is set
+up; either way the solver checks it first.
+
+Around the game is what a live game needs: accounts, boards for all time, the
+week, today and your friends, a daily challenge, a shop of scarves,
+achievements, push broadcasts and a console for running it.
+
+The engine is Codename One's own, `com.codename1.gaming.platformer`: an
+integer-only simulation that runs unchanged in the app and on the server. There
+is no `rules` module; the levels, the scoring and the solver are in `shared`.
+
+It's a sample of what Codename One does for games, and the project the
+Initializr generates when you start from the platformer template.
+
+== Start here
+
+One chapter of the developer guide covers this project:
+
+* https://www.codenameone.com/developer-guide/#ledge-implementors-guide[The Ledge chapter]
+  (link:../../docs/developer-guide/Ledge-Implementors-Guide.asciidoc[source])
+  tours what the game does, with the demo accounts, then explains how it's
+  built and what to change to make it yours: levels, abilities, the look and
+  the server.
+
+== The modules
+
+[cols="1,3"]
+|===
+| Module | What it holds
+
+| `shared` | The data transfer objects, the `@RestClient` interfaces, the level
+  pack, the sketch format, scoring, the solver, the level generator and the
+  death map.
+| `common` | The app: the level view and HUD, touch controls, the world map,
+  the boards and races, the editor, the shop and the admin console.
+| `backend` | The server: accounts, run tickets and replay verification, boards
+  and ghosts, the daily seed, the shop, achievements, AI levels and
+  administration.
+| `ios` | The iOS build, for generating the Xcode project.
+|===
+
+`levels/src/*.sketch` are the levels as drawn; `levels/*.json` are what they
+compile to and `levels/demo/*.log` the solver's route through each. `tools/`
+turns them into `LevelPack` and makes the art.
+
+== Running it
+
+Start the server on the development profile. It needs nothing installed: the
+database is in memory, purchases are simulated, and the demo accounts
+`player@`, `rival@`, `trouble@` and `admin@ledge.example` exist, each with
+the password `ledge-demo`.
+
+[source,bash]
+----
+CN1_PROFILE=dev backend/server.sh run
+----
+
+Then run the app in the simulator:
+
+[source,bash]
+----
+mvn verify -Psimulator -DskipTests -Dcodename1.platform=javase
+----
+
+On a touch screen a joystick on the left moves and buttons on the right jump
+and dash; on a desktop it's the arrow keys or WASD, Space and Z, and a gamepad
+works too.
+
+For the native iOS app, generate the Xcode project on a Mac, open it and run it
+from Xcode:
+
+[source,bash]
+----
+mvn package -DskipTests -Dcodename1.platform=ios -Dcodename1.buildTarget=ios-source -Dopen=false
+----
+
+To let a language model draw levels, set `ledge.ai.provider` (`openai`,
+`anthropic`, `gemini`, or `url` for any OpenAI-compatible server) and
+`ledge.ai.key` in the server's configuration. Without them the built-in
+generator answers.
+
+== Tests
+
+[source,bash]
+----
+mvn -pl shared,backend -Dcodename1.platform=backend test   # <1>
+./run-e2e.sh   # <2>
+./check-template.sh   # <3>
+----
+<1> The server's tests: accounts, run tickets and replay verification, boards
+    and ghosts, the shop, progression, the levels (every demo finishes, the
+    solver finishes every level), AI levels and administration.
+<2> Starts the server on the `test` profile and runs the app's tests against it
+    in the simulator: real levels played by their demo runs, the editor, a race
+    and the console. Screenshots land in `target/e2e-shots`.
+<3> Generates a project from the Initializr template, under another name and
+    package, and builds it.
+
+`.github/workflows/samples.yml` runs them, and builds the app for Android and
+iOS.
+
+== The Initializr template
+
+`scripts/sync-initializr-template.py ledge --write` copies this project into
+the Initializr's resources; without `--write` it fails when they differ, which is
+what CI runs. Change the project here, never the copies.
+
+== Licence
+
+Ledge is released under MIT No Attribution (see `LICENSE`), not under the
+GPLv2 with Classpath Exception that covers Codename One itself. Take any of it
+into your own application, under any licence, with no notice to keep.
+
+Every picture and sound is made by `tools/make-art.py` from shapes and
+synthesis; the type is Lilita One under the SIL Open Font License. `ART.md`
+lists them and how to re-skin the game.

@@ -46,7 +46,16 @@ public final class BackendTestExtension implements TestInstancePostProcessor,
     @Override
     public void postProcessTestInstance(Object testInstance, ExtensionContext extension)
             throws Exception {
-        TestContext context = load(testInstance.getClass());
+        Class<?> type = testInstance.getClass();
+        if (type.getEnclosingClass() != null && !java.lang.reflect.Modifier.isStatic(type.getModifiers())
+                && !hasContext(type)) {
+            // A @Nested class: JUnit built and post-processed the enclosing
+            // instance first, and its environment is found through the parent
+            // contexts' store, so the nested tests run in the outer application
+            // as Spring's nested tests inherit the enclosing configuration.
+            return;
+        }
+        TestContext context = load(type);
         TestEnvironment environment = TestContexts.acquire(context);
         installShutdownHook();
         context.inject(testInstance, environment);
@@ -137,6 +146,15 @@ public final class BackendTestExtension implements TestInstancePostProcessor,
             throw new IllegalStateException(name + " is not a generated test context");
         }
         return (TestContext) instance;
+    }
+
+    private static boolean hasContext(Class<?> testClass) {
+        try {
+            Class.forName(contextName(testClass.getName()), false, testClass.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException missing) {
+            return false;
+        }
     }
 
     /// The generated context's binary name for a test class's binary name.

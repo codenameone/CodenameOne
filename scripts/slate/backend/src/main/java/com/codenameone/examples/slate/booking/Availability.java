@@ -246,7 +246,21 @@ public class Availability {
 
         // Every appointment that takes time near the day, once, with who and
         // what it takes.
-        List<Appointment> near = appointments.between(from, to);
+        List<Resource> pool = service.getResourceKind().length() > 0
+                ? resources.findByLocationIdAndKindAndActiveOrderByIdAsc(
+                        location.getId(), service.getResourceKind(), true)
+                : new ArrayList<Resource>();
+        // Only the providers and resources this day's slots can use: busy time
+        // is read back by those refs alone (below), so nobody else's matters.
+        List<String> refs = new ArrayList<String>();
+        for (int iter = 0; iter < candidates.size(); iter++) {
+            refs.add(candidates.get(iter).getUsername());
+        }
+        for (int iter = 0; iter < pool.size(); iter++) {
+            refs.add(pool.get(iter).getId());
+        }
+        List<Appointment> near = refs.isEmpty() ? new ArrayList<Appointment>()
+                : appointments.betweenFor(from, to, refs);
         Map<String, Appointment> byId = new HashMap<String, Appointment>();
         List<String> ids = new ArrayList<String>();
         for (int iter = 0; iter < near.size(); iter++) {
@@ -343,8 +357,6 @@ public class Availability {
         }
 
         if (service.getResourceKind().length() > 0) {
-            List<Resource> pool = resources.findByLocationIdAndKindAndActiveOrderByIdAsc(
-                    location.getId(), service.getResourceKind(), true);
             for (int iter = 0; iter < pool.size(); iter++) {
                 SlotEngine.Res res = new SlotEngine.Res();
                 res.id = pool.get(iter).getId();

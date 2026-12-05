@@ -6432,6 +6432,11 @@ bindNative(["cn1_java_lang_Long_toString_long_int_R_java_lang_String"], function
 bindNative(["cn1_java_lang_Character_toLowerCase_char_R_char"], function(ch) { return String.fromCharCode(ch | 0).toLowerCase().charCodeAt(0) | 0; });
 bindNative(["cn1_java_lang_Character_toLowerCase_int_R_int"], function(ch) { return String.fromCharCode(ch | 0).toLowerCase().charCodeAt(0) | 0; });
 bindNative(["cn1_java_lang_Float_floatToIntBits_float_R_int"], function(v) { return intBitsFromFloat(v); });
+// Raw bit conversion: same underlying representation as intBitsFromFloat --
+// no NaN canonicalisation is performed here either, since the JS runtime does
+// not have a native NaN payload distinction; the entry point exists so the
+// device runtime's non-canonicalising path resolves.
+bindNative(["cn1_java_lang_Float_floatToRawIntBits_float_R_int"], function(v) { return intBitsFromFloat(v); });
 bindNative(["cn1_java_lang_Float_intBitsToFloat_int_R_float"], function(bits) { return floatFromIntBits(bits); });
 function formatJavaFloating(value, scientificNotation) {
   value = Number(value);
@@ -6493,6 +6498,8 @@ bindNative(["cn1_java_lang_Float_toStringImpl_float_boolean_R_java_lang_String"]
   return createJavaString(formatJavaFloating(shortestFloatValue(v), !!scientificNotation));
 });
 bindNative(["cn1_java_lang_Double_doubleToLongBits_double_R_long"], function(v) { return longBitsFromDouble(v); });
+// Raw bit conversion, same rationale as floatToRawIntBits above.
+bindNative(["cn1_java_lang_Double_doubleToRawLongBits_double_R_long"], function(v) { return longBitsFromDouble(v); });
 bindNative(["cn1_java_lang_Double_longBitsToDouble_long_R_double"], function(bits) { return doubleFromLongBits(bits); });
 bindNative(["cn1_java_lang_Double_toStringImpl_double_boolean_R_java_lang_String"], function(v, scientificNotation) {
   return createJavaString(formatJavaFloating(v, !!scientificNotation));
@@ -6674,6 +6681,9 @@ bindNative(["cn1_java_lang_String_releaseNSString_long"], function() { return nu
 // string concatenation is the correct result. null maps to "null" like makeConcat.
 // The Java substring constructor is the portable fallback for this optional C fusion.
 bindNative(["cn1_java_lang_String_cn1SubstringFused_int_int_R_java_lang_String"], function() { return null; });
+// The C VM's bulk compare and search; -2 sends String.java to its own loop.
+bindNative(["cn1_java_lang_String_cn1RegionMatch_int_java_lang_String_int_int_R_int"], function() { return -2; });
+bindNative(["cn1_java_lang_String_cn1IndexOfString_java_lang_String_int_R_int"], function() { return -2; });
 function cn1FusedConcatArg(x) { return x == null ? "null" : jvm.toNativeString(x); }
 // Reached only for Latin-1 byte[]-backed Strings (see cn1FusedConcatN): unreachable here, bound for reachability.
 bindNative(["cn1_java_lang_String_cn1FusedJoin_java_lang_String_java_lang_Object_1ARRAY_int_int_R_java_lang_String"], function(sep, parts, n) {
@@ -6718,6 +6728,25 @@ bindNative(["cn1_java_io_InputStreamReader_bytesToChars_byte_1ARRAY_int_int_java
   // String.bytesToChars body doesn't tip ``yield*`` into a
   // ``not iterable`` TypeError.
   return yield* adaptVirtualResult(cn1_java_lang_String_bytesToChars_byte_1ARRAY_int_int_java_lang_String_R_char_1ARRAY(bytes, off, len, encoding));
+});
+bindNative(["cn1_java_lang_String_cn1InlineSurrogatePairs_int_int_R_int"], function(__cn1ThisObject, from, to) {
+  const s = jvm.toNativeString(__cn1ThisObject);
+  let n = 0;
+  for (let i = from | 0; i + 1 < (to | 0); i++) {
+    if ((s.charCodeAt(i) & 0xFC00) === 0xD800 && (s.charCodeAt(i + 1) & 0xFC00) === 0xDC00) {
+      n++;
+    }
+  }
+  return n;
+});
+bindNative(["cn1_java_lang_String_surrogatePairs_char_1ARRAY_int_int_R_int"], function(chars, from, to) {
+  let n = 0;
+  for (let i = from | 0; i + 1 < (to | 0); i++) {
+    if ((chars[i] & 0xFC00) === 0xD800 && (chars[i + 1] & 0xFC00) === 0xDC00) {
+      n++;
+    }
+  }
+  return n;
 });
 bindNative(["cn1_java_lang_String_compactBytes_java_lang_String_R_byte_1ARRAY"], function() {
   return null; // Java fallback uses this runtime's string encoder.

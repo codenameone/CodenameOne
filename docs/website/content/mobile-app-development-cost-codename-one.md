@@ -24,7 +24,7 @@ $0/mo
 - [iOS Builds](#/)
 - [Android Builds](#/)
 - [Windows UWP Builds](#/)
-- [1 - 8.5mb build jar size](#/)
+- [4 MB build JAR size](#/)
 
 Sign Up
 

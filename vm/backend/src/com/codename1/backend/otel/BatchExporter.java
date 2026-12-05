@@ -107,6 +107,13 @@ final class BatchExporter implements Runnable {
         this.maxRelayBytes = maxRelayBytes;
     }
 
+    /// Set when the protocol is gRPC: the gRPC target exports go to.
+    private String grpcTarget;
+
+    void useGrpc(String target) {
+        grpcTarget = target;
+    }
+
     boolean isProtobuf() {
         return protobuf;
     }
@@ -466,6 +473,19 @@ final class BatchExporter implements Runnable {
         lines.add("Content-Type: " + contentType);
         lines.addAll(headers);
         int status;
+        if (grpcTarget != null) {
+            Object[] r = OtlpGrpc.export(grpcTarget, OtlpGrpc.TRACES, headers, body);
+            status = ((Integer) r[0]).intValue();
+            if (status == 200) {
+                byte[] response = (byte[]) r[1];
+                if (response != null && response.length > 0) {
+                    lastRejected = grpcPartialSuccess(response);
+                }
+                return SENT;
+            }
+            recordFailure((String) r[2]);
+            return status == 503 || status == 429 || status == 504 ? RETRY : FAILED;
+        }
         try {
             Web.Result result = Web.request("POST", endpoint, lines, body);
             status = result.getStatus();
@@ -495,6 +515,21 @@ final class BatchExporter implements Runnable {
     /// what a 200 without the field means.
     ///
     /// @return the number of spans rejected, 0 for none
+    private long grpcPartialSuccess(byte[] response) {
+        long[] rejected = new long[1];
+        String[] message = new String[1];
+        try {
+            OtlpSchema.protobufPartialSuccess(response, rejected, message);
+        } catch (Exception err) {
+            return 0;
+        }
+        if (rejected[0] > 0) {
+            recordFailure("the collector rejected " + rejected[0] + " span(s)"
+                    + (message[0] == null || message[0].length() == 0 ? "" : ": " + message[0]));
+        }
+        return rejected[0] < 0 ? 0 : rejected[0];
+    }
+
     private long partialSuccess(Web.Result result, String requestType) {
         byte[] body = result.getBody();
         if (body == null || body.length == 0) {

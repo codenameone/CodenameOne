@@ -140,7 +140,8 @@ public class Moderation {
     @Transactional
     public int lift(long now) {
         int lifted = 0;
-        for (Profile p : profiles.findAll()) {
+        // Only the suspensions that have run out, not every account, every minute.
+        for (Profile p : profiles.expiredSuspensions(Instant.EPOCH, Instant.ofEpochMilli(now))) {
             if (!p.isBanned() && p.getSuspendedUntil().isAfter(Instant.EPOCH)
                     && p.getSuspendedUntil().toEpochMilli() <= now) {
                 p.setSuspendedUntil(Instant.EPOCH);

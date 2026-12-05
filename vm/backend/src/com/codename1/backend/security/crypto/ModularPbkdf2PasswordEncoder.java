@@ -225,7 +225,9 @@ public final class ModularPbkdf2PasswordEncoder implements PasswordEncoder {
         return parts.length == count ? parts : null;
     }
 
-    private static String[] splitOn(String value, char separator) {
+    /// `value` cut at every `separator`, keeping empty fields -- `String.split`
+    /// is a regular expression the device class library does not have.
+    static String[] splitOn(String value, char separator) {
         int n = 1;
         for (int iter = 0 ; iter < value.length() ; iter++) {
             if (value.charAt(iter) == separator) {

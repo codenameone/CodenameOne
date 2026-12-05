@@ -256,6 +256,13 @@ Run `./design-import.sh --mcp-stdio` to serve them to a client that launches its
 processes. The desktop window serves them on a socket when it starts with
 `-Ddesignimport.mcp.port=PORT`.
 
+In an application project, the wizard that `mvn cn1:import-design` (Gradle:
+`gradle importDesign`) opens always serves them, on port 8767, or a free port when that one is
+taken, or the port `cn1.design.mcp.port` names. While the window is open the port is written to
+`target/cn1-design-import.port` (Gradle: `build/cn1-design-import.port`), which is how the
+Codename One agent skill finds it: the coding agent drives the same session the developer is
+looking at, and every change it makes shows in the window.
+
 === How well it works
 
 The examples in `scripts/designimport/examples` show the input and the output side by side

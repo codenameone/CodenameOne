@@ -123,8 +123,20 @@ public class Conversations {
     public List<ConversationDto> list(String username) throws IOException {
         List<Membership> mine = members.findByUsername(username);
         List<ConversationDto> out = new ArrayList<ConversationDto>();
+        if (mine.isEmpty()) {
+            return out;
+        }
+        // One IN query for every conversation rather than a read per membership.
+        List<String> ids = new ArrayList<String>();
         for (int iter = 0; iter < mine.size(); iter++) {
-            Conversation row = conversations.findById(mine.get(iter).getConversationId());
+            ids.add(mine.get(iter).getConversationId());
+        }
+        Map<String, Conversation> byId = new HashMap<String, Conversation>();
+        for (Conversation row : conversations.findByIdIn(ids)) {
+            byId.put(row.getId(), row);
+        }
+        for (int iter = 0; iter < mine.size(); iter++) {
+            Conversation row = byId.get(mine.get(iter).getConversationId());
             if (row != null) {
                 out.add(describe(row, mine.get(iter)));
             }

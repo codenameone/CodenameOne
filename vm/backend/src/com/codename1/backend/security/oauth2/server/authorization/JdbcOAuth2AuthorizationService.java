@@ -156,6 +156,58 @@ public final class JdbcOAuth2AuthorizationService implements OAuth2Authorization
     }
 
     @Override
+    public void addTokenData(String kind, String authorizationId, String tokenHash, long expiresAt,
+                             String data) {
+        try {
+            dataSource.execute("INSERT INTO " + SecuritySchema.table("cn1_oauth2_token") + " (token_hash, authorization_id, "
+                    + "kind, used, expires_at, polled_at, claims) VALUES (?, ?, ?, 0, ?, 0, ?)",
+                    new Object[] {tokenHash, authorizationId, kind, Long.valueOf(expiresAt), data});
+        } catch (IOException err) {
+            throw failed("store a token", err);
+        }
+    }
+
+    @Override
+    public String[] findTokenData(String kind, String tokenHash, long now) {
+        if (tokenHash == null) {
+            return null;
+        }
+        StoredToken stored = findToken(kind, tokenHash);
+        if (stored == null || stored.isUsed() || stored.getExpiresAt() <= now) {
+            return null;
+        }
+        try {
+            Map row = dataSource.queryOne("SELECT claims FROM " + SecuritySchema.table("cn1_oauth2_token")
+                    + " WHERE token_hash = ? AND kind = ?", new Object[] {tokenHash, kind});
+            String claims = row == null ? null : SecuritySupport.storedText(row.get("claims"));
+            return claims == null || claims.length() == 0 ? null
+                    : new String[] {claims, stored.getAuthorizationId()};
+        } catch (IOException err) {
+            throw failed("read a token", err);
+        }
+    }
+
+    @Override
+    public boolean claimOnce(String kind, String valueHash, long expiresAt) {
+        // The primary key on token_hash makes the insert itself the atomic
+        // check: of two processes inserting one hash, the database lets one
+        // in. The hash is of the kind and the value together, so a claim can
+        // never collide with a secret of another kind.
+        String hash = OAuth2Parameters.sha256(kind + ':' + valueHash);
+        try {
+            dataSource.execute("INSERT INTO " + SecuritySchema.table("cn1_oauth2_token") + " (token_hash, authorization_id, "
+                    + "kind, used, expires_at, polled_at) VALUES (?, ?, ?, 0, ?, 0)",
+                    new Object[] {hash, "", kind, Long.valueOf(expiresAt)});
+            return true;
+        } catch (IOException err) {
+            if (findToken(kind, hash) != null) {
+                return false;
+            }
+            throw failed("record a one-time value", err);
+        }
+    }
+
+    @Override
     public boolean issueTokens(String authorizationId, long now, long expiresAt,
                                String refreshTokenHash, boolean reuse) {
         try {

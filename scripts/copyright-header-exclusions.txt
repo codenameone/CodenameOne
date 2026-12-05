@@ -71,6 +71,8 @@ vm/JavaAPI/src/java/util/HashMap.java | Apache Harmony source retaining its orig
 vm/JavaAPI/src/java/util/Hashtable.java | Apache Harmony source retaining its original Apache-2.0 notice
 vm/JavaAPI/src/java/util/IdentityHashMap.java | Apache Harmony source retaining its original Apache-2.0 notice
 vm/JavaAPI/src/java/util/ArrayList.java | Apache Harmony source retaining its original Apache-2.0 notice
+CodenameOne/src/com/codename1/qrcode/AztecEncoder.java | ZXing source (Apache-2.0) rewritten for Codename One, retaining its original notice
+CodenameOne/src/com/codename1/qrcode/Pdf417Encoder.java | ZXing source (Apache-2.0) rewritten for Codename One, retaining its original notice
 CodenameOne/src/com/codename1/processing/Result.java | Sun Microsystems 2007 BSD-licensed source, derivative work by Eric Coolman, retaining its original notice
 CodenameOne/src/com/codename1/processing/ResultTokenizer.java | Sun Microsystems 2007 BSD-licensed source, derivative work by Eric Coolman, retaining its original notice
 CodenameOne/src/com/codename1/processing/AttributeEvaluator.java | Eric Coolman contribution retaining his copyright line above the standard GPLv2 + Classpath Exception text
@@ -646,3 +648,5 @@ maven/rive-transcoder/src/main/java/com/codename1/rive/transcoder/RiveReader.jav
 maven/rive-transcoder/src/main/java/com/codename1/rive/transcoder/RiveTranscoder.java | Rive object model derived from rive-runtime (MIT, Copyright (c) 2020 Rive); keeps the upstream notice
 CodenameOne/src/com/codename1/db/sql/Oracle.java | Rewrite of python-oracledb thin mode (UPL 1.0 / Apache-2.0), retaining its original Oracle notice
 CodenameOne/src/com/codename1/wordprocessing/Hyphenator.java | Knuth/Liang hyphen.tex patterns from hyph-en-us.tex (hyph-utf8, Copyright (C) 1990, 2004, 2005 Gerard D.C. Kuiken, permissive notice); keeps the upstream notice
+vm/ByteCodeTranslator/src/com/codename1/tools/translator/classfile/tree/FieldNode.java | Rewrite of ASM org.objectweb.asm.tree.FieldNode for ParparVM, retaining ASM's BSD-3-Clause notice (INRIA, France Telecom)
+vm/ByteCodeTranslator/src/com/codename1/tools/translator/classfile/tree/InnerClassNode.java | Rewrite of ASM org.objectweb.asm.tree.InnerClassNode for ParparVM, retaining ASM's BSD-3-Clause notice (INRIA, France Telecom)

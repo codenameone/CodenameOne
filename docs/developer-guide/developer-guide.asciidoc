@@ -111,6 +111,8 @@ include::Game-Builder.asciidoc[]
 
 include::Game-Assets.asciidoc[]
 
+include::Platformer-Games.asciidoc[]
+
 include::Flutter-Interop.asciidoc[]
 
 = Data, media and networking
@@ -165,6 +167,8 @@ include::Backend-Observability.asciidoc[]
 
 include::Backend-GraphQL.asciidoc[]
 
+include::Backend-gRPC.asciidoc[]
+
 include::Backend-MCP.asciidoc[]
 
 include::Backend-Operations.asciidoc[]
@@ -198,6 +202,8 @@ include::Splat-Implementors-Guide.asciidoc[]
 
 include::Papercut-Implementors-Guide.asciidoc[]
 
+include::Ledge-Implementors-Guide.asciidoc[]
+
 include::Brickyard-Implementors-Guide.asciidoc[]
 
 include::Parley-Users-Guide.asciidoc[]
@@ -227,6 +233,10 @@ include::Slate-Implementors-Guide.asciidoc[]
 include::Fieldline-Users-Guide.asciidoc[]
 
 include::Fieldline-Implementors-Guide.asciidoc[]
+
+include::Lingo-Users-Guide.asciidoc[]
+
+include::Lingo-Implementors-Guide.asciidoc[]
 
 = Device and platform services
 
@@ -340,6 +350,8 @@ include::App-Store-Submission.asciidoc[]
 
 include::Working-With-iOS.asciidoc[]
 
+include::Device-Runtime.asciidoc[]
+
 include::Working-With-Javascript.asciidoc[]
 
 include::Android-Interop.asciidoc[]
@@ -347,6 +359,7 @@ include::Android-Interop.asciidoc[]
 include::Unity-Interop.asciidoc[]
 
 include::Python-Interop.asciidoc[]
+
 
 include::Desktop-Interop.asciidoc[]
 

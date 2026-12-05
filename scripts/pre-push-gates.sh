@@ -149,6 +149,13 @@ export CN1_MAVEN_REPO_LOCAL="$REPO"
 on17() { if [ "$VALIDATE" = 1 ]; then "$@"; return; fi
          if [ -z "$JDK17" ]; then echo "no JDK 17: set JAVA17_HOME" >&2; return 1; fi
          JAVA_HOME="$JDK17" PATH="$JDK17/bin:$PATH" "$@"; }
+# website-docs.yml runs scripts/website/build.sh on JDK 25: the skin designer
+# it builds targets release 17, so tools/env.sh's JDK 8 cannot compile it.
+JDK25="${JAVA25_HOME:-}"
+if [ -z "$JDK25" ] && [ -x /usr/libexec/java_home ]; then JDK25="$(/usr/libexec/java_home -v 25 2>/dev/null || true)"; fi
+on25() { if [ "$VALIDATE" = 1 ]; then "$@"; return; fi
+         if [ -z "$JDK25" ]; then echo "no JDK 25: set JAVA25_HOME" >&2; return 1; fi
+         JAVA_HOME="$JDK25" PATH="$JDK25/bin:$PATH" "$@"; }
 
 # Snapshots in this checkout's repository, for the gates that compile against
 # Codename One. Installed once, and reinstalled when
@@ -157,8 +164,14 @@ SNAPSHOTS_READY=0
 need_snapshots() {
   [ "$SNAPSHOTS_READY" = 1 ] && return 0
   [ "$VALIDATE" = 1 ] && return 0
+  # Keyed on the sources themselves, not on this branch's diff: merging master
+  # brings new core without the branch touching it, and the old key then kept
+  # snapshots that lacked master's new API (the site build failed compiling
+  # the JavaScript port against them).
+  local tree
+  tree="$( (git ls-tree -r HEAD -- CodenameOne Ports/JavaSE Ports/Android Ports/CLDC11 Ports/JavaScriptPort maven vm/JavaAPI vm/backend; git diff HEAD -- CodenameOne Ports maven vm) | git hash-object --stdin)"
   if [ -f "$REPO/com/codenameone/codenameone-maven-plugin/8.0-SNAPSHOT/codenameone-maven-plugin-8.0-SNAPSHOT.jar" ] && [ -f "$REPO/com/codenameone/codenameone-javac/8.0-SNAPSHOT/codenameone-javac-8.0-SNAPSHOT.jar" ] &&
-     ! changed '^(CodenameOne|Ports/(JavaSE|Android|CLDC11)|maven/(core|javase|android|css-compiler|codenameone-maven-plugin|build-engine|annotation-processor|backend|python-runtime|flutter-runtime|dart-runtime|rive-runtime))/'; then
+     [ "$(cat "$REPO/.cn1-snapshot-tree" 2>/dev/null)" = "$tree" ]; then
     SNAPSHOTS_READY=1; return 0
   fi
   note "installing Codename One snapshots into maven/.m2-repo"
@@ -168,6 +181,7 @@ need_snapshots() {
   # JDK 17, as CI: it is what activates the flutter-modules profile.
   if (cd maven && on17 mvn -B -q -ntp install -Plocal-dev-javase -DskipTests -Dmaven.javadoc.skip=true \
         -Dmaven.source.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true); then
+    echo "$tree" > "$REPO/.cn1-snapshot-tree"
     SNAPSHOTS_READY=1
   else
     FAILED+=("installing snapshots (mvn install -Plocal-dev-javase)"); return 1
@@ -257,7 +271,15 @@ if selected website-docs; then
     --step "Test developer guide chapter generation" \
     --step "Check developer guide links against the routes this site serves"
   if [ "$FULL" = 1 ]; then
-    gate "Hugo site build (scripts/website/build.sh)" on17 env WEBSITE_BOOTSTRAP_CN1_SNAPSHOTS=true scripts/website/build.sh
+    # As website-docs.yml runs it: against this checkout's snapshots, which is
+    # what switches the site apps (Skin Designer, Initializr) to JDK 17; without
+    # it they compile with JDK 8 and fail on "invalid target release". The build
+    # rewrites a tracked fetch timestamp and an unignored bundle; both are put
+    # back so a clean pass can be recorded.
+    gate "Hugo site build (scripts/website/build.sh)" env WEBSITE_BOOTSTRAP_CN1_SNAPSHOTS=true \
+      JAVA17_HOME="$JDK17" scripts/website/build.sh
+    git checkout -q -- docs/website/data/cn1libs.json 2>/dev/null || true
+    rm -rf docs/website/static/skindesigner-app
   else
     skip "Hugo site build" "--full runs scripts/website/build.sh (local Hugo must match the CI pin)"
   fi
@@ -277,6 +299,17 @@ if selected pr; then
       cd maven && mvn -B -q -DskipTests=true -Dcn1.binaries="$CN1BIN" -Pcompile-android -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac,code-model -am verify &&
       mvn -B -q -DunitTests -DskipTests=true -pl core-unittests verify &&
       mvn -B -q -DskipTests=true -f ../vm/ByteCodeTranslator/pom.xml verify'
+    # The report script reads only the directories in QUALITY_REPORT_TARGET_DIRS
+    # and falls back to <root>/target, where nothing is written: run bare, it
+    # found no report, judged nothing and passed while core-unittests' pmd.xml
+    # held live findings. Read pr.yml's own list so the two cannot drift, and
+    # require a report from every project built above -- the stale ones were
+    # deleted first, so a project that stopped producing one fails here.
+    QUALITY_REPORT_TARGET_DIRS="$(sed -n 's/^ *QUALITY_REPORT_TARGET_DIRS: *//p' .github/workflows/pr.yml | head -1)"
+    [ -n "$QUALITY_REPORT_TARGET_DIRS" ] || { echo "pr.yml names no QUALITY_REPORT_TARGET_DIRS" >&2; exit 1; }
+    export QUALITY_REPORT_TARGET_DIRS
+    export QUALITY_REPORT_REQUIRED_SPOTBUGS=core-unittests:android:ios:ByteCodeTranslator:codenameone-maven-plugin:build-engine:project-model:codenameone-gradle-plugin:javac:code-model:android-res-compiler:android-compat
+    export QUALITY_REPORT_REQUIRED_PMD=core-unittests
     gate "quality report (zero SpotBugs/PMD findings)" python3 .github/scripts/generate-quality-report.py
     gate "build hint catalog" scripts/check-build-hint-catalog.sh
     gate "cast semantics" scripts/check-cast-semantics.sh

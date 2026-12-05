@@ -242,7 +242,16 @@ final class BackendTestGenerator {
                     // the compiled run runs either.
                     continue;
                 }
-                if (runner(cls, byTest.get(name))) {
+                Spec own = byTest.get(name);
+                if (own == null) {
+                    // A @Nested class runs in its outermost class's context, as
+                    // Spring's nested tests inherit the enclosing configuration.
+                    List<AnnotatedClass> outers = enclosing(cls);
+                    if (outers != null && !outers.isEmpty()) {
+                        own = byTest.get(outers.get(0).getInternalName());
+                    }
+                }
+                if (runner(cls, own)) {
                     count++;
                 }
             }
@@ -1191,11 +1200,37 @@ final class BackendTestGenerator {
         AnnotationValues classDisabled = annotation(cls.getClassAnnotations(), JUNIT_DISABLED);
         if (classDisabled != null) {
             skip = "disabled: " + classDisabled.getStringOrDefault("value", "");
-        } else if (cls.getClassAnnotation(JUNIT_NESTED) != null || isInner(cls)) {
-            skip = "a @Nested or inner test class does not run in a compiled test";
+        }
+        List<AnnotatedClass> outers = null;
+        if (skip == null && (cls.getClassAnnotation(JUNIT_NESTED) != null || isInner(cls))) {
+            outers = enclosing(cls);
+            if (outers == null || cls.getClassAnnotation(JUNIT_NESTED) == null) {
+                skip = "an inner test class runs only as a @Nested class of a test class "
+                        + "whose enclosing classes have one constructor, without arguments";
+            } else if (spec != null && spec.test != cls && nestedWithInjectedFields(cls, outers) != null) {
+                // Neither run injects them -- the JVM extension leaves a nested
+                // instance alone -- so this is an error, not a run that differs.
+                // That holds for a @Nested class between the outermost and this
+                // one as much as for this one.
+                AnnotatedClass injected = nestedWithInjectedFields(cls, outers);
+                ctx.error(cls, injected.getSourceName() + " is @Nested and declares @Autowired "
+                        + "fields; a nested test uses its enclosing test's application, so "
+                        + "declare them on " + outers.get(0).getSourceName());
+                return false;
+            } else {
+                for (AnnotatedClass o : outers) {
+                    AnnotationValues d = annotation(o.getClassAnnotations(), JUNIT_DISABLED);
+                    if (d != null) {
+                        skip = "disabled: " + d.getStringOrDefault("value", "");
+                    }
+                }
+            }
+        }
+        if (skip != null) {
+            // already decided
         } else if (spec != null && !spec.mocks.isEmpty()) {
             skip = "@MockitoBean needs Mockito, which runs only on the JVM";
-        } else if (!hasNoArgConstructor(cls)) {
+        } else if (outers == null && !hasNoArgConstructor(cls)) {
             skip = "a test class needs exactly one constructor, without arguments";
         }
         StringBuilder sb = new StringBuilder();
@@ -1274,14 +1309,44 @@ final class BackendTestGenerator {
             sb.append("    private static void t").append(index++).append("() {\n");
             sb.append("        long started = com.codename1.impl.backend.test.TestRun.started();\n");
             sb.append("        ").append(testType).append(" test = null;\n");
+            if (outers != null) {
+                for (int o = 0; o < outers.size(); o++) {
+                    sb.append("        ").append(outers.get(o).getSourceName()).append(" outer")
+                      .append(o).append(" = null;\n");
+                }
+            }
             sb.append("        Throwable failure = null;\n");
             sb.append("        try {\n");
-            sb.append("            test = new ").append(testType).append("();\n");
+            String injected = "test";
+            if (outers == null) {
+                sb.append("            test = new ").append(testType).append("();\n");
+            } else {
+                // Outermost first, each the enclosing instance of the next, as
+                // JUnit builds a @Nested test.
+                for (int o = 0; o < outers.size(); o++) {
+                    AnnotatedClass oc = outers.get(o);
+                    sb.append("            outer").append(o).append(" = ").append(o == 0 ? "new " + oc.getSourceName() + "()"
+                              : "outer" + (o - 1) + ".new " + innerName(oc) + "()").append(";\n");
+                }
+                sb.append("            test = outer").append(outers.size() - 1).append(".new ")
+                  .append(innerName(cls)).append("();\n");
+                injected = "outer0";
+            }
             if (spec != null) {
-                sb.append("            ").append(contextBinary(binary)).append(" context = new ")
-                  .append(contextBinary(binary)).append("();\n");
-                sb.append("            context.inject(test, com.codename1.impl.backend.test.TestContexts"
-                        + ".acquire(context));\n");
+                String contextOf = spec.test.getBinaryName();
+                sb.append("            ").append(contextBinary(contextOf)).append(" context = new ")
+                  .append(contextBinary(contextOf)).append("();\n");
+                sb.append("            context.inject(").append(injected)
+                  .append(", com.codename1.impl.backend.test.TestContexts.acquire(context));\n");
+            }
+            if (outers != null) {
+                for (int o = 0; o < outers.size(); o++) {
+                    for (MethodInfo b : lifecycle(methodHierarchy(outers.get(o)), JUNIT_BEFORE_EACH,
+                            false, true, owners)) {
+                        sb.append("            ").append(call(owners.get(b), b, pkg, "outer" + o))
+                          .append(";\n");
+                    }
+                }
             }
             // Who the test runs as, written down here as a literal: the JUnit
             // extension asks the generated context instead, and a runner whose
@@ -1337,6 +1402,9 @@ final class BackendTestGenerator {
                       .append("            }\n");
                 }
                 sb.append("        }\n");
+            }
+            if (outers != null) {
+                sb.append(outerTeardown(outers, owners, pkg));
             }
             sb.append(afterSecurity);
             // Reported under the method name, never @DisplayName: Surefire's default
@@ -1754,6 +1822,99 @@ final class BackendTestGenerator {
             ctx.error(owner, owner.getSourceName() + "." + m.getName() + " returns a value; a "
                     + "test or lifecycle method is void, as JUnit requires.");
         }
+    }
+
+    /// The classes enclosing an inner class, outermost first, or null when one
+    /// cannot be built: the outermost needs a no-argument constructor and every
+    /// one inside it must be an inner class whose only constructor takes just its
+    /// enclosing instance.
+    private List<AnnotatedClass> enclosing(AnnotatedClass cls) {
+        List<AnnotatedClass> out = new ArrayList<AnnotatedClass>();
+        AnnotatedClass current = cls;
+        while (true) {
+            String outerDesc = null;
+            for (FieldInfo f : current.getFields()) {
+                if (f.getName().startsWith("this$")) {
+                    outerDesc = f.getDescriptor();
+                }
+            }
+            if (outerDesc == null) {
+                break;
+            }
+            if (!innerConstructorOnly(current, outerDesc)) {
+                return null;
+            }
+            AnnotatedClass outer = ctx.lookup(Type.getType(outerDesc).getInternalName());
+            if (outer == null || outer.isAbstract()) {
+                return null;
+            }
+            out.add(0, outer);
+            current = outer;
+        }
+        if (out.isEmpty() || !hasNoArgConstructor(out.get(0))) {
+            return null;
+        }
+        return out;
+    }
+
+    private static boolean innerConstructorOnly(AnnotatedClass cls, String outerDesc) {
+        int count = 0;
+        boolean usable = false;
+        for (MethodInfo m : cls.getMethods()) {
+            if (m.isConstructor()) {
+                count++;
+                usable = ("(" + outerDesc + ")V").equals(m.getDescriptor()) && !m.isPrivate();
+            }
+        }
+        return count == 1 && usable;
+    }
+
+    private static String innerName(AnnotatedClass cls) {
+        String b = cls.getBinaryName();
+        return b.substring(b.lastIndexOf('$') + 1);
+    }
+
+    /// The first class, from this one outwards and short of the outermost, that
+    /// declares injected fields; null when none does.
+    private static AnnotatedClass nestedWithInjectedFields(AnnotatedClass cls, List<AnnotatedClass> outers) {
+        if (hasInjectedFields(cls)) {
+            return cls;
+        }
+        for (int i = 1; i < outers.size(); i++) {
+            if (hasInjectedFields(outers.get(i))) {
+                return outers.get(i);
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasInjectedFields(AnnotatedClass cls) {
+        for (FieldInfo f : cls.getFields()) {
+            if (f.getAnnotation(BackendBeans.AUTOWIRED) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The enclosing classes' `@AfterEach` methods, innermost class first, each
+    /// run even when an earlier one failed, as JUnit tears a nested test down.
+    private String outerTeardown(List<AnnotatedClass> outers,
+                                 java.util.IdentityHashMap<MethodInfo, AnnotatedClass> owners,
+                                 String pkg) {
+        StringBuilder sb = new StringBuilder();
+        for (int o = outers.size() - 1; o >= 0; o--) {
+            List<MethodInfo> after = lifecycle(methodHierarchy(outers.get(o)), JUNIT_AFTER_EACH,
+                    false, false, owners);
+            for (MethodInfo a : after) {
+                sb.append("        if (outer").append(o).append(" != null) {\n            try {\n                ")
+                  .append(call(owners.get(a), a, pkg, "outer" + o))
+                  .append(";\n            } catch (Throwable err) {\n").append(RETHROW_UNRECOVERABLE)
+                  .append("                if (failure == null) {\n                    failure = err;\n")
+                  .append("                }\n            }\n        }\n");
+            }
+        }
+        return sb.toString();
     }
 
     private boolean isInner(AnnotatedClass cls) {

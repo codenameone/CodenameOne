@@ -34,9 +34,13 @@ import com.codename1.pdf.PdfPage;
 import com.codename1.pdf.PdfPageSize;
 import com.codename1.pdf.PdfParagraph;
 import com.codename1.pdf.PdfReader;
+import com.codename1.pdf.PdfSignature;
+import com.codename1.pdf.PdfSignatureInfo;
+import com.codename1.pdf.PdfSigner;
 import com.codename1.pdf.PdfTable;
 import com.codename1.pdf.ui.PdfViewer;
 import com.codename1.printing.Printer;
+import com.codename1.security.PrivateKey;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
 import java.io.IOException;
@@ -137,5 +141,38 @@ public class PdfSnippets {
             Printer.printPDF(path, null);
         }
         // end::pdf-print[]
+    }
+
+    byte[] signCertificate() throws IOException {
+        // tag::pdf-sign[]
+        // The signer's key and certificate, shipped with the app or fetched
+        // from your server.
+        PrivateKey key = PrivateKey.fromPem(new String(
+                Util.readInputStream(CN.getResourceAsStream("/signer-key.pem")), "UTF-8"));
+        byte[] certificateDer = Util.readInputStream(CN.getResourceAsStream("/signer.der"));
+        PdfDocument doc = new PdfDocument().setTitle("Certificate of completion");
+        PdfPage page = doc.addPage(PdfPageSize.A4);
+        doc.sign(new PdfSignature(PdfSigner.provider(key, certificateDer))
+                .setReason("Certificate of completion")
+                .setLocation("Lingo Academy")
+                .setVisible(page, 380, 760, 180, 50));
+        byte[] signed = doc.toByteArray();
+        // end::pdf-sign[]
+        return signed;
+    }
+
+    boolean checkSignature() throws IOException {
+        // tag::pdf-verify[]
+        byte[] pdf = Util.readInputStream(CN.getResourceAsStream("/certificate.pdf"));
+        byte[] expected = Util.readInputStream(CN.getResourceAsStream("/signer.der"));
+        boolean trusted = false;
+        for (PdfSignatureInfo info : PdfSignatureInfo.find(pdf)) {
+            boolean intact = PdfSigner.verify(info) && info.coversWholeDocument();
+            boolean ours = java.util.Arrays.equals(info.getSignerCertificate(), expected);
+            trusted = trusted || intact && ours;
+        }
+        Log.p(trusted ? "Signed by us and unchanged" : "Not our signature, or altered");
+        // end::pdf-verify[]
+        return trusted;
     }
 }

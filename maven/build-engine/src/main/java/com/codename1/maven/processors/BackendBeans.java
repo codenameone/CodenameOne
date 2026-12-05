@@ -146,10 +146,13 @@ final class BackendBeans {
     /// nothing that applies it.
     private static final String[] UNSUPPORTED_SECURITY = {"PostAuthorize", "PreFilter",
         "PostFilter"};
+    static final String POST_AUTHORIZE = PKG + "PostAuthorize;";
+    static final String PRE_FILTER = PKG + "PreFilter;";
+    static final String POST_FILTER = PKG + "PostFilter;";
 
     /// Every annotation this pass reads, for the processor's declared interest.
     static final Set<String> DESCRIPTORS = Collections.unmodifiableSet(
-            new LinkedHashSet<String>(java.util.Arrays.asList(COMPONENT,
+            new LinkedHashSet<String>(java.util.Arrays.asList(COMPONENT, BackendGrpc.GRPC_SERVICE,
                     CONFIGURATION, BEAN, AUTOWIRED, VALUE, CONFIG_PROPERTIES, SCOPE,
                     PROFILE, ON_PROPERTY, ON_EXPRESSION, ON_MISSING,
                     POST_CONSTRUCT, PRE_DESTROY, TRANSACTIONAL, ASYNC, SCHEDULED,
@@ -162,7 +165,7 @@ final class BackendBeans {
                     BackendExceptionHandlers.REST_CONTROLLER_ADVICE)));
 
     private static final String[] STEREOTYPES = {COMPONENT, CONFIGURATION,
-            REST_CONTROLLER, MVC_CONTROLLER, WEBSOCKET_MAPPING,
+            REST_CONTROLLER, MVC_CONTROLLER, WEBSOCKET_MAPPING, BackendGrpc.GRPC_SERVICE,
             BackendExceptionHandlers.CONTROLLER_ADVICE,
             BackendExceptionHandlers.REST_CONTROLLER_ADVICE};
 
@@ -404,6 +407,12 @@ final class BackendBeans {
         /// Its GraphQL resolvers, and the adapter class registering them.
         final List<BackendGraphQL.Mapping> graphql = new ArrayList<BackendGraphQL.Mapping>();
         String graphqlAdapter;
+        /// The generated resolver of an advice bean's `@GraphQlExceptionHandler`
+        /// methods, or null.
+        String graphqlAdvice;
+        /// Its gRPC methods, and the adapter class registering them.
+        final List<BackendGrpc.Rpc> grpc = new ArrayList<BackendGrpc.Rpc>();
+        String grpcAdapter;
         Managed managed;
         /// Request, session and lazy beans: the number the build gives each.
         int slot = -1;
@@ -467,6 +476,21 @@ final class BackendBeans {
         String security;
         /// Bean name -> Java type, for the beans [#security] calls.
         Map<String, String> securityBeans = Collections.<String, String>emptyMap();
+        /// `@PostAuthorize` over `cn1Ret`, or null.
+        String postAuthorize;
+        /// `@PreFilter`: the parameter filtered, the expression over `cn1Item`
+        /// and the element's Java type; null expression when there is none.
+        int preFilterIndex = -1;
+        String preFilter;
+        String preFilterElement;
+        /// `@PostFilter` over `cn1Item`, and the element's Java type.
+        String postFilter;
+        String postFilterElement;
+
+        boolean secured() {
+            return security != null || postAuthorize != null || preFilter != null
+                    || postFilter != null;
+        }
         /// The method's descriptor with every type the helper class cannot name
         /// replaced by the nearest superclass it can, or null when it can name
         /// them all; see [BackendBeans#erasedDescriptor].
@@ -596,6 +620,11 @@ final class BackendBeans {
         }
         if (!ctx.hasErrors()) {
             out.collectAspects();
+        }
+        if (!ctx.hasErrors()) {
+            // A write reachable from a read-only transaction passes on SQLite and
+            // is refused by PostgreSQL and MySQL; see ReadOnlyWriteCheck.
+            ReadOnlyWriteCheck.run(ctx);
         }
         if (!ctx.hasErrors()) {
             out.checkExecutorKinds();
@@ -752,6 +781,7 @@ final class BackendBeans {
     /// The adapter class names the wiring registers, as the main build named them.
     private void nameAdapters() {
         BackendGraphQL.name(this);
+        BackendGrpc.name(this);
         for (Bean b : beans) {
             String pkg = RestClientAnnotationProcessor.packageOf(b.type.replace('/', '.'));
             for (int i = 0; i < b.tools.size(); i++) {
@@ -897,6 +927,16 @@ final class BackendBeans {
     /// has none and serves no GraphQL.
     String graphQLSchema;
 
+    /// Whether any bean serves gRPC methods.
+    boolean hasGrpc() {
+        for (Bean b : beans) {
+            if (!b.grpc.isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     boolean hasGraphQL() {
         return graphQLSchema != null;
     }
@@ -979,11 +1019,24 @@ final class BackendBeans {
     /// Whether the class belongs to this build: a source still backs it, and it
     /// is not one of the classes the processors generate.
     private boolean concerns(AnnotatedClass cls) {
+        return concerns(ctx, cls);
+    }
+
+    /// Whether the build weaves `cls`: not synthetic or generated, and backed by
+    /// a source of this module (or a merged backend library). Shared with
+    /// `ReadOnlyWriteCheck`, which must see the transactions the weaver applies.
+    static boolean concerns(ProcessorContext ctx, AnnotatedClass cls) {
         if (cls.isSynthetic() || cls.getClassAnnotation(GENERATED) != null) {
             return false;
         }
-        return BuildHintAnnotationProcessor.hasBackingSource(cls, ctx.getCompileSourceRoots(),
-                ctx.getSourceEncoding());
+        Map<String, Boolean> known = ctx.getBackingSources();
+        Boolean answer = known.get(cls.getBinaryName());
+        if (answer == null) {
+            answer = Boolean.valueOf(BuildHintAnnotationProcessor.hasBackingSource(cls,
+                    ctx.getCompileSourceRoots(), ctx.getSourceEncoding()));
+            known.put(cls.getBinaryName(), answer);
+        }
+        return answer.booleanValue();
     }
 
     private static boolean isStereotyped(AnnotatedClass cls) {
@@ -1058,6 +1111,7 @@ final class BackendBeans {
         collectJobs(bean);
         collectTools(bean);
         BackendGraphQL.collect(this, bean);
+        BackendGrpc.collect(this, bean);
         collectManaged(bean);
         return bean;
     }
@@ -1221,7 +1275,7 @@ final class BackendBeans {
         for (String s : STEREOTYPES) {
             AnnotationValues v = cls.getClassAnnotation(s);
             if (v != null && v.getString("value") != null && !REST_CONTROLLER.equals(s)
-                    && !WEBSOCKET_MAPPING.equals(s)) {
+                    && !WEBSOCKET_MAPPING.equals(s) && !BackendGrpc.GRPC_SERVICE.equals(s)) {
                 String name = v.getString("value").trim();
                 if (name.length() > 0) {
                     return name;
@@ -1424,6 +1478,7 @@ final class BackendBeans {
             collectJobs(bean);
             collectTools(bean);
             BackendGraphQL.collect(this, bean);
+            BackendGrpc.collect(this, bean);
             collectManaged(bean);
         }
         AnnotationValues props = m.getAnnotation(CONFIG_PROPERTIES);
@@ -3527,8 +3582,21 @@ final class BackendBeans {
                 if (security != null && PERMIT_ALL.equals(security.getDescriptor())) {
                     security = null;
                 }
+                AnnotationValues postAuth = bySimpleName(m.getAnnotations(), "PostAuthorize");
+                AnnotationValues preFilter = bySimpleName(m.getAnnotations(), "PreFilter");
+                AnnotationValues postFilter = bySimpleName(m.getAnnotations(), "PostFilter");
+                boolean filtered = postAuth != null || preFilter != null || postFilter != null;
+                if (filtered) {
+                    usesSecurity = true;
+                    if (lifecycle) {
+                        ctx.error(cls, where + " is called by the server while it builds and "
+                                + "destroys its beans, with nobody signed in; remove its "
+                                + "@PostAuthorize, @PreFilter or @PostFilter.");
+                        continue;
+                    }
+                }
                 if (tx == null && async == null && timed == null && counted == null
-                        && security == null && cache == null) {
+                        && security == null && cache == null && !filtered) {
                     continue;
                 }
                 if (m.isAbstract() || (m.getAccess() & Opcodes.ACC_NATIVE) != 0) {
@@ -3562,6 +3630,9 @@ final class BackendBeans {
                 a.erased = erased.equals(m.getDescriptor()) ? null : erased;
                 if (security != null) {
                     compileSecurity(cls, m, security, a, where);
+                }
+                if (filtered) {
+                    compileResultSecurity(cls, m, postAuth, preFilter, postFilter, a, where);
                 }
                 if (cache != null && !compileCache(cls, m, cache, a, where)) {
                     continue;
@@ -3745,14 +3816,204 @@ final class BackendBeans {
     }
 
     private void refuseUnsupportedSecurity(AnnotatedClass cls) {
+        // On a method each is woven; on a class there is no single return type
+        // or argument for the expression to read.
         for (String d : cls.getClassAnnotations().keySet()) {
             refuseUnsupportedSecurity(cls, d, cls.getSourceName());
         }
-        for (MethodInfo m : cls.getMethods()) {
-            for (String d : m.getAnnotations().keySet()) {
-                refuseUnsupportedSecurity(cls, d, cls.getSourceName() + "." + m.getName());
+    }
+
+    /// The annotation among `annotations` whose simple name is `name`, from
+    /// any package -- Spring Security's own or the backend's.
+    private static AnnotationValues bySimpleName(Map<String, AnnotationValues> annotations,
+                                                 String name) {
+        for (Map.Entry<String, AnnotationValues> e : annotations.entrySet()) {
+            if (e.getKey().endsWith("/" + name + ";")) {
+                return e.getValue();
             }
         }
+        return null;
+    }
+
+    /// `@PostAuthorize`, `@PreFilter` and `@PostFilter` on `m`, compiled into
+    /// `a`. Each expression is compiled with the value it reads bound to a typed
+    /// local, so property chains are resolved against the declared types here.
+    private void compileResultSecurity(AnnotatedClass cls, MethodInfo m, AnnotationValues post,
+                                       AnnotationValues pre, AnnotationValues filter, Aspect a,
+                                       String where) {
+        Type ret = Type.getReturnType(m.getDescriptor());
+        Type[] args = Type.getArgumentTypes(m.getDescriptor());
+        String sig = m.getSignature();
+        Map<String, String> beansUsed = new LinkedHashMap<String, String>(a.securityBeans);
+        String shown = null;
+        String value = null;
+        try {
+            if (post != null) {
+                shown = "@PostAuthorize";
+                value = post.getStringOrDefault("value", "");
+                if (ret.getSort() == Type.VOID) {
+                    throw new MethodSecurityCompiler.Refused(where + " returns nothing, so "
+                            + "there is no returnObject to check; use @PreAuthorize");
+                }
+                MethodSecurityCompiler.Result r = new MethodSecurityCompiler(this, cls, m)
+                        .bind("returnObject", ret, "cn1Ret").compile(value);
+                a.postAuthorize = r.java;
+                beansUsed.putAll(r.beans);
+            }
+            if (pre != null) {
+                shown = "@PreFilter";
+                value = pre.getStringOrDefault("value", "");
+                String target = pre.getStringOrDefault("filterTarget", "");
+                int index = -1;
+                if (target.length() > 0) {
+                    Integer named = MethodSecurityCompiler.parameterNames(cls, m).get(target);
+                    if (named == null) {
+                        throw new MethodSecurityCompiler.Refused("filterTarget \"" + target
+                                + "\" names no parameter of " + m.getName());
+                    }
+                    index = named.intValue();
+                    if (filterElement(args[index], sig, index) == null) {
+                        throw new MethodSecurityCompiler.Refused("filterTarget \"" + target
+                                + "\" is a " + args[index].getClassName() + "; only a "
+                                + "Collection or an array can be filtered");
+                    }
+                } else {
+                    for (int i = 0; i < args.length; i++) {
+                        if (filterElement(args[i], sig, i) != null) {
+                            if (index >= 0) {
+                                throw new MethodSecurityCompiler.Refused(m.getName() + " takes "
+                                        + "more than one Collection or array; say which to "
+                                        + "filter with filterTarget");
+                            }
+                            index = i;
+                        }
+                    }
+                    if (index < 0) {
+                        throw new MethodSecurityCompiler.Refused(m.getName() + " takes no "
+                                + "Collection or array to filter; a Map or a stream is not "
+                                + "filtered");
+                    }
+                }
+                Type element = filterElement(args[index], sig, index);
+                MethodSecurityCompiler.Result r = new MethodSecurityCompiler(this, cls, m)
+                        .bind("filterObject", element, "cn1Item").compile(value);
+                a.preFilter = r.java;
+                a.preFilterIndex = index;
+                a.preFilterElement = new BackendSources(this).typeName(element);
+                beansUsed.putAll(r.beans);
+            }
+            if (filter != null) {
+                shown = "@PostFilter";
+                value = filter.getStringOrDefault("value", "");
+                Type element = filterElement(ret, sig, -1);
+                if (element == null) {
+                    throw new MethodSecurityCompiler.Refused(where + " returns "
+                            + ret.getClassName() + "; only a returned Collection or array can "
+                            + "be filtered. Filter a Map or a stream in the method");
+                }
+                MethodSecurityCompiler.Result r = new MethodSecurityCompiler(this, cls, m)
+                        .bind("filterObject", element, "cn1Item").compile(value);
+                a.postFilter = r.java;
+                a.postFilterElement = new BackendSources(this).typeName(element);
+                beansUsed.putAll(r.beans);
+            }
+        } catch (MethodSecurityCompiler.Refused refused) {
+            ctx.error(cls, shown + "(\"" + value + "\") on " + where + ": "
+                    + refused.getMessage() + ".");
+            return;
+        }
+        a.securityBeans = beansUsed;
+        namedBeans.addAll(beansUsed.keySet());
+    }
+
+    /// The element type a `@PreFilter`/`@PostFilter` reads from `type` -- the
+    /// component of an array, the type argument of a `Collection` (Object when
+    /// the signature names none) -- or null when it is neither. `index` is the
+    /// parameter, or -1 for the return type.
+    private Type filterElement(Type type, String signature, int index) {
+        if (type.getSort() == Type.ARRAY) {
+            return Type.getType(type.getDescriptor().substring(1));
+        }
+        if (type.getSort() != Type.OBJECT || !isCollection(type.getInternalName())) {
+            return null;
+        }
+        String arg = signature == null ? null : typeArgumentOf(signature, index);
+        return arg == null ? Type.getType("Ljava/lang/Object;") : Type.getType(arg);
+    }
+
+    private boolean isCollection(String internal) {
+        if ("java/util/Collection".equals(internal)) {
+            return true;
+        }
+        String[] known = {"java/util/List", "java/util/Set", "java/util/ArrayList",
+            "java/util/LinkedList", "java/util/HashSet", "java/util/LinkedHashSet",
+            "java/util/TreeSet", "java/util/SortedSet", "java/util/Queue", "java/util/Deque",
+            "java/util/ArrayDeque", "java/util/Vector"};
+        for (String k : known) {
+            if (k.equals(internal)) {
+                return true;
+            }
+        }
+        AnnotatedClass c = RestControllerAnnotationProcessor.resolveClass(ctx, internal);
+        if (c == null) {
+            return false;
+        }
+        for (String i : c.getInterfaceInternalNames()) {
+            if (isCollection(i)) {
+                return true;
+            }
+        }
+        return c.getSuperInternalName() != null && isCollection(c.getSuperInternalName());
+    }
+
+    /// The descriptor of the first type argument of parameter `index` (-1: the
+    /// return type) in a method signature, or null when it has none that is a
+    /// plain class type.
+    static String typeArgumentOf(String signature, final int index) {
+        final String[] found = new String[1];
+        new org.objectweb.asm.signature.SignatureReader(signature).accept(
+                new org.objectweb.asm.signature.SignatureVisitor(Opcodes.ASM9) {
+            private int param = -2;
+            private int depth;
+            private boolean wanted;
+
+            @Override
+            public org.objectweb.asm.signature.SignatureVisitor visitParameterType() {
+                param++;
+                if (param == -1) {
+                    param = 0;
+                }
+                wanted = param == index;
+                depth = 0;
+                return this;
+            }
+
+            @Override
+            public org.objectweb.asm.signature.SignatureVisitor visitReturnType() {
+                wanted = index == -1;
+                depth = 0;
+                return this;
+            }
+
+            @Override
+            public void visitClassType(String name) {
+                if (wanted && depth == 1 && found[0] == null) {
+                    found[0] = "L" + name + ";";
+                }
+                depth++;
+            }
+
+            @Override
+            public org.objectweb.asm.signature.SignatureVisitor visitTypeArgument(char wildcard) {
+                return this;
+            }
+
+            @Override
+            public void visitEnd() {
+                depth--;
+            }
+        });
+        return found[0];
     }
 
     private void refuseUnsupportedSecurity(AnnotatedClass cls, String descriptor, String where) {
@@ -4041,7 +4302,7 @@ final class BackendBeans {
         return m.getAnnotation(AUTOWIRED) != null || m.getAnnotation(POST_CONSTRUCT) != null
                 || m.getAnnotation(PRE_DESTROY) != null || m.getAnnotation(BEAN) != null
                 || m.getAnnotation(SCHEDULED) != null || m.getAnnotation(MCP_TOOL) != null
-                || BackendGraphQL.isMapping(m)
+                || BackendGraphQL.isMapping(m) || BackendGrpc.isRpc(m)
                 || m.getAnnotation(MANAGED_ATTRIBUTE) != null
                 || m.getAnnotation(MANAGED_OPERATION) != null;
     }
@@ -4069,6 +4330,7 @@ final class BackendBeans {
         }
         BackendSources writer = new BackendSources(this);
         BackendGraphQL.emit(this, sources);
+        BackendGrpc.emit(this, sources);
         if (ctx.hasErrors()) {
             return;
         }

@@ -1,0 +1,45 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates.
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to
+ * deal in the Software without restriction, including without limitation the
+ * rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+ * sell copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+ * IN THE SOFTWARE.
+ */
+package com.codenameone.examples.lingo;
+
+import com.codenameone.examples.lingo.net.Session;
+
+/// A new account: register, be signed in, and arrive on the learner's home.
+public class RegisterTest extends E2e {
+    @Override
+    protected boolean run() throws Exception {
+        // One address per pass: both passes share the run's server.
+        String email = "new." + (desktopRun() ? "desk" : "phone") + "@lingo.example";
+        click("register");
+        waitForForm("Register");
+        type("name", "Nico Newcomer");
+        type("email", email);
+        type("phone", "+1 555 010 4242");
+        type("password", PASSWORD);
+        shot("register");
+        click("submit");
+
+        // A new account is a learner with no streak yet.
+        waitForForm("LearnHome");
+        assertEqual(email, Session.user().username());
+        assertTrue(Session.user().learner(), "a new account is a learner");
+        signOut();
+        return true;
+    }
+}

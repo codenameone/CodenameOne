@@ -422,6 +422,50 @@ public class BackendTestGeneratorTest {
     }
 
     @Test
+    public void nestedClassesRunInsideTheirEnclosingInstances() throws Exception {
+        Map<String, String> t = new LinkedHashMap<String, String>();
+        t.put("c.OuterTest", "package c;\n"
+                + "import org.junit.jupiter.api.*;\n"
+                + "public class OuterTest {\n"
+                + "    public static final java.util.List<String> calls = new java.util.ArrayList<String>();\n"
+                + "    String state;\n"
+                + "    @BeforeEach void outerUp() { state = \"o\"; calls.add(\"outer-up\"); }\n"
+                + "    @AfterEach void outerDown() { calls.add(\"outer-down\"); }\n"
+                + "    @Test void top() { calls.add(\"top\"); }\n"
+                + "    @Nested class Inner {\n"
+                + "        @BeforeEach void innerUp() { state += \"i\"; calls.add(\"inner-up\"); }\n"
+                + "        @AfterEach void innerDown() { calls.add(\"inner-down\"); }\n"
+                + "        @Test void sees() { calls.add(\"sees-\" + state); }\n"
+                + "        @Nested class Deeper {\n"
+                + "            @Test void deep() { calls.add(\"deep-\" + state); }\n"
+                + "        }\n"
+                + "    }\n"
+                + "}\n");
+        File tests = tmp.newFolder();
+        List<File> cp = new ArrayList<File>(classpath());
+        JavaSourceCompiler.compile(t, tests, cp);
+        List<String> elements = new ArrayList<String>();
+        elements.add(tests.getAbsolutePath());
+        for (File f : cp) {
+            elements.add(f.getAbsolutePath());
+        }
+        BackendTests.process(tmp.newFolder(), tests, tmp.newFolder(), tmp.newFolder(),
+                Collections.<String>emptyList(), "UTF-8", elements, true, new SystemStreamLog());
+        java.net.URLClassLoader loader = new java.net.URLClassLoader(new java.net.URL[] {tests.toURI().toURL()},
+                getClass().getClassLoader());
+        try {
+            List calls = (List) loader.loadClass("c.OuterTest").getField("calls").get(null);
+            loader.loadClass("c.OuterTest_InnerCn1TestRunner").getMethod("run").invoke(null);
+            assertEquals("[outer-up, inner-up, sees-oi, inner-down, outer-down]", calls.toString());
+            calls.clear();
+            loader.loadClass("c.OuterTest_Inner_DeeperCn1TestRunner").getMethod("run").invoke(null);
+            assertEquals("[outer-up, inner-up, deep-oi, inner-down, outer-down]", calls.toString());
+        } finally {
+            loader.close();
+        }
+    }
+
+    @Test
     public void aClassWithTwoConstructorsIsNotRun() throws Exception {
         // JUnit refuses such a class, so the compiled run must not pass it.
         Map<String, String> t = new LinkedHashMap<String, String>();

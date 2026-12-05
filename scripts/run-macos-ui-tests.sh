@@ -260,7 +260,7 @@ else
 fi
 
 BUILD_OK=0
-if "${XCODE_BUILD_CMD[@]}" | tee "$BUILD_LOG"; then
+if cn1_xcodebuild_quiet "$BUILD_LOG" "${XCODE_BUILD_CMD[@]}"; then
   BUILD_OK=1
 fi
 if [ "$BUILD_OK" -ne 1 ]; then

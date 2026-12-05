@@ -30,4 +30,6 @@ import java.util.List;
 public interface SiteRepository extends CrudRepository<Site, String> {
     @Query("select s from Site s order by s.name asc")
     List<Site> byName();
+
+    List<Site> findByIdIn(List<String> ids);
 }

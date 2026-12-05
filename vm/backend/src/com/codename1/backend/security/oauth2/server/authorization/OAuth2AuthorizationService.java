@@ -48,6 +48,14 @@ public interface OAuth2AuthorizationService {
     /// The kind of an RFC 8628 user code.
     String USER_CODE = "user_code";
 
+    /// The kind of an opaque access token, one stored with its claims.
+    String ACCESS_TOKEN = "access_token";
+    /// The kind of a pushed authorization request's `request_uri` (RFC 9126).
+    String PUSHED_REQUEST = "pushed_request";
+
+    /// The kind of the `jti` of a client assertion already accepted.
+    String CLIENT_ASSERTION = "client_assertion";
+
     /// One stored secret, as [OAuth2AuthorizationService#findToken] reports it.
     final class StoredToken {
         private final String authorizationId;
@@ -112,6 +120,48 @@ public interface OAuth2AuthorizationService {
     default boolean issueTokens(String authorizationId, long now, long expiresAt,
                                 String refreshTokenHash, boolean reuse) {
         throw new UnsupportedOperationException("Atomic token issuance is not supported by this store");
+    }
+
+    /// Records a value that may be presented only once -- the `jti` of a
+    /// client assertion -- unless it is already recorded. Checking and
+    /// recording must be one atomic operation, including across processes
+    /// sharing the store. The record may be forgotten once `expiresAt` has
+    /// passed. Custom stores must implement this before accepting
+    /// `private_key_jwt`; the default fails closed.
+    ///
+    /// @param kind what the value is, such as [#CLIENT_ASSERTION]
+    /// @param valueHash the SHA-256 of the value
+    /// @param expiresAt epoch milliseconds
+    /// @return whether THIS call recorded it; false when it was already recorded
+    default boolean claimOnce(String kind, String valueHash, long expiresAt) {
+        throw new UnsupportedOperationException("One-time claims are not supported by this store");
+    }
+
+    /// Records a secret together with what it stands for: an opaque access
+    /// token ([#ACCESS_TOKEN]) with the claims introspection answers for it,
+    /// or a pushed authorization request ([#PUSHED_REQUEST]) with its
+    /// parameters. Custom stores must implement this, and [#findTokenData],
+    /// before either is used; the default fails closed.
+    ///
+    /// @param authorizationId the grant it belongs to, or the empty string
+    /// when there is none (a client_credentials token, a pushed request)
+    /// @param tokenHash the SHA-256 of the secret
+    /// @param expiresAt epoch milliseconds
+    /// @param data what to hand back from [#findTokenData]
+    default void addTokenData(String kind, String authorizationId, String tokenHash, long expiresAt,
+                              String data) {
+        throw new UnsupportedOperationException("Opaque access tokens and pushed authorization "
+                + "requests are not supported by this store");
+    }
+
+    /// What [#addTokenData] stored for a secret that is not used up and
+    /// unexpired at `now`; null otherwise. Whether the grant it names is
+    /// still live is the caller's to ask.
+    ///
+    /// @return the data, and the grant's id: a two-element array, or null
+    default String[] findTokenData(String kind, String tokenHash, long now) {
+        throw new UnsupportedOperationException("Opaque access tokens and pushed authorization "
+                + "requests are not supported by this store");
     }
 
     /// What is stored for a secret, whatever its state; null when nothing is.

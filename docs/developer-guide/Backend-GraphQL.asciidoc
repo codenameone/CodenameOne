@@ -115,5 +115,21 @@ classification goes in `extensions.classification`:
 * Anything else is logged, and the client sees `INTERNAL_ERROR` with no detail
   of the exception.
 
-`@GraphQlExceptionHandler` isn't supported. Throw a `GraphQLException` to
-choose what the client sees.
+To choose what the client sees for an exception, either throw a
+`GraphQLException` or write a `@GraphQlExceptionHandler` method. A handler on a
+`@Controller` answers for that controller's fields, and the build gives it
+precedence. A handler on a `@ControllerAdvice` bean answers for every field.
+Within one class, the handler naming the closest superclass of the exception is
+chosen. The build makes that choice, with no lookup at run time:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/graphql/BookErrors.java[tag=backend-graphql-exception-handler,indent=0]
+----
+
+A handler takes the exception and the `DataFetchingEnvironment`, in any order,
+and can omit either one. It returns a `GraphQLError`, a list of them, or null
+to pass the exception on to the next handler. A `void` handler reports no
+error. Errors that no handler answers fall through to the classification
+above. You can also register a `DataFetcherExceptionResolver` with
+`GraphQL.Builder.exceptionResolver` when you build an engine by hand.

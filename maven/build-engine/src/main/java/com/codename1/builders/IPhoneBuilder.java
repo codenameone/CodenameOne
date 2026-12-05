@@ -208,6 +208,7 @@ public class IPhoneBuilder extends Executor {
     private boolean usesPurchaseAPI;
     private boolean usesAppReview;
     private boolean usesWalletApi;
+    private boolean usesPlatformPay;
     private boolean usesCryptoAPI;
 
     /// Whether the APPLICATION uses com.codename1.security.vault, attributed by
@@ -2794,6 +2795,7 @@ public class IPhoneBuilder extends Executor {
             throw new BuildException("Failed to scan for database usage", ex);
         }
 
+        setPermissionScanExcludes(request.getArg("ios.featureScanExclude", null));
         try {
             scanClassesForPermissions(classesDir, new Executor.ClassScanner() {
                 // iOS has no OS-relaunch delivery, but it does have cold
@@ -2869,6 +2871,11 @@ public class IPhoneBuilder extends Executor {
                     // via the ios.wallet.extension hint) - see CN1_INCLUDE_WALLET.
                     if (!usesWalletApi && cls.indexOf("com/codename1/payment/Wallet") == 0) {
                         usesWalletApi = true;
+                    }
+                    // Apple Pay natives, PassKit and the in-app-payments
+                    // entitlement only for apps that reference PlatformPay.
+                    if (!usesPlatformPay && cls.indexOf("com/codename1/payment/PlatformPay") == 0) {
+                        usesPlatformPay = true;
                     }
                     if (cls.indexOf("com/codename1/security/") == 0) {
                         // com.codename1.security contains two distinct API
@@ -4567,6 +4574,33 @@ public class IPhoneBuilder extends Executor {
             }
         }
 
+        // Apple Pay (com.codename1.payment.PlatformPay): compile the PassKit
+        // natives in and write the merchant ids into the in-app-payments
+        // entitlement, an array, one id per line. The catalog links PassKit.
+        if (usesPlatformPay) {
+            try {
+                replaceInFile(new File(buildinRes, "IOSNative.m"), "//#define CN1_INCLUDE_APPLEPAY", "#define CN1_INCLUDE_APPLEPAY");
+            } catch (IOException ex) {
+                throw new BuildException("Failed to update Objective-C source files to activate the Apple Pay flag", ex);
+            }
+            // The value is the newline-separated list the entitlement writer
+            // splits. That writer is the cloud builder's (BuildDaemon
+            // IPhoneBuilder), which emits an <array> for a multi-line value and
+            // XML-escapes each entry; a ONE-id list has no newline, so the key
+            // must be in its ARRAY_VALUED_ENTITLEMENTS set too or a single
+            // merchant id is written as a <string> Apple rejects. That set
+            // lives in the BuildDaemon repository, not here.
+            String merchants = request.getArg("ios.applePayMerchantIds", null);
+            String ids = applePayMerchantEntitlement(merchants);
+            boolean explicit = request.getArg("ios.entitlements.com.apple.developer.in-app-payments", null) != null;
+            if (ids != null && !explicit) {
+                request.putArgument("ios.entitlements.com.apple.developer.in-app-payments", ids);
+            } else if (ids == null && !explicit) {
+                log("PlatformPay is used but ios.applePayMerchantIds is not set or lists no id: Apple Pay "
+                        + "needs the com.apple.developer.in-app-payments entitlement to show its sheet");
+            }
+        }
+
         if(!(request.getPushCertificate() != null || includePush)) {
             try {
                 // special workaround for issue Apple is having with push notification missing from
@@ -4985,10 +5019,13 @@ public class IPhoneBuilder extends Executor {
             // Linked with the define the AddressBook natives compile under,
             // INCLUDE_CONTACTS_USAGE, which the contacts usage description turns
             // on; the scan supplies that description for an app that calls the
-            // contacts API without one.
+            // contacts API without one. Contacts.framework comes with them: the
+            // permission natives (CN1_PERM_CONTACTS in IOSNative.m) compile under
+            // the same define and call CNContactStore.
             if (contactsScan.readPermissionRequired() || contactsScan.writePermissionRequired()
                     || privacyUsageDescriptions.containsKey("NSContactsUsageDescription")) {
-                addLibs = appendFrameworks(addLibs, "AddressBookUI.framework", "AddressBook.framework");
+                addLibs = appendFrameworks(addLibs, "AddressBookUI.framework", "AddressBook.framework",
+                        "Contacts.framework");
             }
 
             // LocalAuthentication is required only when the app actually uses
@@ -7037,6 +7074,13 @@ public class IPhoneBuilder extends Executor {
             boolean isReleaseBuild = !request.getArg("ios.buildType", "debug").equals("debug");
             String onDeviceDebug = !isReleaseBuild
                     && Boolean.valueOf(request.getArg("ios.onDeviceDebug", "false")) ? "true" : "false";
+            // The device runtime host app -- the one that interprets bytecode
+            // bundles pushed from a developer's machine. Unlike onDeviceDebug
+            // this is NOT forced off for release builds: the host app ships to
+            // the App Store, and the interpreter is the product. It is opt-in
+            // per project and no ordinary app sets it.
+            String interpHost =
+                    Boolean.valueOf(request.getArg("ios.interpHost", "false")) ? "true" : "false";
 
             if (enableGalleryMultiselect && photoLibraryUsage) {
                 addMinDeploymentTarget("8.0");
@@ -7067,6 +7111,7 @@ public class IPhoneBuilder extends Executor {
                 parparCmd.add("-Dcn1.sqlcipher=" + usesDatabaseCipher);
                 parparCmd.add("-Dcn1.cryptoKernels=" + usesCryptoKernels);
                 parparCmd.add("-Dcn1.onDeviceDebug=" + onDeviceDebug);
+                parparCmd.add("-Dcn1.interpHost=" + interpHost);
                 parparCmd.add("-DbundleVersionNumber=" + bundleVersionNumber);
                 // The UNION of every enabled product's list, in ONE argument. These used to be
                 // mutually exclusive branches on the claim that the Mac list already covered the
@@ -9905,6 +9950,26 @@ public class IPhoneBuilder extends Executor {
     /// be rejected for; and the same string sitting in a comment, or in some unrelated value, is
     /// not a granted entitlement -- taking it for one pushes an extension to iOS 14 and drops it
     /// off the 12 and 13 devices it would have run on.
+    /// The `com.apple.developer.in-app-payments` entitlement value for the
+    /// `ios.applePayMerchantIds` hint: the comma-separated ids trimmed, blanks
+    /// dropped, one per line. Null when the hint is unset or lists no id.
+    static String applePayMerchantEntitlement(String merchants) {
+        if (merchants == null) {
+            return null;
+        }
+        StringBuilder ids = new StringBuilder();
+        for (String id : merchants.split(",")) {
+            String t = id.trim();
+            if (t.length() > 0) {
+                if (ids.length() > 0) {
+                    ids.append('\n');
+                }
+                ids.append(t);
+            }
+        }
+        return ids.length() == 0 ? null : ids.toString();
+    }
+
     static boolean entitlementIsTrue(File entitlements, String key) {
         if (entitlements == null || !entitlements.isFile()) {
             return false;

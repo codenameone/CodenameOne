@@ -2477,9 +2477,9 @@ public class MvcTemplatesTest {
         setup();
         for (String element :
                 Arrays.asList(
-                        "<form method=\"post\" enctype=\"text/plain\"></form>",
-                        "<button formenctype=\"text/plain\">Save</button>",
-                        "<input type=\"submit\" formenctype=\"TEXT/PLAIN\">")) {
+                        "<form method=\"post\" enctype=\"application/json\"></form>",
+                        "<button formenctype=\"application/json\">Save</button>",
+                        "<input type=\"submit\" formenctype=\"TEXT/XML\">")) {
             template("encoding", element);
             try {
                 new MvcTemplates(context).sources();
@@ -2506,7 +2506,7 @@ public class MvcTemplatesTest {
                     + " type=\"submit\" th:attr=\"formenctype=${encoding}\"></form>");
         compile();
         for (String view : Arrays.asList("encoding", "buttonEncoding", "inputEncoding")) {
-            for (String encoding : Arrays.asList("text/plain", "TEXT/PLAIN", "application/json")) {
+            for (String encoding : Arrays.asList("text/xml", "TEXT/HTML", "application/json")) {
                 try {
                     render(view, csrfModel().addAttribute("encoding", encoding));
                     fail("Accepted dynamic encoding: " + encoding);
@@ -2521,6 +2521,8 @@ public class MvcTemplatesTest {
                             "application/x-www-form-urlencoded",
                             "multipart/form-data",
                             "MULTIPART/FORM-DATA",
+                            "text/plain",
+                            "TEXT/PLAIN",
                             "",
                             null)) {
                 String html = render(view, csrfModel().addAttribute("encoding", encoding));

@@ -159,6 +159,37 @@ public final class Migrator {
         return this;
     }
 
+    /// Sets the value of the placeholder `${name}` in SQL scripts.
+    /// @param name the placeholder's name
+    /// @param value what it is replaced with
+    /// @return this migrator
+    public Migrator placeholder(String name, String value) {
+        options.placeholders.put(name, value);
+        return this;
+    }
+
+    /// Whether `${name}` placeholders are replaced in SQL scripts; true by default, as in
+    /// Flyway. Turn it off for scripts that contain `${` as text.
+    /// @param value false to run scripts as written
+    /// @return this migrator
+    public Migrator placeholderReplacement(boolean value) {
+        options.placeholderReplacement = value;
+        return this;
+    }
+
+    /// What opens and closes a placeholder: `${` and `}` by default.
+    /// @param prefix what opens one
+    /// @param suffix what closes one
+    /// @return this migrator
+    public Migrator placeholderDelimiters(String prefix, String suffix) {
+        if (prefix == null || prefix.length() == 0 || suffix == null || suffix.length() == 0) {
+            throw new IllegalArgumentException("A placeholder prefix and suffix cannot be empty");
+        }
+        options.placeholderPrefix = prefix;
+        options.placeholderSuffix = suffix;
+        return this;
+    }
+
     private MigrationEngine engine() {
         return new MigrationEngine(target, set, options);
     }
@@ -179,6 +210,17 @@ public final class Migrator {
     /// @throws IOException if the database fails outside a migration
     public MigrateResult migrate() throws IOException {
         return engine().migrate();
+    }
+
+    /// Undoes the newest applied migration by running its `U<version>__` script, or, when a
+    /// target is set, every applied migration from the newest down to the target, the target
+    /// included. The undone versions are pending again.
+    /// @return what ran
+    /// @throws MigrationException if a version to undo has no undo script, is at or below the
+    ///     baseline, or its script fails
+    /// @throws IOException if the database fails outside a script
+    public MigrateResult undo() throws IOException {
+        return engine().undo();
     }
 
     /// Reports every migration, applied or pending, without changing anything.

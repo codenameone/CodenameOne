@@ -76,6 +76,7 @@ jobs:
               - 'scripts/bazaar/**'
               - 'scripts/skirmish/**'
               - 'scripts/papercut/**'
+              - 'scripts/ledge/**'
               - 'scripts/dash/**'
               - 'scripts/parley/**'
               - 'scripts/reel/**'

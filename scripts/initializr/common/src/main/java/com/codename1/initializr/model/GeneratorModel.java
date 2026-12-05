@@ -45,7 +45,7 @@ import java.util.Map;
 import static com.codename1.ui.CN.*;
 
 public class GeneratorModel {
-    private static final String CN1_PLUGIN_VERSION = "7.0.285";
+    private static final String CN1_PLUGIN_VERSION = "7.0.287";
     /// Whether the Codename One Gradle plugin is published at [CN1_PLUGIN_VERSION].
     /// A Gradle download resolves the plugin by that version, so until a release
     /// carrying the plugin is what the initializr generates against, a Gradle
@@ -96,6 +96,11 @@ public class GeneratorModel {
     /// addition, so it is neither offered nor generated before then.
     static final String PAPERCUT_SINCE = "7.0.284";
 
+    /// The first release whose build plugin and core carry everything the platformer
+    /// template is built on. It is gated on the release that follows its addition, so it
+    /// is neither offered nor generated before then.
+    static final String LEDGE_SINCE = "7.0.286";
+
     /// The first release whose framework has what the banking template's app calls:
     /// timed clipboard clearing, the P-256 key and signature API it signs requests
     /// with, and the `BigDecimal` arithmetic its ledger rounds with. Against an
@@ -128,14 +133,22 @@ public class GeneratorModel {
     /// template is neither offered nor generated.
     static final String BAZAAR_SINCE = "7.0.284";
 
+    /// The first release the language learning template is offered from. It
+    /// signs its certificates with the core PDF signing API, and the releases
+    /// before it lack that API, so the template is neither offered nor
+    /// generated before then.
+    static final String LINGO_SINCE = BAZAAR_SINCE;
+
     /// The first release a template can be generated against.
     static String templateSince(Template template) {
         return template == Template.BASTION ? BASTION_SINCE
                 : template == Template.REEL ? REEL_SINCE
                 : template == Template.SPLAT ? SPLAT_SINCE
                 : template == Template.PAPERCUT ? PAPERCUT_SINCE
+                : template == Template.LEDGE ? LEDGE_SINCE
                 : template == Template.SLATE ? SLATE_SINCE
                 : template == Template.FIELDLINE ? FIELDLINE_SINCE
+                : template == Template.LINGO ? LINGO_SINCE
                 : template == Template.BAZAAR ? BAZAAR_SINCE : JAVA_TIME_ENTITIES_SINCE;
     }
 
@@ -162,6 +175,9 @@ public class GeneratorModel {
     /// The arena shooter template's accent, used for its icon: it has no `--brand`.
     public static final int PAPERCUT_BRAND = 0x2b3a67;
 
+    /// The platformer template's accent, used for its icon: it has no `--brand`.
+    public static final int LEDGE_BRAND = 0xff7648;
+
     /// The messaging template's `--brand`, held to its theme.css the same way.
     public static final int PARLEY_BRAND = 0x0a7d6b;
 
@@ -176,6 +192,9 @@ public class GeneratorModel {
 
     /// The field service template's `--brand`, held to its theme.css the same way.
     public static final int FIELDLINE_BRAND = 0x4f46e5;
+
+    /// The language learning template's `--brand`, held to its theme.css the same way.
+    public static final int LINGO_BRAND = 0x4f46e5;
 
     /// The commerce template's `--brand`, held to its theme.css the same way.
     public static final int BAZAAR_BRAND = 0x4f46e5;
@@ -198,6 +217,9 @@ public class GeneratorModel {
         if (template == Template.FIELDLINE) {
             return FIELDLINE_BRAND;
         }
+        if (template == Template.LINGO) {
+            return LINGO_BRAND;
+        }
         if (template == Template.BAZAAR) {
             return BAZAAR_BRAND;
         }
@@ -208,7 +230,8 @@ public class GeneratorModel {
                 : template == Template.SKIRMISH ? SKIRMISH_BRAND
                 : template == Template.DASH ? DASH_BRAND
                 : template == Template.SPLAT ? SPLAT_BRAND
-                : template == Template.PAPERCUT ? PAPERCUT_BRAND : FULL_STACK_BRAND;
+                : template == Template.PAPERCUT ? PAPERCUT_BRAND
+                : template == Template.LEDGE ? LEDGE_BRAND : FULL_STACK_BRAND;
     }
 
     /// Whether `template` can be generated at [CN1_PLUGIN_VERSION]: the UI offers
@@ -2181,6 +2204,21 @@ public class GeneratorModel {
                     .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
                     .append("\"Run Server\" and the simulator.\n\n")
                     .append("`./mvnw -pl backend -am -Dcodename1.platform=backend test` runs the server's tests.\n\n");
+        } else if (template == Template.LEDGE) {
+            out.append("## The game and its server\n\n")
+                    .append("This project is a working platformer: hand-made and AI-generated levels, a level editor, ")
+                    .append("leaderboards whose runs the server replays to verify, ghosts, daily seeds, a shop, ")
+                    .append("achievements and an admin console, and the server they talk to.\n\n")
+                    .append("- `shared/` is the contract and the levels: the REST interfaces, the objects they carry, ")
+                    .append("and the level format the app plays and the server replays.\n")
+                    .append("- `backend/` is the server.\n")
+                    .append("- `common/` is the app, and the game.\n\n")
+                    .append("Start the server, then, in a second terminal, the app:\n\n```\n")
+                    .append("./run-server.sh\n")
+                    .append("./run.sh\n```\n\n")
+                    .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
+                    .append("\"Run Server\" and the simulator.\n\n")
+                    .append("`./mvnw -pl backend -am -Dcodename1.platform=backend test` runs the server's tests.\n\n");
         } else if (template == Template.SKIRMISH) {
             out.append("## The game and its server\n\n")
                     .append("This project is a working real-time card battler: a 3D arena, matchmaking, replays, ")
@@ -2199,6 +2237,8 @@ public class GeneratorModel {
             appendBankSection(out, toLowerCaseInvariant(appName));
         } else if (template == Template.FIELDLINE) {
             appendFieldSection(out, toLowerCaseInvariant(appName));
+        } else if (template == Template.LINGO) {
+            appendLingoSection(out, toLowerCaseInvariant(appName));
         } else if (template.isFullStack()) {
             boolean food = template == Template.SAVOR;
             boolean shop = template == Template.BAZAAR;
@@ -2408,6 +2448,38 @@ public class GeneratorModel {
                 .append("model to call; `backend/application.properties` says how.\n\n")
                 .append("`./mvnw -pl shared,backend -am -Dcodename1.platform=backend test` runs the ")
                 .append("engine's and the server's tests.\n\n");
+    }
+
+    /// The README section of the language learning template: what the project is,
+    /// how to run it and the accounts its development profile creates.
+    private static void appendLingoSection(StringBuilder out, String lower) {
+        out.append("## The app and its server\n\n")
+                .append("This project is a working language learning app: learners, creators and an admin mode ")
+                .append("in one app, chosen by the role of whoever signs in, and the server they talk to.\n\n")
+                .append("- `shared/` is the contract: the REST interfaces and the objects they carry. The app's ")
+                .append("client and the server's dispatcher are both generated from it, so the two cannot drift.\n")
+                .append("- `backend/` is the server: accounts and roles, courses and lessons, progress, XP, ")
+                .append("streaks and badges, the leaderboard, simulated payments with a 70% creator share, live ")
+                .append("classes, signed PDF certificates (`/verify/{id}` checks one), the cloud tutor and the ")
+                .append("database migrations.\n")
+                .append("- `common/` is the app: pronunciation practice scored word by word (speech recognition ")
+                .append("and text to speech) and conversation with an AI tutor that runs on the device, then a ")
+                .append("downloadable model, then an opt-in cloud tutor, then a scripted partner. ")
+                .append("`src/main/css/theme.css` opens with the colours and corner radius every screen takes ")
+                .append("its look from.\n\n")
+                .append("Start the server, then, in a second terminal, the app:\n\n```\n")
+                .append("./run-server.sh\n")
+                .append("./run.sh\n```\n\n")
+                .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
+                .append("\"Run Server\" and the simulator.\n\n")
+                .append("On the `dev` profile the server creates demonstration accounts, all with the ")
+                .append("password `").append(lower).append("-demo`: `learner@").append(lower)
+                .append(".example` and `learner2@").append(lower).append(".example`, learners with some ")
+                .append("progress, `creator@").append(lower).append(".example`, who publishes courses and runs ")
+                .append("live classes, and `admin@").append(lower).append(".example`.\n\n")
+                .append("Payments are simulated; the passwords, the certificate signatures and the live-class ")
+                .append("connections are real.\n\n")
+                .append("`./mvnw -pl backend -am -Dcodename1.platform=backend test` runs the server's tests.\n\n");
     }
 
     private static void appendBankSection(StringBuilder out, String lower) {

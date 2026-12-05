@@ -188,6 +188,18 @@ def write_data(libs: List[Dict[str, str]], status: str, error: str = "") -> None
         "libs": libs,
     }
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    # Keep the committed file when nothing but the timestamp would change, so a
+    # local site build leaves the tree clean (scripts/pre-push-gates.sh only
+    # records a pass over a clean tree).
+    try:
+        previous = json.loads(OUT_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        previous = None
+    if isinstance(previous, dict):
+        same = dict(previous)
+        same["generated_at_utc"] = payload["generated_at_utc"]
+        if same == payload:
+            return
     OUT_PATH.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 

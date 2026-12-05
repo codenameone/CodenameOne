@@ -40,4 +40,9 @@
 /// `GameLevel` realizes its own 2D / board sprites, while `GameSceneView` is a turnkey
 /// `com.codename1.gaming.GameView` that plays a level end to end, including the 3D
 /// camera, lights and models (which need the GPU device).
+///
+/// A platformer that needs server-replayed, deterministic physics runs on
+/// `com.codename1.gaming.platformer` instead, whose level format is its own;
+/// `com.codename1.gaming.platformer.view.GameLevelImport` converts a level
+/// authored here into it.
 package com.codename1.gaming.level;

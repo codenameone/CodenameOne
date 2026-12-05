@@ -269,6 +269,16 @@ public final class ProcessorContext {
 
     private final Map<String, Object> attributes = new LinkedHashMap<String, Object>();
 
+    private final Map<String, Boolean> backingSources = new java.util.HashMap<String, Boolean>();
+
+    /// Whether a source still backs each class, by binary name, as answered
+    /// once in this run. The sources do not change during a run, and the
+    /// question is asked again for every class each time the bean graph is
+    /// planned -- once per test context -- which walked the source tree some
+    /// hundred million times for a module of a thousand classes and a hundred
+    /// test classes.
+    public Map<String, Boolean> getBackingSources() { return backingSources; }
+
     /// Shares a result between processors of one run -- the backend's bean graph
     /// is computed once and read by the processor that writes the entry point.
     public void setAttribute(String key, Object value) { attributes.put(key, value); }

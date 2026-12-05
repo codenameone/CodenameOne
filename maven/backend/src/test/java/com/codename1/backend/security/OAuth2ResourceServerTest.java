@@ -561,7 +561,7 @@ class OAuth2ResourceServerTest {
                 + "cn1.security.oauth2.resourceserver.jwt.jwk-set-uri or "
                 + "cn1.security.oauth2.resourceserver.jwt.public-key-location.", none.getMessage());
         assertEquals("oauth2ResourceServer() needs to be told how tokens are verified: call "
-                + "jwt(...), or authenticationManagerResolver(...)", assertThrows(
+                + "jwt(...), opaqueToken(...), or authenticationManagerResolver(...)", assertThrows(
                         IllegalStateException.class, () -> SecuredServer.start(empty, "test",
                                 new Object[0], APP, api(o -> { }))).getMessage());
         final Properties bad = SecuredServer.settings();

@@ -70,3 +70,43 @@ ssh deploy@app.example.com '
 journalctl -u myapp -f                     # the server's output
 curl -fsS https://app.example.com/manage/health/readiness
 // end::deploy-check[]
+
+// tag::deploy-shared-swap[]
+# A 1 GB swap file: a burst pages out idle memory instead of killing an app.
+fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+sysctl -w vm.swappiness=10
+// end::deploy-shared-swap[]
+
+// tag::deploy-shared-watch[]
+#!/bin/sh
+# /usr/local/bin/cn1-watch -- run from cron every five minutes, one line per run.
+# Usage: cn1-watch shop:8081:TOKEN notes:8082:TOKEN
+now=$(date -u +%FT%TZ)
+load=$(cut -d' ' -f1 /proc/loadavg)
+avail=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+steal=$(vmstat 1 2 | tail -1 | awk '{print $NF}')
+line="$now load=$load availMB=$avail steal=$steal"
+for app in "$@"; do
+  name=${app%%:*}; rest=${app#*:}; port=${rest%%:*}; token=${rest#*:}
+  rss=$(ps -C "$name" -o rss= | awk '{s+=$1} END {print int(s/1024)}')
+  pending=$(curl -fsS -H "Authorization: Bearer $token" \
+      "http://127.0.0.1:$port/manage/prometheus" \
+    | awk '/^db_client_connection_pending_requests/ {print $NF; exit}')
+  line="$line $name.rssMB=$rss $name.dbWaiting=${pending:-0}"
+done
+echo "$line" >> /var/log/cn1-watch.log
+# */5 * * * * root /usr/local/bin/cn1-watch shop:8081:TOKEN notes:8082:TOKEN
+// end::deploy-shared-watch[]
+
+// tag::deploy-shared-move[]
+# On the new server: same setup, then the app's release and env.
+rsync -a old:/opt/shop/ /opt/shop/ && rsync -a old:/etc/shop/ /etc/shop/
+# On the old server: stop the app, so the database file stops changing.
+ssh old systemctl stop cn1app@shop
+# Copy the database while nothing writes it, then start it here.
+rsync -a old:/var/lib/private/shop/ /var/lib/private/shop/
+systemctl enable --now cn1app@shop
+curl -fsS https://shop.example.com/manage/health/readiness --resolve shop.example.com:443:127.0.0.1
+# Point the DNS record at the new server's address; remove the app from the old Caddyfile.
+// end::deploy-shared-move[]

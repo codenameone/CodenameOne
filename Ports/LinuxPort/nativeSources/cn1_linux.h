@@ -108,7 +108,11 @@ typedef enum {
     CN1_EVENT_GAMEPAD_CONNECTED = 25,
     CN1_EVENT_GAMEPAD_DISCONNECTED = 26,
     CN1_EVENT_GAMEPAD_BUTTON = 27,
-    CN1_EVENT_GAMEPAD_AXIS = 28
+    CN1_EVENT_GAMEPAD_AXIS = 28,
+    /* The application tray icon (cn1_linux_systray.c): an activation, and a chosen menu
+     * item whose index is in keyCode. */
+    CN1_EVENT_TRAY_CLICK = 29,
+    CN1_EVENT_TRAY_MENU = 30
 } CN1EventType;
 
 /* Fixed-point scale of a CN1_EVENT_GAMEPAD_AXIS value. */

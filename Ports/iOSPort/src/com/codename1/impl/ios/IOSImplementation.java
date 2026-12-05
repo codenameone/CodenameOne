@@ -145,6 +145,7 @@ public class IOSImplementation extends CodenameOneImplementation {
     private boolean disableUIWebView=true;
     private static boolean gallerySelectMultiple;
     public static IOSNative nativeInstance = new IOSNative();
+    static final IOSFeatureNative featureNative = new IOSFeatureNative();
     /// The Catalyst desktop-windowing natives. Separate from nativeInstance because
     /// ParparVM mangles the declaring class into every C symbol, which makes the class
     /// the unit at which a native can be kept out of a port -- and the native macOS
@@ -293,6 +294,12 @@ public class IOSImplementation extends CodenameOneImplementation {
         // would never fire. It is idempotent, it costs one main-thread hop, and
         // it compiles to nothing on an SDK without the hinge API.
         nativeInstance.startHingeMonitoring();
+        // Only an interp-host build carries the invoke thunks and symbol table
+        // the linker needs; on an ordinary build this leaves the registry empty
+        // and the device runtime reports itself unavailable.
+        if(InterpIOSLinker.isAvailable()) {
+            com.codename1.impl.interp.InterpPlatform.register(new InterpIOSLinker());
+        }
     }
     
     @Override
@@ -829,6 +836,14 @@ public class IOSImplementation extends CodenameOneImplementation {
     public void setPlatformHint(String key, String value) {
         if ("platformHint.ios.useContentBasedRTLStringDetection".equals(key)) {
             useContentBasedRTLStringDetection = Boolean.parseBoolean(value);
+        } else if ("platformHint.ios.themeMode".equals(key)) {
+            // The native theme is fixed by the generated stub from the build
+            // hints. A host that runs other programs (the device runtime) has
+            // to switch it to what each program's own hints say; the next
+            // installNativeTheme() reads the new value.
+            setIosMode(value);
+        } else if ("platformHint.ios.themeGeneration".equals(key)) {
+            setIosThemeGeneration(value);
         }
     }
     
@@ -5473,6 +5488,12 @@ public class IOSImplementation extends CodenameOneImplementation {
     }
     
     public InputStream getResourceAsStream(Class cls, String resource) {
+        // A resource pushed by the device runtime wins over the app's own,
+        // so a pushed program shows its own theme rather than the host's.
+        InputStream local = localResource(resource);
+        if (local != null) {
+            return local;
+        }
         // Flatten resources
         int lastSlash = resource.lastIndexOf("/");
         if ( lastSlash != -1 ){
@@ -11566,6 +11587,11 @@ public class IOSImplementation extends CodenameOneImplementation {
         if(key.equalsIgnoreCase("ios.themeGeneration")) {
             return iosThemeGeneration;
         }
+        // The ios.themeMode build hint, read back for the same reason, and so a
+        // caller that changes it through setPlatformHint can put it back.
+        if(key.equalsIgnoreCase("ios.themeMode")) {
+            return nativeThemeMode();
+        }
         // The theme resource that generation selects, so a caller that wants the
         // file rather than the number does not have to re-derive the mapping and
         // risk disagreeing with installNativeTheme about it.
@@ -12374,6 +12400,123 @@ public class IOSImplementation extends CodenameOneImplementation {
     @Override
     public void vibrate(int duration) {
         nativeInstance.vibrate(duration);
+    }
+
+    private static final class HapticPatternPlayer implements Runnable {
+        private final IOSNative nat;
+        private final long[] timings;
+
+        HapticPatternPlayer(IOSNative nat, long[] timings) {
+            this.nat = nat;
+            this.timings = timings;
+        }
+
+        @Override
+        public void run() {
+            for (int i = 0; i < timings.length; i++) {
+                long span = timings[i];
+                if (span <= 0) {
+                    continue;
+                }
+                if ((i & 1) != 0) {
+                    // 1 LIGHT, 2 MEDIUM, 3 HEAVY in com.codename1.ui.Haptics.
+                    featureNative.hapticFeedback(span <= 20 ? 1 : span <= 60 ? 2 : 3);
+                }
+                Util.sleep((int) span);
+            }
+        }
+    }
+
+    /// Maps a com.codename1.system.Permissions name to the native kind, or -1.
+    private static int permissionKind(String permission) {
+        if ("camera".equals(permission)) {
+            return 0;
+        }
+        if ("microphone".equals(permission)) {
+            return 1;
+        }
+        if ("photos".equals(permission)) {
+            return 2;
+        }
+        if ("location".equals(permission)) {
+            return 3;
+        }
+        if ("locationAlways".equals(permission)) {
+            return 4;
+        }
+        if ("notifications".equals(permission)) {
+            return 5;
+        }
+        if ("contacts".equals(permission)) {
+            return 6;
+        }
+        return -1;
+    }
+
+    private static final class PermissionPoll implements Runnable {
+        private final IOSNative nat;
+        private final int kind;
+        int status = 1;
+
+        PermissionPoll(IOSNative nat, int kind) {
+            this.nat = nat;
+            this.kind = kind;
+        }
+
+        @Override
+        public void run() {
+            for (int i = 0; i < 1200 && status == 1; i++) {
+                Util.sleep(100);
+                status = featureNative.permissionStatus(kind);
+            }
+        }
+    }
+
+    private static SuccessCallback<String> applePayCallback;
+
+    /// Called from the Apple Pay native code with "ok:" plus the base64
+    /// payment token, "cancel", or "error:" plus a message.
+    public static void applePayResult(String result) {
+        SuccessCallback<String> cb = applePayCallback;
+        applePayCallback = null;
+        if (cb != null) {
+            cb.onSucess(result);
+        }
+    }
+
+    // Pending gallery saves by request id. Touched on the EDT only: the
+    // native completion is marshalled there by mediaLibrarySaved.
+    private static final java.util.Map<Integer, com.codename1.util.SuccessCallback<Boolean>> MEDIA_SAVES =
+            new java.util.HashMap<Integer, com.codename1.util.SuccessCallback<Boolean>>();
+    private static int mediaSaveCounter;
+
+    /// Called from native code when a gallery save finishes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `requestId`: the id passed to the native save
+    ///
+    /// - `success`: true when the file was saved
+    public static void mediaLibrarySaved(int requestId, boolean success) {
+        Display.getInstance().callSerially(new MediaSaveDelivery(requestId, success));
+    }
+
+    private static final class MediaSaveDelivery implements Runnable {
+        private final int requestId;
+        private final boolean success;
+
+        MediaSaveDelivery(int requestId, boolean success) {
+            this.requestId = requestId;
+            this.success = success;
+        }
+
+        @Override
+        public void run() {
+            com.codename1.util.SuccessCallback<Boolean> cb = MEDIA_SAVES.remove(Integer.valueOf(requestId));
+            if (cb != null) {
+                cb.onSucess(Boolean.valueOf(success));
+            }
+        }
     }
     
     @Override
@@ -13902,7 +14045,9 @@ public class IOSImplementation extends CodenameOneImplementation {
             final long completionId, final boolean restore,
             final PushContent content) {
         if(pushCallback != null) {
-            Display.getInstance().callSerially(new Runnable() {
+            // PushDispatcher, not callSerially: it marshals to the EDT the same way, and holds
+            // the delivery while a blocking call (a modal Dialog in start()) is in progress.
+            com.codename1.impl.PushDispatcher.dispatch(new Runnable() {
                 public void run() {
                     try {
                         if (restore) {
@@ -17097,5 +17242,192 @@ public class IOSImplementation extends CodenameOneImplementation {
         int rc = nativeInstance.generateRsaKeyPair(bits, pubBuf, privBuf, lens);
         if (rc < 0) throw new RuntimeException("RSA keypair generation failed: code " + rc);
         return new byte[][]{ cryptoTrim(pubBuf, lens[0]), cryptoTrim(privBuf, lens[1]) };
+    }
+
+    @Override
+    protected com.codename1.impl.FeaturePlatforms createFeaturePlatforms() {
+        return new com.codename1.impl.FeaturePlatforms(new IOSDeviceServicesPlatform(), null, new IOSPayPlatform(), new IOSCastPlatform());
+    }
+
+    private final class IOSDeviceServicesPlatform extends com.codename1.impl.DeviceServicesPlatform {
+
+        @Override
+        public boolean isHapticsSupported() {
+            return featureNative.isHapticsSupported();
+        }
+
+        @Override
+        public void hapticFeedback(int type) {
+            featureNative.hapticFeedback(type);
+        }
+
+        /// iOS has no vibration pattern call, so the pattern plays as a timed
+        /// sequence of impacts on a thread of its own: each "on" span becomes one
+        /// impact whose weight follows the span's length.
+        @Override
+        public void hapticPattern(long[] timings) {
+            if (!featureNative.isHapticsSupported()) {
+                super.hapticPattern(timings);
+                return;
+            }
+            long[] copy = new long[timings.length];
+            System.arraycopy(timings, 0, copy, 0, timings.length);
+            Thread t = new Thread(new HapticPatternPlayer(nativeInstance, copy), "HapticPattern");
+            t.start();
+        }
+
+        @Override
+        public boolean isSystemBarsSupported() {
+            return true;
+        }
+
+        @Override
+        public void setStatusBarStyle(int style) {
+            featureNative.setStatusBarStyleNative(style);
+        }
+
+        @Override
+        public void setStatusBarHidden(boolean hidden) {
+            featureNative.setStatusBarHiddenNative(hidden);
+        }
+
+        @Override
+        public int checkPermission(String permission) {
+            int kind = permissionKind(permission);
+            if (kind < 0) {
+                return super.checkPermission(permission);
+            }
+            return featureNative.permissionStatus(kind);
+        }
+
+        /// The native request returns at once; the answer is the status once it
+        /// stops reading "not determined" (1), polled for up to two minutes while
+        /// the user reads the prompt. When no prompt can appear -- the Info.plist
+        /// lacks the usage description, or the build left the feature out -- the
+        /// answer is "denied" (3) at once and the request is never made: iOS
+        /// terminates an app that asks for the camera without the description.
+        @Override
+        public int requestPermission(String permission, String reason) {
+            int kind = permissionKind(permission);
+            if (kind < 0) {
+                return super.requestPermission(permission, reason);
+            }
+            int status = featureNative.permissionStatus(kind);
+            if (status != 1) {
+                return status;
+            }
+            if (!featureNative.canPromptPermission(kind)) {
+                com.codename1.io.Log.p("Permission " + permission
+                        + " cannot be requested: no usage description in the Info.plist");
+                return 3;
+            }
+            featureNative.requestPermissionNative(kind);
+            PermissionPoll poll = new PermissionPoll(nativeInstance, kind);
+            if (Display.getInstance().isEdt()) {
+                Display.getInstance().invokeAndBlock(poll);
+            } else {
+                poll.run();
+            }
+            return poll.status;
+        }
+
+        @Override
+        public boolean isScreenBrightnessSupported() {
+            return featureNative.getScreenBrightness() >= 0;
+        }
+
+        @Override
+        public float getScreenBrightness() {
+            return featureNative.getScreenBrightness();
+        }
+
+        @Override
+        public boolean setScreenBrightness(float level) {
+            if (featureNative.getScreenBrightness() < 0) {
+                return false;
+            }
+            featureNative.setScreenBrightness(level);
+            return true;
+        }
+
+        @Override
+        public int getBatteryLevel() {
+            return featureNative.getBatteryLevel();
+        }
+
+        @Override
+        public int getBatteryState() {
+            return featureNative.getBatteryState();
+        }
+
+        @Override
+        public boolean isLowPowerMode() {
+            return featureNative.isLowPowerMode();
+        }
+
+        @Override
+        public boolean isMediaLibrarySupported() {
+            return true;
+        }
+
+        // The album is ignored: the UIKit save functions write to the camera
+        // roll and need only NSPhotoLibraryAddUsageDescription, while albums
+        // need the Photos framework and full library access.
+        @Override
+        public void saveToMediaLibrary(String path, String album, boolean video,
+                com.codename1.util.SuccessCallback<Boolean> callback) {
+            mediaSaveCounter++;
+            MEDIA_SAVES.put(Integer.valueOf(mediaSaveCounter), callback);
+            featureNative.saveToPhotoLibrary(unfile(path), video, mediaSaveCounter);
+        }
+    }
+
+    private final class IOSPayPlatform extends com.codename1.impl.PayPlatform {
+
+        @Override
+        public boolean isPlatformPaySupported() {
+            return featureNative.isApplePayAvailable(null);
+        }
+
+        @Override
+        public void isPlatformPayReady(String merchantId, String networks, SuccessCallback<Boolean> callback) {
+            callback.onSucess(Boolean.valueOf(featureNative.isApplePayAvailable(networks)));
+        }
+
+        @Override
+        public void requestPlatformPayment(String merchantId, String countryCode, String currencyCode,
+                String label, String amount, String networks, SuccessCallback<String> callback) {
+            if (merchantId == null || countryCode == null || currencyCode == null) {
+                callback.onSucess("error:Apple Pay needs a merchant id, a country and a currency");
+                return;
+            }
+            if (applePayCallback != null) {
+                // One sheet at a time: a second request would overwrite the
+                // first one's callback and its native controller.
+                callback.onSucess("error:busy");
+                return;
+            }
+            applePayCallback = callback;
+            featureNative.requestApplePay(merchantId, countryCode, currencyCode,
+                    label == null ? "" : label, amount, networks);
+        }
+
+        @Override
+        public void completePlatformPayment(boolean success) {
+            featureNative.completeApplePay(success);
+        }
+    }
+
+    private final class IOSCastPlatform extends com.codename1.impl.CastPlatform {
+
+        @Override
+        public boolean isCastSupported(int kind) {
+            return kind == 0 && featureNative.isAirPlaySupported();
+        }
+
+        @Override
+        public boolean showCastRoutePicker(int kind) {
+            return kind == 0 && featureNative.showAirPlayPicker();
+        }
     }
 }

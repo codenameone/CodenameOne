@@ -35,6 +35,7 @@ import com.codename1.ui.animations.Motion;
 import com.codename1.ui.events.DataChangedListener;
 import com.codename1.ui.events.SelectionListener;
 import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.list.DefaultListModel;
 import com.codename1.ui.list.ListModel;
 import com.codename1.ui.plaf.Style;
@@ -178,6 +179,9 @@ public class ImageViewer extends Component {
     private static final int MAX_ZOOM = 10;
     /// The crop box.  This is automatically updated whenever pan/zoom is changed.
     private final CropBox cropBox = new CropBox();
+    private CropOverlay crop;
+    private float cropAspectRatio;
+    private boolean cropCircle;
     private float zoom = 1;
     private float currentZoom = 1;
     private Image image;
@@ -440,6 +444,12 @@ public class ImageViewer extends Component {
     /// {@inheritDoc}
     @Override
     public void pointerPressed(int x, int y) {
+        if (crop != null) {
+            // Component's own handling first, so press listeners still fire in crop mode.
+            super.pointerPressed(x, y);
+            crop.pointerPressed(x, y);
+            return;
+        }
         pressX = x;
         pressY = y;
         pointerPressedAction = getPointerActionAt(x, y);
@@ -493,6 +503,11 @@ public class ImageViewer extends Component {
     /// {@inheritDoc}
     @Override
     public void pointerReleased(int x, int y) {
+        if (crop != null) {
+            super.pointerReleased(x, y);
+            crop.pointerReleased(x, y);
+            return;
+        }
         if (delegatingDragToParent) {
             Container p = findScrollableYAncestor();
             delegatingDragToParent = false;
@@ -547,6 +562,10 @@ public class ImageViewer extends Component {
 
     @Override
     protected void pinchReleased(int x, int y) {
+        if (crop != null) {
+            crop.pinchReleased(x, y);
+            return;
+        }
         pressX = x;
         pressY = y;
         currentZoom = zoom;
@@ -602,10 +621,10 @@ public class ImageViewer extends Component {
         // wheel: changing it here alone would make the wheel and the finger disagree, and
         // changing both would alter dragging on every touch device for everyone.
         if (pansX) {
-            panPositionX = clampPan(panPositionX - ((float) ev.getDeltaX()) / ((float) getWidth()));
+            panPositionX = PinchZoom.clamp(panPositionX - ((float) ev.getDeltaX()) / ((float) getWidth()), 0f, 1f);
         }
         if (pansY) {
-            panPositionY = clampPan(panPositionY - ((float) ev.getDeltaY()) / ((float) getHeight()));
+            panPositionY = PinchZoom.clamp(panPositionY - ((float) ev.getDeltaY()) / ((float) getHeight()), 0f, 1f);
         }
         updatePositions();
         // Judged on where the image is DRAWN, not on the pan position. The two are not the
@@ -630,13 +649,13 @@ public class ImageViewer extends Component {
         return true;
     }
 
-    private static float clampPan(float value) {
-        return Math.min(1, Math.max(0, value));
-    }
-
     /// {@inheritDoc}
     @Override
     public void pointerDragged(int x, int y) {
+        if (crop != null) {
+            crop.pointerDragged(x, y);
+            return;
+        }
         if (pointerPressedAction != ACTION_NONE) {
             return;
         }
@@ -717,15 +736,11 @@ public class ImageViewer extends Component {
     /// {@inheritDoc}
     @Override
     protected boolean pinch(float scale) {
-        isPinchZooming = true;
-        zoom = currentZoom * scale;
-        if (zoom < MIN_ZOOM) {
-            zoom = MIN_ZOOM;
-        } else {
-            if (zoom > MAX_ZOOM) {
-                zoom = MAX_ZOOM;
-            }
+        if (crop != null) {
+            return crop.pinch(scale);
         }
+        isPinchZooming = true;
+        zoom = PinchZoom.clamp(currentZoom * scale, MIN_ZOOM, MAX_ZOOM);
         updatePositions();
         repaint();
         return true;
@@ -830,6 +845,194 @@ public class ImageViewer extends Component {
         int constrainedImageY = constrainedImageY();
 
         cropBox.set(-constrainedImageY / (double) imageDrawHeight, (constrainedImageX + imageDrawWidth - getWidth()) / (double) imageDrawWidth, (constrainedImageY + imageDrawHeight - getHeight()) / (double) imageDrawHeight, -constrainedImageX / (double) imageDrawWidth);
+    }
+
+
+    /// Turns the crop mode on or off. In crop mode the viewer shows its image
+    /// under a crop rectangle the user can move and resize, and
+    /// `#getCroppedImage()` returns the part inside it: the profile picture and
+    /// attachment cropping step.
+    ///
+    /// ```java
+    /// ImageViewer cropper = new ImageViewer(Image.createImage(600, 400, 0xff336699));
+    /// cropper.setCropMode(true);
+    /// cropper.setCropAspectRatio(1f);
+    /// cropper.setCropCircle(true);
+    /// Image avatar = cropper.getCroppedImage();
+    /// ```
+    ///
+    /// Drag inside the rectangle to move it and drag a corner to resize it.
+    /// Drag outside it to pan the image, and pinch to zoom the image. With an
+    /// aspect ratio set, a resize keeps the rectangle's proportions. With the
+    /// circle overlay on, a round outline is drawn and `#getCroppedImage()`
+    /// makes the corners transparent. Swiping between the images of an image
+    /// list is off while cropping.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cropMode`: true to crop
+    public void setCropMode(boolean cropMode) {
+        if (cropMode == (crop != null)) {
+            return;
+        }
+        if (cropMode) {
+            if (image == null) {
+                throw new IllegalStateException("Crop mode needs an image");
+            }
+            crop = new CropOverlay(this, image);
+            crop.setAspectRatio(cropAspectRatio);
+            crop.setCircle(cropCircle);
+        } else {
+            crop = null;
+        }
+        repaint();
+    }
+
+    /// Whether the crop mode is on.
+    ///
+    /// #### Returns
+    ///
+    /// true while cropping
+    public boolean isCropMode() {
+        return crop != null;
+    }
+
+    /// Sets the width-to-height ratio the crop rectangle keeps; 0 (the
+    /// default) lets it take any shape.
+    ///
+    /// #### Parameters
+    ///
+    /// - `aspectRatio`: the ratio, for example 1 for a square
+    public void setCropAspectRatio(float aspectRatio) {
+        cropAspectRatio = Math.max(0f, aspectRatio);
+        if (crop != null) {
+            crop.setAspectRatio(cropAspectRatio);
+        }
+    }
+
+    /// The width-to-height ratio of the crop rectangle, 0 for free.
+    ///
+    /// #### Returns
+    ///
+    /// the ratio
+    public float getCropAspectRatio() {
+        return cropAspectRatio;
+    }
+
+    /// Draws a round outline in the crop rectangle; `#getCroppedImage()` then
+    /// makes the corners outside the circle transparent.
+    ///
+    /// #### Parameters
+    ///
+    /// - `circle`: true for a round crop
+    public void setCropCircle(boolean circle) {
+        cropCircle = circle;
+        if (crop != null) {
+            crop.setCircle(circle);
+        }
+    }
+
+    /// Whether the crop is round.
+    ///
+    /// #### Returns
+    ///
+    /// true for a round crop
+    public boolean isCropCircle() {
+        return cropCircle;
+    }
+
+    /// The crop rectangle in image pixels.
+    ///
+    /// #### Returns
+    ///
+    /// the part of the image `#getCroppedImage()` returns
+    public Rectangle getCropBounds() {
+        return requireCrop().getCropBounds();
+    }
+
+    /// Places the crop rectangle, in image pixels. The aspect ratio, when set,
+    /// is applied about the rectangle's centre.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: the left edge
+    /// - `y`: the top edge
+    /// - `w`: the width
+    /// - `h`: the height
+    public void setCropBounds(int x, int y, int w, int h) {
+        requireCrop().setCropBounds(x, y, w, h);
+    }
+
+    /// The scale the image is drawn at in crop mode, display pixels per image
+    /// pixel.
+    ///
+    /// #### Returns
+    ///
+    /// the scale
+    public float getCropImageScale() {
+        return requireCrop().getImageScale();
+    }
+
+    /// Zooms the image in crop mode about the centre of the crop rectangle,
+    /// limited so the image keeps covering the rectangle.
+    ///
+    /// #### Parameters
+    ///
+    /// - `scale`: display pixels per image pixel
+    public void setCropImageScale(float scale) {
+        requireCrop().setImageScale(scale);
+    }
+
+    /// The part of the image inside the crop rectangle, at the image's own
+    /// resolution; round with transparent corners when `#isCropCircle()`.
+    /// Outside crop mode this is the visible pan/zoom window, as
+    /// `#getCroppedImage(int)` with a black background returns it.
+    ///
+    /// #### Returns
+    ///
+    /// the cropped image, or null without an image
+    public Image getCroppedImage() {
+        if (crop != null) {
+            return crop.getCroppedImage();
+        }
+        return getCroppedImage(0xff000000);
+    }
+
+    private CropOverlay requireCrop() {
+        if (crop == null) {
+            throw new IllegalStateException("Not in crop mode; call setCropMode(true) first");
+        }
+        return crop;
+    }
+
+    @Override
+    public void setWidth(int width) {
+        if (crop != null && width != getWidth()) {
+            crop.sizeChanging();
+        }
+        super.setWidth(width);
+    }
+
+    @Override
+    public void setHeight(int height) {
+        if (crop != null && height != getHeight()) {
+            crop.sizeChanging();
+        }
+        super.setHeight(height);
+    }
+
+    @Override
+    protected boolean isStickyDrag() {
+        return crop != null || super.isStickyDrag();
+    }
+
+    @Override
+    public String getAccessibilityText() {
+        String t = super.getAccessibilityText();
+        if (crop == null || (t != null && t.length() > 0)) {
+            return t;
+        }
+        return crop.getAccessibilityText();
     }
 
     /// Gets the current image cropped using the current pan and zoom state.  The cropped image
@@ -959,6 +1162,10 @@ public class ImageViewer extends Component {
     /// {@inheritDoc}
     @Override
     public void paint(Graphics g) {
+        if (crop != null) {
+            crop.paint(g);
+            return;
+        }
         if (panPositionX < 0) {
             Style s = getStyle();
             int width = getWidth() - s.getHorizontalPadding();
@@ -1199,6 +1406,9 @@ public class ImageViewer extends Component {
             panPositionY = 0.5f;
             zoom = MIN_ZOOM;
             this.image = image;
+            if (crop != null) {
+                crop.setImage(image);
+            }
             updatePositions();
             repaint();
             if (image.isAnimation()) {
@@ -1220,6 +1430,9 @@ public class ImageViewer extends Component {
     /// - `image`: new image instance
     public void setImageNoReposition(Image image) {
         this.image = image;
+        if (crop != null) {
+            crop.setImage(image);
+        }
         repaint();
     }
 

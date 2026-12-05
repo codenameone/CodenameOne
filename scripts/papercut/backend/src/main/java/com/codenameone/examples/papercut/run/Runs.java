@@ -188,9 +188,12 @@ public class Runs {
         p.setBestClassic(0);
         p.setBestFold(0);
         p.setBestDaily(0);
-        for (ScoreRun r : runs.of(username)) {
-            if (r.getScore() > best(p, r.getMode())) {
-                setBest(p, r.getMode(), r.getScore());
+        // One row per mode: the database takes the max, not every run.
+        for (Object[] row : runs.bestsOf(username)) {
+            String mode = (String) row[0];
+            long score = row[1] instanceof Number ? ((Number) row[1]).longValue() : 0L;
+            if (score > best(p, mode)) {
+                setBest(p, mode, score);
             }
         }
         profiles.save(p);

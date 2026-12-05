@@ -406,8 +406,13 @@ public class Social {
     private List<ChatDto> lines(String username, String channel) {
         int age = accounts.age(username);
         List<ChatDto> out = new ArrayList<ChatDto>();
+        // The reader's block list once, not a lookup per message.
+        java.util.Set<String> blocked = new java.util.HashSet<String>();
+        for (UserBlock b : blocks.of(username)) {
+            blocked.add(b.getBlocked());
+        }
         for (ChatMessage m : chat.recent(channel, Clock.now() - CHAT_WINDOW)) {
-            if (blocks.findById(username + "|" + m.getSender()) == null) {
+            if (!blocked.contains(m.getSender())) {
                 out.add(new ChatDto(m.getId(), m.getSender(), ChatFilter.filter(m.getBody(), age), m.getCreatedAt()));
             }
         }

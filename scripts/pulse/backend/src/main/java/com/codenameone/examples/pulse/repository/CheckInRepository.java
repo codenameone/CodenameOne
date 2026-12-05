@@ -54,6 +54,12 @@ public interface CheckInRepository extends CrudRepository<CheckIn, String> {
     @Query("select c.account, max(c.at) from CheckIn c group by c.account")
     List<Object[]> lastVisits();
 
+    /// [#lastVisits()] for the accounts whose last visit falls in
+    /// `(giveUp, since)`, filtered by the database rather than in Java.
+    @Query("select c.account, max(c.at) from CheckIn c group by c.account"
+            + " having max(c.at) < :since and max(c.at) > :giveUp")
+    List<Object[]> lastVisitsBetween(@Param("giveUp") Instant giveUp, @Param("since") Instant since);
+
     @Query("select max(c.at) from CheckIn c where c.account = :account")
     Instant lastVisit(@Param("account") String account);
 

@@ -247,8 +247,11 @@ public final class CodeModelSession {
             if (old != null) {
                 CodeModel was = new CodeModel(model.root);
                 ModelBuilder.add(was, was.addFile(path, "java"), old);
-                String key = m.owner.qualifiedName + "#" + m.signature();
-                for (CodeModel.Method o : was.methods) {
+                // The old body this method continues, which is another signature's when the
+                // body moved (GitChanges.followMovedBodies); a delegate it left behind has none.
+                String key = m.oldKey != null ? m.oldKey
+                        : m.bodyMovedTo != null ? null : m.owner.qualifiedName + "#" + m.signature();
+                for (CodeModel.Method o : key == null ? new ArrayList<CodeModel.Method>() : was.methods) {
                     if (key.equals(o.owner.qualifiedName + "#" + o.signature())) {
                         oldLine = o.line;
                         oldEnd = o.endLine;

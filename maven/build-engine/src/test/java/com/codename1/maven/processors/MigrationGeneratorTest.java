@@ -189,6 +189,43 @@ public class MigrationGeneratorTest {
         assertTrue(com.codename1.backend.Migrations.isRegistered());
     }
 
+    @Test
+    public void undoScriptsCallbacksAndPlaceholdersAreCompiledInAndRun() throws Exception {
+        module(true);
+        script(true, "V1__create_notes.sql", "CREATE TABLE notes (id INT PRIMARY KEY, body VARCHAR(100));");
+        script(true, "V2__add_log.sql", "CREATE TABLE ${prefix}log (line VARCHAR(100));");
+        script(true, "U2__add_log.sql", "DROP TABLE ${prefix}log;");
+        script(true, "beforeMigrate.sql", "CREATE TABLE IF NOT EXISTS events (name VARCHAR(40));");
+        script(true, "afterEachMigrate__count.sql", "INSERT INTO events VALUES ('${flyway:filename}');");
+        ProcessorContext ctx = run(true);
+        assertFalse(errors(ctx), ctx.hasErrors());
+        MigrationSet set = (MigrationSet) load("cn1app.BackendMigrations").getMethod("create").invoke(null);
+        assertTrue(entry(set, "U2__add_log.sql", null).isUndo());
+        assertEquals("beforeMigrate", entry(set, "beforeMigrate.sql", null).event());
+        DataSource pool = DataSource.open(":memory:");
+        try {
+            MigrateResult result = com.codename1.backend.Migrations.of(pool, set).placeholder("prefix", "app_")
+                    .migrate();
+            assertEquals("[V1__create_notes.sql, V2__add_log.sql]", result.getApplied().toString());
+            assertEquals(Long.valueOf(2), pool.queryOne("SELECT COUNT(*) AS n FROM events", null).get("n"));
+            // In a callback, ${flyway:filename} is the callback's own script, as in Flyway.
+            assertEquals("afterEachMigrate__count.sql", pool.queryOne("SELECT DISTINCT name FROM events", null)
+                    .get("name"));
+            pool.execute("INSERT INTO app_log VALUES ('x')", null);
+            MigrateResult undone = com.codename1.backend.Migrations.of(pool, set).placeholder("prefix", "app_")
+                    .undo();
+            assertEquals("[U2__add_log.sql]", undone.getApplied().toString());
+            assertEquals("1", undone.getTargetVersion());
+            assertEquals("UNDO_SQL", pool.queryOne("SELECT type FROM flyway_schema_history WHERE "
+                    + "installed_rank = 3", null).get("type"));
+            assertEquals(1, com.codename1.backend.Migrations.of(pool, set).placeholder("prefix", "app_")
+                    .migrate().getMigrationsExecuted());
+            com.codename1.backend.Migrations.of(pool, set).placeholder("prefix", "app_").validate();
+        } finally {
+            pool.close();
+        }
+    }
+
     /// What `cn1:migrate` and its siblings launch: an entry point generated beside the scripts,
     /// so the goals apply exactly the scripts the server carries. It is a class of its own, and
     /// the class that holds the scripts has no `main`: that one is translated into the packaged
@@ -217,6 +254,13 @@ public class MigrationGeneratorTest {
             main.invoke(null, (Object) new String[] {"migrate"});
             main.invoke(null, (Object) new String[] {"validate"});
             main.invoke(null, (Object) new String[] {"repair"});
+            try {
+                main.invoke(null, (Object) new String[] {"undo"});
+                org.junit.Assert.fail("V1 has no undo script");
+            } catch (java.lang.reflect.InvocationTargetException refused) {
+                assertTrue(String.valueOf(refused.getCause()),
+                        refused.getCause().getMessage().contains("has no undo script"));
+            }
             try {
                 main.invoke(null, (Object) new String[] {"upgrade"});
                 org.junit.Assert.fail("an unknown command should be refused");
@@ -338,7 +382,7 @@ public class MigrationGeneratorTest {
         try {
             assertEquals(Long.valueOf(0), pool.queryOne("SELECT COUNT(*) AS n FROM cn1_users", null)
                     .get("n"));
-            assertEquals(Long.valueOf(13), pool.queryOne(
+            assertEquals(Long.valueOf(14), pool.queryOne(
                     "SELECT COUNT(*) AS n FROM cn1_security_schema_history", null).get("n"));
             assertEquals(Long.valueOf(1), pool.queryOne("SELECT COUNT(*) AS n FROM profiles", null)
                     .get("n"));
@@ -400,7 +444,7 @@ public class MigrationGeneratorTest {
                 names.add(line.substring("cn1: security: applied ".length()).trim());
             }
         }
-        assertEquals(migrated, 13, names.size());
+        assertEquals(migrated, 14, names.size());
         assertTrue(migrated, names.contains(
                 "com.codename1.backend.security.SecuritySchema.V5__rate_limits"));
         assertTrue(migrated, names.contains(
@@ -409,10 +453,12 @@ public class MigrationGeneratorTest {
                 "com.codename1.backend.security.SecuritySchema.V12__remember_me_devices"));
         assertTrue(migrated, names.contains(
                 "com.codename1.backend.security.SecuritySchema.V13__mail_tokens"));
-        assertTrue(migrated, migrated.contains("cn1: security: 13 applied, schema at version 13"));
+        assertTrue(migrated, names.contains(
+                "com.codename1.backend.security.SecuritySchema.V14__oauth2_token_claims"));
+        assertTrue(migrated, migrated.contains("cn1: security: 14 applied, schema at version 14"));
 
         String info = goal(database, "info");
-        assertTrue(info, info.contains("cn1: security: 13 migration(s) in cn1_security_schema_history"));
+        assertTrue(info, info.contains("cn1: security: 14 migration(s) in cn1_security_schema_history"));
         assertTrue(goal(database, "validate"), goal(database, "validate").contains(
                 "cn1: security: the schema history matches this build's migrations"));
         assertTrue(goal(database, "migrate").contains("cn1: security: nothing to apply"));
@@ -552,8 +598,8 @@ public class MigrationGeneratorTest {
         String letters = errorsFor(true, "V1a__x.sql", "SELECT 1;");
         assertTrue(letters, letters.contains("must be V followed by a version"));
 
-        String undo = errorsFor(true, "U1__drop_notes.sql", "DROP TABLE notes;");
-        assertTrue(undo, undo.contains("Undo migrations are not supported"));
+        String undo = errorsFor(true, "U7__drop_notes.sql", "DROP TABLE notes;");
+        assertTrue(undo, undo.contains("has no migration V7__ to undo"));
 
         // 1, 1.0 and 01 are one version at run time, so they are one version here.
         String twice = errorsFor(true, "V1_0__again.sql", "SELECT 2;");

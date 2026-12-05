@@ -86,6 +86,50 @@ class LeaderboardTest {
     }
 
     @Test
+    void tiesBreakByUserAndTheFriendsBoardRanksTheCallerAmongFriends() throws Exception {
+        String owner = Api.player(accounts, "tieowner");
+        String id = Api.experience(mvc, owner, "PUBLIC", "ALL");
+        Api.publishSample(mvc, owner, id);
+        String x = Api.player(accounts, "tiedone");
+        String y = Api.player(accounts, "tiedtwo");
+        String me = Api.player(accounts, "trailer");
+        String stranger = Api.player(accounts, "outsider");
+        // Totals across several writes: x 2+3, y 5 in one, me 1+1, stranger 9.
+        score(id, x, 2);
+        score(id, y, 5);
+        score(id, x, 3);
+        score(id, me, 1);
+        score(id, stranger, 9);
+        score(id, me, 1);
+        List all = Api.list(mvc, Api.as(get("/api/leaderboards/" + id + "/Wins?period=all&limit=10"), me));
+        assertEquals(4, all.size());
+        assertEquals(Leaderboards.publicId(stranger), ((Map) all.get(0)).get("userId"));
+        // x and y tie on 5: the lower username is ranked first, the ranks stay distinct.
+        String first = x.compareTo(y) < 0 ? x : y;
+        String second = first == x ? y : x;
+        assertEquals(Leaderboards.publicId(first), ((Map) all.get(1)).get("userId"));
+        assertEquals(Leaderboards.publicId(second), ((Map) all.get(2)).get("userId"));
+        assertEquals(5L, Api.number((Map) all.get(1), "value"));
+        assertEquals(5L, Api.number((Map) all.get(2), "value"));
+        assertEquals(3L, Api.number((Map) all.get(2), "rank"));
+        assertEquals(Leaderboards.publicId(me), ((Map) all.get(3)).get("userId"));
+        assertEquals(2L, Api.number((Map) all.get(3), "value"));
+        assertEquals(4L, Api.number((Map) all.get(3), "rank"));
+        // Friends only: the stranger's 9 is left out and the caller is ranked
+        // among their friends, below both tied friends.
+        Api.befriend(mvc, me, x);
+        Api.befriend(mvc, me, y);
+        List friends = Api.list(mvc, Api.as(get("/api/leaderboards/" + id + "/Wins/friends?period=all"), me));
+        assertEquals(3, friends.size());
+        assertEquals(Leaderboards.publicId(first), ((Map) friends.get(0)).get("userId"));
+        assertEquals(1L, Api.number((Map) friends.get(0), "rank"));
+        assertEquals(Leaderboards.publicId(second), ((Map) friends.get(1)).get("userId"));
+        assertEquals(Leaderboards.publicId(me), ((Map) friends.get(2)).get("userId"));
+        assertEquals(3L, Api.number((Map) friends.get(2), "rank"));
+        assertEquals(2L, Api.number((Map) friends.get(2), "value"));
+    }
+
+    @Test
     void aPlayerClientCannotWriteAScore() throws Exception {
         String owner = Api.player(accounts, "honest");
         String id = Api.experience(mvc, owner, "PUBLIC", "ALL");

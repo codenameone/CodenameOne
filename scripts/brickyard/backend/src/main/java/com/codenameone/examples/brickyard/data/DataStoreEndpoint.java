@@ -53,7 +53,8 @@ public class DataStoreEndpoint implements DataStoreApiServer {
     }
 
     @Override
-    public List<DataValueDto> list(String experienceId, String store, String scope) throws Exception {
-        return stores.list(experienceId, store, scope);
+    public List<DataValueDto> list(String experienceId, String store, String scope, String after, Integer limit)
+            throws Exception {
+        return stores.list(experienceId, store, scope, after, limit == null ? 0 : limit.intValue());
     }
 }

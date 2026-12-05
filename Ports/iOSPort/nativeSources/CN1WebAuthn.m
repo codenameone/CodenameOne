@@ -315,9 +315,13 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_webauthnCreate___java_lang_String_R
 
         CN1WebAuthnDelegate *del = [[CN1WebAuthnDelegate alloc] init];
         del.completion = ^{
-            finalResult = del.resultJson;
-            finalErrCode = del.errorCode;
-            finalErrMsg = del.errorMessage;
+            // Copied: the port builds without ARC, and these are read on the
+            // waiting thread after this block returns. They are alive today
+            // only because the delegate is never freed; copying does not
+            // depend on that.
+            finalResult = [del.resultJson copy];
+            finalErrCode = [del.errorCode copy];
+            finalErrMsg = [del.errorMessage copy];
             dispatch_semaphore_signal(sem);
         };
 
@@ -336,14 +340,17 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_webauthnCreate___java_lang_String_R
     g_cn1WebAuthnCurrentDelegate = nil;
     g_cn1WebAuthnCurrentController = nil;
 
+    JAVA_OBJECT answer = JAVA_NULL;
     if (finalErrCode != nil) {
-        return fromNSString(CN1_THREAD_GET_STATE_PASS_ARG
+        answer = fromNSString(CN1_THREAD_GET_STATE_PASS_ARG
                 cn1WebAuthnErrorString(finalErrCode, finalErrMsg));
+    } else if (finalResult != nil) {
+        answer = fromNSString(CN1_THREAD_GET_STATE_PASS_ARG finalResult);
     }
-    if (finalResult == nil) {
-        return JAVA_NULL;
-    }
-    return fromNSString(CN1_THREAD_GET_STATE_PASS_ARG finalResult);
+    [finalResult release];
+    [finalErrCode release];
+    [finalErrMsg release];
+    return answer;
 }
 
 JAVA_OBJECT com_codename1_impl_ios_IOSNative_webauthnGet___java_lang_String_R_java_lang_String(
@@ -414,9 +421,13 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_webauthnGet___java_lang_String_R_ja
 
         CN1WebAuthnDelegate *del = [[CN1WebAuthnDelegate alloc] init];
         del.completion = ^{
-            finalResult = del.resultJson;
-            finalErrCode = del.errorCode;
-            finalErrMsg = del.errorMessage;
+            // Copied: the port builds without ARC, and these are read on the
+            // waiting thread after this block returns. They are alive today
+            // only because the delegate is never freed; copying does not
+            // depend on that.
+            finalResult = [del.resultJson copy];
+            finalErrCode = [del.errorCode copy];
+            finalErrMsg = [del.errorMessage copy];
             dispatch_semaphore_signal(sem);
         };
 
@@ -434,14 +445,17 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_webauthnGet___java_lang_String_R_ja
     g_cn1WebAuthnCurrentDelegate = nil;
     g_cn1WebAuthnCurrentController = nil;
 
+    JAVA_OBJECT answer = JAVA_NULL;
     if (finalErrCode != nil) {
-        return fromNSString(CN1_THREAD_GET_STATE_PASS_ARG
+        answer = fromNSString(CN1_THREAD_GET_STATE_PASS_ARG
                 cn1WebAuthnErrorString(finalErrCode, finalErrMsg));
+    } else if (finalResult != nil) {
+        answer = fromNSString(CN1_THREAD_GET_STATE_PASS_ARG finalResult);
     }
-    if (finalResult == nil) {
-        return JAVA_NULL;
-    }
-    return fromNSString(CN1_THREAD_GET_STATE_PASS_ARG finalResult);
+    [finalResult release];
+    [finalErrCode release];
+    [finalErrMsg release];
+    return answer;
 }
 
 #else

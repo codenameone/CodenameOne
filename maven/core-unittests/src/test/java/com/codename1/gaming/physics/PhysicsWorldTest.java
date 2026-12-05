@@ -1,3 +1,25 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
 package com.codename1.gaming.physics;
 
 import com.codename1.gaming.Sprite;
@@ -220,5 +242,40 @@ class PhysicsWorldTest {
         PhysicsWorld w = new PhysicsWorld(0, 600);
         w.setDebugFillAlpha(40);                 // before any debugDraw() -> must not throw
         assertNotNull(w.getDebugDraw());          // renderer created lazily, package-private accessor
+    }
+
+    @Test
+    void oneWayPlatformHoldsFromAboveAndLetsThroughFromBelow() {
+        PhysicsWorld w = new PhysicsWorld(0, 600);
+        PhysicsBody ledge = w.createBox(160, 300, 200, 10, BodyType.STATIC);
+        w.setOneWay(ledge, true);
+        PhysicsBody falling = w.createBox(100, 200, 20, 20, BodyType.DYNAMIC);
+        PhysicsBody rising = w.createBox(220, 400, 20, 20, BodyType.DYNAMIC);
+        rising.setLinearVelocity(0, -900);
+        steps(w, 90);
+        assertEquals(285, falling.getY(), 2, "landed on top");
+        assertTrue(rising.getY() < 285, "jumped up through it");
+
+        w.setOneWay(ledge, false);
+        PhysicsBody blocked = w.createBox(160, 400, 20, 20, BodyType.DYNAMIC);
+        blocked.setLinearVelocity(0, -900);
+        steps(w, 20);
+        assertTrue(blocked.getY() > 300, "solid again");
+    }
+
+    @Test
+    void contactFilterLetsBodiesPassThrough() {
+        PhysicsWorld w = new PhysicsWorld(0, 600);
+        final PhysicsBody floor = w.createBox(160, 400, 320, 40, BodyType.STATIC);
+        PhysicsBody ghost = w.createBox(160, 300, 20, 20, BodyType.DYNAMIC);
+        final PhysicsBody[] passer = {ghost};
+        w.setContactFilter(new ContactFilter() {
+            @Override
+            public boolean shouldCollide(PhysicsBody a, PhysicsBody b, float nx, float ny) {
+                return a != passer[0] && b != passer[0];
+            }
+        });
+        steps(w, 60);
+        assertTrue(ghost.getY() > 420, "fell through the floor");
     }
 }

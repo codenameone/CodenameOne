@@ -83,6 +83,33 @@ public final class Tls {
         return acceptImpl(context, fd, budgetMillis);
     }
 
+    /// Asks every client for a certificate. `mode` 1 asks, 2 also refuses a
+    /// client that sends none. The handshake accepts any certificate, a
+    /// self-signed one included; [#peerVerified] says whether it chained to
+    /// the CAs in `caPath`, a PEM bundle, which is null to trust none.
+    public void requestClientCertificates(int mode, String caPath) throws IOException {
+        if (caPath != null) {
+            Urls.requireNoNul("A TLS client CA path", caPath);
+        }
+        if (!clientAuthImpl(context, mode, caPath)) {
+            throw new IOException("Could not load the client certificate authorities from " + caPath);
+        }
+    }
+
+    /// The certificate the client sent, as DER, or null.
+    static byte[] peerCertificate(long session) {
+        return session == 0 ? null : peerCertificateImpl(session);
+    }
+
+    /// Whether the client sent a certificate that chained to a trusted CA.
+    static boolean peerVerified(long session) {
+        return session != 0 && peerVerifiedImpl(session);
+    }
+
+    private static native boolean clientAuthImpl(long context, int mode, String caPath);
+    private static native byte[] peerCertificateImpl(long session);
+    private static native boolean peerVerifiedImpl(long session);
+
     public void close() {
         if (context != 0) {
             long c = context;

@@ -19,6 +19,8 @@
 package com.codenameone.examples.reel.repository;
 
 import com.codename1.orm.repository.CrudRepository;
+import com.codename1.orm.repository.Param;
+import com.codename1.orm.repository.Query;
 import com.codename1.orm.repository.Repository;
 import com.codenameone.examples.reel.domain.Subscription;
 import java.time.Instant;
@@ -32,6 +34,10 @@ public interface SubscriptionRepository extends CrudRepository<Subscription, Str
     long countByStatus(String status);
 
     List<Subscription> findByStatus(String status);
+
+    /// How many subscriptions in a status each plan has: plan code, count.
+    @Query("select s.planCode, count(s) from Subscription s where s.status = :status group by s.planCode")
+    List<Object[]> plansIn(@Param("status") String status);
 
     List<Subscription> findByStatusAndUpdatedAtGreaterThan(String status, Instant since);
 }

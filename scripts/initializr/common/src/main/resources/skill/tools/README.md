@@ -239,6 +239,8 @@ java tools/StoreAudit.java --network --url https://example.com/privacy --url htt
 
 It reports BLOCKER / HIGH / NOTE findings with file and line, then a MANUAL list of console answers and listing items that depend on what the app uses. `--checklist` writes both as a Markdown checklist. Exits 1 while a BLOCKER remains (`--strict`: or a HIGH), 2 when no project is found.
 
+A finding re-checked and found not to apply goes in `store-audit-accepted.txt` at the project root (or `--accepted <file>`), one per line as `<ID> [<path prefix>] -- <reason>`. Accepted findings stop failing the run and are listed with their reasons; `--checklist` gathers the reasons into draft App Review notes. A line with no reason is not accepted (ACCEPT-NO-REASON, HIGH), and one that matches nothing is STALE-ACCEPT.
+
 ### `StoreScreenshots.java`
 
 Turns screenshots of the running app into images at the exact sizes the App Store and Google Play
