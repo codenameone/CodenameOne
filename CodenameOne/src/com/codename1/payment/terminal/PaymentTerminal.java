@@ -61,6 +61,8 @@ import com.codename1.util.AsyncResource;
 ///   smart reader on the counter, driven over Stripe's API.
 /// - `com.codename1.payment.terminal.adyen.AdyenCloudTerminal` -- any Adyen
 ///   terminal, through Adyen's cloud.
+/// - `com.codename1.payment.terminal.square.SquareTerminal` -- a Square
+///   Terminal, through Square's API.
 public abstract class PaymentTerminal {
     /// Whether this terminal can perform `operation`.
     ///
