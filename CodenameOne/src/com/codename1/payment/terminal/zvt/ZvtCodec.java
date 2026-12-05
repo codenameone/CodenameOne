@@ -251,7 +251,7 @@ final class ZvtCodec {
     static long number(byte[] data, int offset, int length) {
         long v = 0;
         for (int i = offset; i < offset + length; i++) {
-            v = v * 100 + ((data[i] >> 4) & 0xf) * 10 + (data[i] & 0xf);
+            v = v * 100L + ((data[i] >> 4) & 0xf) * 10L + (data[i] & 0xf);
         }
         return v;
     }

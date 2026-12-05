@@ -114,7 +114,7 @@ public class UsbLink extends ByteLink {
             if (n > 0) {
                 return n;
             }
-        } while (System.currentTimeMillis() < end && out != null);
+        } while (System.currentTimeMillis() < end && isOpen());
         return 0;
     }
 

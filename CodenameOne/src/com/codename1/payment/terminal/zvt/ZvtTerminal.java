@@ -283,16 +283,28 @@ public class ZvtTerminal extends PaymentTerminal {
 
     private void complete(final AsyncResource<TerminalResult> out, final TerminalResult result, final Throwable error) {
         busy.set(false);
-        deliver(new Runnable() {
-            @Override
-            public void run() {
-                if (error != null) {
-                    out.error(error);
-                } else {
-                    out.complete(result);
-                }
+        deliver(new Deliver(out, result, error));
+    }
+
+    private static final class Deliver implements Runnable {
+        private final AsyncResource<TerminalResult> out;
+        private final TerminalResult result;
+        private final Throwable error;
+
+        Deliver(AsyncResource<TerminalResult> out, TerminalResult result, Throwable error) {
+            this.out = out;
+            this.result = result;
+            this.error = error;
+        }
+
+        @Override
+        public void run() {
+            if (error != null) {
+                out.error(error);
+            } else {
+                out.complete(result);
             }
-        });
+        }
     }
 
     /// What the terminal said during one command.
@@ -302,7 +314,6 @@ public class ZvtTerminal extends PaymentTerminal {
         boolean completed;
         int abortCode = -1;
         byte[][] status;
-        String lastStatus;
         final List<String> merchant = new ArrayList<String>();
         final List<String> customer = new ArrayList<String>();
         final List<String> pending = new ArrayList<String>();
@@ -368,7 +379,6 @@ public class ZvtTerminal extends PaymentTerminal {
                 continue;
             }
             if (m.is(0x04, 0xFF)) {
-                ex.lastStatus = m.data.length > 0 ? "status " + ZvtCodec.hex(m.data[0]) : null;
                 reply(OK);
             } else if (m.is(0x04, 0x0F)) {
                 ex.status = ZvtCodec.bitmaps(m.data, 0);
