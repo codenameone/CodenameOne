@@ -8460,6 +8460,16 @@ final class TypedEmit {
                 }
                 return slotResult(c, siteCall(r, a.attr, args));
             }
+            Infer.Fn sm = !r.t.opt && plain(r.c) ? in.instanceStatic(r.t.cls, a.attr) : null;
+            if (sm != null && typed.get(sm) != null && doorFits(sm, c, 0)) {
+                // A staticmethod called on an instance (Richards'
+                // `self.append(packet, self.device_in)`): the receiver only
+                // names the class, and the arguments are what the typed
+                // version takes. Through the attribute site it bound the
+                // function anew on every call.
+                calls.add(sm);
+                return result(sm, typed.get(sm) + "(" + argList(sm, 0, args) + ")");
+            }
             // A callable held in a field (no method by the name) is no
             // method door: the function object checks its own arguments,
             // and the field is read and called below.

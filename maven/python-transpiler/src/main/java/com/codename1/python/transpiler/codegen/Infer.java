@@ -3380,6 +3380,13 @@ final class Infer {
         return f == null || f.analysisOnly ? null : f;
     }
 
+    /// The staticmethod (never a classmethod) a call of `attr` on an
+    /// instance of `k` runs, as [#staticFn] finds it, or null.
+    Fn instanceStatic(Layouts.Cls k, String attr) {
+        Fn f = staticFn(k, attr);
+        return f != null && staticDef(f.def, f.cls) ? f : null;
+    }
+
     /// A call of staticmethod `f`: its arguments reach its parameters as a
     /// plain function's do, and the call goes through its door, whose
     /// guard picks the version that runs. Escaped instead, the parameters
