@@ -1,0 +1,184 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.testing.junit.CodenameOneTest;
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Form;
+import com.codename1.ui.Image;
+import com.codename1.ui.animations.CommonTransitions;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.geom.Rectangle;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codenameone.office.commands.CommandBar;
+import com.codenameone.office.commands.UsageDocs;
+import com.codenameone.office.model.PartKind;
+import com.codenameone.office.ui.Appearance;
+import com.codenameone.office.ui.OfficeScreensTest;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import javax.imageio.ImageIO;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+/// The guide's screenshot step: every scene in `UsageDocs.scenes()`, painted without a window in
+/// the four variants -- light and dark, on a phone-sized and a desktop-sized screen -- into
+/// `target/usage-guide/shots/<scene>-<variant>.png`. A declared scene this class cannot build
+/// fails, so a page never names a picture nobody takes.
+@CodenameOneTest
+public class UsageScreensTest {
+    private static final File OUT = new File("target/usage-guide");
+    private static final int[] PHONE = {390, 844};
+    private static final int[] DESKTOP = {1280, 800};
+
+    @BeforeAll
+    public static void theme() throws Exception {
+        OfficeScreensTest.installTheme();
+    }
+
+    @AfterAll
+    public static void restore() throws Exception {
+        OfficeScreensTest.restoreMode();
+    }
+
+    private static Form editorForm(PartKind kind, String menu) {
+        try {
+            PartEditor ed = PartEditors.open(kind, kind.empty());
+            ToolStrips s = new ToolStrips(ed);
+            List<String> log = new ArrayList<String>();
+            List<Component> built = s.build(ed::undo, ed::redo, i -> log.add(i.name()));
+            Form f = new Form("Office", new BorderLayout());
+            Container top = new Container(BoxLayout.y());
+            CommandBar bar = null;
+            for (Component c : built) {
+                top.add(c);
+                if (c instanceof CommandBar) {
+                    bar = (CommandBar) c;
+                }
+            }
+            f.add(BorderLayout.NORTH, top);
+            f.add(BorderLayout.CENTER, ed.getComponent());
+            Appearance.decorate(ed.getComponent());
+            if (menu != null) {
+                if (bar == null) {
+                    throw new IllegalStateException("no command bar for the " + menu + " menu");
+                }
+                f.putClientProperty("usage.menu", bar);
+            }
+            return f;
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private static Form scene(String name) {
+        if ("doc-editor".equals(name)) {
+            return editorForm(PartKind.DOCUMENT, null);
+        }
+        if ("doc-insert-menu".equals(name)) {
+            return editorForm(PartKind.DOCUMENT, "Insert");
+        }
+        if ("sheet-editor".equals(name)) {
+            return editorForm(PartKind.SHEET, null);
+        }
+        if ("deck-editor".equals(name)) {
+            return editorForm(PartKind.DECK, null);
+        }
+        return null;
+    }
+
+    private static void capture(String name, boolean dark, int[] size) throws Exception {
+        Form[] shown = new Form[1];
+        CN.callSeriallyAndWait(() -> {
+            Appearance.setMode(dark ? Appearance.DARK : Appearance.LIGHT);
+            Form f = scene(name);
+            if (f == null) {
+                return;
+            }
+            f.setTransitionInAnimator(CommonTransitions.createEmpty());
+            f.setTransitionOutAnimator(CommonTransitions.createEmpty());
+            f.show();
+            f.setSize(new Dimension(size[0], size[1]));
+            f.setShouldCalcPreferredSize(true);
+            f.layoutContainer();
+            Object bar = f.getClientProperty("usage.menu");
+            if (bar instanceof CommandBar) {
+                // the context menu, opened at the caret as a right click on the page does
+                ((CommandBar) bar).showMenu(new Rectangle(size[0] / 3, size[1] / 3, 1, 20), "Insert");
+            }
+            shown[0] = f;
+        });
+        if (shown[0] == null) {
+            fail("no builder for the declared scene " + name);
+        }
+        for (int pass = 0; pass < 5; pass++) {
+            Thread.sleep(100);
+            CN.callSeriallyAndWait(() -> {
+                shown[0].setSize(new Dimension(size[0], size[1]));
+                shown[0].revalidate();
+            });
+        }
+        Image[] captured = new Image[1];
+        CN.callSeriallyAndWait(() -> {
+            Image img = Image.createImage(size[0], size[1], 0xff000000);
+            shown[0].paintComponent(img.getGraphics(), true);
+            captured[0] = img;
+        });
+        int[] rgb = captured[0].getRGB();
+        int first = rgb[rgb.length / 2];
+        boolean varied = false;
+        for (int i = 0; i < rgb.length && !varied; i += 97) {
+            varied = rgb[i] != first;
+        }
+        assertTrue(varied, name + " painted a blank screen");
+        BufferedImage out = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_ARGB);
+        out.setRGB(0, 0, size[0], size[1], rgb, 0, size[0]);
+        File f = new File(OUT, UsageDocs.shotPath(name, dark, size == PHONE));
+        assertTrue(f.getParentFile().isDirectory() || f.getParentFile().mkdirs(), "cannot write " + f);
+        ImageIO.write(out, "png", f);
+    }
+
+    @Test
+    void everySceneIsCapturedInFourVariants() throws Exception {
+        for (String name : UsageDocs.scenes()) {
+            capture(name, false, DESKTOP);
+            capture(name, true, DESKTOP);
+            capture(name, false, PHONE);
+            capture(name, true, PHONE);
+            for (String v : UsageDocs.variants()) {
+                File f = new File(OUT, "shots/" + name + "-" + v + ".png");
+                assertTrue(f.isFile(), "missing " + f);
+            }
+        }
+    }
+}

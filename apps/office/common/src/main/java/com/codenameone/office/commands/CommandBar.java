@@ -273,6 +273,28 @@ public final class CommandBar extends Container {
                 commands.fireChanged();
             }
         });
+        // a long press (or a right click on the desktop) on any menu row is help on that command
+        b.addLongPressListener(e -> {
+            e.consume();
+            if (owner != null) {
+                owner.close();
+            }
+            UsageHelp.show(c, commands);
+        });
+        return b;
+    }
+
+    private Button helpRow(final String section, final Popover owner) {
+        final Button b = Shell.button("Help on " + Text.section(section), (char) 0xe887, "MenuItem", null);
+        b.setFocusable(false);
+        b.setName("help:" + section);
+        b.addActionListener(e -> {
+            owner.close();
+            List<List<OfficeCommand>> groups = commands.groups(section);
+            if (!groups.isEmpty()) {
+                UsageHelp.show(groups.get(0).get(0), commands);
+            }
+        });
         return b;
     }
 
@@ -315,6 +337,7 @@ public final class CommandBar extends Container {
                 d.getContent().add(row(c, d));
             }
         }
+        d.getContent().add(helpRow(section, d));
         return d;
     }
 

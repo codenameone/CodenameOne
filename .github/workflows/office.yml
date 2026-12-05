@@ -281,6 +281,17 @@ jobs:
             -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
         env:
           JAVA_HOME: ${{ env.JDK_17_HOME }}
+      - name: Check the user guide and its screenshots
+        # UsageGuideTest (the documentation gate and the generator) and UsageScreensTest
+        # (every scene in four variants) ran in the xvfb pass above; this only holds the
+        # output to be there, so a test that silently stopped writing it fails here.
+        working-directory: apps/office/common/target/usage-guide
+        run: |
+          for v in light-desktop dark-desktop light-phone dark-phone; do
+            test -f "$v/index.html" || { echo "no $v guide" >&2; exit 1; }
+            ls shots/*-"$v".png > /dev/null
+          done
+          test -s search.json
       - name: Hold SpotBugs, PMD and Checkstyle at zero
         env:
           QUALITY_REPORT_TARGET_DIRS: apps/office/common/target:apps/office/shared/target:apps/office/backend/target
@@ -295,6 +306,7 @@ jobs:
           path: |
             apps/office/*/target/surefire-reports
             apps/office/common/target/screens
+            apps/office/common/target/usage-guide
 
   web:
     needs: golden-plan
