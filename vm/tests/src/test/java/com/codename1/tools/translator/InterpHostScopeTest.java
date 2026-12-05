@@ -76,6 +76,7 @@ class InterpHostScopeTest {
           + "    public static class Hidden {\n"
           + "        public int secret(int x) { return x - 3; }\n"
           + "        public int deadCode(int x) { return x * 11; }\n"
+          + "        public String toString() { return \"hidden\"; }\n"
           + "    }\n"
           + "    public static void main(String[] a) {\n"
           + "        Facade f = a.length > 5 ? new FacadeImpl() : new Facade();\n"
@@ -118,6 +119,35 @@ class InterpHostScopeTest {
     }
 
     @Test
+    void memberFormBindsOnlyTheNamedMembersAndWhereTheyAreInherited() throws Exception {
+        Result r = translate("Main$FacadeImpl#cell#name");
+        // cell is inherited: bound where it is declared, so a walk up from FacadeImpl finds it
+        assertTrue(r.rows.contains("Main_Facade.cell"), r.rows.toString());
+        assertTrue(r.rows.contains("Main_FacadeImpl.name"), r.rows.toString());
+        assertTrue(r.rows.contains("Main_Facade.name"), r.rows.toString());
+        // members not named stay unbound, on the class and on its supertype
+        assertFalse(r.rows.contains("Main_FacadeImpl.extra"), r.rows.toString());
+        assertFalse(r.rows.contains("Main_Facade.uncalled"), r.rows.toString());
+        assertFalse(r.emitted.contains("Main_Facade_uncalled___int_R_int"), "unnamed member pinned");
+        assertFalse(r.rows.contains("java_lang_Object.hashCode"), r.rows.toString());
+        assertEquals(r.rowCountByClass, r.thunkCountByClass);
+    }
+
+    @Test
+    void objectMembersDispatchThroughTheReceiversOwnClass() throws Exception {
+        // Hidden is out of scope, so its toString has no binding of its own. A macro that
+        // holds one as a bare Object reaches Object.toString's thunk, which must dispatch
+        // virtually -- calling Object's body would answer "Main$Hidden@1234".
+        Result r = translate("java.lang.Object#toString#equals#hashCode,Main$Facade");
+        assertFalse(r.rows.contains("Main_Hidden.toString"), r.rows.toString());
+        assertTrue(r.rows.contains("java_lang_Object.toString"), r.rows.toString());
+        assertTrue(r.objectThunksVirtual.contains("toString"), r.objectThunksVirtual.toString());
+        assertTrue(r.objectThunksVirtual.contains("equals"), r.objectThunksVirtual.toString());
+        assertTrue(r.objectThunksVirtual.contains("hashCode"), r.objectThunksVirtual.toString());
+        assertTrue(r.hiddenToStringInVtable, "Hidden.toString must stay in its vtable slot");
+    }
+
+    @Test
     void fullBuildStillBindsEverything() throws Exception {
         Result r = translate(null);
         assertTrue(r.rows.contains("Main_Hidden.secret"), r.rows.toString());
@@ -132,6 +162,9 @@ class InterpHostScopeTest {
         final Map<String, Integer> thunkCountByClass = new HashMap<>();
         /// Function names defined with a body in the generated C.
         final Set<String> emitted = new HashSet<>();
+        /// Object members whose invoke thunk calls the virtual_ (vtable) entry point.
+        final Set<String> objectThunksVirtual = new HashSet<>();
+        boolean hiddenToStringInVtable;
     }
 
     private Result translate(String scope) throws Exception {
@@ -210,6 +243,20 @@ class InterpHostScopeTest {
                 if (def.group(2).contains("11") || def.group(2).contains("5")) {
                     r.emitted.add(def.group(1));
                 }
+            }
+            for (String om : new String[] {"toString", "equals", "hashCode"}) {
+                int at = src.indexOf("virtual_java_lang_Object_" + om + "__");
+                while (at >= 0) {
+                    int semi = src.indexOf(';', at);
+                    if (src.substring(at, semi < 0 ? src.length() : semi).contains("(threadStateData, thisObj")) {
+                        r.objectThunksVirtual.add(om);
+                        break;
+                    }
+                    at = src.indexOf("virtual_java_lang_Object_" + om + "__", at + 1);
+                }
+            }
+            if (src.contains("&Main_Hidden_toString___R_java_lang_String")) {
+                r.hiddenToStringInVtable = true;
             }
             Matcher m = reg.matcher(src);
             while (m.find()) {

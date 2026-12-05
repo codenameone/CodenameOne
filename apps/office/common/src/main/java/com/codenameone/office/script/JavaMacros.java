@@ -64,20 +64,98 @@ public final class JavaMacros {
     static final String MAIN_CLASS = "OfficeMacroMain";
     static final String FACADE = "office.Office";
 
-    private static final String[] LANG = {
-        "Object", "String", "StringBuilder", "Math", "Number", "Integer", "Long", "Double",
-        "Float", "Short", "Byte", "Character", "Boolean", "Void", "CharSequence", "Comparable",
-        "Iterable", "Runnable", "Enum", "Cloneable", "AutoCloseable", "Override", "Deprecated",
-        "SuppressWarnings", "FunctionalInterface", "SafeVarargs", "Throwable", "Exception",
-        "RuntimeException", "Error", "ArithmeticException", "ArrayIndexOutOfBoundsException",
-        "IndexOutOfBoundsException", "StringIndexOutOfBoundsException", "IllegalArgumentException",
-        "IllegalStateException", "NullPointerException", "NumberFormatException",
-        "UnsupportedOperationException", "NegativeArraySizeException", "ClassCastException",
-        "ArrayStoreException", "CloneNotSupportedException",
+    /// The whole library a macro may use, and the single source of truth for it: one class
+    /// per entry (slash separated), then the members a macro may call or read on it, by
+    /// name (`<init>` for constructors; every overload). `*` admits every member, and an
+    /// entry ending in `/` is every class directly in that package. A class with no
+    /// members is a type only: a macro may name, cast to and implement it.
+    /// `toString`, `equals` and `hashCode` are admitted on every class here.
+    ///
+    /// The iOS build binds exactly this surface (`ios.interpHostClasses` in
+    /// `codenameone_settings.properties`, rendered by [#iosInterpHostClasses]; a test holds
+    /// the two equal), so a member missing here is refused on every platform alike rather
+    /// than passing on the desktop and failing on the device.
+    static final String[] API = {
+        "java/lang/Object <init> toString equals hashCode",
+        "java/lang/String <init> length charAt substring indexOf lastIndexOf startsWith endsWith contains equals equalsIgnoreCase compareTo compareToIgnoreCase isEmpty trim toUpperCase toLowerCase replace valueOf concat hashCode toString toCharArray join repeat",
+        "java/lang/StringBuilder <init> append toString length charAt insert reverse setLength deleteCharAt delete indexOf setCharAt replace substring",
+        "java/lang/Math max min abs sqrt pow floor ceil round random sin cos tan atan atan2 log log10 exp signum hypot toRadians toDegrees",
+        "java/lang/Number intValue longValue doubleValue floatValue shortValue byteValue",
+        "java/lang/Integer <init> valueOf toString compare compareTo intValue longValue doubleValue floatValue shortValue byteValue parseInt toHexString toBinaryString sum",
+        "java/lang/Long <init> valueOf toString compare compareTo intValue longValue doubleValue floatValue shortValue byteValue parseLong toHexString sum",
+        "java/lang/Double <init> valueOf toString compare compareTo intValue longValue doubleValue floatValue shortValue byteValue parseDouble isNaN isInfinite sum",
+        "java/lang/Float <init> valueOf toString compare compareTo intValue longValue doubleValue floatValue shortValue byteValue parseFloat isNaN isInfinite",
+        "java/lang/Short <init> valueOf toString compare compareTo intValue longValue doubleValue floatValue shortValue byteValue parseShort",
+        "java/lang/Byte <init> valueOf toString compare compareTo intValue longValue doubleValue floatValue shortValue byteValue parseByte",
+        "java/lang/Character <init> valueOf charValue toString compare compareTo isDigit isLetter isLetterOrDigit isWhitespace isUpperCase isLowerCase toUpperCase toLowerCase",
+        "java/lang/Boolean <init> valueOf booleanValue toString parseBoolean compare compareTo",
+        "java/lang/Void",
+        "java/lang/CharSequence length charAt toString",
+        "java/lang/Comparable compareTo",
+        "java/lang/Iterable iterator forEach",
+        "java/lang/Runnable run",
+        "java/lang/Enum <init> name ordinal toString compareTo equals hashCode valueOf",
+        "java/lang/Cloneable",
+        "java/lang/AutoCloseable close",
+        "java/lang/Override",
+        "java/lang/Deprecated",
+        "java/lang/SuppressWarnings",
+        "java/lang/FunctionalInterface",
+        "java/lang/SafeVarargs",
+        "java/lang/Throwable <init> getMessage getLocalizedMessage getCause toString",
+        "java/lang/Exception <init>",
+        "java/lang/RuntimeException <init>",
+        "java/lang/Error <init>",
+        "java/lang/ArithmeticException <init>",
+        "java/lang/ArrayIndexOutOfBoundsException <init>",
+        "java/lang/IndexOutOfBoundsException <init>",
+        "java/lang/StringIndexOutOfBoundsException <init>",
+        "java/lang/IllegalArgumentException <init>",
+        "java/lang/IllegalStateException <init>",
+        "java/lang/NullPointerException <init>",
+        "java/lang/NumberFormatException <init>",
+        "java/lang/UnsupportedOperationException <init>",
+        "java/lang/NegativeArraySizeException <init>",
+        "java/lang/ClassCastException <init>",
+        "java/lang/ArrayStoreException <init>",
+        "java/lang/CloneNotSupportedException <init>",
+        "java/io/Serializable",
+        "java/util/function/ *",
+        "java/util/Iterator hasNext next remove",
+        "java/util/ListIterator hasNext next remove hasPrevious previous set add nextIndex previousIndex",
+        "java/util/Collection add addAll remove removeAll retainAll contains containsAll size isEmpty clear iterator toArray forEach removeIf",
+        "java/util/List add addAll remove removeAll retainAll contains containsAll size isEmpty clear iterator toArray forEach removeIf get set indexOf lastIndexOf subList sort listIterator of",
+        "java/util/Set add addAll remove removeAll retainAll contains containsAll size isEmpty clear iterator toArray forEach removeIf of",
+        "java/util/Map put putAll get getOrDefault containsKey containsValue remove size isEmpty clear keySet values entrySet putIfAbsent forEach merge computeIfAbsent computeIfPresent compute replace replaceAll of",
+        "java/util/Map$Entry getKey getValue setValue",
+        "java/util/Queue add addAll remove removeAll retainAll contains containsAll size isEmpty clear iterator toArray forEach removeIf offer poll peek element",
+        "java/util/Deque add addAll remove removeAll retainAll contains containsAll size isEmpty clear iterator toArray forEach removeIf offer poll peek push pop element addFirst addLast offerFirst offerLast pollFirst pollLast peekFirst peekLast removeFirst removeLast getFirst getLast descendingIterator",
+        "java/util/SortedSet add addAll remove removeAll retainAll contains containsAll size isEmpty clear iterator toArray forEach removeIf first last headSet tailSet subSet",
+        "java/util/NavigableSet add addAll remove removeAll retainAll contains containsAll size isEmpty clear iterator toArray forEach removeIf first last floor ceiling higher lower headSet tailSet subSet pollFirst pollLast descendingSet descendingIterator",
+        "java/util/SortedMap put putAll get getOrDefault containsKey containsValue remove size isEmpty clear keySet values entrySet putIfAbsent forEach merge computeIfAbsent computeIfPresent compute replace replaceAll firstKey lastKey headMap tailMap subMap",
+        "java/util/NavigableMap put putAll get getOrDefault containsKey containsValue remove size isEmpty clear keySet values entrySet putIfAbsent forEach merge computeIfAbsent computeIfPresent compute replace replaceAll firstKey lastKey floorKey ceilingKey higherKey lowerKey firstEntry lastEntry headMap tailMap subMap pollFirstEntry pollLastEntry descendingMap navigableKeySet descendingKeySet",
+        "java/util/ArrayList <init> add addAll remove removeAll retainAll contains containsAll size isEmpty clear iterator toArray forEach removeIf get set indexOf lastIndexOf subList sort listIterator ensureCapacity",
+        "java/util/LinkedList <init> add addAll remove removeAll retainAll contains containsAll size isEmpty clear iterator toArray forEach removeIf get set indexOf lastIndexOf subList sort listIterator offer poll peek push pop element addFirst addLast offerFirst offerLast pollFirst pollLast peekFirst peekLast removeFirst removeLast getFirst getLast descendingIterator",
+        "java/util/ArrayDeque <init> add addAll remove removeAll retainAll contains containsAll size isEmpty clear iterator toArray forEach removeIf offer poll peek push pop element addFirst addLast offerFirst offerLast pollFirst pollLast peekFirst peekLast removeFirst removeLast getFirst getLast descendingIterator",
+        "java/util/HashMap <init> put putAll get getOrDefault containsKey containsValue remove size isEmpty clear keySet values entrySet putIfAbsent forEach merge computeIfAbsent computeIfPresent compute replace replaceAll",
+        "java/util/LinkedHashMap <init> put putAll get getOrDefault containsKey containsValue remove size isEmpty clear keySet values entrySet putIfAbsent forEach merge computeIfAbsent computeIfPresent compute replace replaceAll",
+        "java/util/TreeMap <init> put putAll get getOrDefault containsKey containsValue remove size isEmpty clear keySet values entrySet putIfAbsent forEach merge computeIfAbsent computeIfPresent compute replace replaceAll firstKey lastKey floorKey ceilingKey higherKey lowerKey firstEntry lastEntry headMap tailMap subMap pollFirstEntry pollLastEntry descendingMap navigableKeySet descendingKeySet",
+        "java/util/HashSet <init> add addAll remove removeAll retainAll contains containsAll size isEmpty clear iterator toArray forEach removeIf",
+        "java/util/LinkedHashSet <init> add addAll remove removeAll retainAll contains containsAll size isEmpty clear iterator toArray forEach removeIf",
+        "java/util/TreeSet <init> add addAll remove removeAll retainAll contains containsAll size isEmpty clear iterator toArray forEach removeIf first last floor ceiling higher lower headSet tailSet subSet pollFirst pollLast descendingSet descendingIterator",
+        "java/util/Collections sort reverse shuffle max min unmodifiableList unmodifiableMap unmodifiableSet emptyList emptyMap emptySet singletonList singleton frequency swap fill nCopies reverseOrder addAll",
+        "java/util/Arrays asList sort toString fill copyOf copyOfRange binarySearch equals hashCode",
+        "java/util/Objects equals hash hashCode toString requireNonNull isNull nonNull",
+        "java/util/Comparator compare reversed thenComparing comparing comparingInt comparingDouble comparingLong naturalOrder reverseOrder",
+        "java/util/Random <init> nextInt nextDouble nextBoolean nextLong nextFloat",
+        "java/util/Optional of ofNullable empty isPresent get orElse ifPresent",
+        "java/util/StringJoiner <init> add toString length",
+        "java/util/NoSuchElementException <init>",
+        "java/util/ConcurrentModificationException <init>",
+        "office/ *",
     };
 
-    /// `java.util` classes a macro still may not name: they start threads or load services.
-    private static final String[] UTIL_REFUSED = {"Timer", "TimerTask", "ServiceLoader"};
+    private static Map<String, String[]> members;
 
     private static StubLibrary stubs;
 
@@ -121,49 +199,120 @@ public final class JavaMacros {
     ///
     /// true for the allow-listed library
     public static boolean isAllowed(String internalName) {
-        // An iOS build binds only what ios.interpHostClasses (codenameone_settings.properties)
-        // names. Keep that list a superset of what this admits, or a macro passes here and
-        // then fails on the device with NoSuchMethodError.
-        if (internalName == null) {
+        return entryFor(internalName) != REFUSED;
+    }
+
+    /// Whether a macro may call or read a member of an allowed class.
+    ///
+    /// #### Parameters
+    ///
+    /// - `internalName`: the class, slash separated, as the call site names it
+    /// - `name`: the member, `<init>` for a constructor
+    ///
+    /// #### Returns
+    ///
+    /// true when [#API] admits it
+    public static boolean isMemberAllowed(String internalName, String name) {
+        String[] m = entryFor(internalName);
+        if (m == REFUSED || name == null) {
             return false;
         }
-        if (internalName.startsWith("office/")) {
-            return internalName.indexOf('/', 7) < 0;
-        }
-        if (internalName.startsWith("java/lang/")) {
-            String n = outer(internalName.substring(10));
-            for (String s : LANG) {
-                if (s.equals(n)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        if ("java/io/Serializable".equals(internalName)) {
+        if ("toString".equals(name) || "equals".equals(name) || "hashCode".equals(name)) {
             return true;
         }
-        if (internalName.startsWith("java/util/function/")) {
-            return internalName.indexOf('/', 19) < 0;
-        }
-        if (internalName.startsWith("java/util/")) {
-            String n = internalName.substring(10);
-            if (n.indexOf('/') >= 0) {
-                return false;
+        for (String n : m) {
+            if ("*".equals(n) || n.equals(name)) {
+                return true;
             }
-            n = outer(n);
-            for (String s : UTIL_REFUSED) {
-                if (s.equals(n)) {
-                    return false;
-                }
-            }
-            return true;
         }
         return false;
     }
 
-    private static String outer(String n) {
-        int d = n.indexOf('$');
-        return d < 0 ? n : n.substring(0, d);
+    /// What [#entryFor] answers for a class no entry admits; compared by identity, since a
+    /// type-only entry is an empty array too.
+    private static final String[] REFUSED = {};
+
+    /// The members of the entry admitting a class, or [#REFUSED] when none does.
+    private static String[] entryFor(String internalName) {
+        if (internalName == null) {
+            return REFUSED;
+        }
+        Map<String, String[]> idx = index();
+        String[] m = idx.get(internalName);
+        if (m != null) {
+            return m;
+        }
+        int slash = internalName.lastIndexOf('/');
+        String[] pkg = slash < 0 ? null : idx.get(internalName.substring(0, slash + 1));
+        return pkg == null ? REFUSED : pkg;
+    }
+
+    private static Map<String, String[]> index() {
+        Map<String, String[]> idx = members;
+        if (idx == null) { //NOPMD NonThreadSafeSingleton - built from constants; a race only builds it twice
+            idx = new LinkedHashMap<String, String[]>();
+            for (String e : API) {
+                List<String> words = words(e);
+                idx.put(words.get(0), words.subList(1, words.size()).toArray(new String[words.size() - 1]));
+            }
+            members = idx;
+        }
+        return idx;
+    }
+
+    private static List<String> words(String e) {
+        List<String> out = new ArrayList<String>();
+        int start = 0;
+        while (start < e.length()) {
+            int sp = e.indexOf(' ', start);
+            if (sp < 0) {
+                sp = e.length();
+            }
+            if (sp > start) {
+                out.add(e.substring(start, sp));
+            }
+            start = sp + 1;
+        }
+        return out;
+    }
+
+    /// [#API] as the value of the `ios.interpHostClasses` build hint: dotted names, a
+    /// package as `pkg.`, a whole class as itself, and otherwise `Class#member#member`.
+    /// Type-only entries are left out, since every class the build keeps has its `class`
+    /// row anyway, as are the `toString`/`equals`/`hashCode` admitted everywhere:
+    /// `java.lang.Object` binds them, and its thunks dispatch through the receiver.
+    ///
+    /// #### Returns
+    ///
+    /// the hint value
+    public static String iosInterpHostClasses() {
+        StringBuilder sb = new StringBuilder();
+        for (String e : API) {
+            List<String> w = words(e);
+            String cls = w.get(0).replace('/', '.');
+            StringBuilder ms = new StringBuilder();
+            boolean whole = false;
+            for (int i = 1; i < w.size(); i++) {
+                String n = w.get(i);
+                if ("*".equals(n)) {
+                    whole = true;
+                } else if ("java.lang.Object".equals(cls) || !("toString".equals(n) || "equals".equals(n)
+                        || "hashCode".equals(n))) {
+                    ms.append('#').append(n);
+                }
+            }
+            if (!whole && ms.length() == 0) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append(',');
+            }
+            sb.append(cls);
+            if (!whole) {
+                sb.append(ms);
+            }
+        }
+        return sb.toString();
     }
 
     private static StubLibrary stubs() throws IOException {
@@ -470,6 +619,13 @@ public final class JavaMacros {
             }
         }
 
+        static void checkMember(String owner, String name) {
+            check(owner);
+            if (owner != null && owner.length() > 0 && owner.charAt(0) != '[' && !isMemberAllowed(owner, name)) {
+                throw new IllegalStateException("Java macros cannot use " + owner.replace('/', '.') + "." + name);
+            }
+        }
+
         private static void checkDescriptor(String d) {
             int i = 0;
             while (i < d.length() && d.charAt(i) == '[') {
@@ -507,14 +663,14 @@ public final class JavaMacros {
         @Override
         public Object invokeVirtual(Object target, String owner, String name, String descriptor,
                                     Object[] args) throws Throwable {
-            check(owner);
+            checkMember(owner, name);
             return host.invokeVirtual(target, owner, name, descriptor, args);
         }
 
         @Override
         public Object invokeSpecial(Object target, String owner, String name, String descriptor,
                                     Object[] args) throws Throwable {
-            check(owner);
+            checkMember(owner, name);
             return host.invokeSpecial(target, owner, name, descriptor, args);
         }
 
@@ -526,7 +682,7 @@ public final class JavaMacros {
         @Override
         public Object invokeStatic(String owner, String name, String descriptor, Object[] args)
                 throws Throwable {
-            check(owner);
+            checkMember(owner, name);
             return host.invokeStatic(owner, name, descriptor, args);
         }
 

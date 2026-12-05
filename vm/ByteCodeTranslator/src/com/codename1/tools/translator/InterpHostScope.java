@@ -24,8 +24,10 @@
 package com.codename1.tools.translator;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /// The scoped form of an interp-host build: the interpreter may call only the host
@@ -50,10 +52,18 @@ import java.util.Set;
 /// `java.lang.Object`'s) are callable through it.
 ///
 /// Entry syntax, comma separated, dotted names: `pkg.` is a package prefix (every class
-/// under it), anything else is one class plus its `$` inner classes.
+/// under it), anything else is one class plus its `$` inner classes. A class entry may
+/// instead name members, `java.util.ArrayList#<init>#add#size`: then only those names
+/// (every overload) are bound, on that class and on the supertypes it inherits them from,
+/// plus overrides of them below. The class keeps its `class` row either way, and its
+/// other members stay unbound -- the member form is what keeps a macro library's
+/// `java.util` surface from pinning every method of every collection.
 public final class InterpHostScope {
     private static String[] entries;
     private static Set<String> closure;
+    /// Member grants: class name (mangled) -> member names, for member-form entries,
+    /// propagated to the supertypes that declare an inherited member.
+    private static Map<String, Set<String>> grants;
 
     private InterpHostScope() {
     }
@@ -65,6 +75,7 @@ public final class InterpHostScope {
     /// - `list`: the entries, or null
     public static void setClasses(String list) {
         closure = null;
+        grants = null;
         entries = null;
         if (list == null) {
             return;
@@ -118,7 +129,7 @@ public final class InterpHostScope {
     /// `java.util.` is not `java.util.concurrent.`. Anything else names one class and
     /// its nested classes.
     private static boolean matchesEntry(String dotted, String e) {
-        if (e.length() == 0) {
+        if (e.length() == 0 || e.indexOf('#') >= 0) {
             return false;
         }
         if (e.charAt(e.length() - 1) == '.') {
@@ -135,12 +146,73 @@ public final class InterpHostScope {
             return;
         }
         Set<String> c = new HashSet<String>();
+        Map<String, Set<String>> g = new HashMap<String, Set<String>>();
         for (ByteCodeClass bc : classes) {
-            if (matches(jvmName(bc))) {
+            String n = jvmName(bc);
+            if (matches(n)) {
                 addWithSupertypes(bc, c);
+            }
+            String dotted = n.replace('/', '.');
+            for (String e : entries) {
+                int hash = e.indexOf('#');
+                if (hash > 0 && e.charAt(0) != '-' && dotted.equals(e.substring(0, hash))) {
+                    grantMembers(bc, e.substring(hash + 1), g);
+                }
             }
         }
         closure = c;
+        grants = g;
+    }
+
+    private static void grantMembers(ByteCodeClass bc, String names, Map<String, Set<String>> g) {
+        int start = 0;
+        while (start <= names.length()) {
+            int end = names.indexOf('#', start);
+            if (end < 0) {
+                end = names.length();
+            }
+            String name = names.substring(start, end);
+            if (name.length() > 0) {
+                String m = "<init>".equals(name) ? "__INIT__" : name;
+                grant(bc, m, g, new HashSet<String>(), !"__INIT__".equals(m));
+            }
+            start = end + 1;
+        }
+    }
+
+    /// Grants `name` on `bc`, and -- for an inherited member -- on every supertype that
+    /// declares it, since the interpreter resolves a call by walking up from the class it
+    /// names and lands on the declaring class's binding.
+    private static void grant(ByteCodeClass bc, String name, Map<String, Set<String>> g, Set<String> seen,
+            boolean upward) {
+        if (!seen.add(bc.getClsName())) {
+            return;
+        }
+        Set<String> s = g.get(bc.getClsName());
+        if (s == null) {
+            s = new HashSet<String>();
+            g.put(bc.getClsName(), s);
+        }
+        s.add(name);
+        if (upward) {
+            for (ByteCodeClass p : parentsOf(bc)) {
+                grant(p, name, g, seen, true);
+            }
+        }
+    }
+
+    private static boolean granted(ByteCodeClass bc, String name) {
+        Map<String, Set<String>> g = grants;
+        if (g == null) {
+            return false;
+        }
+        Set<String> s = g.get(bc.getClsName());
+        return s != null && s.contains(name);
+    }
+
+    private static boolean wholeInScope(ByteCodeClass bc) {
+        Set<String> c = closure;
+        return c != null && c.contains(bc.getClsName());
     }
 
     private static void addWithSupertypes(ByteCodeClass bc, Set<String> c) {
@@ -195,8 +267,11 @@ public final class InterpHostScope {
         if (entries == null) {
             return true;
         }
-        Set<String> c = closure;
-        return c != null && c.contains(bc.getClsName());
+        if (wholeInScope(bc)) {
+            return true;
+        }
+        Map<String, Set<String>> g = grants;
+        return g != null && g.containsKey(bc.getClsName());
     }
 
     /// Whether this method gets an invoke thunk and a `method` row: it is declared by a
@@ -220,7 +295,7 @@ public final class InterpHostScope {
         if (m.isPrivate() || m.isPackagePrivate()) {
             return false;
         }
-        if (classInScope(owner)) {
+        if (wholeInScope(owner) || granted(owner, m.getMethodName())) {
             return true;
         }
         if (m.isStatic() || m.isConstructor()) {
@@ -262,13 +337,15 @@ public final class InterpHostScope {
             }
             // java.lang.Object is above every class, so counting it would bind the
             // toString/equals/hashCode override of every class in the application --
-            // thousands of thunks, each pinning a body the cull would remove. A receiver
-            // reaches interpreted code only through a scoped type, whose own overrides
-            // are bound; one typed as a bare Object answers with Object's body.
+            // thousands of thunks, each pinning a body the cull would remove. They are
+            // not needed: Object's own thunk calls virtual_java_lang_Object_*, which
+            // dispatches through the receiver's vtable, so an unscoped object a macro
+            // holds as a bare Object still answers with its own override
+            // (InterpHostScopeTest pins that the thunk is virtual).
             if ("java_lang_Object".equals(p.getClsName())) {
                 continue;
             }
-            if (classInScope(p)) {
+            if (wholeInScope(p) || granted(p, name)) {
                 for (BytecodeMethod pm : p.getMethods()) {
                     if (!pm.isPrivate() && !pm.isPackagePrivate() && name.equals(pm.getMethodName()) && sig.equals(pm.getSignature())) {
                         return true;

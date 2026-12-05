@@ -113,6 +113,34 @@ public class JavaMacroTest {
     }
 
     @Test
+    public void iosInterpHostScopeIsRenderedFromTheMacroApi() throws Exception {
+        // JavaMacros.API is the single source; the iOS build hint must be its rendering,
+        // or the device binds a different surface than the desktop admits.
+        java.util.Properties p = new java.util.Properties();
+        try (java.io.InputStream in = java.nio.file.Files.newInputStream(
+                java.nio.file.Paths.get("codenameone_settings.properties"))) {
+            p.load(in);
+        }
+        assertEquals(JavaMacros.iosInterpHostClasses(), p.getProperty("codename1.arg.ios.interpHostClasses"),
+                "regenerate codename1.arg.ios.interpHostClasses from JavaMacros.iosInterpHostClasses()");
+    }
+
+    @Test
+    public void membersOutsideTheApiAreRefused() {
+        assertTrue(JavaMacros.isMemberAllowed("java/util/ArrayList", "add"));
+        assertTrue(JavaMacros.isMemberAllowed("java/util/ArrayList", "<init>"));
+        assertTrue(JavaMacros.isMemberAllowed("office/Office", "anything"));
+        assertTrue(JavaMacros.isMemberAllowed("java/util/function/Function", "apply"));
+        assertTrue(JavaMacros.isMemberAllowed("java/util/BitSet", "toString") == JavaMacros.isAllowed("java/util/BitSet"));
+        assertFalse(JavaMacros.isMemberAllowed("java/util/ArrayList", "trimToSize"));
+        assertFalse(JavaMacros.isMemberAllowed("java/lang/String", "getBytes"));
+        assertFalse(JavaMacros.isAllowed("java/util/Timer"));
+        assertFalse(JavaMacros.isAllowed("java/util/concurrent/Executors"));
+        assertThrows(IllegalStateException.class,
+                () -> JavaMacros.MacroLinker.checkMember("java/util/ArrayList", "trimToSize"));
+    }
+
+    @Test
     public void disallowedClassesDoNotCompile() {
         assertFalse(JavaMacros.check("java.io.File f = new java.io.File(\"x\");").isEmpty());
         assertFalse(JavaMacros.check("com.codename1.ui.Display.getInstance();").isEmpty());
