@@ -646,6 +646,7 @@ public class ChartGrid extends DataGrid {
         }
         paintPictures(g, x, y, b);
         paintNotes(g, x, y, b);
+        paintFindMatches(g, x, y, b);
         paintLeadCell(g, x, y, b);
         g.setClip(cx, cy, cw, ch);
     }
@@ -810,6 +811,51 @@ public class ChartGrid extends DataGrid {
         int[] exact = new int[n];
         System.arraycopy(out, 0, exact, 0, n);
         return exact;
+    }
+
+    private int[] findMatches = new int[0];
+
+    /// Highlights the cells a find matched, until it is given an empty array.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cells`: (sheet row, sheet column) pairs
+    public void setFindMatches(int[] cells) {
+        findMatches = cells == null ? new int[0] : cells;
+        repaint();
+    }
+
+    /// The cells a find highlights now.
+    ///
+    /// #### Returns
+    ///
+    /// (sheet row, sheet column) pairs, empty when nothing is highlighted
+    public int[] getFindMatches() {
+        return findMatches;
+    }
+
+    // every match a translucent wash of the accent, as find in a spreadsheet marks them
+    private void paintFindMatches(Graphics g, int x, int y, int[] b) {
+        if (findMatches.length == 0) {
+            return;
+        }
+        int color = g.getColor();
+        int alpha = g.getAlpha();
+        g.setColor(accent());
+        g.setAlpha(64);
+        for (int i = 0; i + 1 < findMatches.length; i += 2) {
+            int vr = SheetData.viewRow(this, findMatches[i]);
+            int vc = SheetData.visibleColumn(this, findMatches[i + 1]);
+            if (vr < 0 || vc < 0) {
+                continue;
+            }
+            getCellBounds(vr, vc, b);
+            if (b[2] > 0 && b[3] > 0) {
+                g.fillRect(x + b[0], y + b[1], b[2], b[3]);
+            }
+        }
+        g.setColor(color);
+        g.setAlpha(alpha);
     }
 
     private void paintLeadCell(Graphics g, int x, int y, int[] b) {

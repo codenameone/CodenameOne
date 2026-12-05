@@ -91,12 +91,10 @@ public final class SheetClipboard {
                 .enabledWhen(() -> cell.test() && COPIED.sheet != null, "Copy cells first"));
         set.add(new OfficeCommand("edit.selectAll", "Edit", "Select", "Select all", FontImage.MATERIAL_SELECT_ALL,
                 a -> grid.selectAll()));
-        set.add(new OfficeCommand("edit.find", "Edit", "Find", "Find", FontImage.MATERIAL_SEARCH, a -> {
-            String v = Ask.value("Find", "Text to find", findText);
-            if (v != null && !find(v)) {
-                Ask.tell("Find", "\"" + v + "\" is not in this sheet.");
-            }
-        }).arg("the text to find", v -> find(v) ? null : "Not found: " + v).keywords("search"));
+        set.add(new OfficeCommand("edit.find", "Edit", "Find", "Find", FontImage.MATERIAL_SEARCH, a -> findDialog())
+                .arg("the text to find; start with case: to match case, whole: to match whole cells, "
+                        + "prev: to search backwards (in any order)", this::findArg)
+                .keywords("search next previous match case whole cell"));
         set.add(new OfficeCommand("edit.replace", "Edit", "Find", "Replace", FontImage.MATERIAL_FIND_REPLACE, a -> {
             String what = Ask.value("Replace", "Text to find", findText);
             if (what == null) {
@@ -306,38 +304,179 @@ public final class SheetClipboard {
         }
     }
 
-    // the next cell after the selected one, by rows and then wrapping to the top, whose text
-    // holds the words; case does not matter
-    private boolean find(String what) {
-        if (what == null || what.length() == 0) {
-            return false;
+    private boolean matchCase;
+    private boolean wholeCell;
+
+    // The interactive find: the text, then a dialog that stays on the matches, every one of
+    // them highlighted in the grid, moving to the next or previous and toggling match case and
+    // whole cell, until Done. The highlight goes when the dialog does.
+    private void findDialog() {
+        String v = Ask.value("Find", "Text to find", findText);
+        if (v == null || v.length() == 0) {
+            return;
         }
-        findText = what;
-        int rows = sheet().getUsedRowCount();
-        int cols = sheet().getUsedColumnCount();
-        if (rows == 0 || cols == 0) {
-            return false;
-        }
-        int[] sel = SheetData.selection(grid);
-        int startRow = sel.length == 4 ? sel[0] : 0;
-        int startCol = sel.length == 4 ? sel[1] : -1;
-        int total = rows * cols;
-        int at = startRow * cols + startCol;
-        for (int i = 1; i <= total; i++) {
-            int k = ((at + i) % total + total) % total;
-            int r = k / cols;
-            int c = k % cols;
-            String t = sheet().getCellText(r, c);
-            if (t != null && contains(t, what)) {
-                int vr = SheetData.viewRow(grid, r);
-                int vc = SheetData.visibleColumn(grid, c);
-                if (vr >= 0 && vc >= 0) {
-                    grid.setSelectedCell(vr, vc);
-                    return true;
+        findText = v;
+        boolean forward = true;
+        try {
+            while (true) {
+                int[] all = matches(v);
+                highlight(all);
+                if (all.length == 0) {
+                    Ask.tell("Find", "\"" + v + "\" is not in this sheet" + options() + ".");
+                    return;
+                }
+                int at = step(all, forward);
+                String where = "Match " + (at / 2 + 1) + " of " + all.length / 2 + ", cell "
+                        + columnName(all[at + 1]) + (all[at] + 1) + options() + ".";
+                String[] labels = {"Next", "Previous", matchCase ? "Ignore case" : "Match case",
+                    wholeCell ? "Match part of a cell" : "Match whole cell", "Done"};
+                int pick = Ask.pick("Find \"" + v + "\"", where, labels);
+                if (pick == 0) {
+                    forward = true;
+                } else if (pick == 1) {
+                    forward = false;
+                } else if (pick == 2) {
+                    matchCase = !matchCase;
+                } else if (pick == 3) {
+                    wholeCell = !wholeCell;
+                } else {
+                    return;
                 }
             }
+        } finally {
+            highlight(new int[0]);
         }
-        return false;
+    }
+
+    private String options() {
+        if (!matchCase && !wholeCell) {
+            return "";
+        }
+        return " (" + (matchCase ? "matching case" : "") + (matchCase && wholeCell ? ", " : "")
+                + (wholeCell ? "whole cells" : "") + ")";
+    }
+
+    // "case:", "whole:" and "prev:" in front of the text, in any order, as a command line says them
+    String findArg(String v) {
+        if (v == null) {
+            return "Name the text to find";
+        }
+        boolean mc = false;
+        boolean wc = false;
+        boolean back = false;
+        String t = v;
+        while (true) {
+            if (t.regionMatches(true, 0, "case:", 0, 5)) {
+                mc = true;
+                t = t.substring(5);
+            } else if (t.regionMatches(true, 0, "whole:", 0, 6)) {
+                wc = true;
+                t = t.substring(6);
+            } else if (t.regionMatches(true, 0, "prev:", 0, 5)) {
+                back = true;
+                t = t.substring(5);
+            } else {
+                break;
+            }
+        }
+        if (t.length() == 0) {
+            return "Name the text to find";
+        }
+        matchCase = mc;
+        wholeCell = wc;
+        findText = t;
+        int[] all = matches(t);
+        highlight(all);
+        if (all.length == 0) {
+            return "Not found: " + t;
+        }
+        step(all, !back);
+        return null;
+    }
+
+    // Every matching cell that is showing, as (sheet row, sheet column) pairs in reading order.
+    int[] matches(String what) {
+        int rows = sheet().getUsedRowCount();
+        int cols = sheet().getUsedColumnCount();
+        int[] out = new int[16];
+        int n = 0;
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                String t = sheet().getCellText(r, c);
+                if (t == null || !matches(t, what, matchCase, wholeCell)
+                        || SheetData.viewRow(grid, r) < 0 || SheetData.visibleColumn(grid, c) < 0) {
+                    continue;
+                }
+                if (n + 2 > out.length) {
+                    int[] bigger = new int[out.length * 2];
+                    System.arraycopy(out, 0, bigger, 0, n);
+                    out = bigger;
+                }
+                out[n++] = r;
+                out[n++] = c;
+            }
+        }
+        int[] exact = new int[n];
+        System.arraycopy(out, 0, exact, 0, n);
+        return exact;
+    }
+
+    static boolean matches(String text, String what, boolean caseSensitive, boolean whole) {
+        if (whole) {
+            return caseSensitive ? text.equals(what) : text.equalsIgnoreCase(what);
+        }
+        if (caseSensitive) {
+            return text.indexOf(what) >= 0;
+        }
+        return contains(text, what);
+    }
+
+    // selects the match after (or before) the selected cell, wrapping; answers its index in all
+    private int step(int[] all, boolean forward) {
+        int[] sel = SheetData.selection(grid);
+        int row = sel.length == 4 ? sel[0] : 0;
+        int col = sel.length == 4 ? sel[1] : -1;
+        int pick = -1;
+        if (forward) {
+            for (int i = 0; i < all.length; i += 2) {
+                if (all[i] > row || all[i] == row && all[i + 1] > col) {
+                    pick = i;
+                    break;
+                }
+            }
+            if (pick < 0) {
+                pick = 0;
+            }
+        } else {
+            for (int i = all.length - 2; i >= 0; i -= 2) {
+                if (all[i] < row || all[i] == row && all[i + 1] < col) {
+                    pick = i;
+                    break;
+                }
+            }
+            if (pick < 0) {
+                pick = all.length - 2;
+            }
+        }
+        grid.setSelectedCell(SheetData.viewRow(grid, all[pick]), SheetData.visibleColumn(grid, all[pick + 1]));
+        return pick;
+    }
+
+    private void highlight(int[] all) {
+        if (grid instanceof ChartGrid) {
+            ((ChartGrid) grid).setFindMatches(all);
+        }
+    }
+
+    private static String columnName(int c) {
+        StringBuilder b = new StringBuilder();
+        int n = c + 1;
+        while (n > 0) {
+            int m = (n - 1) % 26;
+            b.insert(0, (char) ('A' + m));
+            n = (n - 1) / 26;
+        }
+        return b.toString();
     }
 
     static boolean contains(String text, String what) {

@@ -237,7 +237,7 @@ public final class SheetData {
         set.add(new OfficeCommand("data.removeDuplicates", "Data", "Clean up", "Remove duplicate rows",
                 FontImage.MATERIAL_DELETE_SWEEP, a -> removeDuplicates()));
         set.add(new OfficeCommand("data.splitText", "Data", "Clean up", "Split text to columns",
-                FontImage.MATERIAL_VERTICAL_SPLIT, a -> chooseSplit(a))
+                FontImage.MATERIAL_VERTICAL_SPLIT, a -> chooseSplit())
                 .arg("comma, semicolon, space, tab or any character", this::splitArg)
                 .keywords("text to columns delimiter csv separate").enabledWhen(cell, noCell));
         set.add(new OfficeCommand("cell.merge", "Cell", "Merge", "Merge cells",
@@ -389,13 +389,122 @@ public final class SheetData {
     private static final String[] SPLIT_NAMES = {"Comma", "Semicolon", "Space", "Tab"};
     private static final char[] SPLIT_CHARS = {',', ';', ' ', '\t'};
 
-    private void chooseSplit(com.codename1.ui.Component anchor) {
-        Runnable[] acts = new Runnable[SPLIT_NAMES.length];
-        for (int i = 0; i < acts.length; i++) {
-            final char c = SPLIT_CHARS[i];
-            acts[i] = () -> split(c);
+    // One dialog: what each separator would do to the selected cells (how many cells split,
+    // into how many columns, the first one's pieces and how many filled cells to the right it
+    // replaces), so the choice is made on a preview; "Other character" asks for any one.
+    private void chooseSplit() {
+        String[] labels = new String[SPLIT_NAMES.length + 1];
+        System.arraycopy(SPLIT_NAMES, 0, labels, 0, SPLIT_NAMES.length);
+        labels[SPLIT_NAMES.length] = "Other character";
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < SPLIT_NAMES.length; i++) {
+            b.append(SPLIT_NAMES[i]).append(": ").append(splitPreview(SPLIT_CHARS[i])).append('\n');
         }
-        Ask.choose(anchor, "Split text by", SPLIT_NAMES, -1, acts);
+        int pick = Ask.pick("Split text to columns", b.toString().trim(), labels);
+        if (pick < 0) {
+            return;
+        }
+        char sep;
+        if (pick < SPLIT_NAMES.length) {
+            sep = SPLIT_CHARS[pick];
+        } else {
+            String v = Ask.value("Split text by", "One character", "");
+            if (v == null || v.length() == 0) {
+                return;
+            }
+            if (v.length() != 1) {
+                Ask.tell("Split text to columns", "A separator is a single character.");
+                return;
+            }
+            sep = v.charAt(0);
+        }
+        String problem = split(sep);
+        if (problem != null) {
+            Ask.tell("Split text to columns", problem);
+        }
+    }
+
+    /// What splitting by a separator would do, in words, without doing it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sep`: the separator
+    ///
+    /// #### Returns
+    ///
+    /// the preview
+    String splitPreview(char sep) {
+        int[] span = splitRows();
+        if (span.length == 0) {
+            return "no cell selected";
+        }
+        int col = span[0];
+        int cells = 0;
+        int widest = 0;
+        int replaced = 0;
+        String first = null;
+        for (int row = span[1]; row <= span[2]; row++) {
+            if (sheet().getCellFormula(row, col) != null) {
+                continue;
+            }
+            Object v = sheet().getCellValue(row, col);
+            if (!(v instanceof String) || ((String) v).indexOf(sep) < 0) {
+                continue;
+            }
+            String text = (String) v;
+            int pieces = 1;
+            for (int k = 0; k < text.length(); k++) {
+                if (text.charAt(k) == sep) {
+                    pieces++;
+                }
+            }
+            for (int c = col + 1; c < col + pieces; c++) {
+                String t = sheet().getCellText(row, c);
+                if (t != null && t.length() > 0) {
+                    replaced++;
+                }
+            }
+            if (first == null) {
+                StringBuilder b = new StringBuilder();
+                int at = 0;
+                while (true) {
+                    int next = text.indexOf(sep, at);
+                    if (b.length() > 0) {
+                        b.append(" | ");
+                    }
+                    b.append((next < 0 ? text.substring(at) : text.substring(at, next)).trim());
+                    if (next < 0) {
+                        break;
+                    }
+                    at = next + 1;
+                }
+                first = b.toString();
+            }
+            widest = Math.max(widest, pieces);
+            cells++;
+        }
+        if (cells == 0) {
+            return "nothing to split";
+        }
+        return cells + (cells == 1 ? " cell" : " cells") + " into up to " + widest + " columns, first: "
+                + first + (replaced == 0 ? "" : "; replaces " + replaced
+                + (replaced == 1 ? " filled cell" : " filled cells") + " to the right");
+    }
+
+    // the column and first and last row a split reads: the selected rows, or the whole column
+    // under the frozen rows when one cell is selected
+    private int[] splitRows() {
+        int[] r = selection(grid);
+        if (r.length < 4) {
+            return new int[0];
+        }
+        int from = r[0];
+        int to = r[2];
+        if (from == to && r[1] == r[3]) {
+            from = firstDataRow();
+            to = sheet().getUsedRowCount() - 1;
+        }
+        return new int[] {r[1], from, to};
     }
 
     private String splitArg(String v) {
@@ -417,17 +526,13 @@ public final class SheetData {
     // cell is selected), into the columns to its right, read as typing each piece would read it.
     // Cells to the right are overwritten, in one step to undo.
     private String split(char sep) {
-        int[] r = selection(grid);
-        if (r.length < 4) {
+        int[] span = splitRows();
+        if (span.length == 0) {
             return "Select the cells to split";
         }
-        int col = r[1];
-        int from = r[0];
-        int to = r[2];
-        if (from == to && r[1] == r[3]) {
-            from = firstDataRow();
-            to = sheet().getUsedRowCount() - 1;
-        }
+        int col = span[0];
+        int from = span[1];
+        int to = span[2];
         int pieces = 0;
         sheet().getWorkbook().getHistory().beginGroup();
         try {

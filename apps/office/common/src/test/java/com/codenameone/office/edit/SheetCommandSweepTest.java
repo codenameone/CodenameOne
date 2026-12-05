@@ -135,8 +135,8 @@ public class SheetCommandSweepTest {
         } else if ("column.unhide".equals(id)) {
             x.set.run("column.hide", null);
         } else if ("data.splitText".equals(id)) {
-            // the sweep picks the last separator offered, a tab
-            x.sheet.setCellValue(SheetData.selectedRow(x.grid), x.grid.getSelectedColumn(), "a\tb");
+            // the sweep picks the last choice, "Other character", and answers "2"
+            x.sheet.setCellValue(SheetData.selectedRow(x.grid), x.grid.getSelectedColumn(), "a2b");
         } else if ("data.sortDesc".equals(id)) {
             x.set.run("data.sortAsc", null);
         } else if ("data.clearFilter".equals(id)) {

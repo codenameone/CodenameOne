@@ -145,4 +145,80 @@ public class SheetDataTest {
         assertEquals("Ada, 36, London", sheet.getCellValue(6, 3), "one undo restores the text");
         assertNull(sheet.getCellValue(6, 5));
     }
+
+    @Test
+    public void findAndSplitDialogs() throws Exception {
+        final List<String> picks = new ArrayList<String>();
+        final int[] script = {0};
+        final List<Integer> answers = new ArrayList<Integer>();
+        Ask.setAnswers(new Ask.Answers() {
+            @Override
+            public String value(String title) {
+                return "fig";
+            }
+
+            @Override
+            public int choice(String title, String[] labels) {
+                picks.add(title + "|" + String.join(",", labels));
+                return script[0] < answers.size() ? answers.get(script[0]++) : -1;
+            }
+
+            @Override
+            public void told(String title, String text) {
+                told.add(text);
+            }
+        });
+        PartEditors.SheetEditor ed = (PartEditors.SheetEditor) PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+        ToolStrips s = new ToolStrips(ed);
+        s.build(ed::undo, ed::redo, k -> { });
+        CommandSet set = s.getCommands();
+        Sheet sheet = ed.getWorkbook().getSheet(0);
+        ChartGrid grid = (ChartGrid) ed.getGrid();
+        sheet.setCellValue(0, 0, "Fig");
+        sheet.setCellValue(1, 1, "fig tree");
+        sheet.setCellValue(2, 0, "fig");
+        sheet.setCellValue(3, 0, "a;b;c");
+        sheet.setCellValue(3, 1, "taken");
+        Form f = new Form("sheet", new BorderLayout());
+        f.add(BorderLayout.CENTER, ed.getComponent());
+        f.show();
+        Display.getInstance().callSeriallyAndWait(() -> { });
+
+        // command line: case-insensitive part matches by default, then the options
+        grid.setSelectedCell(0, 0);
+        assertNull(set.run("edit.find", "fig"));
+        assertEquals(1, grid.getSelectedRow(), "next after A1 is B2");
+        assertEquals(1, grid.getSelectedColumn());
+        assertEquals(6, grid.getFindMatches().length, "three matches highlighted");
+        assertNull(set.run("edit.find", "prev:fig"));
+        assertEquals(0, grid.getSelectedRow(), "previous wraps back to A1");
+        assertNull(set.run("edit.find", "case:whole:fig"));
+        assertEquals(2, grid.getSelectedRow(), "only A3 is exactly fig");
+        assertEquals(2, grid.getFindMatches().length);
+        assertEquals("Not found: FIG", set.run("edit.find", "case:FIG"));
+
+        // the dialog: Next, Previous, then Match whole cell, then Done; the highlight goes
+        grid.setSelectedCell(0, 0);
+        answers.add(0);
+        answers.add(1);
+        answers.add(3);
+        answers.add(4);
+        set.run("edit.find", null);
+        assertEquals(4, picks.size(), picks.toString());
+        assertTrue(picks.get(0).contains("Ignore case"), "the last find matched case: " + picks.get(0));
+        assertTrue(picks.get(3).contains("Match part of a cell"), "whole cell is on: " + picks.get(3));
+        assertEquals(0, grid.getFindMatches().length, "Done clears the highlight");
+
+        // split: the preview names what each separator would do, before anything changes
+        grid.selectCells(3, 0, 3, 0);
+        picks.clear();
+        answers.clear();
+        script[0] = 0;
+        answers.add(1);
+        set.run("data.splitText", null);
+        assertTrue(picks.get(0).endsWith("Comma,Semicolon,Space,Tab,Other character"), picks.get(0));
+        assertEquals("a", sheet.getCellValue(3, 0));
+        assertEquals("b", sheet.getCellValue(3, 1));
+        assertEquals("c", sheet.getCellValue(3, 2));
+    }
 }
