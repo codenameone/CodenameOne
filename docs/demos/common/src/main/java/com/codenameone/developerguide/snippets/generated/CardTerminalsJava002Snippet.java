@@ -41,6 +41,7 @@ class CardTerminalsJava002Snippet {
 
     void sample() {
         // tag::card-terminals-java-002[]
+        String stripeKey = null; // null: your server adds the key
         PaymentTerminal reader = new StripeReaderTerminal("tmr_FDOt2wlRZEdpd7", stripeKey);
         reader.collect(new TerminalPaymentRequest(1250, "USD")).ready(result -> {
             Log.p("Reader answered " + result.getStatus());

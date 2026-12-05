@@ -41,6 +41,7 @@ class CardTerminalsJava003Snippet {
 
     void sample() {
         // tag::card-terminals-java-003[]
+        String adyenKey = null; // null: your endpoint adds the key
         AdyenCloudTerminal terminal = new AdyenCloudTerminal(adyenKey, "POS-1", "V400m-324688179");
         terminal.collect(new TerminalPaymentRequest(1250, "EUR").setReference("order-1042"))
                 .ready(result -> Log.p("Terminal answered " + result.getStatus()));

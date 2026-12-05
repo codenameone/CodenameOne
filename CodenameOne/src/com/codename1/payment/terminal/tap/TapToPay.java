@@ -47,6 +47,13 @@ import com.codename1.util.AsyncResource;
 /// 3. Confirms the PaymentIntent succeeded before fulfilling the order.
 ///
 /// ```java
+/// // From your server; placeholders here.
+/// String clientSecretFromServer = "pi_123_secret_456";
+/// ConnectionTokenProvider tokens = () -> {
+///     AsyncResource<String> token = new AsyncResource<>();
+///     token.complete("pst_test_connection_token");
+///     return token;
+/// };
 /// if (TapToPay.isSupported()) {
 ///     TapToPay tap = new TapToPay(tokens, "tml_FDOtHwxAAdIJOh");
 ///     tap.setMerchantDisplayName("Corner Bakery");

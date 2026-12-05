@@ -55,6 +55,7 @@ import java.util.Map;
 /// passed here can then be your own session token, or null.
 ///
 /// ```java
+/// String restrictedKey = null; // null: your server adds the key
 /// StripeReaderTerminal reader = new StripeReaderTerminal("tmr_FDOt2wlRZEdpd7", restrictedKey);
 /// reader.collect(new TerminalPaymentRequest(1250, "USD")).ready(result -> {
 ///     if (result.isApproved()) {
@@ -221,13 +222,15 @@ public class StripeReaderTerminal implements PaymentTerminal {
                 // over a success is how a sale gets charged twice.
                 p.timedOut = true;
                 sendCancelAction();
-            } else if (++p.pollsAfterTimeout > POLLS_AFTER_TIMEOUT) {
+            } else if (p.pollsAfterTimeout >= POLLS_AFTER_TIMEOUT) {
                 // Not FAILED: the action may still complete (a customer in
                 // the middle of PIN entry cannot be canceled), and FAILED
                 // invites a second charge.
                 fail(p, new IOException("The reader did not report an outcome; check PaymentIntent "
                         + p.paymentIntentId + " on the server before charging again"));
                 return;
+            } else {
+                p.pollsAfterTimeout++;
             }
         }
         Map<String, String> headers = headers();

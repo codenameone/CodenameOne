@@ -52,6 +52,7 @@ import java.util.TimeZone;
 /// server, which adds the key and forwards the body to Adyen.
 ///
 /// ```java
+/// String apiKey = null; // null: your endpoint adds the key
 /// AdyenCloudTerminal terminal = new AdyenCloudTerminal(apiKey, "POS-1", "V400m-346403161");
 /// terminal.collect(new TerminalPaymentRequest(1099, "EUR").setReference("order-7"))
 ///         .ready(result -> System.out.println(result));

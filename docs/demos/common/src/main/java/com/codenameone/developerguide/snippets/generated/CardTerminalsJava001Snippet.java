@@ -41,8 +41,15 @@ class CardTerminalsJava001Snippet {
 
     void sample() {
         // tag::card-terminals-java-001[]
+        // Both values come from your server; these are placeholders.
+        String clientSecretFromServer = "pi_123_secret_456";
+        ConnectionTokenProvider tokens = () -> {
+            AsyncResource<String> token = new AsyncResource<>();
+            token.complete("pst_test_connection_token");
+            return token;
+        };
         if (TapToPay.isSupported()) {
-            TapToPay tap = new TapToPay(() -> fetchTokenFromMyServer(), "tml_FDOtHwxAAdIJOh");
+            TapToPay tap = new TapToPay(tokens, "tml_FDOtHwxAAdIJOh");
             tap.setMerchantDisplayName("Corner Bakery");
             TerminalPaymentRequest req = new TerminalPaymentRequest(450, "USD")
                     .setProviderReference(clientSecretFromServer);
