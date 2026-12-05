@@ -99,6 +99,32 @@ public final class Db {
         this.handle = handle;
     }
 
+    /// Creates the directory a file-backed database lives in. sqlite creates the
+    /// FILE but never its parent, so a service booted from an empty working
+    /// directory with "jdbc:sqlite:data/app.db" failed to open before it had
+    /// written anything. An in-memory database (":memory:", a "file:" URI or an
+    /// empty name) has no directory to create; a failure here is left to the open
+    /// that follows, which reports it. Answers whether a directory was made.
+    static boolean createParentDirectory(String path) {
+        if (path == null) {
+            return false;
+        }
+        String file = path;
+        if (file.regionMatches(true, 0, "jdbc:sqlite:", 0, 12)) {
+            file = file.substring(12);
+        }
+        int query = file.indexOf('?');
+        if (query >= 0) {
+            file = file.substring(0, query);
+        }
+        if (file.length() == 0 || file.charAt(0) == ':'
+                || file.regionMatches(true, 0, "file:", 0, 5)) {
+            return false;
+        }
+        java.io.File parent = new java.io.File(file).getParentFile();
+        return parent != null && !parent.exists() && parent.mkdirs();
+    }
+
     /// Opens (or creates) the database at the given path. ":memory:" gives a
     /// process-lifetime database, which is what a stateless function usually wants
     /// for a cache.
@@ -125,6 +151,7 @@ public final class Db {
         if (opened != null && opened.regionMatches(true, 0, "jdbc:sqlite:", 0, 12)) {
             opened = opened.substring(12);
         }
+        createParentDirectory(path);
         long h = openImpl(opened);
         if (h == 0) {
             throw new IOException("Could not open database at " + path);
