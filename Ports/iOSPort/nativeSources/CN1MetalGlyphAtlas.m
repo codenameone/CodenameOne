@@ -340,8 +340,10 @@ static int cn1AtlasInitialDim(void) {
     }
 
     // Reject absurd metrics before any float-to-int conversion: (int)ceilf of
-    // NaN or inf is undefined behaviour in C.
-    if (!isfinite(bbox.size.width) || !isfinite(bbox.size.height)) return nil;
+    // NaN, inf or a value past INT_MAX is undefined behaviour in C. No real
+    // glyph is a million pixels across, even at the 8x transform cap.
+    if (!isfinite(bbox.size.width) || !isfinite(bbox.size.height) ||
+        bbox.size.width > 1.0e6 || bbox.size.height > 1.0e6) return nil;
     int gw = (int)ceilf((float)bbox.size.width)  + 2 * CN1_METAL_ATLAS_PADDING;
     int gh = (int)ceilf((float)bbox.size.height) + 2 * CN1_METAL_ATLAS_PADDING;
     // A glyph above the packing cap (large icon-font glyphs, display-size
@@ -364,6 +366,7 @@ static int cn1AtlasInitialDim(void) {
     }
     id<MTLTexture> targetTex = _texture;
     id<MTLTexture> ownTex = nil;
+    size_t ownTexBytes = 0;   // counted only once the slot is stored
     int slotX = 0;
     int slotY = 0;
     if (oversize) {
@@ -386,7 +389,7 @@ static int cn1AtlasInitialDim(void) {
         ownTex = [device newTextureWithDescriptor:desc];
         CN1_TEX_NOTE("glyphOversize", ownTex);
         if (ownTex == nil) return nil;
-        _ownTextureBytes += texBytes;
+        ownTexBytes = texBytes;
         targetTex = ownTex;
     } else {
         // Shelf-pack: open a new shelf if current one is too narrow to fit.
@@ -512,6 +515,7 @@ static int cn1AtlasInitialDim(void) {
     slot.rasterScale = rasterScale;
     if (ownTex != nil) {
         slot.ownTexture = ownTex;   // retained by the property
+        _ownTextureBytes += ownTexBytes;
         [ownTex release];           // drop the +1 from newTextureWithDescriptor:
     }
     _slots[key] = slot;
