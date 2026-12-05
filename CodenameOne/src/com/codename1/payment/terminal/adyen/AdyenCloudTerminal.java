@@ -33,6 +33,7 @@ import com.codename1.ui.CN;
 import com.codename1.util.AsyncResource;
 import java.io.IOException;
 import java.util.Calendar;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.TimeZone;
@@ -434,7 +435,7 @@ public class AdyenCloudTerminal implements PaymentTerminal {
     /// ISO 8601 in UTC, which the Terminal API requires for TimeStamp.
     private static String timestamp() {
         Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
-        cal.setTimeInMillis(System.currentTimeMillis());
+        cal.setTime(new Date());
         return cal.get(Calendar.YEAR) + "-" + pad(cal.get(Calendar.MONTH) + 1, 2)
                 + "-" + pad(cal.get(Calendar.DAY_OF_MONTH), 2)
                 + "T" + pad(cal.get(Calendar.HOUR_OF_DAY), 2)
