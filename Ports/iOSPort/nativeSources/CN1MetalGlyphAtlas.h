@@ -63,6 +63,12 @@
 // of its own at (0, 0), and atlasX/atlasY index that texture instead of
 // the atlas. Retained by the slot.
 @property (nonatomic, retain, nullable) id<MTLTexture> ownTexture;
+// Bitmap pixels per font pixel. 1 for every packed glyph; below 1 for a glyph
+// so large (TV-size display text, a full-screen icon) that its bitmap would
+// pass CN1_METAL_GLYPH_RASTER_MAX: it is rasterised smaller and the quad
+// scales it back up. width/height/atlasX/atlasY are BITMAP pixels; bearings
+// and bbox stay in font pixels. 0 (never set) reads as 1.
+@property (nonatomic, assign) float rasterScale;
 @end
 
 @interface CN1MetalGlyphAtlas : NSObject

@@ -49,9 +49,12 @@
 #define CN1_METAL_ATLAS_GLYPH_MAX 256  // largest glyph packed into the shared atlas
 // Glyphs above CN1_METAL_ATLAS_GLYPH_MAX get a texture of their own instead of
 // being dropped (issue #6393: a 20mm Material icon is 360-400px on an iPhone
-// and drew nothing at all). This cap only guards the bitmap allocation against
-// absurd font metrics; it is far below every Metal device's 8192 texture limit.
-#define CN1_METAL_OVERSIZE_GLYPH_MAX 4096
+// and drew nothing at all). A glyph's bitmap never passes
+// CN1_METAL_GLYPH_RASTER_MAX on its longer side: past that it is rasterised
+// smaller and drawn scaled up (slot.rasterScale < 1), so a huge glyph on a TV
+// costs at most 1024x1024 (4 MB for a colour emoji) and never approaches a
+// device's texture limit. At that size a scaled-up edge is not visible.
+#define CN1_METAL_GLYPH_RASTER_MAX 1024
 
 extern id<MTLDevice> CN1MetalDevice(void);
 
@@ -334,7 +337,19 @@ static int cn1AtlasInitialDim(void) {
     // text) is rasterised into a texture of its own. Dropping it, as this
     // once did, left the space reserved and drew nothing (#6393).
     BOOL oversize = (gw > CN1_METAL_ATLAS_GLYPH_MAX || gh > CN1_METAL_ATLAS_GLYPH_MAX);
-    if (gw > CN1_METAL_OVERSIZE_GLYPH_MAX || gh > CN1_METAL_OVERSIZE_GLYPH_MAX) return nil;
+    // rasterScale maps font pixels to bitmap pixels; 1 unless the glyph is
+    // larger than CN1_METAL_GLYPH_RASTER_MAX. Absurd metrics (inf/NaN) are
+    // rejected by the isfinite test rather than allocated.
+    float rasterScale = 1.0f;
+    if (!isfinite(bbox.size.width) || !isfinite(bbox.size.height)) return nil;
+    if (gw > CN1_METAL_GLYPH_RASTER_MAX || gh > CN1_METAL_GLYPH_RASTER_MAX) {
+        float longer = (float)MAX(bbox.size.width, bbox.size.height);
+        rasterScale = (float)(CN1_METAL_GLYPH_RASTER_MAX - 2 * CN1_METAL_ATLAS_PADDING) / longer;
+        gw = MIN(CN1_METAL_GLYPH_RASTER_MAX,
+                 (int)ceilf((float)bbox.size.width * rasterScale) + 2 * CN1_METAL_ATLAS_PADDING);
+        gh = MIN(CN1_METAL_GLYPH_RASTER_MAX,
+                 (int)ceilf((float)bbox.size.height * rasterScale) + 2 * CN1_METAL_ATLAS_PADDING);
+    }
     id<MTLTexture> targetTex = _texture;
     id<MTLTexture> ownTex = nil;
     int slotX = 0;
@@ -425,8 +440,13 @@ static int cn1AtlasInitialDim(void) {
         CGContextSetGrayFillColor(ctx, 1.0, 1.0);
     }
 
-    CGPoint origin = CGPointMake((CGFloat)CN1_METAL_ATLAS_PADDING - bbox.origin.x,
-                                 (CGFloat)CN1_METAL_ATLAS_PADDING - bbox.origin.y);
+    // Under a rasterScale the context is scaled, so the origin is expressed
+    // in font pixels: the padding band stays exactly one BITMAP pixel.
+    if (rasterScale != 1.0f) {
+        CGContextScaleCTM(ctx, rasterScale, rasterScale);
+    }
+    CGPoint origin = CGPointMake((CGFloat)CN1_METAL_ATLAS_PADDING / rasterScale - bbox.origin.x,
+                                 (CGFloat)CN1_METAL_ATLAS_PADDING / rasterScale - bbox.origin.y);
     // Monochrome glyphs go through the CGFont path rather than CTFontDrawGlyphs.
     // CTFontDrawGlyphs checks every draw for glyphs that overlap in a connected
     // script, and the first time it does that for a font it loads the font's
@@ -466,6 +486,7 @@ static int cn1AtlasInitialDim(void) {
     slot.bearingY = (float)bbox.origin.y;
     slot.bboxWidth = (float)bbox.size.width;
     slot.bboxHeight = (float)bbox.size.height;
+    slot.rasterScale = rasterScale;
     if (ownTex != nil) {
         slot.ownTexture = ownTex;   // retained by the property
         [ownTex release];           // drop the +1 from newTextureWithDescriptor:

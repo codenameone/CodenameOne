@@ -1457,10 +1457,15 @@ void CN1MetalDrawString(NSString *str, CN1Font *font, int color, int alpha, int 
             float bearingX = slot.bearingX * invScale;
             float bearingY = slot.bearingY * invScale;
             float bboxHeight = slot.bboxHeight * invScale;
-            float gx = (float)x + posX + bearingX - invScale;
-            float gy = baselineY - posY - (bearingY + bboxHeight) - invScale;
-            float gw = (float)slot.width * invScale;
-            float gh = (float)slot.height * invScale;
+            // Slot width/height and the 1px padding are BITMAP pixels; a glyph
+            // rasterised below full size (slot.rasterScale < 1, see
+            // CN1_METAL_GLYPH_RASTER_MAX) is scaled back up by the quad.
+            float rs = slot.rasterScale > 0.0f ? slot.rasterScale : 1.0f;
+            float bitmapToCaller = invScale / rs;
+            float gx = (float)x + posX + bearingX - bitmapToCaller;
+            float gy = baselineY - posY - (bearingY + bboxHeight) - bitmapToCaller;
+            float gw = (float)slot.width * bitmapToCaller;
+            float gh = (float)slot.height * bitmapToCaller;
 
             float vertices[8] = {
                 gx,        gy,
