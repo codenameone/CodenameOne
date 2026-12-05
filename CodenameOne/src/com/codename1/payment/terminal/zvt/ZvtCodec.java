@@ -113,21 +113,31 @@ final class ZvtCodec {
     }
 
     /// Reads one APDU sent without a frame (TCP).
+    /// How long the bytes of a message that has started may take to arrive.
+    static final int BYTE_TIMEOUT = 5000;
+
     static Apdu readApdu(ByteLink link, int timeout) throws IOException {
-        byte[] head = new byte[3];
-        if (!link.readFully(head, 0, 3, timeout)) {
+        // Only the wait for a message honours the caller's timeout; once one
+        // starts, the rest arrives within BYTE_TIMEOUT or the link is broken.
+        int first = link.readByte(timeout);
+        if (first < 0) {
             return null;
+        }
+        byte[] head = new byte[3];
+        head[0] = (byte) first;
+        if (!link.readFully(head, 1, 2, BYTE_TIMEOUT)) {
+            throw new IOException("Truncated APDU header");
         }
         int len = head[2] & 0xff;
         if (len == 0xff) {
             byte[] ext = new byte[2];
-            if (!link.readFully(ext, 0, 2, timeout)) {
+            if (!link.readFully(ext, 0, 2, BYTE_TIMEOUT)) {
                 throw new IOException("Truncated APDU length");
             }
             len = (ext[0] & 0xff) | ((ext[1] & 0xff) << 8);
         }
         byte[] data = new byte[len];
-        if (!link.readFully(data, 0, len, timeout)) {
+        if (!link.readFully(data, 0, len, BYTE_TIMEOUT)) {
             throw new IOException("Truncated APDU");
         }
         return new Apdu(head[0] & 0xff, head[1] & 0xff, data);
@@ -144,9 +154,9 @@ final class ZvtCodec {
                 return null;
             }
             while (b == DLE) {
-                b = link.readByte(timeout);
+                b = link.readByte(BYTE_TIMEOUT);
                 if (b == STX) {
-                    return readFrameBody(link, timeout);
+                    return readFrameBody(link, BYTE_TIMEOUT);
                 }
             }
         } while (true);

@@ -78,6 +78,7 @@ public class ZvtTerminal extends PaymentTerminal {
     private int cardTimeout = 180000;
     private boolean registered;
     private final AtomicBoolean busy = new AtomicBoolean();
+    private final AtomicBoolean abortRequested = new AtomicBoolean();
 
     /// #### Parameters
     ///
@@ -225,6 +226,7 @@ public class ZvtTerminal extends PaymentTerminal {
             return out;
         }
         final Apdu cmd = new Apdu(0x06, 0x50, ZvtCodec.bcd(password, 3));
+        abortRequested.set(false);
         start(new EndOfDay(cmd, out));
         return out;
     }
@@ -236,16 +238,10 @@ public class ZvtTerminal extends PaymentTerminal {
         if (!busy.get()) {
             return;
         }
-        start(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    send(new Apdu(0x06, 0xB0, null), false);
-                } catch (IOException e) {
-                    // the running operation reports the link failure
-                }
-            }
-        });
+        // Only the operation's own thread touches the link: an abort written
+        // from here could interleave with its ACKs and replies. It sends 06 B0
+        // at its next wait, or skips the command when it has not sent it yet.
+        abortRequested.set(true);
     }
 
     /// Runs `task` on a thread of its own; tests override it.
@@ -272,6 +268,7 @@ public class ZvtTerminal extends PaymentTerminal {
             out.error(new IllegalStateException("The terminal is busy"));
             return out;
         }
+        abortRequested.set(false);
         start(new Money(cmd, preAuthorization, reference, out));
         return out;
     }
@@ -324,6 +321,9 @@ public class ZvtTerminal extends PaymentTerminal {
     /// until it completes or aborts.
     private Exchange execute(Apdu cmd) throws IOException {
         link.open();
+        if (abortRequested.getAndSet(false)) {
+            return canceledBeforeSending();
+        }
         if (!registered) {
             int config = 0x08;
             if (receiptsToApp) {
@@ -333,21 +333,53 @@ public class ZvtTerminal extends PaymentTerminal {
             reg.write(ZvtCodec.bcd(password, 3), 0, 3);
             reg.write(config);
             reg.write(ZvtCodec.bcd(978, 2), 0, 2);
-            Exchange r = dialog(new Apdu(0x06, 0x00, reg.toByteArray()));
+            Exchange r = dialog(new Apdu(0x06, 0x00, reg.toByteArray()), false);
             if (!r.completed) {
                 throw new IOException("The terminal refused registration"
                         + (r.abortCode >= 0 ? " (" + describe(r.abortCode) + ")" : ""));
             }
             registered = true;
         }
-        return dialog(cmd);
+        if (abortRequested.getAndSet(false)) {
+            return canceledBeforeSending();
+        }
+        return dialog(cmd, true);
     }
 
-    private Exchange dialog(Apdu cmd) throws IOException {
+    private static Exchange canceledBeforeSending() {
         Exchange ex = new Exchange();
-        send(cmd, true);
-        Apdu first = receive(10000);
+        ex.accepted = true;
+        ex.abortCode = RESULT_ABORTED;
+        return ex;
+    }
+
+    /// Once a money command may have reached the terminal, a missing or odd
+    /// answer is an unknown outcome, never a plain error: the terminal can be
+    /// charging the card while its 80 00 is late or lost.
+    private TerminalOutcomeUnknownException unknown(String message, Throwable cause) {
+        TerminalOutcomeUnknownException e = new TerminalOutcomeUnknownException(message, null);
+        if (cause != null) {
+            e.initCause(cause);
+        }
+        return e;
+    }
+
+    private Exchange dialog(Apdu cmd, boolean money) throws IOException {
+        Exchange ex = new Exchange();
+        Apdu first;
+        try {
+            send(cmd, true);
+            first = receive(10000);
+        } catch (IOException e) {
+            if (money) {
+                throw unknown("The terminal may have taken the command: " + e.getMessage(), e);
+            }
+            throw e;
+        }
         if (first == null) {
+            if (money) {
+                throw unknown("The terminal did not confirm the command", null);
+            }
             throw new IOException("The terminal did not answer");
         }
         if (first.cls == 0x84) {
@@ -355,6 +387,9 @@ public class ZvtTerminal extends PaymentTerminal {
             return ex;
         }
         if (first.cls != 0x80) {
+            if (money) {
+                throw unknown("Unexpected answer " + first, null);
+            }
             throw new IOException("Unexpected answer " + first);
         }
         ex.accepted = true;
@@ -364,19 +399,24 @@ public class ZvtTerminal extends PaymentTerminal {
             throw e;
         } catch (IOException e) {
             // Accepted and then lost: the terminal may have charged the card.
-            TerminalOutcomeUnknownException lost = new TerminalOutcomeUnknownException(
-                    "Lost the terminal mid-operation: " + e.getMessage(), null);
-            lost.initCause(e);
-            throw lost;
+            throw unknown("Lost the terminal mid-operation: " + e.getMessage(), e);
         }
     }
 
     private Exchange follow(Exchange ex) throws IOException {
+        long deadline = System.currentTimeMillis() + cardTimeout;
         while (true) {
-            Apdu m = receive(cardTimeout);
-            if (m == null) {
-                throw new TerminalOutcomeUnknownException("The terminal went silent mid-operation", null);
+            if (abortRequested.getAndSet(false)) {
+                send(new Apdu(0x06, 0xB0, null), true);
             }
+            Apdu m = receive(500);
+            if (m == null) {
+                if (System.currentTimeMillis() > deadline) {
+                    throw new TerminalOutcomeUnknownException("The terminal went silent mid-operation", null);
+                }
+                continue;
+            }
+            deadline = System.currentTimeMillis() + cardTimeout;
             if (m.cls == 0x80 || m.cls == 0x84) {
                 // our abort's acknowledgement
                 continue;
@@ -553,11 +593,15 @@ public class ZvtTerminal extends PaymentTerminal {
 
     private TerminalResult result(Exchange ex, boolean preAuthorization, String reference) {
         byte[][] s = ex.status;
-        int code = ex.abortCode >= 0 ? ex.abortCode : -1;
-        if (s != null && s[0x27] != null && s[0x27].length > 0) {
+        // 06 1E's code wins over an earlier status; a completion (06 0F)
+        // without a status, from a terminal that sends none, is a success.
+        int code;
+        if (ex.abortCode >= 0) {
+            code = ex.abortCode == 0 ? 0xff : ex.abortCode;
+        } else if (s != null && s[0x27] != null && s[0x27].length > 0) {
             code = s[0x27][0] & 0xff;
-        } else if (s != null && code < 0) {
-            code = 0;
+        } else {
+            code = ex.completed ? 0 : -1;
         }
         if (!ex.accepted) {
             return new TerminalResult.Builder(TerminalResult.Status.DECLINED)

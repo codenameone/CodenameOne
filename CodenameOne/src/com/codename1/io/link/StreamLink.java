@@ -25,6 +25,7 @@ package com.codename1.io.link;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /// A link over a pair of streams that are already connected, such as a
 /// Bluetooth socket's. Reads wait by polling `available()`, so the input
@@ -32,7 +33,10 @@ import java.io.OutputStream;
 public class StreamLink extends ByteLink {
     private InputStream in;
     private OutputStream out;
-    private boolean closed;
+    // close() runs on another thread than a blocked read, so the flag is an
+    // atomic. A peer that closes without the stream reporting it (available()
+    // stays 0) reads as a timeout; callers bound every wait.
+    private final AtomicBoolean closed = new AtomicBoolean();
 
     /// #### Parameters
     ///
@@ -59,7 +63,7 @@ public class StreamLink extends ByteLink {
     protected void setStreams(InputStream in, OutputStream out) {
         this.in = in;
         this.out = out;
-        closed = false;
+        closed.set(false);
     }
 
     @Override
@@ -71,7 +75,7 @@ public class StreamLink extends ByteLink {
 
     @Override
     public boolean isOpen() {
-        return in != null && !closed;
+        return in != null && !closed.get();
     }
 
     @Override
@@ -109,10 +113,9 @@ public class StreamLink extends ByteLink {
 
     @Override
     public void close() {
-        if (closed) {
+        if (closed.getAndSet(true)) {
             return;
         }
-        closed = true;
         try {
             if (in != null) {
                 in.close();

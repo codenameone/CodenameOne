@@ -32,6 +32,7 @@ import com.codename1.util.AsyncResource;
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /// A cashless reader on an MDB bus, driven by the app as the vending
 /// machine controller (VMC), following MDB/ICP level 1 cashless device
@@ -54,6 +55,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 /// dispensed; call [#completeVend(boolean)] once the product is out, or not,
 /// so the reader settles or refunds. With [#setAutoComplete(boolean)] the
 /// vend is reported successful at once, for a machine that cannot fail.
+/// The approval is an authorization: a vend never completed within five
+/// session timeouts is reported failed, and the reader refunds it. The
+/// resource [#completeVend(boolean)] returns says whether the money was kept.
 ///
 /// Amounts convert through the reader's scale factor and decimal places
 /// from its setup answer.
@@ -76,6 +80,8 @@ public class MdbCashlessTerminal extends PaymentTerminal {
     private final AtomicBoolean cancelRequested = new AtomicBoolean();
     /// 0 none, 1 dispensed, 2 failed.
     private final AtomicInteger vendOutcome = new AtomicInteger();
+    private final AtomicReference<AsyncResource<Boolean>> settlement =
+            new AtomicReference<AsyncResource<Boolean>>(new AsyncResource<Boolean>());
 
     /// #### Parameters
     ///
@@ -131,6 +137,7 @@ public class MdbCashlessTerminal extends PaymentTerminal {
         }
         cancelRequested.set(false);
         vendOutcome.set(0);
+        settlement.set(new AsyncResource<Boolean>());
         start(new Sale(request, out));
         return out;
     }
@@ -141,8 +148,15 @@ public class MdbCashlessTerminal extends PaymentTerminal {
     /// #### Parameters
     ///
     /// - `dispensed`: true when the customer got the product
-    public void completeVend(boolean dispensed) {
+    ///
+    /// #### Returns
+    ///
+    /// true once the reader has kept the payment, false when it refunded it
+    /// or the vend could not be reported to it (check the reader's journal)
+    public AsyncResource<Boolean> completeVend(boolean dispensed) {
+        AsyncResource<Boolean> s = settlement.get();
         vendOutcome.set(dispensed ? 1 : 2);
+        return s;
     }
 
     /// Cancels a sale still waiting for a card or an approval.
@@ -226,10 +240,20 @@ public class MdbCashlessTerminal extends PaymentTerminal {
     private int toMdb(long amount) {
         long v = amount;
         for (int d = decimals; d < 2; d++) {
+            if (v % 10 != 0) {
+                throw new IllegalArgumentException("The reader cannot charge " + amount
+                        + " with " + decimals + " decimals");
+            }
             v /= 10;
         }
         for (int d = 2; d < decimals; d++) {
             v *= 10;
+        }
+        // The vend request carries 16 bits; a price the reader cannot
+        // express exactly must fail here, never be charged truncated.
+        if (v % scale != 0 || v / scale > 0xfffe || v < 0) {
+            throw new IllegalArgumentException("The reader cannot charge " + amount
+                    + " (scale " + scale + ", " + decimals + " decimals)");
         }
         return (int) (v / scale);
     }
@@ -282,8 +306,11 @@ public class MdbCashlessTerminal extends PaymentTerminal {
             TerminalResult result = null;
             Throwable error = null;
             boolean approved = false;
+            boolean vendSent = false;
             try {
                 setUpReader();
+                // the reader's scale is known only after setup
+                int price = toMdb(request.getAmount());
                 cmd(READER, 0x01);
                 long deadline = System.currentTimeMillis() + sessionTimeout;
                 byte[] begin = null;
@@ -296,7 +323,7 @@ public class MdbCashlessTerminal extends PaymentTerminal {
                             .message(cancelRequested.get() ? "Canceled" : "No card presented")
                             .reference(request.getReference()).build();
                 } else {
-                    int price = toMdb(request.getAmount());
+                    vendSent = true;
                     cmd(VEND, 0x00, price >> 8, price & 0xff, itemNumber >> 8, itemNumber & 0xff);
                     byte[] answer = pollFor(System.currentTimeMillis() + sessionTimeout, 0x05, 0x06, 0x04);
                     if (answer == null) {
@@ -315,7 +342,7 @@ public class MdbCashlessTerminal extends PaymentTerminal {
                     }
                 }
             } catch (IOException e) {
-                error = e;
+                error = vendSent && !(e instanceof TerminalOutcomeUnknownException) ? unknown(e) : e;
             } catch (RuntimeException e) {
                 error = e;
             }
@@ -334,7 +361,18 @@ public class MdbCashlessTerminal extends PaymentTerminal {
             finish(approved && error == null);
         }
 
+        private TerminalOutcomeUnknownException unknown(Throwable cause) {
+            // The vend request went out: the reader may have approved it and
+            // may still settle, so this is never a plain failure.
+            TerminalOutcomeUnknownException u = new TerminalOutcomeUnknownException(
+                    "Lost the reader after the vend request: " + cause.getMessage(), null);
+            u.initCause(cause);
+            return u;
+        }
+
         private void finish(boolean approved) {
+            AsyncResource<Boolean> settled = settlement.get();
+            boolean kept = false;
             try {
                 if (approved) {
                     if (autoComplete) {
@@ -346,6 +384,7 @@ public class MdbCashlessTerminal extends PaymentTerminal {
                     }
                     if (vendOutcome.get() == 1) {
                         cmd(VEND, 0x02, itemNumber >> 8, itemNumber & 0xff);
+                        kept = true;
                     } else {
                         cmd(VEND, 0x03);
                     }
@@ -357,6 +396,7 @@ public class MdbCashlessTerminal extends PaymentTerminal {
                 setUp = false;
             } finally {
                 busy.set(false);
+                settled.complete(Boolean.valueOf(kept));
             }
         }
     }
