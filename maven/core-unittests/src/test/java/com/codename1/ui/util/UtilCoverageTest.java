@@ -463,17 +463,24 @@ class UtilCoverageTest extends UITestBase {
     /// current, and the test hung (build-test (21) on master). It stops when
     /// showOn returns, or when the test abandons it through `stop`.
     private static void closeDialogUntil(final boolean[] finished) {
+        // A dialog backed by a native window is never Display.getCurrent(), so
+        // the closer below could not find it; a test that leaves the default
+        // native mode on would hang this one. Pin it off for the showing.
+        final boolean nativeMode = Dialog.isDefaultNativeWindowMode();
+        Dialog.setDefaultNativeWindowMode(false);
         final boolean[] stop = new boolean[1];
         CN.callSerially(new Runnable() {
             public void run() {
                 if (finished[0] || stop[0]) {
                     return;
                 }
+                // Re-queue BEFORE touching the dialog: an exception from
+                // dispose() would otherwise end the chain with the dialog open.
+                CN.callSerially(this);
                 Form current = Display.getInstance().getCurrent();
                 if (current instanceof Dialog) {
                     ((Dialog) current).dispose();
                 }
-                CN.callSerially(this);
             }
         });
         try {
@@ -482,6 +489,7 @@ class UtilCoverageTest extends UITestBase {
             }
         } finally {
             stop[0] = true;
+            Dialog.setDefaultNativeWindowMode(nativeMode);
         }
     }
 }
