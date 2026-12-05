@@ -72,7 +72,7 @@ public class UsageGuideTest {
     /// Every command of every editor, the first registration of an id winning.
     static Map<String, Registered> registered() throws Exception {
         Map<String, Registered> out = new LinkedHashMap<String, Registered>();
-        PartKind[] kinds = {PartKind.DOCUMENT, PartKind.SHEET, PartKind.DECK};
+        PartKind[] kinds = {PartKind.DOCUMENT, PartKind.SHEET, PartKind.DECK, PartKind.DRAWING};
         for (PartKind k : kinds) {
             PartEditor ed = PartEditors.open(k, k.empty());
             ToolStrips s = new ToolStrips(ed);

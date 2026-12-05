@@ -115,6 +115,9 @@ public class UsageScreensTest {
         if ("deck-editor".equals(name)) {
             return editorForm(PartKind.DECK, null);
         }
+        if ("drawing-editor".equals(name)) {
+            return editorForm(PartKind.DRAWING, null);
+        }
         return null;
     }
 

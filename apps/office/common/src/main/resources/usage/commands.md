@@ -1927,3 +1927,179 @@ Groups, in the File tab. Lists the classes, departments and teams you belong to 
 
 ## file.joinGroup
 Join a group, in the File tab. Asks for the invite code a teacher or group lead gave you. You join at once, or, when the code needs approval, your request waits until a lead approves it.
+
+## file.exportSvg
+screenshot: drawing-editor
+Saves the drawing as a Scalable Vector Graphics (.svg) file that web browsers, Inkscape and Illustrator open. Shapes, paths, text and groups stay as vectors, so the picture stays sharp at any size. It asks where to save the file. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
+
+## file.exportPsd
+screenshot: drawing-editor
+Saves the drawing as a layered Adobe Photoshop (.psd) file. Each object becomes a Photoshop layer and each group a layer group, with names, visibility, opacity and blend modes kept, so the file can be retouched in Photoshop or Photopea. Vector shapes become pixels in the file. It asks where to save the file. It is refused when your organization does not allow exporting, and a server may ask you to confirm first. Each export is recorded in the version history.
+
+## art.select
+screenshot: drawing-editor
+Makes a click pick the topmost visible, unlocked object under the pointer, and dragging moves what is picked. Commands such as Delete, Group or Align act on what this tool picked; Select all picks everything at once.
+
+## art.pan
+screenshot: drawing-editor
+Lets dragging slide the whole canvas instead of editing it, which is handy once you have zoomed in past the window's edges. Nothing in the drawing changes while this tool is active.
+
+## art.rectangle
+screenshot: drawing-editor
+Drag on the canvas to draw a box from one corner to the opposite one. The new shape is filled with the current fill colour, named Rectangle in the layers panel, and placed above whatever is selected, inside the selected group if there is one.
+
+## art.ellipse
+screenshot: drawing-editor
+Drag on the canvas to draw an oval that fits the box you drag out; drag a square box for a circle. It is filled with the current fill colour, like the rectangle.
+
+## art.line
+screenshot: drawing-editor
+Drag from where the segment should start to where it should end. A straight line has no inside, so it is drawn with the current stroke colour and width rather than the fill.
+
+## art.pen
+screenshot: drawing-editor
+Builds a path one point at a time: each click adds the next point, and every point is its own undo step. Switching to another tool finishes the path; a single click with no second point leaves nothing behind.
+
+## art.freehand
+screenshot: drawing-editor
+Follows the pointer as you drag and turns the trail into a smoothed vector path, drawn with round ends in the current stroke colour and width, so it can still be selected, recoloured and moved afterwards.
+
+## art.brush
+screenshot: drawing-editor
+Paints pixels wherever you drag, onto the selected paint layer or, when none is selected, onto a new paint layer the size of the drawing. Unlike Freehand, the result is a bitmap: it suits shading and texture.
+
+## art.eraser
+screenshot: drawing-editor
+Rubs out the pixels of the selected paint layer where you drag, letting what is beneath show through. Vector shapes are not cut; select and delete them, or hide them, instead.
+
+## art.text
+screenshot: drawing-editor
+Click where words should go to place a text layer there, 24 points high in the current fill colour; change its words in the property inspector. The Select tool moves it later and Fill colour recolours it.
+
+## art.eyedropper
+screenshot: drawing-editor
+Click any spot of the drawing to make the colour under the pointer the current fill colour, ready for the next shape or for Fill colour on the selection.
+
+## art.fill
+screenshot: drawing-editor
+Click a shape to give it the current fill colour, replacing its old fill. On a paint layer it floods the connected area of similar colour around the click instead, like a paint bucket in a bitmap editor.
+
+## art.delete
+screenshot: drawing-editor
+Removes every selected object, groups with everything inside them, from the drawing. Undo brings them back in the same place and stacking order.
+
+## art.duplicate
+screenshot: drawing-editor
+Places a copy of each selected object just above its original and nudged ten units down and right, so the copy is visible, and selects the copies so you can drag them straight away. Undo removes all the copies in one step.
+
+## art.selectAll
+screenshot: drawing-editor
+Picks every object at the top level of the drawing, so the next command (move, align, group, delete) applies to the whole picture. Objects inside groups come along with their group.
+
+## art.deselect
+screenshot: drawing-editor
+Clears the selection so nothing is picked; new shapes then go on the top level of the drawing instead of into a selected group.
+
+## art.fillColor
+screenshot: drawing-editor
+Sets the colour new shapes are filled with and recolours the inside of every selected shape, or the letters of selected text. Choose None to leave a shape hollow so only its outline shows. A macro or an assistant can pass a colour name or a #rrggbb value.
+
+## art.strokeColor
+screenshot: drawing-editor
+Sets the colour of the outline drawn around new shapes and lines, and gives every selected shape that outline colour, adding a thin outline to a shape that had none. None removes the outline from the selection.
+
+## art.strokeWidth
+screenshot: drawing-editor
+Sets how thick outlines and lines are, in points, for new shapes and for every selected shape. A shape with no outline gets one in the current stroke colour at the chosen width.
+
+## art.opacity
+screenshot: drawing-editor
+Makes the selected objects see-through by the chosen amount, letting what is beneath show; 100% is solid and lower values are fainter. Groups fade as a whole. Photoshop exports keep the value on each layer.
+
+## art.front
+screenshot: drawing-editor
+Moves each selected object above all of its siblings, so nothing in the same group or level covers it. The layers panel shows the new order.
+
+## art.forward
+screenshot: drawing-editor
+Moves each selected object one step up past the sibling directly above it, for fine control over which shape covers which.
+
+## art.backward
+screenshot: drawing-editor
+Moves each selected object one step down behind the sibling directly beneath it.
+
+## art.back
+screenshot: drawing-editor
+Moves each selected object beneath all of its siblings, behind everything else in the same group or level, which is the usual place for a background shape.
+
+## art.group
+screenshot: drawing-editor
+Puts the selected objects into one new group that moves, scales, fades and stacks as a unit, and selects that group. Each object keeps where it appears on the canvas.
+
+## art.ungroup
+screenshot: drawing-editor
+Breaks the selected group apart, putting its members back where the group was and selecting them. The group's position and opacity are folded into each member, so nothing moves or changes shade.
+
+## art.alignLeft
+screenshot: drawing-editor
+Slides the selected objects sideways until their left edges sit on the leftmost edge among them. Vertical positions are untouched; the whole change is one undo step.
+
+## art.alignCenter
+screenshot: drawing-editor
+Slides the selected objects sideways so their horizontal centres line up on the middle of the box surrounding all of them, stacking them in a neat column.
+
+## art.alignRight
+screenshot: drawing-editor
+Slides the selected objects sideways until their right edges meet the rightmost edge among them.
+
+## art.alignTop
+screenshot: drawing-editor
+Moves the selected objects up or down until their top edges sit on the highest top among them, leaving horizontal positions as they were.
+
+## art.alignMiddle
+screenshot: drawing-editor
+Moves the selected objects up or down so their vertical centres line up on the middle of the box surrounding them, putting them in one tidy row.
+
+## art.alignBottom
+screenshot: drawing-editor
+Moves the selected objects up or down until their bottom edges rest on the lowest bottom among them, as if standing on one baseline.
+
+## art.distributeHorizontally
+screenshot: drawing-editor
+Keeps the leftmost and rightmost of three or more selected objects where they are and moves the ones between so the gaps from one object to the next are equal.
+
+## art.distributeVertically
+screenshot: drawing-editor
+Keeps the top and bottom objects of three or more selected ones in place and spaces the others between them with equal gaps.
+
+## art.hide
+screenshot: drawing-editor
+Turns the selected objects invisible without deleting them; run it again to show them. A hidden object cannot be picked on the canvas, and stays a hidden layer in a Photoshop export.
+
+## art.lock
+screenshot: drawing-editor
+Protects the selected objects from being picked or dragged on the canvas, so you can work on top of a background without nudging it. Run it again, or untick Locked in the inspector, to unlock.
+
+## art.rename
+screenshot: drawing-editor
+Gives the selected object a name of your choosing; the name shows in the layers panel and becomes the layer name in a Photoshop export, which makes large drawings easier to find your way around.
+
+## art.panels
+screenshot: drawing-editor
+Shows or hides the side column with the layer list and the property inspector, giving the canvas the whole width when you only need to draw.
+
+## art.zoomIn
+screenshot: drawing-editor
+Magnifies the canvas by a quarter each time for detailed work. Only the view changes; the drawing and its exports keep their size.
+
+## art.zoomOut
+screenshot: drawing-editor
+Shrinks the view of the canvas by a fifth each time to see more of a large drawing at once.
+
+## art.zoom
+screenshot: drawing-editor
+Picks an exact magnification for the canvas, from half size to four times; a macro can pass any percentage, such as 150.
+
+## art.fit
+screenshot: drawing-editor
+Scales and centres the view so the whole drawing fits in the window, a quick way back after zooming or panning far away.

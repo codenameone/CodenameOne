@@ -28,6 +28,13 @@ import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.HostCommands;
 import com.codenameone.office.commands.OfficeCommand;
 import com.codenameone.office.model.PartKind;
+import com.codename1.art.ArtEditor;
+import com.codename1.art.ArtModel;
+import com.codename1.art.ArtNode;
+import com.codename1.art.ShapeNode;
+import com.codename1.art.SolidPaint;
+import com.codename1.ui.Form;
+import com.codename1.ui.layouts.BorderLayout;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -37,15 +44,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-/// Runs every command a drawing registers and fails on one that throws, or that neither
-/// reaches the host nor says anything. The drawing editor carries its own tool bar and
-/// registers no commands of its own, so what a drawing has is the host's: file, export,
-/// protection and the account screens. This pins that, so a command added to the drawing
-/// editor later must also be swept (or the assertion below is updated with it).
+/// Runs every command a drawing registers -- the drawing editor's own and the host's -- and
+/// fails on one that throws, or that changes nothing a person sees (the document, the
+/// selection, the tool, the zoom, the colours, the panels), reaches no host and says nothing.
+/// Each command runs on a fresh drawing of three shapes with one selected.
 @CodenameOneTest
 public class DrawingCommandSweepTest {
     /// Commands that open a window of their own and wait for a person, or reach a server;
@@ -53,6 +58,8 @@ public class DrawingCommandSweepTest {
     private static final Set<String> SKIPPED = new HashSet<String>(Arrays.asList(
             "tools.search", "tools.macros", "file.apiKeys", "file.groups", "file.joinGroup", "file.label",
             "file.audit", "file.serverSettings", "file.approvals", "file.submit", "file.startApproval",
+            // print to the machine's real printer on the JavaSE port: a test never prints
+            "file.print", "file.printMarkup",
             // switches the app's theme for every test that follows
             "view.darkMode",
             // starts a recording that outlives the test; DocCommandsTest records
@@ -65,8 +72,97 @@ public class DrawingCommandSweepTest {
         Ask.setAnswers(null);
     }
 
+    private static final class Fixture {
+        ArtEditor art;
+        ArtModel model;
+        CommandSet set;
+        ToolStrips strips;
+        List<String> log = new ArrayList<String>();
+        ArtNode bottom;
+        ArtNode middle;
+        ArtNode top;
+    }
+
+    private static Fixture fixture(Form f) throws Exception {
+        Fixture x = new Fixture();
+        PartEditors.DrawingEditor ed = (PartEditors.DrawingEditor) PartEditors.open(PartKind.DRAWING,
+                PartKind.DRAWING.empty());
+        x.art = ed.getEditor();
+        x.model = ed.getModel();
+        x.strips = new ToolStrips(ed);
+        x.strips.build(ed::undo, ed::redo, k -> x.log.add(k.name()));
+        x.set = x.strips.getCommands();
+        HostCommands.register(x.set, PartKind.DRAWING, new RecordingHost(x.log));
+        f.removeAll();
+        f.add(BorderLayout.CENTER, x.art);
+        f.revalidate();
+        x.bottom = shape(x.model, 10, 10);
+        x.middle = shape(x.model, 80, 60);
+        x.top = shape(x.model, 200, 30);
+        x.model.select(x.top, false);
+        return x;
+    }
+
+    private static ArtNode shape(ArtModel model, double x, double y) {
+        model.clearSelection();
+        ShapeNode s = ShapeNode.rect(x, y, 40, 30, 0).fill(new SolidPaint(0xff1e88e5));
+        model.add(s);
+        return s;
+    }
+
+    /// What a command needs first so that running it can show.
+    private static void prepare(Fixture x, String id) {
+        if ("art.select".equals(id)) {
+            x.art.setTool(ArtEditor.TOOL_PAN);
+        } else if ("edit.undo".equals(id)) {
+            x.set.run("art.duplicate", null);
+        } else if ("edit.redo".equals(id)) {
+            x.set.run("art.duplicate", null);
+            x.model.undo();
+        } else if ("edit.repeat".equals(id)) {
+            x.set.run("art.duplicate", null);
+        } else if ("art.front".equals(id) || "art.forward".equals(id)) {
+            x.model.select(x.bottom, false);
+        } else if ("art.selectAll".equals(id)) {
+            x.model.clearSelection();
+        } else if (id.startsWith("art.align") || "art.group".equals(id)) {
+            x.model.select(x.bottom, false);
+            x.model.select(x.top, true);
+        } else if (id.startsWith("art.distribute")) {
+            x.model.select(x.bottom, false);
+            x.model.select(x.middle, true);
+            x.model.select(x.top, true);
+        } else if ("art.ungroup".equals(id)) {
+            x.model.select(x.bottom, false);
+            x.model.select(x.top, true);
+            x.set.run("art.group", null);
+        }
+    }
+
+    // everything a command can change that a person would see
+    private static List<Object> fingerprint(Fixture x) throws Exception {
+        List<Object> l = new ArrayList<Object>();
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        x.art.exportNative(out);
+        l.add(Arrays.toString(out.toByteArray()));
+        List<String> sel = new ArrayList<String>();
+        for (ArtNode n : x.model.getSelection()) {
+            sel.add(n.getId());
+        }
+        l.add(sel);
+        l.add(x.art.getTool());
+        l.add(x.art.getView().getZoom());
+        l.add(x.art.getFillColor() + "|" + x.art.getStrokeColor());
+        boolean shown = false;
+        for (com.codename1.ui.Component c = x.art.getLayersPanel(); c != null; c = c.getParent()) {
+            shown |= c == x.art;
+        }
+        l.add(shown);
+        return l;
+    }
+
     @Test
-    @org.junit.jupiter.api.Timeout(value = 60, threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD)
+    @org.junit.jupiter.api.Timeout(value = 120, threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD)
     public void everyCommandDoesSomething() throws Throwable {
         DocCommandsTest.onEdt(this::sweep);
     }
@@ -80,7 +176,7 @@ public class DrawingCommandSweepTest {
 
             @Override
             public int choice(String title, String[] labels) {
-                return 0;
+                return labels.length - 1;
             }
 
             @Override
@@ -88,41 +184,48 @@ public class DrawingCommandSweepTest {
                 told.add(title + ": " + text);
             }
         });
-        PartEditor ed = PartEditors.open(PartKind.DRAWING, PartKind.DRAWING.empty());
-        ToolStrips strips = new ToolStrips(ed);
-        strips.build(ed::undo, ed::redo, k -> { });
-        assertNull(strips.getCommands(), "a drawing registers no editor commands, only the host's");
-        List<String> log = new ArrayList<String>();
-        CommandSet set = new CommandSet();
-        HostCommands.register(set, PartKind.DRAWING, new RecordingHost(log));
+        Form f = new Form("drawing", new BorderLayout());
+        f.show();
+        Fixture first = fixture(f);
+        List<String> ids = new ArrayList<String>();
+        int drawing = 0;
+        for (OfficeCommand c : first.set.all()) {
+            ids.add(c.getId());
+            if (c.getId().startsWith("art.")) {
+                drawing++;
+            }
+        }
+        assertTrue(drawing >= 40, "the drawing registers only " + drawing + " commands of its own");
+        for (String ext : new String[] {"svg", "png", "psd"}) {
+            assertTrue(first.set.get(HostCommands.exportId(ext)) != null, "no export command for " + ext);
+        }
         List<String> dead = new ArrayList<String>();
         int swept = 0;
-        for (OfficeCommand c : set.all()) {
-            String id = c.getId();
+        for (String id : ids) {
             if (SKIPPED.contains(id)) {
                 continue;
             }
+            Fixture x = fixture(f);
+            prepare(x, id);
+            OfficeCommand c = x.set.get(id);
             if (!c.isEnabled()) {
                 dead.add(id + " is disabled: " + c.getDisabledReason());
                 continue;
             }
-            log.clear();
+            List<Object> before = fingerprint(x);
+            x.log.clear();
             told.clear();
             String err;
             try {
-                err = set.run(id, null);
+                err = x.set.run(id, null);
             } catch (RuntimeException e) {
                 dead.add(id + " threw " + e);
                 continue;
             }
             swept++;
-            if (log.isEmpty() && told.isEmpty()) {
+            if (x.log.isEmpty() && told.isEmpty() && before.equals(fingerprint(x))) {
                 dead.add(id + " did nothing" + (err == null ? "" : ": " + err));
             }
-        }
-        assertTrue(swept >= 10, "swept " + swept);
-        for (String ext : new String[] {"svg", "png", "psd"}) {
-            assertTrue(set.get(HostCommands.exportId(ext)) != null, "no export command for " + ext);
         }
         System.out.println("swept " + swept + " drawing commands");
         if (!dead.isEmpty()) {

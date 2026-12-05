@@ -40,7 +40,7 @@ public final class UsageDocs {
     /// The screenshot scenes the guide can name. Each is rendered in four variants, light
     /// and dark on a phone and a desktop, by the guide's screenshot step.
     private static final String[] SCENES = {
-        "doc-editor", "doc-insert-menu", "sheet-editor", "deck-editor"
+        "doc-editor", "doc-insert-menu", "sheet-editor", "deck-editor", "drawing-editor"
     };
 
     /// The four variants a page and a capture come in, in a fixed order.

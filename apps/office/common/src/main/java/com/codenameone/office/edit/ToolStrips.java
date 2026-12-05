@@ -30,7 +30,6 @@ import com.codename1.presentation.PresentationModel;
 import com.codename1.presentation.SlideShow;
 import com.codename1.presentation.SlideView;
 import com.codename1.spreadsheet.Sheet;
-import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
@@ -97,8 +96,9 @@ public final class ToolStrips {
     public List<Component> build(Runnable undo, Runnable redo, InsertHandler insert) {
         List<Component> out = new ArrayList<Component>();
         if (editor instanceof PartEditors.DrawingEditor) {
-            // the drawing editor carries its own tool bar, undo, redo and layers included;
-            // a second row repeating them was noise
+            // the drawing editor carries its own tool bar; this row adds the ribbon tabs and
+            // registers the commands the menus, command search, macros and MCP tools run
+            out.add(drawingBar(((PartEditors.DrawingEditor) editor).getEditor(), undo, redo));
             return out;
         }
         out.add(Shell.tool(FontImage.MATERIAL_UNDO, "Undo", e -> undo.run()));
@@ -116,8 +116,6 @@ public final class ToolStrips {
             out.clear();
             out.add(deckBar((PartEditors.DeckEditor) editor, undo, redo, insert));
             return out;
-        } else if (editor instanceof PartEditors.DrawingEditor) {
-            drawing(out, ((PartEditors.DrawingEditor) editor).getEditor());
         }
         return out;
     }
@@ -556,16 +554,22 @@ public final class ToolStrips {
         s.requestFocus();
     }
 
-    private void drawing(List<Component> out, final ArtEditor art) {
-        final Button panels = Shell.tool(FontImage.MATERIAL_LAYERS, "Layers and properties", null);
-        final boolean[] shown = {true};
-        Shell.setOn(panels, true);
-        panels.addActionListener(e -> {
-            shown[0] = !shown[0];
-            art.setPanelsVisible(shown[0]);
-            Shell.setOn(panels, shown[0]);
-        });
-        out.add(panels);
+    private static final String[] DRAWING_ESSENTIALS = {
+        "art.select", "art.rectangle", "art.ellipse", "art.line", "art.pen", "art.text", null,
+        "art.fillColor", "art.strokeColor", null, "art.front", "art.back", null, "art.panels"};
+
+    private Component drawingBar(final ArtEditor art, Runnable undo, Runnable redo) {
+        final com.codename1.art.ArtModel model = art.getModel();
+        final CommandSet set = new CommandSet();
+        List<OfficeCommand> lead = undoRedo(set, undo, redo, model::canUndo, model::canRedo);
+        new DrawingCommands(art).register(set);
+        commands = set;
+        CommandBar bar = new CommandBar(set, lead, DRAWING_ESSENTIALS, java.util.Arrays.asList(DrawingCommands.DRAW),
+                java.util.Arrays.asList(DrawingCommands.HOME, DrawingCommands.FORMAT, DrawingCommands.ARRANGE,
+                        DrawingCommands.LAYERS, DrawingCommands.VIEW));
+        refreshers.add(bar::refresh);
+        model.addArtListener((m, contentChanged) -> refresh());
+        return bar;
     }
 
     /// What the status bar says about the editor's content.

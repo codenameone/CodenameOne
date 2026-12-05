@@ -181,7 +181,13 @@ public class ArtEditor extends Container implements ArtListener {
     ///
     /// - `show`: true to show it
     public void setPanelsVisible(boolean show) {
-        side.setHidden(!show);
+        // The side column has a preferred width of its own, and Component.setHidden does not
+        // collapse a component whose size was set, so it is taken out of the layout instead.
+        if (show && side.getParent() == null) {
+            add(BorderLayout.EAST, side);
+        } else if (!show && side.getParent() != null) {
+            removeComponent(side);
+        }
         revalidate();
     }
 
@@ -348,7 +354,7 @@ public class ArtEditor extends Container implements ArtListener {
         panel.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
-                setPanelsVisible(side.isHidden());
+                setPanelsVisible(side.getParent() == null);
             }
         });
         toolbar.add(undo);
