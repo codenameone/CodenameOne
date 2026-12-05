@@ -196,7 +196,12 @@ need_snapshots() {
 gate "source-gates.yml (all steps)" $RUN $WF/source-gates.yml --job source-gates \
   --all-run-steps --keep-going --base "$BASE"
 
-if changed '^\.github/|^scripts/ci/'; then
+# Not only workflow changes: its golden-plan tests check the CURRENT tree's
+# screenshot tests against docs/website/data/port_status.json, so a new
+# hellocodenameone test or a manifest edit can fail it with no file under
+# .github/ touched -- a test without a screenshot_mappings entry reached CI that
+# way, and failed golden-plan, detect and check-workflows together.
+if changed '^\.github/|^scripts/ci/|^scripts/hellocodenameone/|^docs/website/data/port_status'; then
   gate "check-workflows.yml (all steps)" $RUN $WF/check-workflows.yml --job check-workflows \
     --all-run-steps --keep-going --base "$BASE"
 fi
