@@ -101,16 +101,30 @@ public final class InterpHostScope {
             return false;
         }
         String dotted = name.replace('/', '.');
+        boolean in = false;
         for (String e : entries) {
-            if (e.charAt(e.length() - 1) == '.') {
-                if (dotted.startsWith(e)) {
-                    return true;
+            if (e.charAt(0) == '-') {
+                if (matchesEntry(dotted, e.substring(1))) {
+                    return false;
                 }
-            } else if (dotted.equals(e) || dotted.startsWith(e + "$")) {
-                return true;
+            } else if (!in && matchesEntry(dotted, e)) {
+                in = true;
             }
         }
-        return false;
+        return in;
+    }
+
+    /// A trailing `.` names the classes directly in that package, never a subpackage:
+    /// `java.util.` is not `java.util.concurrent.`. Anything else names one class and
+    /// its nested classes.
+    private static boolean matchesEntry(String dotted, String e) {
+        if (e.length() == 0) {
+            return false;
+        }
+        if (e.charAt(e.length() - 1) == '.') {
+            return dotted.startsWith(e) && dotted.indexOf('.', e.length()) < 0;
+        }
+        return dotted.equals(e) || dotted.startsWith(e + "$");
     }
 
     /// Computes the closure (named classes plus all their supertypes) over the parsed
@@ -197,13 +211,48 @@ public final class InterpHostScope {
     ///
     /// whether interpreted code may call it
     public static boolean methodInScope(ByteCodeClass owner, BytecodeMethod m) {
+        if (entries == null) {
+            return true;
+        }
+        // Interpreted code lives in a package of its own, so it can reach a public
+        // member, or a protected one of a class it extends -- never a private or
+        // package-private one. Binding those only cost a thunk each.
+        if (m.isPrivate() || m.isPackagePrivate()) {
+            return false;
+        }
         if (classInScope(owner)) {
             return true;
         }
-        if (m.isStatic() || m.isConstructor() || m.isPrivate()) {
+        if (m.isStatic() || m.isConstructor()) {
             return false;
         }
         return declaredAbove(owner, m.getMethodName(), m.getSignature(), new HashSet<String>());
+    }
+
+    /// Whether the method cull must keep `m` alive in a scoped build: the interpreter
+    /// calls it by name, through its thunk, where no call graph can see it. A full
+    /// interp-host build runs without the cull, so this is false there.
+    ///
+    /// #### Parameters
+    ///
+    /// - `owner`: the declaring class
+    /// - `m`: the method
+    ///
+    /// #### Returns
+    ///
+    /// true for a bound method with a body
+    public static boolean isBoundRoot(ByteCodeClass owner, BytecodeMethod m) {
+        if (entries == null || m.isAbstract()) {
+            return false;
+        }
+        String n = m.getMethodName();
+        if ("__CLINIT__".equals(n)) {
+            return false;
+        }
+        if (m.isConstructor() && (owner.isIsInterface() || owner.isIsAbstract())) {
+            return false;
+        }
+        return methodInScope(owner, m);
     }
 
     private static boolean declaredAbove(ByteCodeClass bc, String name, String sig, Set<String> seen) {
@@ -211,9 +260,17 @@ public final class InterpHostScope {
             if (!seen.add(p.getClsName())) {
                 continue;
             }
+            // java.lang.Object is above every class, so counting it would bind the
+            // toString/equals/hashCode override of every class in the application --
+            // thousands of thunks, each pinning a body the cull would remove. A receiver
+            // reaches interpreted code only through a scoped type, whose own overrides
+            // are bound; one typed as a bare Object answers with Object's body.
+            if ("java_lang_Object".equals(p.getClsName())) {
+                continue;
+            }
             if (classInScope(p)) {
                 for (BytecodeMethod pm : p.getMethods()) {
-                    if (name.equals(pm.getMethodName()) && sig.equals(pm.getSignature())) {
+                    if (!pm.isPrivate() && !pm.isPackagePrivate() && name.equals(pm.getMethodName()) && sig.equals(pm.getSignature())) {
                         return true;
                     }
                 }

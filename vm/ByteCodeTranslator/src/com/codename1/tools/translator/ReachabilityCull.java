@@ -598,6 +598,9 @@ final class ReachabilityCull {
         if (BytecodeMethod.isOnDeviceDebug() && "java_lang_Object".equals(c.getClsName()) && !m.isStatic()) {
             return true;
         }
+        if (InterpHostScope.isBoundRoot(c, m)) {
+            return true;
+        }
         return rootIndex.contains(symbolOf(m));
     }
 
@@ -1166,6 +1169,9 @@ final class ReachabilityCull {
             return true;
         }
         if (BytecodeMethod.isOnDeviceDebug() && "java_lang_Object".equals(c.getClsName()) && !m.isStatic()) {
+            return true;
+        }
+        if (InterpHostScope.isBoundRoot(c, m)) {
             return true;
         }
         return m.isMethodUsedByNative(nativeSources, c);

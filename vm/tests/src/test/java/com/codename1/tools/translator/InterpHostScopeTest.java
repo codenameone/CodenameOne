@@ -67,6 +67,7 @@ class InterpHostScopeTest {
           + "    public static class Facade {\n"
           + "        public int cell(int r) { return r * 2; }\n"
           + "        public String name() { return \"facade\"; }\n"
+          + "        public int uncalled(int x) { return x * 5; }\n"
           + "    }\n"
           + "    public static class FacadeImpl extends Facade {\n"
           + "        public String name() { return \"impl\"; }\n"
@@ -74,6 +75,7 @@ class InterpHostScopeTest {
           + "    }\n"
           + "    public static class Hidden {\n"
           + "        public int secret(int x) { return x - 3; }\n"
+          + "        public int deadCode(int x) { return x * 11; }\n"
           + "    }\n"
           + "    public static void main(String[] a) {\n"
           + "        Facade f = a.length > 5 ? new FacadeImpl() : new Facade();\n"
@@ -102,6 +104,20 @@ class InterpHostScopeTest {
     }
 
     @Test
+    void scopedBuildKeepsTheOptimizerAndRootsBoundMethods() throws Exception {
+        Result r = translate("Main$Facade");
+        // nothing calls uncalled(): the cull keeps it only because it is bound
+        assertTrue(r.rows.contains("Main_Facade.uncalled"), r.rows.toString());
+        assertTrue(r.emitted.contains("Main_Facade_uncalled___int_R_int"), "bound method culled");
+        // the optimizer is on: an unbound method nothing calls is culled as usual
+        assertFalse(r.emitted.contains("Main_Hidden_deadCode___int_R_int"),
+                "scoped build must keep the method cull on");
+        Result full = translate(null);
+        assertTrue(full.emitted.contains("Main_Hidden_deadCode___int_R_int"),
+                "a full interp host keeps every method");
+    }
+
+    @Test
     void fullBuildStillBindsEverything() throws Exception {
         Result r = translate(null);
         assertTrue(r.rows.contains("Main_Hidden.secret"), r.rows.toString());
@@ -114,6 +130,8 @@ class InterpHostScopeTest {
         final Set<String> rows = new HashSet<>();
         final Map<String, Integer> rowCountByClass = new HashMap<>();
         final Map<String, Integer> thunkCountByClass = new HashMap<>();
+        /// Function names defined with a body in the generated C.
+        final Set<String> emitted = new HashSet<>();
     }
 
     private Result translate(String scope) throws Exception {
@@ -186,6 +204,13 @@ class InterpHostScopeTest {
                 .collect(Collectors.toList());
         for (Path c : sources) {
             String src = new String(Files.readAllBytes(c), StandardCharsets.UTF_8);
+            Matcher def = Pattern.compile("\\b(Main_\\w+)\\(CODENAME_ONE_THREAD_STATE[^;{]*\\)\\s*\\{(.*?)\\n\\}", Pattern.DOTALL).matcher(src);
+            while (def.find()) {
+                // a culled method keeps a stub that returns 0; only a real body multiplies
+                if (def.group(2).contains("11") || def.group(2).contains("5")) {
+                    r.emitted.add(def.group(1));
+                }
+            }
             Matcher m = reg.matcher(src);
             while (m.find()) {
                 int n = m.group(2).split("cn1_debugger_register_invoke_thunk\\(", -1).length - 1;

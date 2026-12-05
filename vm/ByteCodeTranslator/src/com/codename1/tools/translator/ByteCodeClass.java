@@ -480,8 +480,7 @@ public class ByteCodeClass {
             // mark all non-final classes that aren't inherited as final for use in
             // additional optimizations
             for(ByteCodeClass bc : lst) {
-                if(BytecodeMethod.isInterpHost()
-                        && !BytecodeMethod.isInterpOpaqueClass(bc.getClsName())) {
+                if(BytecodeMethod.keepsVirtualDispatch(bc)) {
                     continue;
                 }
                 if(bc.isFinalClass() || bc.isInterface || bc.isIsAbstract()) {
@@ -501,8 +500,7 @@ public class ByteCodeClass {
 
             // we try to disable the "virtual" aspect of methods where possible
             for(ByteCodeClass bc : lst) {
-                if(BytecodeMethod.isInterpHost()
-                        && !BytecodeMethod.isInterpOpaqueClass(bc.getClsName())) {
+                if(BytecodeMethod.keepsVirtualDispatch(bc)) {
                     continue;
                 }
                 if(bc.isFinalClass()) {

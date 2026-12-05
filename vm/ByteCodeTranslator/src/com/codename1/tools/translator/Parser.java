@@ -186,8 +186,7 @@ public class Parser extends ClassVisitor {
         // descriptor synthesized at run time for an interpreted subclass has its own
         // header index, so comparing the index against this class's would answer
         // false for an object that IS an instance. A final class stays a leaf.
-        if (BytecodeMethod.isInterpHost() && !c.isFinalClass()
-                && !BytecodeMethod.isInterpOpaqueClass(c.getClsName())) {
+        if (BytecodeMethod.keepsVirtualDispatch(c) && !c.isFinalClass()) {
             return false;
         }
         cn1EnsureSubclassIndex();
@@ -427,8 +426,7 @@ public class Parser extends ClassVisitor {
         if (owner == null) {
             return null;
         }
-        if (BytecodeMethod.isInterpHost() && !owner.isFinalClass()
-                && !BytecodeMethod.isInterpOpaqueClass(owner.getClsName())) {
+        if (BytecodeMethod.keepsVirtualDispatch(owner) && !owner.isFinalClass()) {
             // "No reachable override" is a statement about the closed world,
             // and an interp-host build does not have one: interpreted
             // subclasses are synthesized at runtime and patch their overrides
@@ -1783,6 +1781,7 @@ public class Parser extends ClassVisitor {
             // shows every field the source declares.
             if (BytecodeMethod.optimizerOn
                     && ByteCodeTranslator.output != ByteCodeTranslator.OutputType.OUTPUT_TYPE_JAVASCRIPT
+                    && !BytecodeMethod.isInterpHost()
                     && !"true".equalsIgnoreCase(Util.getProperty("cn1.onDeviceDebug", "false"))) {
                 DeadFieldElimination.run(classes, nativeSources);
             }
@@ -2191,6 +2190,11 @@ public class Parser extends ClassVisitor {
                 if (BytecodeMethod.isOnDeviceDebug()
                         && "java_lang_Object".equals(bc.getClsName())
                         && !mtd.isStatic()) {
+                    continue;
+                }
+                // Scoped interp host: the interpreter calls a bound method through its
+                // thunk, by name, so it is a root whatever the call graph says.
+                if (InterpHostScope.isBoundRoot(bc, mtd)) {
                     continue;
                 }
 
