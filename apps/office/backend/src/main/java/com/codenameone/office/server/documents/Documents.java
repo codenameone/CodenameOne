@@ -71,6 +71,12 @@ public class Documents {
     /// The share target of a public link: anyone who has the link may read.
     public static final String ANYONE = "anyone";
     static final int MAX_TITLE = 200;
+    /// The longest sealed title stored: a hybrid signature alone is over 3 KB.
+    static final int MAX_SEALED_TITLE = 16384;
+    /// What the server calls an end-to-end encrypted document -- in the audit log,
+    /// the GraphQL kind, anywhere it would otherwise show the title. The real title
+    /// reaches it only sealed with the document key.
+    public static final String ENCRYPTED_TITLE = "Encrypted document";
     /// The longest content accepted, in Base64 characters (about 24 MB).
     static final int MAX_DATA = 32 * 1024 * 1024;
 
@@ -356,7 +362,7 @@ public class Documents {
         document.setEndToEnd(endToEnd);
         document.setId(Ids.next());
         document.setOwner(owner);
-        document.setTitle(title(title, "Untitled"));
+        document.setTitle(endToEnd ? sealedTitle(title, ENCRYPTED_TITLE) : title(title, "Untitled"));
         storeData(document, data(data));
         document.setUpdatedAt(Instant.now());
         documents.insert(document);
@@ -379,8 +385,12 @@ public class Documents {
             throw new ResponseStatusException(400, "Send the content to save");
         }
         OfficeDocument document = documents.findById(id);
-        document.setTitle(title(content.title(), document.getTitle()));
-        storeData(document, data(content.data()));
+        document.setTitle(document.isEndToEnd() ? sealedTitle(content.title(), document.getTitle())
+                : title(content.title(), document.getTitle()));
+        // no data at all renames: a client re-seals the title after a key rotation
+        if (content.data() != null) {
+            storeData(document, data(content.data()));
+        }
         document.setUpdatedAt(Instant.now());
         documents.save(document);
         return describe(document, role);
@@ -408,8 +418,10 @@ public class Documents {
             throw new ResponseStatusException(400, "Send the new mode");
         }
         OfficeDocument document = documents.findById(id);
+        // a title seen in the clear is not kept once the document is sealed
+        document.setTitle(mode.endToEnd() ? sealedTitle(mode.title(), ENCRYPTED_TITLE)
+                : title(mode.title(), serverTitle(document)));
         document.setEndToEnd(mode.endToEnd());
-        document.setTitle(title(mode.title(), document.getTitle()));
         storeData(document, data(mode.data()));
         document.setOps("");
         document.setSnapshot("");
@@ -429,7 +441,7 @@ public class Documents {
         OfficeDocument document = documents.findById(id);
         document.setTrashedAt(Instant.now());
         documents.save(document);
-        policies.record(username, Policies.TRASHED, id, document.getTitle());
+        policies.record(username, Policies.TRASHED, id, serverTitle(document));
         return describe(document, OWNER);
     }
 
@@ -458,7 +470,7 @@ public class Documents {
         }
         document.setTrashedAt(Instant.EPOCH);
         documents.save(document);
-        policies.record(username, Policies.RESTORED, id, document.getTitle());
+        policies.record(username, Policies.RESTORED, id, serverTitle(document));
         return describe(document, OWNER);
     }
 
@@ -746,6 +758,23 @@ public class Documents {
             }
         }
         return data.length();
+    }
+
+    /// The title the server itself may use: [#ENCRYPTED_TITLE] for an end-to-end
+    /// encrypted document, whose stored title is ciphertext.
+    public static String serverTitle(OfficeDocument document) {
+        return document.isEndToEnd() ? ENCRYPTED_TITLE : document.getTitle();
+    }
+
+    /// An end-to-end document's title: a sealed envelope line as the client sent it,
+    /// else `otherwise`. Anything else -- a title an older client sent in the clear
+    /// -- is never stored, so the database holds no plaintext title for it.
+    private static String sealedTitle(String title, String otherwise) {
+        if (title != null && title.startsWith("E1\t") && title.length() <= MAX_SEALED_TITLE
+                && title.indexOf('\n') < 0) {
+            return title;
+        }
+        return otherwise;
     }
 
     private static String title(String title, String otherwise) {

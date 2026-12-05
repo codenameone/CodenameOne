@@ -67,6 +67,8 @@ public class RealBackendE2eeTest {
     private static final String REDIRECT = "http://127.0.0.1/callback";
     /// The content of the end-to-end encrypted document; must never reach the server.
     private static final String MARKER = "E2EE-PLAINTEXT-MARKER-7f3a9c";
+    /// An end-to-end document's title: the scan's "E2EE-PLAINTEXT" prefix covers it.
+    private static final String TITLE = "E2EE-PLAINTEXT-TITLE-2d81";
     /// The content of a server-processed document; must be found, or the scan is blind.
     private static final String CONTROL = "SERVER-PROCESSED-CONTROL-2b8d1e";
 
@@ -260,7 +262,7 @@ public class RealBackendE2eeTest {
         ServerStorageProvider bob = client(bobId, new KeyPins());
 
         current = a[1];
-        String id = alice.save(null, "Plan", utf8(MARKER));
+        String id = alice.save(null, TITLE, utf8(MARKER));
         assertTrue(alice.isEndToEnd(id), "a new document is end-to-end encrypted");
         assertEquals(ServerStorageProvider.NO_KEYS, alice.shareWith(id, b[0], "editor"));
         current = b[1];
@@ -271,8 +273,9 @@ public class RealBackendE2eeTest {
 
         current = b[1];
         assertArrayEquals(utf8(MARKER), bob.load(id));
+        assertEquals(TITLE, titleIn(bob, id), "a member's list decrypts the title");
         byte[] edited = utf8(MARKER + " edited by bob");
-        bob.save(id, "Plan", edited);
+        bob.save(id, TITLE, edited);
         current = a[1];
         assertArrayEquals(edited, alice.load(id), "both clients converge on one content");
 
@@ -285,7 +288,9 @@ public class RealBackendE2eeTest {
         // against the rotated content.
         alice.unshareWith(id, b[0]);
         byte[] after = utf8(MARKER + " after revocation");
-        alice.save(id, "Plan", after);
+        assertEquals(TITLE, titleIn(client(aliceId, new KeyPins()), id),
+                "the title re-sealed under the rotated key opens on a fresh client");
+        alice.save(id, TITLE, after);
         assertArrayEquals(after, client(aliceId, new KeyPins()).load(id));
         current = b[1];
         refused(bob, id);
@@ -294,6 +299,15 @@ public class RealBackendE2eeTest {
         assertTrue(scan(dir, CONTROL), "the scan must find the server-processed control, or it proves nothing");
         assertTrue(!scan(dir, MARKER) && !scan(dir, "E2EE-PLAINTEXT"),
                 "the backend's database or blob storage holds end-to-end encrypted plaintext");
+    }
+
+    static String titleIn(ServerStorageProvider p, String id) throws IOException {
+        for (com.codenameone.office.storage.FileEntry f : p.list()) {
+            if (id.equals(f.getId())) {
+                return f.getTitle();
+            }
+        }
+        return null;
     }
 
     /// Whether any file under `root` (the database, its -wal/-shm and every blob)

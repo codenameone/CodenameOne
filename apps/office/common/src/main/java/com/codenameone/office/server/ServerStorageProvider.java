@@ -73,6 +73,10 @@ public final class ServerStorageProvider implements StorageProvider {
 
     private static final String SNAPSHOT_REPLICA = "snapshot";
     private static final String PINS_KEY = "office.e2ee.pins.";
+    /// The envelope kind and replica a title is sealed under.
+    private static final String TITLE = "title";
+    /// What a document is called when its title cannot be decrypted here.
+    static final String LOCKED_TITLE = "Encrypted document";
 
     /// A call on a contract, given the callback it completes.
     interface Call<A, T> {
@@ -85,6 +89,14 @@ public final class ServerStorageProvider implements StorageProvider {
     /// The documents the signed-in user owns, as the server's list and saves said.
     private final Set<String> owned = new HashSet<String>();
     private final Map<String, DocumentCrypto> cryptos = new HashMap<String, DocumentCrypto>();
+    /// Key state used only to open titles, so listing never consumes the replay
+    /// counters content and live editing rely on.
+    private final Map<String, DocumentCrypto> titleCryptos = new HashMap<String, DocumentCrypto>();
+    /// Each sealed title line already opened, by line: the replay check refuses the
+    /// same line twice, and every listing sends it again.
+    private final Map<String, String> openedTitles = new HashMap<String, String>();
+    /// The plaintext title of each end-to-end document, to re-seal on key rotation.
+    private final Map<String, String> plainTitles = new HashMap<String, String>();
     private boolean published;
 
     /// A provider over the server [OfficeServer] is connected to.
@@ -156,8 +168,8 @@ public final class ServerStorageProvider implements StorageProvider {
         List<FileEntry> out = new ArrayList<FileEntry>();
         if (docs != null) {
             for (DocumentDto doc : docs) {
-                out.add(new FileEntry(doc.id(), doc.title(), doc.updatedAt()));
                 remember(doc);
+                out.add(new FileEntry(doc.id(), titleOf(doc), doc.updatedAt()));
             }
         }
         return out;
@@ -167,6 +179,53 @@ public final class ServerStorageProvider implements StorageProvider {
     /// for a document this provider has not seen yet.
     public boolean isOwner(String id) {
         return id != null && owned.contains(id);
+    }
+
+    /// The title a document is shown under: an end-to-end document's title reaches the
+    /// server only sealed with the document key, and is opened here.
+    private String titleOf(DocumentDto doc) {
+        String t = doc.title();
+        if (t == null || !isSealedLine(t.getBytes(StandardCharsets.UTF_8))) {
+            return t;
+        }
+        String plain = openedTitles.get(t);
+        if (plain == null) {
+            plain = openTitle(doc.id(), t);
+            if (plain == null) {
+                // a trashed document's key may no longer be served; its last title stays
+                String known = plainTitles.get(doc.id());
+                return known == null ? LOCKED_TITLE : known;
+            }
+            openedTitles.put(t, plain);
+        }
+        plainTitles.put(doc.id(), plain);
+        return plain;
+    }
+
+    private String openTitle(String id, String line) {
+        try {
+            DocumentCrypto c = titleCryptos.get(id);
+            byte[] plain = c == null ? null : c.open(line, TITLE);
+            if (plain == null) {
+                // a rotation since the key state was fetched: fetch it again
+                c = e2ee == null ? null : e2ee.open(id);
+                plain = c == null ? null : c.open(line, TITLE);
+                if (c != null) {
+                    titleCryptos.put(id, c);
+                }
+            }
+            return plain == null ? null : new String(plain, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /// `title` sealed under the document's current key. Numbered by the clock, so a
+    /// later rename from another session is never refused as a replay.
+    String sealTitle(String id, String title) throws IOException {
+        String t = title == null ? "" : title;
+        plainTitles.put(id, t);
+        return cryptoFor(id).seal(TITLE, TITLE, System.currentTimeMillis(), t.getBytes(StandardCharsets.UTF_8));
     }
 
     private void remember(DocumentDto doc) {
@@ -272,7 +331,8 @@ public final class ServerStorageProvider implements StorageProvider {
             publishOnce();
             // the document key's associated data names the document, so the id comes
             // first, from an empty document; the content is never sent unsealed
-            DocumentDto created = await((a, d) -> a.create(new NewDocumentDto(title, "", true), d));
+            // nor the title: the server names it with a placeholder until the sealed one
+            DocumentDto created = await((a, d) -> a.create(new NewDocumentDto("", "", true), d));
             if (created == null || created.id() == null) {
                 throw new IOException("The server did not create the document");
             }
@@ -280,14 +340,17 @@ public final class ServerStorageProvider implements StorageProvider {
             sealed.add(nid);
             cryptos.put(nid, e2ee.create(nid));
             final String body = sealContent(nid, data);
-            this.<DocumentDto>await((a, d) -> a.save(nid, new ContentDto(title, body), d));
+            final String sealedTitle = sealTitle(nid, title);
+            this.<DocumentDto>await((a, d) -> a.save(nid, new ContentDto(sealedTitle, body), d));
             return nid;
         }
-        final String b64 = id != null && sealed.contains(id) ? sealContent(id, data) : Base64.encodeNoNewline(data);
+        final boolean e2e = id != null && sealed.contains(id);
+        final String b64 = e2e ? sealContent(id, data) : Base64.encodeNoNewline(data);
+        final String sentTitle = e2e ? sealTitle(id, title) : title;
         if (id == null) {
             doc = await((a, d) -> a.create(new NewDocumentDto(title, b64, false), d));
         } else {
-            doc = await((a, d) -> a.save(id, new ContentDto(title, b64), d));
+            doc = await((a, d) -> a.save(id, new ContentDto(sentTitle, b64), d));
         }
         return doc == null || doc.id() == null ? id : doc.id();
     }
@@ -319,11 +382,12 @@ public final class ServerStorageProvider implements StorageProvider {
         }
         publishOnce();
         // the server drops every old wrap, so the first key of the new form is epoch 1
-        DocumentDto doc = await((a, d) -> a.convert(id, new NewDocumentDto(title, "", true), d));
+        DocumentDto doc = await((a, d) -> a.convert(id, new NewDocumentDto("", "", true), d));
         sealed.add(id);
         cryptos.put(id, e2ee.create(id));
         final String body = sealContent(id, data);
-        this.<DocumentDto>await((a, d) -> a.save(id, new ContentDto(title, body), d));
+        final String sealedTitle = sealTitle(id, title);
+        this.<DocumentDto>await((a, d) -> a.save(id, new ContentDto(sealedTitle, body), d));
         for (ShareDto s : members(id)) {
             if (s != null && s.username() != null && !"owner".equals(s.role())) {
                 e2ee.share(cryptoFor(id), id, s.username());
@@ -457,6 +521,12 @@ public final class ServerStorageProvider implements StorageProvider {
         this.<List<ShareDto>>await((a, d) -> a.unshare(id, new ShareDto(user, null), d));
         if (sealed.contains(id)) {
             e2ee.unshare(cryptoFor(id), id, user);
+            // the title follows the content to the new key: no data means title only
+            String plain = plainTitles.get(id);
+            if (plain != null) {
+                final String sealedTitle = sealTitle(id, plain);
+                this.<DocumentDto>await((a, d) -> a.save(id, new ContentDto(sealedTitle, null), d));
+            }
         }
     }
 
@@ -482,7 +552,7 @@ public final class ServerStorageProvider implements StorageProvider {
         List<FileEntry> out = new ArrayList<FileEntry>();
         if (docs != null) {
             for (DocumentDto doc : docs) {
-                out.add(new FileEntry(doc.id(), doc.title(), doc.updatedAt()));
+                out.add(new FileEntry(doc.id(), titleOf(doc), doc.updatedAt()));
             }
         }
         return out;

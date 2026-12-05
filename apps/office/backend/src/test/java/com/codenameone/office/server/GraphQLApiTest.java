@@ -143,7 +143,8 @@ class GraphQLApiTest {
                 null);
         assertTrue(firstError(result).indexOf("end-to-end") >= 0);
         Map d = (Map) ((Map) result.get("data")).get("document");
-        assertEquals("Secret", d.get("title"));
+        // a title sent in the clear for an end-to-end document is never stored
+        assertEquals(com.codenameone.office.server.documents.Documents.ENCRYPTED_TITLE, d.get("title"));
         assertEquals(Boolean.TRUE, d.get("endToEnd"));
         assertTrue(firstError(asUser(carol, "mutation { updateText(id: \"" + id
                 + "\", content: \"x\") { id } }", null)).indexOf("end-to-end") >= 0);

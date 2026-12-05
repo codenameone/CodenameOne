@@ -39,6 +39,9 @@ import com.codenameone.office.server.workflow.LtiJwksEndpoint;
 import com.codenameone.office.server.workflow.LtiLaunchRecord;
 import com.codenameone.office.server.workflow.LtiLaunchRecordRepository;
 import com.codenameone.office.server.workflow.LtiSubmissions;
+import com.codename1.appkit.server.security.AccountSecurity;
+import com.codename1.backend.security.oauth2.server.authorization.RegisteredClient;
+import com.codename1.backend.security.oauth2.server.authorization.RegisteredClientRepository;
 import org.junit.jupiter.api.Test;
 
 import static com.codename1.backend.test.MockMvcRequestBuilders.get;
@@ -78,6 +81,8 @@ class ServerSettingsTest {
     private Accounts accounts;
     @Autowired
     private ServerSettings settings;
+    @Autowired
+    private RegisteredClientRepository clients;
 
     private static String issuerOf(String token) throws Exception {
         int a = token.indexOf('.');
@@ -109,6 +114,13 @@ class ServerSettingsTest {
                     "a token naming the old issuer still validates");
             String log = policies.audit().toString();
             assertTrue(log.indexOf("https://moved.office.test") >= 0, log);
+            // discovery and the browser app's code redirect follow it too
+            String found = Http.body(mvc, get(WellKnown.PATH).header("Host", Http.HOST));
+            assertTrue(found.indexOf("\"api\":\"https://moved.office.test\"") >= 0, found);
+            assertTrue(found.indexOf("wss://moved.office.test/ws/doc") >= 0, found);
+            RegisteredClient app = clients.findByClientId(SecurityConfig.CLIENT_ID);
+            assertTrue(app.getRedirectUris().contains("https://moved.office.test"
+                    + AccountSecurity.WEB_REDIRECT_PATH), app.getRedirectUris().toString());
         } finally {
             settings.set(ServerSettings.SERVER, ServerSettings.PUBLIC_ADDRESS, "", false);
         }

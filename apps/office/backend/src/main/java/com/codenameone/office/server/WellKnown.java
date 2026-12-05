@@ -29,6 +29,8 @@ import com.codename1.backend.annotations.GetMapping;
 import com.codename1.backend.annotations.RestController;
 import com.codename1.backend.annotations.Value;
 
+import com.codename1.backend.security.oauth2.server.authorization.AuthorizationServerSettings;
+import com.codenameone.office.server.settings.ServerSettings;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -50,7 +52,7 @@ public class WellKnown {
     public static final String PATH = "/.well-known/cn1-office";
 
     private final String name;
-    private final String issuer;
+    private final AuthorizationServerSettings.IssuerSource issuer;
     private final String googleClientId;
     private final String microsoftClientId;
     private final String aiCatalog;
@@ -59,9 +61,11 @@ public class WellKnown {
             @Value("${" + AccountSecurity.ISSUER_KEY + ":}") String issuer,
             @Value("${office.google.clientId:}") String googleClientId,
             @Value("${office.microsoft.clientId:}") String microsoftClientId,
-            @Value("${office.ai.catalog:}") String aiCatalog) {
+            @Value("${office.ai.catalog:}") String aiCatalog,
+            ServerSettings settings) {
         this.name = name;
-        this.issuer = issuer;
+        // per request: a "Public address" stored in the settings applies at once
+        this.issuer = SecurityConfig.storedIssuer(settings, issuer);
         this.googleClientId = googleClientId;
         this.microsoftClientId = microsoftClientId;
         this.aiCatalog = aiCatalog;
@@ -69,7 +73,7 @@ public class WellKnown {
 
     @GetMapping(PATH)
     public HttpServer.Response describe() throws IOException {
-        String root = issuer;
+        String root = issuer.issuer();
         while (root.endsWith("/")) {
             root = root.substring(0, root.length() - 1);
         }

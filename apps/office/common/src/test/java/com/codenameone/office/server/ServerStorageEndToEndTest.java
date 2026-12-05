@@ -149,8 +149,14 @@ public class ServerStorageEndToEndTest {
             public void save(String id, ContentDto d, OnComplete<Response<DocumentDto>> c) {
                 boolean ok = s.member(user, id);
                 if (ok) {
-                    s.docs.get(id).data = d.data();
-                    s.bodies.add(d.data());
+                    // as the backend: a title replaces the stored one, no data renames
+                    if (d.title() != null && d.title().length() > 0) {
+                        s.docs.get(id).title = d.title();
+                    }
+                    if (d.data() != null) {
+                        s.docs.get(id).data = d.data();
+                        s.bodies.add(d.data());
+                    }
                 }
                 answer(c, ok, ok ? s.describe(id, user) : null);
             }
@@ -213,6 +219,7 @@ public class ServerStorageEndToEndTest {
                 Doc doc = s.docs.get(id);
                 boolean ok = doc.owner.equals(user);
                 if (ok) {
+                    doc.title = d.title() != null && d.title().length() > 0 ? d.title() : doc.title;
                     doc.endToEnd = d.endToEnd();
                     doc.data = d.data();
                     s.bodies.add(d.data());
@@ -301,6 +308,39 @@ public class ServerStorageEndToEndTest {
         } catch (IOException expected) {
             assertTrue(expected.getMessage() != null);
         }
+    }
+
+    @Test
+    public void anEndToEndTitleReachesTheServerOnlySealed() throws Exception {
+        Server s = new Server();
+        DeviceIdentity aliceId = DeviceIdentity.generate("alice");
+        DeviceIdentity bobId = DeviceIdentity.generate("bob");
+        ServerStorageProvider alice = client(s, aliceId, new KeyPins());
+        ServerStorageProvider bob = client(s, bobId, new KeyPins());
+        String id = alice.save(null, "Secret plan", utf8("x"));
+        assertTrue(s.docs.get(id).title.startsWith("E1\t"), s.docs.get(id).title);
+        assertTrue(s.docs.get(id).title.indexOf("Secret") < 0);
+        assertEquals("Secret plan", alice.list().get(0).getTitle());
+        // listing again opens the same sealed line, which the replay check alone refuses
+        assertEquals("Secret plan", alice.list().get(0).getTitle());
+        assertEquals(ServerStorageProvider.NO_KEYS, alice.shareWith(id, "bob", "editor"));
+        refused(bob, id); // publishes bob's device keys
+        assertEquals(ServerStorageProvider.SHARED, alice.shareWith(id, "bob", "editor"));
+        assertEquals("Secret plan", bob.list().get(0).getTitle());
+        alice.save(id, "Renamed", utf8("y"));
+        assertEquals("Renamed", bob.list().get(0).getTitle());
+
+        // revocation re-seals the title under the new key, keeping the content
+        String before = s.docs.get(id).title;
+        alice.unshareWith(id, "bob");
+        String after = s.docs.get(id).title;
+        assertTrue(!after.equals(before) && after.startsWith("E1\t"));
+        assertEquals("Renamed", client(s, aliceId, new KeyPins()).list().get(0).getTitle());
+        assertEquals("y", new String(alice.load(id), StandardCharsets.UTF_8));
+
+        // a server-processed document keeps its title in the clear
+        alice.setServerProcessing(id, "Renamed", true, utf8("y"));
+        assertEquals("Renamed", s.docs.get(id).title);
     }
 
     @Test

@@ -454,6 +454,21 @@ final class OdtWriter {
         return any ? "0" : "2";
     }
 
+    /// The document's default language as default-style attributes, or nothing.
+    private String defaultLanguage() {
+        String lang = doc.getLanguage();
+        if (lang.length() == 0) {
+            return "";
+        }
+        int dash = lang.indexOf('-');
+        StringBuilder b = new StringBuilder(" fo:language=\"");
+        DocxWriter.esc(b, dash < 0 ? lang : lang.substring(0, dash));
+        b.append("\" fo:country=\"");
+        DocxWriter.esc(b, dash < 0 ? "none" : lang.substring(dash + 1));
+        b.append('"');
+        return b.toString();
+    }
+
     private String styles() {
         StringBuilder b = new StringBuilder(XML);
         b.append("<office:document-styles").append(NS).append("><office:styles>")
@@ -464,7 +479,8 @@ final class OdtWriter {
                 .append("<style:paragraph-properties fo:widows=\"").append(widowDefault())
                 .append("\" fo:orphans=\"").append(widowDefault()).append("\">")
                 .append("</style:paragraph-properties><style:text-properties ")
-                .append("fo:font-family=\"'Times New Roman'\" fo:font-size=\"12pt\"/>")
+                .append("fo:font-family=\"'Times New Roman'\" fo:font-size=\"12pt\"")
+                .append(defaultLanguage()).append("/>")
                 .append("</style:default-style>")
                 .append("<style:style style:name=\"Standard\" style:family=\"paragraph\"");
         if (doc.odtStandardFill != null) {

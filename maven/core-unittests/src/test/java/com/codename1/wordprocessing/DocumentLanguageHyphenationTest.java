@@ -37,6 +37,25 @@ class DocumentLanguageHyphenationTest extends UITestBase {
     private static final String TEXT = "abcdefg silbentrennung abc";
     private static final String GERMAN_LINE = "abcdefg silben-";
 
+    private static Document roundTrip(Document d, Document.Format f) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        d.write(out, f);
+        return Document.read(new ByteArrayInputStream(out.toByteArray()), f);
+    }
+
+    @Test
+    void languageSetOnTheModelIsWrittenAsTheDocumentDefault() throws IOException {
+        Document italianSource = docx("<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val=\"24\"/>"
+                + "<w:lang w:val=\"it-IT\"/></w:rPr></w:rPrDefault></w:docDefaults>", "");
+        Document german = italianSource.withLanguage("de-DE");
+        assertEquals("de-DE", roundTrip(german, Document.Format.DOCX).getLanguage(),
+                "the carried docDefaults must not restate the source's language");
+        assertEquals("de-DE", roundTrip(german, Document.Format.ODT).getLanguage());
+        Document plain = docx("", "").withLanguage("fr-FR");
+        assertEquals("fr-FR", roundTrip(plain, Document.Format.DOCX).getLanguage());
+        assertEquals("fr-FR", roundTrip(plain, Document.Format.ODT).getLanguage());
+    }
+
     @Test
     void germanDocxDefaultHyphenatesAsGerman() throws IOException {
         Document d = docx("<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val=\"24\"/><w:lang w:val=\"de-DE\"/></w:rPr>"

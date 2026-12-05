@@ -262,8 +262,10 @@ public class OfficeGraphQL {
     static Map<String, Object> document(DocumentDto d) {
         Map<String, Object> m = new LinkedHashMap<String, Object>();
         m.put("id", d.id());
-        m.put("title", d.title());
-        m.put("kind", kind(d.title()));
+        // an end-to-end document's stored title is ciphertext only its members open
+        String title = d.endToEnd() ? Documents.ENCRYPTED_TITLE : d.title();
+        m.put("title", title);
+        m.put("kind", kind(title));
         m.put("owner", d.owner());
         m.put("role", d.role());
         m.put("endToEnd", Boolean.valueOf(d.endToEnd()));

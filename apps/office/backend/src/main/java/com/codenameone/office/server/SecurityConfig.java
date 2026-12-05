@@ -106,9 +106,14 @@ public class SecurityConfig {
     }
 
     @Bean
-    public RegisteredClientRepository clients(DataSource db,
-            @Value("${" + AccountSecurity.ISSUER_KEY + ":}") String issuer) throws IOException {
-        return AccountSecurity.clients(db, "cn1office", CLIENT_ID, "Codename One Office", issuer);
+    public RegisteredClientRepository clients(DataSource db, Config config,
+            @Value("${" + AccountSecurity.ISSUER_KEY + ":}") String issuer,
+            @Value("${cn1.server.port:8080}") int port,
+            ServerSettings settings) throws IOException {
+        // read per request from the source the signing chain uses, so the web
+        // redirect follows a stored "Public address" without a restart
+        return AccountSecurity.clients(db, "cn1office", CLIENT_ID, "Codename One Office",
+                issuerSource(settings, issuer, config, port));
     }
 
     @Bean
@@ -246,8 +251,17 @@ public class SecurityConfig {
     /// again; the change itself is audited by [ServerSettings#set].
     static AuthorizationServerSettings.IssuerSource issuerSource(final ServerSettings settings,
             String configured, Config config, int port) {
-        String computed = tokenIssuer(configured, config, port);
-        final String fallback = computed == null ? "" : computed;
+        return storedIssuer(settings, tokenIssuer(configured, config, port));
+    }
+
+    /// The stored "Public address" read on every call, else `fallback`.
+    /// [#issuerSource] and the discovery document ([WellKnown]) both read it
+    /// here; discovery falls back to the configured property alone, so a
+    /// server with neither answers relative paths the app resolves against the
+    /// host it asked, rather than a loopback address a phone cannot reach.
+    static AuthorizationServerSettings.IssuerSource storedIssuer(final ServerSettings settings,
+            String fallbackIssuer) {
+        final String fallback = fallbackIssuer == null ? "" : fallbackIssuer;
         return () -> {
             try {
                 return settings.get(AccountSecurity.ISSUER_KEY, fallback);

@@ -120,6 +120,16 @@ public final class AccountSecurity {
     /// @param issuer the [#ISSUER_KEY] setting
     public static RegisteredClientRepository clients(DataSource db, final String id,
             final String clientId, String clientName, final String issuer) throws IOException {
+        return clients(db, id, clientId, clientName, () -> issuer);
+    }
+
+    /// [#clients(DataSource, String, String, String, String)] with the issuer
+    /// read on every lookup, so the web redirect follows a changed public
+    /// address at once -- the same source the signing chain reads, or a code
+    /// would be sent back to the address tokens are no longer issued under.
+    public static RegisteredClientRepository clients(DataSource db, final String id,
+            final String clientId, String clientName,
+            final AuthorizationServerSettings.IssuerSource issuer) throws IOException {
         final JdbcRegisteredClientRepository clients = new JdbcRegisteredClientRepository(db);
         if (clients.findByClientId(clientId) == null) {
             clients.save(RegisteredClient.withId(id).clientId(clientId)
@@ -143,12 +153,12 @@ public final class AccountSecurity {
 
             @Override
             public RegisteredClient findByClientId(String wanted) {
-                return withWebRedirect(clients.findByClientId(wanted), clientId, issuer);
+                return withWebRedirect(clients.findByClientId(wanted), clientId, issuer.issuer());
             }
 
             @Override
             public RegisteredClient findById(String wanted) {
-                return withWebRedirect(clients.findById(wanted), clientId, issuer);
+                return withWebRedirect(clients.findById(wanted), clientId, issuer.issuer());
             }
         };
     }

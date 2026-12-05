@@ -719,12 +719,20 @@ final class DocxWriter {
     private String styles() {
         StringBuilder b = new StringBuilder(XML);
         b.append("<w:styles").append(NS).append('>');
+        String lang = doc.getLanguage();
         if (doc.sourceDocDefaults != null) {
-            b.append(doc.sourceDocDefaults);
+            // the source's defaults, with the model's language in place of the one read
+            b.append(defaultsWithLanguage(doc.sourceDocDefaults, lang));
         } else {
             b.append("<w:docDefaults><w:rPrDefault><w:rPr>")
                     .append("<w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/>")
-                    .append("<w:sz w:val=\"24\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:widowControl/></w:pPr></w:pPrDefault>")
+                    .append("<w:sz w:val=\"24\"/>");
+            if (lang.length() > 0) {
+                b.append("<w:lang w:val=\"");
+                esc(b, lang);
+                b.append("\"/>");
+            }
+            b.append("</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:widowControl/></w:pPr></w:pPrDefault>")
                     .append("</w:docDefaults>");
         }
         b.append("<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\">")
@@ -2430,6 +2438,30 @@ final class DocxWriter {
         "spacing", "ind", "contextualSpacing", "mirrorIndents", "suppressOverlap", "jc",
         "textDirection", "textAlignment", "textboxTightWrap", "outlineLvl", "divId", "cnfStyle",
         "rPr", "sectPr", "pPrChange"};
+
+    /// A carried docDefaults element stating `lang` as its run default language: the
+    /// read `w:lang` reconciled, or one added to its run properties when it had none.
+    static String defaultsWithLanguage(String defaults, String lang) {
+        if (defaults.indexOf("<w:lang ") >= 0) {
+            return languageReconciled(defaults, lang);
+        }
+        if (lang.length() == 0) {
+            return defaults;
+        }
+        StringBuilder l = new StringBuilder("<w:lang w:val=\"");
+        esc(l, lang);
+        l.append("\"/>");
+        int end = defaults.indexOf("</w:rPr>");
+        if (end >= 0) {
+            return defaults.substring(0, end) + l + defaults.substring(end);
+        }
+        int dd = defaults.indexOf('>');
+        if (dd < 0 || defaults.indexOf("<w:rPrDefault") >= 0) {
+            return defaults;
+        }
+        return defaults.substring(0, dd + 1) + "<w:rPrDefault><w:rPr>" + l + "</w:rPr></w:rPrDefault>"
+                + defaults.substring(dd + 1);
+    }
 
     /// Carried run markup whose `w:lang` states the model's language: a run given another
     /// language after it was read writes that one, while the element's East Asian and complex
