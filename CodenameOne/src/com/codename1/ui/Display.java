@@ -6841,6 +6841,17 @@ public final class Display extends CN1Constants {
         return impl.getWebRtcBridge();
     }
 
+    /// Returns the platform bridge used by `com.codename1.payment.terminal.tap.TapToPay` to read
+    /// a card with the device, or null when unsupported. Internal -- application code uses
+    /// `TapToPay` rather than this bridge directly.
+    ///
+    /// #### Returns
+    ///
+    /// the Tap to Pay bridge, or null
+    public com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
+        return impl.getTapToPayBridge();
+    }
+
     /// Returns the platform bridge used by the `com.codename1.vpn` API to manage VPN
     /// configurations, or null when unsupported on this port. Internal -- application code uses
     /// the `com.codename1.vpn` packages rather than this bridge directly.

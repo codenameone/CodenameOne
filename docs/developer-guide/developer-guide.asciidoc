@@ -312,6 +312,8 @@ include::Commerce.asciidoc[]
 
 include::Monetization.asciidoc[]
 
+include::Card-Terminals.asciidoc[]
+
 include::Advertising.asciidoc[]
 
 include::Analytics.asciidoc[]

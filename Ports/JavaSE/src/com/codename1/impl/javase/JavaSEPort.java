@@ -20525,6 +20525,23 @@ public class JavaSEPort extends CodenameOneImplementation {
         return webRtc;
     }
 
+    private com.codename1.impl.javase.taptopay.SimulatedTapToPay tapToPay;
+
+    /// The simulator's simulated phone: see
+    /// [com.codename1.impl.javase.taptopay.SimulatedTapToPay]. A desktop
+    /// build has no NFC reader to pay with, so it answers null; a desktop
+    /// point of sale uses a network terminal instead.
+    @Override
+    public com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
+        if (!isSimulator()) {
+            return null;
+        }
+        if (tapToPay == null) {
+            tapToPay = new com.codename1.impl.javase.taptopay.SimulatedTapToPay();
+        }
+        return tapToPay;
+    }
+
     /// The VPN bridge for the simulator and desktop builds: a simulated
     /// configuration store that tunnels nothing.
     ///
