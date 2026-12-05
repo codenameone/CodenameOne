@@ -32,9 +32,6 @@ import com.codename1.ui.layouts.Layout;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FormFoldBehaviorTest extends UITestBase {
-    private static final FoldState BOOK = new FoldState(DevicePosture.POSTURE_HALF_OPENED,
-            DevicePosture.FOLD_ORIENTATION_VERTICAL, true, new Rectangle(100, 0, 20, 2000));
-
     private static final class CountingForm extends Form {
         int foldCalls;
 
@@ -50,11 +47,18 @@ class FormFoldBehaviorTest extends UITestBase {
 
     private static CountingForm showFoldForm(FoldLayout fl, Label p, Label s) {
         CountingForm f = new CountingForm(fl);
-        fl.setFoldState(FoldState.NONE);
         f.add(FoldLayout.PRIMARY, p).add(FoldLayout.SECONDARY, s);
         f.show();
         DisplayTest.flushEdt();
         return f;
+    }
+
+    /// A vertical hinge 20 pixels wide down the middle of the display.
+    private void openBook() {
+        int w = Display.getInstance().getDisplayWidth();
+        int h = Display.getInstance().getDisplayHeight();
+        implementation.setFold(DevicePosture.POSTURE_HALF_OPENED, DevicePosture.FOLD_ORIENTATION_VERTICAL,
+                new Rectangle(w / 2 - 10, 0, 20, h));
     }
 
     private static void firePosture() {
@@ -65,30 +69,56 @@ class FormFoldBehaviorTest extends UITestBase {
     }
 
     @FormTest
-    void revalidatingLayoutRelaysOutImmediately() {
+    void revalidatingLayoutRelaysOutAcrossTheHinge() {
         FoldLayout fl = new FoldLayout();
         fl.setFoldBehavior(Layout.FOLD_REVALIDATE);
         Label p = new Label("p");
         Label s = new Label("s");
         CountingForm f = showFoldForm(fl, p, s);
         assertEquals(0, s.getWidth());
-        fl.setFoldState(BOOK);
+        openBook();
         firePosture();
         assertEquals(1, f.foldCalls);
+        int hingeRight = Display.getInstance().getDisplayWidth() / 2 + 10;
         assertTrue(s.getWidth() > 0, "secondary pane should be laid out next to the hinge");
-        assertTrue(s.getX() >= 120);
+        assertTrue(s.getAbsoluteX() >= hingeRight, "secondary pane must start past the hinge");
+        assertTrue(p.getAbsoluteX() + p.getWidth() <= hingeRight - 20, "primary pane must end before the hinge");
+    }
+
+    @FormTest
+    void panesFillTheFormInsteadOfScrolling() {
+        FoldLayout fl = new FoldLayout();
+        Label p = new Label("p");
+        Label s = new Label("s");
+        CountingForm f = showFoldForm(fl, p, s);
+        assertFalse(f.getContentPane().isScrollableY());
+        Container cp = f.getContentPane();
+        int inner = cp.getHeight() - cp.getStyle().getVerticalPadding();
+        assertEquals(inner, p.getHeight() + p.getStyle().getVerticalMargins());
     }
 
     @FormTest
     void animatingLayoutStartsAnAnimation() {
         FoldLayout fl = new FoldLayout();
-        Label p = new Label("p");
-        Label s = new Label("s");
-        CountingForm f = showFoldForm(fl, p, s);
-        fl.setFoldState(BOOK);
+        CountingForm f = showFoldForm(fl, new Label("p"), new Label("s"));
+        openBook();
         f.foldChangedInternal();
         assertEquals(1, f.foldCalls);
         assertTrue(f.getAnimationManager().isAnimating(), "a fold-aware layout animates into place");
+    }
+
+    @FormTest
+    void repeatedPostureEventsWithTheSameFoldAreIgnored() {
+        FoldLayout fl = new FoldLayout();
+        fl.setFoldBehavior(Layout.FOLD_REVALIDATE);
+        CountingForm f = showFoldForm(fl, new Label("p"), new Label("s"));
+        f.foldChangedInternal();
+        assertEquals(0, f.foldCalls, "nothing changed since the form was shown");
+        openBook();
+        f.foldChangedInternal();
+        f.foldChangedInternal();
+        f.foldChangedInternal();
+        assertEquals(1, f.foldCalls);
     }
 
     @FormTest
@@ -99,6 +129,7 @@ class FormFoldBehaviorTest extends UITestBase {
         f.show();
         DisplayTest.flushEdt();
         int w = l.getWidth();
+        openBook();
         f.foldChangedInternal();
         assertEquals(1, f.foldCalls);
         assertFalse(f.getAnimationManager().isAnimating());
@@ -107,11 +138,11 @@ class FormFoldBehaviorTest extends UITestBase {
 
     @FormTest
     void aFormThatIsNoLongerShowingStopsListening() {
-        FoldLayout fl = new FoldLayout();
-        CountingForm first = showFoldForm(fl, new Label("p"), new Label("s"));
+        CountingForm first = showFoldForm(new FoldLayout(), new Label("p"), new Label("s"));
         Form second = new Form("Other", new BorderLayout());
         second.show();
         DisplayTest.flushEdt();
+        openBook();
         firePosture();
         assertEquals(0, first.foldCalls);
     }

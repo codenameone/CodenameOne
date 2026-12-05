@@ -47,8 +47,8 @@ import com.codename1.ui.plaf.Style;
 ///
 /// ```java
 /// Form f = new Form("Mail", new FoldLayout());
-/// f.add(FoldLayout.PRIMARY, inboxList);
-/// f.add(FoldLayout.SECONDARY, messageView);
+/// f.add(FoldLayout.PRIMARY, new Label("Inbox"));
+/// f.add(FoldLayout.SECONDARY, new Label("Message"));
 /// f.show();
 /// ```
 public class FoldLayout extends Layout {
@@ -335,7 +335,7 @@ public class FoldLayout extends Layout {
             return false;
         }
         FoldLayout f = (FoldLayout) o;
-        return fallback == f.fallback && splitRatio == f.splitRatio
+        return fallback == f.fallback && Float.floatToIntBits(splitRatio) == Float.floatToIntBits(f.splitRatio)
                 && foldBehavior == f.foldBehavior;
     }
 

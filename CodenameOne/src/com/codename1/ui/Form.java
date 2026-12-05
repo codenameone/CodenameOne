@@ -36,6 +36,7 @@ import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.layouts.FoldLayout;
 import com.codename1.ui.layouts.LayeredLayout;
 import com.codename1.ui.layouts.Layout;
 import com.codename1.ui.list.ListCellRenderer;
@@ -229,6 +230,7 @@ public class Form extends Container implements TopLevelContainer {
     private EventDispatcher pointerCancelledListener;
     private EventDispatcher sizeChangedListener;
     private ActionListener postureListener;
+    private FoldState lastFold;
     private EventDispatcher pasteListener;
     private UIManager uiManager;
     private Component stickyDrag;
@@ -1142,7 +1144,15 @@ public class Form extends Container implements TopLevelContainer {
     /// `Layout#FOLD_ANIMATE` (and reduced motion is off), revalidated when any answers
     /// `Layout#FOLD_REVALIDATE`, and left alone when every layout ignores folds.
     void foldChangedInternal() {
-        onFoldChanged(FoldState.current(this));
+        FoldState fold = FoldState.current(this);
+        // Ports report every step of a fold (the simulator's hinge slider fires per tick, and
+        // Android's window-layout stream repeats states); only a change of the fold itself --
+        // posture, orientation, separation or hinge bounds -- moves anything.
+        if (fold.equals(lastFold)) {
+            return;
+        }
+        lastFold = fold;
+        onFoldChanged(fold);
         int[] behavior = new int[2];
         collectFoldBehavior(getContentPane(), behavior);
         if (behavior[0] == Layout.FOLD_ANIMATE && !Display.getInstance().isReduceMotionEnabled()) {
@@ -3482,6 +3492,7 @@ public class Form extends Container implements TopLevelContainer {
             if (postureListener == null) {
                 postureListener = new PostureListener();
             }
+            lastFold = FoldState.current(this);
             Display.getInstance().addPostureListener(postureListener);
         }
         // Only a form that owns the surface publishes its commands to the platform.
@@ -4160,7 +4171,9 @@ public class Form extends Container implements TopLevelContainer {
     /// {@inheritDoc}
     @Override
     public void setLayout(Layout layout) {
-        if (layout instanceof BorderLayout) {
+        if (layout instanceof BorderLayout || layout instanceof FoldLayout) {
+            // A FoldLayout pane fills its side of the hinge and scrolls by itself; a scrolling
+            // content pane would size the panes to their preferred height instead.
             setScrollable(false);
         }
         contentPane.setLayout(layout);
