@@ -25,6 +25,7 @@ package com.codename1.ui.layouts;
 
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.FoldState;
 import com.codename1.ui.geom.Dimension;
 
 
@@ -32,6 +33,71 @@ import com.codename1.ui.geom.Dimension;
 /// a predefined algorithm. This class may be implemented externally and is similar
 /// in spirit to the AWT/Swing layout managers.
 public abstract class Layout {
+    /// `#getFoldBehavior()` value: a fold or posture change does not affect this layout. The
+    /// default for every layout that does not know about folds.
+    public static final int FOLD_IGNORE = 0;
+
+    /// `#getFoldBehavior()` value: when the device folds, unfolds or changes posture the form
+    /// revalidates, laying this container out again in one step.
+    public static final int FOLD_REVALIDATE = 1;
+
+    /// `#getFoldBehavior()` value: when the device folds, unfolds or changes posture the form
+    /// animates its components from their old positions to the new layout, over
+    /// `#getFoldAnimationDuration()` milliseconds.
+    public static final int FOLD_ANIMATE = 2;
+
+    private FoldState foldState;
+
+    /// How the current `com.codename1.ui.Form` responds to a fold or posture change when a
+    /// container uses this layout. A form honours the strongest behaviour among its containers:
+    /// one `#FOLD_ANIMATE` layout animates the whole form, otherwise one `#FOLD_REVALIDATE`
+    /// revalidates it, and a form made only of `#FOLD_IGNORE` layouts is left alone.
+    ///
+    /// #### Returns
+    ///
+    /// `#FOLD_IGNORE`, `#FOLD_REVALIDATE` or `#FOLD_ANIMATE`; `#FOLD_IGNORE` by default
+    public int getFoldBehavior() {
+        return FOLD_IGNORE;
+    }
+
+    /// The duration of the relayout animation used when `#getFoldBehavior()` is `#FOLD_ANIMATE`.
+    ///
+    /// #### Returns
+    ///
+    /// the duration in milliseconds, 300 by default
+    public int getFoldAnimationDuration() {
+        return 300;
+    }
+
+    /// Fixes the fold this layout lays out against, instead of the live device fold. Useful for a
+    /// preview, for a large screen that wants a "virtual hinge", and for tests on a device that
+    /// does not fold.
+    ///
+    /// #### Parameters
+    ///
+    /// - `foldState`: the fold to use, in the coordinate space of the container being laid out, or
+    ///   null to follow the device
+    public void setFoldState(FoldState foldState) {
+        this.foldState = foldState;
+    }
+
+    /// The fold this layout lays the given container out against: the state passed to
+    /// `#setFoldState(FoldState)` if there is one, otherwise the live device fold relative to the
+    /// container.
+    ///
+    /// #### Parameters
+    ///
+    /// - `parent`: the container being laid out
+    ///
+    /// #### Returns
+    ///
+    /// the fold state, never null
+    public FoldState getFoldState(Container parent) {
+        if (foldState != null) {
+            return foldState;
+        }
+        return FoldState.current(parent);
+    }
 
     /// Utility method
     ///
