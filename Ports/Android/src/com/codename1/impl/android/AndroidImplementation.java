@@ -16749,6 +16749,36 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         return webRtcBridge;
     }
 
+    private com.codename1.payment.terminal.spi.TapToPayBridge tapToPayBridge;
+    private boolean tapToPayLoaded;
+
+    /// The Tap to Pay bridge, loaded by name from the optional
+    /// `com.codename1.impl.android.taptopay` package -- the same way the
+    /// WebRTC backend is reached. The builder deletes that package, and
+    /// leaves the Stripe Terminal SDK out, for an app that never referenced
+    /// `com.codename1.payment.terminal.tap`; this then answers null, which
+    /// `TapToPay.isSupported()` reports as unsupported.
+    @Override
+    public synchronized com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
+        if (!tapToPayLoaded) {
+            tapToPayLoaded = true;
+            Object instance = null;
+            try {
+                Class<?> clazz = Class.forName(
+                        "com.codename1.impl.android.taptopay.AndroidTapToPay");
+                instance = clazz.getConstructor(android.content.Context.class)
+                        .newInstance(getContext());
+            } catch (Throwable t) {
+                // Expected: the package was not bundled.
+                instance = null;
+            }
+            // Tested rather than cast, so a mismatched class stays inert.
+            tapToPayBridge = instance instanceof com.codename1.payment.terminal.spi.TapToPayBridge
+                    ? (com.codename1.payment.terminal.spi.TapToPayBridge) instance : null;
+        }
+        return tapToPayBridge;
+    }
+
     private com.codename1.impl.android.call.AndroidCallBridge callBridge;
 
     private com.codename1.impl.android.vpn.AndroidVpnBridge vpnBridge;

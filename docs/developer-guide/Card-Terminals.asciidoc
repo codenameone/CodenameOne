@@ -1,0 +1,52 @@
+[[card-terminals]]
+== Card Terminals
+
+The `com.codename1.payment.terminal` package takes in-person card payments. In-app purchase sells digital goods inside the app. A card terminal charges a customer standing at a counter. Every kind of terminal implements the same `PaymentTerminal` interface, so a point-of-sale app can switch providers without changing its checkout code:
+
+* `TapToPay` uses the phone itself as the reader. The customer holds a card or a wallet to the back of the phone. It works on iOS and Android, through the Stripe Terminal SDK.
+* `StripeReaderTerminal` drives a Stripe smart reader, such as the WisePOS E, over the Stripe API.
+* `AdyenCloudTerminal` drives any Adyen terminal through the Adyen cloud Terminal API.
+
+The two network terminals speak plain HTTPS, so they work on every platform, desktop and web included. Neither OS lets an app read a payment card directly, so `TapToPay` always goes through the payment provider's certified SDK and gets back only the outcome.
+
+Amounts are in the currency's minor unit, cents for USD, so no floating point rounding ever reaches a price. A `TerminalResult` reports one of four statuses: approved, declined, canceled or failed. Treat it as a report and confirm the payment on your server, by its transaction ID, before you fulfill an order.
+
+=== Tap to Pay on the phone
+
+Your server does three things. It issues Stripe Terminal connection tokens, which the app fetches through a `ConnectionTokenProvider`. It creates a PaymentIntent for each sale with `card_present` as the payment method type and hands the client secret to the app. It confirms that the PaymentIntent succeeded.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/CardTerminalsJava001Snippet.java[tag=card-terminals-java-001,indent=0]
+----
+
+Referencing `com.codename1.payment.terminal.tap` is what adds the Stripe Terminal SDK to a build. An app that never references it carries none of the SDK, and an app that uses only the network terminals doesn't either. When the package is referenced, the build:
+
+* adds the Stripe Terminal SDK, raises the Android minimum SDK to 26 and the iOS deployment target to 16, and declares the NFC and location permissions;
+* adds the `com.apple.developer.proximity-reader.payment.acceptance` entitlement on iOS, unless you set the `ios.entitlements.com.apple.developer.proximity-reader.payment.acceptance` build hint yourself.
+
+Apple grants that entitlement on request, and the provisioning profile must carry it: an app that references the package before Apple grants it fails code signing. Tap to Pay on iPhone needs an iPhone XS or newer on iOS 16.4 or later. On Android it needs NFC and Android 8 or later, and the app asks for the location permission before the first payment, because Stripe requires it.
+
+`TapToPay.isSupported()` answers false on devices that can't take payments and on platforms with no SDK. In the simulator it answers true and simulates a phone: it asks your token provider for a token and approves the payment. An amount ending in 01, such as 1001, is declined and one ending in 02 fails, so you can try every path. Call `setSimulated(true)` to use Stripe's simulated reader on a real device with a test mode PaymentIntent.
+
+=== Stripe smart readers
+
+`StripeReaderTerminal` takes the reader ID and an API key: a restricted Stripe key limited to Terminal readers and PaymentIntents, or `null` when your own server adds the key. It creates a PaymentIntent, hands it to the reader and polls the reader until the payment ends. To create the PaymentIntent on your server instead, pass its ID as the request's provider reference.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/CardTerminalsJava002Snippet.java[tag=card-terminals-java-002,indent=0]
+----
+
+The API key is a secret. Ship it only in an app that runs on hardware you control, such as a desktop register in a shop. Otherwise, point `setApiBase` at your own server and have it forward the calls.
+
+=== Adyen terminals
+
+`AdyenCloudTerminal` takes a Terminal API key, an ID for the register and the terminal's POI ID. It sends a payment request and waits for the terminal's answer. It targets the test environment until you call `setLive(true)`. The payment request stays open until the customer taps, so the terminal makes Codename One use two network threads, letting `cancel()` and the rest of the app's requests through meanwhile. It can only switch while no other request is running; otherwise a cancel waits until the payment request ends. The API key can start payments on every terminal of the merchant account, so the same rule applies as for Stripe: ship it only on hardware you control, and otherwise pass `null` and point `setEndpoint` at your own server.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/CardTerminalsJava003Snippet.java[tag=card-terminals-java-003,indent=0]
+----
+
+`cancel()` stops a payment that's waiting for a card on any terminal. Once the card is read, the payment can't be stopped from the app.
