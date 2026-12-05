@@ -120,6 +120,26 @@ public final class AccountChain {
         return c;
     }
 
+    /// Adds the certificates of `text` (a newer copy, as the server holds it) this
+    /// chain lacks, so a write from a stale copy cannot drop another device's
+    /// certificate or revocation. Each line verifies by itself and order does not
+    /// matter, so a union is safe; a `ROOT` line for another key is skipped, so an
+    /// injected second root cannot invalidate the chain.
+    public void merge(String text) {
+        Trust t = verify();
+        AccountChain other = parse(account, text);
+        for (String l : other.lines) {
+            if (lines.contains(l)) {
+                continue;
+            }
+            String[] f = Envelope.fields(l, 8);
+            if (f != null && ROOT.equals(f[1]) && t != null && !t.getRoot().equals(f[6])) {
+                continue;
+            }
+            lines.add(l);
+        }
+    }
+
     /// True when the chain holds no certificate.
     public boolean isEmpty() {
         return lines.isEmpty();

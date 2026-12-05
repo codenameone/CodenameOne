@@ -88,8 +88,18 @@ public final class E2eeClient {
             String own = exchange.own();
             AccountChain c = own == null ? null : AccountChain.parse(identity.getMember(), AccountChain.chainText(own));
             chain = c != null && c.verify() != null ? c : AccountChain.root(identity.publicKeys(), identity.getSigner());
+        } else {
+            refresh();
         }
         exchange.publish(AccountChain.bundle(identity.publicKeys(), chain));
+    }
+
+    /// Merges the certificates the server holds into this copy before a write.
+    private void refresh() throws IOException {
+        String own = exchange.own();
+        if (own != null && chain != null) {
+            chain.merge(AccountChain.chainText(own));
+        }
     }
 
     /// The account's device certificates as text, for the app to keep.
@@ -110,6 +120,7 @@ public final class E2eeClient {
         if (k == null || chain == null || !identity.getMember().equals(k.getMember())) {
             return null;
         }
+        chain.merge(AccountChain.chainText(own));
         AccountChain.Trust t = chain.verify();
         return t == null || t.accepts(k) ? null : k;
     }
@@ -117,6 +128,7 @@ public final class E2eeClient {
     /// Vouches for a new device of this account after the user compared
     /// [AccountChain#approvalCode] on both screens, and republishes the chain.
     public void approve(MemberKeys device) throws IOException {
+        refresh();
         chain.vouch(device, identity.getSigner());
         exchange.publish(AccountChain.bundle(device, chain));
     }
@@ -135,12 +147,14 @@ public final class E2eeClient {
 
     /// Vouches for a new device of this account with the user's recovery key.
     public void approveWithRecovery(MemberKeys device, RecoveryKey key) throws IOException {
+        refresh();
         chain.vouch(device, key.signer());
         exchange.publish(AccountChain.bundle(device, chain));
     }
 
     /// Revokes a device of this account and republishes the chain.
     public void revoke(MemberKeys device) throws IOException {
+        refresh();
         chain.revoke(device, identity.getSigner());
         publish();
     }

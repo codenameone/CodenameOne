@@ -130,6 +130,23 @@ public class E2eeAccountDevicesTest {
     }
 
     @Test
+    public void staleCopyCannotUndoARevocation() throws Exception {
+        Server s = new Server();
+        E2eeClient alice1 = client(s, DeviceIdentity.generate("alice"));
+        alice1.publish();
+        DeviceIdentity alice2Id = DeviceIdentity.generate("alice");
+        E2eeClient alice2 = client(s, alice2Id);
+        alice2.publish();
+        alice1.approve(alice1.pendingDevice());
+        alice2.publish();
+        alice1.revoke(alice2Id.publicKeys());
+        // alice2 still holds the chain from before the revocation and writes again
+        alice2.publish();
+        AccountChain.Trust t = AccountChain.parse("alice", AccountChain.chainText(s.keys.get("alice"))).verify();
+        assertFalse(t.accepts(alice2Id.publicKeys()));
+    }
+
+    @Test
     public void serverInjectedDeviceIsRefused() throws Exception {
         Server s = new Server();
         E2eeClient alice = client(s, DeviceIdentity.generate("alice"));
