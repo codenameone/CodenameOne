@@ -586,7 +586,7 @@ final class TypedEmit {
                     continue;
                 }
                 try {
-                    bodies.put(f, function(f));
+                    bodies.put(f, function(f) + reuseExtras);
                     deps.put(f, calls);
                     gdeps.put(f, callsGroups);
                 } catch (Unsupported u) {
@@ -732,13 +732,13 @@ final class TypedEmit {
         longBodies.clear();
         for (Infer.Fn f : longParams.keySet()) {
             try {
-                longBodies.put(f, function(f, true));
+                longBodies.put(f, function(f, true) + reuseExtras);
             } catch (Unsupported u) {
                 return f;
             }
         }
         for (Infer.Fn f : ok) {
-            bodies.put(f, function(f));
+            bodies.put(f, function(f) + reuseExtras);
         }
         return null;
     }
@@ -1423,6 +1423,8 @@ final class TypedEmit {
         }
         boolean generator = f.def.scope.hasYield;
         cellsLive = false;
+        reused.clear();
+        reuseExtras.setLength(0);
         trueCells = new TreeSet<String>(f.def.scope.cells);
         trueCells.removeAll(Infer.compOnlyCells(f.def));
         fallbackStores = null;
@@ -1922,9 +1924,21 @@ final class TypedEmit {
             if (fallback == null) {
                 fallback = em.fallbackFrame(sc);
             }
-            String fn = names == null ? null : em.genericDef(fallback, sc, d, names);
+            em.reuseNext = names != null && reusable(d);
+            em.reuseOut = reuseExtras;
+            String fn;
+            try {
+                fn = names == null ? null : em.genericDef(fallback, sc, d, names);
+            } finally {
+                em.reuseNext = false;
+                em.reuseOut = null;
+            }
             if (fn == null) {
                 throw new Unsupported("nested def");
+            }
+            if (em.lastReuse >= 0) {
+                reused.put(d.name, Integer.valueOf(em.lastReuse));
+                em.lastReuse = -1;
             }
             store(new Name(d.name), new E(fn, Ty.OBJECT), b, ind);
             return false;
@@ -8522,7 +8536,7 @@ final class TypedEmit {
                         : new E(unbox(g, rt), rt);
             }
             List<FunctionDef> cand = in.candidates(r.t.cls, a.attr);
-            E xc = cand != null && cand.size() == 1 ? foreignCall(r, a.attr, cand.get(0), args, readOnly(a.value)) : null;
+            E xc = cand != null && cand.size() == 1 ? foreignCall(r, a.attr, cand.get(0), args, readOnly(a.value), c) : null;
             if (xc != null) {
                 return xc;
             }
@@ -9001,7 +9015,141 @@ final class TypedEmit {
     /// is a marker until [#members] writes it, else the generic call it
     /// stands for -- its result held as the typed copy returns it, which
     /// the generic body returns too for the same arguments.
-    private E foreignCall(E r, String attr, FunctionDef m, List<E> args, boolean readRecv) {
+    /// Nested defs of the function being lowered made as a borrowed
+    /// instance (Emitter#reuseSite), by name: a call that only calls the
+    /// function gives it back.
+    private final Map<String, Integer> reused = new HashMap<String, Integer>();
+    /// The classes and methods of those sites, which go with the typed
+    /// body that made them: dropped with it when it falls back.
+    private final StringBuilder reuseExtras = new StringBuilder(); //NOPMD AvoidStringBufferField - per-function output
+
+    /// Whether nested def `d` can be one instance per site, lent to each
+    /// evaluation: its name is bound once, by this def, and read once, as
+    /// a positional argument of a method call -- nothing else can hold the
+    /// function, so the call is the only place it can escape, and the
+    /// typed branch of that call gives it back when the method only calls
+    /// it ([#callOnly]). Its decorators, defaults, docstring and
+    /// annotations would be per evaluation, and a generator outlives the
+    /// call.
+    private boolean reusable(FunctionDef d) {
+        Scope s = cur.def.scope;
+        String n = d.name;
+        Arguments a = d.args;
+        if (!d.decorators.isEmpty() || !a.defaults.isEmpty() || a.vararg != null || a.kwarg != null
+                || !a.kwonly.isEmpty() || d.isAsync || d.scope.hasYield || d.returns != null
+                || !d.body.isEmpty() && d.body.get(0) instanceof ExprStmt
+                        && ((ExprStmt) d.body.get(0)).value instanceof Constant
+                || s.cells.contains(n) || s.globals.contains(n) || s.nonlocals.contains(n)
+                || s.deleted.contains(n) || !Integer.valueOf(1).equals(s.bindings.get(n))) {
+            return false;
+        }
+        for (Arg x : a.positional) {
+            if (x.annotation != null) {
+                return false;
+            }
+        }
+        int[] uses = new int[2];
+        argUses(cur.def.body, n, false, uses);
+        return uses[0] == 1 && uses[1] == 1;
+    }
+
+    /// Counts loads of `n` in `o` (uses[0]) and those that are a plain
+    /// positional argument of a method call (uses[1]), outside nested scopes.
+    private static void argUses(Object o, String n, boolean asArg, int[] uses) {
+        if (o instanceof Name) {
+            if (n.equals(((Name) o).id)) {
+                uses[0]++;
+                if (asArg) {
+                    uses[1]++;
+                }
+            }
+            return;
+        }
+        if (o instanceof Lambda || o instanceof ClassDef || o instanceof Comp) {
+            return;
+        }
+        if (o instanceof FunctionDef) {
+            FunctionDef f = (FunctionDef) o;
+            argUses(f.decorators, n, false, uses);
+            argUses(f.args.defaults, n, false, uses);
+            argUses(f.args.kwDefaults, n, false, uses);
+            return;
+        }
+        if (o instanceof Call) {
+            Call c = (Call) o;
+            argUses(c.func, n, false, uses);
+            boolean method = c.func instanceof Attribute;
+            for (Expr x : c.args) {
+                argUses(x, n, method && x instanceof Name, uses);
+            }
+            for (Keyword k : c.keywords) {
+                argUses(k.value, n, false, uses);
+            }
+            return;
+        }
+        Infer.children(o, x -> argUses(x, n, false, uses));
+    }
+
+    /// Whether method `m` only calls its parameter `i` (after self): never
+    /// stores, returns, passes on, captures or rebinds it, and nothing in
+    /// it reaches its frame's locals -- so a function handed there is free
+    /// again once the call returns.
+    private static boolean callOnly(FunctionDef m, int i) {
+        Arguments a = m.args;
+        if (i + 1 >= a.positional.size() || m.isAsync || m.scope.hasYield) {
+            return false;
+        }
+        String p = a.positional.get(i + 1).name;
+        Scope s = m.scope;
+        if (s.cells.contains(p) || s.deleted.contains(p) || s.globals.contains(p) || s.nonlocals.contains(p)
+                || s.bindings.containsKey(p) && s.bindings.get(p).intValue() > (s.params.contains(p) ? 1 : 0)) {
+            return false;
+        }
+        boolean[] ok = {true};
+        callOnlyScan(m.body, p, ok);
+        return ok[0];
+    }
+
+    private static void callOnlyScan(Object o, String p, boolean[] ok) {
+        if (!ok[0]) {
+            return;
+        }
+        if (o instanceof Name) {
+            String id = ((Name) o).id;
+            if (p.equals(id) || "locals".equals(id) || "vars".equals(id) || "eval".equals(id) || "exec".equals(id)) {
+                ok[0] = false;
+            }
+            return;
+        }
+        if (o instanceof Call && ((Call) o).func instanceof Name && p.equals(((Name) ((Call) o).func).id)) {
+            Call c = (Call) o;
+            callOnlyScan(c.args, p, ok);
+            for (Keyword k : c.keywords) {
+                callOnlyScan(k.value, p, ok);
+            }
+            return;
+        }
+        Infer.children(o, x -> callOnlyScan(x, p, ok));
+    }
+
+    /// The give-back of a function borrowed by `c` (see [#reused]) when
+    /// `m`, the method the typed branch runs, only calls it: {site, the
+    /// argument's Java code}, else null.
+    private String[] giveBack(Call c, FunctionDef m, List<E> args) {
+        if (reused.isEmpty() || m == null) {
+            return null;
+        }
+        for (int i = 0; i < c.args.size() && i < args.size(); i++) {
+            Expr x = c.args.get(i);
+            Integer k = x instanceof Name ? reused.get(((Name) x).id) : null;
+            if (k != null && callOnly(m, i)) {
+                return new String[] {k.toString(), args.get(i).c};
+            }
+        }
+        return null;
+    }
+
+    private E foreignCall(E r, String attr, FunctionDef m, List<E> args, boolean readRecv, Call call) {
         Layouts.Cls res = Layouts.resolver(r.t.cls, attr);
         Infer.Fn f = in.anyFn(m);
         if (res == null || res.home == in.layouts || res.typed == null || f == null || f.guessRet != null //NOPMD CompareObjectsWithEquals - identity is meant
@@ -9030,7 +9178,8 @@ final class TypedEmit {
         String fb = rt.k == Ty.K.INT ? "Typed.retObj(" + g + ")" : "Object".equals(jt(rt)) ? g : unbox(g, rt);
         String id = "XC" + (foreignIds++) + "_";
         String cls = res.ref.substring(0, res.ref.lastIndexOf('.'));
-        foreign.put(id, new String[] {recv, cls, al, fb});
+        String[] gb = giveBack(call, m, args);
+        foreign.put(id, gb == null ? new String[] {recv, cls, al, fb} : new String[] {recv, cls, al, fb, gb[0], gb[1]});
         foreignFn.put(id, f);
         foreignHome.put(id, res.typed);
         return result(f, "/*" + id + "*/" + fb + "/*" + id + "*/");
@@ -9062,8 +9211,17 @@ final class TypedEmit {
                 o.append(fb);
             } else {
                 String al = resolveForeign(x[2]);
-                o.append('(').append(x[0]).append(".cls.patched ? ").append(fb).append(" : ").append(x[1]).append('.')
-                        .append(name).append('(').append(x[0]).append(al.isEmpty() ? "" : ", " + al).append("))");
+                o.append('(').append(x[0]).append(".cls.patched ? ").append(fb).append(" : ");
+                if (x.length > 4) {
+                    // The function this call borrowed goes back to its site.
+                    o.append("KF").append(x[4]).append('(');
+                }
+                o.append(x[1]).append('.').append(name).append('(').append(x[0]).append(al.isEmpty() ? "" : ", " + al)
+                        .append(')');
+                if (x.length > 4) {
+                    o.append(", ").append(x[5]).append(')');
+                }
+                o.append(')');
             }
             i = end + close.length();
         }

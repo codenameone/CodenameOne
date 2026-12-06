@@ -2803,6 +2803,9 @@ public final class Emitter {
         }
         boolean bodyOnly = inlineCalled;
         inlineCalled = false;
+        boolean reuse = reuseNext;
+        reuseNext = false;
+        lastReuse = -1;
         boolean async = nextAsync;
         nextAsync = false;
         boolean generator = body != null && removed == null && (async || fs.hasYield);
@@ -3092,7 +3095,34 @@ public final class Emitter {
             // constructor arguments go to the class, and no PyFunction wraps
             // a separate body object.
             boolean self = direct && !bodyOnly;
-            if (self) {
+            List<String[]> caps = reuse && self && !generator && sig.indexOf("new PyFunction(") == 0
+                    ? reuseCaptures(fs, sig + "\n" + pro + b) : null;
+            if (caps != null) {
+                // One instance per site, borrowed for each evaluation
+                // (TypedEmit#reusable): a named class whose captures are
+                // fields set on each borrowing.
+                reuseId = fusedCount++;
+                String kc = "KR" + reuseId;
+                StringBuilder out = reuseOut != null ? reuseOut : fields;
+                out.append("    static final class ").append(kc).append(" extends ")
+                        .append(ec != null ? ec : "PyFunction.Fn" + names.size()).append(" {\n");
+                for (String[] c : caps) {
+                    out.append("        ").append(c[1]).append(' ').append(c[0]).append(";\n");
+                }
+                out.append("        ").append(kc).append("() {\n            super(")
+                        .append(sig.substring("new PyFunction(".length(), sig.length() - 2)).append(");\n        }\n");
+                out.append("        public Object run(").append(plist).append(") {\n").append(pro).append(b)
+                        .append("        }\n");
+                if (ec != null) {
+                    for (String line : typedEmit.entryMethod(ef).split("\n")) {
+                        out.append("    ").append(line).append('\n');
+                    }
+                }
+                out.append("    }\n");
+                reuseCaps = caps;
+                r.setLength(0);
+                r.append("new ").append(kc).append("()");
+            } else if (self) {
                 r.setLength(0);
                 r.append(sig.toString().replaceFirst("^new PyFunction\\(", "new " + java.util.regex.Matcher.quoteReplacement(
                         ec != null ? ec : "PyFunction.Fn" + names.size()) + "("));
@@ -3102,9 +3132,11 @@ public final class Emitter {
                 r.append("new ").append(ec != null ? ec : "PyFunction.Body" + (direct ? String.valueOf(names.size()) : ""))
                         .append("() { public Object run(").append(plist).append(") {\n").append(pro).append(b);
             }
-            indent(r, ind - 1);
-            r.append("}");
-            if (ec != null) {
+            if (caps == null) {
+                indent(r, ind - 1);
+                r.append("}");
+            }
+            if (ec != null && caps == null) {
                 r.append('\n');
                 for (String line : typedEmit.entryMethod(ef).split("\n")) {
                     indent(r, ind - 1);
@@ -3112,7 +3144,9 @@ public final class Emitter {
                 }
                 indent(r, ind - 1);
             }
-            r.append(self ? "}" : "})");
+            if (caps == null) {
+                r.append(self ? "}" : "})");
+            }
         }
         if (bodyOnly) {
             // Without the PyFunction( this opened, its closing parenthesis goes too.
@@ -3173,7 +3207,94 @@ public final class Emitter {
         if (defField != null) {
             r.insert(0, "(" + defField + " = ").append(")");
         }
+        if (reuseCaps != null) {
+            List<String[]> caps = reuseCaps;
+            reuseCaps = null;
+            return reuseSite(reuseId, caps, r.toString());
+        }
         return r.toString();
+    }
+
+    /// Set by TypedEmit before it makes a nested def whose function only
+    /// one call sees (TypedEmit#reusable); [#lastReuse] then says whether
+    /// [#function] made it a borrowed instance, and of which site.
+    boolean reuseNext;
+    int lastReuse = -1;
+    /// Where those sites' classes go: the typed body asking, else the module.
+    StringBuilder reuseOut; //NOPMD AvoidStringBufferField - output redirection
+    private int reuseId;
+    private List<String[]> reuseCaps;
+
+    /// The cells of enclosing functions that `text`, a closure's code,
+    /// names, as {Java name, Java type}: the fields of its reused instance.
+    /// Null when the code names any other local of theirs, which a field
+    /// would not carry.
+    private List<String[]> reuseCaptures(Scope fs, String text) {
+        if (!fs.children.isEmpty()) {
+            // A nested function would read the fields when it runs, which
+            // may be after the instance was lent to another evaluation.
+            return null;
+        }
+        Map<String, String[]> known = new LinkedHashMap<String, String[]>();
+        Set<String> ids = new HashSet<String>();
+        for (Scope s = fs.parent; s != null; s = s.parent) {
+            if (!s.isFunctionLike()) {
+                continue;
+            }
+            ids.add(String.valueOf(id(s)));
+            for (String n : s.cells) {
+                String t = cellVar(s, n);
+                known.put(t, new String[] {t, boundCell(s, n) ? "Object" : "Object[]"});
+            }
+        }
+        List<String[]> out = new ArrayList<String[]>();
+        Set<String> seen = new HashSet<String>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b[a-z]+([0-9]+)_[A-Za-z0-9_$]+").matcher(text);
+        while (m.find()) {
+            if (!ids.contains(m.group(1))) {
+                continue;
+            }
+            String[] k = known.get(m.group());
+            if (k == null) {
+                return null;
+            }
+            if (seen.add(k[0])) {
+                out.add(k);
+            }
+        }
+        return out;
+    }
+
+    /// The borrowing of reused site `k`: its cache, the method that takes
+    /// the instance from it (making one when it is empty or lent out) and
+    /// sets the captures, and the one that gives it back after a call that
+    /// only called it.
+    private String reuseSite(int k, List<String[]> caps, String make) {
+        String kc = "KR" + k;
+        StringBuilder out = reuseOut != null ? reuseOut : fields;
+        StringBuilder ps = new StringBuilder();
+        StringBuilder as = new StringBuilder();
+        StringBuilder set = new StringBuilder();
+        StringBuilder clear = new StringBuilder();
+        for (String[] c : caps) {
+            ps.append(ps.length() == 0 ? "" : ", ").append(c[1]).append(' ').append(c[0]);
+            as.append(as.length() == 0 ? "" : ", ").append(c[0]);
+            set.append("        f.").append(c[0]).append(" = ").append(c[0]).append(";\n");
+            clear.append("        f.").append(c[0]).append(" = null;\n");
+        }
+        out.append("    private static ").append(kc).append(" KC").append(k).append(";\n");
+        out.append("    static ").append(kc).append(" KA").append(k).append('(').append(ps).append(") {\n")
+                .append("        ").append(kc).append(" f = KC").append(k).append(";\n")
+                .append("        if (f == null) {\n            f = (").append(kc).append(") ").append(make).append(";\n")
+                .append("        } else {\n            KC").append(k).append(" = null;\n        }\n")
+                .append(set).append("        return f;\n    }\n");
+        for (String t : new String[] {"Object", "long", "double", "boolean"}) {
+            out.append("    static ").append(t).append(" KF").append(k).append('(').append(t).append(" r, Object o) {\n")
+                    .append("        ").append(kc).append(" f = (").append(kc).append(") o;\n").append(clear)
+                    .append("        KC").append(k).append(" = f;\n        return r;\n    }\n");
+        }
+        lastReuse = k;
+        return "KA" + k + "(" + as + ")";
     }
 
     /// Whether the only uses of `**name` in a body pass it on as `**name` in a
