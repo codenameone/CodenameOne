@@ -142,7 +142,6 @@ public final class PyFunction extends PyObject {
     private static final Object UNBOUND = new Object();
 
     public final String name;
-    private String qualname;
     final String[] params;
     final int positional;
     final boolean varArgs;
@@ -160,10 +159,79 @@ public final class PyFunction extends PyObject {
     /// the same reference: a function object is made per closure, and those
     /// fields were most of its size.
     byte arity = -1;
-    /// The `pure` bodies ([#pure]): a function may carry a double one
-    /// (`PureD*`) and a long one (`PureL*`) together, so one slot each.
-    private Object pureD;
-    private Object pureL;
+    /// What a `def` site knows that is the same for every function object
+    /// it makes: one per site, shared ([#site]), so a closure made per call
+    /// does not carry nine references nothing reads on a call. A write
+    /// through any setter copies it first ([#metaW]).
+    public static final class Meta {
+        String qualname;
+        Object module;
+        Object doc;
+        Body0 annotationThunk;
+        String annotationTable;
+        PyModule annotationModule;
+        /// The `pure` bodies ([#pure]): a function may carry a double one
+        /// (`PureD*`) and a long one (`PureL*`) together, so one slot each.
+        Object pureD;
+        Object pureL;
+        /// See [PyFunction#constant(Object)].
+        Object constant;
+
+        Meta copy() {
+            Meta m = new Meta();
+            m.qualname = qualname;
+            m.module = module;
+            m.doc = doc;
+            m.annotationThunk = annotationThunk;
+            m.annotationTable = annotationTable;
+            m.annotationModule = annotationModule;
+            m.pureD = pureD;
+            m.pureL = pureL;
+            m.constant = constant;
+            return m;
+        }
+    }
+
+    private static final Meta NO_META = new Meta();
+    private Meta meta;
+    private boolean metaShared;
+
+    /// The site data for reading; never null.
+    private Meta metaR() {
+        Meta m = meta;
+        return m == null ? NO_META : m;
+    }
+
+    /// The site data for writing: this function's own copy.
+    private Meta metaW() {
+        Meta m = meta;
+        if (m == null) {
+            m = new Meta();
+            meta = m;
+        } else if (metaShared) {
+            m = m.copy();
+            meta = m;
+            metaShared = false;
+        }
+        return m;
+    }
+
+    /// Attaches the site data a `def` site shares between the functions it
+    /// makes: `qualname` (null when it is the name) and `__module__`, kept
+    /// in `cache[i]` on first use. In place of `qual(q).inModule(m)`, which
+    /// gave every closure its own copy.
+    public PyFunction site(Meta[] cache, int i, String q, Object module) {
+        Meta m = cache[i];
+        if (m == null || m.module != module) { //NOPMD CompareObjectsWithEquals - identity is meant
+            m = new Meta();
+            m.qualname = q;
+            m.module = module;
+            cache[i] = m;
+        }
+        meta = m;
+        metaShared = true;
+        return this;
+    }
 
     /// [#body], adapting the typed entry the first time it is asked for.
     private Body body() {
@@ -642,63 +710,63 @@ public final class PyFunction extends PyObject {
     }
 
     public PyFunction pure(PureD1 p) {
-        pureD = p;
+        metaW().pureD = p;
         return this;
     }
 
     public PyFunction pure(PureD2 p) {
-        pureD = p;
+        metaW().pureD = p;
         return this;
     }
 
     public PyFunction pure(PureD3 p) {
-        pureD = p;
+        metaW().pureD = p;
         return this;
     }
 
     public PyFunction pure(PureD4 p) {
-        pureD = p;
+        metaW().pureD = p;
         return this;
     }
 
     public PyFunction pure(PureL1 p) {
-        pureL = p;
+        metaW().pureL = p;
         return this;
     }
 
     public PyFunction pure(PureL2 p) {
-        pureL = p;
+        metaW().pureL = p;
         return this;
     }
 
     double callL1(long a) {
-        if (pureL instanceof PureL1) {
-            return ((PureL1) pureL).run(a);
+        if (metaR().pureL instanceof PureL1) {
+            return ((PureL1) metaR().pureL).run(a);
         }
-        return pureD instanceof PureD1 ? ((PureD1) pureD).run(Long.valueOf(a)) : Double.NaN;
+        return metaR().pureD instanceof PureD1 ? ((PureD1) metaR().pureD).run(Long.valueOf(a)) : Double.NaN;
     }
 
     double callL2(long a, long b) {
-        if (pureL instanceof PureL2) {
-            return ((PureL2) pureL).run(a, b);
+        if (metaR().pureL instanceof PureL2) {
+            return ((PureL2) metaR().pureL).run(a, b);
         }
-        return pureD instanceof PureD2 ? ((PureD2) pureD).run(Long.valueOf(a), Long.valueOf(b)) : Double.NaN;
+        return metaR().pureD instanceof PureD2 ? ((PureD2) metaR().pureD).run(Long.valueOf(a), Long.valueOf(b)) : Double.NaN;
     }
 
     double callD1(Object a) {
-        return pureD instanceof PureD1 ? ((PureD1) pureD).run(a) : Double.NaN;
+        return metaR().pureD instanceof PureD1 ? ((PureD1) metaR().pureD).run(a) : Double.NaN;
     }
 
     double callD2(Object a, Object b) {
-        return pureD instanceof PureD2 ? ((PureD2) pureD).run(a, b) : Double.NaN;
+        return metaR().pureD instanceof PureD2 ? ((PureD2) metaR().pureD).run(a, b) : Double.NaN;
     }
 
     double callD3(Object a, Object b, Object c) {
-        return pureD instanceof PureD3 ? ((PureD3) pureD).run(a, b, c) : Double.NaN;
+        return metaR().pureD instanceof PureD3 ? ((PureD3) metaR().pureD).run(a, b, c) : Double.NaN;
     }
 
     double callD4(Object a, Object b, Object c, Object d) {
-        return pureD instanceof PureD4 ? ((PureD4) pureD).run(a, b, c, d) : Double.NaN;
+        return metaR().pureD instanceof PureD4 ? ((PureD4) metaR().pureD).run(a, b, c, d) : Double.NaN;
     }
 
     /// The common shape: positional parameters only, no defaults.
@@ -721,35 +789,28 @@ public final class PyFunction extends PyObject {
         return "<function " + name + ">";
     }
 
-    /// The docstring, or null for none.
-    private Object doc;
-    /// Builds the annotations as name/value pairs; run once, on first read.
-    private Body0 annotationThunk;
 
     /// Attaches what `def` knows besides the code: the docstring and the
     /// annotations, which are built on first read of `__annotations__`.
     public static Object meta(Object fn, Object doc, Body0 annotations) {
         if (fn instanceof PyFunction) {
             PyFunction f = (PyFunction) fn;
-            f.doc = doc;
-            f.annotationThunk = annotations;
+            Meta m = f.metaW();
+            m.doc = doc;
+            m.annotationThunk = annotations;
         }
         return fn;
     }
 
-    /// The annotations as the program [Annotations#build] runs, and the
-    /// module whose names it reads: what most functions have in place of a
-    /// thunk.
-    private String annotationTable;
-    private PyModule annotationModule;
 
     /// As [#meta(Object, Object, Body0)], the annotations a table.
     public static Object meta(Object fn, Object doc, PyModule module, String annotations) {
         if (fn instanceof PyFunction) {
             PyFunction f = (PyFunction) fn;
-            f.doc = doc;
-            f.annotationTable = annotations;
-            f.annotationModule = module;
+            Meta m = f.metaW();
+            m.doc = doc;
+            m.annotationTable = annotations;
+            m.annotationModule = module;
         }
         return fn;
     }
@@ -767,21 +828,18 @@ public final class PyFunction extends PyObject {
 
     int kindFlags;
 
-    /// `__module__`: the module the `def` ran in, null for a function made
-    /// by the runtime itself.
-    private Object module;
 
     /// Sets `__module__`, which pickle-free code still reads: `repr` of a
     /// class built by a decorator, `functools.wraps`, registries keyed by
     /// `f"{f.__module__}.{f.__qualname__}"`. Not `mod`: that is `%`.
     public PyFunction inModule(Object m) {
-        module = m;
+        metaW().module = m;
         return this;
     }
 
     /// Sets `__qualname__` where it is not just the name.
     public PyFunction qual(String q) {
-        qualname = q;
+        metaW().qualname = q;
         return this;
     }
 
@@ -789,12 +847,14 @@ public final class PyFunction extends PyObject {
     /// body being nothing but `return True` or `return False`; null for
     /// any other. bs4's `Tag.__bool__`: a truth test of an instance reads
     /// it (PyType#truthConst) rather than calling the function.
-    Object constant;
+    Object constant() {
+        return metaR().constant;
+    }
 
     /// Marks this function as one that only returns `value` (see
     /// [#constant]).
     public PyFunction constant(Object value) {
-        constant = value;
+        metaW().constant = value;
         return this;
     }
 
@@ -816,7 +876,8 @@ public final class PyFunction extends PyObject {
     }
 
     private String qn() {
-        return qualname != null ? qualname : name;
+        String q = metaR().qualname;
+        return q != null ? q : name;
     }
 
     @Override
@@ -833,9 +894,9 @@ public final class PyFunction extends PyObject {
             case "__qualname__":
                 return qn();
             case "__doc__":
-                return doc != null ? doc : Py.NONE;
+                return metaR().doc != null ? metaR().doc : Py.NONE;
             case "__module__":
-                return module != null ? module : Py.NONE;
+                return metaR().module != null ? metaR().module : Py.NONE;
             case "__dict__":
                 if (attrs == null) {
                     attrs = new PyDict();
@@ -857,9 +918,10 @@ public final class PyFunction extends PyObject {
             }
             case "__annotations__":
                 PyDict d = new PyDict();
-                if (annotationThunk != null || annotationTable != null) {
-                    Object made = annotationTable != null
-                            ? Annotations.build(annotationModule, annotationTable) : annotationThunk.run();
+                Meta am = metaR();
+                if (am.annotationThunk != null || am.annotationTable != null) {
+                    Object made = am.annotationTable != null
+                            ? Annotations.build(am.annotationModule, am.annotationTable) : am.annotationThunk.run();
                     Object[] kv = made instanceof Object[] ? (Object[]) made : Py.NO_ARGS;
                     for (int i = 0; i < kv.length; i += 2) {
                         d.setItem(kv[i], kv[i + 1]);

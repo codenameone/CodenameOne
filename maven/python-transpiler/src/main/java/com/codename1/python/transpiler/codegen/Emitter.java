@@ -3064,13 +3064,15 @@ public final class Emitter {
             }
         }
         String q = qualname(fs);
-        if (!q.equals(name)) {
-            r.append(".qual(").append(javaString(q)).append(")");
-        }
         if (args.kwarg != null && kwForwardOnly(args.kwarg.name, body != null ? body : exprBody)) {
             r.append(".kwShared()");
         }
-        r.append(".inModule(G[0])");
+        // The qualname and module are the same for every function this
+        // site makes: one shared PyFunction.Meta, made on first use, rather
+        // than a copy per closure.
+        String site = "FM" + fusedCount++;
+        fields.append("    private static final PyFunction.Meta[] ").append(site).append(" = new PyFunction.Meta[1];\n");
+        r.append(".site(").append(site).append(", 0, ").append(q.equals(name) ? "null" : javaString(q)).append(", G[0])");
         String k = constantBool(args, body);
         if (k != null) {
             r.append(".constant(").append(k).append(")");

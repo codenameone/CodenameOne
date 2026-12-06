@@ -1634,7 +1634,7 @@ public final class PyType extends PyObject {
     void truthMethods() {
         truthBool = lookup("__bool__");
         truthLen = truthBool == null ? lookup("__len__") : null;
-        truthConst = truthBool instanceof PyFunction ? ((PyFunction) truthBool).constant : null;
+        truthConst = truthBool instanceof PyFunction ? ((PyFunction) truthBool).constant() : null;
         // A builtin's own __bool__, or (str, list, dict: no __bool__) its
         // own __len__, both answer the truth of the value an instance wraps.
         // A Python override is a function, never a builtin.
