@@ -117,6 +117,8 @@ public final class OidcClient {
     private String clientId;
     private String clientSecret;
     private String redirectUri;
+    /// The IPv4 loopback address a loopback redirect URI may name (RFC 8252, section 7.3).
+    private static final String LOOPBACK_ADDRESS = "127.0.0.1"; // NOPMD AvoidUsingHardCodedIP - the loopback interface, by definition
     private String loopbackRedirectUri;
     private String loopbackHost;
     private int loopbackPort;
@@ -293,7 +295,7 @@ public final class OidcClient {
                 port = -1;
             }
         }
-        if (!("127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host)) || port < 0 || port > 65535
+        if (!(LOOPBACK_ADDRESS.equals(host) || "localhost".equalsIgnoreCase(host)) || port < 0 || port > 65535
                 || (colon >= 0 && port == 0)) {
             throw new IllegalArgumentException("A loopback redirect URI is http://127.0.0.1/<path> "
                     + "or http://localhost/<path>, with no query or fragment: " + loopbackRedirectUri);
