@@ -40,6 +40,8 @@ public final class LocalStorageProvider implements StorageProvider {
     static final String EXT = ".cn1office";
     private static final String RECENT = "recent-files.txt";
     private static final int MAX_RECENT = 50;
+    // when each remembered file was opened, read from and written to the recent list
+    private final java.util.Map<String, Long> openedAt = new java.util.HashMap<String, Long>();
     private static final Comparator<FileEntry> NEWEST_FIRST = new NewestFirst();
     private final String dir;
 
@@ -94,6 +96,7 @@ public final class LocalStorageProvider implements StorageProvider {
         List<String> paths = recent();
         paths.remove(path);
         paths.add(0, path);
+        openedAt.put(path, Long.valueOf(System.currentTimeMillis()));
         while (paths.size() > MAX_RECENT) {
             paths.remove(paths.size() - 1);
         }
@@ -125,17 +128,65 @@ public final class LocalStorageProvider implements StorageProvider {
             int nl = text.indexOf('\n', start);
             int end = nl < 0 ? text.length() : nl;
             if (end > start) {
-                out.add(text.substring(start, end));
+                // "path TAB time it was opened"; a line written before the time was kept
+                // has the path alone
+                String line = text.substring(start, end);
+                int tab = line.indexOf('\t');
+                String path = tab < 0 ? line : line.substring(0, tab);
+                if (tab >= 0) {
+                    try {
+                        openedAt.put(path, Long.valueOf(Long.parseLong(line.substring(tab + 1))));
+                    } catch (NumberFormatException badTime) {
+                        openedAt.remove(path);
+                    }
+                }
+                out.add(path);
             }
             start = end + 1;
         }
         return out;
     }
 
+    // when a remembered file was last changed: its modification time where the platform
+    // reports one, else when it was opened here. The iOS and Mac ports answer 0 for every
+    // file (their modification-date call is compiled out unless the app declares Apple's
+    // file timestamp API reason), and 0 is January 1, 1970
+    private long recentTime(FileSystemStorage fs, String path) {
+        return recentTime(fs.getLastModified(path), openedAt.get(path), System.currentTimeMillis());
+    }
+
+    static long recentTime(long modified, Long opened, long now) {
+        if (modified > 0) {
+            return modified;
+        }
+        return opened == null ? now : opened.longValue();
+    }
+
+    /// When a file opened from elsewhere on the device was opened here, as the recent
+    /// list keeps it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file's path
+    ///
+    /// #### Returns
+    ///
+    /// milliseconds since the epoch, or 0 when it is not on the list
+    public long openedAt(String path) {
+        recent();
+        Long t = openedAt.get(path);
+        return t == null ? 0 : t.longValue();
+    }
+
     private void writeRecent(List<String> paths) {
         StringBuilder b = new StringBuilder();
         for (String p : paths) {
-            b.append(p).append('\n');
+            b.append(p);
+            Long t = openedAt.get(p);
+            if (t != null) {
+                b.append('\t').append(t.longValue());
+            }
+            b.append('\n');
         }
         try (OutputStream out = fs().openOutputStream(dir + RECENT)) {
             out.write(b.toString().getBytes("UTF-8"));
@@ -175,7 +226,7 @@ public final class LocalStorageProvider implements StorageProvider {
             if (fs.exists(p)) {
                 String name = p.substring(lastSlash(p) + 1);
                 int dot = name.lastIndexOf('.');
-                FileEntry entry = new FileEntry(p, dot > 0 ? name.substring(0, dot) : name, fs.getLastModified(p));
+                FileEntry entry = new FileEntry(p, dot > 0 ? name.substring(0, dot) : name, recentTime(fs, p));
                 out.add(entry.format(dot > 0 ? name.substring(dot + 1) : ""));
             }
         }

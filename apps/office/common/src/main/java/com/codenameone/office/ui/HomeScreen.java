@@ -237,8 +237,7 @@ public final class HomeScreen {
                 delete.setName("delete-" + fe.getId());
                 delete.setAccessibilityText("Delete " + fe.getTitle());
                 delete.addActionListener(ev -> host.delete(fe));
-                Component card = BoxLayout.encloseY(fileCard(fe, now, () -> host.open(fe)),
-                        FlowLayout.encloseRight(delete));
+                Component card = withDelete(fileCard(fe, now, () -> host.open(fe)), delete);
                 cards.add(card);
                 titles.add(fe.getTitle() == null ? "" : fe.getTitle());
                 recent.add(card);
@@ -386,6 +385,30 @@ public final class HomeScreen {
             default:
                 return "Reports and notes";
         }
+    }
+
+    /// A file card with its delete button laid over the card's bottom right corner,
+    /// inside the card's outline. A sibling over the card rather than a child of it: the
+    /// card's lead component takes every press inside the card, so a child button would
+    /// open the file instead of deleting it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fileCard`: the card
+    ///
+    /// - `delete`: the delete button
+    ///
+    /// #### Returns
+    ///
+    /// the two, layered
+    static Container withDelete(Component fileCard, Component delete) {
+        LayeredLayout layers = new LayeredLayout();
+        Container c = new Container(layers);
+        c.add(fileCard);
+        c.add(delete);
+        // pinned to the bottom right at its own size, so it covers nothing else of the card
+        layers.setInsets(delete, "auto 0 0 auto");
+        return c;
     }
 
     private static Component fileCard(FileEntry fe, long now, final Runnable action) {

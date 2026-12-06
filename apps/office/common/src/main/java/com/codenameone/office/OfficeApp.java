@@ -78,7 +78,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /// Codename One Office: the file list and the editor shell.
-public class OfficeApp extends Lifecycle {
+public class OfficeApp extends Lifecycle implements com.codename1.system.URLCallback {
     private static final java.util.Random RANDOM = new java.util.Random();
     // made in runApp: the simulator constructs the main class before Codename One
     // starts, and local storage asks the platform for the app's home directory
@@ -89,6 +89,20 @@ public class OfficeApp extends Lifecycle {
     // the file open in an editor, written before the app goes to the background
     private OpenDoc openDoc;
     private final List<com.codename1.ai.Tool> tools = EditorTools.create(current, this::openPath);
+    // documents Finder (or another app) asks this one to open, cold launch and warm
+    private final ExternalOpens externalOpens = new ExternalOpens(this::openPath);
+
+    /// A URL the platform asks the app to handle: a document opened from Finder or
+    /// with `open -a` arrives here as a `file://` URL. Called off the EDT on some
+    /// ports, so the open itself is moved onto it.
+    @Override
+    public boolean shouldApplicationHandleURL(final String url, String caller) {
+        if (ExternalOpens.toPath(url) == null) {
+            return false;
+        }
+        CN.callSerially(() -> externalOpens.deliver(url));
+        return true;
+    }
 
     @Override
     public void start() {
@@ -112,6 +126,12 @@ public class OfficeApp extends Lifecycle {
 
     @Override
     public void runApp() {
+        // a document that launched the app; consumed so a later start does not reopen it
+        String launchArg = CN.getProperty("AppArg", null);
+        if (ExternalOpens.toPath(launchArg) != null) {
+            externalOpens.launch(launchArg);
+            CN.setProperty("AppArg", null);
+        }
         fitWindow();
         storage = new LocalStorageProvider();
         Appearance.apply();
@@ -141,10 +161,12 @@ public class OfficeApp extends Lifecycle {
                     setUpDevice();
                 }
                 showFiles();
+                externalOpens.ready();
             });
             return;
         }
         showFiles();
+        externalOpens.ready();
     }
 
     private static final String SERVER = "server";
