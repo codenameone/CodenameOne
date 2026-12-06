@@ -4343,7 +4343,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// the snapshot
     @Override
     public TextInputGeometry getGeometrySnapshot() {
-        return TextInputGeometry.capture(this);
+        return TextInputGeometry.measure(this);
     }
 
     /// The length of the caret's paragraph.
