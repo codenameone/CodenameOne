@@ -284,6 +284,9 @@ public final class PythonTranspiler {
         // The openpyxl aliases DeclarativeMap left become properties
         // (AliasLowering).
         com.codename1.python.transpiler.codegen.AliasLowering.rewrite(trees);
+        // A lambda handed to a call in a function becomes a local def, which
+        // the typed emitter compiles (LambdaLowering).
+        com.codename1.python.transpiler.codegen.LambdaLowering.rewrite(trees);
         // setattr(obj, x.tagname, v) over a class-literal attribute becomes a
         // per-class store method (LiteralAttrStore).
         // The bundled modules are added later (addStdlib); resolve them on

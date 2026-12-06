@@ -85,6 +85,9 @@ public final class SiteCloneLowering {
         if (name == null || !name.contains("__cn1")) {
             return name;
         }
+        if (name.startsWith(LambdaLowering.PREFIX)) {
+            return "<lambda>";
+        }
         // `C__cn1G_k`: class C copied for the k-th site of group G.
         if (COPY_NAME.matcher(name).matches()) {
             return name.substring(0, name.indexOf("__cn1"));
