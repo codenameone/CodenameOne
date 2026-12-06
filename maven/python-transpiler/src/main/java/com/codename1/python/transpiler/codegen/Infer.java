@@ -3123,7 +3123,9 @@ final class Infer {
         if (f.scope.assigned.contains(self) || f.args.vararg != null && f.args.vararg.name.equals(self)) {
             return r;
         }
-        definiteIn(f.body, new InitWalk(k, owner, self, seen), r);
+        InitWalk w = new InitWalk(k, owner, self, seen);
+        w.scope = f.scope;
+        definiteIn(f.body, w, r);
         return r;
     }
 
@@ -3174,6 +3176,8 @@ final class Infer {
         final Layouts.Cls owner;
         final String self;
         final Set<Layouts.Cls> seen;
+        /// The scope of the `__init__` walked: what `super` resolves to there.
+        Scope scope;
 
         InitWalk(Layouts.Cls k, Layouts.Cls owner, String self, Set<Layouts.Cls> seen) {
             this.k = k;
@@ -3272,6 +3276,26 @@ final class Infer {
                 boolean clean = base != null && isAncestor(base, w.owner);
                 for (int i = 1; i < c.args.size() && clean; i++) {
                     clean = observesNothing(c.args.get(i), w, r);
+                }
+                if (clean) {
+                    Set<String> up = initDefinite(base, w.seen);
+                    r.addAll(up);
+                    return up.contains(EXTRA) ? InitEnd.STOP : InitEnd.ON;
+                }
+            }
+            // `super().__init__(...)`: with one base per class on the whole
+            // chain, the next class after the owner is its compiled parent.
+            // DeltaBlue's _Plan(Vector) left every Vector field untyped.
+            if (c.func instanceof Attribute && "__init__".equals(((Attribute) c.func).attr)
+                    && ((Attribute) c.func).value instanceof Call && c.keywords.isEmpty()) {
+                Call sup = (Call) ((Attribute) c.func).value;
+                Layouts.Cls base = w.owner.parent;
+                boolean clean = base != null && sup.func instanceof Name && "super".equals(((Name) sup.func).id)
+                        && sup.args.isEmpty() && sup.keywords.isEmpty() && w.scope != null
+                        && w.scope.resolve("super") == Scope.Binding.BUILTIN
+                        && singleChain(w.owner);
+                for (int i = 0; i < c.args.size() && clean; i++) {
+                    clean = !(c.args.get(i) instanceof Starred) && observesNothing(c.args.get(i), w, r);
                 }
                 if (clean) {
                     Set<String> up = initDefinite(base, w.seen);
