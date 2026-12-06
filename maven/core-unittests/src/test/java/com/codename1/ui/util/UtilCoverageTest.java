@@ -451,6 +451,28 @@ class UtilCoverageTest extends UITestBase {
         }
     }
 
+    @FormTest
+    void glassTutorialClosesWhenCloserRunsBeforeShowOn() {
+        // Forces the interleaving behind the intermittent timeout: the closer is
+        // already in the serial queue when showOn starts, so showModal's flushEdt
+        // pumps the queue with the closer in it. A closer that re-queued itself
+        // with callSerially kept that queue non-empty, flushEdt spun until the
+        // closer's deadline, and the dialog then opened with nothing left to
+        // close it.
+        final Form form = new Form();
+        form.show();
+        final boolean[] finished = new boolean[1];
+        startCloser(finished);
+        CN.callSerially(new Runnable() {
+            public void run() {
+                new GlassTutorial().showOn(form);
+                finished[0] = true;
+            }
+        });
+        waitUntil(finished);
+        assertTrue(finished[0], "showOn returned once its dialog closed");
+    }
+
     /// Close showOn's modal dialog and wait until showOn has returned.
     ///
     /// The test thread is the EDT, so the first wait enters showOn's modal loop
@@ -461,6 +483,15 @@ class UtilCoverageTest extends UITestBase {
     /// therefore re-queues ITSELF, so it keeps firing from inside the modal
     /// loop until showOn has returned.
     private static void closeDialogUntil(final boolean[] finished) {
+        startCloser(finished);
+        waitUntil(finished);
+    }
+
+    /// Re-arms itself through a timer rather than callSerially: showModal starts
+    /// with flushEdt, which pumps until the serial queue is empty, so a closer
+    /// that re-queued itself directly kept flushEdt spinning until the deadline
+    /// whenever it was queued before showOn ran.
+    private static void startCloser(final boolean[] finished) {
         final long deadline = System.currentTimeMillis() + 4000;
         CN.callSerially(new Runnable() {
             public void run() {
@@ -473,9 +504,13 @@ class UtilCoverageTest extends UITestBase {
                 if (current instanceof Dialog) {
                     ((Dialog) current).dispose();
                 }
-                CN.callSerially(this);
+                CN.setTimeout(20, this);
             }
         });
+    }
+
+    private static void waitUntil(final boolean[] finished) {
+        final long deadline = System.currentTimeMillis() + 4500;
         while (!finished[0] && System.currentTimeMillis() < deadline) {
             TestUtils.waitFor(20);
         }
