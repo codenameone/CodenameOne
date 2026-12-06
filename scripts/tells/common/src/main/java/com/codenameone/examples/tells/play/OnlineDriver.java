@@ -74,6 +74,11 @@ public class OnlineDriver {
         return -1;
     }
 
+    /// The view seat of a server seat, for chat and emotes.
+    public int viewSeat(int server) {
+        return server < 0 ? -1 : seat(server);
+    }
+
     /// The server seat at a view seat.
     public int serverSeat(int viewSeat) {
         return (viewSeat + you) % TableView.SEATS;

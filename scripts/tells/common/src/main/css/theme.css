@@ -281,9 +281,9 @@ Rank {
 }
 /* The action bar at your turn: a frosted strip along the bottom. */
 ActionBar {
-    background-color: rgba(11, 14, 19, 0.90);
-    border-top: 0.15mm solid var(--line);
-    padding: 2mm 3mm 3mm 3mm;
+    background-color: rgba(11, 14, 19, 0.62);
+    border: none;
+    padding: 1.5mm 3mm 3mm 3mm;
 }
 ActFold, ActCall, ActRaise {
     font-family: "native:MainBold";
@@ -374,6 +374,15 @@ ResultNumber {
     text-align: center;
     background-color: transparent;
     padding: 0;
+    margin: 0;
+}
+RoomCode {
+    font-family: "native:MainLight";
+    font-size: 9mm;
+    color: var(--gold);
+    text-align: center;
+    background-color: transparent;
+    padding: 2mm 0 0 0;
     margin: 0;
 }
 ResultUnit {

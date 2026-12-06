@@ -82,8 +82,10 @@ public final class HomeForm extends Form {
             menu.add(Ui.button("Console", "Plain", "console", e -> Nav.adminConsole()));
         }
 
-        Container front = new Container(new BorderLayout(BorderLayout.CENTER_BEHAVIOR_CENTER));
-        front.add(BorderLayout.CENTER, menu);
+        // The menu sits low, where a thumb reaches it, and leaves the top of
+        // the screen to the table playing behind it.
+        Container front = new Container(new BorderLayout());
+        front.add(BorderLayout.SOUTH, menu);
         Component banner = Ads.banner(Ui.adFree());
         if (banner != null) {
             front.add(BorderLayout.SOUTH, FlowLayout.encloseCenter(banner));

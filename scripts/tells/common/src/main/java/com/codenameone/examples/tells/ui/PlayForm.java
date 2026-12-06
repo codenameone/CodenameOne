@@ -302,6 +302,7 @@ public class PlayForm extends Form implements LocalDriver.Screen {
             Button potB = new Button("Pot", "ActSize");
             Button allB = new Button("All in", "ActSize");
             allB.setName("allIn");
+            potB.setName("potSize");
             minB.addActionListener(e -> setValue(min));
             allB.addActionListener(e -> setValue(max));
             potB.addActionListener(e -> setValue(potSize));
@@ -321,7 +322,8 @@ public class PlayForm extends Form implements LocalDriver.Screen {
                     hide();
                 }
             });
-            add(sizes).add(amount).add(GridLayout.encloseIn(3, fold, call, raise));
+            // Two rows: the raise sizing on one line, the three answers under it.
+            add(BorderLayout.centerEastWest(amount, sizes, null)).add(GridLayout.encloseIn(3, fold, call, raise));
             setVisible(false);
         }
 

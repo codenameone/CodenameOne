@@ -67,6 +67,9 @@ public abstract class E2e extends AbstractTest {
 
     protected abstract boolean run() throws Exception;
 
+    /// How the bot in the player's chair plays (see [#driveFor]).
+    protected Personality pilot = Personality.SHARK;
+
     /// Whether this run of the tests is the one in a desktop window.
     ///
     /// `run-e2e.sh` runs the tests twice: on the simulator's phone, and then,
@@ -129,7 +132,8 @@ public abstract class E2e extends AbstractTest {
         }
         Session.useStore(new MemoryStore());
         onEdt(() -> {
-            Sfx.setMuted(true);
+            // The demo recording keeps the sound; the tests run silent.
+            Sfx.setMuted(System.getProperty("tells.demo.dir") == null);
             AppConfig.setMode("player");
             Session.start(AppConfig.serverUrl());
             Nav.launch();
@@ -210,7 +214,7 @@ public abstract class E2e extends AbstractTest {
     /// the session ends. Answers whether it ended. A test asserts that a
     /// session ended, never what it won.
     protected boolean driveFor(final PlayForm form, int millis) {
-        form.getTable().setAutopilot(new Bot(Personality.SHARK, new SeededRandom(7)));
+        form.getTable().setAutopilot(new Bot(pilot, new SeededRandom(7)));
         try {
             long end = System.currentTimeMillis() + millis;
             while (System.currentTimeMillis() < end) {

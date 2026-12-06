@@ -1,35 +1,26 @@
 = Tells
 
-A twin-stick arena shooter in cut paper and ink, and its server, in one Maven
-project and one language. A paper quill flies over a school notebook page and
-shoots ink at paper creatures: darts that rush you, pinwheels that spin across
-the page, cranes that split into cranelets, scissors that open and dash, and
-inkwells that pull everything toward them before they burst into darts. Ink
-drops raise the multiplier up to x20, the eraser clears the page, and the sheet
-ripples under every blast and keeps the stains.
+Texas Hold'em with friends, for virtual coins, and its server, in one Maven
+project and one language. Five original characters sit around a 3D table --
+Cigar Sal and his smoke among them -- and talk back to what happens: a bad
+beat, a fold to a min-raise, a fifth straight shove. Cards arc out of the
+dealer's hand and turn over; chips are clay, stacked and pushed to the pot.
 
-Three modes: Classic, Fold (no gun; fly through paper gates) and Daily (one seed
-for everyone, from the server). Around the game is what a live arcade game
-needs: accounts, leaderboards for all time, the week, today and your friends, a
-shop of quill papers, achievements and a console for running it.
+Five ways to play. A cash game against the characters, the daily table (one
+deal for everyone, from the server), the battle royale (twelve players over
+several tables that merge as people bust, bots filling the empty seats),
+private tables with friends from a code or an invitation, with quick lines and
+throwables, and the poker face trainer: it watches your face through the front
+camera while you play, grades it hand by hand, and the bots at the table lean
+on whatever your face gives away. Nothing from the camera leaves the phone.
 
-There is no `rules` module. The server never replays a run: it hands out a
-single-use ticket when a run starts and holds the score that comes back to the
-plausibility bounds in `ScoreBounds`, which the app and the server share. The
-arena runs in the app alone.
+Around the game is what a live game needs: accounts, a coin wallet and a
+shop of card backs (coins are virtual and never cash out), leaderboards,
+achievements, friends, push invitations and a console for running it.
 
-It's a sample of what Codename One does for games, and the project the
-Initializr generates when you start from the arena shooter template.
-
-== Start here
-
-One chapter of the developer guide covers this project:
-
-* https://www.codenameone.com/developer-guide/#tells-implementors-guide[The Tells chapter]
-  (link:../../docs/developer-guide/Tells-Implementors-Guide.asciidoc[source])
-  tours what the game does, with the demo accounts, then explains how it's
-  built and what to change to make it yours: creatures, modes, the look and
-  the server.
+It's a sample of what Codename One does for games -- the 3D `GameView`, the
+particle emitters, face detection, WebSockets -- and the project the
+Initializr generates when you start from the card game template.
 
 == The modules
 
@@ -37,13 +28,15 @@ One chapter of the developer guide covers this project:
 |===
 | Module | What it holds
 
-| `shared` | The data transfer objects, the `@RestClient` interfaces and
-  `ScoreBounds`.
-| `common` | The app: the arena simulation, its view over `com.codename1.gaming`,
-  the twin sticks, the paper sheet, the menus, the boards, the shop and the
+| `shared` | The poker engine (cards, the hand evaluator, side pots, the bots
+  and the royale's rules), the data transfer objects, the `@RestClient`
+  interfaces and `ScoreBounds`. The app and the server run the same engine.
+| `common` | The app: the 3D table over `com.codename1.gaming`, the HUD, the
+  poker face trainer, online play, the menus, the boards, the shop and the
   admin console.
-| `backend` | The server: accounts, run tickets and scores, boards, the daily
-  seed, the shop, achievements and administration.
+| `backend` | The server: accounts, the wallet and shop, run tickets and
+  scores, boards, the daily seed, friends and invitations, the royale and
+  private tables over `/ws/table`, achievements and administration.
 | `ios` | The iOS build, for generating the Xcode project.
 |===
 
@@ -66,8 +59,8 @@ Then run the app in the simulator:
 mvn verify -Psimulator -DskipTests -Dcodename1.platform=javase
 ----
 
-On a touch screen the left thumb flies and the right one aims and fires; on a
-desktop it's WASD and the mouse, and a gamepad works too.
+When it is your turn the action bar rises: fold or check, call, or size a raise
+with the slider or the Min, Pot and All in chips.
 
 For the native iOS app, generate the Xcode project on a Mac, open it and run it
 from Xcode:
@@ -86,12 +79,16 @@ mvn -pl shared,backend -Dcodename1.platform=backend test   # <1>
 ./check-template.sh   # <3>
 ----
 <1> The server's tests: accounts, run tickets and score bounds, boards, the
-    shop, progression and administration.
+    shop, progression, the royale and private tables, and administration.
 <2> Starts the server on the `test` profile and runs the app's tests against it
-    in the simulator, the arena's own tests among them. Screenshots land in
+    in the simulator, the table's and the trainer's own tests among them, and a
+    private table played on the real server. Screenshots land in
     `target/e2e-shots`.
 <3> Generates a project from the Initializr template, under another name and
     package, and builds it.
+
+`./record-demo.sh` films a walkthrough with the simulator's recorder, sound
+and all, into `target/demo`.
 
 `.github/workflows/samples.yml` runs them, and builds the app for Android and
 iOS.
@@ -108,7 +105,6 @@ Tells is released under MIT No Attribution (see `LICENSE`), not under the
 GPLv2 with Classpath Exception that covers Codename One itself. Take any of it
 into your own application, under any licence, with no notice to keep.
 
-The cut-outs are drawn by `tools/make-art.py`; the paper textures (ambientCG) and
-sounds (OpenGameArt) are CC0, and the type is Gochi Hand and Patrick Hand under
-the SIL Open Font License. `ART.md` lists every source and how to re-skin the
-game.
+Every picture -- the felt, the cards, the chips, the characters -- is painted
+by the app's own code at start-up, in `Paint`; the sounds (OpenGameArt) are
+CC0. `ART.md` lists every source and how to re-skin the game.

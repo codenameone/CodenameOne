@@ -100,7 +100,7 @@ public final class Hud extends Component {
             }
             if (banner != null && System.currentTimeMillis() < bannerUntil) {
                 g.setFont(big);
-                shadowed(g, banner, (getWidth() - big.stringWidth(banner)) / 2, getHeight() / 5, Art.TEXT);
+                shadowed(g, banner, (getWidth() - big.stringWidth(banner)) / 2, getHeight() / 9, Art.TEXT);
             }
             if (overlay != null) {
                 overlay.paint(g, getWidth(), getHeight());

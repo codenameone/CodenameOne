@@ -105,6 +105,8 @@ public class TableView extends GameView {
     private final Map<Integer, Material> faces = new HashMap<Integer, Material>();
     private final Material[] chipMaterials = new Material[4];
     private Model felt;
+    /// The height the felt was last painted at, for a width of 640.
+    private int feltPainted = 440;
     private Model wall;
     private Model floor;
     private Model button;
@@ -546,8 +548,12 @@ public class TableView extends GameView {
         int h = Math.max(1, getHeight());
         float aspect = (float) w / h;
         if (aspect < 1) {
+            // Upright, the width decides how far back the camera stands, so
+            // the oval grows toward the top and bottom until it fills them
+            // too, instead of leaving bands of black.
             rx = 2.25f;
-            rz = 2.9f;
+            float fill = ((rx + 0.9f) / aspect - 1.2f) / 1.25f;
+            rz = Math.max(2.9f, Math.min(5.2f, fill * 1.12f));
         } else {
             rx = 3.4f;
             rz = 2.15f;
@@ -566,6 +572,13 @@ public class TableView extends GameView {
         float[] view = Matrix4.lookAt(ex, ey, ez, 0, 0, tz, 0, 1, 0);
         Matrix4.multiply(proj, view, viewProj);
 
+        // The felt is painted for the oval's shape, so its rail keeps one
+        // width all the way round however tall the table grows.
+        int feltH = Math.round(440 * rz / 2.15f * 3.4f / rx);
+        if (Math.abs(feltH - feltPainted) > 24) {
+            feltPainted = feltH;
+            felt.setMaterial(textured(Paint.felt(venue, 640, feltH)));
+        }
         felt.setPosition(0, 0, 0).setRotation(-90, 0, 0).setScale(rx * 2.25f, rz * 2.3f, 1);
         floor.setPosition(0, -0.6f, 0).setRotation(-90, 0, 0).setScale(40, 40, 1);
         // The wall stands behind the far seats, leaning toward the camera so
@@ -654,7 +667,8 @@ public class TableView extends GameView {
             yaw = 0;
         } else if (c.seat == 0) {
             tx = (c.index - 0.5f) * CARD_W * 1.05f;
-            tz = rz * 0.72f;
+            // Held up off the rail, clear of the action bar on a tall table.
+            tz = Math.min(rz * 0.72f, 2.35f);
             ty = 0.35f + c.index * 0.01f;
             tilt = 42;
             scale = 1.5f;
