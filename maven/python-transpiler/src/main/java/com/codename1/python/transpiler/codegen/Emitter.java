@@ -971,6 +971,10 @@ public final class Emitter {
                 return;
             }
             case CELL:
+                if (onceCell(sc, n)) {
+                    out.append("final Object ").append(cellVar(sc, n)).append(" = ").append(value).append(";\n");
+                    return;
+                }
                 out.append(cellVar(sc, n)).append("[0] = ").append(value).append(";\n");
                 return;
             case FREE:
@@ -2674,9 +2678,75 @@ public final class Emitter {
     /// it: a parameter (bound on entry) that `o` never assigns or deletes and
     /// no nested scope rebinds through `nonlocal`. Its reads skip the
     /// unbound check.
+    /// The element of `[x] * n`, a list display of one plain element on the
+    /// left of a `*`; null for any other operation.
+    static Expr repeatedElement(BinOp b) {
+        if (!"*".equals(b.op) || !(b.left instanceof ListExpr) || ((ListExpr) b.left).elts.size() != 1) {
+            return null;
+        }
+        Expr x = ((ListExpr) b.left).elts.get(0);
+        return x instanceof Starred ? null : x;
+    }
+
     static boolean boundCell(Scope o, String n) {
         return o != null && o.params.contains(n) && !o.assigned.contains(n) && !o.deleted.contains(n)
-                && !rebinds(o, o, n);
+                && !rebinds(o, o, n) || onceCell(o, n);
+    }
+
+    /// Whether cell `n` of `o` is a local bound exactly once, by a plain
+    /// `n = value` statement of the function body itself, with nothing in
+    /// the body mentioning `n` before that statement finishes. Then every
+    /// read -- in `o` or in a closure, all made after the store -- sees
+    /// that one value, so the cell is a `final Object` declared at the
+    /// store instead of an `Object[]` made on every call. A generator's
+    /// locals live across suspensions and keep the array.
+    static boolean onceCell(Scope o, String n) {
+        if (o == null || o.def == null || o.params.contains(n)) {
+            return false;
+        }
+        Boolean c = o.onceCache.get(n);
+        if (c == null) {
+            c = onceScan(o, n) != null;
+            o.onceCache.put(n, c);
+        }
+        return c;
+    }
+
+    /// The statement binding [#onceCell] `n`, or null when there is none.
+    static Assign onceScan(Scope o, String n) {
+        Integer b = o.bindings.get(n);
+        if (b == null || b != 1 || o.deleted.contains(n) || o.hasYield || o.yields || o.def.isAsync
+                || o.globals.contains(n) || o.nonlocals.contains(n) || !o.cells.contains(n) || rebinds(o, o, n)) {
+            return null;
+        }
+        for (Stmt st : o.def.body) {
+            if (st instanceof Assign && ((Assign) st).targets.size() == 1 && ((Assign) st).targets.get(0) instanceof Name
+                    && n.equals(((Name) ((Assign) st).targets.get(0)).id)) {
+                return mentions(((Assign) st).value, n) ? null : (Assign) st;
+            }
+            if (mentions(st, n)) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static boolean mentions(Object x, String n) {
+        boolean[] hit = {false};
+        Infer.Visit[] v = new Infer.Visit[1];
+        v[0] = y -> {
+            if (hit[0]) {
+                return;
+            }
+            if (y instanceof Name && n.equals(((Name) y).id) || y instanceof FunctionDef && n.equals(((FunctionDef) y).name)
+                    || y instanceof ClassDef && n.equals(((ClassDef) y).name)) {
+                hit[0] = true;
+                return;
+            }
+            Infer.children(y, v[0]);
+        };
+        v[0].on(x);
+        return hit[0];
     }
 
     private static boolean rebinds(Scope s, Scope owner, String n) {
@@ -2905,6 +2975,9 @@ public final class Emitter {
                 continue;
             }
             declared.add(n);
+            if (fs.cells.contains(n) && onceCell(fs, n)) {
+                continue; // declared at its one store
+            }
             indent(pro, ind);
             if (fs.cells.contains(n)) {
                 pro.append("final Object[] ").append(cellVar(fs, n)).append(" = new Object[1];\n");
@@ -3560,6 +3633,10 @@ public final class Emitter {
         }
         if (e instanceof BinOp) {
             BinOp b = (BinOp) e;
+            Expr one = repeatedElement(b);
+            if (one != null) {
+                return "Py.repeat1(" + expr(one) + ", " + expr(b.right) + ")";
+            }
             String pf = percentLiteral(b);
             if (pf != null) {
                 StringBuilder sb = new StringBuilder(pf);

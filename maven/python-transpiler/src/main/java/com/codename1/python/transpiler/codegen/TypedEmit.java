@@ -1648,6 +1648,9 @@ final class TypedEmit {
                     v = box(new E(var(n), f.params[pi]));
                 }
             }
+            if (Emitter.onceCell(f.def.scope, n)) {
+                continue; // declared at its one store (Emitter#onceCell)
+            }
             if (Emitter.boundCell(f.def.scope, n)) {
                 b.append("        final Object ").append(em.cellName(f.def.scope, n)).append(" = ").append(v).append(";\n");
             } else {
@@ -3887,6 +3890,9 @@ final class TypedEmit {
     private void store(Expr t, E v, StringBuilder b, int ind) {
         if (t instanceof Name && trueCell(((Name) t).id)) {
             indent(b, ind);
+            if (Emitter.onceCell(cur.def.scope, ((Name) t).id)) {
+                b.append("final Object ");
+            }
             b.append(cellRef(((Name) t).id)).append(" = ").append(box(v)).append(";\n");
             return;
         }
@@ -5994,6 +6000,15 @@ final class TypedEmit {
         }
         if (e instanceof BinOp) {
             BinOp b = (BinOp) e;
+            Expr rep1 = Emitter.repeatedElement(b);
+            if (rep1 != null) {
+                // `[x] * n` makes the product alone (Py.repeat1), never the
+                // one-element list it repeats.
+                Ty pt = in.type(e, cur, sc);
+                String c = "Py.repeat1(" + box(expr(rep1)) + ", " + box(expr(b.right)) + ")";
+                return pt != null && pt.k == Ty.K.LIST ? new E("Typed.asList(" + c + ")", Ty.list(pt.sites, false))
+                        : new E(c, Ty.OBJECT);
+            }
             E pc = percentConcat(b);
             if (pc != null) {
                 return pc;

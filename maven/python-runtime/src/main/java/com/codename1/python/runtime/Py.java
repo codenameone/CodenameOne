@@ -1221,6 +1221,25 @@ public final class Py {
         return r;
     }
 
+    /// `[x] * n`, made without the one-element list: the generated code
+    /// calls this for a list display of one element times anything. An
+    /// int or float element keeps the specialised storage `PyList.mul`
+    /// picks, so it goes the long way, as does anything but a small count.
+    public static Object repeat1(Object x, Object n) {
+        if (n instanceof Long && !(x instanceof Long) && !(x instanceof Double)) {
+            long c = ((Long) n).longValue();
+            if (c >= 0 && c <= 0x7fffffffL) {
+                Object[] r = new Object[(int) c];
+                if (c > 0) {
+                    r[0] = x;
+                    PyList.repeat(r, r, 1, (int) c);
+                }
+                return new PyList(r);
+            }
+        }
+        return mul(PyList.of(new Object[] {x}), n);
+    }
+
     public static Object mul(Object a, Object b) {
         if (a instanceof Long) {
             long x = ((Long) a).longValue();
