@@ -816,4 +816,32 @@ public class ZvtTerminal extends PaymentTerminal {
             });
         }
     }
+
+    /// Registers this provider with [com.codename1.payment.terminal.TerminalRegistry] as "zvt".
+    /// Its settings:
+    ///
+    /// - `host`: the terminal's address, for a network connection
+    /// - `port`: its port, default 20007
+    /// - `serial`: the serial device, such as COM3, instead of host
+    /// - `baud`: the serial speed, default 9600
+    /// - `password`: the till password, default 0
+    /// - `receiptsToApp`: "true" to print receipts in the app
+    public static void register() {
+        com.codename1.payment.terminal.TerminalRegistry.register("zvt", new Factory());
+    }
+
+    private static final class Factory implements com.codename1.payment.terminal.TerminalFactory {
+        @Override
+        public com.codename1.payment.terminal.PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
+            com.codename1.io.link.ByteLink link;
+            if (s.get("serial") != null) {
+                link = new com.codename1.io.link.SerialLink(s.get("serial"), s.getInt("baud", 9600));
+            } else {
+                link = new com.codename1.io.link.TcpLink(s.require("host"), s.getInt("port", 20007));
+            }
+            ZvtTerminal t = new ZvtTerminal(link, s.getInt("password", 0));
+            t.setReceiptsToApp(s.getBoolean("receiptsToApp", false));
+            return t;
+        }
+    }
 }

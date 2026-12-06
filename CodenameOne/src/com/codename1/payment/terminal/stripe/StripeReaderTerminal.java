@@ -904,4 +904,25 @@ public class StripeReaderTerminal extends PaymentTerminal {
             fail(p, error);
         }
     }
+
+    /// Registers this provider with [com.codename1.payment.terminal.TerminalRegistry] as "stripe".
+    /// Its settings:
+    ///
+    /// - `readerId`: the reader ID (required)
+    /// - `apiKey`: the secret key, or absent when your server adds it
+    /// - `apiBase`: your server's proxy URL, optional
+    public static void register() {
+        com.codename1.payment.terminal.TerminalRegistry.register("stripe", new Factory());
+    }
+
+    private static final class Factory implements com.codename1.payment.terminal.TerminalFactory {
+        @Override
+        public com.codename1.payment.terminal.PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
+            StripeReaderTerminal t = new StripeReaderTerminal(s.require("readerId"), s.get("apiKey"));
+            if (s.get("apiBase") != null) {
+                t.setApiBase(s.get("apiBase"));
+            }
+            return t;
+        }
+    }
 }

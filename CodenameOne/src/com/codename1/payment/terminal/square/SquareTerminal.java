@@ -758,4 +758,23 @@ public class SquareTerminal extends PaymentTerminal {
 
         abstract void lost(Throwable why);
     }
+
+    /// Registers this provider with [com.codename1.payment.terminal.TerminalRegistry] as "square".
+    /// Its settings:
+    ///
+    /// - `deviceId`: the device ID pairing gave (required)
+    /// - `accessToken`: the access token, or absent when your server adds it
+    /// - `live`: "true" for production
+    public static void register() {
+        com.codename1.payment.terminal.TerminalRegistry.register("square", new Factory());
+    }
+
+    private static final class Factory implements com.codename1.payment.terminal.TerminalFactory {
+        @Override
+        public com.codename1.payment.terminal.PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
+            SquareTerminal t = new SquareTerminal(s.require("deviceId"), s.get("accessToken"));
+            t.setLive(s.getBoolean("live", false));
+            return t;
+        }
+    }
 }

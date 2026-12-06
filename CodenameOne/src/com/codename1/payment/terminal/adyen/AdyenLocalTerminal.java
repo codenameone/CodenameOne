@@ -281,4 +281,25 @@ public class AdyenLocalTerminal extends AdyenCloudTerminal {
             });
         }
     }
+
+    /// Registers this provider with [com.codename1.payment.terminal.TerminalRegistry] as "adyen-local".
+    /// Its settings:
+    ///
+    /// - `host`: the terminal's address on the shop network (required)
+    /// - `saleId`: this POS's ID (required)
+    /// - `poiId`: the terminal (required)
+    /// - `keyIdentifier`: the shared key's identifier (required)
+    /// - `passphrase`: the shared key's passphrase (required)
+    /// - `keyVersion`: the shared key's version, default 1
+    public static void register() {
+        com.codename1.payment.terminal.TerminalRegistry.register("adyen-local", new Factory());
+    }
+
+    private static final class Factory implements com.codename1.payment.terminal.TerminalFactory {
+        @Override
+        public com.codename1.payment.terminal.PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
+            return new AdyenLocalTerminal(s.require("host"), s.require("saleId"), s.require("poiId"),
+                    s.require("keyIdentifier"), s.require("passphrase"), s.getInt("keyVersion", 1));
+        }
+    }
 }

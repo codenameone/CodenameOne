@@ -819,4 +819,28 @@ public class AdyenCloudTerminal extends PaymentTerminal {
             out.error(error);
         }
     }
+
+    /// Registers this provider with [com.codename1.payment.terminal.TerminalRegistry] as "adyen-cloud".
+    /// Its settings:
+    ///
+    /// - `apiKey`: the API key, or absent when your server adds it
+    /// - `saleId`: this POS's ID (required)
+    /// - `poiId`: the terminal, such as V400m-324688179 (required)
+    /// - `live`: "true" for production
+    /// - `endpoint`: a regional or proxy endpoint, optional
+    public static void register() {
+        com.codename1.payment.terminal.TerminalRegistry.register("adyen-cloud", new Factory());
+    }
+
+    private static final class Factory implements com.codename1.payment.terminal.TerminalFactory {
+        @Override
+        public com.codename1.payment.terminal.PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
+            AdyenCloudTerminal t = new AdyenCloudTerminal(s.get("apiKey"), s.require("saleId"), s.require("poiId"));
+            t.setLive(s.getBoolean("live", false));
+            if (s.get("endpoint") != null) {
+                t.setEndpoint(s.get("endpoint"));
+            }
+            return t;
+        }
+    }
 }

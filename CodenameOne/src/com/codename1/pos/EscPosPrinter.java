@@ -48,7 +48,7 @@ import java.io.IOException;
 /// Text goes out one byte per character in the printer's current code page
 /// (code page 0, PC437, after [#reset()]); characters above 255 print as
 /// `?`.
-public class EscPosPrinter {
+public class EscPosPrinter implements ReceiptPrinter, CashDrawer {
     /// Left alignment, for [#align(int)].
     public static final int LEFT = 0;
     /// Centered, for [#align(int)].
@@ -354,5 +354,101 @@ public class EscPosPrinter {
             }
         }, "Printer").start();
         return out;
+    }
+
+    /// Adds a CODE128 barcode with its text printed below (GS k 73).
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the encoded text, ASCII, up to 253 characters
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter barcode(String data) {
+        String d = data == null ? "" : data;
+        int n = Math.min(253, d.length());
+        raw(0x1d, 0x68, 80, 0x1d, 0x77, 2, 0x1d, 0x48, 2, 0x1d, 0x6b, 73, n + 2, '{', 'B');
+        for (int i = 0; i < n; i++) {
+            char c = d.charAt(i);
+            job.write(c < 128 ? c : '?');
+        }
+        return this;
+    }
+
+    /// Adds a device-neutral receipt to the job.
+    ///
+    /// #### Parameters
+    ///
+    /// - `receipt`: the receipt
+    ///
+    /// #### Returns
+    ///
+    /// this printer
+    public EscPosPrinter render(Receipt receipt) {
+        for (Receipt.Op op : receipt.getOps()) {
+            switch (op.getType()) {
+                case Receipt.Op.LINE:
+                    line(op.getText());
+                    break;
+                case Receipt.Op.BOLD:
+                    bold(op.getValue() != 0);
+                    break;
+                case Receipt.Op.UNDERLINE:
+                    underline(op.getValue() != 0);
+                    break;
+                case Receipt.Op.ALIGN:
+                    align(op.getValue());
+                    break;
+                case Receipt.Op.SIZE:
+                    size(op.getValue(), op.getValue());
+                    break;
+                case Receipt.Op.FEED:
+                    feed(op.getValue());
+                    break;
+                case Receipt.Op.QR:
+                    qr(op.getText());
+                    break;
+                case Receipt.Op.BARCODE:
+                    barcode(op.getText());
+                    break;
+                case Receipt.Op.IMAGE:
+                    image(op.getImage());
+                    break;
+                case Receipt.Op.CUT:
+                    feed(3);
+                    cut();
+                    break;
+                default:
+                    break;
+            }
+        }
+        return this;
+    }
+
+    /// Prints a device-neutral receipt, after anything already in the job.
+    ///
+    /// #### Parameters
+    ///
+    /// - `receipt`: the receipt
+    ///
+    /// #### Returns
+    ///
+    /// completes on the EDT once the bytes are handed to the printer
+    @Override
+    public AsyncResource<Boolean> print(Receipt receipt) {
+        render(receipt);
+        return print();
+    }
+
+    /// Opens the cash drawer connected to the printer at once.
+    ///
+    /// #### Returns
+    ///
+    /// completes on the EDT once the command is handed to the printer
+    @Override
+    public AsyncResource<Boolean> open() {
+        openDrawer();
+        return print();
     }
 }
