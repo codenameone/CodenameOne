@@ -144,6 +144,7 @@ public class IdeForm extends Form {
             };
             connect.setMaterialIcon(FontImage.MATERIAL_COMPUTER);
             tb.addCommandToLeftBar(connect);
+            keepWidthInEveryState(tb.findCommandComponent(connect));
         } else {
             tb.addMaterialCommandToLeftBar("", FontImage.MATERIAL_COMPUTER,
                     e -> saveThen(DeviceRuntimeForm::showPushScreen));
@@ -157,6 +158,7 @@ public class IdeForm extends Form {
             };
             run.setMaterialIcon(FontImage.MATERIAL_PLAY_ARROW);
             tb.addCommandToRightBar(run);
+            keepWidthInEveryState(tb.findCommandComponent(run));
         } else {
             // The title is the project switcher: one tap away, no menu to hunt
             // through, and it says which project is open while it does.
@@ -168,6 +170,32 @@ public class IdeForm extends Form {
             tb.setTitleComponent(title);
             tb.addMaterialCommandToRightBar("", FontImage.MATERIAL_PLAY_ARROW, e -> run());
         }
+    }
+
+    /// A button is measured with its unselected style. The native theme's
+    /// pressed and focused title-command styles pad more, so pressing or
+    /// focusing "Connect" left its text too little room and the label started
+    /// to ticker. Giving every state the unselected spacing and font keeps the
+    /// text inside the width it was measured at; the states still differ in
+    /// colour.
+    static void keepWidthInEveryState(Component c) {
+        if (!(c instanceof Button)) {
+            return;
+        }
+        Button b = (Button) c;
+        com.codename1.ui.plaf.Style base = b.getUnselectedStyle();
+        com.codename1.ui.plaf.Style[] others = {b.getSelectedStyle(), b.getPressedStyle()};
+        for (com.codename1.ui.plaf.Style st : others) {
+            st.setPaddingUnit(base.getPaddingUnit());
+            st.setPadding(base.getPaddingTop(), base.getPaddingBottom(),
+                    base.getPaddingLeftNoRTL(), base.getPaddingRightNoRTL());
+            st.setMarginUnit(base.getMarginUnit());
+            st.setMargin(base.getMarginTop(), base.getMarginBottom(),
+                    base.getMarginLeftNoRTL(), base.getMarginRightNoRTL());
+            st.setFont(base.getFont());
+            st.setBorder(base.getBorder());
+        }
+        b.setTickerEnabled(false);
     }
 
     private Container buildConsole() {
