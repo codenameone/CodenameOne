@@ -64,13 +64,13 @@ public final class InterpBundleReader {
         String framework = in.readUTF();
         b.frameworkVersion = framework.length() == 0 ? null : framework;
 
-        int stringCount = in.readInt();
+        int stringCount = count(in);
         b.strings = new String[stringCount];
         for (int i = 0; i < stringCount; i++) {
             b.strings[i] = in.readUTF();
         }
 
-        int externCount = in.readInt();
+        int externCount = count(in);
         b.externKind = new int[externCount];
         b.externOwner = new int[externCount];
         b.externName = new int[externCount];
@@ -79,12 +79,12 @@ public final class InterpBundleReader {
         b.externResolveAttempted = new boolean[externCount];
         for (int i = 0; i < externCount; i++) {
             b.externKind[i] = in.readInt();
-            b.externOwner[i] = in.readInt();
-            b.externName[i] = in.readInt();
-            b.externDesc[i] = in.readInt();
+            b.externOwner[i] = stringIndex(in, b);
+            b.externName[i] = stringIndex(in, b);
+            b.externDesc[i] = stringIndex(in, b);
         }
 
-        int classCount = in.readInt();
+        int classCount = count(in);
         b.classes = new InterpClass[classCount];
         // Two passes: create every class first so a forward reference between
         // interpreted classes resolves without ordering constraints.
@@ -112,16 +112,23 @@ public final class InterpBundleReader {
                 }
             }
         }
+        // A cycle is impossible in a real program and would send every walk up
+        // the hierarchy -- the field bases below first -- round it forever.
+        // Interfaces are checked too: a corrupt bundle can loop through them.
+        java.util.Hashtable acyclic = new java.util.Hashtable();
+        for (int i = 0; i < classCount; i++) {
+            checkAcyclic(b.classes[i], new Vector(), classCount, acyclic);
+        }
         // Field bases depend on the superclass chain, so they can only be
         // computed once every link above exists.
         for (int i = 0; i < classCount; i++) {
             assignFieldBase(b.classes[i]);
         }
 
-        int sourceCount = in.readInt();
+        int sourceCount = count(in);
         for (int i = 0; i < sourceCount; i++) {
             String fileName = in.readUTF();
-            int len = in.readInt();
+            int len = count(in);
             byte[] utf8 = new byte[len];
             in.readFully(utf8);
             b.sources.put(fileName, new String(utf8, "UTF-8"));
@@ -129,10 +136,10 @@ public final class InterpBundleReader {
 
         // The version is an exact match by the check above, so the section is
         // always present -- a bundle from an older desktop was already refused.
-        int resourceCount = in.readInt();
+        int resourceCount = count(in);
         for (int i = 0; i < resourceCount; i++) {
             String path = in.readUTF();
-            int len = in.readInt();
+            int len = count(in);
             byte[] data = new byte[len];
             in.readFully(data);
             b.resources.put(path, data);
@@ -140,7 +147,7 @@ public final class InterpBundleReader {
 
         // Classes the desktop marked as coming from a cn1lib -- third-party
         // library code, which may run without its source (see requireSourcesFor).
-        int libraryCount = in.readInt();
+        int libraryCount = count(in);
         for (int i = 0; i < libraryCount; i++) {
             String name = in.readUTF();
             b.libraryClasses.put(name, name);
@@ -214,6 +221,68 @@ public final class InterpBundleReader {
     /// How many classes a refusal names before it summarizes the rest.
     private static final int MAX_LISTED = 10;
 
+    /// The largest count or length a bundle may declare: well past any real
+    /// program, far short of an allocation that would take the app down.
+    private static final int MAX_COUNT = 1 << 24;
+
+    /**
+     * A count or length from the bundle, checked before anything is allocated
+     * from it. A push arrives over the network: a truncated, corrupt or hostile
+     * one must end in an IOException the runtime reports, never in a negative
+     * array size or an allocation that kills the app outright.
+     */
+    private static int count(DataInputStream in) throws IOException {
+        int n = in.readInt();
+        if (n < 0 || n > MAX_COUNT) {
+            throw new IOException("corrupt bundle: count " + n);
+        }
+        return n;
+    }
+
+    /// A string-pool reference from the bundle, range checked.
+    private static String str(DataInputStream in, InterpBundle b) throws IOException {
+        return b.strings[stringIndex(in, b)];
+    }
+
+    /// Fails on a superclass or interface chain that comes back to a class
+    /// already on the path. The depth cap stops a long chain of distinct
+    /// classes from being walked more than once per class.
+    private static void checkAcyclic(InterpClass c, Vector path, int classCount, java.util.Hashtable done)
+            throws IOException {
+        if (c == null || done.containsKey(c)) {
+            return;
+        }
+        if (path.contains(c) || path.size() > classCount) {
+            throw new IOException("corrupt bundle: class hierarchy cycle at " + c.name);
+        }
+        path.addElement(c);
+        checkAcyclic(c.superInterp, path, classCount, done);
+        if (c.interpInterfaces != null) {
+            for (int i = 0; i < c.interpInterfaces.length; i++) {
+                checkAcyclic(c.interpInterfaces[i], path, classCount, done);
+            }
+        }
+        path.removeElementAt(path.size() - 1);
+        done.put(c, c);
+    }
+
+    /// A reference to the extern table, range checked.
+    private static int externIndex(DataInputStream in, InterpBundle b) throws IOException {
+        int i = in.readInt();
+        if (i < 0 || i >= b.externKind.length) {
+            throw new IOException("corrupt bundle: extern " + i + " of " + b.externKind.length);
+        }
+        return i;
+    }
+
+    private static int stringIndex(DataInputStream in, InterpBundle b) throws IOException {
+        int i = in.readInt();
+        if (i < 0 || i >= b.strings.length) {
+            throw new IOException("corrupt bundle: string " + i + " of " + b.strings.length);
+        }
+        return i;
+    }
+
     /// The bundle key for a class's source: its package, then the file name the
     /// SourceFile attribute records. Mirrors InterpBundleWriter.sourceKey.
     static String sourceKey(InterpClass c) {
@@ -226,7 +295,7 @@ public final class InterpBundleReader {
 
     private static String[] readClass(DataInputStream in, InterpBundle b, int index)
             throws IOException {
-        String name = b.strings[in.readInt()];
+        String name = str(in, b);
         InterpClass c = new InterpClass(name);
         c.accessFlags = in.readInt();
         String src = in.readUTF();
@@ -241,41 +310,40 @@ public final class InterpBundleReader {
         c.simpleName = recorded ? simple : null;
 
         boolean superInterpreted = in.readBoolean();
-        int superRef = in.readInt();
         String superInterpName = null;
         if (superInterpreted) {
-            superInterpName = b.strings[superRef];
+            superInterpName = str(in, b);
         } else {
-            c.superExtern = superRef;
+            c.superExtern = externIndex(in, b);
         }
 
-        int interpIfaceCount = in.readInt();
+        int interpIfaceCount = count(in);
         String[] interpIfaceNames = new String[interpIfaceCount];
         for (int i = 0; i < interpIfaceCount; i++) {
-            interpIfaceNames[i] = b.strings[in.readInt()];
+            interpIfaceNames[i] = str(in, b);
         }
-        int hostIfaceCount = in.readInt();
+        int hostIfaceCount = count(in);
         c.hostInterfaces = new int[hostIfaceCount];
         for (int i = 0; i < hostIfaceCount; i++) {
-            c.hostInterfaces[i] = in.readInt();
+            c.hostInterfaces[i] = externIndex(in, b);
         }
 
-        int instanceFieldCount = in.readInt();
+        int instanceFieldCount = count(in);
         c.fieldNames = new String[instanceFieldCount];
         c.fieldDescs = new String[instanceFieldCount];
         c.fieldAccess = new int[instanceFieldCount];
         for (int i = 0; i < instanceFieldCount; i++) {
-            c.fieldNames[i] = b.strings[in.readInt()];
-            c.fieldDescs[i] = b.strings[in.readInt()];
+            c.fieldNames[i] = str(in, b);
+            c.fieldDescs[i] = str(in, b);
             // Access flags: only `ACC_VOLATILE` matters at run time -- the
             // interpreter wraps a volatile get/put in a `synchronized (io)`
             // so happens-before ordering matches Java's contract.
             c.fieldAccess[i] = in.readInt();
         }
-        int staticFieldCount = in.readInt();
+        int staticFieldCount = count(in);
         for (int i = 0; i < staticFieldCount; i++) {
-            String fname = b.strings[in.readInt()];
-            String fdesc = b.strings[in.readInt()];
+            String fname = str(in, b);
+            String fdesc = str(in, b);
             // Static access flags are read past for format compatibility --
             // the writer serialises them alongside the field row -- but not
             // consulted: static storage goes through `Hashtable.get`/`put`,
@@ -286,7 +354,7 @@ public final class InterpBundleReader {
             c.setStaticValue(fname, initial);
         }
 
-        int methodCount = in.readInt();
+        int methodCount = count(in);
         c.methods = new InterpMethod[methodCount];
         for (int i = 0; i < methodCount; i++) {
             c.methods[i] = readMethod(in, b, c);
@@ -328,7 +396,7 @@ public final class InterpBundleReader {
             case 2: return Long.valueOf(in.readLong());
             case 3: return Float.valueOf(in.readFloat());
             case 4: return Double.valueOf(in.readDouble());
-            case 5: return b.strings[in.readInt()];
+            case 5: return str(in, b);
             default: return InterpValues.defaultValue(desc);
         }
     }
@@ -336,28 +404,28 @@ public final class InterpBundleReader {
     private static InterpMethod readMethod(DataInputStream in, InterpBundle b, InterpClass owner)
             throws IOException {
         InterpMethod m = new InterpMethod(owner);
-        m.name = b.strings[in.readInt()];
-        m.desc = b.strings[in.readInt()];
+        m.name = str(in, b);
+        m.desc = str(in, b);
         m.accessFlags = in.readInt();
-        m.maxStack = in.readInt();
-        m.maxLocals = in.readInt();
+        m.maxStack = count(in);
+        m.maxLocals = count(in);
 
-        int offsetCount = in.readInt();
+        int offsetCount = count(in);
         m.instructionOffsets = new int[offsetCount];
         for (int i = 0; i < offsetCount; i++) {
             m.instructionOffsets[i] = in.readInt();
         }
-        int codeLen = in.readInt();
+        int codeLen = count(in);
         m.code = new int[codeLen];
         for (int i = 0; i < codeLen; i++) {
             m.code[i] = in.readInt();
         }
-        int excCount = in.readInt();
+        int excCount = count(in);
         m.exceptionTable = new int[excCount * 4];
         for (int i = 0; i < m.exceptionTable.length; i++) {
             m.exceptionTable[i] = in.readInt();
         }
-        int lineCount = in.readInt();
+        int lineCount = count(in);
         m.lineTable = new int[lineCount * 2];
         for (int i = 0; i < m.lineTable.length; i++) {
             m.lineTable[i] = in.readInt();
