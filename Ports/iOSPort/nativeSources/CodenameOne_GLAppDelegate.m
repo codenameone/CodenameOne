@@ -131,7 +131,13 @@ static void SignalHandler(int sig)
         // stalled suite and a log flood that took down the CI runner (a stale
         // MTLTexture in CN1MetalGlyphAtlas on tvOS). Restore the default action
         // so the retried instruction ends the process with a real crash report.
-        signal(sig, SIG_DFL);
+        // SIGPIPE is not a fault -- a write to a closed socket returns EPIPE once
+        // it is handled -- and its default action kills the process silently,
+        // which ended a whole tvOS suite with no report; leave it handled.
+        if (sig != SIGPIPE) {
+            NSLog(@"Native fault on the main thread: signal %d", sig);
+            signal(sig, SIG_DFL);
+        }
         return;
     }
     if (sig == 11) {
