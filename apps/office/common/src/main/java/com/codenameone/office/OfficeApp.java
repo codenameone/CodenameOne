@@ -561,6 +561,19 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                         .item("Zoom Out", '-', AppMenus.CMD, () -> zoom(view, 1 / 1.1f))
                         .item("Fit Width", '0', AppMenus.CMD, () -> view.setFitWidth(true));
             }
+            // A Markdown or other markup document has three panes, and the Mac menu bar is where
+            // a desktop user looks for them; the tool strip alone kept them on the View tab.
+            final com.codenameone.office.edit.MarkupPane pane =
+                    com.codenameone.office.edit.PartEditors.markupPane(doc.editor);
+            if (pane != null) {
+                m.separator()
+                        .radio("markup", "Page", () -> pane.getMode() == com.codenameone.office.edit.MarkupPane.Mode.PAGE,
+                                () -> pane.setMode(com.codenameone.office.edit.MarkupPane.Mode.PAGE))
+                        .radio("markup", "Source and Page", () -> pane.getMode() == com.codenameone.office.edit.MarkupPane.Mode.SPLIT,
+                                () -> pane.setMode(com.codenameone.office.edit.MarkupPane.Mode.SPLIT))
+                        .radio("markup", "Source", () -> pane.getMode() == com.codenameone.office.edit.MarkupPane.Mode.SOURCE,
+                                () -> pane.setMode(com.codenameone.office.edit.MarkupPane.Mode.SOURCE));
+            }
         }
     }
 

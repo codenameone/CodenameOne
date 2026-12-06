@@ -180,8 +180,10 @@ public final class ToolStrips {
             final MarkupPane.Mode[] modes = MarkupPane.Mode.values();
             for (int i = 0; i < modes.length; i++) {
                 final MarkupPane.Mode m = modes[i];
-                set.add(new OfficeCommand(ids[i], "View", "Markup", labels[i],
-                        icons[i], a -> pane.setMode(m)).on(() -> pane.getMode() == m));
+                // In the lead strip too, which every tab shows: on the View tab alone a
+                // Markdown file opened on Home had no visible way to reach its source.
+                lead.add(set.add(new OfficeCommand(ids[i], "View", "Markup", labels[i],
+                        icons[i], a -> pane.setMode(m)).on(() -> pane.getMode() == m)));
             }
         }
         commands = set;

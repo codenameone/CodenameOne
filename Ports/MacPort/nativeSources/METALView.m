@@ -2207,6 +2207,16 @@ static int CN1MacKeyCode(NSEvent *event) {
     return NSNotFound;
 }
 
+#if defined(__MAC_OS_X_VERSION_MAX_ALLOWED) && __MAC_OS_X_VERSION_MAX_ALLOWED >= 140000
+/// macOS 14 draws a system cursor accessory -- the input-source / Caps Lock indicator with
+/// its own insertion bar -- at firstRectForCharacterRange: for any NSTextInputClient. The
+/// framework paints its own blinking caret, so the system one was a second, non-blinking
+/// caret standing at the click. The framework's caret is the only one.
+- (NSTextCursorAccessoryPlacement)preferredTextAccessoryPlacement API_AVAILABLE(macos(14.0)) {
+    return NSTextCursorAccessoryPlacementInvisible;
+}
+#endif
+
 /// The end of the selection the keyboard is moving, given where the anchor is.
 ///
 /// Not "the left edge when going left": that loses which end is fixed, so

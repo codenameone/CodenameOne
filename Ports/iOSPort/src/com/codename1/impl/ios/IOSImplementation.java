@@ -437,6 +437,16 @@ public class IOSImplementation extends CodenameOneImplementation {
         return nativeInstance.isRunningOnMac();
     }
 
+    /// AppKit re-sends a held key as repeated keyDown events at the user's repeat rate.
+    ///
+    /// #### Returns
+    ///
+    /// true on the native Mac port
+    @Override
+    public boolean isNativeKeyRepeat() {
+        return nativeInstance.isRunningOnMac();
+    }
+
     @Override
     public boolean isWatch() {
         return nativeInstance.isRunningOnWatch();

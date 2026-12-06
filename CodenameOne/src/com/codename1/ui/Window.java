@@ -3868,6 +3868,11 @@ public class Window extends Container implements TopLevelContainer {
         }
     }
 
+    /// Drops the repeat a press armed, keeping its long-press timer.
+    void disarmKeyRepeatOnly() {
+        keyRepeatArmed = false;
+    }
+
     void cancelKeyRepeat() {
         keyRepeatArmed = false;
         keyLongPressArmed = false;

@@ -7197,6 +7197,19 @@ public abstract class CodenameOneImplementation {
         return false;
     }
 
+    /// Whether the platform delivers its own auto-repeat for a held key, as a fresh key press
+    /// per repeat at the operating system's rate. When true, Display arms no synthetic repeat
+    /// off a press: one on top of the native one fired every 10ms, and since the synthetic one
+    /// is cancelled only by a release carrying the same code, a release that went missing or
+    /// arrived under another code left a typed letter streaming into the focused editor.
+    ///
+    /// #### Returns
+    ///
+    /// true if held keys repeat natively; false by default
+    public boolean isNativeKeyRepeat() {
+        return false;
+    }
+
     /// Returns true if this is a desktop application
     ///
     /// #### Returns

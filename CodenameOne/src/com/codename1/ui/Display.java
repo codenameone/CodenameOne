@@ -3009,6 +3009,12 @@ public final class Display extends CN1Constants {
         long now = System.currentTimeMillis();
         int keyRepeatInitialIntervalTime = 800;
         chargeKeyRepeat(windowId, keyCode, armed, now, now + keyRepeatInitialIntervalTime);
+        if (armed && impl.isNativeKeyRepeat()) {
+            // The platform repeats the press itself; keep only the long-press timer. The
+            // synthetic repeat on top of it typed a letter every 10ms into a text editor
+            // until a matching release arrived, and kept typing when none did.
+            disarmKeyRepeatOnly(windowId);
+        }
         previousKeyPressed = lastKeyPressed;
         lastKeyPressed = keyCode;
     }
@@ -3515,6 +3521,18 @@ public final class Display extends CN1Constants {
         Window w = Desktop.getInstance().windowById(windowId);
         if (w != null) {
             w.chargeKeyRepeat(keyCode, armed, now, firstRepeatAt);
+        }
+    }
+
+    /// Clears the repeat flag a press just armed, leaving its long-press timer alone.
+    private void disarmKeyRepeatOnly(int windowId) {
+        if (windowId == 0) {
+            keyRepeatCharged = false;
+            return;
+        }
+        Window w = Desktop.getInstance().windowById(windowId);
+        if (w != null) {
+            w.disarmKeyRepeatOnly();
         }
     }
 

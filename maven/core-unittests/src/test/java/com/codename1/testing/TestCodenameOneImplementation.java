@@ -637,6 +637,17 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         return desktop;
     }
 
+    private boolean nativeKeyRepeat;
+
+    @Override
+    public boolean isNativeKeyRepeat() {
+        return nativeKeyRepeat;
+    }
+
+    public void setNativeKeyRepeat(boolean nativeKeyRepeat) {
+        this.nativeKeyRepeat = nativeKeyRepeat;
+    }
+
     public void setDesktop(boolean desktop) {
         this.desktop = desktop;
     }
