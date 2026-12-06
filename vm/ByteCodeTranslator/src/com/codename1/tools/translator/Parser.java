@@ -1944,9 +1944,6 @@ public class Parser extends ClassVisitor {
                 // missing natives, so it is not run through this.
                 verifyNativeMethods(handWrittenNativeSources);
 
-                generateClassAndMethodIndexHeader(outputDirectory);
-                RuntimeLowering.pruneCulledSynthetics(outputDirectory);
-
                 // Interp-host builds emit and register a rank 1--3 array clazz
                 // for every host class, matching the class rows the symbol
                 // sidecar already advertises. Without this a pushed program's
@@ -1956,8 +1953,15 @@ public class Parser extends ClassVisitor {
                 // once, so every gate downstream (getArrayClazz, the array
                 // struct emission loop, the extern block, the vtable
                 // initializer, the id-to-clazz registration) sees a matching
-                // arrayTypes entry. No-op outside interp-host.
+                // arrayTypes entry. No-op outside interp-host. It must run before
+                // generateClassAndMethodIndexHeader: that header writes the
+                // cn1_array_N_id_X defines from arrayTypes, and seeding after it
+                // emitted array clazzes naming ids nothing defined.
                 ByteCodeClass.seedInterpHostArrayTypes(classes);
+
+                generateClassAndMethodIndexHeader(outputDirectory);
+                RuntimeLowering.pruneCulledSynthetics(outputDirectory);
+
 
                 boolean concatenate = "true".equals(Util.getProperty("concatenateFiles", "false"));
                 ConcatenatingFileOutputStream cos = concatenate ? new ConcatenatingFileOutputStream(outputDirectory) : null;
