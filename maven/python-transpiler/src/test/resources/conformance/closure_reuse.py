@@ -12,11 +12,29 @@ class Box:
             fn(x)
 
 
+class Patched:
+    def __init__(self, items):
+        self.items = items
+
+    def each(self, fn):
+        for x in self.items:
+            fn(x)
+
+
+def walk_patched(box, out):
+    tag = "p"
+
+    def visit(x):
+        out.append(tag + ":" + str(x))
+
+    box.each(visit)
+
+
 class Keeper:
     def __init__(self):
         self.kept = []
 
-    def each(self, fn):
+    def hold(self, fn):
         self.kept.append(fn)
         fn(0)
 
@@ -47,7 +65,7 @@ def keep(k, base):
     def visit(x):
         return base + x
 
-    k.each(visit)
+    k.hold(visit)
 
 
 def main():
@@ -72,11 +90,11 @@ def main():
             fn(x)
 
     out2 = []
-    walk(Box([3]), 0, out2)
-    Box.each = loud
-    walk(Box([4]), 0, out2)
+    walk_patched(Patched([3]), out2)
+    Patched.each = loud
+    walk_patched(Patched([4]), out2)
     first = Box.saved
-    walk(Box([5]), 0, out2)
+    walk_patched(Patched([5]), out2)
     print(out2, first is Box.saved)
 
 

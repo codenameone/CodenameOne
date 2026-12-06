@@ -1424,6 +1424,7 @@ final class TypedEmit {
         boolean generator = f.def.scope.hasYield;
         cellsLive = false;
         reused.clear();
+        reusedCode.clear();
         reuseExtras.setLength(0);
         trueCells = new TreeSet<String>(f.def.scope.cells);
         trueCells.removeAll(Infer.compOnlyCells(f.def));
@@ -1936,11 +1937,13 @@ final class TypedEmit {
             if (fn == null) {
                 throw new Unsupported("nested def");
             }
-            if (em.lastReuse >= 0) {
-                reused.put(d.name, Integer.valueOf(em.lastReuse));
-                em.lastReuse = -1;
-            }
+            int reuseK = em.lastReuse;
+            em.lastReuse = -1;
             store(new Name(d.name), new E(fn, Ty.OBJECT), b, ind);
+            if (reuseK >= 0) {
+                reused.put(d.name, Integer.valueOf(reuseK));
+                reusedCode.put(var(d.name), Integer.valueOf(reuseK));
+            }
             return false;
         }
         if (s instanceof ClassDef) {
@@ -8588,7 +8591,9 @@ final class TypedEmit {
                 bridged.add(f);
                 patchedSite(f.def.name);
                 String al = argList(f, 1, args);
-                return result(f, "pt_" + typed.get(f) + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
+                String[] gb = giveBack(c, cand.get(0), args);
+                String pt = gb == null ? "pt_" + typed.get(f) : bridgeGivingBack(f, gb[0], c, args);
+                return result(f, pt + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
             }
             String key = groupKey(a.attr, args.size(), r.t.cls);
             List<Infer.Fn> g = groups.get(key);
@@ -8684,7 +8689,8 @@ final class TypedEmit {
             }
             String d = em.dispatchCall(attr, args.size(), box(r), da.toString());
             if (d != null) {
-                return new E(d, Ty.OBJECT);
+                String g = giveBackDispatch(attr, args);
+                return new E(g == null ? d : g + d.substring(d.indexOf('(')), Ty.OBJECT);
             }
         }
         String site = em.attrSite(attr);
@@ -9019,6 +9025,8 @@ final class TypedEmit {
     /// instance (Emitter#reuseSite), by name: a call that only calls the
     /// function gives it back.
     private final Map<String, Integer> reused = new HashMap<String, Integer>();
+    /// The same, by the Java code that reads the local.
+    private final Map<String, Integer> reusedCode = new HashMap<String, Integer>();
     /// The classes and methods of those sites, which go with the typed
     /// body that made them: dropped with it when it falls back.
     private final StringBuilder reuseExtras = new StringBuilder(); //NOPMD AvoidStringBufferField - per-function output
@@ -9096,7 +9104,7 @@ final class TypedEmit {
     /// again once the call returns.
     private static boolean callOnly(FunctionDef m, int i) {
         Arguments a = m.args;
-        if (i + 1 >= a.positional.size() || m.isAsync || m.scope.hasYield) {
+        if (i + 1 >= a.positional.size() || m.isAsync || m.scope.hasYield || !m.decorators.isEmpty()) {
             return false;
         }
         String p = a.positional.get(i + 1).name;
@@ -9147,6 +9155,82 @@ final class TypedEmit {
             }
         }
         return null;
+    }
+
+    /// A module dispatch helper for `attr` that gives back the borrowed
+    /// function among `args` (see [#reused]) after a compiled method ran,
+    /// when every compiled method of the name in the program only calls
+    /// it; the helper's name, else null. The generic path -- a patched
+    /// class, an object of no compiled class -- gives nothing back.
+    private String giveBackDispatch(String attr, List<E> args) {
+        if (reusedCode.isEmpty() || args.size() > 3) {
+            return null;
+        }
+        for (int i = 0; i < args.size(); i++) {
+            Integer k = reusedCode.get(args.get(i).c);
+            if (k == null) {
+                continue;
+            }
+            List<FunctionDef> all = in.everyTypable(attr);
+            boolean ok = !all.isEmpty();
+            for (FunctionDef m : all) {
+                ok &= callOnly(m, i);
+            }
+            if (!ok) {
+                return null;
+            }
+            int n = args.size();
+            String h = "cg_" + Emitter.mangle(attr) + "_" + n + "_" + k;
+            StringBuilder ps = new StringBuilder();
+            StringBuilder as = new StringBuilder();
+            for (int j = 0; j < n; j++) {
+                ps.append(", Object a").append(j);
+                as.append(j == 0 ? "" : ", ").append('a').append(j);
+            }
+            if (reuseExtras.indexOf(" " + h + "(") < 0) {
+                reuseExtras.append("    private static Object ").append(h).append("(Object o").append(ps)
+                        .append(", AttrSite s) {\n        if (o instanceof LB) {\n            Object r = ((LB) o).m_")
+                        .append(Emitter.mangle(attr)).append('(').append(as).append(");\n")
+                        .append("            if (r != null) {\n                return KF").append(k).append("(r, a").append(i)
+                        .append(");\n            }\n        }\n        return s.call").append(n).append("(o")
+                        .append(n == 0 ? "" : ", " + as).append(");\n    }\n");
+            }
+            return h;
+        }
+        return null;
+    }
+
+    /// The bridge to typed method `f` (see [#members]' pt_) that gives
+    /// back borrowed function site `k`, the argument of `c` that is that
+    /// local, once the typed method returned; written beside the borrowing
+    /// body. The patched fallback gives nothing back.
+    private String bridgeGivingBack(Infer.Fn f, String k, Call c, List<E> args) {
+        int at = -1;
+        for (int i = 0; i < args.size(); i++) {
+            if (Integer.valueOf(k).equals(reusedCode.get(args.get(i).c))) {
+                at = i + 1;
+                break;
+            }
+        }
+        String h = "ptg_" + typed.get(f) + "_" + k;
+        if (at < 0) {
+            return "pt_" + typed.get(f);
+        }
+        if (reuseExtras.indexOf(" " + h + "(") < 0) {
+            StringBuilder sig = new StringBuilder(f.cls.javaName + " a0");
+            StringBuilder pass = new StringBuilder("a0");
+            for (int i = 1; i < f.params.length; i++) {
+                sig.append(", ").append(param(f.params[i], "a" + i, "b" + i));
+                pass.append(", a").append(i).append(f.params[i].k == Ty.K.INT ? ", b" + i : "");
+            }
+            reuseExtras.append("    static ").append(retJ(f)).append(' ').append(h).append('(').append(sig).append(") {\n");
+            for (String line : patchedFallback(f, "a0").split("\n")) {
+                reuseExtras.append("        ").append(line).append('\n');
+            }
+            reuseExtras.append("        return KF").append(k).append('(').append(typed.get(f)).append('(').append(pass)
+                    .append("), a").append(at).append(");\n    }\n");
+        }
+        return h;
     }
 
     private E foreignCall(E r, String attr, FunctionDef m, List<E> args, boolean readRecv, Call call) {

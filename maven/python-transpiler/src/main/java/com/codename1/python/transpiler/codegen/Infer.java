@@ -8891,6 +8891,19 @@ final class Infer {
     /// the one `k` resolves, and every override in a subclass of `k`. Null
     /// when the name may resolve to anything else (a field, a class
     /// attribute that is not a compiled method).
+    /// Every compiled method named `m` of any class of the program: what
+    /// a module's dispatch helper may run for an instance of one of them.
+    List<FunctionDef> everyTypable(String m) {
+        List<FunctionDef> r = new ArrayList<FunctionDef>();
+        for (Layouts.Cls c : p.home.keySet()) {
+            FunctionDef f = c.typable.get(m);
+            if (f != null && !r.contains(f)) {
+                r.add(f);
+            }
+        }
+        return r;
+    }
+
     List<FunctionDef> candidates(Layouts.Cls k, String m) {
         Layouts home = p.home.get(k).layouts;
         if (home.fieldOwners.containsKey(m)) {
