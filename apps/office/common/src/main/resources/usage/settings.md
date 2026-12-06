@@ -77,3 +77,6 @@ Data loss prevention checks what is shared for sensitive content: off does nothi
 
 ## settings.audit
 The audit log, for administrators, lists who did what on the server. Filter it by user, by action such as dlp-warn or label, and by a from and to date such as 2026-01-31.
+
+## settings.defaultApp
+Default App, in the Office menu on a desktop, lists every format the app edits, such as Word, Excel, PowerPoint, OpenDocument, Markdown and plain text, with the app that opens each today. Make Default for All asks the operating system to open the rest here; macOS may ask you to confirm each one. On the first launch the same offer appears once, and Don't Ask Again stops it without affecting this screen.

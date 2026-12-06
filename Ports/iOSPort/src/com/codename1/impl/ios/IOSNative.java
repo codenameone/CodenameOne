@@ -237,6 +237,17 @@ public class IOSNative {
     // toolbar drags it. Passing false restores the standard titled window. A no-op on iOS/iPadOS.
     native void setMacWindowUndecorated(boolean undecorated);
 
+    // Native macOS 12+ only: whether this app can ask LaunchServices to become a type's default
+    // handler (NSWorkspace setDefaultApplicationAtURL:toOpenContentType:). NO on iOS and Catalyst.
+    native boolean isDefaultHandlerSupported();
+
+    // Native macOS 12+ only: whether this app's bundle is the default for the UTI.
+    native boolean isDefaultHandlerFor(String uti);
+
+    // Native macOS 12+ only: asks the system to make this app the default for the UTI. The
+    // system may show its own confirmation; the result arrives later. Answers whether asked.
+    native boolean setDefaultHandlerFor(String uti);
+
     
     native void setImageName(long nativeImage, String name);
     

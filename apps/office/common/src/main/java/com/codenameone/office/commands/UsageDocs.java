@@ -153,7 +153,7 @@ public final class UsageDocs {
             "settings.assistant.server", "settings.server", "settings.server.name",
             "settings.server.registration", "settings.server.providers", "settings.server.storage",
             "settings.server.address", "settings.server.secrets", "settings.server.lti",
-            "settings.privacy", "settings.privacy.dlp", "settings.audit"};
+            "settings.privacy", "settings.privacy.dlp", "settings.audit", "settings.defaultApp"};
     }
 
     /// The task pages, as the ids of their entries in `usage/tasks.md`; the guide's index

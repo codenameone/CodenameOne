@@ -1382,6 +1382,50 @@ public class CN extends CN1Constants {
     }
 
 
+    /// Whether this platform can make the running application the default handler for a
+    /// document type, as `setDefaultHandler(String[])` asks. True on native macOS 12 and
+    /// newer; false everywhere else, where both other calls answer false and do nothing.
+    ///
+    /// #### Returns
+    ///
+    /// true when default-handler requests are supported
+    public static boolean isDefaultHandlerSupported() {
+        return Display.impl.isDefaultHandlerSupported();
+    }
+
+    /// Whether the running application is the default handler for a document type.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the type, as a uniform type identifier on Apple platforms (for example
+    ///   `org.openxmlformats.wordprocessingml.document`)
+    ///
+    /// #### Returns
+    ///
+    /// true when this application opens that type by default; false when it does not, the
+    /// type is null, or the platform cannot tell
+    public static boolean isDefaultHandler(String type) {
+        return Display.getInstance().isDefaultHandler(type);
+    }
+
+    /// Asks the platform to make the running application the default handler for each type.
+    /// The operating system may ask the person to confirm, and the change happens after this
+    /// returns, so read `isDefaultHandler(String)` again later rather than right away. An
+    /// application must declare each type in its own metadata (on macOS,
+    /// `CFBundleDocumentTypes`) or the request is refused.
+    ///
+    /// #### Parameters
+    ///
+    /// - `types`: the types, as uniform type identifiers on Apple platforms
+    ///
+    /// #### Returns
+    ///
+    /// true when the request was handed to the platform; false when it is unsupported or
+    /// `types` is null or empty
+    public static boolean setDefaultHandler(String[] types) {
+        return Display.getInstance().setDefaultHandler(types);
+    }
+
     /// Share the required information using the platform sharing services.
     /// a Sharing service can be: mail, sms, facebook, twitter,...
     /// This method is implemented if isNativeShareSupported() returned true for

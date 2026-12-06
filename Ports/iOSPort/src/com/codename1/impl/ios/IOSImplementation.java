@@ -15491,6 +15491,30 @@ public class IOSImplementation extends CodenameOneImplementation {
     }
     
     @Override
+    public boolean isDefaultHandlerSupported() {
+        return nativeInstance.isDefaultHandlerSupported();
+    }
+
+    @Override
+    public boolean isDefaultHandler(String type) {
+        return type != null && nativeInstance.isDefaultHandlerSupported() && nativeInstance.isDefaultHandlerFor(type);
+    }
+
+    @Override
+    public boolean setDefaultHandler(String[] types) {
+        if (types == null || !nativeInstance.isDefaultHandlerSupported()) {
+            return false;
+        }
+        boolean asked = false;
+        for (int i = 0; i < types.length; i++) {
+            if (types[i] != null && nativeInstance.setDefaultHandlerFor(types[i])) {
+                asked = true;
+            }
+        }
+        return asked;
+    }
+
+    @Override
     public boolean isNativeShareSupported(){
         String ver = nativeInstance.getOSVersion();
         if(ver.startsWith("5.") || ver.startsWith("4.")) {

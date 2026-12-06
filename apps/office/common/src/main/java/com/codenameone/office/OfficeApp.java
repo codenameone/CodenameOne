@@ -162,11 +162,21 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 }
                 showFiles();
                 externalOpens.ready();
+                offerDefaultApp();
             });
             return;
         }
         showFiles();
         externalOpens.ready();
+        offerDefaultApp();
+    }
+
+    // a desktop asks once to open the formats the app edits; Default App in the Office menu
+    // offers it again whenever the person wants. After the first form, so it opens over it.
+    private static void offerDefaultApp() {
+        if (CN.isDesktop()) {
+            CN.callSerially(DefaultApps::offerOnLaunch);
+        }
     }
 
     private static final String SERVER = "server";
@@ -501,6 +511,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 .system("About Codename One Office", Command.DESKTOP_ROLE_ABOUT, (char) 0, 0, () -> about())
                 .separator()
                 .item("Assistant Settings...", ',', AppMenus.CMD, () -> AiSetup.show(f))
+                .item("Default App...", () -> DefaultApps.showSettings())
                 .separator()
                 .system("Quit Codename One Office", Command.DESKTOP_ROLE_QUIT, 'q', AppMenus.CMD,
                         () -> Display.getInstance().exitApplication());
@@ -1294,7 +1305,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         m.item("Assistant", 'j', AppMenus.CMD, () -> new AiPanel(tools).show(f))
                 .item("Scripts...", () -> ScriptConsole.show(f, file, editor, scripting, installFunctions))
                 .separator()
-                .item("Assistant Settings...", () -> AiSetup.show(f));
+                .item("Assistant Settings...", () -> AiSetup.show(f))
+                .item("Default App...", () -> DefaultApps.showSettings());
         helpMenu(m);
         m.install(f);
         f.show();

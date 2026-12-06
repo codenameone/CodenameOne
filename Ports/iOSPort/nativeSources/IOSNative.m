@@ -3495,6 +3495,76 @@ void com_codename1_impl_ios_IOSNative_setMacWindowUndecorated___boolean(CN1_THRE
 #endif
 }
 
+/* ---- Default document handler (native macOS 12+) ------------------------
+ * NSWorkspace's content-type API takes a UTType, whose framework the translator links weakly on
+ * every slice. The setter shows the system's own confirmation and reports through a completion
+ * handler, so the Java side answers only "asked" and reads the state again later. */
+#if TARGET_OS_OSX
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#endif
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isDefaultHandlerSupported___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_OSX
+    if (@available(macOS 12.0, *)) {
+        return JAVA_TRUE;
+    }
+#endif
+    return JAVA_FALSE;
+}
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isDefaultHandlerFor___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT uti) {
+#if TARGET_OS_OSX
+    if (@available(macOS 12.0, *)) {
+        NSString *identifier = toNSString(CN1_THREAD_STATE_PASS_ARG uti);
+        if (identifier == nil) {
+            return JAVA_FALSE;
+        }
+        UTType *type = [UTType typeWithIdentifier:identifier];
+        if (type == nil) {
+            return JAVA_FALSE;
+        }
+        NSURL *handler = [[NSWorkspace sharedWorkspace] URLForApplicationToOpenContentType:type];
+        NSURL *mine = [[NSBundle mainBundle] bundleURL];
+        if (handler == nil || mine == nil) {
+            return JAVA_FALSE;
+        }
+        NSString *handlerId = [[NSBundle bundleWithURL:handler] bundleIdentifier];
+        NSString *myId = [[NSBundle mainBundle] bundleIdentifier];
+        if (handlerId != nil && myId != nil) {
+            return [handlerId caseInsensitiveCompare:myId] == NSOrderedSame ? JAVA_TRUE : JAVA_FALSE;
+        }
+        return [[[handler URLByStandardizingPath] path] isEqualToString:[[mine URLByStandardizingPath] path]] ? JAVA_TRUE : JAVA_FALSE;
+    }
+#endif
+    return JAVA_FALSE;
+}
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_setDefaultHandlerFor___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT uti) {
+#if TARGET_OS_OSX
+    if (@available(macOS 12.0, *)) {
+        NSString *identifier = toNSString(CN1_THREAD_STATE_PASS_ARG uti);
+        if (identifier == nil) {
+            return JAVA_FALSE;
+        }
+        UTType *type = [UTType typeWithIdentifier:identifier];
+        NSURL *mine = [[NSBundle mainBundle] bundleURL];
+        if (type == nil || mine == nil) {
+            return JAVA_FALSE;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[NSWorkspace sharedWorkspace] setDefaultApplicationAtURL:mine toOpenContentType:type
+                completionHandler:^(NSError *error) {
+                    if (error != nil) {
+                        NSLog(@"Codename One: could not become the default for %@: %@", identifier, error);
+                    }
+                }];
+        });
+        return JAVA_TRUE;
+    }
+#endif
+    return JAVA_FALSE;
+}
+
 /* ---- Mac Catalyst desktop windows (CN1MacWindows.m) --------------------- */
 #if TARGET_OS_MACCATALYST
 #import "CN1MacWindows.h"
