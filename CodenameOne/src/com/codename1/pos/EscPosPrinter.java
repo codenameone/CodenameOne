@@ -278,6 +278,23 @@ public class EscPosPrinter implements ReceiptPrinter, CashDrawer {
         return this;
     }
 
+    /// The image as 1-bit rows, most significant bit first, dark pixels set.
+    static byte[] monoRaster(Image image) {
+        int w = image.getWidth();
+        int h = image.getHeight();
+        int[] rgb = image.getRGB();
+        int bytesPerRow = (w + 7) / 8;
+        byte[] out = new byte[bytesPerRow * h];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (dark(rgb[y * w + x])) {
+                    out[y * bytesPerRow + x / 8] |= (byte) (0x80 >> (x % 8));
+                }
+            }
+        }
+        return out;
+    }
+
     private static boolean dark(int argb) {
         int a = (argb >>> 24) & 0xff;
         int lum = (((argb >> 16) & 0xff) * 299 + ((argb >> 8) & 0xff) * 587 + (argb & 0xff) * 114) / 1000;
