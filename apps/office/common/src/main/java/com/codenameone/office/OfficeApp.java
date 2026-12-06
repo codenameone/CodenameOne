@@ -563,8 +563,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             }
             // A Markdown or other markup document has three panes, and the Mac menu bar is where
             // a desktop user looks for them; the tool strip alone kept them on the View tab.
-            final com.codenameone.office.edit.MarkupPane pane =
-                    com.codenameone.office.edit.PartEditors.markupPane(doc.editor);
+            final com.codenameone.office.edit.MarkupPane pane = PartEditors.markupPane(doc.editor);
             if (pane != null) {
                 m.separator()
                         .radio("markup", "Page", () -> pane.getMode() == com.codenameone.office.edit.MarkupPane.Mode.PAGE,
@@ -706,7 +705,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             }
             // File > AutoSave (the word processor's file.autosave) turns this off; the edit is
             // then written by Save or when the file is closed
-            if (com.codename1.io.Preferences.get("office.autosave", true)) {
+            // a file opened from the device is the person's own file in its own format: it is
+            // written back only when they save, never behind their back as they type
+            if (target == null && com.codename1.io.Preferences.get("office.autosave", true)) {
                 pending = com.codename1.ui.util.UITimer.timer(AUTOSAVE_DELAY, false, form, this::autosave);
             }
         }
@@ -742,7 +743,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
         private void autosave() {
             pending = null;
-            if (!closed && edited) {
+            if (!closed && edited && target == null) {
                 try {
                     write(false);
                 } catch (IOException ex) {
@@ -762,6 +763,17 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             }
             if (!edited || live != null) {
                 return true;
+            }
+            if (target != null) {
+                int answer = com.codenameone.office.commands.Ask.pick("Save changes?",
+                        "Save the changes to " + target.getStorageName() + " before closing it?",
+                        new String[]{"Save", "Don't save"});
+                if (answer == 1) {
+                    return true;
+                }
+                if (answer != 0) {
+                    return false;
+                }
             }
             try {
                 write(true);
