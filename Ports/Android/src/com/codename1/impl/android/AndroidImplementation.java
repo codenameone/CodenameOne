@@ -1843,6 +1843,9 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
             setActivity(null);
             setContext((Context)m);
         }
+        // Standard Play Integrity requests answer fast only once the token provider is
+        // prepared; doing it now keeps the warm-up off the first protected action.
+        GoogleServices.prewarmStandardIntegrity(getContext());
         // The nearby bridge is cached for the life of the process while
         // Android recreates the activity freely -- a configuration change,
         // or "Don't keep activities". An association chooser opened by the
@@ -19084,6 +19087,13 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     public AsyncResource<String> requestIntegrityToken(final String nonce) {
         final AsyncResource<String> result = new AsyncResource<String>();
         GoogleServices.requestIntegrityToken(getContext(), nonce, result);
+        return result;
+    }
+
+    @Override
+    public AsyncResource<String> requestStandardIntegrityToken(final String requestHash) {
+        final AsyncResource<String> result = new AsyncResource<String>();
+        GoogleServices.requestStandardIntegrityToken(getContext(), requestHash, result);
         return result;
     }
 

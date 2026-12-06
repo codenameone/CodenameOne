@@ -859,6 +859,11 @@ final class BuildHintsAndroid {
                 .type(HintType.STRING)
                 .platform("android"));
 
+        h.add(new Hint("android.playIntegrity.cloudProjectNumber")
+                .group(HintGroup.ANDROID)
+                .type(HintType.STRING)
+                .platform("android"));
+
         h.add(new Hint("android.playIntegrityVersion")
                 .group(HintGroup.ANDROID)
                 .type(HintType.VERSION)
