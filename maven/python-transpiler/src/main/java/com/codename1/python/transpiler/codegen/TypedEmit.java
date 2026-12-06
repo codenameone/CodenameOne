@@ -1101,6 +1101,11 @@ final class TypedEmit {
     /// something stores into.
     private Set<String> trueCells = new TreeSet<String>();
 
+    /// The [#trueCells] bound once (Emitter#onceCell) to a value the
+    /// analysis proves is an instance or a list, never None: held as that
+    /// type in the final local closures read as the object it is.
+    private final Map<String, Ty> onceTyped = new HashMap<String, Ty>();
+
     /// Whether [#var] answers the cell of a [#trueCells] name: not while
     /// the signature and the parameters copied into cells are written.
     private boolean cellsLive;
@@ -1358,7 +1363,8 @@ final class TypedEmit {
             return Ty.OBJECT;
         }
         if (trueCells.contains(n)) {
-            return Ty.OBJECT;
+            Ty ot = onceTyped.get(n);
+            return ot != null ? ot : Ty.OBJECT;
         }
         Ty t = cur.locals.get(n);
         return t == null ? Ty.BOT : t;
@@ -1438,7 +1444,13 @@ final class TypedEmit {
                 trueCells.add(n);
             }
         }
+        onceTyped.clear();
         for (String n : trueCells) {
+            Ty lt = in.cellStores(f.def.scope, n);
+            if (lt != null && !lt.opt && (lt.k == Ty.K.INST || lt.k == Ty.K.LIST) && (lt.sites == null || !in.guessedSite(lt))
+                    && Emitter.onceCell(f.def.scope, n)) {
+                onceTyped.put(n, lt);
+            }
             // Shared with a closure: an Object in a cell, never a Java local.
             f.locals.remove(n);
             longLocals.remove(n);
@@ -3907,6 +3919,12 @@ final class TypedEmit {
     private void store(Expr t, E v, StringBuilder b, int ind) {
         if (t instanceof Name && trueCell(((Name) t).id)) {
             indent(b, ind);
+            Ty ot = onceTyped.get(((Name) t).id);
+            if (ot != null) {
+                b.append("final ").append(jt(ot)).append(' ').append(cellRef(((Name) t).id)).append(" = ")
+                        .append(conv(v, ot)).append(";\n");
+                return;
+            }
             if (Emitter.onceCell(cur.def.scope, ((Name) t).id)) {
                 b.append("final Object ");
             }
@@ -6485,6 +6503,10 @@ final class TypedEmit {
             return inlineArgs.get(n);
         }
         if (trueCell(n)) {
+            Ty ot = onceTyped.get(n);
+            if (ot != null) {
+                return new E(cellRef(n), ot);
+            }
             return new E("Typed.local(" + cellRef(n) + ", " + Emitter.javaString(n) + ")", Ty.OBJECT);
         }
         String oc = outerCell(n);

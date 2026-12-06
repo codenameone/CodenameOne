@@ -8904,6 +8904,12 @@ final class Infer {
         return r;
     }
 
+    /// The join of every value stored into cell `n` of function scope `s`.
+    Ty cellStores(Scope s, String n) {
+        Map<String, Ty> m = p.cells.get(s);
+        return m == null ? null : m.get(n);
+    }
+
     List<FunctionDef> candidates(Layouts.Cls k, String m) {
         Layouts home = p.home.get(k).layouts;
         if (home.fieldOwners.containsKey(m)) {
