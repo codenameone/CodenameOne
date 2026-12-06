@@ -30,10 +30,19 @@ import com.codename1.ui.events.ActionListener;
 import com.codename1.util.AsyncResource;
 
 /// Routes an authorization-code-flow sign-in through the *system browser*
-/// (`ASWebAuthenticationSession` on iOS, an Android Custom Tab on Android,
-/// the user's default browser on JavaSE / Web) and resolves with the final
-/// redirect URL once the OS hands it back. Replaces the embedded WebView
-/// approach used by the legacy [com.codename1.io.Oauth2] class.
+/// (`ASWebAuthenticationSession` on iOS, an Android Custom Tab on Android)
+/// and resolves with the final redirect URL once the OS hands it back.
+/// Replaces the embedded WebView approach used by the legacy
+/// [com.codename1.io.Oauth2] class.
+///
+/// Where no port registers a provider -- JavaSE (the simulator and desktop
+/// apps) and the web -- [#authenticate(String, String)] opens an in-app
+/// [BrowserWindow] instead; on JavaSE that window is a JavaFX web view.
+/// JavaSE can sign in through the user's default browser instead, as
+/// command-line tools do, with a loopback redirect
+/// (`http://127.0.0.1:<port>/<path>`): [OidcClient] does this when the
+/// application sets [OidcClient#setLoopbackRedirectUri(String)], through the
+/// provider the port registers with [#setLoopbackProvider(OidcLoopbackRedirect)].
 ///
 /// You normally do not call this directly -- [OidcClient#authorize()] does it
 /// for you. Use the public methods on this class when wiring up a custom
@@ -55,6 +64,10 @@ public final class SystemBrowser {
     /// because every observer goes through [#getProvider()] which performs
     /// the synchronization itself.
     private static OidcBrowserNative provider;
+
+    /// Port-supplied loopback implementation (JavaSE), or `null`. Guarded
+    /// like [#provider].
+    private static OidcLoopbackRedirect loopbackProvider;
 
     private SystemBrowser() {}
 
@@ -79,6 +92,29 @@ public final class SystemBrowser {
     public static void setProvider(OidcBrowserNative p) {
         synchronized (SystemBrowser.class) {
             provider = p;
+        }
+    }
+
+    /// Registers the [OidcLoopbackRedirect] that signs in through the
+    /// default browser with a loopback redirect. Called at start-up by the
+    /// JavaSE port. Pass `null` to remove it.
+    public static void setLoopbackProvider(OidcLoopbackRedirect p) {
+        synchronized (SystemBrowser.class) {
+            loopbackProvider = p;
+        }
+    }
+
+    /// `true` when this platform can sign in through the default browser
+    /// with a loopback redirect, so [OidcClient#setLoopbackRedirectUri(String)]
+    /// takes effect.
+    public static boolean isLoopbackAvailable() {
+        OidcLoopbackRedirect l = getLoopbackProvider();
+        return l != null && l.isSupported();
+    }
+
+    static OidcLoopbackRedirect getLoopbackProvider() {
+        synchronized (SystemBrowser.class) {
+            return loopbackProvider;
         }
     }
 

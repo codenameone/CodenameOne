@@ -48,9 +48,11 @@ public class FXBrowserWindowSE extends AbstractBrowserWindowSE {
     private Stage stage;
     private WebView webview;
     private Worker.State state;
+    private String lastHandOff;
     
     
     public FXBrowserWindowSE(String startURL) {
+        installAppSchemeHandler();
         try {
             initUI(startURL);
         } catch (IllegalStateException ex) {
@@ -90,9 +92,21 @@ public class FXBrowserWindowSE extends AbstractBrowserWindowSE {
                 
                 if (t1 == Worker.State.SUCCEEDED) {
                     fireLoadEvent(new ActionEvent(webview.getEngine().locationProperty().get()));
+                } else if (t1 == Worker.State.FAILED) {
+                    handOff(webview.getEngine().locationProperty().get());
                 }
             }
             
+        });
+        // A web view cannot load an address addressed to an app (an OAuth
+        // redirect to com.example.app:/oauth2redirect?code=...), so that load
+        // never succeeds. Report the address when navigation reaches it, as a
+        // phone hands it to the app, so SystemBrowser's OIDC sign-in completes.
+        webview.getEngine().locationProperty().addListener(new ChangeListener<String>() {
+            @Override
+            public void changed(ObservableValue<? extends String> ov, String oldLocation, String newLocation) {
+                handOff(newLocation);
+            }
         });
         
         StackPane stackPane = new StackPane();
@@ -114,6 +128,18 @@ public class FXBrowserWindowSE extends AbstractBrowserWindowSE {
     
     
     
+    /**
+     * Reports {@code url} to the load listeners when it is addressed to an app,
+     * once per address.
+     */
+    private void handOff(String url) {
+        if (!isAppSchemeUrl(url) || url.equals(lastHandOff)) {
+            return;
+        }
+        lastHandOff = url;
+        fireLoadEvent(new ActionEvent(url));
+    }
+
     @Override
     public void show() {
         if (!Platform.isFxApplicationThread()) {
