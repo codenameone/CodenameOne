@@ -8522,7 +8522,7 @@ final class TypedEmit {
                         : new E(unbox(g, rt), rt);
             }
             List<FunctionDef> cand = in.candidates(r.t.cls, a.attr);
-            E xc = cand != null && cand.size() == 1 ? foreignCall(r, a.attr, cand.get(0), args) : null;
+            E xc = cand != null && cand.size() == 1 ? foreignCall(r, a.attr, cand.get(0), args, readOnly(a.value)) : null;
             if (xc != null) {
                 return xc;
             }
@@ -9001,7 +9001,7 @@ final class TypedEmit {
     /// is a marker until [#members] writes it, else the generic call it
     /// stands for -- its result held as the typed copy returns it, which
     /// the generic body returns too for the same arguments.
-    private E foreignCall(E r, String attr, FunctionDef m, List<E> args) {
+    private E foreignCall(E r, String attr, FunctionDef m, List<E> args, boolean readRecv) {
         Layouts.Cls res = Layouts.resolver(r.t.cls, attr);
         Infer.Fn f = in.anyFn(m);
         if (res == null || res.home == in.layouts || res.typed == null || f == null || f.guessRet != null //NOPMD CompareObjectsWithEquals - identity is meant
@@ -9009,7 +9009,12 @@ final class TypedEmit {
             return null;
         }
         String recv = r.c;
-        if (!plain(recv)) {
+        // A receiver read from locals and typed fields (`v.constraints`)
+        // is read again in each arm: nothing runs between the reads. Where
+        // the read went through an attribute site, a property may run, so
+        // that is held in a temporary as any other expression is.
+        boolean reread = readRecv && recv.indexOf(".get(") < 0 && recv.indexOf(".call") < 0;
+        if (!plain(recv) && !reread) {
             if (pre == null || !stmtPure || condDepth != 0) {
                 return null;
             }
