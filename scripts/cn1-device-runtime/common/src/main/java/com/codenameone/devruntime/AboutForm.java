@@ -37,12 +37,10 @@ public final class AboutForm extends Form {
     private AboutForm(Form previous) {
         super("About", BoxLayout.y());
         setScrollableY(true);
+        getContentPane().setUIID("AboutContent");
         getToolbar().setBackCommand("", Toolbar.BackCommandPolicy.AS_ARROW, e -> previous.showBack());
 
-        Label name = new Label(Display.getInstance().getProperty("AppName", "Codename One Instant"));
-        name.getAllStyles().setFont(com.codename1.ui.Font.createSystemFont(
-                com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_BOLD,
-                com.codename1.ui.Font.SIZE_LARGE));
+        Label name = new Label(Display.getInstance().getProperty("AppName", "Codename One Instant"), "AboutTitle");
         add(name);
         add(new Label("Version " + version()));
         // What a computer must run to push here without a warning.
@@ -102,6 +100,7 @@ public final class AboutForm extends Form {
     private void showText(String title, String resource) {
         final Form back = this;
         Form f = new Form(title, BoxLayout.y());
+        f.getContentPane().setUIID("AboutContent");
         String text;
         try (java.io.InputStream in = Display.getInstance().getResourceAsStream(getClass(), resource)) {
             text = in == null ? "Not included in this build." : com.codename1.io.Util.readToString(in);
@@ -109,7 +108,7 @@ public final class AboutForm extends Form {
             text = "Could not read " + resource + ": " + err.getMessage();
         }
         f.add(new SpanLabel(text));
-        f.getToolbar().setBackCommand("Back", e -> back.showBack());
+        f.getToolbar().setBackCommand("", Toolbar.BackCommandPolicy.AS_ARROW, e -> back.showBack());
         f.show();
     }
 
@@ -117,11 +116,7 @@ public final class AboutForm extends Form {
     static final String PRIVACY_URL = "https://www.codenameone.com/instant-privacy/";
 
     private void section(String title, String body) {
-        Label t = new Label(title);
-        t.getAllStyles().setFont(com.codename1.ui.Font.createSystemFont(
-                com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_BOLD,
-                com.codename1.ui.Font.SIZE_MEDIUM));
-        t.getAllStyles().setMarginTop(3);
+        Label t = new Label(title, "AboutSectionTitle");
         Container c = BoxLayout.encloseY(t, new SpanLabel(body));
         add(c);
     }

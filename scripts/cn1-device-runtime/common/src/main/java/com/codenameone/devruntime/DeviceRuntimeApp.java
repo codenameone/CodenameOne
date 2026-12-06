@@ -72,7 +72,7 @@ public class DeviceRuntimeApp extends Lifecycle {
      */
     @Override
     protected String getThemeName() {
-        return "/instantTheme";
+        return "/instanttheme";
     }
 
     /** The form showing when the app was last stopped; null before the first stop. */

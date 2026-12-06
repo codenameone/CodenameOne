@@ -27,7 +27,6 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
-import com.codename1.ui.Font;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
@@ -35,12 +34,11 @@ import com.codename1.ui.Sheet;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.TextField;
 import com.codename1.ui.Toolbar;
+import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
-import com.codename1.ui.plaf.Border;
-import com.codename1.ui.plaf.Style;
 import com.codename1.util.SuccessCallback;
 
 import java.util.ArrayList;
@@ -61,18 +59,13 @@ import java.util.List;
 /// whichever way it arrived. While it runs, a "Slow interpreted mode" label floats over its
 /// screens ({@link IdeRunOverlay}) and brings the editor back.
 public class IdeForm extends Form {
-    static final int ACCENT = 0x6750A4;
-    static final int TEXT = 0x1D1B20;
-    static final int MUTED = 0x6B6573;
-    static final int SIDEBAR = 0xF4F2F8;
-    static final int SELECTED = 0xE6E0F4;
-    static final int DIVIDER = 0xDDD8E6;
-    static final int CONSOLE_BG = 0x1F1D24;
-    static final int CONSOLE_HEADER = 0x2B2930;
-    static final int CONSOLE_TEXT = 0xE6E1E5;
-    static final int CONSOLE_ERROR = 0xF2B8B5;
-    static final int CONSOLE_WARN = 0xF5D17A;
-    static final int CONSOLE_OK = 0x9CD67F;
+    // Every look here is a UIID in css/instanttheme.css. The status kinds name
+    // the console line UIID and the status dot UIID together.
+    private static final String IDLE = "Muted";
+    private static final String BUSY = "Warn";
+    private static final String ERROR = "Error";
+    private static final String OK = "Ok";
+    private static final String PLAIN = "";
 
     private static IdeForm current;
 
@@ -99,8 +92,7 @@ public class IdeForm extends Form {
     public IdeForm(IdeProject project) {
         super(project.getName(), new BorderLayout());
         this.project = project;
-        getContentPane().getAllStyles().setBgColor(0xffffff);
-        getContentPane().getAllStyles().setBgTransparency(255);
+        getContentPane().setUIID("IdeContentPane");
 
         editor.setLanguage("java");
         editor.setShowLineNumbers(true);
@@ -113,8 +105,7 @@ public class IdeForm extends Form {
         Container center = new Container(new BorderLayout());
         if (!tablet) {
             tabs.setScrollableX(true);
-            pad(tabs, 1, 1, 2, 2);
-            tabs.getAllStyles().setBorder(Border.createUnderlineBorder(1, DIVIDER));
+            tabs.setUIID("IdeTabBar");
             center.add(BorderLayout.NORTH, tabs);
         }
         center.add(BorderLayout.CENTER, editor);
@@ -126,7 +117,7 @@ public class IdeForm extends Form {
 
         List<String> paths = project.getPaths();
         open(paths.isEmpty() ? null : paths.get(0));
-        setStatus("Ready", MUTED);
+        setStatus("Ready", IDLE);
     }
 
     // ---- chrome ----
@@ -134,94 +125,45 @@ public class IdeForm extends Form {
     private void buildToolbar() {
         Toolbar tb = getToolbar();
         // Connecting to a computer mirrors Run: the two ways to start a
-        // program, at the two ends of the toolbar.
-        if (tablet) {
-            Command connect = new Command("Connect") {
-                @Override
-                public void actionPerformed(com.codename1.ui.events.ActionEvent ev) {
-                    saveThen(DeviceRuntimeForm::showPushScreen);
-                }
-            };
-            connect.setMaterialIcon(FontImage.MATERIAL_COMPUTER);
-            tb.addCommandToLeftBar(connect);
-            keepWidthInEveryState(tb.findCommandComponent(connect));
-        } else {
-            tb.addMaterialCommandToLeftBar("", FontImage.MATERIAL_COMPUTER,
-                    e -> saveThen(DeviceRuntimeForm::showPushScreen));
-        }
-        if (tablet) {
-            Command run = new Command("Run") {
-                @Override
-                public void actionPerformed(com.codename1.ui.events.ActionEvent ev) {
-                    run();
-                }
-            };
-            run.setMaterialIcon(FontImage.MATERIAL_PLAY_ARROW);
-            tb.addCommandToRightBar(run);
-            keepWidthInEveryState(tb.findCommandComponent(run));
-        } else {
+        // program, at the two ends of the toolbar. A tablet has room for the
+        // words; a phone shows the icons, which keep the words as their
+        // accessibility text.
+        Command connect = tb.addMaterialCommandToLeftBar(tablet ? "Connect" : "", FontImage.MATERIAL_COMPUTER,
+                e -> saveThen(DeviceRuntimeForm::showPushScreen));
+        Command run = tb.addMaterialCommandToRightBar(tablet ? "Run" : "", FontImage.MATERIAL_PLAY_ARROW,
+                e -> run());
+        describe(tb.findCommandComponent(connect), "Connect to a computer");
+        describe(tb.findCommandComponent(run), "Run");
+        if (!tablet) {
             // The title is the project switcher: one tap away, no menu to hunt
             // through, and it says which project is open while it does.
-            Button title = new Button(project.getName());
-            title.setUIID("Title");
+            Button title = new Button(project.getName(), "IdeTitleButton");
             FontImage.setMaterialIcon(title, FontImage.MATERIAL_EXPAND_MORE);
             title.setTextPosition(Component.LEFT);
+            title.setAccessibilityText("Project " + project.getName() + ", switch project");
             title.addActionListener(e -> saveThen(this::showProjectSheet));
             tb.setTitleComponent(title);
-            tb.addMaterialCommandToRightBar("", FontImage.MATERIAL_PLAY_ARROW, e -> run());
         }
     }
 
-    /// A button is measured with its unselected style. The native theme's
-    /// pressed and focused title-command styles pad more, so pressing or
-    /// focusing "Connect" left its text too little room and the label started
-    /// to ticker. Giving every state the unselected spacing and font keeps the
-    /// text inside the width it was measured at; the states still differ in
-    /// colour.
-    static void keepWidthInEveryState(Component c) {
-        if (!(c instanceof Button)) {
-            return;
+    private static void describe(Component c, String text) {
+        if (c != null) {
+            c.setAccessibilityText(text);
         }
-        Button b = (Button) c;
-        com.codename1.ui.plaf.Style base = b.getUnselectedStyle();
-        com.codename1.ui.plaf.Style[] others = {b.getSelectedStyle(), b.getPressedStyle()};
-        for (com.codename1.ui.plaf.Style st : others) {
-            st.setPaddingUnit(base.getPaddingUnit());
-            st.setPadding(base.getPaddingTop(), base.getPaddingBottom(),
-                    base.getPaddingLeftNoRTL(), base.getPaddingRightNoRTL());
-            st.setMarginUnit(base.getMarginUnit());
-            st.setMargin(base.getMarginTop(), base.getMarginBottom(),
-                    base.getMarginLeftNoRTL(), base.getMarginRightNoRTL());
-            st.setFont(base.getFont());
-            st.setBorder(base.getBorder());
-        }
-        b.setTickerEnabled(false);
     }
 
     private Container buildConsole() {
-        Container header = new Container(new BorderLayout());
-        header.getAllStyles().setBgColor(CONSOLE_HEADER);
-        header.getAllStyles().setBgTransparency(255);
-        pad(header, 1, 1, 3, 1);
-        status.getAllStyles().setFgColor(CONSOLE_TEXT);
-        status.getAllStyles().setFont(Font.createSystemFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_SMALL));
-        status.getAllStyles().setBgTransparency(0);
-        consoleToggle.getAllStyles().setFgColor(CONSOLE_TEXT);
-        consoleToggle.getAllStyles().setBgTransparency(0);
-        consoleToggle.getAllStyles().setBorder(Border.createEmpty());
-        pad(consoleToggle, 1, 1, 2, 2);
+        Container header = new Container(new BorderLayout(), "IdeConsoleHeader");
+        status.setUIID("IdeConsoleStatus");
+        consoleToggle.setUIID("IdeConsoleToggle");
         consoleToggle.addActionListener(e -> setConsoleOpen(consoleBody.isHidden()));
         header.add(BorderLayout.CENTER, status).add(BorderLayout.EAST, consoleToggle);
         header.setLeadComponent(consoleToggle);
 
+        consoleBody.setUIID("IdeConsoleBody");
         consoleBody.setScrollableY(true);
-        consoleBody.getAllStyles().setBgColor(CONSOLE_BG);
-        consoleBody.getAllStyles().setBgTransparency(255);
-        pad(consoleBody, 1, 2, 3, 3);
 
-        Container panel = new Container(new BorderLayout());
-        panel.getAllStyles().setBgColor(CONSOLE_BG);
-        panel.getAllStyles().setBgTransparency(255);
+        Container panel = new Container(new BorderLayout(), "IdeConsole");
         panel.add(BorderLayout.NORTH, header).add(BorderLayout.CENTER, consoleBody);
         panel.setSafeArea(true);
         setConsoleOpen(false);
@@ -231,20 +173,26 @@ public class IdeForm extends Form {
     private void setConsoleOpen(boolean open) {
         consoleBody.setHidden(!open);
         FontImage.setMaterialIcon(consoleToggle, open ? FontImage.MATERIAL_EXPAND_MORE : FontImage.MATERIAL_EXPAND_LESS);
+        consoleToggle.setAccessibilityText(open ? "Hide console" : "Show console");
         revalidate();
     }
 
-    private void setStatus(String text, int dotColor) {
+    /// The status line under the editor: its text and a dot coloured by `kind`.
+    private void setStatus(String text, String kind) {
         status.setText(text);
-        status.setIcon(FontImage.createMaterial(FontImage.MATERIAL_CIRCLE, statusIconStyle(dotColor), 2.2f));
-        status.setGap(Display.getInstance().convertToPixels(1.5f));
+        statusKind = kind;
+        updateStatusDot();
     }
 
-    private static Style statusIconStyle(int color) {
-        Style s = new Style();
-        s.setFgColor(color);
-        s.setBgTransparency(0);
-        return s;
+    /// The dot is an image drawn from a UIID's colour, so it is made again
+    /// when the theme comes back: a status set while a program ran (and its
+    /// theme was installed) found no such UIID and drew black.
+    private void updateStatusDot() {
+        String kind = statusKind;
+        String dot = kind.length() == 0 ? "IdeStatusIdle" : "IdeStatus" + (IDLE.equals(kind) ? "Idle"
+                : BUSY.equals(kind) ? "Busy" : kind);
+        status.setIcon(FontImage.createMaterial(FontImage.MATERIAL_CIRCLE,
+                UIManager.getInstance().getComponentStyle(dot), 2.2f));
     }
 
     private void clearConsole() {
@@ -252,7 +200,9 @@ public class IdeForm extends Form {
     }
 
     /// One line in the console; tapping it runs `onTap` when there is one.
-    private void log(String text, int color, Runnable onTap) {
+    private String statusKind = IDLE;
+
+    private void log(String text, String kind, Runnable onTap) {
         TextArea line = new TextArea(text);
         line.setEditable(false);
         line.setFocusable(onTap != null);
@@ -260,14 +210,7 @@ public class IdeForm extends Form {
         line.setRows(1);
         line.setColumns(10);
         line.setActAsLabel(true);
-        Style s = line.getAllStyles();
-        s.setFgColor(color);
-        s.setBgTransparency(0);
-        s.setBorder(Border.createEmpty());
-        s.setFont(Font.createSystemFont(Font.FACE_MONOSPACE, Font.STYLE_PLAIN, Font.SIZE_SMALL));
-        s.setPaddingUnit(Style.UNIT_TYPE_DIPS);
-        s.setPadding(1, 1, 0, 0);
-        s.setMargin(0, 0, 0, 0);
+        line.setUIID("IdeConsoleLine" + kind);
         if (onTap != null) {
             Button lead = new Button();
             lead.addActionListener(e -> onTap.run());
@@ -302,24 +245,14 @@ public class IdeForm extends Form {
         }
         Button add = chip("", false);
         FontImage.setMaterialIcon(add, FontImage.MATERIAL_ADD);
+        add.setAccessibilityText("New file");
         add.addActionListener(e -> newFile());
         tabs.add(add);
         tabs.revalidate();
     }
 
     private static Button chip(String text, boolean selected) {
-        Button b = new Button(text);
-        Style s = b.getAllStyles();
-        s.setFgColor(selected ? ACCENT : MUTED);
-        s.setBgColor(selected ? SELECTED : 0xffffff);
-        s.setBgTransparency(255);
-        s.setFont(Font.createSystemFont(Font.FACE_SYSTEM, selected ? Font.STYLE_BOLD : Font.STYLE_PLAIN, Font.SIZE_SMALL));
-        s.setBorder(Border.createRoundBorder(40, 40, selected ? SELECTED : DIVIDER, !selected));
-        s.setPaddingUnit(Style.UNIT_TYPE_DIPS);
-        s.setPadding(1, 1, 3, 3);
-        s.setMarginUnit(Style.UNIT_TYPE_DIPS);
-        s.setMargin(0, 0, 0, 2);
-        return b;
+        return new Button(text, selected ? "IdeTabSelected" : "IdeTab");
     }
 
     private Container buildSidebarShell() {
@@ -332,17 +265,12 @@ public class IdeForm extends Form {
                 return d;
             }
         };
-        shell.getAllStyles().setBgColor(SIDEBAR);
-        shell.getAllStyles().setBgTransparency(255);
-        shell.getAllStyles().setBorder(Border.createCompoundBorder(null, null, null,
-                Border.createLineBorder(1, DIVIDER)));
+        shell.setUIID("IdeSidebar");
+        sidebar.setUIID("IdeSidebarList");
         sidebar.setScrollableY(true);
-        pad(sidebar, 2, 2, 1, 1);
         Button about = row(FontImage.MATERIAL_INFO_OUTLINE, "About and help", false);
         about.addActionListener(e -> saveThen(() -> AboutForm.show(this)));
-        Container bottom = new Container(BoxLayout.y());
-        bottom.getAllStyles().setBorder(Border.createCompoundBorder(Border.createLineBorder(1, DIVIDER), null, null, null));
-        pad(bottom, 1, 1, 1, 1);
+        Container bottom = new Container(BoxLayout.y(), "IdeSidebarFooter");
         Button settings = row(FontImage.MATERIAL_SETTINGS, "Settings", false);
         settings.addActionListener(e -> saveThen(() -> DeviceRuntimeSettingsForm.show(this)));
         bottom.add(settings);
@@ -365,8 +293,7 @@ public class IdeForm extends Form {
             });
             sidebar.add(b);
         }
-        Button add = row(FontImage.MATERIAL_ADD, "New file", false);
-        add.getAllStyles().setFgColor(ACCENT);
+        Button add = actionRow(FontImage.MATERIAL_ADD, "New file");
         add.addActionListener(e -> newFile());
         sidebar.add(add);
         if (path != null && project.getPaths().size() > 1) {
@@ -386,45 +313,30 @@ public class IdeForm extends Form {
             });
             sidebar.add(b);
         }
-        Button addProject = row(FontImage.MATERIAL_CREATE_NEW_FOLDER, "New project", false);
-        addProject.getAllStyles().setFgColor(ACCENT);
+        Button addProject = actionRow(FontImage.MATERIAL_CREATE_NEW_FOLDER, "New project");
         addProject.addActionListener(e -> newProject());
         sidebar.add(addProject);
         sidebar.revalidate();
     }
 
     private static Label sectionHeader(String text) {
-        Label l = new Label(text);
-        l.getAllStyles().setFgColor(MUTED);
-        l.getAllStyles().setFont(Font.createSystemFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_SMALL));
-        l.getAllStyles().setBgTransparency(0);
-        pad(l, 3, 1, 3, 2);
-        return l;
+        return new Label(text, "IdeSectionHeader");
     }
 
     /// A list row for the sidebar and the sheets: icon, text, highlighted when
-    /// it is the open item.
+    /// it is the open item. Selection is a different UIID with the same box,
+    /// so marking a row selected never changes its size.
     static Button row(char icon, String text, boolean selected) {
-        Button b = new Button(text);
-        Style s = b.getAllStyles();
-        s.setFgColor(selected ? ACCENT : TEXT);
-        s.setBgColor(selected ? SELECTED : 0xffffff);
-        s.setBgTransparency(selected ? 255 : 0);
-        s.setAlignment(Component.LEFT);
-        s.setFont(Font.createSystemFont(Font.FACE_SYSTEM, selected ? Font.STYLE_BOLD : Font.STYLE_PLAIN, Font.SIZE_MEDIUM));
-        s.setBorder(selected ? Border.createRoundBorder(16, 16, SELECTED, false) : Border.createEmpty());
-        s.setPaddingUnit(Style.UNIT_TYPE_DIPS);
-        s.setPadding(2, 2, 3, 3);
-        s.setMarginUnit(Style.UNIT_TYPE_DIPS);
-        s.setMargin(0, 0, 0, 0);
-        FontImage.setMaterialIcon(b, icon, 3.2f);
-        b.setGap(Display.getInstance().convertToPixels(2.5f));
+        Button b = new Button(text, selected ? "IdeRowSelected" : "IdeRow");
+        FontImage.setMaterialIcon(b, icon);
         return b;
     }
 
-    private static void pad(Component c, int top, int bottom, int left, int right) {
-        c.getAllStyles().setPaddingUnit(Style.UNIT_TYPE_DIPS);
-        c.getAllStyles().setPadding(top, bottom, left, right);
+    /// A row that creates something rather than opening it.
+    private static Button actionRow(char icon, String text) {
+        Button b = new Button(text, "IdeRowAction");
+        FontImage.setMaterialIcon(b, icon);
+        return b;
     }
 
     static String fileName(String p) {
@@ -451,8 +363,7 @@ public class IdeForm extends Form {
             });
             c.add(b);
         }
-        Button create = row(FontImage.MATERIAL_CREATE_NEW_FOLDER, "New project", false);
-        create.getAllStyles().setFgColor(ACCENT);
+        Button create = actionRow(FontImage.MATERIAL_CREATE_NEW_FOLDER, "New project");
         create.addActionListener(e -> {
             sheet.back();
             newProject();
@@ -487,21 +398,10 @@ public class IdeForm extends Form {
         final Sheet sheet = new Sheet(null, title);
         Container c = sheet.getContentPane();
         c.setLayout(BoxLayout.y());
-        pad(c, 1, 3, 3, 3);
+        c.setUIID("IdeSheetBody");
         final TextField field = new TextField(initial, hint, 20, TextField.ANY);
-        Label help = new Label(hint);
-        help.getAllStyles().setFgColor(MUTED);
-        help.getAllStyles().setFont(Font.createSystemFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL));
-        Button create = new Button("Create");
-        Style s = create.getAllStyles();
-        s.setFgColor(0xffffff);
-        s.setBgColor(ACCENT);
-        s.setBgTransparency(255);
-        s.setBorder(Border.createRoundBorder(40, 40, ACCENT, false));
-        s.setPaddingUnit(Style.UNIT_TYPE_DIPS);
-        s.setPadding(2, 2, 4, 4);
-        s.setMarginUnit(Style.UNIT_TYPE_DIPS);
-        s.setMargin(3, 1, 0, 0);
+        Label help = new Label(hint, "IdeHelpText");
+        Button create = new Button("Create", "IdePrimaryButton");
         create.addActionListener(e -> {
             String v = field.getText().trim();
             sheet.back();
@@ -652,7 +552,7 @@ public class IdeForm extends Form {
         }
         busy = true;
         clearConsole();
-        setStatus("Compiling...", CONSOLE_WARN);
+        setStatus("Compiling...", BUSY);
         revalidate();
         saveThen(() -> {
             final IdeProject p = project;
@@ -670,25 +570,25 @@ public class IdeForm extends Form {
         int errors = showDiagnostics(r);
         if (!r.isSuccess()) {
             busy = false;
-            setStatus(errors == 1 ? "Build failed: 1 error" : "Build failed: " + errors + " errors", CONSOLE_ERROR);
+            setStatus(errors == 1 ? "Build failed: 1 error" : "Build failed: " + errors + " errors", ERROR);
             setConsoleOpen(true);
             return;
         }
-        setStatus("Running " + simpleName(r.getMainClass()), CONSOLE_OK);
-        log("Starting " + r.getMainClass().replace('/', '.'), CONSOLE_TEXT, null);
+        setStatus("Running " + simpleName(r.getMainClass()), OK);
+        log("Starting " + r.getMainClass().replace('/', '.'), PLAIN, null);
         DeviceRuntimeService.getInstance().runLocalBundle(r.getBundle(),
                 (result, error) -> {
                     busy = false;
                     System.out.println("CN1SS:IDE run " + (error == null ? "ok " + result : "error " + error));
                     if (error != null) {
-                        setStatus("Stopped with an error", CONSOLE_ERROR);
-                        log(error, CONSOLE_ERROR, null);
+                        setStatus("Stopped with an error", ERROR);
+                        log(error, ERROR, null);
                         setConsoleOpen(true);
                         if (Display.getInstance().getCurrent() != IdeForm.this) {
                             show();
                         }
                     } else {
-                        setStatus("Ready", MUTED);
+                        setStatus("Ready", IDLE);
                         IdeRunOverlay.install();
                     }
                 });
@@ -704,13 +604,13 @@ public class IdeForm extends Form {
     private int showDiagnostics(IdeBuild.Result r) {
         List<CodeDiagnostic> here = new ArrayList<CodeDiagnostic>();
         int errors = 0;
-        log(r.summary(), MUTED, null);
+        log(r.summary(), IDLE, null);
         for (final Diagnostic d : r.getDiagnostics()) {
             if (d.error) {
                 errors++;
             }
             String where = d.file == null ? "" : fileName(d.file) + ":" + d.line + "  ";
-            log(where + d.message, d.error ? CONSOLE_ERROR : CONSOLE_WARN,
+            log(where + d.message, d.error ? ERROR : BUSY,
                     d.file == null ? null : () -> reveal(d.file, d.line, d.column));
             if (d.file != null && d.file.equals(path)) {
                 CodeDiagnostic cd = new CodeDiagnostic(Math.max(1, d.line), Math.max(1, d.column), d.message);
@@ -784,9 +684,8 @@ public class IdeForm extends Form {
     /// this form while it was current) would otherwise stay on it.
     static void refreshCachedTheme() {
         if (current != null) {
-            // Merge: the editor sets its chips, status bar and console styles in
-            // code, and a non-merging refresh resets them to the theme.
-            current.refreshTheme(true);
+            current.refreshTheme();
+            current.updateStatusDot();
         }
     }
 
