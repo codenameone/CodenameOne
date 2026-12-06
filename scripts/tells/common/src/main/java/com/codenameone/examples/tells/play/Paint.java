@@ -177,7 +177,9 @@ public final class Paint {
         g.fillRoundRect(m, m, CARD_W - m * 2, CARD_H - m * 2, 20, 20);
         g.fillRadialGradient(ground2, ground, m, m + 20, CARD_W - m * 2, CARD_H - m * 2 - 40);
         g.setColor(ink);
-        g.setAlpha(110);
+        // Coarse and soft on purpose: a texture has no mipmaps here, and a
+        // fine 1 px pattern shimmers once the card is small on the felt.
+        g.setAlpha(64);
         int x0 = m + 8;
         int y0 = m + 8;
         int w = CARD_W - (m + 8) * 2;
@@ -185,17 +187,20 @@ public final class Paint {
         g.setClip(x0, y0, w, h);
         if (pattern == 0) {
             // A fine diamond lattice.
-            for (int k = -h; k < w + h; k += 14) {
+            for (int k = -h; k < w + h; k += 26) {
                 g.drawLine(x0 + k, y0, x0 + k + h, y0 + h);
+                g.drawLine(x0 + k + 1,y0,x0 + k + h + 1,y0 + h);
                 g.drawLine(x0 + k, y0 + h, x0 + k + h, y0);
+                g.drawLine(x0 + k + 1,y0 + h,x0 + k + h + 1,y0);
             }
         } else if (pattern == 1) {
             // Concentric rays from the middle: a sunburst.
             int cx = CARD_W / 2;
             int cy = CARD_H / 2;
-            for (int a = 0; a < 360; a += 6) {
+            for (int a = 0; a < 360; a += 12) {
                 double r = Math.toRadians(a);
                 g.drawLine(cx, cy, cx + (int) (Math.cos(r) * 200), cy + (int) (Math.sin(r) * 200));
+                g.drawLine(cx + 1,cy,cx + (int) (Math.cos(r) * 200) + 1,cy + (int) (Math.sin(r) * 200));
             }
         } else if (pattern == 2) {
             // Scattered rosettes.
@@ -208,11 +213,13 @@ public final class Paint {
             }
         } else {
             // A grid in light.
-            for (int k = 0; k < w; k += 18) {
+            for (int k = 0; k < w; k += 30) {
                 g.drawLine(x0 + k, y0, x0 + k, y0 + h);
+                g.drawLine(x0 + k + 1,y0,x0 + k + 1,y0 + h);
             }
-            for (int k = 0; k < h; k += 18) {
+            for (int k = 0; k < h; k += 30) {
                 g.drawLine(x0, y0 + k, x0 + w, y0 + k);
+                g.drawLine(x0 + 1,y0 + k,x0 + w + 1,y0 + k);
             }
         }
         g.setClip(0, 0, CARD_W, CARD_H);
@@ -273,33 +280,109 @@ public final class Paint {
     /// The table top: an oval of felt lit from above, a fine gold betting
     /// line, and a padded leather rail. Outside the oval is transparent.
     public static Image felt(Venue v, int w, int h) {
-        Image img = Image.createImage(w, h, 0);
-        Graphics g = smooth(img);
-        int rail = Math.max(14, Math.min(w, h) / 13);
-        g.setColor(darken(v.rail & 0xffffff, 30));
-        g.fillArc(0, 0, w, h, 0, 360);
-        g.fillRadialGradient(brighten(v.rail & 0xffffff, 26), darken(v.rail & 0xffffff, 24), 0, 0, w, h);
-        // The rail's highlight, a thin bright edge near its inside.
-        g.setColor(brighten(v.rail & 0xffffff, 60));
-        g.setAlpha(90);
-        g.drawArc(rail / 3, rail / 3, w - rail * 2 / 3, h - rail * 2 / 3, 0, 360);
-        g.setAlpha(255);
         int felt = v.felt & 0xffffff;
-        g.setColor(darken(felt, 40));
-        g.fillArc(rail, rail, w - rail * 2, h - rail * 2, 0, 360);
-        g.fillRadialGradient(brighten(felt, 26), darken(felt, 46), rail, rail, w - rail * 2, h - rail * 2);
+        Image img = Image.createImage(w, h, 0xff000000 | felt);
+        Graphics g = smooth(img);
+        // The cloth is lit by the scene now; the gradient only keeps the
+        // middle a touch warmer than the edges, as a lamp overhead does.
+        g.fillRadialGradient(brighten(felt, 14), darken(felt, 22), -w / 6, -h / 6, w * 4 / 3, h * 4 / 3);
+        // Nap: a fine scatter of lighter and darker fibres, so the cloth
+        // reads as cloth up close instead of a plastic sheet.
+        java.util.Random r = new java.util.Random(7);
+        for (int i = 0; i < w * h / 6; i++) {
+            g.setColor(r.nextBoolean() ? brighten(felt, 22) : darken(felt, 26));
+            g.setAlpha(18 + r.nextInt(20));
+            g.fillRect(r.nextInt(w), r.nextInt(h), 1 + r.nextInt(2), 1);
+        }
+        // The betting line: a thin gold racetrack inside the rail.
         g.setColor(0xd6b46a);
-        g.setAlpha(120);
-        int in = rail + Math.min(w, h) / 9;
-        g.drawArc(in, in, w - in * 2, h - in * 2, 0, 360);
-        g.setAlpha(22);
-        Font f = Art.bodyPx(Math.max(12, h / 18));
+        g.setAlpha(150);
+        int steps = 180;
+        int px = 0;
+        int py = 0;
+        for (int i = 0; i <= steps; i++) {
+            float[] p = TableMesh.outline(w * 0.37f, h * 0.37f, 2 * Math.PI * i / steps, 0);
+            int x = Math.round(w / 2f + p[0]);
+            int y = Math.round(h / 2f + p[1]);
+            if (i > 0) {
+                g.drawLine(px, py, x, y);
+                g.drawLine(px, py + 1, x, y + 1);
+            }
+            px = x;
+            py = y;
+        }
+        g.setAlpha(34);
+        Font f = Art.titlePx(Math.max(12, w / 13));
         g.setFont(f);
         g.setColor(0xffffff);
         String mark = "T E L L S";
-        g.drawString(mark, (w - f.stringWidth(mark)) / 2, h * 62 / 100);
+        g.drawString(mark, (w - f.stringWidth(mark)) / 2, h * 61 / 100);
         g.setAlpha(255);
         return img;
+    }
+
+    /// The same picture inside a transparent margin of `pad` pixels. A quad
+    /// textured edge to edge has a hard, stair-stepped border once it is
+    /// turned at an angle; with the margin the texture's own filtering fades
+    /// the edge out, which antialiases it.
+    public static Image padded(Image src, int pad) {
+        Image img = Image.createImage(src.getWidth() + pad * 2, src.getHeight() + pad * 2, 0);
+        Graphics g = img.getGraphics();
+        g.drawImage(src, pad, pad);
+        return img;
+    }
+
+    /// A player's token at the table: a lacquered disc with a gold rim and
+    /// their monogram, which the view stands up on its edge and lights like
+    /// the chips. The ring from 0.44 to 0.5 of the radius is the rim, and
+    /// it is also what wraps round the disc's edge.
+    public static Image token(Cast.Character c) {
+        int n = AVATAR;
+        Image img = Image.createImage(n, n, 0xff000000 | 0xb8964f);
+        Graphics g = smooth(img);
+        int cx = n / 2;
+        // The rim: brushed gold, brighter at the top where the lamp is.
+        g.fillRadialGradient(0xf0d79a, 0x8a6a2c, -n / 3, -n / 2, n * 5 / 3, n * 5 / 3);
+        int in = n * 6 / 100;
+        int lacquer = darken(c.jacket & 0xffffff, 28);
+        g.setColor(lacquer);
+        g.fillArc(in, in, n - in * 2, n - in * 2, 0, 360);
+        g.fillRadialGradient(brighten(lacquer, 34), darken(lacquer, 30), in - n / 5, in - n / 4,
+                n - in * 2 + n / 3, n - in * 2 + n / 3);
+        // A hairline of gold just inside the rim.
+        g.setColor(0xd6b46a);
+        g.setAlpha(170);
+        int line = n * 11 / 100;
+        g.drawArc(line, line, n - line * 2, n - line * 2, 0, 360);
+        g.setAlpha(255);
+        String mono = monogram(c.name);
+        Font f = Art.titlePx(n * (mono.length() > 1 ? 30 : 40) / 100f);
+        g.setFont(f);
+        g.setColor(0x2a2010);
+        g.setAlpha(140);
+        g.drawString(mono, cx - f.stringWidth(mono) / 2 + 2, cx - f.getHeight() / 2 + 3);
+        g.setAlpha(255);
+        g.setColor(0xe9cf8e);
+        g.drawString(mono, cx - f.stringWidth(mono) / 2, cx - f.getHeight() / 2);
+        return img;
+    }
+
+    /// "Slow-Roll Rhonda" as "SR", "The Accountant" as "A", "riley" as "R".
+    static String monogram(String name) {
+        if (name == null || name.length() == 0) {
+            return "?";
+        }
+        StringBuilder b = new StringBuilder();
+        boolean start = true;
+        for (int i = 0; i < name.length() && b.length() < 2; i++) {
+            char ch = name.charAt(i);
+            boolean letter = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z');
+            if (start && letter && !(b.length() == 0 && name.startsWith("The ") && i == 0)) {
+                b.append(Character.toUpperCase(ch));
+            }
+            start = !letter && ch != '\'';
+        }
+        return b.length() == 0 ? "?" : b.toString();
     }
 
     /// The wall behind the far seats: a deep gradient, soft out-of-focus
@@ -308,17 +391,7 @@ public final class Paint {
         Image img = Image.createImage(w, h, 0xff000000 | v.wallBottom);
         Graphics g = smooth(img);
         g.fillLinearGradient(v.wallTop & 0xffffff, v.wallBottom & 0xffffff, 0, 0, w, h, false);
-        // Bokeh: a few lamps far away, out of focus.
         int neon = v.neon & 0xffffff;
-        for (int i = 0; i < 14; i++) {
-            int d = h / 10 + (i * 37) % (h / 5);
-            int x = (i * 211) % w;
-            int y = h / 6 + (i * 97) % (h / 2);
-            g.setColor(i % 3 == 0 ? neon : 0xffe2b0);
-            g.setAlpha(14 + (i * 13) % 22);
-            g.fillArc(x, y, d, d, 0, 360);
-        }
-        g.setAlpha(255);
         // A soft pool of light where the sign hangs.
         g.fillRadialGradient(brighten(v.wallTop & 0xffffff, 22), v.wallTop & 0xffffff, w / 4, 0, w / 2, h / 2);
         neon(g, v.sign, neon, w / 2, h / 9, Math.max(16, h / 9));
@@ -346,9 +419,11 @@ public final class Paint {
 
     /// The floor far below the table: dark, with a faint sheen.
     public static Image floor(Venue v, int w, int h) {
-        Image img = Image.createImage(w, h, 0xff000000 | v.floor);
+        Image img = Image.createImage(w, h, 0xff000000 | darken(v.floor & 0xffffff, 20));
         Graphics g = smooth(img);
-        g.fillRadialGradient(brighten(v.floor & 0xffffff, 10), v.floor & 0xffffff, 0, 0, w, h);
+        // A pool of lamplight under the table, falling away to the dark.
+        g.fillRadialGradient(brighten(v.floor & 0xffffff, 18), darken(v.floor & 0xffffff, 30),
+                w / 4, h / 4, w / 2, h / 2);
         return img;
     }
 

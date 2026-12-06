@@ -39,6 +39,7 @@ public final class Hud extends Component {
 
     private final TableView view;
     private Font big;
+    private Font mid;
     private Font name;
     private Font small;
     private String top;
@@ -71,6 +72,7 @@ public final class Hud extends Component {
     public void paint(Graphics g) {
         if (big == null) {
             big = Art.title(4.4f);
+            mid = Art.title(3.3f);
             name = Art.title(2.3f);
             small = Art.body(2.3f);
         }
@@ -179,11 +181,20 @@ public final class Hud extends Component {
         }
         String line = view.headline;
         if (line != null) {
-            g.setFont(big);
-            int w = big.stringWidth(line) + CN.convertToPixels(4);
+            // The biggest face that fits across the screen with a margin.
+            Font f = big;
+            int room = getWidth() - CN.convertToPixels(8);
+            if (f.stringWidth(line) > room) {
+                f = mid;
+            }
+            if (f.stringWidth(line) > room) {
+                f = name;
+            }
+            g.setFont(f);
+            int w = f.stringWidth(line) + CN.convertToPixels(4);
             int x = (getWidth() - w) / 2;
             int y = getHeight() * 2 / 5;
-            int lh = big.getHeight() + CN.convertToPixels(2);
+            int lh = f.getHeight() + CN.convertToPixels(2);
             g.setColor(Art.BG);
             g.setAlpha(200);
             g.fillRoundRect(x, y, w, lh, lh, lh);
@@ -191,7 +202,7 @@ public final class Hud extends Component {
             g.setColor(Art.GOLD);
             g.drawRoundRect(x, y, w - 1, lh - 1, lh, lh);
             g.setColor(Art.TEXT);
-            g.drawString(line, x + CN.convertToPixels(2), y + (lh - big.getHeight()) / 2);
+            g.drawString(line, x + CN.convertToPixels(2), y + (lh - f.getHeight()) / 2);
         }
     }
 

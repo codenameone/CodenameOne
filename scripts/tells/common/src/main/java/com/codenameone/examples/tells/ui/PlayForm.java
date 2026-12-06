@@ -380,7 +380,7 @@ public class PlayForm extends Form implements LocalDriver.Screen {
         }
 
         private String raiseText(int v) {
-            return (v >= max ? "All in " : (already == 0 && toCall == 0 ? "Bet " : "Raise to ")) + Hud.format(v);
+            return (v >= max ? "All in " : (already == 0 && toCall == 0 ? "Bet " : "Raise ")) + Hud.format(v);
         }
     }
 }

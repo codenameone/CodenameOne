@@ -25,6 +25,7 @@ import com.codename1.gpu.GraphicsDevice;
 import com.codename1.gpu.Material;
 import com.codename1.gpu.Matrix4;
 import com.codename1.gpu.Mesh;
+import com.codename1.gpu.PostProcess;
 import com.codename1.gpu.Primitives;
 import com.codename1.gpu.RenderState;
 import com.codename1.gpu.Texture;
@@ -53,7 +54,12 @@ public class TableView extends GameView {
     static final float CARD_W = 0.62f;
     static final float CARD_H = 0.87f;
     private static final float FOV = 46f;
-    private static final float ELEVATION = 58f;
+    private static final float ELEVATION = 44f;
+    /// The transparent margin round every card picture, in texture pixels.
+    private static final int CARD_PAD = 8;
+    private static final float CARD_PAD_W = (Paint.CARD_W + CARD_PAD * 2f) / Paint.CARD_W;
+    private static final float CARD_PAD_H = (Paint.CARD_H + CARD_PAD * 2f) / Paint.CARD_H;
+    private static final float RAIL = 0.17f;
 
     /// Something that moves the game on once a frame, on the render thread.
     public interface Ticker {
@@ -105,8 +111,9 @@ public class TableView extends GameView {
     private final Map<Integer, Material> faces = new HashMap<Integer, Material>();
     private final Material[] chipMaterials = new Material[4];
     private Model felt;
-    /// The height the felt was last painted at, for a width of 640.
-    private int feltPainted = 440;
+    private Model rail;
+    private Model apron;
+    private float builtA;
     private Model wall;
     private Model floor;
     private Model button;
@@ -448,18 +455,26 @@ public class TableView extends GameView {
         // Ivory, oxblood, navy and black clay, each with its edge inserts.
         int[] chipColors = {0xe6e0d2, 0x8a1d2a, 0x1e3a68, 0x17191e};
         for (int i = 0; i < chipColors.length; i++) {
-            chipMaterials[i] = new Material(Material.Type.PHONG).setColor(0xffffffff).setShininess(12)
+            chipMaterials[i] = new Material(Material.Type.PBR).setColor(0xffffffff).setRoughness(0.42f)
                     .setTexture(device.createTexture(Paint.chip(chipColors[i])))
                     .setRenderState(RenderState.opaque().setCullMode(RenderState.CullMode.NONE));
         }
-        getLight().setDirection(-0.3f, -1f, -0.4f).setAmbientColor(0xff606060);
-        floor = new Model(quad, textured(Paint.floor(venue, 256, 256)));
+        // One warm lamp over the table, everything else falling to dark:
+        // soft shadows under the rail, the cards and the chips, the tone
+        // mapped and graded the way a photograph of a card room is.
+        getLight().setDirection(-0.18f, -1f, -0.42f).setColor(0xfff6e2c0).setAmbientColor(0xff2a2e36)
+                .setShadows(true).setShadowMap(2048, 7f).setShadowStyle(0.62f, 0.0015f).setShadowSoftness(2.2f);
+        getLight().setShadowCenter(0, 0, 0.4f);
+        getEnvironment().setHemisphere(0xff4a4236, 0xff0c0d10).setToneMapping(true).setExposure(0.95f);
+        setPostProcess(new PostProcess().setFxaa(true).setBloom(0.86f, 0.32f)
+                .setGrade(1.1f, 0.82f, 0xff07090d, 0xfffff1dc).setVignette(0.62f).setGrain(0.018f));
+        floor = new Model(quad, new Material(Material.Type.PBR).setColor(0xffffffff).setRoughness(0.9f)
+                .setTexture(device.createTexture(Paint.floor(venue, 256, 256))).setReceiveShadows(true));
+        floor.getMaterial().setCastShadows(false);
         addModel(floor);
         wall = new Model(quad, textured(Paint.wall(venue, 1024, 384)));
         addModel(wall);
-        felt = new Model(quad, textured(Paint.felt(venue, 640, 440)));
-        addModel(felt);
-        button = new Model(disc, new Material(Material.Type.PHONG).setColor(0xffffffff).setShininess(20)
+        button = new Model(disc, new Material(Material.Type.PBR).setColor(0xffffffff).setRoughness(0.35f)
                 .setTexture(device.createTexture(Paint.dealer()))
                 .setRenderState(RenderState.opaque().setCullMode(RenderState.CullMode.NONE)));
         button.setScale(0.16f, 0.03f, 0.16f);
@@ -547,21 +562,23 @@ public class TableView extends GameView {
         int w = Math.max(1, getWidth());
         int h = Math.max(1, getHeight());
         float aspect = (float) w / h;
+        // The table keeps a real table's proportions whatever the screen:
+        // held upright, its long side runs away from you, and perspective
+        // does the rest. The room fills what is left.
         if (aspect < 1) {
-            // Upright, the width decides how far back the camera stands, so
-            // the oval grows toward the top and bottom until it fills them
-            // too, instead of leaving bands of black.
-            rx = 2.25f;
-            float fill = ((rx + 0.9f) / aspect - 1.2f) / 1.25f;
-            rz = Math.max(2.9f, Math.min(5.2f, fill * 1.12f));
+            rx = 1.75f;
+            rz = 3.0f;
         } else {
-            rx = 3.4f;
-            rz = 2.15f;
+            rx = 3.0f;
+            rz = 1.7f;
+        }
+        if (builtA != rx) {
+            buildTable();
         }
         double half = Math.tan(Math.toRadians(FOV / 2));
-        float distW = (float) ((rx + 0.9f) / (aspect * half));
-        float distH = (float) ((rz * 1.25f + 1.2f) / half);
-        float dist = Math.max(distW, distH) * 0.92f;
+        float distW = (float) ((rx + 0.75f) / (aspect * half));
+        float distH = (float) ((rz * 0.95f + 0.6f) / half);
+        float dist = Math.max(distW, distH);
         double el = Math.toRadians(ELEVATION);
         float tz = 0.35f;
         float ex = 0;
@@ -572,20 +589,15 @@ public class TableView extends GameView {
         float[] view = Matrix4.lookAt(ex, ey, ez, 0, 0, tz, 0, 1, 0);
         Matrix4.multiply(proj, view, viewProj);
 
-        // The felt is painted for the oval's shape, so its rail keeps one
-        // width all the way round however tall the table grows.
-        int feltH = Math.round(440 * rz / 2.15f * 3.4f / rx);
-        if (Math.abs(feltH - feltPainted) > 24) {
-            feltPainted = feltH;
-            felt.setMaterial(textured(Paint.felt(venue, 640, feltH)));
-        }
-        felt.setPosition(0, 0, 0).setRotation(-90, 0, 0).setScale(rx * 2.25f, rz * 2.3f, 1);
-        floor.setPosition(0, -0.6f, 0).setRotation(-90, 0, 0).setScale(40, 40, 1);
+        floor.setPosition(0, -0.75f, 0).setRotation(-90, 0, 0).setScale(40, 40, 1);
         // The wall stands behind the far seats, leaning toward the camera so
         // its sign reads.
-        float wallZ = -rz - 2.6f;
-        float wallH = dist * 0.9f;
-        wall.setPosition(0, wallH * 0.32f, wallZ).setRotation(-12, 0, 0).setScale(wallH * 2.7f, wallH, 1);
+        // The camera looks down at the table, so the top of the screen meets
+        // the wall low down: it stands close behind the far seats, short,
+        // with its sign where that view reaches.
+        float wallZ = -rz - 1.5f;
+        float wallH = 3.6f;
+        wall.setPosition(0, 0.3f, wallZ).setRotation(-6, 0, 0).setScale(wallH * 3.2f, wallH, 1);
         if (buttonSeat >= 0) {
             button.setVisible(true);
             button.setPosition(seatX(buttonSeat, 0.78f) + 0.32f, 0.04f, seatZ(buttonSeat, 0.78f));
@@ -595,15 +607,16 @@ public class TableView extends GameView {
         for (int i = 0; i < SEATS; i++) {
             if (portraits[i] != null) {
                 float bob = seats[i].turn ? (float) Math.sin(time * 6) * 0.03f : 0;
-                portraits[i].setPosition(portraitX(i), 0.85f + bob, portraitZ(i))
-                        .setRotation(-ELEVATION * 0.55f, 0, 0).setScale(1.3f, 1.3f, 1);
+                // Stood on its edge, leaning back toward the lamp and you.
+                portraits[i].setPosition(portraitX(i), 0.62f + bob, portraitZ(i))
+                        .setRotation(90 - ELEVATION * 0.6f, 0, 0).setScale(0.42f, 0.05f, 0.42f);
                 portraits[i].setVisible(seats[i].present && !seats[i].away);
             }
             bets[i].place(seatX(i, 0.62f), seatZ(i, 0.62f));
             // Your plate sits on the rail; everyone else's hangs under their
             // medallion like a name badge (the Hud aligns its top here).
             float[] plate = i == 0 ? project(seatX(0, 1.12f), 0, seatZ(0, 1.12f))
-                    : project(portraitX(i), 0.85f - 0.74f, portraitZ(i));
+                    : project(portraitX(i), 0.2f, portraitZ(i));
             seats[i].plateX = plate[0];
             seats[i].plateY = plate[1];
             float[] b = project(seatX(i, 0.62f), 0, seatZ(i, 0.62f) + 0.22f);
@@ -696,8 +709,8 @@ public class TableView extends GameView {
         // One continuous turn about the card's own width: the back lies at
         // -90 and turns away, the face starts 180 behind it and ends at -90.
         float ax = -90 + tilt - c.flip;
-        float sx = CARD_W * scale;
-        float sy = CARD_H * scale;
+        float sx = CARD_W * scale * CARD_PAD_W;
+        float sy = CARD_H * scale * CARD_PAD_H;
         c.model.setPosition(x, y + lift, z).setRotation(ax, yaw + spin, 0).setScale(sx, sy, 1);
         c.front.setPosition(x, y + lift, z).setRotation(ax + 180, yaw + spin, 0).setScale(sx, sy, 1);
         c.front.setMaterial(c.card != null ? face(c.card) : backMaterial);
@@ -850,9 +863,11 @@ public class TableView extends GameView {
         if (who == null) {
             return;
         }
-        portraitImages[seat] = Paint.portrait(who);
-        Material m = textured(portraitImages[seat]);
-        portraits[seat] = new Model(quad, m);
+        portraitImages[seat] = Paint.token(who);
+        Material m = new Material(Material.Type.PBR).setColor(0xffffffff).setRoughness(0.28f).setMetallic(0.15f)
+                .setTexture(device.createTexture(portraitImages[seat]))
+                .setRenderState(RenderState.opaque().setCullMode(RenderState.CullMode.NONE));
+        portraits[seat] = new Model(disc, m);
         addModel(portraits[seat]);
         if (who.smokes()) {
             smoker = seat;
@@ -873,9 +888,35 @@ public class TableView extends GameView {
     /// two overlapping cards keep a fixed order instead of trading places
     /// from one frame to the next.
     private Material cardMaterial(Image image) {
-        Texture t = device.createTexture(image);
-        return new Material(Material.Type.UNLIT).setColor(0xffffffff).setTexture(t)
+        Texture t = device.createTexture(Paint.padded(image, CARD_PAD));
+        Material m = new Material(Material.Type.PBR).setColor(0xffffffff).setRoughness(0.55f).setTexture(t)
                 .setRenderState(RenderState.transparent().setDepthWrite(true));
+        m.setReceiveShadows(true);
+        return m;
+    }
+
+    /// The table for the current proportions: felt, rail and apron.
+    private void buildTable() {
+        builtA = rx;
+        for (Model m : new Model[] {felt, rail, apron}) {
+            if (m != null) {
+                removeModel(m);
+            }
+        }
+        RenderState both = RenderState.opaque().setCullMode(RenderState.CullMode.NONE);
+        int fh = Math.round(640 * rz / rx);
+        felt = new Model(TableMesh.felt(rx, rz), new Material(Material.Type.PBR).setColor(0xffffffff)
+                .setRoughness(0.95f).setTexture(device.createTexture(Paint.felt(venue, 640, fh)))
+                .setReceiveShadows(true).setRenderState(both));
+        felt.getMaterial().setCastShadows(false);
+        rail = new Model(TableMesh.rail(rx, rz, RAIL), new Material(Material.Type.PBR)
+                .setColor(0xff000000 | Paint.darken(venue.rail & 0xffffff, 20)).setRoughness(0.38f)
+                .setRenderState(both));
+        apron = new Model(TableMesh.apron(rx, rz, RAIL * 1.7f, RAIL * 0.4f, -0.7f),
+                new Material(Material.Type.PBR).setColor(0xff2a1a12).setRoughness(0.5f).setRenderState(both));
+        addModel(apron);
+        addModel(felt);
+        addModel(rail);
     }
 
     private Material textured(Image image) {
