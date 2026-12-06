@@ -84,7 +84,7 @@ public class Shop {
             throw new ResponseStatusException(409, "You already own that paper");
         }
         if (p.getCoins() < item.priceCoins()) {
-            throw new ResponseStatusException(402, "Not enough ink coins");
+            throw new ResponseStatusException(402, "Not enough coins");
         }
         p.setCoins(p.getCoins() - item.priceCoins());
         if (Catalog.CARD_BACK.equals(item.kind())) {

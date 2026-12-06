@@ -31,10 +31,11 @@ import com.codename1.ui.Image;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.util.ImageIO;
 import com.codename1.util.AsyncResource;
-import com.codenameone.examples.tells.play.Arena;
-import com.codenameone.examples.tells.play.ArenaView;
-import com.codenameone.examples.tells.play.Bot;
 import com.codenameone.examples.tells.play.Sfx;
+import com.codenameone.examples.tells.poker.Bot;
+import com.codenameone.examples.tells.poker.Personality;
+import com.codenameone.examples.tells.poker.SeededRandom;
+import com.codenameone.examples.tells.ui.PlayForm;
 import com.codenameone.examples.tells.net.Session;
 import com.codenameone.examples.tells.ui.Nav;
 import java.io.OutputStream;
@@ -200,36 +201,33 @@ public abstract class E2e extends AbstractTest {
         until(() -> Session.user() != null, 30000, "the sign-in");
     }
 
-    protected ArenaView arena() {
-        until(() -> findByName("arena") instanceof ArenaView, 20000, "the arena");
-        return (ArenaView) findByName("arena");
+    protected PlayForm table() {
+        until(() -> Display.getInstance().getCurrent() instanceof PlayForm, 20000, "the table");
+        return (PlayForm) Display.getInstance().getCurrent();
     }
 
-    /// Hands the cardBack to the [Bot] for `millis` of real time, or until the
-    /// run ends. Answers whether it ended. A test asserts that a run ended,
-    /// never what it scored.
-    protected boolean driveFor(final ArenaView view, int millis) {
-        onEdt(() -> view.setAutopilot(new Bot(0.9f)));
+    /// Puts a bot in the player's chair for `millis` of real time, or until
+    /// the session ends. Answers whether it ended. A test asserts that a
+    /// session ended, never what it won.
+    protected boolean driveFor(final PlayForm form, int millis) {
+        form.getTable().setAutopilot(new Bot(Personality.SHARK, new SeededRandom(7)));
         try {
             long end = System.currentTimeMillis() + millis;
             while (System.currentTimeMillis() < end) {
-                final boolean[] over = new boolean[1];
-                onEdt(() -> over[0] = view.getArena().over);
-                if (over[0]) {
+                if (form.getTable().over) {
                     return true;
                 }
                 waitFor(16);
             }
         } finally {
-            onEdt(() -> view.setAutopilot(null));
+            form.getTable().setAutopilot(null);
         }
         return false;
     }
 
-    /// Ends the run at once: the cardBack is out of lives on the next frame,
-    /// as it would be at the end of a real run, with whatever it scored.
-    protected void finish(final ArenaView view) {
-        onEdt(() -> view.getArena().endNow());
+    /// Cashes out at once, on the game's own thread, as the pause menu does.
+    protected void finish(final PlayForm form) {
+        form.getTableView().post(() -> form.getTable().cashOut());
     }
 
     /// Waits for the end-of-run card.
@@ -307,7 +305,7 @@ public abstract class E2e extends AbstractTest {
 
     /// A shot of a run in progress: the bot keeps steering while the frame
     /// settles, or the runner would be on the floor by the time it is taken.
-    protected void shot(String name, ArenaView view) {
+    protected void shot(String name, PlayForm view) {
         String dir = System.getProperty("tells.shots.dir");
         if (dir == null || dir.length() == 0) {
             return;

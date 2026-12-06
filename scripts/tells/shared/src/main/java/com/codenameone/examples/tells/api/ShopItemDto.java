@@ -20,8 +20,8 @@ package com.codenameone.examples.tells.api;
 
 import com.codename1.annotations.Mapped;
 
-/// Something the shop sells. `kind` is CARD_BACK (a paper for the cardBack), REBUYS (two extra
-/// rebuys for the next run), or COINS (ink coins for real money, which has a `sku`).
+/// Something the shop sells. `kind` is CARD_BACK (a card back), REBUYS (two extra
+/// rebuys for the next run), or COINS (coins for real money, which has a `sku`).
 @Mapped
 public record ShopItemDto(String id, String name, String kind, int priceCoins, String sku, String colour) {
 }

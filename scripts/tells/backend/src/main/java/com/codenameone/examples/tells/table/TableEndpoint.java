@@ -134,11 +134,12 @@ public class TableEndpoint implements WebSocket {
         }
     }
 
-    /// Chat and emotes go to the people at the sender's table.
+    /// Chat and emotes go to the people at the sender's table, from a seat
+    /// rather than an account name.
     private void relay(String from, String type, Map frame) throws IOException {
         Map<String, Object> out = new LinkedHashMap<String, Object>();
         out.put("type", type);
-        out.put("from", from);
+        out.put("seat", Integer.valueOf(director.seatOf(from)));
         out.put("fromName", name(from));
         if ("chat".equals(type)) {
             String body = text(frame.get("text")).trim();
@@ -154,7 +155,7 @@ public class TableEndpoint implements WebSocket {
                 return;
             }
             out.put("id", id);
-            out.put("seat", Integer.valueOf(number(frame.get("seat"))));
+            out.put("at", Integer.valueOf(number(frame.get("at"))));
         }
         String json = Json.write(out);
         hub.send(from, json);
@@ -163,18 +164,18 @@ public class TableEndpoint implements WebSocket {
         }
     }
 
-    /// Relays an offer, answer or ICE candidate to one person at the same
-    /// table. The server reads none of it: voice and video flow between the
-    /// phones, and this is how they find each other.
+    /// Relays an offer, answer or ICE candidate to the person at one seat of
+    /// the same table. The server reads none of it: voice and video flow
+    /// between the phones, and this is how they find each other. Peers are
+    /// named by seat, both ways, so no account name reaches another phone.
     private void signal(String from, Map frame) throws IOException {
-        String to = text(frame.get("to"));
-        List<String> mates = director.tablemates(from);
-        if (!mates.contains(to)) {
+        String to = director.mateAt(from, number(frame.get("seat")));
+        if (to == null) {
             return;
         }
         Map<String, Object> out = new LinkedHashMap<String, Object>();
         out.put("type", "signal");
-        out.put("from", from);
+        out.put("seat", Integer.valueOf(director.seatOf(from)));
         out.put("fromName", name(from));
         out.put("kind", text(frame.get("kind")));
         out.put("data", text(frame.get("data")));

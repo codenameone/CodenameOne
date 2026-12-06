@@ -191,6 +191,22 @@ public class RoyaleDirector {
         return error;
     }
 
+    /// The person at `seat` of a player's table, or null.
+    public String mateAt(String username, int seat) {
+        synchronized (lock) {
+            RoyaleGame g = gameOf.get(username);
+            return g == null ? null : g.mateAt(username, seat);
+        }
+    }
+
+    /// The seat a player sits at, or -1.
+    public int seatOf(String username) {
+        synchronized (lock) {
+            RoyaleGame g = gameOf.get(username);
+            return g == null ? -1 : g.seatOf(username);
+        }
+    }
+
     /// The people at a player's table, for chat, emotes and voice.
     public List<String> tablemates(String username) {
         synchronized (lock) {

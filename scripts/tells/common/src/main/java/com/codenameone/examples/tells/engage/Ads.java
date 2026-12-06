@@ -39,7 +39,7 @@ import com.codenameone.examples.tells.net.Session;
 /// - **Rewarded**: opt in, watch, get coins. The server grants the coins and
 ///   caps them per day, so a modified client gains nothing.
 /// - **Interstitial**: between runs, at most every third one, never
-///   during play and never for a player who has bought ink.
+///   during play and never for a player who has bought coins.
 /// - **Banner**: on the home screen only.
 ///
 /// The ad network is a cn1lib (AdMob, AppLovin, ...) registered with

@@ -20,7 +20,7 @@ package com.codenameone.examples.tells.api;
 
 import com.codename1.annotations.Mapped;
 
-/// Buying a shop item with ink coins.
+/// Buying a shop item with coins.
 @Mapped
 public record BuyDto(String itemId) {
 }

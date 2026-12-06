@@ -24,109 +24,174 @@ import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
+import com.codename1.ui.Slider;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.layouts.GridLayout;
 import com.codename1.ui.layouts.LayeredLayout;
-import com.codenameone.examples.tells.play.Arena;
-import com.codenameone.examples.tells.play.ArenaView;
 import com.codenameone.examples.tells.play.Hud;
+import com.codenameone.examples.tells.play.LocalDriver;
 import com.codenameone.examples.tells.play.Sfx;
+import com.codenameone.examples.tells.play.Table;
+import com.codenameone.examples.tells.play.TableView;
+import com.codenameone.examples.tells.play.Venue;
+import com.codenameone.examples.tells.poker.ActionType;
+import com.codenameone.examples.tells.poker.HoldemHand;
 
-/// A run: the [ArenaView] filling the screen, the [Hud] over it, a pause
-/// button, and the card that comes up when the last cardBack is lost.
-public final class PlayForm extends Form implements ArenaView.Host {
-    /// Told how a run ended, to submit it and move on.
+/// A session at a table on this phone: the [TableView] filling the screen,
+/// the [Hud] over it, the action bar when it is your turn, and the card that
+/// comes up when the session ends.
+public class PlayForm extends Form implements LocalDriver.Screen {
+    /// Told how a session ended, to submit it and move on.
     public interface Outcome {
-        void finished(Arena arena, PlayForm form);
+        void finished(Table table, PlayForm form);
     }
 
-    private final ArenaView view;
-    private final Hud hud;
-    private final Container layers;
-    private final int mode;
-    private final long seed;
+    protected final TableView view;
+    protected final Hud hud;
+    protected final Container layers;
+    protected final int mode;
+    private final LocalDriver driver;
     private final Outcome outcome;
+    private final ActionBar bar;
     private Container overlay;
 
-    public PlayForm(int mode, long seed, Outcome outcome) {
+    public PlayForm(int mode, long seed, String cardBack, Outcome outcome) {
         super(new BorderLayout());
         setName("play");
         this.mode = mode;
-        this.seed = seed;
         this.outcome = outcome;
         setUIID("Form");
         setScrollable(false);
         getToolbar().setVisible(false);
         getToolbar().setUIID("Container");
-        view = new ArenaView(new Arena(mode, seed));
-        view.setHost(this);
+        Table table = new Table(mode, seed);
+        view = new TableView(Venue.forMode(mode, seed), cardBack);
         hud = new Hud(view);
+        driver = new LocalDriver(table, view, this);
+        view.setFrameListener(() -> CN.callSerially(this::frame));
         Button pause = new Button("", "HudButton");
+        pause.setName("pause");
         FontImage.setMaterialIcon(pause, FontImage.MATERIAL_PAUSE, 4);
         pause.addActionListener(e -> pause());
+        bar = new ActionBar() {
+            @Override
+            protected boolean send(ActionType type, int raiseTo) {
+                return driver.act(type, raiseTo);
+            }
+        };
         layers = new Container(new LayeredLayout());
         layers.add(view).add(hud);
-        layers.add(FlowLayout.encloseRightBottom(pause));
+        layers.add(FlowLayout.encloseRight(pause));
+        layers.add(BorderLayout.south(bar));
         add(BorderLayout.CENTER, layers);
-        if (mode == Arena.DAILY) {
-            hud.banner("Today's sheet");
-        } else if (mode == Arena.TRAINER) {
-            hud.banner("Fly through the wins");
-        }
+        hud.banner(view.getVenue().name);
         addShowListener(e -> view.start());
     }
 
-    public ArenaView getView() {
+    public Table getTable() {
+        return driver.getTable();
+    }
+
+    public TableView getTableView() {
         return view;
     }
 
-    @Override
-    public void hudChanged() {
-        CN.callSerially(hud::repaint);
+    public LocalDriver getDriver() {
+        return driver;
+    }
+
+    private void frame() {
+        Table t = driver.getTable();
+        hud.setTop("Blinds " + t.level().smallBlind() + "/" + t.level().bigBlind()
+                + "   Hand " + Math.max(1, t.hands)
+                + (mode == Table.DAILY ? " of " + Table.DAILY_HANDS : ""));
+        hud.repaint();
     }
 
     @Override
-    public void runOver(Arena arena) {
-        if (outcome != null) {
-            outcome.finished(arena, this);
-        } else {
-            showOver(arena, null);
-        }
+    public void yourTurn(final HoldemHand hand) {
+        final int toCall = hand.toCall();
+        final boolean canRaise = hand.canRaise();
+        final int min = canRaise ? hand.minRaiseTo() : 0;
+        final int max = canRaise ? hand.maxRaiseTo() : 0;
+        final int pot = hand.potTotal();
+        final int stack = hand.stack(Table.YOU);
+        final int already = hand.streetBet(Table.YOU);
+        CN.callSerially(() -> bar.show(toCall, canRaise, min, max, pot, stack, already));
     }
 
-    /// The end-of-run card: the score, a note (a new best, a rank), and the
+    @Override
+    public void handOver(HoldemHand hand) {
+        CN.callSerially(bar::hide);
+    }
+
+    @Override
+    public void sessionOver(final Table table) {
+        CN.callSerially(() -> {
+            bar.hide();
+            if (outcome != null) {
+                outcome.finished(table, this);
+            } else {
+                showOver(table, null);
+            }
+        });
+    }
+
+    /// The end-of-session card: the chips, a note (a new best, a rank), the
     /// way on.
-    public void showOver(Arena arena, String note) {
+    public void showOver(Table t, String note) {
         Container card = new Container(BoxLayout.y(), "Card");
-        card.add(new Label(mode == Arena.TRAINER ? "Folded!" : "Torn up!", "CardTitle"));
-        card.add(new Label(Hud.format(arena.score), "BigScore"));
-        String line = arena.hands + " cut out  -  " + (int) arena.time + " s";
-        if (mode == Arena.TRAINER) {
-            line = arena.wins + " wins  -  " + (int) arena.time + " s";
+        String title;
+        if (t.score() == 0) {
+            title = "Busted!";
+        } else if (t.score() >= Table.SEATS * 1000) {
+            title = "You own this table";
+        } else {
+            title = "Cashed out";
         }
-        card.add(new Label(line, "CardText"));
+        card.add(new Label(title, "CardTitle"));
+        card.add(new Label(Hud.format(t.score()) + " chips", "BigScore"));
+        card.add(new Label(t.hands + " hands  -  " + t.wins + " won  -  " + t.seconds() / 60 + " min", "CardText"));
+        if (t.biggestPot > 0) {
+            card.add(new Label("Biggest pot " + Hud.format(t.biggestPot), "CardText"));
+        }
+        extraResult(card, t);
         if (note != null) {
             card.add(new Label(note, "Accent"));
         }
-        Button again = new Button("Again");
+        Button again = new Button("Deal again");
         again.setName("again");
         again.addActionListener(e -> Runs.play(mode));
-        Button home = new Button("Menu", "Secondary");
+        Button home = new Button("Lobby", "Secondary");
         home.setName("menuFromResult");
-        home.addActionListener(e -> Nav.home());
+        home.addActionListener(e -> {
+            stopTable();
+            Nav.home();
+        });
         card.add(BoxLayout.encloseX(again, home));
         showOverlay(card);
     }
 
+    /// Room for a subclass's line on the result card (the trainer's grade).
+    protected void extraResult(Container card, Table t) {
+    }
+
+    /// Stops the frame loop and anything the subclass started.
+    protected void stopTable() {
+        view.stop();
+    }
+
     private void pause() {
-        if (overlay != null || view.getArena().over) {
+        if (overlay != null || driver.getTable().over) {
             return;
         }
         view.pause();
         Container card = new Container(BoxLayout.y(), "Card");
-        card.add(new Label("Paused", "CardTitle"));
-        Button resume = new Button("Resume");
+        card.add(new Label("Taking a breather", "CardTitle"));
+        Button resume = new Button("Back to the table");
+        resume.setName("resume");
         resume.addActionListener(e -> {
             hideOverlay();
             view.resume();
@@ -136,18 +201,20 @@ public final class PlayForm extends Form implements ArenaView.Host {
             Sfx.setMuted(!Sfx.isMuted());
             sound.setText(Sfx.isMuted() ? "Sound on" : "Sound off");
         });
-        Button quit = new Button("Quit run", "Secondary");
-        quit.addActionListener(e -> {
-            view.stop();
-            Nav.home();
+        Button cash = new Button("Cash out", "Secondary");
+        cash.setName("cashOut");
+        cash.addActionListener(e -> {
+            hideOverlay();
+            view.resume();
+            view.post(() -> driver.getTable().cashOut());
         });
-        card.add(resume).add(sound).add(quit);
+        card.add(resume).add(sound).add(cash);
         showOverlay(card);
     }
 
     /// An in-form overlay rather than a Dialog: a dialog over a GPU view
-    /// paints grey on some ports, and this keeps the page visible behind it.
-    private void showOverlay(Container card) {
+    /// paints grey on some ports, and this keeps the table visible behind it.
+    protected void showOverlay(Container card) {
         hideOverlay();
         overlay = new Container(new BorderLayout(BorderLayout.CENTER_BEHAVIOR_CENTER), "Scrim");
         overlay.add(BorderLayout.CENTER, card);
@@ -155,7 +222,7 @@ public final class PlayForm extends Form implements ArenaView.Host {
         layers.revalidate();
     }
 
-    private void hideOverlay() {
+    protected void hideOverlay() {
         if (overlay != null) {
             overlay.remove();
             overlay = null;
@@ -167,5 +234,111 @@ public final class PlayForm extends Form implements ArenaView.Host {
     protected void onShowCompleted() {
         super.onShowCompleted();
         Sfx.play(Sfx.FLIP);
+    }
+
+    /// Fold, check or call, raise: shown when it is your turn, with a slider
+    /// for the raise and the three sizes people actually use.
+    public abstract static class ActionBar extends Container {
+        private final Button fold = new Button("Fold", "ActFold");
+        private final Button call = new Button("Check", "ActCall");
+        private final Button raise = new Button("Raise", "ActRaise");
+        private final Slider amount = new Slider();
+        private final Container sizes = new Container(new GridLayout(1, 3));
+        private int toCall;
+        private int min;
+        private int max;
+        private int already;
+
+        protected ActionBar() {
+            super(BoxLayout.y(), "ActionBar");
+            fold.setName("fold");
+            call.setName("call");
+            raise.setName("raise");
+            amount.setName("raiseAmount");
+            amount.setEditable(true);
+            amount.setRenderValueOnTop(false);
+            amount.addDataChangedListener((type, index) -> raise.setText(raiseText(value())));
+            Button minB = new Button("Min", "ActSize");
+            Button potB = new Button("Pot", "ActSize");
+            Button allB = new Button("All in", "ActSize");
+            allB.setName("allIn");
+            minB.addActionListener(e -> setValue(min));
+            allB.addActionListener(e -> setValue(max));
+            potB.addActionListener(e -> setValue(potSize));
+            sizes.add(minB).add(potB).add(allB);
+            fold.addActionListener(e -> {
+                if (send(toCall == 0 ? ActionType.CHECK : ActionType.FOLD, 0)) {
+                    hide();
+                }
+            });
+            call.addActionListener(e -> {
+                if (send(toCall == 0 ? ActionType.CHECK : ActionType.CALL, 0)) {
+                    hide();
+                }
+            });
+            raise.addActionListener(e -> {
+                if (send(ActionType.RAISE, value())) {
+                    hide();
+                }
+            });
+            add(sizes).add(amount).add(GridLayout.encloseIn(3, fold, call, raise));
+            setVisible(false);
+        }
+
+        private int potSize;
+
+        /// Sends the action; answers false if the table refused it.
+        protected abstract boolean send(ActionType type, int raiseTo);
+
+        public void show(int toCall, boolean canRaise, int min, int max, int pot, int stack, int already) {
+            this.toCall = toCall;
+            this.min = min;
+            this.max = max;
+            this.already = already;
+            // A pot-sized raise: call, then raise by the pot after calling.
+            this.potSize = Math.max(min, Math.min(max, already + toCall * 2 + pot));
+            fold.setText(toCall == 0 ? "Check" : "Fold");
+            fold.setUIID(toCall == 0 ? "ActCall" : "ActFold");
+            call.setText(toCall == 0 ? "Check" : (toCall >= stack ? "All in " : "Call ") + Hud.format(toCall));
+            call.setVisible(toCall > 0);
+            raise.setVisible(canRaise);
+            amount.setVisible(canRaise && max > min);
+            sizes.setVisible(canRaise);
+            if (canRaise) {
+                amount.setMinValue(0);
+                amount.setMaxValue(1000);
+                setValue(min);
+            }
+            setVisible(true);
+            getParent().revalidate();
+        }
+
+        public void hide() {
+            if (isVisible()) {
+                setVisible(false);
+                if (getParent() != null) {
+                    getParent().revalidate();
+                }
+            }
+        }
+
+        /// The raise as a street total, snapped to the big blind's chips.
+        int value() {
+            if (max <= min) {
+                return max;
+            }
+            int v = min + (int) ((long) (max - min) * amount.getProgress() / 1000);
+            return v >= max - 1 ? max : v;
+        }
+
+        void setValue(int v) {
+            int clamped = Math.max(min, Math.min(max, v));
+            amount.setProgress(max <= min ? 1000 : (int) ((long) (clamped - min) * 1000 / (max - min)));
+            raise.setText(raiseText(clamped));
+        }
+
+        private String raiseText(int v) {
+            return (v >= max ? "All in " : (already == 0 && toCall == 0 ? "Bet " : "Raise to ")) + Hud.format(v);
+        }
     }
 }

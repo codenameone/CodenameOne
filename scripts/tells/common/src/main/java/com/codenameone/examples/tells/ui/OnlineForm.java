@@ -16,16 +16,16 @@
  * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
  * IN THE SOFTWARE.
  */
-package com.codenameone.examples.tells.play;
+package com.codenameone.examples.tells.ui;
 
-/// A drop of ink a creature leaves when it is cut up. Fly through it and the
-/// multiplier goes up by one; leave it and it soaks into the page.
-public final class Drop {
-    public static final float LIFE = 7;
-    public float x;
-    public float y;
-    public float vx;
-    public float vy;
-    public float life = LIFE;
-    public boolean dead;
+/// Online play: the royale and private tables with friends.
+public final class OnlineForm {
+    private OnlineForm() {
+    }
+
+    public static void royale() {
+    }
+
+    public static void friends(String code) {
+    }
 }

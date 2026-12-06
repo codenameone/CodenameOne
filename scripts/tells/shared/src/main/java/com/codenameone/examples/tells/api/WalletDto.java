@@ -21,7 +21,7 @@ package com.codenameone.examples.tells.api;
 import com.codename1.annotations.Mapped;
 import java.util.List;
 
-/// The player's ink coins, spare rebuys and papers.
+/// The player's coins, spare rebuys and card backs.
 @Mapped
 public record WalletDto(int coins, int rebuys, List<String> owned, String cardBack) {
 }

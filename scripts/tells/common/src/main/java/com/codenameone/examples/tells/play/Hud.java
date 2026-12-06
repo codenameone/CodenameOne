@@ -22,168 +22,262 @@ import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
-import com.codename1.ui.Image;
-import com.codename1.ui.geom.Rectangle;
 
-/// What is written over the page, as if in the margin with a felt pen: the
-/// score, the multiplier, the quills and erasers left, and the two thumb
-/// sticks while they are held.
+/// The writing over the table: each seat's name plate with its stack and
+/// what it just did, the bets, the pot, speech bubbles, the line across the
+/// middle at a showdown, and a strip along the top for the blinds.
 ///
-/// It is a transparent component layered above the [ArenaView] and painted
-/// with `Graphics`, which is the simplest way to put text over a GPU view.
+/// It is a transparent component layered over the [TableView] and painted
+/// with `Graphics`, which is the simplest way to put crisp text over a GPU
+/// view. Positions come from the view, which projects its 3D seats to the
+/// screen every frame.
 public final class Hud extends Component {
-    private final ArenaView view;
+    /// Something more to paint: the trainer's face meter.
+    public interface Overlay {
+        void paint(Graphics g, int width, int height);
+    }
+
+    private final TableView view;
     private Font big;
+    private Font name;
     private Font small;
-    private Font tiny;
-    private boolean showSticks = com.codename1.ui.Display.getInstance().isTouchScreenDevice() && !CN.isDesktop();
+    private String top;
     private String banner;
     private long bannerUntil;
+    private Overlay overlay;
 
-    public Hud(ArenaView view) {
+    public Hud(TableView view) {
         this.view = view;
         setFocusable(false);
         getAllStyles().setBgTransparency(0);
     }
 
-    /// A word across the page for a second or two: "Daily sheet", "+1 quill".
-    public void banner(String text) {
-        banner = text;
-        bannerUntil = System.currentTimeMillis() + 1800;
+    /// The strip along the top: "Blinds 10/20   Hand 7".
+    public void setTop(String top) {
+        this.top = top;
     }
 
-    public void setShowSticks(boolean b) {
-        showSticks = b;
+    /// A word across the table for a couple of seconds.
+    public void banner(String text) {
+        banner = text;
+        bannerUntil = System.currentTimeMillis() + 2000;
+    }
+
+    public void setOverlay(Overlay overlay) {
+        this.overlay = overlay;
     }
 
     @Override
     public void paint(Graphics g) {
-        Arena a = view.getArena();
-        if (a == null) {
-            return;
-        }
         if (big == null) {
-            big = Art.title(5.2f);
-            small = Art.title(3.4f);
-            tiny = Art.body(2.6f);
+            big = Art.title(4.4f);
+            name = Art.title(2.3f);
+            small = Art.body(2.3f);
         }
-        boolean aa = g.isAntiAliased();
         g.setAntiAliased(true);
-        int x0 = getX();
-        int y0 = getY();
-        Rectangle safe = getComponentForm() == null ? null : getComponentForm().getSafeArea();
-        int left = x0 + CN.convertToPixels(4);
-        int top = y0 + CN.convertToPixels(2.5f);
-        if (safe != null && safe.getWidth() > 0) {
-            left = Math.max(left, safe.getX() + CN.convertToPixels(2));
-            top = Math.max(top, safe.getY() + CN.convertToPixels(1));
-        }
-
-        // Score, in ink, with the multiplier circled beside it.
-        String score = format(a.score);
-        g.setFont(big);
-        ink(g, score, left, top, 0x262c42);
-        int sw = big.stringWidth(score);
-        g.setFont(small);
-        String mult = "x" + a.multiplier;
-        int mx = left + sw + CN.convertToPixels(3);
-        int my = top + (big.getHeight() - small.getHeight()) / 2;
-        int mw = small.stringWidth(mult) + CN.convertToPixels(3);
-        g.setColor(0xe0706a);
-        g.setAlpha(220);
-        for (int i = 0; i < 2; i++) {
-            g.drawArc(mx - CN.convertToPixels(1.5f) + i, my - CN.convertToPixels(0.6f) + i, mw,
-                    small.getHeight() + CN.convertToPixels(1.2f), 0, 360);
-        }
-        g.setAlpha(255);
-        ink(g, mult, mx, my, 0xc0443c);
-
-        // Quills and erasers left, under the score.
-        int iy = top + big.getHeight() + CN.convertToPixels(0.5f);
-        int icon = CN.convertToPixels(4.5f);
-        Image quill = Art.get("quill");
-        for (int i = 0; i < Math.min(a.lives, 8); i++) {
-            g.drawImage(quill, left + i * (icon + 4), iy, icon, icon);
-        }
-        if (a.mode != Arena.FOLD) {
-            Image eraser = Art.get("p_eraser");
-            int ex = left + Math.min(a.lives, 8) * (icon + 4) + CN.convertToPixels(3);
-            for (int i = 0; i < Math.min(a.bombs, 8); i++) {
-                g.drawImage(eraser, ex + i * (icon + 4), iy + icon / 6, icon, icon * 5 / 7);
+        g.setAntiAliasedText(true);
+        int ox = getX();
+        int oy = getY();
+        g.translate(ox, oy);
+        try {
+            paintSeats(g);
+            paintCenter(g);
+            paintBubbles(g);
+            if (top != null) {
+                g.setFont(small);
+                int w = small.stringWidth(top) + CN.convertToPixels(4);
+                int x = (getWidth() - w) / 2;
+                int y = CN.convertToPixels(1.5f);
+                int th = small.getHeight() + CN.convertToPixels(1.2f);
+                g.setColor(Art.SURFACE);
+                g.setAlpha(190);
+                g.fillRoundRect(x, y, w, th, th, th);
+                g.setAlpha(255);
+                g.setColor(Art.LINE);
+                g.drawRoundRect(x, y, w - 1, th - 1, th, th);
+                g.setColor(Art.MUTED);
+                g.drawString(top, x + CN.convertToPixels(2), y + (th - small.getHeight()) / 2);
             }
-        } else {
-            g.setFont(tiny);
-            ink(g, a.gates + " gates", left + icon + CN.convertToPixels(3), iy, 0x2f6fa0);
+            if (banner != null && System.currentTimeMillis() < bannerUntil) {
+                g.setFont(big);
+                shadowed(g, banner, (getWidth() - big.stringWidth(banner)) / 2, getHeight() / 5, Art.TEXT);
+            }
+            if (overlay != null) {
+                overlay.paint(g, getWidth(), getHeight());
+            }
+        } finally {
+            g.translate(-ox, -oy);
         }
+    }
 
-        // The run's clock, top centre, small.
-        g.setFont(tiny);
-        int secs = (int) a.time;
-        String clock = secs / 60 + ":" + (secs % 60 < 10 ? "0" : "") + secs % 60;
-        ink(g, clock, x0 + (getWidth() - tiny.stringWidth(clock)) / 2, top, 0x5a6070);
-
-        if (showSticks) {
-            drawEraserButton(g, a);
-            drawStick(g, view.move, 0x6f9fd8);
-            drawStick(g, view.aim, 0xe0706a);
+    private void paintSeats(Graphics g) {
+        int pad = CN.convertToPixels(1.2f);
+        for (int i = 0; i < TableView.SEATS; i++) {
+            TableView.SeatView s = view.seats[i];
+            if (!s.present || s.name == null) {
+                continue;
+            }
+            String label = i == 0 ? "You" : s.name;
+            String chips = format(s.chips);
+            g.setFont(name);
+            int w = Math.max(name.stringWidth(label), small.stringWidth(chips)) + pad * 2;
+            int h = name.getHeight() + small.getHeight() + pad;
+            int x = (int) s.plateX - w / 2;
+            int y = i == 0 ? (int) s.plateY - h / 2 : (int) s.plateY - h / 10;
+            x = Math.max(2, Math.min(getWidth() - w - 2, x));
+            y = Math.max(2, Math.min(getHeight() - h - 2, y));
+            int r = CN.convertToPixels(2);
+            g.setAlpha(s.folded || s.away ? 130 : 215);
+            g.setColor(Art.SURFACE);
+            g.fillRoundRect(x, y, w, h, r, r);
+            g.setAlpha(255);
+            if (s.turn) {
+                // A gold ring that breathes while they think.
+                g.setColor(Art.GOLD);
+                g.setAlpha(170 + (int) (Math.sin(System.currentTimeMillis() / 220.0) * 70));
+                g.drawRoundRect(x - 2, y - 2, w + 3, h + 3, r + 2, r + 2);
+                g.drawRoundRect(x - 1, y - 1, w + 1, h + 1, r + 1, r + 1);
+                g.setAlpha(255);
+            } else {
+                g.setColor(Art.LINE);
+                g.drawRoundRect(x, y, w - 1, h - 1, r, r);
+            }
+            g.setAlpha(s.folded || s.away ? 120 : 255);
+            g.setColor(Art.TEXT);
+            g.drawString(label, x + (w - name.stringWidth(label)) / 2, y + pad / 2);
+            g.setFont(small);
+            g.setColor(Art.GOLD);
+            g.drawString(chips, x + (w - small.stringWidth(chips)) / 2, y + pad / 2 + name.getHeight());
+            g.setAlpha(255);
+            if (s.dealer) {
+                int d = small.getHeight();
+                g.setColor(Art.TEXT);
+                g.fillArc(x + w - d / 2, y - d / 2, d, d, 0, 360);
+                g.setColor(Art.BG);
+                g.drawString("D", x + w - small.stringWidth("D") / 2, y - d / 2);
+            }
+            String status = s.away ? "AWAY" : s.status;
+            if (status != null) {
+                g.setFont(small);
+                int sw = small.stringWidth(status) + pad;
+                int sx = x + (w - sw) / 2;
+                int sy = y + h + 2;
+                int sh = small.getHeight();
+                g.setColor(statusColor(status));
+                g.setAlpha(230);
+                g.fillRoundRect(sx, sy, sw, sh, sh, sh);
+                g.setAlpha(255);
+                g.setColor(status.startsWith("RAISE") || status.startsWith("BET") ? Art.BG : Art.TEXT);
+                g.drawString(status, sx + pad / 2, sy);
+            }
+            if (s.bet > 0) {
+                String b = format(s.bet);
+                g.setFont(small);
+                shadowed(g, b, (int) s.betX - small.stringWidth(b) / 2, (int) s.betY, Art.TEXT);
+            }
         }
-        if (banner != null && System.currentTimeMillis() < bannerUntil) {
+    }
+
+    private void paintCenter(Graphics g) {
+        if (view.pot > 0) {
+            String p = "Pot " + format(view.pot);
+            g.setFont(small);
+            shadowed(g, p, (int) view.potX - small.stringWidth(p) / 2, (int) view.potY, Art.GOLD_LIGHT);
+        }
+        String line = view.headline;
+        if (line != null) {
             g.setFont(big);
-            int bw = big.stringWidth(banner);
-            ink(g, banner, x0 + (getWidth() - bw) / 2, y0 + getHeight() / 3, 0x262c42);
+            int w = big.stringWidth(line) + CN.convertToPixels(4);
+            int x = (getWidth() - w) / 2;
+            int y = getHeight() * 2 / 5;
+            int lh = big.getHeight() + CN.convertToPixels(2);
+            g.setColor(Art.BG);
+            g.setAlpha(200);
+            g.fillRoundRect(x, y, w, lh, lh, lh);
+            g.setAlpha(255);
+            g.setColor(Art.GOLD);
+            g.drawRoundRect(x, y, w - 1, lh - 1, lh, lh);
+            g.setColor(Art.TEXT);
+            g.drawString(line, x + CN.convertToPixels(2), y + (lh - big.getHeight()) / 2);
         }
-        g.setAntiAliased(aa);
     }
 
-    private void drawEraserButton(Graphics g, Arena a) {
-        if (a.mode == Arena.FOLD) {
-            return;
+    private void paintBubbles(Graphics g) {
+        int pad = CN.convertToPixels(1.4f);
+        int max = Math.max(CN.convertToPixels(30), getWidth() / 2);
+        for (int i = 1; i < TableView.SEATS; i++) {
+            TableView.SeatView s = view.seats[i];
+            String text = s.bubble;
+            if (text == null || !s.present) {
+                continue;
+            }
+            g.setFont(name);
+            String[] lines = wrap(text, name, max - pad * 2);
+            int w = 0;
+            for (String l : lines) {
+                w = Math.max(w, name.stringWidth(l));
+            }
+            w += pad * 2;
+            int h = lines.length * name.getHeight() + pad;
+            int x = Math.max(4, Math.min(getWidth() - w - 4, (int) s.plateX - w / 2));
+            int y = Math.max(4, (int) s.plateY - h - CN.convertToPixels(9));
+            g.setColor(0xf6f5f2);
+            g.fillRoundRect(x, y, w, h, pad * 2, pad * 2);
+            int tail = (int) Math.max(x + 12, Math.min(x + w - 12, s.plateX));
+            g.fillTriangle(tail - 8, y + h - 1, tail + 8, y + h - 1, tail, y + h + 12);
+            g.setColor(Art.BG);
+            for (int k = 0; k < lines.length; k++) {
+                g.drawString(lines[k], x + pad, y + pad / 2 + k * name.getHeight());
+            }
         }
-        float[] b = view.eraserButton();
-        int r = (int) b[2];
-        int cx = getX() + (int) b[0];
-        int cy = getY() + (int) b[1];
-        g.setColor(0xfaf7ee);
-        g.setAlpha(a.bombs > 0 ? 200 : 90);
-        g.fillArc(cx - r, cy - r, r * 2, r * 2, 0, 360);
-        g.setColor(0x262c42);
-        g.drawArc(cx - r, cy - r, r * 2, r * 2, 0, 360);
-        g.setAlpha(a.bombs > 0 ? 255 : 110);
-        Image eraser = Art.get("p_eraser");
-        g.drawImage(eraser, cx - r * 2 / 3, cy - r / 2, r * 4 / 3, r);
-        g.setAlpha(255);
     }
 
-    private void drawStick(Graphics g, ArenaView.Stick s, int colour) {
-        if (!s.active) {
-            return;
+    private static int statusColor(String status) {
+        if (status.startsWith("FOLD")) {
+            return 0x3a4150;
         }
-        int r = (int) view.stickRadius();
-        int cx = getX() + (int) s.cx;
-        int cy = getY() + (int) s.cy;
-        g.setColor(colour);
-        g.setAlpha(110);
-        g.drawArc(cx - r, cy - r, r * 2, r * 2, 0, 360);
-        g.drawArc(cx - r + 1, cy - r + 1, r * 2 - 2, r * 2 - 2, 0, 360);
-        float dx = s.x - s.cx;
-        float dy = s.y - s.cy;
-        float d = (float) Math.sqrt(dx * dx + dy * dy);
-        if (d > r) {
-            dx = dx / d * r;
-            dy = dy / d * r;
+        if (status.startsWith("ALL")) {
+            return Art.DANGER;
         }
-        int k = r / 3;
+        if (status.startsWith("RAISE") || status.startsWith("BET")) {
+            return Art.GOLD;
+        }
+        if (status.startsWith("WIN")) {
+            return Art.GOOD;
+        }
+        return 0x34507a;
+    }
+
+    static String[] wrap(String text, Font f, int width) {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        StringBuilder line = new StringBuilder();
+        int start = 0;
+        while (start < text.length()) {
+            int sp = text.indexOf(' ', start);
+            String word = sp < 0 ? text.substring(start) : text.substring(start, sp);
+            String tryLine = line.length() == 0 ? word : line + " " + word;
+            if (f.stringWidth(tryLine) > width && line.length() > 0) {
+                out.add(line.toString());
+                line.setLength(0);
+                line.append(word);
+            } else {
+                line.setLength(0);
+                line.append(tryLine);
+            }
+            start = sp < 0 ? text.length() : sp + 1;
+        }
+        if (line.length() > 0) {
+            out.add(line.toString());
+        }
+        return out.toArray(new String[out.size()]);
+    }
+
+    private static void shadowed(Graphics g, String s, int x, int y, int color) {
+        g.setColor(0x000000);
         g.setAlpha(170);
-        g.fillArc(cx + (int) dx - k, cy + (int) dy - k, k * 2, k * 2, 0, 360);
+        g.drawString(s, x + 2, y + 2);
         g.setAlpha(255);
-    }
-
-    /// Text with a faint offset copy under it: felt pen soaking into paper.
-    private static void ink(Graphics g, String s, int x, int y, int colour) {
-        g.setColor(colour);
-        g.setAlpha(50);
-        g.drawString(s, x + 1, y + 2);
-        g.setAlpha(255);
+        g.setColor(color);
         g.drawString(s, x, y);
     }
 
@@ -192,7 +286,7 @@ public final class Hud extends Component {
         String s = Long.toString(n);
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
-            if (i > 0 && (s.length() - i) % 3 == 0) {
+            if (i > 0 && (s.length() - i) % 3 == 0 && s.charAt(i - 1) != '-') {
                 b.append(',');
             }
             b.append(s.charAt(i));

@@ -22,8 +22,9 @@ import com.codename1.gaming.SoundEffect;
 import com.codename1.gaming.SoundPool;
 import java.io.InputStream;
 
-/// The game's sounds: paper, plops and splashes, CC0 recordings converted to
-/// short mono WAVs by `tools/make-art.py`, mixed by a [SoundPool].
+/// The game's sounds -- cards snapping down, chips clacking, the bell for a
+/// pot, a tomato landing -- CC0 recordings as short mono WAVs, mixed by a
+/// [SoundPool]. ART.md says where each comes from.
 public final class Sfx {
     public static final int SHOT = 0;
     public static final int POP = 1;
@@ -46,6 +47,9 @@ public final class Sfx {
     private static final SoundEffect[] EFFECTS = new SoundEffect[FILES.length];
     private static final long[] LAST = new long[FILES.length];
     private static boolean muted;
+    private static final float[] PENDING_AT = new float[32];
+    private static final int[] PENDING = new int[32];
+    private static int pending;
 
     private Sfx() {
     }
@@ -81,6 +85,34 @@ public final class Sfx {
             pool = created;
         } catch (Throwable unavailable) {
             pool = null;
+        }
+    }
+
+    /// Plays a sound `delay` seconds from now, in game time: a card makes
+    /// its sound when it lands, not when it is dealt. Needs [#tick(float)].
+    public static synchronized void later(int which, float delay) {
+        if (delay <= 0) {
+            play(which);
+            return;
+        }
+        if (pending < PENDING.length) {
+            PENDING[pending] = which;
+            PENDING_AT[pending] = delay;
+            pending++;
+        }
+    }
+
+    /// Moves the delayed sounds on; the table view calls it once a frame.
+    public static synchronized void tick(float dt) {
+        for (int i = pending - 1; i >= 0; i--) {
+            PENDING_AT[i] -= dt;
+            if (PENDING_AT[i] <= 0) {
+                int which = PENDING[i];
+                pending--;
+                PENDING[i] = PENDING[pending];
+                PENDING_AT[i] = PENDING_AT[pending];
+                play(which);
+            }
         }
     }
 

@@ -24,7 +24,7 @@ import com.codenameone.examples.tells.admin.AdminConsole;
 import com.codenameone.examples.tells.engage.Notifications;
 import com.codenameone.examples.tells.engage.Store;
 import com.codenameone.examples.tells.net.Session;
-import com.codenameone.examples.tells.play.Arena;
+import com.codenameone.examples.tells.play.Table;
 
 /// Where the game goes between screens, in one place.
 public final class Nav {
@@ -71,10 +71,15 @@ public final class Nav {
         new HomeForm().show();
     }
 
-    /// Today's sheet: the server deals the seed when it can, so every player
-    /// meets the same creatures.
+    /// A friend's private table, from an invitation.
+    public static void joinTable(String code) {
+        OnlineForm.friends(code);
+    }
+
+    /// The daily table: the server deals the seed when it can, so every
+    /// player sees the same cards.
     public static void daily() {
-        Runs.play(Arena.DAILY);
+        Runs.play(Table.DAILY);
     }
 
     public static void adminConsole() {

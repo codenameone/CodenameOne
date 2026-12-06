@@ -22,6 +22,7 @@ import com.codename1.io.rest.RestClients;
 import com.codenameone.examples.tells.api.AccountApi;
 import com.codenameone.examples.tells.api.AdminApi;
 import com.codenameone.examples.tells.api.FriendsApi;
+import com.codenameone.examples.tells.api.PlayApi;
 import com.codenameone.examples.tells.api.ProgressApi;
 import com.codenameone.examples.tells.api.RunApi;
 import com.codenameone.examples.tells.api.ShopApi;
@@ -35,6 +36,7 @@ public final class Api {
     private static ShopApi shop;
     private static ProgressApi progress;
     private static AdminApi admin;
+    private static PlayApi play;
 
     private Api() {
     }
@@ -46,6 +48,7 @@ public final class Api {
         shop = RestClients.create(ShopApi.class, baseUrl);
         progress = RestClients.create(ProgressApi.class, baseUrl);
         admin = RestClients.create(AdminApi.class, baseUrl);
+        play = RestClients.create(PlayApi.class, baseUrl);
     }
 
     public static AccountApi account() {
@@ -66,6 +69,10 @@ public final class Api {
 
     public static ProgressApi progress() {
         return progress;
+    }
+
+    public static PlayApi play() {
+        return play;
     }
 
     public static AdminApi admin() {

@@ -292,11 +292,11 @@ public final class Ui {
         return FlowLayout.encloseCenter(children);
     }
 
-    /// The ink coins at the top of the menus.
+    /// The coins at the top of the menus.
     public static Label wallet(int coins) {
         Label l = new Label(String.valueOf(coins), "Accent");
         l.setName("Coins");
-        l.setMaterialIcon(FontImage.MATERIAL_WATER_DROP);
+        l.setMaterialIcon(FontImage.MATERIAL_TOLL);
         return l;
     }
 
@@ -317,7 +317,7 @@ public final class Ui {
         return Session.user();
     }
 
-    /// True once the player has bought ink coins with real money: a paying
+    /// True once the player has bought coins with real money: a paying
     /// player is not shown interstitials.
     public static boolean adFree() {
         return com.codename1.io.Preferences.get("tells.paid", false);

@@ -32,46 +32,41 @@ import com.codename1.ui.layouts.LayeredLayout;
 import com.codenameone.examples.tells.api.PlayerDto;
 import com.codenameone.examples.tells.engage.Ads;
 import com.codenameone.examples.tells.net.Session;
-import com.codenameone.examples.tells.play.Arena;
-import com.codenameone.examples.tells.play.ArenaView;
-import com.codenameone.examples.tells.play.Bot;
 import com.codenameone.examples.tells.play.Hud;
+import com.codenameone.examples.tells.play.LocalDriver;
+import com.codenameone.examples.tells.play.Table;
+import com.codenameone.examples.tells.play.TableView;
+import com.codenameone.examples.tells.play.Venue;
+import com.codenameone.examples.tells.poker.Bot;
+import com.codenameone.examples.tells.poker.HoldemHand;
+import com.codenameone.examples.tells.poker.Personality;
+import com.codenameone.examples.tells.poker.SeededRandom;
 
-/// The first screen: a run the [Bot] plays on the page behind the menu, the
-/// name, the three ways to play, and -- for a player who signed in -- their
-/// bests, their ink and the way to everything else.
+/// The lobby: a table of characters playing among themselves behind the
+/// menu, the ways to play, and -- for a player who signed in -- their bests,
+/// their coins and the way to everything else.
 public final class HomeForm extends Form {
-    private final ArenaView attract;
+    private TableView attract;
 
     public HomeForm() {
         super(new BorderLayout());
         setName("home");
         setScrollable(false);
         getToolbar().setVisible(false);
-        attract = new ArenaView(new Arena(Arena.SOLO, System.currentTimeMillis()));
-        attract.setAutopilot(new Bot(0.8f));
-        attract.setHost(new ArenaView.Host() {
-            @Override
-            public void runOver(Arena arena) {
-                attract.setArena(new Arena(Arena.SOLO, System.currentTimeMillis()));
-            }
-
-            @Override
-            public void hudChanged() {
-                // The menu shows no score.
-            }
-        });
+        attract = attractTable();
 
         PlayerDto me = Session.user();
         Container menu = new Container(BoxLayout.y(), "Card");
         menu.setName("menu");
         menu.add(new Label("Tells", "CardTitle"));
-        menu.add(new Label(me == null ? "Cut, trainer, survive." : "Hello, " + me.displayName(), "CardText"));
-        menu.add(play("Solo", Arena.SOLO, "Button", "playSolo"));
-        menu.add(play("Today's sheet", Arena.DAILY, "Secondary", "playDaily"));
-        menu.add(play("Trainer", Arena.TRAINER, "Secondary", "playTrainer"));
+        menu.add(new Label(me == null ? "Keep a straight face." : "Evening, " + me.displayName(), "CardText"));
+        menu.add(online("Battle royale", "Button", "playRoyale", () -> OnlineForm.royale()));
+        menu.add(online("Table with friends", "Secondary", "playFriends", () -> OnlineForm.friends(null)));
+        menu.add(play("Cash game", Table.SOLO, "Secondary", "playSolo"));
+        menu.add(play("Poker face trainer", Table.TRAINER, "Secondary", "playTrainer"));
+        menu.add(play("Daily table", Table.DAILY, "Secondary", "playDaily"));
         if (me != null) {
-            menu.add(new Label("Best " + Hud.format(me.bestSolo()) + "   ink " + me.coins(), "Muted"));
+            menu.add(new Label("Best " + Hud.format(me.bestSolo()) + " chips   " + me.coins() + " coins", "Muted"));
         }
 
         Container tools = new Container(new GridLayout(1, 5), "Container");
@@ -82,7 +77,7 @@ public final class HomeForm extends Form {
         tools.add(tool(FontImage.MATERIAL_SETTINGS, "settings", e -> SettingsForm.show()));
         menu.add(tools);
         if (me == null) {
-            menu.add(Ui.button("Sign in for the boards", "Plain", "signIn", e -> SignInForm.show()));
+            menu.add(Ui.button("Sign in to play online", "Plain", "signIn", e -> SignInForm.show()));
         } else if (me.admin()) {
             menu.add(Ui.button("Console", "Plain", "console", e -> Nav.adminConsole()));
         }
@@ -97,6 +92,48 @@ public final class HomeForm extends Form {
         layers.add(attract).add(front);
         add(BorderLayout.CENTER, layers);
         addShowListener(e -> attract.start());
+    }
+
+    /// The lobby's table: five characters and a bot in your chair, playing
+    /// forever, dealt again whenever somebody takes it all.
+    private static TableView attractTable() {
+        final TableView v = new TableView(Venue.BACK_ROOM, null);
+        final Runnable[] deal = new Runnable[1];
+        deal[0] = () -> {
+            Table t = new Table(Table.SOLO, System.currentTimeMillis());
+            t.setAutopilot(new Bot(Personality.SHARK, new SeededRandom(t.seed ^ 77)));
+            new LocalDriver(t, v, new LocalDriver.Screen() {
+                @Override
+                public void yourTurn(HoldemHand hand) {
+                }
+
+                @Override
+                public void handOver(HoldemHand hand) {
+                }
+
+                @Override
+                public void sessionOver(Table table) {
+                    v.post(deal[0]);
+                }
+            });
+        };
+        deal[0].run();
+        return v;
+    }
+
+    /// Online play needs an account: a guest is sent to sign in.
+    private Button online(String name, String uiid, String id, Runnable go) {
+        Button b = new Button(name, uiid);
+        b.setName(id);
+        b.addActionListener(e -> {
+            attract.stop();
+            if (Session.user() == null) {
+                SignInForm.show();
+            } else {
+                go.run();
+            }
+        });
+        return b;
     }
 
     private Button play(String name, int mode, String uiid, String id) {

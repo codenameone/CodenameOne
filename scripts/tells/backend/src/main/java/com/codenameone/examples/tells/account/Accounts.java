@@ -45,7 +45,7 @@ import java.util.Iterator;
 public class Accounts {
     /// What a new player's wallet starts with: enough for a spare rebuy pack
     /// on day one, not enough for a paper.
-    public static final int START_COINS = 50;
+    public static final int START_COINS = 500;
 
     private final ProfileRepository profiles;
     private final JdbcUserDetailsManager users;

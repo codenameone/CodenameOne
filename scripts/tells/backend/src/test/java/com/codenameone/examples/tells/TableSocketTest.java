@@ -34,6 +34,7 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Online play over the real table socket: the royale lobby, what each
@@ -107,13 +108,18 @@ class TableSocketTest {
             assertTrue(((List) after.get("events")).size() > 0);
 
             a.send("{\"type\":\"chat\",\"text\":\"nice hat\"}");
-            assertEquals("nice hat", b.until("chat").get("text"));
-            a.send("{\"type\":\"signal\",\"to\":\"" + bob + "\",\"kind\":\"offer\",\"data\":\"v=0\"}");
+            Map chat = b.until("chat");
+            assertEquals("nice hat", chat.get("text"));
+            assertEquals(seatA, ((Number) chat.get("seat")).intValue());
+            assertFalse(chat.containsKey("from"));
+            a.send("{\"type\":\"signal\",\"seat\":" + seatB + ",\"kind\":\"offer\",\"data\":\"v=0\"}");
             Map signal = b.until("signal");
             assertEquals("offer", signal.get("kind"));
-            assertEquals(ann, signal.get("from"));
-            // Nobody outside the table can be reached through the relay.
-            a.send("{\"type\":\"signal\",\"to\":\"nobody@test.example\",\"kind\":\"offer\",\"data\":\"x\"}");
+            // Peers are named by seat: no account name reaches another phone.
+            assertEquals(seatA, ((Number) signal.get("seat")).intValue());
+            assertFalse(signal.containsKey("from"));
+            // A bot's seat, or one's own, reaches nobody.
+            a.send("{\"type\":\"signal\",\"seat\":" + seatA + ",\"kind\":\"offer\",\"data\":\"x\"}");
         } finally {
             a.close();
             b.close();

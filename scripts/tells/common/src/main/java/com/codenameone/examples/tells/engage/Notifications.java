@@ -126,6 +126,9 @@ public final class Notifications {
                 Nav.adminConsole();
             } else if ("daily".equals(screen)) {
                 Nav.daily();
+            } else if ("table".equals(screen) && message.getData().get("code") instanceof String) {
+                // A friend saved you a seat: straight to their table.
+                Nav.joinTable((String) message.getData().get("code"));
             } else {
                 Nav.home();
             }

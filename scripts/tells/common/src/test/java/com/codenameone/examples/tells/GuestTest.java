@@ -18,7 +18,7 @@
  */
 package com.codenameone.examples.tells;
 
-import com.codenameone.examples.tells.play.ArenaView;
+import com.codenameone.examples.tells.ui.PlayForm;
 
 /// A guest plays every mode with no account, and is told how to get on the
 /// boards when the run ends.
@@ -28,8 +28,8 @@ public class GuestTest extends E2e {
         shot("home");
         click("playSolo");
         waitForForm("play");
-        ArenaView view = arena();
-        assertTrue(driveFor(view, 4000) || !view.getArena().over, "the run plays");
+        PlayForm view = table();
+        assertTrue(driveFor(view, 4000) || !view.getTable().over, "the run plays");
         shot("solo", view);
         finish(view);
         awaitResult("the end of the guest run");
@@ -39,7 +39,8 @@ public class GuestTest extends E2e {
 
         click("playTrainer");
         waitForForm("play");
-        view = arena();
+        click("trainerNoCamera");
+        view = table();
         driveFor(view, 3000);
         shot("trainer", view);
         finish(view);

@@ -31,14 +31,14 @@ import com.codename1.ui.layouts.GridLayout;
 import com.codenameone.examples.tells.api.DailyDto;
 import com.codenameone.examples.tells.api.LeaderDto;
 import com.codenameone.examples.tells.net.Api;
-import com.codenameone.examples.tells.play.Arena;
+import com.codenameone.examples.tells.play.Table;
 import com.codenameone.examples.tells.play.Hud;
 import java.util.List;
 
 /// The boards: a mode (Solo, Trainer, Today's sheet) by a period (all time,
 /// this week, today, friends). The daily board is always today's.
 public final class LeaderboardForm {
-    private static final String[] MODE_LABELS = {"Solo", "Trainer", "Today's sheet"};
+    private static final String[] MODE_LABELS = {"Cash game", "Trainer", "Daily", "Royale"};
     private static final String[] PERIODS = {"ALL", "WEEK", "TODAY", "FRIENDS"};
     private static final String[] PERIOD_LABELS = {"All time", "Week", "Today", "Friends"};
 
@@ -51,7 +51,7 @@ public final class LeaderboardForm {
         Ui.back(f, Nav::home);
         final Container list = new Container(BoxLayout.y());
         list.setName("boardRows");
-        final int[] pick = {Arena.SOLO, 0};
+        final int[] pick = {Table.SOLO, 0};
         Container modes = segmented(MODE_LABELS, i -> {
             pick[0] = i;
             load(list, pick[0], pick[1]);
@@ -93,10 +93,10 @@ public final class LeaderboardForm {
         list.removeAll();
         list.add(new Label("Reading the board...", "Muted"));
         list.revalidate();
-        if (mode == Arena.DAILY) {
+        if (mode == Table.DAILY) {
             Api.runs().daily(Net.to(d -> Ui.later(() -> dailyHeader(list, d)), Ui::failed));
         }
-        Api.runs().leaderboard(Runs.modeName(mode), mode == Arena.DAILY ? "TODAY" : PERIODS[period],
+        Api.runs().leaderboard(Runs.modeName(mode), mode == Table.DAILY ? "TODAY" : PERIODS[period],
                 Net.to(rows -> Ui.later(() -> fill(list, rows)), Ui::failed));
     }
 

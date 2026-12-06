@@ -19,7 +19,7 @@
 package com.codenameone.examples.tells;
 
 import com.codenameone.examples.tells.net.Session;
-import com.codenameone.examples.tells.play.ArenaView;
+import com.codenameone.examples.tells.ui.PlayForm;
 import com.codenameone.examples.tells.ui.SettingsForm;
 
 /// A new player opens an account, plays a run the server accepts, and finds
@@ -43,7 +43,7 @@ public class AccountTest extends E2e {
 
         click("playSolo");
         waitForForm("play");
-        ArenaView view = arena();
+        PlayForm view = table();
         driveFor(view, 6000);
         finish(view);
         awaitResult("the submitted run");

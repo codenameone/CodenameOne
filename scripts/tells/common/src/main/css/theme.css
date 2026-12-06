@@ -1,58 +1,51 @@
 /*
- * The whole look of Tells.
+ * The whole look of Tells: a high-stakes card room after midnight.
  *
- * Every screen is built from ordinary Codename One widgets, and this file
- * makes them read like things cut out of paper and laid on a desk: kraft
- * brown behind, cream cards with a soft shadow under them, hand lettering,
- * felt-pen red for whatever you should press next and ballpoint blue for
- * everything secondary. Change the palette below to re-skin the game.
- *
- * The page itself is not styled here: play/ArenaView.java draws it with
- * com.codename1.gaming, and play/Hud.java writes over it.
+ * Near-black slate surfaces, hairline borders instead of shadows, one
+ * accent -- champagne gold -- for whatever you should press next, and the
+ * platform's own system face (San Francisco, Roboto) for every word. The
+ * table itself is not styled here: play/TableView.java draws it with
+ * com.codename1.gaming and play/Hud.java writes over it, from the same
+ * palette (play/Art.java). Change the palette below to re-skin the game.
  */
-@font-face {
-    font-family: "Gochi Hand";
-    src: url("fonts/GochiHand-Regular.ttf");
-}
-@font-face {
-    font-family: "Patrick Hand";
-    src: url("fonts/PatrickHand-Regular.ttf");
-}
 #Constants {
     includeNativeBool: true;
     defaultSourceDPIInt: "0";
-    transitionSpeedInt: "250";
+    transitionSpeedInt: "220";
     dialogTransitionIn: "fade";
     dialogTransitionOut: "fade";
     dlgCommandGridBool: false;
     dlgButtonCommandUIID: "DialogAction";
-    tintColor: "a03a2a1a";
+    tintColor: "b0000000";
     scrollVisibleBool: false;
     tabsSelectionCapsuleBool: false;
     tabsAnimatedIndicatorBool: false;
     /* tag::tells-palette[] */
-    --desk: #8f6e4c;
-    --desk-dark: #6e5238;
-    --card: #fbf7ec;
-    --card-edge: #e8dfc8;
-    --ink: #262c42;
-    --ink-muted: #6b6f7c;
-    --pen: #d4483c;
-    --pen-dark: #a8322a;
-    --ballpoint: #2f6fa0;
-    --rule: #6f9fd8;
-    --good: #3f8f5a;
+    --bg: #0b0e13;
+    --surface: #141922;
+    --surface-2: #1c2330;
+    --surface-3: #252e3d;
+    --line: #2a3342;
+    --text: #f3f1ec;
+    --muted: #8b95a5;
+    --gold: #d6b46a;
+    --gold-light: #e8cd8f;
+    --gold-dark: #a8894a;
+    --on-gold: #17130a;
+    --good: #2fbf86;
+    --danger: #e5484d;
     /* end::tells-palette[] */
 }
-
 Default {
-    font-family: "Patrick Hand";
-    font-size: 3.4mm;
-    color: var(--ink);
+    font-family: "native:MainRegular";
+    font-size: 3.3mm;
+    color: var(--text);
 }
-
 Form {
-    background-color: var(--desk);
+    background-color: var(--bg);
+}
+StatusBar {
+    background-color: var(--bg);
 }
 Container {
     background-color: transparent;
@@ -61,225 +54,292 @@ ContentPane {
     background-color: transparent;
 }
 Toolbar {
-    background-color: var(--desk-dark);
+    background-color: var(--bg);
+    border-bottom: 0.15mm solid var(--line);
     padding: 1mm 2mm 1mm 2mm;
-    border: none;
 }
 Title {
-    font-family: "Gochi Hand";
-    font-size: 4.6mm;
-    color: var(--card);
+    font-family: "native:MainBold";
+    font-size: 4mm;
+    color: var(--text);
     background-color: transparent;
 }
 TitleCommand, BackCommand {
-    color: var(--card);
-    font-family: "Patrick Hand";
-    font-size: 3.6mm;
+    font-family: "native:MainRegular";
+    font-size: 3.4mm;
+    color: var(--gold);
     background-color: transparent;
+    border: none;
+    padding: 1.5mm;
 }
-
 Label {
-    font-family: "Patrick Hand";
-    font-size: 4mm;
-    color: var(--ink);
+    font-family: "native:MainRegular";
+    font-size: 3.4mm;
+    color: var(--text);
     background-color: transparent;
 }
 SpanLabel, SpanLabelText {
-    color: var(--ink);
+    color: var(--text);
     background-color: transparent;
 }
-
-/* The game's name on the home screen, felt pen on the desk. */
 Logo {
-    font-family: "Gochi Hand";
-    font-size: 13mm;
-    color: var(--card);
+    font-family: "native:MainLight";
+    font-size: 10mm;
+    color: var(--text);
     text-align: center;
     background-color: transparent;
 }
 Tagline {
-    font-family: "Patrick Hand";
-    font-size: 3.6mm;
-    color: #f0e6cf;
+    font-family: "native:MainRegular";
+    font-size: 3.2mm;
+    color: var(--muted);
     text-align: center;
     background-color: transparent;
 }
-
-/* A cut-out card: cream paper with a shadow, for groups of content. */
+/* A panel: one step lighter than the room, a hairline edge, rounded. */
 Card {
-    background-color: var(--card);
-    border-radius: 1.2mm;
-    box-shadow: 0.4mm 0.8mm 1.2mm 0 rgba(40, 25, 10, 0.45);
-    padding: 2.5mm;
-    margin: 1.5mm 2mm 1.5mm 2mm;
+    background-color: var(--surface);
+    border: 0.15mm solid var(--line);
+    border-radius: 3mm;
+    padding: 4mm;
+    margin: 1.5mm 3mm 1.5mm 3mm;
 }
 CardTitle {
-    font-family: "Gochi Hand";
-    font-size: 5mm;
-    color: var(--ink);
+    font-family: "native:MainBold";
+    font-size: 5.2mm;
+    color: var(--text);
     background-color: transparent;
+    margin: 0 0 1mm 0;
 }
 CardText {
-    color: var(--ink-muted);
+    font-size: 3.3mm;
+    color: var(--muted);
     background-color: transparent;
 }
-
-/* The main action: a red paper tab. */
+/* The one thing to press: gold. */
 Button, RaisedButton {
-    font-family: "Gochi Hand";
-    font-size: 4.6mm;
-    color: #ffffff;
-    background-color: var(--pen);
-    border-radius: 1mm;
-    box-shadow: 0.3mm 0.7mm 0.8mm 0 rgba(40, 25, 10, 0.5);
-    padding: 1.8mm 4mm 1.8mm 4mm;
-    margin: 1mm;
+    font-family: "native:MainBold";
+    font-size: 3.6mm;
+    color: var(--on-gold);
+    background-color: var(--gold);
+    border-radius: 2.2mm;
+    padding: 2.6mm 4mm 2.6mm 4mm;
+    margin: 1mm 0 1mm 0;
     text-align: center;
 }
 Button.pressed, RaisedButton.pressed {
-    background-color: var(--pen-dark);
-    box-shadow: 0.1mm 0.2mm 0.3mm 0 rgba(40, 25, 10, 0.35);
+    background-color: var(--gold-dark);
 }
-/* Everything secondary: cream paper, ballpoint lettering. */
+Button.disabled, RaisedButton.disabled {
+    color: var(--muted);
+    background-color: var(--surface-2);
+}
+/* Everything else: a quiet slate button with a hairline. */
 Secondary {
-    font-family: "Patrick Hand";
-    font-size: 3.8mm;
-    color: var(--ballpoint);
-    background-color: var(--card);
-    border-radius: 1mm;
-    box-shadow: 0.3mm 0.6mm 0.7mm 0 rgba(40, 25, 10, 0.45);
-    padding: 1.4mm 3mm 1.4mm 3mm;
-    margin: 1mm;
+    font-family: "native:MainRegular";
+    font-size: 3.5mm;
+    color: var(--text);
+    background-color: var(--surface-2);
+    border: 0.15mm solid var(--line);
+    border-radius: 2.2mm;
+    padding: 2.4mm 4mm 2.4mm 4mm;
+    margin: 1mm 0 1mm 0;
     text-align: center;
 }
 Secondary.pressed {
-    background-color: var(--card-edge);
-    box-shadow: 0.1mm 0.2mm 0.3mm 0 rgba(40, 25, 10, 0.35);
+    background-color: var(--surface-3);
 }
-/* A link-like button: just ink. */
-Plain {
-    font-family: "Patrick Hand";
-    font-size: 3.6mm;
-    color: var(--ballpoint);
+Secondary.disabled {
+    color: var(--gold);
     background-color: transparent;
-    padding: 1mm 2mm 1mm 2mm;
+    border: none;
+}
+Plain {
+    font-family: "native:MainRegular";
+    font-size: 3.3mm;
+    color: var(--gold);
+    background-color: transparent;
+    padding: 1.5mm 2mm 1.5mm 2mm;
     margin: 0;
     text-align: center;
 }
 Plain.pressed {
-    color: var(--pen);
+    color: var(--gold-light);
 }
-/* The small round paper buttons over the game: pause. */
+/* Round glass buttons over the table: pause, and the lobby's icon row. */
 HudButton {
-    font-size: 4.2mm;
-    color: var(--ink);
-    background-color: rgba(251, 247, 236, 0.85);
+    font-size: 4mm;
+    color: var(--text);
+    background-color: rgba(20, 25, 34, 0.72);
+    border: 0.15mm solid var(--line);
     border-radius: 50%;
-    padding: 1.4mm;
+    padding: 1.8mm;
     margin: 1.5mm;
 }
-
-/* The overlay when a run ends or the game is paused. */
+HudButton.pressed {
+    color: var(--gold);
+}
 Scrim {
-    background-color: rgba(38, 30, 20, 0.62);
+    background-color: rgba(5, 7, 10, 0.72);
 }
 BigScore {
-    font-family: "Gochi Hand";
+    font-family: "native:MainLight";
     font-size: 11mm;
-    color: var(--ink);
-    text-align: center;
+    color: var(--gold);
+    text-align: left;
     background-color: transparent;
 }
 Accent {
-    font-family: "Patrick Hand";
-    font-size: 4mm;
-    color: var(--pen);
+    font-family: "native:MainBold";
+    font-size: 3.4mm;
+    color: var(--gold);
     background-color: transparent;
 }
 Muted {
-    font-family: "Patrick Hand";
-    font-size: 3.4mm;
-    color: var(--ink-muted);
+    font-size: 3mm;
+    color: var(--muted);
     background-color: transparent;
 }
 OnDesk {
-    color: var(--card);
+    color: var(--text);
     background-color: transparent;
 }
-
 TextField, TextHint {
-    font-family: "Patrick Hand";
-    font-size: 4mm;
-    color: var(--ink);
-    background-color: #ffffff;
-    border: 0.3mm solid var(--card-edge);
-    border-radius: 0.8mm;
-    padding: 1.6mm;
+    font-family: "native:MainRegular";
+    font-size: 3.6mm;
+    color: var(--text);
+    background-color: var(--surface-2);
+    border: 0.15mm solid var(--line);
+    border-radius: 2mm;
+    padding: 2.2mm;
     margin: 1mm 0 1mm 0;
 }
 TextHint {
-    color: #a0a3ad;
+    color: var(--muted);
     border: none;
     background-color: transparent;
 }
-
 Dialog {
-    background-color: var(--card);
-    border-radius: 1.2mm;
-    padding: 3mm;
+    background-color: var(--surface);
+    border: 0.15mm solid var(--line);
+    border-radius: 3mm;
+    padding: 4mm;
 }
 DialogTitle {
-    font-family: "Gochi Hand";
-    font-size: 5mm;
-    color: var(--ink);
+    font-family: "native:MainBold";
+    font-size: 4.6mm;
+    color: var(--text);
     background-color: transparent;
 }
 DialogBody {
-    color: var(--ink);
+    color: var(--muted);
     background-color: transparent;
 }
 DialogAction {
-    font-family: "Gochi Hand";
-    font-size: 4.2mm;
-    color: var(--pen);
+    font-family: "native:MainBold";
+    font-size: 3.6mm;
+    color: var(--gold);
     background-color: transparent;
-    padding: 1.5mm 3mm 1.5mm 3mm;
+    padding: 2mm 3mm 2mm 3mm;
 }
-
-/* Tabs are a strip of the card, so their ink reads on any page. */
+AdDialog {
+    background-color: var(--surface);
+    border-radius: 3mm;
+}
+/* Segmented tabs. */
 Tab, TabSelected {
-    font-family: "Patrick Hand";
-    font-size: 3.4mm;
-    color: var(--ink-muted);
-    background-color: var(--card);
-    padding: 1.5mm 1.2mm 1.5mm 1.2mm;
+    font-family: "native:MainRegular";
+    font-size: 3.2mm;
+    color: var(--muted);
+    background-color: transparent;
+    padding: 2mm 1.2mm 2mm 1.2mm;
 }
 TabSelected {
-    color: var(--pen);
-    border-bottom: 0.6mm solid var(--pen);
+    font-family: "native:MainBold";
+    color: var(--text);
+    border-bottom: 0.5mm solid var(--gold);
 }
-Tabs {
+Tabs, TabsContainer {
     background-color: transparent;
 }
-TabsContainer {
-    background-color: var(--card);
-}
-
-/* List rows (boards, shop, console): ruled lines on a strip of paper,
-   so the ink reads on the desk. */
+/* List rows (boards, shop, console). */
 Row {
-    background-color: var(--card);
-    border-bottom: 0.2mm solid var(--rule);
-    padding: 1.4mm 2mm 1.4mm 2mm;
+    background-color: transparent;
+    border-bottom: 0.15mm solid var(--line);
+    padding: 2.4mm 3mm 2.4mm 3mm;
 }
 RowMe {
-    background-color: #f7dcd6;
-    border-bottom: 0.2mm solid var(--rule);
-    padding: 1.4mm 2mm 1.4mm 2mm;
+    background-color: rgba(214, 180, 106, 0.10);
+    border-bottom: 0.15mm solid var(--line);
+    padding: 2.4mm 3mm 2.4mm 3mm;
 }
 Rank {
-    font-family: "Gochi Hand";
-    font-size: 4.2mm;
-    color: var(--pen);
+    font-family: "native:MainBold";
+    font-size: 3.6mm;
+    color: var(--gold);
     background-color: transparent;
+}
+/* The action bar at your turn: a frosted strip along the bottom. */
+ActionBar {
+    background-color: rgba(11, 14, 19, 0.90);
+    border-top: 0.15mm solid var(--line);
+    padding: 2mm 3mm 3mm 3mm;
+}
+ActFold, ActCall, ActRaise {
+    font-family: "native:MainBold";
+    font-size: 3.6mm;
+    border-radius: 2.2mm;
+    padding: 3mm 1mm 3mm 1mm;
+    margin: 0.8mm;
+    text-align: center;
+}
+ActFold {
+    color: var(--text);
+    background-color: var(--surface-2);
+    border: 0.15mm solid var(--line);
+}
+ActCall {
+    color: var(--text);
+    background-color: var(--surface-3);
+    border: 0.15mm solid var(--line);
+}
+ActRaise {
+    color: var(--on-gold);
+    background-color: var(--gold);
+}
+ActFold.pressed, ActCall.pressed {
+    background-color: var(--line);
+}
+ActRaise.pressed {
+    background-color: var(--gold-dark);
+}
+ActSize {
+    font-family: "native:MainRegular";
+    font-size: 3mm;
+    color: var(--muted);
+    background-color: transparent;
+    border: 0.15mm solid var(--line);
+    border-radius: 4mm;
+    padding: 1.2mm 1mm 1.2mm 1mm;
+    margin: 0.8mm;
+    text-align: center;
+}
+ActSize.pressed {
+    color: var(--gold);
+}
+Slider {
+    background-color: var(--surface-3);
+    border-radius: 1mm;
+    padding: 0.6mm;
+    margin: 1.5mm 1mm 1.5mm 1mm;
+}
+SliderFull {
+    background-color: var(--gold);
+    border-radius: 1mm;
+    padding: 0.6mm;
+}
+FacePreview {
+    border: 0.4mm solid var(--gold);
+    border-radius: 3mm;
+    margin: 2mm;
 }

@@ -16,14 +16,26 @@
  * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
  * IN THE SOFTWARE.
  */
-package com.codenameone.examples.tells.play;
+package com.codenameone.examples.tells.trainer;
 
-/// A pencil stroke in flight.
-public final class Shot {
-    public float x;
-    public float y;
-    public float vx;
-    public float vy;
-    public float angle;
-    public boolean dead;
+import com.codename1.ui.Component;
+
+/// Where faces come from: the front camera on a phone, a script in a test.
+/// Samples arrive on the EDT, roughly ten a second.
+public interface FaceFeed {
+    /// Receives each sample.
+    interface Listener {
+        void sample(FaceSample sample);
+    }
+
+    /// False where there is no camera or no face detector: the trainer then
+    /// plays without one and says so.
+    boolean isAvailable();
+
+    /// A small live preview for the corner of the table, or null.
+    Component preview();
+
+    void start(Listener listener);
+
+    void stop();
 }

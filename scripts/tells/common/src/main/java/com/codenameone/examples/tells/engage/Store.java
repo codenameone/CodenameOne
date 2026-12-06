@@ -33,7 +33,7 @@ import java.util.List;
 ///
 /// The store takes the money; the game's server grants what was bought. A
 /// purchase the device reports is sent to the server as a receipt, the server
-/// asks Apple or Google whether it is real, and only then adds the ink --
+/// asks Apple or Google whether it is real, and only then adds the coins --
 /// once, however many times the receipt arrives. A client that claims a
 /// purchase it did not make gets nothing.
 ///

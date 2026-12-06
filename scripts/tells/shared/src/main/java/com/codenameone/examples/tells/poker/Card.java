@@ -71,12 +71,20 @@ public final class Card {
         if (t.length() == 0) {
             return new Card[0];
         }
-        String[] parts = t.split(" +");
-        Card[] out = new Card[parts.length];
-        for (int i = 0; i < parts.length; i++) {
-            out[i] = parse(parts[i]);
+        // By hand: String.split is not on every device.
+        java.util.List<Card> out = new java.util.ArrayList<Card>();
+        int i = 0;
+        while (i < t.length()) {
+            int end = t.indexOf(' ', i);
+            if (end < 0) {
+                end = t.length();
+            }
+            if (end > i) {
+                out.add(parse(t.substring(i, end)));
+            }
+            i = end + 1;
         }
-        return out;
+        return out.toArray(new Card[out.size()]);
     }
 
     /// 0 to 51.

@@ -20,6 +20,7 @@ package com.codenameone.examples.tells.ui;
 
 import com.codename1.appkit.Net;
 import com.codename1.ui.Button;
+import com.codename1.ui.CN;
 import com.codename1.ui.Container;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
@@ -34,10 +35,11 @@ import com.codenameone.examples.tells.engage.Ads;
 import com.codenameone.examples.tells.engage.Store;
 import com.codenameone.examples.tells.net.Api;
 import com.codenameone.examples.tells.net.Session;
+import com.codenameone.examples.tells.play.Paint;
 import java.util.List;
 
 /// The shop: papers to cut the cardBack from, spare rebuys for the next run,
-/// ink coins for real money, and coins for watching an ad. Everything is
+/// coins for real money, and coins for watching an ad. Everything is
 /// granted by the server; this screen only asks.
 public final class ShopForm {
     private ShopForm() {
@@ -68,20 +70,18 @@ public final class ShopForm {
         top.add(BorderLayout.WEST, Ui.wallet(w.coins()));
         top.add(BorderLayout.EAST, new Label(w.rebuys() + " spare rebuys", "Muted"));
         body.add(top);
-        body.add(Ui.button("Watch an ad for 15 ink", "Secondary", "adReward", e -> Ads.rewarded(
+        body.add(Ui.button("Watch an ad for 15 coins", "Secondary", "adReward", e -> Ads.rewarded(
                 () -> Api.shop().adReward(new AdRewardDto("ad-" + System.currentTimeMillis()),
                         Net.to(after -> Ui.later(() -> reload(body)), Ui::failed)),
                 () -> Ui.toast("No ad right now. Try again later."))));
         for (final ShopItemDto item : items) {
             Container row = new Container(new BorderLayout(), "Row");
             Label name = new Label(item.name());
-            if (item.colour() != null && item.colour().startsWith("#")) {
-                int c = Integer.parseInt(item.colour().substring(1), 16);
-                // The paper's own colour, unless it is too pale to read on the card.
-                int lum = ((c >> 16) & 0xff) * 3 + ((c >> 8) & 0xff) * 6 + (c & 0xff);
-                if (lum < 2000) {
-                    name.getAllStyles().setFgColor(c);
-                }
+            if (item.id().startsWith("back-")) {
+                // A card back shows itself, small, beside its name.
+                int h = CN.convertToPixels(9);
+                name.setIcon(Paint.back(item.id()).scaled(h * Paint.CARD_W / Paint.CARD_H, h));
+                name.setGap(CN.convertToPixels(3));
             }
             row.add(BorderLayout.CENTER, name);
             row.add(BorderLayout.EAST, action(body, w, item));
@@ -106,7 +106,7 @@ public final class ShopForm {
             b.setEnabled(!on);
             return b;
         }
-        Button b = Ui.primary(item.priceCoins() + " ink", "buy-" + item.id(), e -> Api.shop().buy(
+        Button b = Ui.primary(item.priceCoins() + " coins", "buy-" + item.id(), e -> Api.shop().buy(
                 new BuyDto(item.id()), Net.to(after -> Ui.later(() -> reload(body)), Ui::failed)));
         b.setEnabled(w.coins() >= item.priceCoins());
         return b;

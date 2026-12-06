@@ -235,6 +235,28 @@ final class RoyaleGame {
         return out;
     }
 
+    /// The person at `seat` of `pid`'s table, or null for a bot, an empty
+    /// seat or `pid` itself. Voice is addressed by seat, so no player ever
+    /// learns another's account name.
+    String mateAt(String pid, int seat) {
+        Seated s = byId(pid);
+        if (s == null || s.table < 0) {
+            return null;
+        }
+        Seated[] seats = tables.get(s.table).seats;
+        if (seat < 0 || seat >= seats.length) {
+            return null;
+        }
+        Seated o = seats[seat];
+        return o == null || o.isBot() || o.id.equals(pid) ? null : o.id;
+    }
+
+    /// The seat `pid` sits at, or -1.
+    int seatOf(String pid) {
+        Seated s = byId(pid);
+        return s == null || s.table < 0 ? -1 : s.seat;
+    }
+
     // ---- time ----------------------------------------------------------
 
     void tick(long now, Out out) {
