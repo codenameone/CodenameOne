@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.codenameone.examples.tells</groupId>
+    <artifactId>tells</artifactId>
+    <version>1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>tells-shared</artifactId>
+  <packaging>jar</packaging>
+  <name>tells-shared</name>
+
+  <!--
+    The poker engine, compiled once and run by both the app and the server.
+    The server is authoritative online; the app runs the same code for solo
+    play against bots and for the poker face trainer.
+
+    It uses nothing outside java.lang and java.util, integer arithmetic and
+    its own seeded generator, so one seed deals one hand on every runtime.
+    No UI classes and no JDK API the devices lack. Tests are plain JUnit 5.
+  -->
+  <dependencies>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>5.9.3</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.0.0-M5</version>
+      </plugin>
+    </plugins>
+  </build>
+</project>

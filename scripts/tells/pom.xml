@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.codenameone.examples.tells</groupId>
+  <artifactId>tells</artifactId>
+  <version>1.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+  <name>tells</name>
+  <description>A poker battle royale with a poker face trainer</description>
+  <url>https://www.codenameone.com</url>
+  <licenses>
+    <license>
+      <name>MIT No Attribution</name>
+      <url>https://opensource.org/license/mit-0</url>
+      <distribution>repo</distribution>
+      <comments>The same terms as the LICENSE file beside this pom</comments>
+    </license>
+  </licenses>
+  <modules>
+    <!-- The poker engine both halves run: dealing, hand ranking, side pots,
+         betting rounds, the royale's table merging and the bots. Plain Java
+         on java.lang and java.util only. The app (common) and the server
+         (backend) join in later phases. -->
+    <module>shared</module>
+  </modules>
+  <properties>
+    <cn1.plugin.version>8.0-SNAPSHOT</cn1.plugin.version>
+    <cn1.version>8.0-SNAPSHOT</cn1.version>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <maven.compiler.source>1.8</maven.compiler.source>
+    <maven.compiler.target>1.8</maven.compiler.target>
+    <cn1app.name>tells</cn1app.name>
+  </properties>
+</project>
