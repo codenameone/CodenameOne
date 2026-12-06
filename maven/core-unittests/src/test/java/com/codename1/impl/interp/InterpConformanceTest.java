@@ -624,6 +624,31 @@ class InterpConformanceTest {
                 + " consumer.join(); producer.join();"
                 + " System.out.println(\"done\");"
                 + "}}"));
+        // Records: javac writes equals, hashCode and toString as an
+        // invokedynamic of ObjectMethods.bootstrap, which InterpLambdaDesugar
+        // turns into static helpers. Every component kind the helpers treat
+        // differently: an object, an int, a boolean, a NaN double and float
+        // (compared by canonical bits, so NaN equals NaN), a nested record and
+        // a null. Records need a JDK 16 compiler, which the test JVM may not be.
+        if (Runtime.version().feature() >= 16) {
+            out.add(c("Records",
+                    "public class Records {"
+                    + " record P(String s, int i, boolean b, double d, float f) {}"
+                    + " record Box(P p, Object o) {}"
+                    + " public static void main(String[] a) {"
+                    + " P x = new P(\"x\", 7, true, Double.NaN, Float.NaN);"
+                    + " P y = new P(\"x\", 7, true, Double.NaN, Float.NaN);"
+                    + " P z = new P(\"x\", 8, false, -0.0, 1.5f);"
+                    + " System.out.println(x);"
+                    + " System.out.println(z);"
+                    + " System.out.println(x.equals(y) + \" \" + x.equals(z) + \" \" + x.equals(null) + \" \" + x.equals(\"x\"));"
+                    + " System.out.println(x.hashCode() == y.hashCode());"
+                    + " System.out.println(z.hashCode());"
+                    + " Box b = new Box(x, null);"
+                    + " System.out.println(b + \" \" + b.hashCode());"
+                    + " System.out.println(b.equals(new Box(y, null)));"
+                    + "}}"));
+        }
         return out.stream();
     }
 

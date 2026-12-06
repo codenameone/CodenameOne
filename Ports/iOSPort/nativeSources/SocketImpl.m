@@ -64,39 +64,39 @@ static void _resume() {
     [outputStream setDelegate:self];
     [inputStream scheduleInRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
     [outputStream scheduleInRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
-    SocketImpl* _self = self;
-    if (timeout > 0) {
-         dispatch_async(dispatch_get_main_queue(), ^{
-            NSTimer *timer = [NSTimer scheduledTimerWithTimeInterval:timeout/1000.0
-                    target:[NSBlockOperation blockOperationWithBlock:^{
-                        if (!connected && inputStream != NULL) {
-                            [_self disconnect];
-                            errorMessage = @"Connect timeout";
-                            errorCode = -1;
-                        }
-                    }]
-                    selector:@selector(main)
-                    userInfo:nil
-                    repeats:NO
-            ];
-         });
-        
-    }
+    // The timeout is a deadline checked by this thread, never a timer on
+    // another one. A main-queue timer used to call disconnect, which released
+    // both streams while this loop was still asking them for streamStatus: a
+    // use-after-free inside CFNetwork (_CFStreamGetStatus -> CFGetTypeID,
+    // EXC_BREAKPOINT). Codename One Instant redials every few seconds while
+    // no desktop listens, and lost that race within minutes. Only the thread
+    // that created the streams touches or releases them here.
     if (inputStream != nil) {
         [inputStream open];
     }
     if (outputStream != nil) {
         [outputStream open];
     }
-    while (outputStream != nil && [outputStream streamStatus] == NSStreamStatusOpening) {
+    NSTimeInterval deadline = timeout > 0
+            ? [NSDate timeIntervalSinceReferenceDate] + timeout / 1000.0 : 0;
+    BOOL timedOut = NO;
+    while (outputStream != nil && inputStream != nil
+            && ([outputStream streamStatus] == NSStreamStatusOpening
+                || [inputStream streamStatus] == NSStreamStatusOpening)) {
+        if (deadline > 0 && [NSDate timeIntervalSinceReferenceDate] >= deadline) {
+            timedOut = YES;
+            break;
+        }
         _yield();
         usleep(100000);
         _resume();
     }
-    while (inputStream != nil && [inputStream streamStatus] == NSStreamStatusOpening) {
-        _yield();
-        usleep(100000);
-        _resume();
+    if (timedOut) {
+        [self disconnect];
+        errorMessage = @"Connect timeout";
+        errorCode = -1;
+        connected = NO;
+        return NO;
     }
     if (outputStream == nil || inputStream == nil || [self isInputShutdown] || [self isOutputShutdown]) {
         connected = NO;
