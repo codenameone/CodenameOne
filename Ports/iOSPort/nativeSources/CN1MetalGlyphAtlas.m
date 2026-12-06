@@ -364,7 +364,7 @@ static int cn1AtlasInitialDim(void) {
         gh = MIN(CN1_METAL_GLYPH_RASTER_MAX,
                  (int)ceilf((float)bbox.size.height * rasterScale) + 2 * CN1_METAL_ATLAS_PADDING);
     }
-    id<MTLTexture> targetTex = _texture;
+    id<MTLTexture> targetTex = nil;
     id<MTLTexture> ownTex = nil;
     size_t ownTexBytes = 0;   // counted only once the slot is stored
     int slotX = 0;
@@ -420,6 +420,13 @@ static int cn1AtlasInitialDim(void) {
         slotX = _cursorX;
         slotY = _shelfY;
         _cursorX += gw + CN1_METAL_ATLAS_PADDING;
+        // Read _texture only now: tryGrowAtlas above releases the texture it
+        // replaces, so a pointer taken before the loop is freed by the time the
+        // glyph is written into it. That was a SIGSEGV in replaceRegion: on the
+        // first glyph that grew the atlas (tvOS, CssGradientsScreenshotTest),
+        // and the port's signal handler then re-ran the faulting instruction
+        // forever on the main thread.
+        targetTex = _texture;
     }
 
     // Rasterise into a local buffer. Monochrome fonts use DeviceGray +
