@@ -916,10 +916,10 @@ Turns design mode on or off. On, every content control in the document shows its
 Edits the content control at the caret. It shows its tag, title and placeholder, comma separated, for you to change. It says so when the caret is not on a control.
 
 ## design.pageColor
-Fills the background of every page with a color. It asks for #RRGGBB, or none to clear it.
+Fills the background of every page with a color. It asks for #RRGGBB, prefilled with the current one, or none to clear it.
 
 ## design.pageBorders
-Draws a frame around each page. It asks for a width in points and a color as #RRGGBB, or none.
+Draws a frame around each page. It asks for a width in points, above 0 and up to 12, and a color, written as "2, #336699"; a width alone gives a black frame, and none removes it.
 
 ## layout.pageNumberFormat
 Chooses how page numbers are written and where they start. It asks for a format of 1, i, I, a or A and an optional start, as "i 3".
@@ -949,28 +949,28 @@ Controls whether long words are split at line ends. It asks for automatic or non
 Makes the current section run right to left, as for Arabic or Hebrew. It asks for on or off.
 
 ## design.theme
-Applies a coordinated set of colors and fonts to the whole document. It asks for a theme such as Office, Retrospect, Slice, Facet, Ion, Organic or Gray.
+Applies a coordinated set of colors and fonts to the whole document, keeping its style set, paragraph spacing and effects. It opens a list of themes: Office, Retrospect, Slice, Facet, Ion, Organic and Gray. Shapes colored from the old palette move to the same entry of the new one.
 
 ## design.wizard
-Restyles the document in one step with a ready-made design. It asks for Classic, Modern, Report, Academic or Editorial.
+Restyles the whole document with a ready-made design, as one undo step. On screen it opens the design wizard; a macro or an assistant names the design: Classic, Modern, Report, Academic or Editorial.
 
 ## design.themeColors
-Changes only the color scheme of the document's theme. It asks for a scheme such as Office, Retrospect, Slice, Facet, Ion, Organic or Gray.
+Changes only the color scheme of the document's theme, keeping its fonts. It opens a list of schemes: Office, Retrospect, Slice, Facet, Ion, Organic and Gray.
 
 ## design.themeFonts
-Changes the heading and body fonts of the document's theme. It asks for a pair such as Calibri Light / Calibri or Arial / Arial.
+Changes the heading and body fonts of the document's theme. It opens a list of pairs such as Calibri Light / Calibri or Arial / Arial; a macro or an assistant can also give any two fonts as "Georgia / Arial".
 
 ## design.styleSet
-Switches the look of all the built-in styles at once. It asks for Default, Basic, Elegant, Distinctive, Minimalist or Casual.
+Switches the look of all the built-in styles at once. It opens a list: Default, Basic, Elegant, Distinctive, Minimalist or Casual.
 
 ## design.paragraphSpacing
-Applies a preset for the space around paragraphs and lines. It asks for Default, No Paragraph Space, Compact, Tight, Open, Relaxed or Double.
+Applies a preset for the space around paragraphs and lines. It opens a list: Default, No Paragraph Space, Compact, Tight, Open, Relaxed or Double.
 
 ## design.effects
-Chooses the shadow and edge effects used by shapes in the theme. It asks for Office, Subtle, Shadowed or Intense.
+Chooses the shadow and edge effects used by shapes in the theme. It opens a list: Office leaves shapes alone, Subtle removes shadows, Shadowed adds one and Intense adds one and a heavier outline.
 
 ## design.setDefault
-Saves the current design choices as the default for new documents. It asks for any value to confirm.
+Saves the document's current theme, style set, paragraph spacing and effects as the default for new documents, and says so. It saves at once and asks nothing; a macro or an assistant passes any value. Existing documents are not changed.
 
 ## layout.differentOddEven
 Lets odd and even pages have different headers and footers, which suits two-sided printing. Choose it again to switch back.
@@ -1497,10 +1497,10 @@ Shows the selected cells as dates. Use it for cells holding date values.
 Treats the selected cells as text, so entries such as 007 are shown exactly as typed.
 
 ## cell.autoSum
-Adds a SUM formula for the numbers directly above the selected cell and puts it in that cell. It saves typing the range by hand.
+Writes a SUM formula into the selected cell that adds the unbroken run of numbers directly above it, up to the first blank or text cell. It tells you so when there are no numbers above, and does nothing in the first row.
 
 ## cell.bold
-Toggles bold on the selected cells. Run it again to remove it.
+Makes the selected cells bold, or removes bold when all of them already are; with a mix, every cell becomes bold. The button stays pressed while the selection is bold. One undo step.
 
 ## cell.italic
 Slants the text of every selected cell, or straightens it again when all of them already are. Use it to set notes or labels apart from the data.
@@ -1509,31 +1509,31 @@ Slants the text of every selected cell, or straightens it again when all of them
 Draws a line under the text of every selected cell, or removes it when all of them already have one. Often used for headings or totals.
 
 ## cell.strike
-Toggles a line through the text of the selected cells, useful for finished items.
+Draws a line through the text of the selected cells, or removes it when all of them already have one. Useful for finished items.
 
 ## cell.wrap
-Toggles wrapping so long text in the selected cells continues on extra lines instead of running past the cell edge.
+Lets long text in the selected cells continue on extra lines instead of running past the cell edge, or turns that off when all of them already wrap.
 
 ## cell.color
-Sets the text color of the selected cells. Pick from the palette or give a color name or #rrggbb.
+Sets the text color of the selected cells, picked from a palette (the first entry restores the default) or given as a color name or #rrggbb. One undo step.
 
 ## cell.fill
-Sets the background color of the selected cells. Pick from the palette or give a color name or #rrggbb.
+Sets the background color of the selected cells, picked from a palette (the first entry clears the fill) or given as a color name or #rrggbb.
 
 ## cell.font
 Sets the typeface of the selected cells from a list, or by a name such as Arial.
 
 ## cell.size
-Sets the font size of the selected cells, from a list or as a number of points such as 14.
+Sets the font size of the selected cells from a list (Default, then 8 to 36), or as a number of points from 1 to 409 given to a macro or assistant. Default restores the workbook's own size.
 
 ## cell.borders
-Draws borders on the selected cells: all, outside, bottom or none. None removes existing borders.
+Draws borders on the selected block. All gives every cell a border on all four sides; Outside draws only around the whole block and clears the cells' own borders inside it; Bottom adds a line under the last selected row and keeps every other border; None removes all borders in the block.
 
 ## cell.rotate
-Turns the text in the selected cells by an angle from -90 to 90 degrees, or stacks it vertically. Handy for narrow column headings.
+Turns the text in the selected cells by a preset (level, angle up or down, rotate up or down, vertical stack) or, from a macro or assistant, by any angle from -90 to 90 degrees. Handy for narrow column headings.
 
 ## cell.conditional
-Colors cells automatically by a rule: greater than, less than, between, equal to, containing text, top or bottom N, or a color scale. Choose clear to remove the rules.
+Adds a rule over the selected cells that paints matching cells with a light red fill and dark red text (a color scale paints red to green by value). The menu offers Top 10, Bottom 10, Color scale, Text contains, Less than and Greater than, the last three asking for a value; Clear rules removes the rules that touch the selection. A macro or an assistant can also give between A B, equal N and any count for top or bottom.
 
 ## cell.alignLeft
 Aligns the contents of the selected cells to the left edge.
@@ -1554,34 +1554,34 @@ Centers the contents of the selected cells vertically.
 Places the contents of the selected cells at the bottom of each cell.
 
 ## cell.validation
-Restricts what can be typed into the selected cells: a list of choices, or whole numbers, decimals or text lengths within a range. Use clear to remove the rule.
+Restricts what can be typed into the selected cells: a list of choices (typed, or a range such as $F$1:$F$9), or whole numbers, decimals or text lengths between a least and a most. A new rule replaces any rule that overlaps the selection, and Clear removes the rules there.
 
 ## cell.pickFromList
-For a cell that has a list validation, asks you to choose one of its allowed values and enters it. It is disabled for cells without choices.
+For a cell that has a list validation, asks you to choose one of its allowed values and enters it in the selected cell. It is disabled when the cell has no list of choices.
 
 ## data.sortAsc
-Sorts all the data rows of the sheet by the selected cell's column, smallest to largest or A to Z. A header row stays on top.
+Sorts the sheet's data rows by the selected cell's column, A to Z or smallest to largest. Rows above the frozen line stay where they are, so freeze the header row first; with nothing frozen the first row sorts too. Whole rows move together.
 
 ## data.sortDesc
-Sorts all the data rows of the sheet by the selected cell's column, largest to smallest or Z to A.
+Sorts the sheet's data rows by the selected cell's column, Z to A or largest to smallest. Rows above the frozen line stay where they are; with nothing frozen the first row sorts too.
 
 ## data.sortRange
-Sorts only the rows you selected, by the selected cell's column from A to Z, leaving the rest of the sheet in place. Select the rows first by dragging or shift-clicking.
+Sorts only the rows you selected, by the selected cell's column from A to Z, leaving the rest of the sheet in place. Select at least two rows that are next to each other first, by dragging or shift-clicking; otherwise it explains what to do. It ignores frozen rows.
 
 ## data.filter
-Hides every row whose value in the selected cell's column differs from the selected cell. Use Show all rows to undo it.
+Hides every row whose value in the selected cell's column differs from the selected cell's value, an exact match. Rows above the frozen line and empty rows below the data stay visible. Show all rows removes it; it is a view, not an edit, so Undo does not.
 
 ## data.clearFilter
 Removes the active filter and shows every row again. It is available only while a filter is on.
 
 ## data.removeDuplicates
-Deletes rows whose cells all match an earlier row, keeping the first of each. The number 1 and the text "1" count as different, and the removal can be undone.
+Deletes rows that repeat an earlier row in every cell of the sheet, keeping the first of each, below the frozen rows. Empty rows are left alone, and the number 1 and the text "1" count as different. It tells you how many rows went, and one Undo restores them all.
 
 ## data.splitText
-Splits text in the selected cells into neighboring columns at a separator you pick: comma, semicolon, space, tab or any character you type.
+Splits text in the selected column into the columns to its right at a separator: comma, semicolon, space, tab or one character you type, with a preview of each. With a single cell selected it splits the whole column below the frozen rows. Formula cells are skipped, filled cells to the right are overwritten, and one Undo reverts it.
 
 ## cell.merge
-Joins the selected block of cells into one larger cell. It needs more than one cell selected.
+Joins the selected block into one larger cell, first taking apart any merge it overlaps. It is disabled unless more than one cell is selected, and one Undo reverts it.
 
 ## cell.unmerge
 Splits a merged cell back into separate cells. It is available only when the selected cell is merged.
@@ -1599,7 +1599,7 @@ Copies the top cell of the selection into the cells below it. Select the cell to
 Copies the leftmost cell of the selection into the cells to its right. Select the cell to copy together with the cells to fill.
 
 ## column.addNamed
-Asks for a name and writes it as a new column heading just after the last heading in the header row of the selected area.
+Asks for a name and writes it as a new column heading in the first empty cell to the right in the header row, which is the top of the selected column's run of filled cells. It does nothing for an empty name.
 
 ## insert.photoTable
 Takes a photo of a printed table with the camera, reads the text and puts it into cells as a table.
@@ -1614,37 +1614,37 @@ Asks for a cell reference such as B7 and moves the selection there.
 Shows the formulas in the cells instead of their results. Run it again to see values.
 
 ## cell.decimalMore
-Shows one more decimal place in the selected number cells.
+Shows one more decimal place, based on the number format of the selected block's first cell and applied to all of it. A cell with automatic format becomes 0.0.
 
 ## cell.decimalLess
-Shows one fewer decimal place in the selected number cells.
+Shows one fewer decimal place, based on the number format of the selected block's first cell and applied to all of it. A format with no decimals is left as it is.
 
 ## cell.date
-Formats the selected cells as dates.
+Formats the selected cells as dates written year-month-day, such as 2026-12-06. The values are not changed.
 
 ## cell.time
-Formats the selected cells as times of day.
+Formats the selected cells as times of day written hours:minutes, such as 14:30. The values are not changed.
 
 ## cell.text
 Formats the selected cells as plain text so entries are kept exactly as typed.
 
 ## column.width
-Asks for a width in characters and gives it to every selected column. Use it when text is cut off or a column wastes space.
+Asks for a width in characters, from 1 to 255 and prefilled with the current one, and gives it to every selected column. Use it when text is cut off or a column wastes space.
 
 ## cell.comment
-Asks for a note and attaches it to the selected cell. Leaving it empty removes an existing comment.
+Asks for a note, prefilled with the cell's current one, and attaches it to the first selected cell. Leaving it empty removes an existing comment.
 
 ## cell.link
-Asks for a web address or a #Sheet!A1 reference and turns the selected cell into a link. Leaving it empty removes the link.
+Asks for a web address or a #Sheet!A1 reference and turns the first selected cell into a link. An address with no scheme gets https:// in front; a reference to a sheet the workbook lacks is refused. Leaving it empty removes the link.
 
 ## row.height
-Asks for a height in points and gives it to every selected row. Use it to make room for larger text or wrapped lines.
+Asks for a height in points, from 0 to 409, and gives it to every selected row; 0 puts back the default. Use it to make room for larger text or wrapped lines.
 
 ## column.autoFit
-Resizes the selected columns to fit their longest entry.
+Resizes each selected column to its longest entry as displayed, plus a small margin, within 4 to 100 characters. It reads every used row of the sheet, not only the selected ones.
 
 ## data.namedRanges
-Asks for a name such as Totals and gives it to the selected cells, so formulas can refer to the range by name.
+Asks for a name such as Totals and gives it to the selected cells, so formulas can refer to the range by name. A name starts with a letter or underscore, uses only letters, digits, underscores and dots, and cannot look like a cell such as B7.
 
 ## edit.pasteValues
 Pastes copied cells as plain values only, dropping their formulas and formatting.
@@ -1701,37 +1701,37 @@ Locks the current sheet's cells against editing, while its formulas keep calcula
 Asks you to confirm, then removes the current sheet from the workbook and shows the sheet that took its place. Deleting a sheet cannot be undone, and it also clears the undo history of earlier edits. It is disabled when only one sheet is left.
 
 ## data.pivot
-Builds a pivot table that summarizes the data. Say rows FIELD, optionally columns FIELD, and values FIELD with sum, count, average, max or min.
+Creates a new sheet, Pivot1, Pivot2 and so on, summarizing the selected block, or all used cells when no block is selected; the first row must hold the field names. You pick the rows field, an optional columns field, the values field and Sum, Count, Average, Max or Min, or say rows FIELD, columns FIELD and values FIELD with the function. The result is live formulas with grand totals, so it follows changes to the values but not new row or column keys. It lists at most 500 row keys and 50 column keys.
 
 ## row.hide
-Hides the rows of the selection without deleting them.
+Hides the selected rows without deleting them, and moves the selection to the nearest visible cell. One Undo shows them again.
 
 ## row.unhide
-Shows again the hidden rows inside the selection, so their contents can be seen and edited. Select across the gap where they were hidden first.
+Shows hidden rows again. When the selection spans hidden rows only those are shown; otherwise every hidden row of the sheet is shown. It is disabled while no row is hidden.
 
 ## column.hide
-Hides the columns of the selection without deleting them.
+Hides the selected columns without deleting them, and moves the selection to the nearest visible cell. One Undo shows them again.
 
 ## column.unhide
-Shows again the hidden columns inside the selection, so you can see and edit their contents. Select across the gap where they were hidden first.
+Shows hidden columns again. When the selection spans hidden columns only those are shown; otherwise every hidden column of the sheet is shown. It is disabled while no column is hidden.
 
 ## row.insertAbove
-Inserts an empty row above the selected cell and shifts the rows below down.
+Inserts one empty row above the selected cell's row and shifts the rows below down. Formulas that point at moved cells follow them. Undoable.
 
 ## row.insertBelow
-Inserts an empty row below the selected cell and shifts the rows beneath it down.
+Inserts one empty row below the selected cell's row and shifts the rows beneath it down. Formulas that point at moved cells follow them. Undoable.
 
 ## row.delete
-Deletes the row of the selected cell and shifts the rows below up.
+Deletes the selected cell's row and shifts the rows below up. A formula that referred to a cell in it shows #REF!, and a range that included the row shrinks. Undo brings the row back.
 
 ## column.insertLeft
-Inserts an empty column to the left of the selected cell and shifts the columns right.
+Inserts one empty column to the left of the selected cell's column and shifts the columns right. Formulas that point at moved cells follow them. Undoable.
 
 ## column.insertRight
-Adds an empty column to the right of the selected cell's column and moves the columns after it over by one. Formulas that point past it are adjusted.
+Inserts one empty column to the right of the selected cell's column and moves the columns after it over by one. Formulas that point at moved cells follow them. Undoable.
 
 ## column.delete
-Deletes the column of the selected cell and shifts the columns to its right left.
+Deletes the selected cell's column and shifts the columns to its right left. A formula that referred to a cell in it shows #REF!. Undo brings the column back.
 
 ## view.freezeColumns
 Keeps the columns to the left of the selected cell in view while you scroll sideways. Use Unfreeze panes to release them.
@@ -1765,13 +1765,13 @@ Saves the first sheet only as comma-separated text, each cell as the text it sho
 
 ## slide.new
 screenshot: deck-editor
-Adds a slide after the current one, with the same layout.
+Adds an empty white slide after the current one and shows it. It does not copy the current slide's layout or placeholders; use Layout to add those. Undo removes it.
 
 ## slide.duplicate
-Makes a copy of the current slide right after it, including its contents.
+Makes a copy of the current slide right after it and shows the copy. The copy keeps the slide's shapes, animations, notes, background and transition, and its shapes get ids of their own. Undo removes it.
 
 ## slide.delete
-Removes the current slide from the presentation, along with everything on it. Undo brings it back if you deleted the wrong one.
+Removes the current slide, with everything on it, without asking. It is disabled when only one slide is left, because a presentation keeps at least one. Undo brings it back.
 
 ## insert.rect
 screenshot: deck-editor
@@ -1790,7 +1790,7 @@ Moves the selected shape in front of every other object on the slide.
 Moves the selected shape behind every other object on the slide.
 
 ## slide.present
-Starts the slide show from the current slide.
+Starts the slide show at the slide you are editing, full screen. Escape returns to the editor. Hidden slides are skipped.
 
 ## slide.moveUp
 Moves the current slide one position earlier in the deck.
@@ -1799,22 +1799,22 @@ Moves the current slide one position earlier in the deck.
 Moves the current slide one position later in the deck.
 
 ## slide.moveTo
-Asks for a slide number and a target position, such as 4 3, or 4 end to send slide 4 to the end of the deck.
+Asks for a slide number and the position to put it at, such as 4 3, or 4 end to send slide 4 to the end of the deck. Both are counted from 1; a number outside the deck is refused with a message. The moved slide becomes the current one.
 
 ## slide.hide
-Toggles hiding the current slide. A hidden slide stays in the deck but is skipped during the slide show.
+Toggles hiding the current slide; the button stays pressed while it is hidden. A hidden slide stays in the deck but is skipped during the slide show.
 
 ## slide.presentFromStart
 Starts the slide show from the first slide, whichever slide you are editing.
 
 ## slide.background
-Asks for a color name or #rrggbb and sets it as the current slide's background.
+Asks for a color from the palette, or a name or #rrggbb in a macro or assistant, and fills the current slide's background with it. Only the current slide changes; Apply to all slides copies it to the others.
 
 ## slide.transition
-Sets how the show changes to the current slide: none, fade, push, cover, uncover, wipe or zoom.
+Sets how the show moves onto the current slide: none, fade, push, cover, uncover, wipe or zoom, each lasting half a second. None puts back the default. It applies to this slide only.
 
 ## slide.notes
-Asks for the speaker notes for the current slide and saves them. Notes are not visible to the audience.
+Asks for the speaker notes of the current slide, prefilled with the existing ones, and replaces them with what you type; a new line starts a new paragraph, and empty text clears them. Notes are not visible to the audience.
 
 ## edit.duplicate
 Makes a copy of the selected element on the slide, offset slightly from the original.
@@ -1877,16 +1877,16 @@ Turns the selected paragraphs into a numbered list, or back into plain paragraph
 Asks for a multiple of a line, such as 1.5, and sets the spacing between the lines of the selected paragraphs.
 
 ## animate.add
-Adds an entrance animation to the selected element: appear, fade, fly, zoom or wipe. It plays when the slide is shown.
+Gives the selected shape an entrance animation: appear, fade, fly, zoom or wipe, half a second long, started on click. A shape has one entrance, so choosing again replaces it in the same place in the sequence. It is disabled until a shape is selected.
 
 ## animate.remove
-Removes the animation from the selected element so it appears with the slide.
+Removes the selected shape's animation so it simply appears with its slide. It is disabled when the shape has none.
 
 ## animate.order
-Moves the selected element's animation one step earlier in the slide's sequence. It is disabled when the element already animates first.
+Moves the selected shape's animation one place earlier in the slide's sequence, so it plays before the one that was ahead of it. It is disabled when the shape has no animation or already animates first.
 
 ## slide.size
-Switches the whole deck between widescreen and standard proportions.
+Switches the whole deck between widescreen (16:9, 960 by 540) and standard (4:3, 720 by 540). Every shape keeps its place and size relative to the slide, so shapes stretch or squeeze with it. It does nothing when the deck already has that size, and is one undo step.
 
 ## view.notes
 Shows or hides the speaker notes area under the slide.
@@ -1904,10 +1904,10 @@ Shows or hides smart guides that snap and align shapes to others while you drag 
 Asks for a file path or storage name of an mp4, mov or mp3 file and adds it to the slide.
 
 ## slide.layout
-Opens a list of layouts such as Title and Content and applies the one you pick to the current slide.
+Opens a list of layouts such as Title and Content and applies the one you pick to the current slide. Existing placeholders of the same role are moved and resized into the layout's boxes, missing ones are added as empty text boxes, and your other shapes stay as they are.
 
 ## slide.master
-Copies the current slide's background and transition to every slide in the deck. It is disabled when the deck has only one slide.
+Copies the current slide's background and transition to every other slide, as one undo step. Nothing else is copied. It is disabled when the deck has only one slide.
 
 ## insert.part.SHEET
 Embeds a live spreadsheet in this file. Edits in the original show up here.
