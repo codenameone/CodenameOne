@@ -63,7 +63,9 @@ public class DrawingCommandSweepTest {
             // switches the app's theme for every test that follows
             "view.darkMode",
             // starts a recording that outlives the test; DocCommandsTest records
-            "tools.recordMacro"));
+            "tools.recordMacro",
+            // opens the platform file picker; insertImageTakesAFile drives its file argument
+            "art.insertImage"));
 
     private final List<String> told = new ArrayList<String>();
 
@@ -231,5 +233,23 @@ public class DrawingCommandSweepTest {
         if (!dead.isEmpty()) {
             fail(dead.size() + " commands:\n" + String.join("\n", dead));
         }
+    }
+
+    @Test
+    public void insertImageTakesAFile() throws Exception {
+        Form f = new Form("Drawing", new BorderLayout());
+        f.show();
+        Fixture x = fixture(f);
+        com.codename1.ui.Image img = com.codename1.ui.Image.createImage(30, 20, 0xff2f6bff);
+        java.io.OutputStream o = com.codename1.io.Storage.getInstance().createOutputStream("sweep-art.png");
+        com.codename1.ui.util.ImageIO.getImageIO().save(img, o, com.codename1.ui.util.ImageIO.FORMAT_PNG, 1);
+        o.close();
+        int before = x.model.getDocument().getRoot().getChildren().size();
+        org.junit.jupiter.api.Assertions.assertNull(x.set.run("art.insertImage", "sweep-art.png"));
+        assertTrue(x.model.getSelected() instanceof com.codename1.art.RasterNode, "the picture is selected");
+        assertTrue(x.model.getDocument().getRoot().getChildren().size() == before + 1, "one layer added");
+        assertTrue(x.set.run("art.insertImage", "no-such-picture.png") != null, "a missing file is said");
+        x.model.undo();
+        assertTrue(x.model.getDocument().getRoot().getChildren().size() == before, "undo removes it");
     }
 }

@@ -103,4 +103,52 @@ class ArtEditorTest extends UITestBase {
         e.exportPng(png, 1);
         assertNotNull(ArtImages.decode(png.toByteArray()));
     }
+
+    @Test
+    void insertImageAddsACenteredSelectableUndoableLayerThatRoundTrips() throws IOException {
+        ArtEditor e = show();
+        int[] px = new int[40 * 20];
+        java.util.Arrays.fill(px, 0xff0000ff);
+        byte[] png = ArtImages.encodePng(new Raster(0, 0, 40, 20, px));
+        assertNull(e.insertImage(new byte[]{1, 2}));
+        RasterNode n = e.insertImage(png);
+        assertNotNull(n);
+        ArtModel m = e.getModel();
+        assertSame(n, m.getSelected());
+        Raster r = ArtRenderer.render(m.getDocument(), 1);
+        assertEquals(0xff0000ff, r.get(100, 50));
+        assertEquals(0, r.get(10, 10) >>> 24);
+        assertSame(n, e.getView().nodeAt(100, 50));
+
+        e.setTool(ArtEditor.TOOL_SELECT);
+        drag(e, 100, 50, 110, 60);
+        assertEquals(90, n.getTransform().getE(), 0.001);
+
+        ByteArrayOutputStream nat = new ByteArrayOutputStream();
+        e.exportNative(nat);
+        ArtDocument back = NativeFormat.read(new java.io.ByteArrayInputStream(nat.toByteArray()));
+        assertEquals(0xff0000ff, ArtRenderer.render(back, 1).get(105, 55));
+        ByteArrayOutputStream svg = new ByteArrayOutputStream();
+        e.exportSvg(svg);
+        assertTrue(new String(svg.toByteArray(), "UTF-8").indexOf("<image") >= 0);
+        ByteArrayOutputStream psd = new ByteArrayOutputStream();
+        e.exportPsd(psd);
+        assertEquals(0xff0000ff, ArtRenderer.render(PsdReader.read(psd.toByteArray()), 1).get(105, 55));
+
+        m.undo();
+        m.undo();
+        assertEquals(0, m.getDocument().getRoot().getChildren().size());
+    }
+
+    @Test
+    void insertImageScalesALargeImageDownToFitTheDocument() {
+        ArtEditor e = show();
+        int[] px = new int[400 * 100];
+        java.util.Arrays.fill(px, 0xff00ff00);
+        RasterNode n = e.insertRaster(new Raster(0, 0, 400, 100, px));
+        double[] b = ArtRenderer.render(e.getModel().getDocument(), 1).isEmpty() ? null : n.getLocalBounds();
+        assertNotNull(b);
+        assertEquals(0.5, n.getTransform().getA(), 0.001);
+        assertEquals(25, n.getTransform().getF(), 0.001);
+    }
 }

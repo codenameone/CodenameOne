@@ -31,6 +31,7 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.FontImage;
+import com.codename1.ui.Image;
 import com.codename1.ui.Label;
 import com.codename1.ui.Slider;
 import com.codename1.ui.TextField;
@@ -295,6 +296,68 @@ public class ArtEditor extends Container implements ArtListener {
     /// - `out`: the destination; not closed
     public void exportNative(OutputStream out) throws IOException {
         NativeFormat.write(model.getDocument(), out);
+    }
+
+    /// Inserts an encoded image (PNG, JPEG, or anything the platform decodes) as a new
+    /// bitmap layer, centered on the document and scaled down to fit it when larger. The layer
+    /// is selected, so it can be moved and resized at once, and the insertion undoes as one
+    /// change. It saves with the document and exports to SVG, PNG and PSD like any layer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the encoded image
+    ///
+    /// #### Returns
+    ///
+    /// the new layer, or null when the bytes are not an image this platform can decode
+    public RasterNode insertImage(byte[] data) {
+        Raster r = ArtImages.decode(data);
+        return r == null ? null : insertRaster(r);
+    }
+
+    /// Inserts an image as a new bitmap layer, the way `insertImage(byte[])` does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `img`: the image
+    ///
+    /// #### Returns
+    ///
+    /// the new layer, or null when the image is empty or too large
+    public RasterNode insertImage(Image img) {
+        if (img == null || img.getWidth() <= 0 || img.getHeight() <= 0
+                || img.getWidth() > ArtImages.MAX_DIMENSION || img.getHeight() > ArtImages.MAX_DIMENSION) {
+            return null;
+        }
+        return insertRaster(new Raster(0, 0, img.getWidth(), img.getHeight(), img.getRGB()));
+    }
+
+    /// Inserts pixels as a new bitmap layer, centered on the document and scaled down to fit
+    /// it when larger, and selects it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pixels`: the image; its own `x, y` are ignored
+    ///
+    /// #### Returns
+    ///
+    /// the new layer, or null when the image is empty
+    public RasterNode insertRaster(Raster pixels) {
+        if (pixels == null || pixels.getWidth() <= 0 || pixels.getHeight() <= 0) {
+            return null;
+        }
+        int w = pixels.getWidth();
+        int h = pixels.getHeight();
+        Raster r = pixels.getX() == 0 && pixels.getY() == 0 ? pixels : new Raster(0, 0, w, h, pixels.getPixels());
+        ArtDocument d = model.getDocument();
+        double dw = d.getWidth() > 0 ? d.getWidth() : w;
+        double dh = d.getHeight() > 0 ? d.getHeight() : h;
+        double s = Math.min(1, Math.min(dw / w, dh / h));
+        RasterNode n = new RasterNode(r);
+        n.setName("Image");
+        n.setTransform(Matrix.translate((dw - w * s) / 2, (dh - h * s) / 2).multiply(Matrix.scale(s, s)));
+        model.add(n);
+        return n;
     }
 
     // ---- toolbar ----

@@ -31,13 +31,21 @@ import com.codename1.art.ShapeNode;
 import com.codename1.art.SolidPaint;
 import com.codename1.art.StrokeStyle;
 import com.codename1.art.TextNode;
+import com.codename1.io.FileSystemStorage;
+import com.codename1.io.Storage;
+import com.codename1.io.Util;
+import com.codename1.io.filechooser.FileTypeFilter;
+import com.codename1.io.filechooser.OpenFileRequest;
 import com.codename1.ui.Component;
+import com.codename1.ui.Display;
 import com.codename1.ui.FontImage;
 import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.KeyChord;
 import com.codenameone.office.commands.OfficeCommand;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -87,6 +95,53 @@ final class DrawingCommands {
         this.model = editor.getModel();
     }
 
+    // the platform file picker; a macro or the MCP tools pass a path to imageArg instead
+    private void pickImage() {
+        OpenFileRequest req = new OpenFileRequest().title("Insert picture");
+        req.addFilter(new FileTypeFilter("Images").extensions("png", "jpg", "jpeg", "gif"));
+        Display.getInstance().showOpenDialog(req, r -> {
+            if (r == null || r.isCancelled() || r.getPath() == null) {
+                return;
+            }
+            String err = imageArg(r.getPath());
+            if (err != null) {
+                Ask.tell("Insert picture", err);
+            }
+        });
+    }
+
+    /// Inserts the picture stored under a storage name or at a file path as a new layer,
+    /// centered and selected; returns why it could not, or null.
+    String imageArg(String name) {
+        if (name == null || name.trim().length() == 0) {
+            return "Give the picture's file path or storage name";
+        }
+        String n = name.trim();
+        byte[] data;
+        try {
+            if (Storage.getInstance().exists(n)) {
+                InputStream in = Storage.getInstance().createInputStream(n);
+                try {
+                    data = Util.readInputStream(in);
+                } finally {
+                    in.close();
+                }
+            } else if (FileSystemStorage.getInstance().exists(n)) {
+                data = DocInserts.read(n);
+            } else {
+                return "No such picture: " + n;
+            }
+        } catch (IOException e) {
+            return "That file could not be read as a picture.";
+        }
+        return insertImage(data);
+    }
+
+    /// Inserts encoded picture bytes as a new layer; returns why it could not, or null.
+    String insertImage(byte[] data) {
+        return editor.insertImage(data) == null ? "That file could not be read as a picture." : null;
+    }
+
     void register(CommandSet set) {
         for (int i = 0; i < TOOLS.length; i++) {
             final int t = TOOLS[i];
@@ -99,6 +154,9 @@ final class DrawingCommands {
                 || model.getSelected() instanceof TextNode;
         OfficeCommand.Check two = () -> model.getSelection().size() >= 2;
         OfficeCommand.Check three = () -> model.getSelection().size() >= 3;
+        set.add(new OfficeCommand("art.insertImage", DRAW, "Insert", "Picture", FontImage.MATERIAL_IMAGE,
+                a -> pickImage()).arg("a file path or storage name", this::imageArg)
+                .keywords("image photo picture bitmap"));
         set.add(new OfficeCommand("art.delete", HOME, "Edit", "Delete", FontImage.MATERIAL_DELETE_OUTLINE,
                 a -> model.removeSelection()).enabledWhen(any, NO_SELECTION).keywords("remove erase"));
         set.add(new OfficeCommand("art.duplicate", HOME, "Edit", "Duplicate", FontImage.MATERIAL_CONTENT_COPY,

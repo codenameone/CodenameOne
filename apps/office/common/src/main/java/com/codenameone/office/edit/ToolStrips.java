@@ -555,7 +555,7 @@ public final class ToolStrips {
     }
 
     private static final String[] DRAWING_ESSENTIALS = {
-        "art.select", "art.rectangle", "art.ellipse", "art.line", "art.pen", "art.text", null,
+        "art.select", "art.rectangle", "art.ellipse", "art.line", "art.pen", "art.text", "art.insertImage", null,
         "art.fillColor", "art.strokeColor", null, "art.front", "art.back", null, "art.panels"};
 
     private Component drawingBar(final ArtEditor art, Runnable undo, Runnable redo) {

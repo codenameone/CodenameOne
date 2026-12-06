@@ -1674,31 +1674,31 @@ Inserts a scatter chart of the block of filled cells around the selected cell (o
 Opens a menu for the selected chart: Title (asks for the heading), Bigger, Smaller, Move right, Move down and Remove chart. Tap a chart first; it is unavailable otherwise. The chart's data range is the block it was made from and is not changed here.
 
 ## sheet.new
-Adds an empty sheet to the workbook and switches to it. Use separate sheets to keep related tables in one file.
+Adds an empty sheet after the last one, named Sheet followed by the first number the workbook does not use yet (Sheet2, Sheet3 and so on), and switches to it. Use separate sheets to keep related tables in one file.
 
 ## sheet.rename
-Asks for a name and gives it to the current sheet; the new name shows on its tab and is what formulas on other sheets refer to.
+Asks for a name, prefilled with the current one, and gives it to the current sheet; the new name shows on its tab and is what formulas on other sheets refer to. An empty name or one another sheet already has is refused with a message saying why. A macro or an assistant passes the name directly.
 
 ## sheet.duplicate
-Makes a copy of the current sheet, with its data and formatting, as a new sheet.
+Makes a copy of the current sheet right after it, named after the original with a number in brackets, such as Budget (2), and switches to the copy. The copy keeps the cells as typed (so its formulas read its own cells), their formatting, column widths and row heights, merged cells, charts, frozen panes, validation and conditional formatting rules, hidden rows and columns, the tab color and protection. Undo removes the copy in one step.
 
 ## sheet.move
-Moves the current sheet one position to the right among the sheet tabs.
+Moves the current sheet one position to the right among the sheet tabs. It is disabled on the last sheet.
 
 ## sheet.moveLeft
-Moves the current sheet one position to the left among the sheet tabs.
+Moves the current sheet one position to the left among the sheet tabs. It is disabled on the first sheet.
 
 ## cell.insertFunction
-Asks for a function name such as SUM and enters it into the selected cell, ready for its arguments.
+Lists the functions the spreadsheet supports, the common ones (SUM, AVERAGE, COUNT, IF, VLOOKUP and the like) first, and starts the chosen one in the formula bar as =NAME(, ready for you to type its arguments and press Enter. When the formula bar already holds a formula the function is added at its end instead. A macro or an assistant passes the function's name; a name the spreadsheet does not know is refused.
 
 ## sheet.color
-Asks for a color such as Red or #2E7D32, or None, and colors the current sheet's tab.
+Shows a list of colors and colors the current sheet's tab with the one you pick, or clears it with None. A macro or an assistant passes a color name such as Red, a hex value such as #2E7D32, or None.
 
 ## sheet.protect
-Locks the current sheet against edits. The button stays pressed while the sheet is protected.
+Locks the current sheet's cells against editing, while its formulas keep calculating. The button stays pressed while the sheet is protected; running it again unprotects the sheet. Protection is saved with the workbook.
 
 ## sheet.delete
-Removes the current sheet from the workbook. It is disabled when only one sheet is left.
+Asks you to confirm, then removes the current sheet from the workbook and shows the sheet that took its place. Deleting a sheet cannot be undone, and it also clears the undo history of earlier edits. It is disabled when only one sheet is left.
 
 ## data.pivot
 Builds a pivot table that summarizes the data. Say rows FIELD, optionally columns FIELD, and values FIELD with sum, count, average, max or min.
@@ -1983,6 +1983,10 @@ Click any spot of the drawing to make the colour under the pointer the current f
 ## art.fill
 screenshot: drawing-editor
 Click a shape to give it the current fill colour, replacing its old fill. On a paint layer it floods the connected area of similar colour around the click instead, like a paint bucket in a bitmap editor.
+
+## art.insertImage
+screenshot: drawing-editor
+Asks for a PNG, JPEG or GIF file and places it in the drawing as a new picture layer, centred on the page and scaled down to fit when it is larger than the page. The picture arrives selected, so you can drag it into place or pull a corner handle to resize it straight away, and Undo removes it in one step. It is saved with the drawing and appears in SVG, PNG and PSD exports. A macro or an assistant passes the picture's file path or storage name instead of using the file picker.
 
 ## art.delete
 screenshot: drawing-editor
