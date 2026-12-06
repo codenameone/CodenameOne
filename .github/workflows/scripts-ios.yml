@@ -732,7 +732,10 @@ jobs:
           ./scripts/run-tv-ui-tests.sh \
             "${{ steps.build-metal.outputs.workspace || steps.build-watchtv.outputs.workspace }}" \
             "${{ steps.build-metal.outputs.scheme || steps.build-watchtv.outputs.scheme }}"
-        timeout-minutes: 45
+        # The step builds the tvOS app (about 32 minutes on xcode-27) and then runs
+        # the whole suite (about 35 more). At 45 it was killed a third of the way
+        # through every run, and the runner was then lost before the later suites.
+        timeout-minutes: 100
 
       - name: Upload tvOS port status
         if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-watchtv.outcome == 'failure' || steps.tv-tests.outcome == 'success' || steps.tv-tests.outcome == 'failure') }}
