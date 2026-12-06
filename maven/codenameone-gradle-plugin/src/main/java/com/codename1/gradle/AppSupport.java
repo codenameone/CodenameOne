@@ -585,6 +585,26 @@ final class AppSupport {
                     t.doLast(new DeletePortFile(agentPortFile));
                 });
 
+        // cn1:verify's twin: the simulator hidden, the first screen checked in light and
+        // dark, portrait and landscape and at the largest text size, a report written to
+        // build/cn1-verify. Like cn1Agent it needs a display (xvfb-run -a on Linux).
+        registerSimulator(project, VerifyEnvironment.TASK, "Checks the app's first screen in the hidden simulator"
+                        + " and writes build/cn1-verify/report.html; fails on errors unless"
+                        + " -Pcn1.verify.failOnError=false", false,
+                layout, main, javase, simulator, prepare, css, ext, userProperties);
+        final File verifyDir = new File(layout.buildDir(), VerifyEnvironment.REPORT_DIR);
+        final Provider<Boolean> verifyFailOnError = project.getProviders()
+                .gradleProperty(VerifyEnvironment.FAIL_ON_ERROR_PROPERTY).map(Boolean::parseBoolean)
+                .orElse(Boolean.TRUE);
+        project.getTasks().named(VerifyEnvironment.TASK, JavaExec.class).configure(
+                t -> {
+                    // The report, not the exit status, says what went wrong.
+                    t.setIgnoreExitValue(true);
+                    t.doFirst(new VerifyEnvironment(verifyDir));
+                    t.doLast(new VerifyReport(verifyDir, verifyFailOnError));
+                    t.getOutputs().upToDateWhen(x -> false);
+                });
+
         project.getTasks().register("generateNativeInterfaces",
                 NativeInterfacesTask.class, t -> {
                     nativeCommon(t, project, layout, ext, userProperties, main);
@@ -1540,7 +1560,7 @@ final class AppSupport {
             task.getLogger().lifecycle("[cn1.mcp] agent mode: the simulator will serve MCP on 127.0.0.1:" + port);
         }
 
-        private static boolean portFree(int port) {
+        static boolean portFree(int port) {
             try (java.net.ServerSocket s = new java.net.ServerSocket(port, 1,
                     java.net.InetAddress.getByName("127.0.0.1"))) {
                 return s.getLocalPort() == port;
@@ -1549,13 +1569,93 @@ final class AppSupport {
             }
         }
 
-        private static int freePort() {
+        static int freePort() {
             try (java.net.ServerSocket s = new java.net.ServerSocket(0, 1,
                     java.net.InetAddress.getByName("127.0.0.1"))) {
                 return s.getLocalPort();
             } catch (java.io.IOException ex) {
                 throw new org.gradle.api.GradleException("Could not find a free loopback port", ex);
             }
+        }
+    }
+
+    /// Starts cn1Verify's simulator hidden, in agent mode on a port of its own (it
+    /// may run beside a cn1Agent session, whose port file it leaves alone), with
+    /// `CN1_VERIFY_DIR` set so the simulator verifies its first form, writes the
+    /// report there and exits. A previous report is deleted first, so a run that
+    /// writes none cannot be read as passing.
+    static final class VerifyEnvironment implements org.gradle.api.Action<org.gradle.api.Task> {
+        static final String TASK = "cn1Verify";
+        static final String REPORT_DIR = "cn1-verify";
+        static final String FAIL_ON_ERROR_PROPERTY = "cn1.verify.failOnError";
+        private final File reportDir;
+
+        VerifyEnvironment(File reportDir) {
+            this.reportDir = reportDir;
+        }
+
+        @Override
+        public void execute(org.gradle.api.Task task) {
+            File json = new File(reportDir, "report.json");
+            if (json.exists() && !json.delete()) {
+                throw new org.gradle.api.GradleException("Could not delete the previous " + json);
+            }
+            int port = AgentEnvironment.portFree(AgentEnvironment.DEFAULT_PORT) ? AgentEnvironment.DEFAULT_PORT
+                    : AgentEnvironment.freePort();
+            JavaExec exec = (JavaExec) task;
+            exec.environment("CN1_MCP_PORT", String.valueOf(port));
+            exec.environment("CN1_AGENT_BACKGROUND", "1");
+            exec.environment("CN1_SIMULATOR_HIDDEN", "1");
+            exec.environment("CN1_VERIFY_DIR", reportDir.getAbsolutePath());
+        }
+    }
+
+    /// Reads the report cn1Verify's simulator wrote and fails the task on errors,
+    /// unless `-Pcn1.verify.failOnError=false`, as `cn1:verify` does.
+    static final class VerifyReport implements org.gradle.api.Action<org.gradle.api.Task> {
+        private final File reportDir;
+        private final Provider<Boolean> failOnError;
+
+        VerifyReport(File reportDir, Provider<Boolean> failOnError) {
+            this.reportDir = reportDir;
+            this.failOnError = failOnError;
+        }
+
+        @Override
+        public void execute(org.gradle.api.Task task) {
+            File json = new File(reportDir, "report.json");
+            String report;
+            try {
+                report = new String(java.nio.file.Files.readAllBytes(json.toPath()),
+                        java.nio.charset.StandardCharsets.UTF_8);
+            } catch (java.io.IOException ex) {
+                throw new org.gradle.api.GradleException("The simulator wrote no report (" + json
+                        + "); see its output above.", ex);
+            }
+            String summary = summarize(report, new File(reportDir, "report.html"), failOnError.get());
+            task.getLogger().lifecycle(VerifyEnvironment.TASK + ": " + summary);
+        }
+
+        /// The line the task logs, or a GradleException when the report fails the build.
+        static String summarize(String report, File html, boolean failOnError) {
+            // A failure report is an object whose only key is "failed"; a clean report can
+            // hold the word anywhere in app text, so only its first key counts.
+            if (report.trim().matches("(?s)\\{\\s*\"failed\"\\s*:.*")) {
+                throw new org.gradle.api.GradleException(VerifyEnvironment.TASK + " could not run: " + report);
+            }
+            int errors = count(report, "errors");
+            int warnings = count(report, "warnings");
+            String summary = errors + " error(s), " + warnings + " warning(s); report: " + html;
+            if (errors > 0 && failOnError) {
+                throw new org.gradle.api.GradleException(VerifyEnvironment.TASK + " found " + summary);
+            }
+            return summary;
+        }
+
+        static int count(String json, String key) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"" + key + "\"\\s*:\\s*(\\d+)")
+                    .matcher(json);
+            return m.find() ? Integer.parseInt(m.group(1)) : 0;
         }
     }
 

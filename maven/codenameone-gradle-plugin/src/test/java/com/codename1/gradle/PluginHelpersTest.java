@@ -271,4 +271,17 @@ class PluginHelpersTest {
         assertEquals("cn1libIos", Cn1libs.configurationName("ios"));
         assertEquals("cn1libJavascript", Cn1libs.configurationName("javascript"));
     }
+
+    @Test
+    void verifyReportSummarizesACleanRunAndFailsOnErrors() {
+        java.io.File html = new java.io.File("report.html");
+        assertEquals("0 error(s), 2 warning(s); report: " + html,
+                AppSupport.VerifyReport.summarize("{\"errors\": 0, \"warnings\": 2, \"note\": \"failed\"}", html, true));
+        assertEquals("3 error(s), 0 warning(s); report: " + html,
+                AppSupport.VerifyReport.summarize("{\"errors\": 3, \"warnings\": 0}", html, false));
+        org.junit.jupiter.api.Assertions.assertThrows(org.gradle.api.GradleException.class,
+                () -> AppSupport.VerifyReport.summarize("{\"errors\": 3, \"warnings\": 0}", html, true));
+        org.junit.jupiter.api.Assertions.assertThrows(org.gradle.api.GradleException.class,
+                () -> AppSupport.VerifyReport.summarize("{\"failed\": \"no form\"}", html, false));
+    }
 }
