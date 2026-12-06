@@ -374,7 +374,8 @@ public class CloverTerminal extends PaymentTerminal {
             if (refund == null) {
                 return new TerminalResult.Builder(TerminalResult.Status.APPROVED).transactionId(paymentId).build();
             }
-            if (Boolean.TRUE.equals(refund.get("voided"))) {
+            Object voided = refund.get("voided");
+            if (Boolean.TRUE.equals(voided) || "true".equals(String.valueOf(voided))) {
                 return new TerminalResult.Builder(TerminalResult.Status.FAILED).transactionId(string(refund.get("id")))
                         .message("The refund was voided").build();
             }
