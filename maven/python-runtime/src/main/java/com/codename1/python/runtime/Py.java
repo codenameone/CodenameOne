@@ -2092,8 +2092,9 @@ public final class Py {
         if (f instanceof PyFunction) {
             // A Python function straight into its body: no view, no
             // virtual call1.
-            PyFunction.Body1 b = ((PyFunction) f).body1;
-            if (b != null) {
+            PyFunction pf = (PyFunction) f;
+            if (pf.arity == 1) {
+                PyFunction.Body1 b = (PyFunction.Body1) pf.entry;
                 return b.run(a);
             }
         }
@@ -2109,8 +2110,9 @@ public final class Py {
 
     public static Object call(Object f, Object a, Object b) {
         if (f instanceof PyFunction) {
-            PyFunction.Body2 g = ((PyFunction) f).body2;
-            if (g != null) {
+            PyFunction pf = (PyFunction) f;
+            if (pf.arity == 2) {
+                PyFunction.Body2 g = (PyFunction.Body2) pf.entry;
                 return g.run(a, b);
             }
         }
