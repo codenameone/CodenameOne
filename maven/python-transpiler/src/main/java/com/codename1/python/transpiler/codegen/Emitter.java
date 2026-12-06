@@ -906,7 +906,7 @@ public final class Emitter {
                 return "(" + localVar(sc, n) + " != null ? " + localVar(sc, n) + " : ul(" + javaString(n) + "))";
             case CELL:
                 if (boundCell(sc, n)) {
-                    return cellVar(sc, n) + "[0]";
+                    return cellVar(sc, n);
                 }
                 return "l(" + cellVar(sc, n) + "[0], " + javaString(n) + ")";
             case FREE: {
@@ -916,7 +916,7 @@ public final class Emitter {
                 }
                 Scope o = sc.owner(n);
                 if (boundCell(o, n)) {
-                    return cellVar(o, n) + "[0]";
+                    return cellVar(o, n);
                 }
                 // CPython inlines a comprehension, so a read from one is
                 // still the function's own local; any other scope reads a
@@ -2657,6 +2657,19 @@ public final class Emitter {
         return c == o; //NOPMD CompareObjectsWithEquals - identity is meant
     }
 
+    /// Cell `n` of `o` as a value: a [#boundCell] is held in a `final
+    /// Object` local, the value itself, since nothing can rebind it --
+    /// a closure capturing a parameter then allocates no `Object[]` per
+    /// call. Any other cell is a one-element array that stores go through.
+    String cellRead(Scope o, String n) {
+        return boundCell(o, n) ? cellVar(o, n) : cellVar(o, n) + "[0]";
+    }
+
+    /// The Java type of cell `n` of `o`'s variable (see [#cellRead]).
+    static String cellType(Scope o, String n) {
+        return boundCell(o, n) ? "Object" : "Object[]";
+    }
+
     /// Whether cell `n` of `o` is bound for as long as anything can read
     /// it: a parameter (bound on entry) that `o` never assigns or deletes and
     /// no nested scope rebinds through `nonlocal`. Its reads skip the
@@ -2852,7 +2865,7 @@ public final class Emitter {
                 for (String n : names) {
                     // A parameter only comprehensions capture is a cell here
                     // and a plain local in the typed version.
-                    locals.add(fs.cells.contains(n) ? cellVar(fs, n) + "[0]" : localVar(fs, n));
+                    locals.add(fs.cells.contains(n) ? cellRead(fs, n) : localVar(fs, n));
                 }
                 StringBuilder g = new StringBuilder();
                 for (String line : typedEmit.entry(tf, locals).split("\n")) {
@@ -2876,7 +2889,10 @@ public final class Emitter {
             String n = names.get(i);
             declared.add(n);
             indent(pro, ind);
-            if (fs.cells.contains(n)) {
+            if (fs.cells.contains(n) && boundCell(fs, n)) {
+                pro.append("final Object ").append(cellVar(fs, n)).append(" = ").append(param(a, i, direct))
+                        .append(";\n");
+            } else if (fs.cells.contains(n)) {
                 pro.append("final Object[] ").append(cellVar(fs, n)).append(" = new Object[] {").append(param(a, i, direct))
                         .append("};\n");
             } else {
@@ -4472,6 +4488,10 @@ public final class Emitter {
             if (o != null && !o.cells.contains(n)) {
                 sig.append(", Object ").append(p);
                 call.append(", ").append(mapped != null ? mapped : localVar(o, n));
+                params.put(n, p);
+            } else if (boundCell(o, n)) {
+                sig.append(", Object ").append(p);
+                call.append(", ").append(mapped != null ? mapped : cellVar(o, n));
                 params.put(n, p);
             } else {
                 sig.append(", Object[] ").append(p);

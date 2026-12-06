@@ -1133,6 +1133,9 @@ final class TypedEmit {
         return r;
     }
 
+    /// The Java type of each cell [#freeCells] names, by its Java name.
+    private final Map<String, String> cellTypes = new HashMap<String, String>();
+
     private void freeCells(Scope s, Scope fn, Map<String, String> r) {
         for (String n : s.used) {
             if (s.resolve(n) == Scope.Binding.FREE) {
@@ -1140,6 +1143,7 @@ final class TypedEmit {
                 if (o != null && o != fn && !isWithin(o, fn) //NOPMD CompareObjectsWithEquals - identity is meant
                         && (o.kind == Scope.Kind.FUNCTION || o.kind == Scope.Kind.LAMBDA)) {
                     r.put(n, em.cellName(o, n));
+                    cellTypes.put(em.cellName(o, n), Emitter.cellType(o, n));
                 }
             }
         }
@@ -1200,7 +1204,7 @@ final class TypedEmit {
     }
 
     private String cellRef(String n) {
-        return em.cellName(cur.def.scope, n) + "[0]";
+        return em.cellRead(cur.def.scope, n);
     }
 
     private String var(String n) {
@@ -1543,7 +1547,8 @@ final class TypedEmit {
             }
         }
         for (String cell : freeCells(f).values()) {
-            b.append(b.charAt(b.length() - 1) == '(' ? "" : ", ").append("final Object[] ").append(cell);
+            b.append(b.charAt(b.length() - 1) == '(' ? "" : ", ").append("final ").append(cellTypes.get(cell))
+                    .append(' ').append(cell);
         }
         for (Map.Entry<String, Ty> e : snapFree(f).entrySet()) {
             b.append(b.charAt(b.length() - 1) == '(' ? "" : ", ").append(jt(e.getValue())).append(" s_")
@@ -1620,8 +1625,12 @@ final class TypedEmit {
             } else {
                 v = box(new E(var(n), lt == null ? Ty.OBJECT : lt));
             }
-            b.append("        final Object[] ").append(em.cellName(f.def.scope, n)).append(" = new Object[] {").append(v)
-                    .append("};\n");
+            if (Emitter.boundCell(f.def.scope, n)) {
+                b.append("        final Object ").append(em.cellName(f.def.scope, n)).append(" = ").append(v).append(";\n");
+            } else {
+                b.append("        final Object[] ").append(em.cellName(f.def.scope, n)).append(" = new Object[] {").append(v)
+                        .append("};\n");
+            }
         }
         cellsLive = false;
         for (String n : trueCells) {
@@ -1639,8 +1648,12 @@ final class TypedEmit {
                     v = box(new E(var(n), f.params[pi]));
                 }
             }
-            b.append("        final Object[] ").append(em.cellName(f.def.scope, n)).append(" = new Object[] {").append(v)
-                    .append("};\n");
+            if (Emitter.boundCell(f.def.scope, n)) {
+                b.append("        final Object ").append(em.cellName(f.def.scope, n)).append(" = ").append(v).append(";\n");
+            } else {
+                b.append("        final Object[] ").append(em.cellName(f.def.scope, n)).append(" = new Object[] {").append(v)
+                        .append("};\n");
+            }
         }
         cellsLive = true;
         temps = new StringBuilder();
@@ -6450,7 +6463,7 @@ final class TypedEmit {
         if (oc != null) {
             // Read when the call runs, as a closure reads its cell: NameError
             // while the enclosing function has not bound it (Emitter's lf).
-            return new E(Emitter.boundCell(sc.owner(n), n) ? oc + "[0]"
+            return new E(Emitter.boundCell(sc.owner(n), n) ? oc
                     : "lf(" + oc + "[0], " + Emitter.javaString(n) + ")", Ty.OBJECT);
         }
         switch (binding(n)) {
@@ -10181,7 +10194,7 @@ final class TypedEmit {
             args.append(args.length() == 0 ? "" : ", ").append(cell);
         }
         for (Map.Entry<String, Ty> e : snapFree(f).entrySet()) {
-            String v = fc.get(e.getKey()) + "[0]";
+            String v = fc.get(e.getKey());
             test.append(test.length() == 0 ? "" : " && ").append(v).append(" instanceof ").append(clsJ(e.getValue().cls));
             args.append(args.length() == 0 ? "" : ", ").append(unbox(v, e.getValue()));
         }
@@ -10853,7 +10866,7 @@ final class TypedEmit {
             args.append(args.length() == 0 ? "" : ", ").append(cell);
         }
         for (Map.Entry<String, Ty> e : snapFree(f).entrySet()) {
-            String v = fc.get(e.getKey()) + "[0]";
+            String v = fc.get(e.getKey());
             test.append(test.length() == 0 ? "" : " && ").append(v).append(" instanceof ").append(clsJ(e.getValue().cls));
             args.append(args.length() == 0 ? "" : ", ").append(unbox(v, e.getValue()));
         }
