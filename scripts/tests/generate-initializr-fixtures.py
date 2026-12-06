@@ -101,6 +101,7 @@ FULL_STACK = {
     'SPLAT': ('api/AccountApi.java', 'ui/HomeForm.java'),
     'PAPERCUT': ('api/RunApi.java', 'ui/HomeForm.java'),
     'LEDGE': ('api/RunApi.java', 'ui/HomeForm.java'),
+    'TELLS': ('api/RunApi.java', 'ui/HomeForm.java'),
     'PARLEY': ('api/ConversationApi.java', 'ui/CallScreen.java'),
     'REEL': ('api/CatalogApi.java', 'ui/WelcomeForm.java'),
     'BASTION': ('api/BankingApi.java', 'ui/HomeForm.java'),
@@ -121,6 +122,7 @@ TEMPLATE_HINT = {
     'SPLAT': None,
     'PAPERCUT': None,
     'LEDGE': None,
+    'TELLS': None,
     'PARLEY': 'codename1.arg.ios.NSMicrophoneUsageDescription=',
     'BASTION': 'codename1.arg.ios.detectJailbreak=true',
     'REEL': None,
@@ -158,7 +160,8 @@ def check_full_stack_fixture(archive, z, template):
     assert '<module>shared</module><module>common</module>' in root_pom, archive.name
     # The games keep their rules in shared, beside the contract, as FIELDLINE keeps its engine;
     # PAPERCUT and LEDGE have none: its arena runs in the app, and the server bounds scores.
-    game = template in ('SKIRMISH', 'DASH', 'SPLAT', 'PAPERCUT', 'LEDGE')
+    # TELLS keeps its poker engine in shared.
+    game = template in ('SKIRMISH', 'DASH', 'SPLAT', 'PAPERCUT', 'LEDGE', 'TELLS')
     assert '<module>rules</module>' not in root_pom, archive.name
     for module in ('shared', 'common', 'backend'):
         assert module + '/pom.xml' in names, (archive.name, module)

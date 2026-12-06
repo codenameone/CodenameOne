@@ -86,22 +86,24 @@ public class TrainerForm extends PlayForm {
     }
 
     private void consent() {
-        Container card = new Container(BoxLayout.y(), "Card");
-        card.add(new Label("Poker face trainer", "CardTitle"));
+        Container card = new Container(BoxLayout.y(), "Sheet");
+        card.add(new Label("POKER FACE TRAINER", "Eyebrow"));
         boolean can = feed.isAvailable();
+        card.add(new Label(can ? "Mind if I watch?" : "Playing blind", "SheetTitle"));
         if (can) {
-            card.add(new Label("The table watches your face through the front camera.", "CardText"));
-            card.add(new Label("Every frame stays on this phone: it is turned into a few", "CardText"));
-            card.add(new Label("numbers and thrown away. Nothing is recorded or sent.", "CardText"));
-            card.add(new Label("Sit still for a few seconds first, so it learns your calm face.", "Muted"));
-            Button yes = new Button("Watch me");
+            card.add(note("The table watches your face through the front camera, and the bots "
+                    + "play whatever it gives away."));
+            card.add(note("Every frame stays on this phone: it becomes a few numbers and is thrown "
+                    + "away. Nothing is recorded or sent. Sit still for a moment first, so it "
+                    + "learns your calm face."));
+            Button yes = new Button("Watch me", "SheetPrimary");
             yes.setName("trainerCamera");
             yes.addActionListener(e -> begin(true));
             card.add(yes);
         } else {
-            card.add(new Label("No camera here, so the bots play blind and there is no grade.", "CardText"));
+            card.add(note("No camera here, so the bots play blind and there is no grade."));
         }
-        Button no = new Button(can ? "Play without the camera" : "Play anyway", can ? "Secondary" : "Button");
+        Button no = new Button(can ? "Play without the camera" : "Play anyway", can ? "SheetLink" : "SheetPrimary");
         no.setName("trainerNoCamera");
         no.addActionListener(e -> begin(false));
         card.add(no);
@@ -156,6 +158,13 @@ public class TrainerForm extends PlayForm {
         super.yourTurn(hand);
     }
 
+    /// A centered paragraph for a sheet.
+    private static SpanLabel note(String text) {
+        SpanLabel l = new SpanLabel(text, "SheetNote");
+        l.setTextBlockAlign(CENTER);
+        return l;
+    }
+
     @Override
     public void sessionOver(Table table) {
         table.faceScore = watching ? analyzer.composure() : 0;
@@ -165,7 +174,7 @@ public class TrainerForm extends PlayForm {
     @Override
     protected void extraResult(Container card, Table t) {
         if (!watching) {
-            card.add(new Label("No camera, so no grade this time", "SheetNote"));
+            card.add(note("No camera, so no grade this time."));
             return;
         }
         int c = analyzer.composure();

@@ -431,6 +431,34 @@ StatLabel {
     text-align: center;
     background-color: transparent;
 }
+/* The shop's buy and use buttons: a compact pill, so the item's name keeps the room. */
+PriceTag {
+    font-family: "native:MainBold";
+    font-size: 3mm;
+    color: var(--on-gold);
+    background-color: var(--gold);
+    border-radius: 4mm;
+    padding: 1.6mm 3mm 1.6mm 3mm;
+    margin: 0 0 0 2mm;
+    text-align: center;
+}
+PriceTag.pressed {
+    background-color: var(--gold-dark);
+}
+PriceTag.disabled {
+    color: var(--muted);
+    background-color: var(--surface-3);
+}
+PriceTagQuiet {
+    font-size: 3mm;
+    color: var(--muted);
+    background-color: transparent;
+    border: 0.15mm solid var(--line);
+    border-radius: 4mm;
+    padding: 1.6mm 3mm 1.6mm 3mm;
+    margin: 0 0 0 2mm;
+    text-align: center;
+}
 SheetNote, SheetNoteText {
     font-size: 3.1mm;
     color: var(--muted);

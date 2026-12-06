@@ -29,4 +29,8 @@ done
 
 JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Xmx2560m -Dtells.server.url=http://localhost:$PORT -Dtells.demo.dir=$OUT -Dtells.demo.seconds=$SECONDS_ONLY -Dtells.e2e.only=DemoVideoTest -Djava.util.prefs.PreferencesFactory=com.codenameone.examples.tells.MemoryPreferences" \
   "$MVN" -B -f "$HERE/pom.xml" -Dcodename1.platform=javase -Ptest verify
+# The captions are burned in afterwards, as real type (tools/finish-demo.py).
+if [ -f "$OUT/tells-demo-raw.mp4" ] && [ -f "$OUT/tells-demo-captions.txt" ]; then
+  python3 -I "$HERE/tools/finish-demo.py" "$OUT/tells-demo-raw.mp4" "$OUT/tells-demo-captions.txt" "$OUT/tells-demo.mp4"
+fi
 ls -l "$OUT"

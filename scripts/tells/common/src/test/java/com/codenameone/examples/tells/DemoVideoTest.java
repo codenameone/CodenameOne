@@ -31,6 +31,12 @@ import java.io.File;
 /// the directory the file goes to (`record-demo.sh`).
 public class DemoVideoTest extends E2e {
     private SimulatorRecorder recorder;
+    private long recordingStarted;
+    /// The captions, burned in afterwards by `record-demo.sh` with type the
+    /// recorder's own overlay does not have: start and end in milliseconds
+    /// from the first frame, then the text, one per line.
+    private final StringBuilder captions = new StringBuilder();
+    private File captionFile;
 
     @Override
     public int getTimeoutMillis() {
@@ -45,7 +51,8 @@ public class DemoVideoTest extends E2e {
             return true;
         }
         long length = Long.getLong("tells.demo.seconds", 0L).longValue();
-        File out = new File(dir, "tells-demo.mp4");
+        File out = new File(dir, "tells-demo-raw.mp4");
+        captionFile = new File(dir, "tells-demo-captions.txt");
         // A player who sees flops: a shark folds too much to film.
         pilot = com.codenameone.examples.tells.poker.Personality.CALLING_STATION;
         try {
@@ -122,6 +129,12 @@ public class DemoVideoTest extends E2e {
 
     private boolean stop() throws java.io.IOException {
         SimulatorRecorder.Result r = recorder.stop();
+        java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(captionFile), "UTF-8");
+        try {
+            w.write(captions.toString());
+        } finally {
+            w.close();
+        }
         recorder = null;
         log("Recorded " + r.file + ": " + r.durationMs + " ms, " + r.frames + " frames"
                 + (r.note == null ? "" : " -- " + r.note));
@@ -140,6 +153,7 @@ public class DemoVideoTest extends E2e {
         o.setAudio(RecordingOptions.Audio.APP);
         o.setMaxSeconds(300);
         recorder.start(o);
+        recordingStarted = System.currentTimeMillis();
     }
 
     /// Plays `turns` of the player's turns with visible taps on the action
@@ -181,6 +195,7 @@ public class DemoVideoTest extends E2e {
     }
 
     private void caption(String text, long ms) {
-        recorder.caption(text, ms);
+        long at = System.currentTimeMillis() - recordingStarted;
+        captions.append(at).append('\t').append(at + ms).append('\t').append(text).append('\n');
     }
 }

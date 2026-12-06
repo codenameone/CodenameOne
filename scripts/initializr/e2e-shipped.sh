@@ -12,7 +12,7 @@
 #
 #   e2e-shipped.sh [--require-latest] [--no-ui] [TEMPLATE ...]
 #
-# TEMPLATE is BAREBONES, KOTLIN, WAYLINE, SAVOR, SKIRMISH, DASH, SPLAT, PAPERCUT, LEDGE, PARLEY, BASTION, REEL, PULSE, SLATE, FIELDLINE, LINGO or BAZAAR; all of them
+# TEMPLATE is BAREBONES, KOTLIN, WAYLINE, SAVOR, SKIRMISH, DASH, SPLAT, PAPERCUT, LEDGE, TELLS, PARLEY, BASTION, REEL, PULSE, SLATE, FIELDLINE, LINGO or BAZAAR; all of them
 # by default. Every other check of the templates builds them against this
 # checkout's 8.0-SNAPSHOT, which no developer has: the generated pom names the
 # release the Initializr pins, and that is the only thing this script builds
@@ -69,7 +69,7 @@ for arg in "$@"; do
     *) TEMPLATES+=("$arg") ;;
   esac
 done
-[ ${#TEMPLATES[@]} -gt 0 ] || TEMPLATES=(BAREBONES KOTLIN WAYLINE SAVOR SKIRMISH DASH SPLAT PAPERCUT LEDGE PARLEY BASTION REEL PULSE SLATE FIELDLINE LINGO BAZAAR)
+[ ${#TEMPLATES[@]} -gt 0 ] || TEMPLATES=(BAREBONES KOTLIN WAYLINE SAVOR SKIRMISH DASH SPLAT PAPERCUT LEDGE TELLS PARLEY BASTION REEL PULSE SLATE FIELDLINE LINGO BAZAAR)
 
 log() { echo "[e2e-shipped] $*" >&2; }
 fail() { echo "[e2e-shipped] FAIL: $*" >&2; exit 1; }
@@ -104,6 +104,8 @@ template_since() {
     SPLAT) echo "$SPLAT_SINCE" ;;
     PAPERCUT) echo "$PAPERCUT_SINCE" ;;
     LEDGE) echo "$LEDGE_SINCE" ;;
+    # TELLS_SINCE is defined as SPLAT_SINCE (the same 3D engine), so it has no literal to read.
+    TELLS) echo "$SPLAT_SINCE" ;;
     SLATE) echo "$SLATE_SINCE" ;;
     FIELDLINE) echo "$FIELDLINE_SINCE" ;;
     # LINGO_SINCE is defined as BAZAAR_SINCE, so it has no literal to read.

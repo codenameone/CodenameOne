@@ -67,7 +67,7 @@ jobs:
           - shard: a
             samples: ' parley savor dash pulse bastion fieldline lingo papercut ledge '
           - shard: b
-            samples: ' wayline reel splat slate skirmish bazaar '
+            samples: ' wayline reel splat slate skirmish bazaar tells '
     steps:
       - uses: actions/checkout@v6
 
@@ -202,4 +202,8 @@ jobs:
       - name: 'iOS: ledge'
         if: ${{ !cancelled() && contains(matrix.samples, ' ledge ') }}
         run: scripts/ci/build-sample-ios-simulator.sh scripts/ledge
+        timeout-minutes: 45
+      - name: 'iOS: tells'
+        if: ${{ !cancelled() && contains(matrix.samples, ' tells ') }}
+        run: scripts/ci/build-sample-ios-simulator.sh scripts/tells
         timeout-minutes: 45

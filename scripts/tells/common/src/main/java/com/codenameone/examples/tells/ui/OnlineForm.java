@@ -323,7 +323,7 @@ public final class OnlineForm implements TableSocket.Listener {
             }
             layers = new Container(new LayeredLayout());
             layers.add(view).add(hud);
-            Container corner = FlowLayout.encloseRight(exit);
+            Container corner = new Container(new FlowLayout(Component.RIGHT));
             if (Voice.available()) {
                 final Button mic = new Button("", "HudButton");
                 mic.setName("mic");
@@ -333,8 +333,9 @@ public final class OnlineForm implements TableSocket.Listener {
                     FontImage.setMaterialIcon(mic, voice.isMuted() ? FontImage.MATERIAL_MIC_OFF
                             : FontImage.MATERIAL_MIC, 4);
                 });
-                corner = FlowLayout.encloseRight(mic, exit);
+                corner.add(mic);
             }
+            corner.add(exit);
             layers.add(BorderLayout.north(corner));
             layers.add(BorderLayout.south(BoxLayout.encloseY(bar, talk)));
             add(BorderLayout.CENTER, layers);

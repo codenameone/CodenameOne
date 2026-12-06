@@ -104,11 +104,13 @@ public final class ShopForm {
                         reload(body);
                     }), Ui::failed)));
             b.setEnabled(!on);
+            b.setUIID(on ? "PriceTagQuiet" : "PriceTag");
             return b;
         }
         Button b = Ui.primary(item.priceCoins() + " coins", "buy-" + item.id(), e -> Api.shop().buy(
                 new BuyDto(item.id()), Net.to(after -> Ui.later(() -> reload(body)), Ui::failed)));
         b.setEnabled(w.coins() >= item.priceCoins());
+        b.setUIID("PriceTag");
         return b;
     }
 }
