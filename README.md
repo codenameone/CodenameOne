@@ -14,7 +14,7 @@
 
 The UI ships with your app, so you control its components and theme. Native interfaces and peer components give you access to platform SDKs and views. The framework is GPLv2 with the Classpath Exception: free for commercial applications, with no royalties.
 
-## Start with a complete application
+## Start with a complete full-stack application
 
 Choose an Initializr full-stack template or explore Brickyard, a complete game-platform sample. The templates include a Java client, backend, database and administration screens, with guides for running and customizing them. Brickyard has its own game engine, multiplayer server and creator studio. All source is free under MIT-0.
 
@@ -46,9 +46,9 @@ Choose an Initializr full-stack template or explore Brickyard, a complete game-p
 | --- | --- |
 | <a href="https://www.codenameone.com/brickyard/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=brickyard"><img src="docs/developer-guide/img/brickyard-desktop-studio.png" alt="Brickyard creator studio editing a game world on desktop" width="200"></a><br><br>A full-stack Java game-platform sample with a Luau runtime, GPU engine, multiplayer server and creator studio. Roblox place-file compatibility is reported per file; run it with your own hosting and configured services. | <a href="https://www.codenameone.com/bazaar/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=bazaar"><img src="docs/developer-guide/img/bazaar-shop-home-phone.png" alt="Bazaar shop on a phone with stores to follow and popular products" width="200"></a><br><br>Shopper, merchant, register and admin apps with a server-rendered web store and a Java backend: one cart across stores, fulfilment and inventory across locations, a sales pipeline, an AI store assistant and a register that sells offline. |
 
-| [Lingo — Language learning](https://www.codenameone.com/developer-guide/lingo-users-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=lingo) |
-| --- |
-| <a href="https://www.codenameone.com/developer-guide/lingo-users-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=lingo"><img src="docs/developer-guide/img/lingo-today.png" alt="Lingo learner home with the streak, the daily goal and the course to continue" width="200"></a><br><br>An AI language tutor that runs on the phone, pronunciation scored word by word, community courses, video lessons and live WebRTC classes with a 70% creator share, and a Java backend that issues signed PDF certificates anyone can verify. |
+| [Lingo — Language learning](https://www.codenameone.com/developer-guide/lingo-users-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=lingo) | [Ledge — Platformer game](https://www.codenameone.com/developer-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=ledge#ledge-implementors-guide) |
+| --- | --- |
+| <a href="https://www.codenameone.com/developer-guide/lingo-users-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=lingo"><img src="docs/developer-guide/img/lingo-today.png" alt="Lingo learner home with the streak, the daily goal and the course to continue" width="200"></a><br><br>An AI language tutor with word-by-word pronunciation scoring, community courses, video lessons, live WebRTC classes and a Java backend for creator tools and verifiable PDF certificates. | <a href="https://www.codenameone.com/developer-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=ledge#ledge-implementors-guide"><img src="docs/developer-guide/img/ledge-run.png" alt="Ledge platformer gameplay in a hand-drawn world" width="200"></a><br><br>A complete platformer template: a deterministic Java game engine shared with its backend, replay-verified scores, ghosts to race and an editor that proves levels can be completed. |
 
 [Generate your application](https://www.codenameone.com/initializr/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=template-start) · [Explore the complete templates](https://www.codenameone.com/demos/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=fullstack-samples)
 
