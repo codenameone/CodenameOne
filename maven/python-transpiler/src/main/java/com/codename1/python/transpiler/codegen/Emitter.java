@@ -2557,7 +2557,7 @@ public final class Emitter {
     /// `__qualname__`: the enclosing classes and functions, as CPython
     /// names them. Comprehensions are inlined (PEP 709) and add nothing.
     private static String qualname(Scope fs) {
-        StringBuilder q = new StringBuilder(fs.name);
+        StringBuilder q = new StringBuilder(SiteCloneLowering.shownName(fs.name));
         for (Scope s = fs.parent; s != null && s.kind != Scope.Kind.MODULE; s = s.parent) {
             if (s.kind == Scope.Kind.CLASS) {
                 q.insert(0, SiteCloneLowering.shownName(s.name) + ".");
@@ -2848,7 +2848,7 @@ public final class Emitter {
                     .append(names.isEmpty() ? "Py.NO_NAMES" : "Py.names(" + javaString(joined.toString()) + ")")
                     .append(";\n");
         }
-        sig.append("new PyFunction(").append(javaString(name)).append(", ").append(pn).append(", ").append(args.positional.size()).append(", ").append(args.vararg != null).append(", ")
+        sig.append("new PyFunction(").append(javaString(SiteCloneLowering.shownName(name))).append(", ").append(pn).append(", ").append(args.positional.size()).append(", ").append(args.vararg != null).append(", ")
                 .append(args.kwonly.size()).append(", ").append(args.kwarg != null).append(", ");
         if (args.defaults.isEmpty()) {
             sig.append("Py.NO_ARGS, ");

@@ -102,6 +102,8 @@ public final class SiteCloneLowering {
         /// The innermost statement being scanned.
         Stmt stmt;
         final Map<String, ClassDef> classes = new LinkedHashMap<String, ClassDef>();
+        /// Top-level functions, by name.
+        final Map<String, FunctionDef> functions = new LinkedHashMap<String, FunctionDef>();
         /// Names read anywhere but as the callee of a call.
         final Set<String> readNames = new HashSet<String>();
         /// Calls of a bare name: callee name to sites.
@@ -180,6 +182,23 @@ public final class SiteCloneLowering {
             scan(m, m.tree, null, null, bases, spelled, attrs, otherDefs);
         }
         Map<String, Module> pathOf = byName;
+        // Factories first: a copy of `vector_with` per caller gives the
+        // class pass below one construction site per caller.
+        for (Module m : pathOf.values()) {
+            if (m.introspects) {
+                continue;
+            }
+            for (FunctionDef f : m.functions.values()) {
+                if (f.name.contains("__cn1") || spelled.contains(f.name) || attrs.contains(f.name)
+                        || m.readNames.contains(f.name) || m.classes.containsKey(f.name)
+                        || defCount(pathOf, f.name) != 1 || !done.add("def " + m.name + "." + f.name)) {
+                    continue;
+                }
+                if (factory(m, f, spelled, attrs, otherDefs) && cloneFactory(m, f, pathOf, sources)) {
+                    return true;
+                }
+            }
+        }
         for (Module m : pathOf.values()) {
             List<String> eligible = new ArrayList<String>();
             for (ClassDef c : m.classes.values()) {
@@ -199,6 +218,184 @@ public final class SiteCloneLowering {
             }
         }
         return false;
+    }
+
+    /// How many times `n` is defined as a function, a parameter, an import
+    /// alias or a class anywhere in the program.
+    private static int defCount(Map<String, Module> modules, String n) {
+        int[] c = {0};
+        for (Module x : modules.values()) {
+            countDefs(x.tree, n, c);
+        }
+        return c[0];
+    }
+
+    private static void countDefs(Object o, String n, int[] c) {
+        if (o instanceof FunctionDef && n.equals(((FunctionDef) o).name)
+                || o instanceof ClassDef && n.equals(((ClassDef) o).name)
+                || o instanceof Arg && n.equals(((Arg) o).name)) {
+            c[0]++;
+        } else if (o instanceof Import || o instanceof ImportFrom) {
+            for (Alias a : o instanceof Import ? ((Import) o).names : ((ImportFrom) o).names) {
+                if (n.equals(a.asname) || "*".equals(a.name)) {
+                    c[0] += 2;
+                }
+            }
+        }
+        Infer.children(o, x -> countDefs(x, n, c));
+    }
+
+    /// A top-level function of one-line header, no decorators, nothing
+    /// nested and no `global`, `yield` or `super`, whose body constructs a
+    /// flat container class of its module the class pass may copy: one
+    /// shared factory (som's `vector_with`) would otherwise be that class's
+    /// only construction site for every caller.
+    private static boolean factory(Module m, FunctionDef f, Set<String> spelled, Set<String> attrs,
+            Set<String> otherDefs) {
+        if (!f.decorators.isEmpty() || f.isAsync || f.line < 1 || f.line > m.lines.length
+                || !Pattern.compile("^def\\s+" + Pattern.quote(f.name) + "\\s*\\(.*\\)\\s*(->[^:]*)?:\\s*(#.*)?\\r?$")
+                        .matcher(m.lines[f.line - 1]).matches()) {
+            return false;
+        }
+        int end = end(m, f);
+        Pattern bad = Pattern.compile("\\b(def|lambda|class|yield|global|nonlocal|super|await)\\b");
+        for (int i = f.line; i < end && i < m.lines.length; i++) {
+            if (bad.matcher(m.lines[i]).find()) {
+                return false;
+            }
+        }
+        for (Site s : m.calls) {
+            ClassDef c = m.classes.get(s.callee);
+            if (s.line > f.line && s.line <= end && c != null && shapeOk(m, c) && !spelled.contains(c.name)
+                    && !attrs.contains(c.name) && !otherDefs.contains(c.name) && !m.readNames.contains(c.name)
+                    && fillsOwnList(c)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// One copy of factory `f` per statement calling it, as the class pass
+    /// makes of a class.
+    private static boolean cloneFactory(Module m, FunctionDef f, Map<String, Module> modules,
+            Map<String, String> sources) {
+        String cn = f.name;
+        int fend = end(m, f);
+        List<Site> sites = new ArrayList<Site>();
+        Map<Module, ImportFrom> importers = new IdentityHashMap<Module, ImportFrom>();
+        for (Module x : modules.values()) {
+            boolean imports = x == m; //NOPMD CompareObjectsWithEquals - identity is meant
+            if (!imports) {
+                for (ImportFrom fr : x.froms) {
+                    if (m.name.equals(target(x, fr))) {
+                        for (Alias a : fr.names) {
+                            if (cn.equals(a.name) && a.asname == null && singleLine(x, fr)) {
+                                importers.put(x, fr);
+                                imports = true;
+                            }
+                        }
+                    }
+                }
+                if (imports && (x.introspects || x.readNames.contains(cn))) {
+                    return false;
+                }
+            }
+            if (!imports) {
+                continue;
+            }
+            for (Site s : x.calls) {
+                if (!cn.equals(s.callee) || !s.inDef || x == m && s.line >= f.line && s.line <= fend) { //NOPMD CompareObjectsWithEquals - identity is meant
+                    continue;
+                }
+                if (s.line < 1 || s.line > x.lines.length || !x.lines[s.line - 1].startsWith(cn, s.col)
+                        || s.col + cn.length() < x.lines[s.line - 1].length()
+                        && Character.isJavaIdentifierPart(x.lines[s.line - 1].charAt(s.col + cn.length()))) {
+                    continue;
+                }
+                sites.add(s);
+            }
+        }
+        Map<Object, Integer> perDef = new IdentityHashMap<Object, Integer>();
+        List<Site> kept = new ArrayList<Site>();
+        for (Site s : sites) {
+            if (perDef.containsKey(s.def) || perDef.size() < MAX_COPIES) {
+                if (!perDef.containsKey(s.def)) {
+                    perDef.put(s.def, perDef.size() + 1);
+                }
+                kept.add(s);
+            }
+        }
+        if (perDef.size() < 2) {
+            return false;
+        }
+        kept.sort((a, b) -> a.line != b.line ? b.line - a.line : b.col - a.col);
+        StringBuilder copies = new StringBuilder();
+        Set<Integer> made = new HashSet<Integer>();
+        Map<Module, List<String>> imported = new IdentityHashMap<Module, List<String>>();
+        List<Integer> order = new ArrayList<Integer>();
+        Map<Integer, String> texts = new HashMap<Integer, String>();
+        for (Site s : kept) {
+            int k = perDef.get(s.def);
+            String suffix = "__cn1" + cn + "_" + k;
+            if (made.add(k)) {
+                StringBuilder t = new StringBuilder("\n\n");
+                t.append(m.lines[f.line - 1].replaceFirst("^def\\s+" + Pattern.quote(cn),
+                        Matcher.quoteReplacement("def " + cn + suffix))).append('\n');
+                List<String> keep = new ArrayList<String>();
+                for (int i = f.line; i < fend && i < m.lines.length; i++) {
+                    keep.add(m.lines[i]);
+                }
+                while (!keep.isEmpty() && (keep.get(keep.size() - 1).trim().isEmpty()
+                        || keep.get(keep.size() - 1).startsWith("#"))) {
+                    keep.remove(keep.size() - 1);
+                }
+                for (String l : keep) {
+                    t.append(l).append('\n');
+                }
+                texts.put(k, t.toString());
+                order.add(k);
+            }
+            String line = s.in.lines[s.line - 1];
+            s.in.lines[s.line - 1] = line.substring(0, s.col) + cn + suffix + line.substring(s.col + cn.length());
+            if (s.in != m) { //NOPMD CompareObjectsWithEquals - identity is meant
+                List<String> l = imported.computeIfAbsent(s.in, z -> new ArrayList<String>());
+                if (!l.contains(cn + suffix)) {
+                    l.add(cn + suffix);
+                }
+            }
+        }
+        order.sort(null);
+        for (Integer k : order) {
+            copies.append(texts.get(k));
+        }
+        addImports(imported, importers);
+        List<String> lines = new ArrayList<String>(java.util.Arrays.asList(m.lines));
+        lines.addAll(Math.min(fend, lines.size()), java.util.Arrays.asList(copies.toString().split("\n", -1)));
+        m.lines = lines.toArray(new String[0]);
+        for (Module x : modules.values()) {
+            sources.put(x.path, String.join("\n", x.lines));
+        }
+        return true;
+    }
+
+    /// Appends each copied name to the one-line `from` import that brought
+    /// its original into the module.
+    private static void addImports(Map<Module, List<String>> imported, Map<Module, ImportFrom> importers) {
+        for (Map.Entry<Module, List<String>> e : imported.entrySet()) {
+            ImportFrom f = importers.get(e.getKey());
+            String[] ls = e.getKey().lines;
+            String line = ls[f.line - 1];
+            int hash = line.indexOf('#');
+            String code = hash < 0 ? line : line.substring(0, hash);
+            String rest = hash < 0 ? "" : " " + line.substring(hash);
+            boolean cr = code.endsWith("\r");
+            code = cr ? code.substring(0, code.length() - 1) : code;
+            StringBuilder b = new StringBuilder(code.replaceAll("\\s+$", ""));
+            for (String n : e.getValue()) {
+                b.append(", ").append(n);
+            }
+            ls[f.line - 1] = b + rest + (cr && hash < 0 ? "\r" : "");
+        }
     }
 
     private static void collectWords(String s, Set<String> out) {
@@ -321,6 +518,9 @@ public final class SiteCloneLowering {
             return;
         } else if (o instanceof FunctionDef) {
             otherDefs.add(((FunctionDef) o).name);
+            if (owner == null && inDef == null) {
+                m.functions.put(((FunctionDef) o).name, (FunctionDef) o);
+            }
             final ClassDef ow = owner;
             Infer.children(o, x -> scan(m, x, ow, o, bases, spelled, attrs, otherDefs));
             return;
@@ -437,8 +637,21 @@ public final class SiteCloneLowering {
                 sites.add(s);
             }
         }
-        // Statements constructing it, in source order; past the cap the
-        // original serves.
+        // Statements constructing it, in source order, its own module's
+        // first (a factory there, copied per caller, stands for many); past
+        // the cap the original serves.
+        List<Site> own = new ArrayList<Site>();
+        for (Site s : sites) {
+            if (s.in == m) { //NOPMD CompareObjectsWithEquals - identity is meant
+                own.add(s);
+            }
+        }
+        for (Site s : sites) {
+            if (s.in != m) { //NOPMD CompareObjectsWithEquals - identity is meant
+                own.add(s);
+            }
+        }
+        sites = own;
         Map<Object, Boolean> defs = new IdentityHashMap<Object, Boolean>();
         List<Site> kept = new ArrayList<Site>();
         for (Site s : sites) {
@@ -492,21 +705,7 @@ public final class SiteCloneLowering {
                 }
             }
         }
-        for (Map.Entry<Module, List<String>> e : imported.entrySet()) {
-            ImportFrom f = importers.get(e.getKey());
-            String[] ls = e.getKey().lines;
-            String line = ls[f.line - 1];
-            int hash = line.indexOf('#');
-            String code = hash < 0 ? line : line.substring(0, hash);
-            String rest = hash < 0 ? "" : " " + line.substring(hash);
-            boolean cr = code.endsWith("\r");
-            code = cr ? code.substring(0, code.length() - 1) : code;
-            StringBuilder b = new StringBuilder(code.replaceAll("\\s+$", ""));
-            for (String n : e.getValue()) {
-                b.append(", ").append(n);
-            }
-            ls[f.line - 1] = b + rest + (cr && hash < 0 ? "\r" : "");
-        }
+        addImports(imported, importers);
         // Each copy right after its original, so it exists from the same
         // moment on: module code below the class may already construct it.
         // Bottom first, so the lines above stay where the tree says.
@@ -604,7 +803,7 @@ public final class SiteCloneLowering {
     }
 
     /// The line after the last one of top-level class `c` (1-based, exclusive).
-    private static int end(Module m, ClassDef c) {
+    private static int end(Module m, Stmt c) {
         List<Stmt> body = m.tree.body;
         int at = body.indexOf(c);
         if (at < 0 || at + 1 >= body.size()) {
