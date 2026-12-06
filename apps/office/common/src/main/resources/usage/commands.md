@@ -1560,10 +1560,10 @@ Restricts what can be typed into the selected cells: a list of choices (typed, o
 For a cell that has a list validation, asks you to choose one of its allowed values and enters it in the selected cell. It is disabled when the cell has no list of choices.
 
 ## data.sortAsc
-Sorts the sheet's data rows by the selected cell's column, A to Z or smallest to largest. Rows above the frozen line stay where they are, so freeze the header row first; with nothing frozen the first row sorts too. Whole rows move together.
+Sorts the sheet's data rows by the selected cell's column, A to Z or smallest to largest. Rows above the frozen line stay where they are, and so does a header row of column names, frozen or not; on a plain sheet with nothing frozen the first row sorts too. Whole rows move together.
 
 ## data.sortDesc
-Sorts the sheet's data rows by the selected cell's column, Z to A or largest to smallest. Rows above the frozen line stay where they are; with nothing frozen the first row sorts too.
+Sorts the sheet's data rows by the selected cell's column, Z to A or largest to smallest. Rows above the frozen line stay where they are, and so does a header row of column names, frozen or not; on a plain sheet with nothing frozen the first row sorts too.
 
 ## data.sortRange
 Sorts only the rows you selected, by the selected cell's column from A to Z, leaving the rest of the sheet in place. Select at least two rows that are next to each other first, by dragging or shift-clicking; otherwise it explains what to do. It ignores frozen rows.

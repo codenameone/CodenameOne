@@ -64,6 +64,30 @@ public class SheetDataTest {
     }
 
     @Test
+    public void sortKeepsAnUnfrozenHeaderRowOnTop() throws Exception {
+        PartEditors.SheetEditor ed = (PartEditors.SheetEditor) PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+        ToolStrips s = new ToolStrips(ed);
+        s.build(ed::undo, ed::redo, k -> { });
+        CommandSet set = s.getCommands();
+        Sheet sheet = ed.getWorkbook().getSheet(0);
+        String[] data = {"Fruit", "pear", "fig", "apple"};
+        for (int r = 0; r < data.length; r++) {
+            sheet.setCellValue(r, 0, data[r]);
+        }
+        // a sheet made from a table model names its columns in row 0 without freezing it
+        sheet.setHeaderRow(true);
+        Form f = new Form("sheet", new BorderLayout());
+        f.add(BorderLayout.CENTER, ed.getComponent());
+        f.show();
+        Display.getInstance().callSeriallyAndWait(() -> { });
+        tap(ed.getGrid(), 1, 0);
+        assertNull(set.run("data.sortAsc", null));
+        assertEquals("Fruit", sheet.getCellValue(0, 0), "the header row is not sorted into the data");
+        assertEquals("apple", sheet.getCellValue(1, 0));
+        assertEquals("pear", sheet.getCellValue(3, 0));
+    }
+
+    @Test
     public void sortFilterAndDuplicates() throws Exception {
         Ask.setAnswers(new Ask.Answers() {
             @Override

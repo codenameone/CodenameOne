@@ -285,9 +285,12 @@ public final class SheetData {
         }
     }
 
-    /// The first row that sorts: the frozen rows are the column names and stay put.
+    /// The first row that sorts: the frozen rows are the column names and stay put, and so
+    /// does a header row (a sheet made from a table model names its columns in row 0 without
+    /// freezing it).
     private int firstDataRow() {
-        return sheet().getFrozenRows();
+        int frozen = sheet().getFrozenRows();
+        return sheet().isHeaderRow() ? Math.max(1, frozen) : frozen;
     }
 
     private void sort(boolean ascending, boolean selectionOnly) {
@@ -327,7 +330,7 @@ public final class SheetData {
         int c = grid.getSelectedColumn();
         filterValue = sheet().getCellValue(r, c);
         filterColumn = c;
-        final int frozen = sheet().getFrozenRows();
+        final int frozen = firstDataRow();
         final boolean header = sheet().isHeaderRow();
         grid.setFilter(new GridFilter() {
             @Override
