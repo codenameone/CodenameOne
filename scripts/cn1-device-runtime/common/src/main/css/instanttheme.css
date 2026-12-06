@@ -47,6 +47,19 @@
 IdeContentPane { background-color: #ffffff; }
 
 /* Phone: the file tabs above the editor. */
+/*
+ * The toolbar's own buttons. The released iOS theme pads a pressed TitleCommand
+ * and BackCommand more than a resting one, so every click on the Mac (where
+ * the press shows) widened the button and shifted the title. Pinned here to
+ * the iOS theme's resting box until the framework's own themes ship with it.
+ */
+TitleCommand, TitleCommand.selected, TitleCommand.pressed, TitleCommand.disabled {
+    padding: 1.6mm; margin: 0.5mm 2.6mm 0.5mm 0.5mm;
+}
+BackCommand, BackCommand.selected, BackCommand.pressed, BackCommand.disabled {
+    padding: 1.6mm; margin: 0.5mm 0.5mm 0.5mm 2.6mm;
+}
+
 IdeTabBar { background-color: #ffffff; padding: 0.8mm 1.5mm; margin: 0; border-bottom: 1px solid #d1d1d6; }
 IdeTab, IdeTab.selected, IdeTab.pressed {
     color: #6c6c70; background-color: #ffffff; cn1-background-type: cn1-pill-border; border: 1px solid #d1d1d6;
