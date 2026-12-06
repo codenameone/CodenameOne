@@ -686,7 +686,7 @@ public class LayoutPainter {
         int best = 0;
         float bestD = Float.MAX_VALUE;
         for (int k = 0; k <= line.length(); k++) {
-            float d = Math.abs(left + f.stringWidth(line.substring(0, k)) - p[0]);
+            float d = Math.abs(caretX(f, line, left, k) - p[0]);
             if (d < bestD) {
                 bestD = d;
                 best = k;
@@ -788,7 +788,32 @@ public class LayoutPainter {
         int k = Math.max(0, Math.min(line.length(), offset - starts[row]));
         int lh = f.getHeight();
         float top = shapeTextTop(s, frame, scale, lh * lines.size()) + row * lh;
-        return new float[] {shapeLineLeft(s, frame, scale, f, line) + f.stringWidth(line.substring(0, k)), top, lh};
+        return new float[] {caretX(f, line, shapeLineLeft(s, frame, scale, f, line), k), top, lh};
+    }
+
+    // where the caret after the first k characters of a painted line stands. A line whose
+    // first strong character is right to left is drawn right to left, so its offset 0 is at
+    // the line's right end and later offsets move left; measuring from the left there put the
+    // caret, and every click, at the mirror image of the place in the text (a Hebrew title
+    // took typed letters in the middle of a different word). Embedded left to right runs
+    // (digits) are approximated by the same mirrored measure.
+    static float caretX(Font f, String line, float left, int k) {
+        float before = f.stringWidth(line.substring(0, k));
+        return startsRtl(line) ? left + f.stringWidth(line) - before : left + before;
+    }
+
+    // whether the first strong character of a text is Hebrew or Arabic
+    static boolean startsRtl(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c >= 0x0590 && c <= 0x08ff || c >= 0xfb1d && c <= 0xfdff || c >= 0xfe70 && c <= 0xfefe) {
+                return true;
+            }
+            if (c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= 0x00c0 && c <= 0x058f) {
+                return false;
+            }
+        }
+        return false;
     }
 
     private static final class FontWidths implements DrawingShape.Widths {

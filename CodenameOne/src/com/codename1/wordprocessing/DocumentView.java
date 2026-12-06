@@ -1185,9 +1185,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         int clipY = g.getClipY();
         int clipH = g.getClipHeight();
         TextPosition[] sel = getSelection();
-        float[] caretRect = caret != null && sel == null && caretOn && editable && hasFocus()
-                && com.codename1.ui.Desktop.getInstance().isWindowFocused(this)
-                ? l.caretRect(caret) : null;
+        // while a drawing's text is edited its own caret is the only one: the body caret
+        // stayed in the drawing's anchor paragraph and was painted too, a second, short caret
+        // above a text box title that typing did not go to
+        float[] caretRect = bodyCaretRect(l, sel);
         for (int p = 0; p < l.getPageCount(); p++) {
             int top = y + pageTop(p);
             int pw = pageWidthPx(p);
@@ -1233,6 +1234,19 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
                         across ? Math.max(1, Math.round(scale)) : Math.max(1, Math.round(caretRect[3] * scale)));
             }
         }
+    }
+
+    // the body caret paintContent draws, or null when none is drawn
+    float[] bodyCaretRect(DocumentLayout l, TextPosition[] sel) {
+        return shapeEditId == null && caret != null && sel == null && caretOn && editable && hasFocus()
+                && com.codename1.ui.Desktop.getInstance().isWindowFocused(this)
+                ? l.caretRect(caret) : null;
+    }
+
+    // how many carets a paint draws: the body's and the edited drawing's
+    int paintedCaretCount() {
+        return (bodyCaretRect(getLayout(), getSelection()) != null ? 1 : 0)
+                + (getShapeCaretLine() != null ? 1 : 0);
     }
 
     private void paintHint(Graphics g, DocumentLayout l, int left, int top, float scale) {
@@ -3096,6 +3110,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
         shapeEditId = pictureId;
         shapeCaret = it.picture.shape.text.length();
+        pushInputState();
         repaint();
         return true;
     }
@@ -3103,6 +3118,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// Leaves in-place editing of a drawing's text.
     public void closeShapeText() {
         shapeEditId = null;
+        pushInputState();
         repaint();
     }
 
@@ -3133,6 +3149,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         LayoutItem it = shapeEditId == null ? null : objectItem(shapeEditId);
         if (it != null) {
             shapeCaret = Math.max(0, Math.min(it.picture.shape.text.length(), offset));
+            pushInputState();
             repaint();
         }
     }
@@ -3242,7 +3259,56 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
         replaceObject(it, p.withShape(p.shape.withText(next)));
         shapeCaret = c;
+        pushInputState();
         repaint();
+    }
+
+    // the edited drawing's text, or null when no drawing's text is edited
+    private String shapeText() {
+        LayoutItem it = shapeEditId == null ? null : objectItem(shapeEditId);
+        return it == null || it.picture.shape == null ? null : it.picture.shape.text;
+    }
+
+    // replaces a range of the edited drawing's text, as the platform's text input asks
+    private void shapeReplace(int start, int end, String text) {
+        String t = shapeText();
+        if (t == null) {
+            return;
+        }
+        int a = Math.max(0, Math.min(t.length(), Math.min(start, end)));
+        int b = Math.max(a, Math.min(t.length(), Math.max(start, end)));
+        if (a == b) {
+            shapeCaret = a;
+            if (text != null && text.length() > 0) {
+                shapeEdit(text, 0);
+            }
+            return;
+        }
+        LayoutItem it = objectItem(shapeEditId);
+        Picture p = it == null ? null : modelPicture(it);
+        if (p == null || p.shape == null) {
+            return;
+        }
+        String put = text == null ? "" : text;
+        replaceObject(it, p.withShape(p.shape.withText(t.substring(0, a) + put + t.substring(b))));
+        shapeCaret = a + put.length();
+        pushInputState();
+        repaint();
+    }
+
+    // the screen rectangle of a caret at an offset of the edited drawing's text
+    private int[] shapeCaretRect(int offset) {
+        LayoutItem it = objectItem(shapeEditId);
+        if (it == null) {
+            return new int[] {getAbsoluteX(), getAbsoluteY(), 1, 1};
+        }
+        int[] b = itemBounds(pageOf(it), it);
+        float[] c = painter().shapeCaret(it.picture.shape, b[0], b[1], b[2], b[3], getScale(),
+                Math.max(0, Math.min(it.picture.shape.text.length(), offset)));
+        int x = Math.round(Math.min(c[0], c[2]));
+        int y = Math.round(Math.min(c[1], c[3]));
+        return new int[] {getAbsoluteX() + x, getAbsoluteY() + y,
+                Math.max(1, Math.round(Math.abs(c[2] - c[0]))), Math.max(1, Math.round(Math.abs(c[3] - c[1])))};
     }
 
     // ------------------------------------------------------------------ block selection
@@ -4195,6 +4261,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// - `after`: characters after it
     @Override
     public void deleteSurroundingText(int before, int after) {
+        if (shapeEditId != null && editable && shapeText() != null) {
+            shapeReplace(shapeCaret - before, shapeCaret + after, "");
+            return;
+        }
         Paragraph p = caretParagraph();
         if (p == null || !editable) {
             return;
@@ -4284,6 +4354,13 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// the state
     @Override
     public TextInputState getEditingState() {
+        String st = shapeText();
+        if (st != null) {
+            // the drawing's text is what typing changes, so it is what the platform edits:
+            // reporting the anchor paragraph sent the platform's ranges into the wrong text
+            int c = Math.max(0, Math.min(st.length(), shapeCaret));
+            return new TextInputState(st, c, c);
+        }
         Paragraph p = caretParagraph();
         if (p == null) {
             return new TextInputState("", 0, 0);
@@ -4305,6 +4382,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// `{x, y, width, height}`
     @Override
     public int[] getCaretRect() {
+        if (shapeText() != null) {
+            return shapeCaretRect(shapeCaret);
+        }
         return caret == null ? new int[] {getAbsoluteX(), getAbsoluteY(), 1, 1}
                 : rectForOffset(caret.offset);
     }
@@ -4355,6 +4435,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// the length
     @Override
     public int getTextLength() {
+        String st = shapeText();
+        if (st != null) {
+            return st.length();
+        }
         Paragraph p = caretParagraph();
         return p == null ? 0 : p.text.length();
     }
@@ -4372,11 +4456,14 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// the text
     @Override
     public String getTextRange(int start, int end) {
-        Paragraph p = caretParagraph();
-        if (p == null) {
-            return "";
+        String t = shapeText();
+        if (t == null) {
+            Paragraph p = caretParagraph();
+            if (p == null) {
+                return "";
+            }
+            t = p.text.plainText();
         }
-        String t = p.text.plainText();
         int a = Math.max(0, Math.min(t.length(), start));
         int b = Math.max(a, Math.min(t.length(), end));
         return t.substring(a, b);
@@ -4393,6 +4480,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// `{x, y, width, height}` in screen coordinates
     @Override
     public int[] rectForOffset(int offset) {
+        if (shapeText() != null) {
+            return shapeCaretRect(offset);
+        }
         Paragraph p = caretParagraph();
         int[] r = p == null ? null : rectForPosition(new TextPosition(p.id, offset));
         return r == null ? new int[] {getAbsoluteX(), getAbsoluteY(), 1, 1} : r;
@@ -4432,6 +4522,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// the offset
     @Override
     public int offsetAtPoint(int x, int y) {
+        if (shapeText() != null) {
+            int at = shapeTextOffsetAt(x - getAbsoluteX(), y - getAbsoluteY());
+            return at < 0 ? shapeCaret : at;
+        }
         TextPosition p = positionAt(x - getAbsoluteX(), y - getAbsoluteY());
         if (p == null || caret == null || !p.paragraphId.equals(caret.paragraphId)) {
             return caret == null ? 0 : caret.offset;
@@ -4468,6 +4562,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// - `text`: the replacement
     @Override
     public void replaceRange(int start, int end, String text) {
+        if (shapeEditId != null && editable && shapeText() != null) {
+            shapeReplace(start, end, text);
+            return;
+        }
         Paragraph p = caretParagraph();
         if (p == null || !editable) {
             return;
@@ -4488,6 +4586,11 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// - `end`: the caret
     @Override
     public void setSelectionRange(int start, int end) {
+        if (shapeText() != null) {
+            // the drawing's text has a caret and no selection
+            setShapeTextCaret(end);
+            return;
+        }
         Paragraph p = caretParagraph();
         if (p == null) {
             return;
