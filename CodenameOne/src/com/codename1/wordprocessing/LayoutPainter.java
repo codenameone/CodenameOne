@@ -675,24 +675,83 @@ public class LayoutPainter {
     public int shapeOffsetAt(DrawingShape s, int x, int y, int w, int h, float scale, int px, int py) {
         float[] frame = shapeFrame(s, x, y, w, h);
         float[] p = rotate(s, x, y, w, h, px, py, true);
-        Font f = shapeFont(s, scale, frame[2], frame[3]);
-        List<String> lines = DrawingShape.lines(s.text, frame[2] - 2 * Math.round(7.2f * scale), new FontWidths(f));
-        int[] starts = lineStarts(s.text, lines);
-        int lh = f.getHeight();
-        float top = shapeTextTop(s, frame, scale, lh * lines.size());
-        int row = Math.max(0, Math.min(lines.size() - 1, (int) Math.floor((p[1] - top) / lh)));
-        String line = lines.get(row);
-        float left = shapeLineLeft(s, frame, scale, f, line);
+        ShapeText t = shapeText(s, frame, scale);
+        int row = Math.max(0, Math.min(t.lines.size() - 1, (int) Math.floor((p[1] - t.top) / t.lh)));
+        String line = t.lines.get(row);
+        float left = t.left(row);
         int best = 0;
         float bestD = Float.MAX_VALUE;
         for (int k = 0; k <= line.length(); k++) {
-            float d = Math.abs(caretX(f, line, left, k) - p[0]);
+            float d = Math.abs(caretX(t.font, line, left, k) - p[0]);
             if (d < bestD) {
                 bestD = d;
                 best = k;
             }
         }
-        return Math.min(s.text.length(), starts[row] + best);
+        return Math.min(s.text.length(), t.starts[row] + best);
+    }
+
+    /// The extent of a shape's painted text, which can run past the shape when even
+    /// the smallest fitted size does not fit: clicks there still reach the text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the shape
+    /// - `x`: the shape's left
+    /// - `y`: the shape's top
+    /// - `w`: the shape's width
+    /// - `h`: the shape's height
+    /// - `scale`: pixels per point
+    ///
+    /// #### Returns
+    ///
+    /// `{left, top, right, bottom}` in the coordinates the shape is painted in; the shape's
+    /// own for vertical text
+    public float[] shapeTextExtent(DrawingShape s, int x, int y, int w, int h, float scale) {
+        if (s.verticalText) {
+            return new float[] {x, y, x + w, y + h};
+        }
+        ShapeText t = shapeText(s, new float[] {x, y, w, h}, scale);
+        float l = x;
+        float r = x + w;
+        for (int row = 0; row < t.lines.size(); row++) {
+            float left = t.left(row);
+            l = Math.min(l, left - 1);
+            r = Math.max(r, left + t.font.stringWidth(t.lines.get(row)) + 2);
+        }
+        return new float[] {l, Math.min(y, t.top), r, Math.max(y + h, t.top + t.lh * t.lines.size())};
+    }
+
+    // the one layout of a shape's text that painting, the caret and hit testing all read:
+    // the fitted font, the line breaks, where each line starts in the text and the block's top
+    private static final class ShapeText {
+        final Font font;
+        final List<String> lines;
+        final int[] starts;
+        final int lh;
+        final float top;
+        final float[] frame;
+        final float scale;
+        final DrawingShape shape;
+
+        ShapeText(DrawingShape s, float[] frame, float scale, Font font) {
+            this.shape = s;
+            this.frame = frame;
+            this.scale = scale;
+            this.font = font;
+            lines = DrawingShape.lines(s.text, frame[2] - 2 * Math.round(7.2f * scale), new FontWidths(font));
+            starts = lineStarts(s.text, lines);
+            lh = font.getHeight();
+            top = shapeTextTop(s, frame, scale, lh * lines.size());
+        }
+
+        float left(int row) {
+            return shapeLineLeft(shape, frame, scale, font, lines.get(row));
+        }
+    }
+
+    private ShapeText shapeText(DrawingShape s, float[] frame, float scale) {
+        return new ShapeText(s, frame, scale, shapeFont(s, scale, frame[2], frame[3]));
     }
 
     // the box the text is laid out in: the shape's own, or its turned box for vertical text
@@ -775,31 +834,82 @@ public class LayoutPainter {
 
     // the caret in the text frame: its top and height, as {x, y, height}
     private float[] shapeCaretInFrame(DrawingShape s, float[] frame, float scale, int offset) {
-        Font f = shapeFont(s, scale, frame[2], frame[3]);
-        List<String> lines = DrawingShape.lines(s.text, frame[2] - 2 * Math.round(7.2f * scale), new FontWidths(f));
-        int[] starts = lineStarts(s.text, lines);
+        ShapeText t = shapeText(s, frame, scale);
         int row = 0;
-        for (int i = 0; i < starts.length; i++) {
-            if (offset >= starts[i]) {
+        for (int i = 0; i < t.starts.length; i++) {
+            if (offset >= t.starts[i]) {
                 row = i;
             }
         }
-        String line = lines.get(row);
-        int k = Math.max(0, Math.min(line.length(), offset - starts[row]));
-        int lh = f.getHeight();
-        float top = shapeTextTop(s, frame, scale, lh * lines.size()) + row * lh;
-        return new float[] {caretX(f, line, shapeLineLeft(s, frame, scale, f, line), k), top, lh};
+        String line = t.lines.get(row);
+        int k = Math.max(0, Math.min(line.length(), offset - t.starts[row]));
+        return new float[] {caretX(t.font, line, t.left(row), k), t.top + row * t.lh, t.lh};
     }
 
     // where the caret after the first k characters of a painted line stands. A line whose
-    // first strong character is right to left is drawn right to left, so its offset 0 is at
-    // the line's right end and later offsets move left; measuring from the left there put the
-    // caret, and every click, at the mirror image of the place in the text (a Hebrew title
-    // took typed letters in the middle of a different word). Embedded left to right runs
-    // (digits) are approximated by the same mirrored measure.
+    // first strong character is right to left is drawn right to left: its runs are placed
+    // from the line's right end in reading order, and a left-to-right run inside it (Latin
+    // words, numbers such as "4" or "31.10.25") keeps its own order. Measuring from the left
+    // put the caret, and every click, at the mirror image of the place in the text.
     static float caretX(Font f, String line, float left, int k) {
-        float before = f.stringWidth(line.substring(0, k));
-        return startsRtl(line) ? left + f.stringWidth(line) - before : left + before;
+        if (!startsRtl(line)) {
+            return left + f.stringWidth(line.substring(0, k));
+        }
+        float right = left + f.stringWidth(line);
+        int i = 0;
+        while (i < line.length()) {
+            int e = i + 1;
+            boolean ltr = isLtrAt(line, i);
+            while (e < line.length() && isLtrAt(line, e) == ltr) {
+                e++;
+            }
+            if (ltr && k > i && k <= e) {
+                // the run's left edge is where the text after it ends
+                return right - f.stringWidth(line.substring(0, e)) + f.stringWidth(line.substring(i, k));
+            }
+            if (!ltr && k >= i && k <= e) {
+                return right - f.stringWidth(line.substring(0, k));
+            }
+            i = e;
+        }
+        return right - f.stringWidth(line.substring(0, Math.min(k, line.length())));
+    }
+
+    // whether the character at i belongs to a left-to-right run inside right-to-left text: a
+    // Latin letter or digit, or a separator or space between two of them
+    private static boolean isLtrAt(String line, int i) {
+        char c = line.charAt(i);
+        if (isStrongLtr(c)) {
+            return true;
+        }
+        if (c == ' ' || c == '.' || c == ',' || c == ':' || c == '/' || c == '-') {
+            int a = i - 1;
+            while (a >= 0 && line.charAt(a) == ' ') {
+                a--;
+            }
+            int b = i + 1;
+            while (b < line.length() && line.charAt(b) == ' ') {
+                b++;
+            }
+            if (a < 0 || b >= line.length()) {
+                return false;
+            }
+            char pa = line.charAt(a);
+            char nb = line.charAt(b);
+            if (c == ' ') {
+                return isStrongLtr(pa) && isStrongLtr(nb);
+            }
+            return isDigit(pa) && isDigit(nb) && a == i - 1 && b == i + 1;
+        }
+        return false;
+    }
+
+    private static boolean isDigit(char c) {
+        return c >= '0' && c <= '9';
+    }
+
+    private static boolean isStrongLtr(char c) {
+        return isDigit(c) || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= 0x00c0 && c <= 0x024f;
     }
 
     // whether the first strong character of a text is Hebrew or Arabic
@@ -831,17 +941,15 @@ public class LayoutPainter {
 
     private void paintShapeText(Graphics g, DrawingShape s, int x, int y, int w, int h,
             float scale) {
-        Font f = shapeFont(s, scale, w, h);
-        int inset = Math.round(7.2f * scale);
-        List<String> lines = DrawingShape.lines(s.text, w - 2 * inset, new FontWidths(f));
-        int lh = f.getHeight();
-        int total = lh * lines.size();
-        int pad = Math.round(3.6f * scale);
-        int ty = DrawingShape.TOP.equals(s.anchor) ? y + pad
-                : DrawingShape.BOTTOM.equals(s.anchor) ? y + h - total - pad : y + (h - total) / 2;
+        ShapeText t = shapeText(s, new float[] {x, y, w, h}, scale);
+        Font f = t.font;
+        List<String> lines = t.lines;
+        int lh = t.lh;
+        int ty = (int) t.top;
         g.setFont(f);
-        for (String line : lines) {
-            int tx = s.textBox ? x + inset : x + (w - f.stringWidth(line)) / 2;
+        for (int row = 0; row < lines.size(); row++) {
+            String line = lines.get(row);
+            int tx = (int) t.left(row);
             if (s.textOutline >= 0) {
                 g.setColor(s.textOutline);
                 g.drawString(line, tx - 1, ty);

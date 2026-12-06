@@ -159,4 +159,43 @@ class ShapeTextCaretAndInputTest extends UITestBase {
         v.replaceRange(st.getSelectionStart(), st.getSelectionEnd(), "Q");
         assertEquals(3, v.getModel().findParagraph("p").text.plainText().indexOf('Q'));
     }
+
+    @FormTest
+    void textOverflowingATinyBoxIsStillReachable() {
+        // a long title in a box too short for even the smallest fitted size: the text wraps
+        // and its later lines are painted below the box
+        String text = TITLE + " " + TITLE + " " + TITLE;
+        Picture box = Picture.shape("tb", DrawingShape.textBox(text), 60, 4)
+                .withWrap(Picture.IN_FRONT, Picture.LEFT, 20, 20);
+        DocumentView v = new DocumentView(DocumentEditingTest.doc(
+                new Paragraph("p", RichText.of(box, TextStyle.DEFAULT)).withRtl(true)));
+        v.setMeasurer(new PdfMeasurer());
+        show(v);
+        assertTrue(v.editShapeText("tb"));
+        for (int k = 0; k <= text.length(); k++) {
+            v.setShapeTextCaret(k);
+            float[] c = v.getShapeCaretLine();
+            int at = v.shapeTextOffsetAt(Math.round(c[0]), Math.round((c[1] + c[3]) / 2));
+            v.setShapeTextCaret(at);
+            float[] back = v.getShapeCaretLine();
+            assertTrue(at >= 0 && Math.abs(back[0] - c[0]) <= 1 && Math.abs(back[1] - c[1]) <= 1,
+                    "offset " + k + " came back as " + at);
+        }
+    }
+
+    @FormTest
+    void aNumberInsideRightToLeftTextKeepsItsOwnOrder() {
+        com.codename1.ui.Font f = com.codename1.ui.Font.getDefaultFont();
+        // two Hebrew letters, a space, 123, a space, a Hebrew letter
+        String line = "\u05d0\u05d1 123 \u05d2";
+        float after1 = LayoutPainter.caretX(f, line, 0, 4);
+        float after2 = LayoutPainter.caretX(f, line, 0, 5);
+        float after3 = LayoutPainter.caretX(f, line, 0, 6);
+        // the digits read left to right inside the right-to-left line
+        assertTrue(after1 < after2 && after2 < after3, after1 + " " + after2 + " " + after3);
+        // and the number's right end is where the Hebrew before it ends
+        assertEquals(LayoutPainter.caretX(f, line, 0, 3), after3, 0.5f);
+        // the Hebrew after it goes on to the left of the number
+        assertTrue(LayoutPainter.caretX(f, line, 0, 7) < after1);
+    }
 }

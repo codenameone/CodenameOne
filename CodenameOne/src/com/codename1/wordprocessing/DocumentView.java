@@ -3186,7 +3186,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             return -1;
         }
         int[] b = itemBounds(pageOf(it), it);
-        if (x < b[0] || y < b[1] || x >= b[0] + b[2] || y >= b[1] + b[3]) {
+        // the text can run past the box when even the smallest fitted size does not fit;
+        // its painted lines there are still clicked into
+        float[] ext = painter().shapeTextExtent(it.picture.shape, b[0], b[1], b[2], b[3], getScale());
+        if (x < ext[0] || y < ext[1] || x >= ext[2] || y >= ext[3]) {
             return -1;
         }
         return painter().shapeOffsetAt(it.picture.shape, b[0], b[1], b[2], b[3], getScale(), x, y);
