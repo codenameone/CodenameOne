@@ -6493,6 +6493,94 @@ final class TypedEmit {
         }
     }
 
+    /// `self.m()` of a method whose body is only `return <expr>` over
+    /// `self`'s attributes (Richards' `is_task_holding_or_waiting`) as that
+    /// expression over the receiver, behind the same patched-class test
+    /// the bridge makes: ParparVM inlines no call, and a three-field
+    /// predicate cost more in its call than in its body. Null when the body
+    /// is anything else, or the receiver cannot be read twice.
+    private E inlineReturn(Infer.Fn f, E recv, E call) {
+        FunctionDef d = f.def;
+        List<Stmt> body = d.body;
+        int at = body.size() == 2 && body.get(0) instanceof ExprStmt
+                && ((ExprStmt) body.get(0)).value instanceof Constant ? 1 : 0;
+        if (body.size() != at + 1 || !(body.get(at) instanceof Return) || ((Return) body.get(at)).value == null
+                || !d.decorators.isEmpty() || d.isAsync || d.args.positional.size() != 1
+                || d.args.vararg != null || d.args.kwarg != null || !d.args.kwonly.isEmpty()
+                || inlineArgs != null || call.t.k != Ty.K.BOOL || call.t.opt) {
+            return null;
+        }
+        Expr v = ((Return) body.get(at)).value;
+        String self = d.args.positional.get(0).name;
+        if (!selfExpr(v, self) || d.scope.cells.contains(self)) {
+            return null;
+        }
+        E rv = recv;
+        if (!plain(rv.c)) {
+            if (pre == null || !stmtPure || condDepth != 0) {
+                return null;
+            }
+            rv = spillTo(rv, pre, preInd);
+        }
+        Map<String, E> map = new HashMap<String, E>();
+        map.put(self, rv);
+        Scope saved = sc;
+        sc = d.scope;
+        inlineArgs = map;
+        inlineScope = d.scope;
+        E body0;
+        try {
+            body0 = expr(v);
+        } finally {
+            sc = saved;
+            inlineArgs = null;
+            inlineScope = null;
+        }
+        String patched = call.c.replace("(" + recv.c, "(" + rv.c);
+        return new E("(" + rv.c + ".cls.patched ? " + patched + " : " + conv(body0, call.t) + ")", call.t);
+    }
+
+    /// Whether `e` reads only attributes of `self`, constants and the
+    /// logic and comparison operators over them.
+    private static boolean selfExpr(Expr e, String self) {
+        if (e instanceof Constant) {
+            return ((Constant) e).kind != Constant.Kind.STR;
+        }
+        if (e instanceof Attribute) {
+            Expr o = ((Attribute) e).value;
+            return o instanceof Name && self.equals(((Name) o).id);
+        }
+        if (e instanceof UnaryOp) {
+            return "not".equals(((UnaryOp) e).op) && selfExpr(((UnaryOp) e).operand, self);
+        }
+        if (e instanceof BoolOp) {
+            for (Expr x : ((BoolOp) e).values) {
+                if (!selfExpr(x, self)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (e instanceof Compare) {
+            Compare c = (Compare) e;
+            for (String op : c.ops) {
+                if (!"is".equals(op) && !"is not".equals(op)) {
+                    return false;
+                }
+            }
+            if (!selfExpr(c.left, self)) {
+                return false;
+            }
+            for (Expr x : c.comparators) {
+                if (!selfExpr(x, self)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
     /// Parameters read as they arrived until the body's first statement
     /// rebinds them (`function`).
     private final Map<String, E> paramAlias = new HashMap<String, E>();
@@ -8615,7 +8703,9 @@ final class TypedEmit {
                 String al = argList(f, 1, args);
                 String[] gb = giveBack(c, cand.get(0), args);
                 String pt = gb == null ? "pt_" + typed.get(f) : bridgeGivingBack(f, gb[0], c, args);
-                return result(f, pt + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
+                E call = result(f, pt + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
+                E inl = gb == null && args.isEmpty() ? inlineReturn(f, new E(recv, r.t.nonNone()), call) : null;
+                return inl != null ? inl : call;
             }
             String key = groupKey(a.attr, args.size(), r.t.cls);
             List<Infer.Fn> g = groups.get(key);
