@@ -184,6 +184,18 @@
       ]
     },
     {
+      "id": "fold-layout",
+      "category": "Animation and navigation",
+      "name": "Fold-aware layouts",
+      "description": "Checks layouts adapting with animation as a book, table-top or flip foldable changes posture.",
+      "tests": [
+        "FoldAvoidingGridScreenshotTest",
+        "FoldBookOpenScreenshotTest",
+        "FoldFlipGridScreenshotTest",
+        "FoldTableTopScreenshotTest"
+      ]
+    },
+    {
       "id": "layout-animation",
       "category": "Animation and navigation",
       "name": "Animated layout changes",
@@ -1302,6 +1314,22 @@
     {
       "pattern": "AnimateUnlayoutScreenshotTest",
       "test": "AnimateUnlayoutScreenshotTest"
+    },
+    {
+      "pattern": "FoldAvoidingGridScreenshotTest",
+      "test": "FoldAvoidingGridScreenshotTest"
+    },
+    {
+      "pattern": "FoldBookOpenScreenshotTest",
+      "test": "FoldBookOpenScreenshotTest"
+    },
+    {
+      "pattern": "FoldFlipGridScreenshotTest",
+      "test": "FoldFlipGridScreenshotTest"
+    },
+    {
+      "pattern": "FoldTableTopScreenshotTest",
+      "test": "FoldTableTopScreenshotTest"
     },
     {
       "pattern": "SmoothScrollScreenshotTest",

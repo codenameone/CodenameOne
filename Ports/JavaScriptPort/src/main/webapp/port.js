@@ -4083,12 +4083,18 @@ function resolveCurrentTranslatedMethod(methodIds, ownerClassName, fallbackSymbo
   }
   return null;
 }
+// A class-name prefix is not a type test: "com_codename1_ui_Form" also prefixes Form's own inner
+// classes (Form$PostureListener), and treating one of those as the form sent Form.addComponent
+// to a listener whose content pane the fallback then rebuilt with a FlowLayout.
+function isFormInstance(value) {
+  return !!(value && value.__class && jvm.instanceOf(value, "com_codename1_ui_Form"));
+}
 function isLikelyFormObject(value) {
   if (!value || typeof value !== "object") {
     return false;
   }
   const classId = value.__class ? String(value.__class) : "";
-  if (classId.indexOf("com_codename1_ui_Form") === 0 || classId.indexOf("com_codename1_ui_Dialog") === 0) {
+  if (isFormInstance(value)) {
     return true;
   }
   const classDef = value.__classDef;
@@ -4887,12 +4893,12 @@ bindCiFallbackWithMethodId("Form.addComponentNullContentPaneGuard", formAddCompo
   }
   let effectiveSelf = __cn1ThisObject;
   let receiverRemapField = null;
-  if (!(effectiveSelf && effectiveSelf.__class && effectiveSelf.__class.indexOf("com_codename1_ui_Form") === 0) && effectiveSelf && typeof effectiveSelf === "object") {
+  if (!(isFormInstance(effectiveSelf)) && effectiveSelf && typeof effectiveSelf === "object") {
     const keys = Object.keys(effectiveSelf);
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
       const value = effectiveSelf[key];
-      if (value && value.__class && value.__class.indexOf("com_codename1_ui_Form") === 0) {
+      if (isFormInstance(value)) {
         effectiveSelf = value;
         receiverRemapField = key;
         break;
@@ -4902,7 +4908,7 @@ bindCiFallbackWithMethodId("Form.addComponentNullContentPaneGuard", formAddCompo
   if (receiverRemapField) {
     emitDiagLine("PARPAR:DIAG:FALLBACK:formAddComponent:receiverRemap=" + receiverRemapField);
   }
-  if (effectiveSelf && effectiveSelf.__class && effectiveSelf.__class.indexOf("com_codename1_ui_Form") === 0) {
+  if (isFormInstance(effectiveSelf)) {
     emitDiagLine(
       "PARPAR:DIAG:FALLBACK:formAddComponent:receiver="
       + effectiveSelf.__class
