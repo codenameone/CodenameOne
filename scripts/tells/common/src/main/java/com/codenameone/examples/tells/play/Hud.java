@@ -149,13 +149,6 @@ public final class Hud extends Component {
             g.setColor(Art.GOLD);
             g.drawString(chips, x + (w - small.stringWidth(chips)) / 2, y + pad / 2 + name.getHeight());
             g.setAlpha(255);
-            if (s.dealer) {
-                int d = small.getHeight();
-                g.setColor(Art.TEXT);
-                g.fillArc(x + w - d / 2, y - d / 2, d, d, 0, 360);
-                g.setColor(Art.BG);
-                g.drawString("D", x + w - small.stringWidth("D") / 2, y - d / 2);
-            }
             String status = s.away ? "AWAY" : s.status;
             if (status != null) {
                 g.setFont(small);

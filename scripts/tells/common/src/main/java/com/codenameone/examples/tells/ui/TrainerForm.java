@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.tells.ui;
 
+import com.codename1.components.SpanLabel;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
@@ -25,6 +26,7 @@ import com.codename1.ui.Container;
 import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Label;
+import com.codename1.ui.layouts.GridLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
 import com.codename1.ui.layouts.BorderLayout;
@@ -163,16 +165,25 @@ public class TrainerForm extends PlayForm {
     @Override
     protected void extraResult(Container card, Table t) {
         if (!watching) {
-            card.add(new Label("No camera: no grade this time", "Muted"));
+            card.add(new Label("No camera, so no grade this time", "SheetNote"));
             return;
         }
         int c = analyzer.composure();
-        card.add(new Label("Poker face " + FaceTellAnalyzer.grade(c) + "  (" + c + ")", "Accent"));
+        Container row = new Container(new GridLayout(1, 2), "StatRow");
+        row.add(stat(FaceTellAnalyzer.grade(c), "POKER FACE"));
+        row.add(stat(String.valueOf(c), "COMPOSURE"));
+        card.add(row);
         FaceTellAnalyzer.Reaction worst = analyzer.worst();
+        String line = null;
         if (worst != null && worst.size > 2.2) {
-            card.add(new Label("Biggest tell: " + worst.label, "CardText"));
+            line = "Your biggest tell: " + worst.label;
         } else if (analyzer.reactionCount() > 0) {
-            card.add(new Label("Stone cold. The bots learned nothing.", "CardText"));
+            line = "Stone cold. The bots learned nothing.";
+        }
+        if (line != null) {
+            SpanLabel l = new SpanLabel(line, "SheetNote");
+            l.setTextBlockAlign(CENTER);
+            card.add(l);
         }
     }
 

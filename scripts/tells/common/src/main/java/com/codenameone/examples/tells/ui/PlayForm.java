@@ -18,6 +18,9 @@
  */
 package com.codenameone.examples.tells.ui;
 
+import com.codename1.components.SpanLabel;
+import com.codename1.ui.util.UITimer;
+import com.codenameone.examples.tells.api.ScoreBounds;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Container;
@@ -139,39 +142,72 @@ public class PlayForm extends Form implements LocalDriver.Screen {
         });
     }
 
-    /// The end-of-session card: the chips, a note (a new best, a rank), the
-    /// way on.
+    /// The end-of-session sheet: what you walked away with, how that
+    /// compares to the buy-in, three numbers worth knowing, and the way on.
     public void showOver(Table t, String note) {
-        Container card = new Container(BoxLayout.y(), "Card");
+        Container card = new Container(BoxLayout.y(), "Sheet");
         String title;
         if (t.score() == 0) {
-            title = "Busted!";
-        } else if (t.score() >= Table.SEATS * 1000) {
+            title = "Busted";
+        } else if (t.score() >= Table.SEATS * ScoreBounds.STARTING_STACK) {
             title = "You own this table";
         } else {
             title = "Cashed out";
         }
-        card.add(new Label(title, "CardTitle"));
-        card.add(new Label(Hud.format(t.score()) + " chips", "BigScore"));
-        card.add(new Label(t.hands + " hands  -  " + t.wins + " won  -  " + t.seconds() / 60 + " min", "CardText"));
-        if (t.biggestPot > 0) {
-            card.add(new Label("Biggest pot " + Hud.format(t.biggestPot), "CardText"));
-        }
+        card.add(new Label(mode == Table.TRAINER ? "TRAINING COMPLETE" : "SESSION OVER", "Eyebrow"));
+        card.add(new Label(title, "SheetTitle"));
+        final long score = t.score();
+        final Label number = new Label(Hud.format(0), "ResultNumber");
+        card.add(number);
+        card.add(new Label("chips", "ResultUnit"));
+        long delta = score - ScoreBounds.STARTING_STACK;
+        Label pill = new Label(delta == 0 ? "Even with the buy-in"
+                : (delta > 0 ? "+" : "-") + Hud.format(Math.abs(delta)) + " on the buy-in",
+                delta > 0 ? "DeltaUp" : delta < 0 ? "DeltaDown" : "DeltaEven");
+        card.add(FlowLayout.encloseCenter(pill));
+        Container stats = new Container(new GridLayout(1, 3), "StatRow");
+        stats.add(stat(String.valueOf(t.hands), t.hands == 1 ? "HAND" : "HANDS"));
+        stats.add(stat(String.valueOf(t.wins), "WON"));
+        stats.add(stat(t.biggestPot > 0 ? Hud.format(t.biggestPot) : "-", "BEST POT"));
+        card.add(stats);
         extraResult(card, t);
         if (note != null) {
-            card.add(new Label(note, "Accent"));
+            SpanLabel n = new SpanLabel(note, "SheetNote");
+            n.setTextBlockAlign(CENTER);
+            card.add(n);
         }
-        Button again = new Button("Deal again");
+        Button again = new Button("Deal again", "SheetPrimary");
         again.setName("again");
         again.addActionListener(e -> Runs.play(mode));
-        Button home = new Button("Lobby", "Secondary");
+        Button home = new Button("Back to lobby", "SheetLink");
         home.setName("menuFromResult");
         home.addActionListener(e -> {
             stopTable();
             Nav.home();
         });
-        card.add(BoxLayout.encloseX(again, home));
+        card.add(again).add(home);
         showOverlay(card);
+        countUp(number, score);
+    }
+
+    /// One figure over its caption, for the stats row.
+    protected static Container stat(String value, String caption) {
+        return BoxLayout.encloseY(new Label(value, "StatValue"), new Label(caption, "StatLabel"));
+    }
+
+    /// Rolls the label up to `target` over about a second, fast then slow.
+    private void countUp(final Label number, final long target) {
+        final long start = System.currentTimeMillis();
+        final UITimer[] timer = new UITimer[1];
+        timer[0] = UITimer.timer(16, true, this, () -> {
+            float k = Math.min(1f, (System.currentTimeMillis() - start) / 1100f);
+            float eased = 1 - (1 - k) * (1 - k) * (1 - k);
+            number.setText(Hud.format((long) (target * eased)));
+            number.getParent().revalidateLater();
+            if (k >= 1) {
+                timer[0].cancel();
+            }
+        });
     }
 
     /// Room for a subclass's line on the result card (the trainer's grade).
@@ -188,20 +224,21 @@ public class PlayForm extends Form implements LocalDriver.Screen {
             return;
         }
         view.pause();
-        Container card = new Container(BoxLayout.y(), "Card");
-        card.add(new Label("Taking a breather", "CardTitle"));
-        Button resume = new Button("Back to the table");
+        Container card = new Container(BoxLayout.y(), "Sheet");
+        card.add(new Label("PAUSED", "Eyebrow"));
+        card.add(new Label("Taking a breather", "SheetTitle"));
+        Button resume = new Button("Back to the table", "SheetPrimary");
         resume.setName("resume");
         resume.addActionListener(e -> {
             hideOverlay();
             view.resume();
         });
-        Button sound = new Button(Sfx.isMuted() ? "Sound on" : "Sound off", "Secondary");
+        Button sound = new Button(Sfx.isMuted() ? "Sound on" : "Sound off", "SheetSecondary");
         sound.addActionListener(e -> {
             Sfx.setMuted(!Sfx.isMuted());
             sound.setText(Sfx.isMuted() ? "Sound on" : "Sound off");
         });
-        Button cash = new Button("Cash out", "Secondary");
+        Button cash = new Button("Cash out", "SheetLink");
         cash.setName("cashOut");
         cash.addActionListener(e -> {
             hideOverlay();
@@ -220,6 +257,9 @@ public class PlayForm extends Form implements LocalDriver.Screen {
         overlay.add(BorderLayout.CENTER, card);
         layers.add(overlay);
         layers.revalidate();
+        // The sheet rises into place over the dimmed table.
+        card.setY(card.getY() + CN.convertToPixels(24));
+        overlay.animateLayout(380);
     }
 
     protected void hideOverlay() {

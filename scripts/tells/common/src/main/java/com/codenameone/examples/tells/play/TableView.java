@@ -133,7 +133,11 @@ public class TableView extends GameView {
     /// A card on the table. Its place is a seat-relative spot that is turned
     /// into world space every frame, so a rotation of the phone moves it.
     final class CardBody {
+        /// The back, and the face glued to it back to back: two quads, each
+        /// culled from behind, so whichever side faces the camera is the one
+        /// drawn and a flip never swaps a texture mid-turn.
         Model model;
+        Model front;
         Card card;
         /// -1 for the board, else the seat it belongs to.
         int seat;
@@ -161,7 +165,7 @@ public class TableView extends GameView {
             int n = amount <= 0 ? 0 : Math.min(12, 1 + (int) (com.codename1.util.MathUtil.log(amount / 5.0 + 1) * 2.2));
             while (discs.size() < n) {
                 Model m = new Model(disc, chipMaterials[discs.size() % chipMaterials.length]);
-                m.setScale(0.17f, 0.035f, 0.17f);
+                m.setScale(0.17f, 0.04f, 0.17f);
                 addModel(m);
                 discs.add(m);
             }
@@ -432,11 +436,19 @@ public class TableView extends GameView {
     protected void onSetup(GraphicsDevice device) {
         this.device = device;
         quad = Primitives.quad(device, 1f);
-        disc = Primitives.sphere(device, 1f, 6, 18, false);
-        backMaterial = textured(Paint.back(backStyle));
-        int[] chipColors = {0xffe8e4dc, 0xffc8202c, 0xff1f5fbf, 0xff1a1a1a};
+        disc = ChipMesh.create(40);
+        backMaterial = cardMaterial(Paint.back(backStyle));
+        // Every face is painted now, not at its first flip, so a turn never
+        // waits on a paint and an upload.
+        for (int id = 0; id < 52; id++) {
+            face(Card.of(id));
+        }
+        // Ivory, oxblood, navy and black clay, each with its edge inserts.
+        int[] chipColors = {0xe6e0d2, 0x8a1d2a, 0x1e3a68, 0x17191e};
         for (int i = 0; i < chipColors.length; i++) {
-            chipMaterials[i] = new Material(Material.Type.PHONG).setColor(chipColors[i]).setShininess(24);
+            chipMaterials[i] = new Material(Material.Type.PHONG).setColor(0xffffffff).setShininess(12)
+                    .setTexture(device.createTexture(Paint.chip(chipColors[i])))
+                    .setRenderState(RenderState.opaque().setCullMode(RenderState.CullMode.NONE));
         }
         getLight().setDirection(-0.3f, -1f, -0.4f).setAmbientColor(0xff606060);
         floor = new Model(quad, textured(Paint.floor(venue, 256, 256)));
@@ -445,7 +457,9 @@ public class TableView extends GameView {
         addModel(wall);
         felt = new Model(quad, textured(Paint.felt(venue, 640, 440)));
         addModel(felt);
-        button = new Model(disc, new Material(Material.Type.PHONG).setColor(0xfff7f2e0));
+        button = new Model(disc, new Material(Material.Type.PHONG).setColor(0xffffffff).setShininess(20)
+                .setTexture(device.createTexture(Paint.dealer()))
+                .setRenderState(RenderState.opaque().setCullMode(RenderState.CullMode.NONE)));
         button.setScale(0.16f, 0.03f, 0.16f);
         addModel(button);
         for (int i = 0; i < SEATS; i++) {
@@ -595,23 +609,28 @@ public class TableView extends GameView {
             if (c.delay > 0) {
                 c.delay -= dt;
                 c.model.setVisible(false);
+                c.front.setVisible(false);
                 continue;
             }
             c.model.setVisible(true);
+            c.front.setVisible(true);
             if (c.t < 1) {
                 c.t = Math.min(1, c.t + dt / c.flight);
             }
-            if (c.flip != c.flipTarget && c.t > 0.6f) {
-                float step = dt * 540;
-                c.flip = c.flip < c.flipTarget ? Math.min(c.flipTarget, c.flip + step)
-                        : Math.max(c.flipTarget, c.flip - step);
+            if (c.flip != c.flipTarget && c.t > 0.75f) {
+                // Ease out: quick off the felt, settling softly at the end.
+                float diff = c.flipTarget - c.flip;
+                float step = Math.max(dt * 90, Math.abs(diff) * Math.min(1, dt * 9));
+                c.flip = diff > 0 ? Math.min(c.flipTarget, c.flip + step) : Math.max(c.flipTarget, c.flip - step);
             }
             if (c.mucked) {
                 c.fade -= dt * 2.4f;
                 if (c.fade <= 0) {
                     removeModel(c.model);
+                    removeModel(c.front);
                     cards.remove(i);
                     c.model = null;
+                    c.front = null;
                     spare.add(c);
                     continue;
                 }
@@ -658,13 +677,16 @@ public class TableView extends GameView {
         float x = c.fromX + (tx - c.fromX) * t;
         float z = c.fromZ + (tz - c.fromZ) * t;
         float y = c.fromY + (ty - c.fromY) * t + (float) Math.sin(Math.PI * t) * 0.6f;
-        float lift = (float) Math.sin(Math.toRadians(c.flip)) * 0.25f * scale;
+        float lift = (float) Math.sin(Math.toRadians(c.flip)) * 0.3f * scale;
         float spin = (1 - t) * c.spin;
-        boolean faceUp = c.flip > 90 && c.card != null;
-        float f = faceUp ? c.flip - 180 : Math.min(c.flip, 90);
-        c.model.setMaterial(faceUp ? face(c.card) : backMaterial);
-        c.model.setPosition(x, y + lift, z).setRotation(-90 + tilt + f, yaw + spin, 0)
-                .setScale(CARD_W * scale, CARD_H * scale, 1);
+        // One continuous turn about the card's own width: the back lies at
+        // -90 and turns away, the face starts 180 behind it and ends at -90.
+        float ax = -90 + tilt - c.flip;
+        float sx = CARD_W * scale;
+        float sy = CARD_H * scale;
+        c.model.setPosition(x, y + lift, z).setRotation(ax, yaw + spin, 0).setScale(sx, sy, 1);
+        c.front.setPosition(x, y + lift, z).setRotation(ax + 180, yaw + spin, 0).setScale(sx, sy, 1);
+        c.front.setMaterial(c.card != null ? face(c.card) : backMaterial);
     }
 
     private void animateFlights(float dt) {
@@ -732,6 +754,9 @@ public class TableView extends GameView {
         b.model = new Model(quad, backMaterial);
         b.model.setVisible(false);
         addModel(b.model);
+        b.front = new Model(quad, card != null ? face(card) : backMaterial);
+        b.front.setVisible(false);
+        addModel(b.front);
         b.card = card;
         b.seat = seat;
         b.index = index;
@@ -794,7 +819,7 @@ public class TableView extends GameView {
 
     private void celebrate(int amount) {
         if (coins != null) {
-            coins.setColor(0xffffd34a);
+            coins.setColor(0xffd6b46a);
             coins.burst(0, 0.4f, rz * 0.6f, Math.min(120, 20 + amount / 20));
         }
     }
@@ -824,10 +849,19 @@ public class TableView extends GameView {
         Integer key = Integer.valueOf(c.id());
         Material m = faces.get(key);
         if (m == null) {
-            m = textured(Paint.face(c));
+            m = cardMaterial(Paint.face(c));
             faces.put(key, m);
         }
         return m;
+    }
+
+    /// A card side: blended for its round corners, but writing depth, so
+    /// two overlapping cards keep a fixed order instead of trading places
+    /// from one frame to the next.
+    private Material cardMaterial(Image image) {
+        Texture t = device.createTexture(image);
+        return new Material(Material.Type.UNLIT).setColor(0xffffffff).setTexture(t)
+                .setRenderState(RenderState.transparent().setDepthWrite(true));
     }
 
     private Material textured(Image image) {

@@ -230,6 +230,44 @@ public final class Paint {
         return img;
     }
 
+    // ---- chips ---------------------------------------------------------------
+
+    /// A chip face: the body colour, six edge inserts in white, a fine inlay
+    /// ring and a lighter centre, like a weighted clay casino chip.
+    public static Image chip(int color) {
+        int n = 128;
+        Image img = Image.createImage(n, n, 0xff000000 | color);
+        Graphics g = smooth(img);
+        g.setColor(color);
+        g.fillRect(0, 0, n, n);
+        g.setColor(0xf2efe8);
+        for (int i = 0; i < 6; i++) {
+            int a = i * 60 - 12;
+            g.fillArc(2, 2, n - 4, n - 4, a, 24);
+        }
+        g.setColor(color);
+        g.fillArc(16, 16, n - 32, n - 32, 0, 360);
+        g.setColor(brighten(color, 40));
+        g.drawArc(22, 22, n - 44, n - 44, 0, 360);
+        g.setColor(brighten(color, 18));
+        g.fillArc(30, 30, n - 60, n - 60, 0, 360);
+        return img;
+    }
+
+    /// The dealer button: an ivory puck with a black "D".
+    public static Image dealer() {
+        int n = 128;
+        Image img = Image.createImage(n, n, 0xfff3f0e8);
+        Graphics g = smooth(img);
+        g.setColor(0xc9c3b6);
+        g.drawArc(10, 10, n - 20, n - 20, 0, 360);
+        Font f = Art.titlePx(64);
+        g.setFont(f);
+        g.setColor(BLACK);
+        g.drawString("D", (n - f.stringWidth("D")) / 2, (n - f.getHeight()) / 2);
+        return img;
+    }
+
     // ---- the room ------------------------------------------------------------
 
     /// The table top: an oval of felt lit from above, a fine gold betting
@@ -254,8 +292,8 @@ public final class Paint {
         g.setAlpha(120);
         int in = rail + Math.min(w, h) / 9;
         g.drawArc(in, in, w - in * 2, h - in * 2, 0, 360);
-        g.setAlpha(40);
-        Font f = Art.titlePx(Math.max(14, h / 12));
+        g.setAlpha(22);
+        Font f = Art.bodyPx(Math.max(12, h / 18));
         g.setFont(f);
         g.setColor(0xffffff);
         String mark = "T E L L S";

@@ -343,3 +343,123 @@ FacePreview {
     border-radius: 3mm;
     margin: 2mm;
 }
+/* The sheets over the table: result and pause. Centered, airy, one action. */
+Sheet {
+    background-color: var(--surface);
+    border: 0.15mm solid var(--line);
+    border-radius: 4mm;
+    padding: 6mm 5mm 4mm 5mm;
+    margin: 0 5mm 0 5mm;
+}
+Eyebrow {
+    font-family: "native:MainBold";
+    font-size: 2.4mm;
+    color: var(--gold);
+    text-align: center;
+    background-color: transparent;
+    margin: 0 0 1mm 0;
+}
+SheetTitle {
+    font-family: "native:MainBold";
+    font-size: 5.6mm;
+    color: var(--text);
+    text-align: center;
+    background-color: transparent;
+    margin: 0 0 4mm 0;
+}
+ResultNumber {
+    font-family: "native:MainLight";
+    font-size: 14mm;
+    color: var(--text);
+    text-align: center;
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+ResultUnit {
+    font-size: 3mm;
+    color: var(--muted);
+    text-align: center;
+    background-color: transparent;
+    margin: 0 0 2mm 0;
+}
+DeltaUp, DeltaDown, DeltaEven {
+    font-family: "native:MainBold";
+    font-size: 2.8mm;
+    border-radius: 3mm;
+    padding: 1mm 2.6mm 1mm 2.6mm;
+}
+DeltaUp {
+    color: var(--good);
+    background-color: rgba(47, 191, 134, 0.14);
+}
+DeltaEven {
+    color: var(--muted);
+    background-color: var(--surface-2);
+}
+DeltaDown {
+    color: var(--danger);
+    background-color: rgba(229, 72, 77, 0.14);
+}
+StatRow {
+    background-color: transparent;
+    border-top: 0.15mm solid var(--line);
+    border-bottom: 0.15mm solid var(--line);
+    padding: 3mm 0 3mm 0;
+    margin: 5mm 0 4mm 0;
+}
+StatValue {
+    font-family: "native:MainBold";
+    font-size: 4.6mm;
+    color: var(--text);
+    text-align: center;
+    background-color: transparent;
+}
+StatLabel {
+    font-family: "native:MainBold";
+    font-size: 2.2mm;
+    color: var(--muted);
+    text-align: center;
+    background-color: transparent;
+}
+SheetNote, SheetNoteText {
+    font-size: 3.1mm;
+    color: var(--muted);
+    text-align: center;
+    background-color: transparent;
+    margin: 0 0 3mm 0;
+}
+SheetPrimary {
+    font-family: "native:MainBold";
+    font-size: 3.7mm;
+    color: var(--on-gold);
+    background-color: var(--gold);
+    border-radius: 2.6mm;
+    padding: 3.2mm;
+    margin: 1mm 0 1mm 0;
+    text-align: center;
+}
+SheetPrimary.pressed {
+    background-color: var(--gold-dark);
+}
+SheetSecondary {
+    font-size: 3.5mm;
+    color: var(--text);
+    background-color: var(--surface-2);
+    border: 0.15mm solid var(--line);
+    border-radius: 2.6mm;
+    padding: 3mm;
+    margin: 1mm 0 1mm 0;
+    text-align: center;
+}
+SheetLink {
+    font-size: 3.4mm;
+    color: var(--muted);
+    background-color: transparent;
+    padding: 2.6mm;
+    margin: 0;
+    text-align: center;
+}
+SheetLink.pressed {
+    color: var(--text);
+}
