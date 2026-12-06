@@ -2543,9 +2543,22 @@ public final class DocumentLayout {
     /// turned line, so its height is 0 and its width is the line's thickness.
     public float[] caretRect(TextPosition position) {
         float[] fallback = null;
+        float[] floating = null;
         for (int p = 0; p < pages.size(); p++) {
             for (LayoutItem it : pages.get(p).getItems()) {
                 if (!position.paragraphId.equals(it.paragraphId)) {
+                    continue;
+                }
+                if (it.picture != null && it.picture.isFloating()) {
+                    // a floating drawing sits wherever its anchor put it, not on the
+                    // paragraph's line: the caret beside it stood at the drawing's left
+                    // edge, far from the line it types into (the start of a centred or
+                    // right-to-left line). It is the caret's place only when the
+                    // paragraph has no line item at all.
+                    if (floating == null && position.offset >= it.start
+                            && position.offset <= it.start + 1) {
+                        floating = caretAt(p, position.offset > it.start ? it.width : 0, it);
+                    }
                     continue;
                 }
                 int len = it.kind == LayoutItem.TEXT ? it.field != null ? 1
@@ -2567,7 +2580,7 @@ public final class DocumentLayout {
                 }
             }
         }
-        return fallback;
+        return fallback != null ? fallback : floating;
     }
 
     /// The caret beside `it`: as tall as the item for text, one line of text standing

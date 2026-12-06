@@ -533,6 +533,54 @@ public final class DrawingShape {
         float width(String s);
     }
 
+    /// Measures text at a given font size, for `fittedTextSize`.
+    interface SizedMetrics {
+        /// The widths of text in a font of `size` pixels.
+        Widths at(int size);
+
+        /// The height of one line in a font of `size` pixels.
+        int lineHeight(int size);
+    }
+
+    /// The font size a text box's text is painted at, in pixels: `size` unless the text,
+    /// wrapped to the box, runs past the box's bottom onto whatever follows it. Word sizes
+    /// the box from its own font metrics, and the text it laid out on one line can wrap
+    /// here when the fallback font is wider, painting its second line over the next
+    /// block. Such text is shrunk until its wrapped lines fit the box again, or until it
+    /// is no longer wrapped at all (a paragraph per line), whichever comes first. Shapes
+    /// that are not text boxes, and text that fits, keep `size`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `size`: the size the text asks for, in pixels
+    /// - `innerWidth`: the box's width less its left and right insets
+    /// - `innerHeight`: the box's height less its top and bottom insets
+    /// - `m`: the measurements
+    ///
+    /// #### Returns
+    ///
+    /// the size to paint at
+    int fittedTextSize(int size, float innerWidth, float innerHeight, SizedMetrics m) {
+        if (!textBox || text.length() == 0 || innerWidth <= 0 || innerHeight <= 0) {
+            return size;
+        }
+        int paragraphs = 1;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == '\n') {
+                paragraphs++;
+            }
+        }
+        int s = size;
+        while (s > 4) {
+            int n = lines(text, innerWidth, m.at(s)).size();
+            if (n <= paragraphs || n * m.lineHeight(s) <= innerHeight) {
+                return s;
+            }
+            s = Math.max(4, Math.min(s - 1, Math.round(s * 0.92f)));
+        }
+        return 4;
+    }
+
     /// The text broken into lines no wider than `max`: at newlines, and between words.
     static java.util.List<String> lines(String text, float max, Widths w) {
         java.util.List<String> out = new java.util.ArrayList<String>();

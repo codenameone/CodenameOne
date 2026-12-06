@@ -3186,8 +3186,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     }
 
     // a tap in the edited drawing places its caret, outside leaves the mode; a double tap on a
-    // drawing that holds text starts editing it
-    private boolean shapeTap(int x, int y, boolean doubleTap) {
+    // drawing that holds text starts editing it, and so does a single tap on a text box, as
+    // in Word: a text box is there to be typed in, and a title in one could not be clicked into
+    boolean shapeTap(int x, int y, boolean doubleTap) {
         if (shapeEditId != null) {
             int at = shapeTextOffsetAt(x, y);
             if (at >= 0) {
@@ -3196,12 +3197,13 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             }
             closeShapeText();
         }
-        if (doubleTap && editable) {
+        if (editable) {
             DocumentLayout l = getLayout();
             for (int p = 0; p < l.getPageCount(); p++) {
                 for (LayoutItem it : l.getPage(p).getItems()) {
                     if (it.kind != LayoutItem.PICTURE || it.picture == null || it.picture.shape == null
-                            || !it.picture.isFloating() || it.paragraphId == null) {
+                            || !it.picture.isFloating() || it.paragraphId == null
+                            || !doubleTap && !it.picture.shape.textBox) {
                         continue;
                     }
                     int[] b = itemBounds(p, it);

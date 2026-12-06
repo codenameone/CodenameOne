@@ -946,7 +946,6 @@ final class DocTabs {
     }
 
     String wordCount() {
-        int words = 0;
         int chars = 0;
         int noSpaces = 0;
         int paragraphs = 0;
@@ -955,20 +954,16 @@ final class DocTabs {
             if (t.trim().length() > 0) {
                 paragraphs++;
             }
-            boolean in = false;
             for (int i = 0; i < t.length(); i++) {
                 char ch = t.charAt(i);
-                boolean letter = ch > ' ' && ch != '\u00a0';
                 chars++;
-                if (letter) {
+                if (ch > ' ' && ch != '\u00a0') {
                     noSpaces++;
                 }
-                if (letter && !in) {
-                    words++;
-                }
-                in = letter;
             }
         }
+        // tables, text boxes and shapes too, as the status bar counts them
+        int words = DocFormat.words(doc().blocks);
         int pages = view.getLayout() == null ? 1 : Math.max(1, view.getLayout().getPageCount());
         return "Pages: " + pages + "\nWords: " + words + "\nCharacters (no spaces): " + noSpaces
                 + "\nCharacters (with spaces): " + chars + "\nParagraphs: " + paragraphs;

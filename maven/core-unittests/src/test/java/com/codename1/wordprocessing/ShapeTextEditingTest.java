@@ -94,6 +94,22 @@ class ShapeTextEditingTest extends UITestBase {
     }
 
     @Test
+    void aSingleTapInATextBoxStartsEditingIt() {
+        DocumentView v = view(DrawingShape.textBox("abc"));
+        int[] b = null;
+        for (LayoutItem it : v.getLayout().getPage(0).getItems()) {
+            if (it.picture != null && "i1".equals(it.picture.id)) {
+                b = v.itemBounds(0, it);
+            }
+        }
+        assertTrue(b != null);
+        assertTrue(v.shapeTap(b[0] + b[2] / 2, b[1] + 4, false));
+        assertEquals("i1", v.getEditedShapeId());
+        v.typeText("Z");
+        assertTrue(text(v).indexOf('Z') >= 0, text(v));
+    }
+
+    @Test
     void notADrawingIsNotEdited() {
         DocumentView v = view(DrawingShape.textBox("abc"));
         assertFalse(v.editShapeText("nope"));

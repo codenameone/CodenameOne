@@ -675,7 +675,7 @@ public class LayoutPainter {
     public int shapeOffsetAt(DrawingShape s, int x, int y, int w, int h, float scale, int px, int py) {
         float[] frame = shapeFrame(s, x, y, w, h);
         float[] p = rotate(s, x, y, w, h, px, py, true);
-        Font f = shapeFont(s, scale);
+        Font f = shapeFont(s, scale, frame[2], frame[3]);
         List<String> lines = DrawingShape.lines(s.text, frame[2] - 2 * Math.round(7.2f * scale), new FontWidths(f));
         int[] starts = lineStarts(s.text, lines);
         int lh = f.getHeight();
@@ -722,9 +722,25 @@ public class LayoutPainter {
         return new float[] {cx + dx * c - dy * sn, cy + dx * sn + dy * c};
     }
 
-    private Font shapeFont(DrawingShape s, float scale) {
-        TextStyle st = TextStyle.DEFAULT.withSize(s.textSize).withColor(s.textColor).withBold(s.bold);
-        return font(st, Math.max(4, Math.round(s.textSize * scale)));
+    // the shape's font, shrunk when a text box's wrapped text would overflow the box
+    private Font shapeFont(DrawingShape s, float scale, float boxWidth, float boxHeight) {
+        final TextStyle st = TextStyle.DEFAULT.withSize(s.textSize).withColor(s.textColor).withBold(s.bold);
+        int px = Math.max(4, Math.round(s.textSize * scale));
+        if (s.textBox) {
+            px = s.fittedTextSize(px, boxWidth - 2 * Math.round(7.2f * scale),
+                    boxHeight - 2 * Math.round(3.6f * scale), new DrawingShape.SizedMetrics() {
+                        @Override
+                        public DrawingShape.Widths at(int size) {
+                            return new FontWidths(font(st, size));
+                        }
+
+                        @Override
+                        public int lineHeight(int size) {
+                            return font(st, size).getHeight();
+                        }
+                    });
+        }
+        return font(st, px);
     }
 
     private static float shapeTextTop(DrawingShape s, float[] frame, float scale, int total) {
@@ -759,7 +775,7 @@ public class LayoutPainter {
 
     // the caret in the text frame: its top and height, as {x, y, height}
     private float[] shapeCaretInFrame(DrawingShape s, float[] frame, float scale, int offset) {
-        Font f = shapeFont(s, scale);
+        Font f = shapeFont(s, scale, frame[2], frame[3]);
         List<String> lines = DrawingShape.lines(s.text, frame[2] - 2 * Math.round(7.2f * scale), new FontWidths(f));
         int[] starts = lineStarts(s.text, lines);
         int row = 0;
@@ -790,9 +806,7 @@ public class LayoutPainter {
 
     private void paintShapeText(Graphics g, DrawingShape s, int x, int y, int w, int h,
             float scale) {
-        TextStyle st = TextStyle.DEFAULT.withSize(s.textSize).withColor(s.textColor)
-                .withBold(s.bold);
-        Font f = font(st, Math.max(4, Math.round(s.textSize * scale)));
+        Font f = shapeFont(s, scale, w, h);
         int inset = Math.round(7.2f * scale);
         List<String> lines = DrawingShape.lines(s.text, w - 2 * inset, new FontWidths(f));
         int lh = f.getHeight();

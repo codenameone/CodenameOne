@@ -25,8 +25,13 @@ package com.codenameone.office.edit;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.DocumentModel;
 import com.codename1.wordprocessing.DocumentView;
+import com.codename1.wordprocessing.Inline;
 import com.codename1.wordprocessing.Paragraph;
+import com.codename1.wordprocessing.Picture;
+import com.codename1.wordprocessing.RichText;
 import com.codename1.wordprocessing.TextStyle;
+import java.util.ArrayList;
+import java.util.List;
 
 /// Formatting commands of the word processor, shared by its toolbar and the Format menu.
 public final class DocFormat {
@@ -224,20 +229,60 @@ public final class DocFormat {
     ///
     /// the number of words
     public static int words(DocumentModel model) {
-        int n = 0;
+        List<Block> blocks = new ArrayList<Block>();
         for (int i = 0; i < model.size(); i++) {
-            Block b = model.getBlock(i);
-            if (b instanceof Paragraph) {
-                String t = ((Paragraph) b).text.plainText();
-                boolean in = false;
-                for (int c = 0; c < t.length(); c++) {
-                    boolean letter = t.charAt(c) > ' ';
-                    if (letter && !in) {
-                        n++;
-                    }
-                    in = letter;
+            blocks.add(model.getBlock(i));
+        }
+        return words(blocks);
+    }
+
+    /// Counts the words of blocks the way Word does: the text of every paragraph, those
+    /// inside table cells too, and the text of every text box or shape anchored in them.
+    /// Counting top-level paragraphs alone said "1 word" for a document laid out in tables.
+    ///
+    /// #### Parameters
+    ///
+    /// - `blocks`: the blocks
+    ///
+    /// #### Returns
+    ///
+    /// the number of words
+    public static int words(List<Block> blocks) {
+        List<Paragraph> paragraphs = new ArrayList<Paragraph>();
+        DocWalk.collect(blocks, paragraphs);
+        int n = 0;
+        for (Paragraph p : paragraphs) {
+            n += words(p.text.plainText());
+            RichText t = p.text;
+            for (int c = 0; c < t.length(); c++) {
+                Inline o = t.objectAt(c);
+                if (o instanceof Picture && ((Picture) o).shape != null) {
+                    n += words(((Picture) o).shape.text);
                 }
             }
+        }
+        return n;
+    }
+
+    /// Counts the words of a text: runs of characters that are not spaces.
+    ///
+    /// #### Parameters
+    ///
+    /// - `t`: the text
+    ///
+    /// #### Returns
+    ///
+    /// the number of words
+    public static int words(String t) {
+        int n = 0;
+        boolean in = false;
+        for (int c = 0; c < t.length(); c++) {
+            char ch = t.charAt(c);
+            boolean letter = ch > ' ' && ch != '\u00a0' && ch != '\ufffc';
+            if (letter && !in) {
+                n++;
+            }
+            in = letter;
         }
         return n;
     }
