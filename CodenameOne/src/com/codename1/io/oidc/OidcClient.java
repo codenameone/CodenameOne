@@ -119,7 +119,13 @@ public final class OidcClient {
     private String redirectUri;
     /// The IPv4 loopback address a loopback redirect URI may name (RFC 8252, section 7.3).
     private static final String LOOPBACK_ADDRESS = "127.0.0.1"; // NOPMD AvoidUsingHardCodedIP - the loopback interface, by definition
+    /// The loopback redirect URI used by default when the redirect URI is a
+    /// custom scheme and [#setLoopbackRedirectUri(String)] was not called.
+    public static final String DEFAULT_LOOPBACK_REDIRECT_URI = "http://127.0.0.1/oauth2redirect";
+    private static final String DEFAULT_LOOPBACK_PATH = "/oauth2redirect";
     private String loopbackRedirectUri;
+    /// Whether [#setLoopbackRedirectUri(String)] was called, `null` included.
+    private boolean loopbackChosen;
     private String loopbackHost;
     private int loopbackPort;
     private String loopbackPath;
@@ -258,14 +264,20 @@ public final class OidcClient {
     /// is used as before.
     ///
     /// The provider must accept a loopback redirect for this client, on any
-    /// port when the URI names none. Some do not accept one for a client
-    /// registered as a mobile app, so this is off until it is set.
+    /// port when the URI names none.
+    ///
+    /// When this is never called, a client whose [#setRedirectUri(String)]
+    /// is a custom scheme (`com.example.app:/oauth2redirect`) signs in this way
+    /// with [#DEFAULT_LOOPBACK_REDIRECT_URI]: an embedded window cannot be
+    /// sent to a custom scheme. A client with an `http` or `https` redirect
+    /// URI keeps the in-app window unless this is called.
     ///
     /// #### Parameters
     ///
     /// - `loopbackRedirectUri`: `http://127.0.0.1/<path>` or
     ///   `http://localhost/<path>`, optionally with a port, and with no
-    ///   query or fragment. `null` turns the loopback sign-in off.
+    ///   query or fragment. `null` turns the loopback sign-in off, the default
+    ///   for a custom-scheme redirect URI included.
     ///
     /// #### Throws
     ///
@@ -273,6 +285,7 @@ public final class OidcClient {
     public OidcClient setLoopbackRedirectUri(String loopbackRedirectUri) {
         if (loopbackRedirectUri == null) {
             this.loopbackRedirectUri = null;
+            this.loopbackChosen = true;
             return this;
         }
         String prefix = "http://";
@@ -301,6 +314,7 @@ public final class OidcClient {
                     + "or http://localhost/<path>, with no query or fragment: " + loopbackRedirectUri);
         }
         this.loopbackRedirectUri = loopbackRedirectUri;
+        this.loopbackChosen = true;
         this.loopbackHost = host;
         this.loopbackPort = port;
         this.loopbackPath = path;
@@ -409,11 +423,23 @@ public final class OidcClient {
     /// the token set or errors with [OidcException] (e.g. `USER_CANCELLED`,
     /// `STATE_MISMATCH`).
     public AsyncResource<OidcTokens> authorize() {
-        if (loopbackRedirectUri != null) {
+        boolean useLoopback;
+        String host = loopbackHost;
+        int port = loopbackPort;
+        String path = loopbackPath;
+        if (loopbackChosen) {
+            useLoopback = loopbackRedirectUri != null;
+        } else {
+            useLoopback = isCustomScheme(redirectUri);
+            host = LOOPBACK_ADDRESS;
+            port = 0;
+            path = DEFAULT_LOOPBACK_PATH;
+        }
+        if (useLoopback) {
             OidcLoopbackRedirect loopback = SystemBrowser.getLoopbackProvider();
             if (loopback != null && loopback.isSupported()) {
                 requireClient();
-                return authorizeLoopback(loopback);
+                return authorizeLoopback(loopback, host, port, path);
             }
         }
         requireConfigured();
@@ -441,14 +467,12 @@ public final class OidcClient {
     /// [#authorize()] through the default browser: listen, send the browser
     /// to the provider, wait for it to come back, then exchange the code
     /// with the redirect URI the listener answered.
-    private AsyncResource<OidcTokens> authorizeLoopback(final OidcLoopbackRedirect loopback) {
+    private AsyncResource<OidcTokens> authorizeLoopback(final OidcLoopbackRedirect loopback, final String host,
+                                                        final int port, final String path) {
         final LoopbackSignIn out = new LoopbackSignIn();
         final PkceChallenge pkce = PkceChallenge.generate();
         final String state = Util.randomToken(16);
         final String nonce = Util.randomToken(16);
-        final String host = loopbackHost;
-        final int port = loopbackPort;
-        final String path = loopbackPath;
         final long timeout = loopbackTimeoutMillis;
         Runnable task = new Runnable() {
             @Override
@@ -494,6 +518,16 @@ public final class OidcClient {
         };
         new Thread(task, "OidcLoopback").start();
         return out;
+    }
+
+    /// Whether `uri` names a scheme other than `http` and `https`, as a mobile
+    /// app's redirect URI does.
+    static boolean isCustomScheme(String uri) {
+        if (uri == null || uri.indexOf(':') <= 0) {
+            return false;
+        }
+        String scheme = SystemBrowser.schemeOf(uri);
+        return !"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme);
     }
 
     /// A loopback sign-in's result. Cancelling it stops its listener, which

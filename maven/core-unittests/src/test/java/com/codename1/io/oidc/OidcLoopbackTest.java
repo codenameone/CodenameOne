@@ -85,6 +85,7 @@ public class OidcLoopbackTest extends UITestBase {
     @AfterEach
     void uninstall() {
         SystemBrowser.setLoopbackProvider(null);
+        SystemBrowser.setProvider(null);
         TestCodenameOneImplementation.getInstance().clearNetworkMocks();
         TestCodenameOneImplementation.getInstance().clearConnections();
     }
@@ -222,6 +223,77 @@ public class OidcLoopbackTest extends UITestBase {
             }, bad);
         }
         assertSame(c, c.setLoopbackRedirectUri(null));
+    }
+
+    /** A client that never calls setLoopbackRedirectUri. */
+    private OidcClient plainClient(String redirectUri) {
+        return OidcClient.create(OidcConfiguration.newBuilder()
+                        .issuer(ISSUER)
+                        .authorizationEndpoint(AUTH_EP)
+                        .tokenEndpoint(TOKEN_EP)
+                        .build())
+                .setClientId("client-123")
+                .setScopes("email")
+                .setTokenStore(new OidcTestSupport.MemoryStore())
+                .setRedirectUri(redirectUri);
+    }
+
+    @Test
+    void aCustomSchemeRedirectSignsInThroughTheBrowserByDefault() {
+        OidcTestSupport.Outcome<OidcTokens> r = await(plainClient("com.example.app:/oauth2redirect").authorize());
+        assertNull(r.error, String.valueOf(r.error));
+        assertEquals("AT", r.value.getAccessToken());
+        assertEquals("127.0.0.1", loopback.host);
+        assertEquals(0, loopback.port);
+        assertEquals("/oauth2redirect", loopback.path);
+        assertEquals("http://127.0.0.1/oauth2redirect", OidcClient.DEFAULT_LOOPBACK_REDIRECT_URI);
+        assertEquals(BOUND, param(loopback.authUrl, "redirect_uri"));
+        assertEquals(BOUND, param(tokenRequests.get(0), "redirect_uri"));
+    }
+
+    @Test
+    void anHttpsRedirectKeepsItsInAppSignIn() {
+        FakeNative sheet = new FakeNative();
+        SystemBrowser.setProvider(sheet);
+        OidcTestSupport.Outcome<OidcTokens> r = await(plainClient("https://app.example.com/callback").authorize());
+        assertEquals(OidcException.USER_CANCELLED, ((OidcException) r.error).getError());
+        assertNull(loopback.host, "nothing listened");
+        assertEquals("https://app.example.com/callback", param(sheet.authUrl, "redirect_uri"));
+    }
+
+    @Test
+    void nullTurnsTheDefaultOff() {
+        FakeNative sheet = new FakeNative();
+        SystemBrowser.setProvider(sheet);
+        OidcClient c = plainClient("com.example.app:/oauth2redirect").setLoopbackRedirectUri(null);
+        OidcTestSupport.Outcome<OidcTokens> r = await(c.authorize());
+        assertEquals(OidcException.USER_CANCELLED, ((OidcException) r.error).getError());
+        assertNull(loopback.host, "nothing listened");
+        assertEquals("com.example.app:/oauth2redirect", param(sheet.authUrl, "redirect_uri"));
+    }
+
+    @Test
+    void customSchemes() {
+        assertTrue(OidcClient.isCustomScheme("com.example.app:/oauth2redirect"));
+        assertTrue(OidcClient.isCustomScheme("myapp://cb"));
+        assertFalse(OidcClient.isCustomScheme("https://app.example.com/cb"));
+        assertFalse(OidcClient.isCustomScheme("HTTP://127.0.0.1/cb"));
+        assertFalse(OidcClient.isCustomScheme(null));
+        assertFalse(OidcClient.isCustomScheme("no-scheme"));
+    }
+
+    /** A native sheet the user dismisses; keeps the URL it was opened at. */
+    static final class FakeNative implements OidcBrowserNative {
+        volatile String authUrl;
+
+        public boolean isSupported() {
+            return true;
+        }
+
+        public String startAuthorization(String url, String redirectScheme) {
+            authUrl = url;
+            return null;
+        }
     }
 
     /** Listens nowhere; answers with the redirect a provider would send. */
