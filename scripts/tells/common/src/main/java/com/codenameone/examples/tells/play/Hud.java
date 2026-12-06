@@ -71,10 +71,12 @@ public final class Hud extends Component {
     @Override
     public void paint(Graphics g) {
         if (big == null) {
-            big = Art.title(4.4f);
-            mid = Art.title(3.3f);
-            name = Art.title(2.3f);
-            small = Art.body(2.3f);
+            // A desktop window is read from arm's length, not a hand's.
+            float k = CN.isDesktop() ? 1.45f : 1f;
+            big = Art.title(4.4f * k);
+            mid = Art.title(3.3f * k);
+            name = Art.title(2.3f * k);
+            small = Art.body(2.3f * k);
         }
         g.setAntiAliased(true);
         g.setAntiAliasedText(true);

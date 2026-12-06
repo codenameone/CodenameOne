@@ -30,6 +30,13 @@ import java.io.File;
 /// poker face trainer and the shop. It runs only when `tells.demo.dir` names
 /// the directory the file goes to (`record-demo.sh`).
 public class DemoVideoTest extends E2e {
+    /// The tour runs in whichever window the run opened: a phone, or the
+    /// desktop when `record-demo.sh desktop` asked for one.
+    @Override
+    protected boolean desktop() {
+        return desktopRun();
+    }
+
     private SimulatorRecorder recorder;
     private long recordingStarted;
     /// The captions, burned in afterwards by `record-demo.sh` with type the
@@ -51,8 +58,10 @@ public class DemoVideoTest extends E2e {
             return true;
         }
         long length = Long.getLong("tells.demo.seconds", 0L).longValue();
-        File out = new File(dir, "tells-demo-raw.mp4");
-        captionFile = new File(dir, "tells-demo-captions.txt");
+        // The desktop recording is the same tour in a laptop-sized window.
+        String base = desktopRun() ? "tells-demo-desktop" : "tells-demo";
+        File out = new File(dir, base + "-raw.mp4");
+        captionFile = new File(dir, base + "-captions.txt");
         // A player who sees flops: a shark folds too much to film.
         pilot = com.codenameone.examples.tells.poker.Personality.CALLING_STATION;
         try {

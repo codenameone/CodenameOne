@@ -576,7 +576,8 @@ public class TableView extends GameView {
             buildTable();
         }
         double half = Math.tan(Math.toRadians(FOV / 2));
-        float distW = (float) ((rx + 0.75f) / (aspect * half));
+        // Wide, the seats beside the table must fit too, not only the table.
+        float distW = (float) ((rx + (aspect < 1 ? 0.75f : 1.6f)) / (aspect * half));
         float distH = (float) ((rz * 0.95f + 0.6f) / half);
         float dist = Math.max(distW, distH);
         double el = Math.toRadians(ELEVATION);
@@ -609,7 +610,7 @@ public class TableView extends GameView {
                 float bob = seats[i].turn ? (float) Math.sin(time * 6) * 0.03f : 0;
                 // Stood on its edge, leaning back toward the lamp and you.
                 portraits[i].setPosition(portraitX(i), 0.62f + bob, portraitZ(i))
-                        .setRotation(90 - ELEVATION * 0.6f, 0, 0).setScale(0.42f, 0.05f, 0.42f);
+                        .setRotation(90 - ELEVATION * 0.6f, 0, 0).setScale(tokenSize(), 0.05f, tokenSize());
                 portraits[i].setVisible(seats[i].present && !seats[i].away);
             }
             bets[i].place(seatX(i, 0.62f), seatZ(i, 0.62f));
@@ -684,7 +685,8 @@ public class TableView extends GameView {
             tz = Math.min(rz * 0.72f, 2.35f);
             ty = 0.35f + c.index * 0.01f;
             tilt = 42;
-            scale = 1.5f;
+            // Held up in front of you; less so across a wide table.
+            scale = rx > 2 ? 1.05f : 1.5f;
             yaw = c.index == 0 ? 6 : -6;
         } else {
             float off = (c.index - 0.5f) * 0.28f;
@@ -931,6 +933,11 @@ public class TableView extends GameView {
 
     float seatZ(int seat, float k) {
         return (float) (Math.cos(Math.toRadians(seat * 60)) * rz * k);
+    }
+
+    /// Tokens are smaller on a wide table, which the camera sees from nearer.
+    private float tokenSize() {
+        return rx > 2 ? 0.32f : 0.42f;
     }
 
     private float portraitX(int seat) {

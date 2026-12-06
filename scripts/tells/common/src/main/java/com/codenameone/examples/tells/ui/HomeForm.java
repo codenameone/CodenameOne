@@ -85,7 +85,7 @@ public final class HomeForm extends Form {
         // The menu sits low, where a thumb reaches it, and leaves the top of
         // the screen to the table playing behind it.
         Container front = new Container(new BorderLayout());
-        front.add(BorderLayout.SOUTH, menu);
+        front.add(BorderLayout.SOUTH, Ui.capped(menu, 110));
         Component banner = Ads.banner(Ui.adFree());
         if (banner != null) {
             front.add(BorderLayout.SOUTH, FlowLayout.encloseCenter(banner));

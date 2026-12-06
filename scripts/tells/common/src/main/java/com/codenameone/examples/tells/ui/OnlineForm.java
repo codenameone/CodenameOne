@@ -337,7 +337,7 @@ public final class OnlineForm implements TableSocket.Listener {
             }
             corner.add(exit);
             layers.add(BorderLayout.north(corner));
-            layers.add(BorderLayout.south(BoxLayout.encloseY(bar, talk)));
+            layers.add(BorderLayout.south(Ui.capped(BoxLayout.encloseY(bar, talk), 130)));
             add(BorderLayout.CENTER, layers);
             hud.banner(royale ? "Battle royale" : "Private table");
             addShowListener(e -> view.start());

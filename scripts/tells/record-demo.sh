@@ -27,10 +27,19 @@ for _ in $(seq 1 90); do
   sleep 1
 done
 
-JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Xmx2560m -Dtells.server.url=http://localhost:$PORT -Dtells.demo.dir=$OUT -Dtells.demo.seconds=$SECONDS_ONLY -Dtells.e2e.only=DemoVideoTest -Djava.util.prefs.PreferencesFactory=com.codenameone.examples.tells.MemoryPreferences" \
+# TELLS_DEMO_DESKTOP=1 records the desktop window instead of the phone: the
+# simulator is a desktop when its desktopSkin preference says so, seeded into
+# the in-memory preferences so the developer's own simulator is untouched.
+EXTRA=""
+NAME=tells-demo
+if [ "${TELLS_DEMO_DESKTOP:-}" = "1" ]; then
+  EXTRA="-Dtells.e2e.desktop=true -Dtells.e2e.window=${TELLS_DEMO_WINDOW:-1280x720} -Dtells.prefs.seed=desktopSkin=true"
+  NAME=tells-demo-desktop
+fi
+JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} $EXTRA -Xmx2560m -Dtells.server.url=http://localhost:$PORT -Dtells.demo.dir=$OUT -Dtells.demo.seconds=$SECONDS_ONLY -Dtells.e2e.only=DemoVideoTest -Djava.util.prefs.PreferencesFactory=com.codenameone.examples.tells.MemoryPreferences" \
   "$MVN" -B -f "$HERE/pom.xml" -Dcodename1.platform=javase -Ptest verify
 # The captions are burned in afterwards, as real type (tools/finish-demo.py).
-if [ -f "$OUT/tells-demo-raw.mp4" ] && [ -f "$OUT/tells-demo-captions.txt" ]; then
-  python3 -I "$HERE/tools/finish-demo.py" "$OUT/tells-demo-raw.mp4" "$OUT/tells-demo-captions.txt" "$OUT/tells-demo.mp4"
+if [ -f "$OUT/$NAME-raw.mp4" ] && [ -f "$OUT/$NAME-captions.txt" ]; then
+  python3 -I "$HERE/tools/finish-demo.py" "$OUT/$NAME-raw.mp4" "$OUT/$NAME-captions.txt" "$OUT/$NAME.mp4"
 fi
 ls -l "$OUT"

@@ -138,8 +138,9 @@ def main():
         raise SystemExit(__doc__)
     raw, captions, out = sys.argv[1:]
     sw, sh, duration = probe(raw)
-    w = WIDTH
-    h = int(round(sh * WIDTH / sw / 2)) * 2
+    # 1080 wide for a phone; a desktop window keeps up to 1920.
+    w = WIDTH if sh > sw else min(1920, sw - sw % 2)
+    h = int(round(sh * w / sw / 2)) * 2
     rows = []
     with open(captions, encoding='utf-8') as f:
         for line in f:

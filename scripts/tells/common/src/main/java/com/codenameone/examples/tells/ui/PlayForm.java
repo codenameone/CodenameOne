@@ -87,7 +87,7 @@ public class PlayForm extends Form implements LocalDriver.Screen {
         layers = new Container(new LayeredLayout());
         layers.add(view).add(hud);
         layers.add(FlowLayout.encloseRight(pause));
-        layers.add(BorderLayout.south(bar));
+        layers.add(BorderLayout.south(Ui.capped(bar, 130)));
         add(BorderLayout.CENTER, layers);
         hud.banner(view.getVenue().name);
         addShowListener(e -> view.start());
@@ -254,7 +254,7 @@ public class PlayForm extends Form implements LocalDriver.Screen {
     protected void showOverlay(Container card) {
         hideOverlay();
         overlay = new Container(new BorderLayout(BorderLayout.CENTER_BEHAVIOR_CENTER), "Scrim");
-        overlay.add(BorderLayout.CENTER, card);
+        overlay.add(BorderLayout.CENTER, Ui.capped(card, 110));
         layers.add(overlay);
         layers.revalidate();
         // The sheet rises into place over the dimmed table.

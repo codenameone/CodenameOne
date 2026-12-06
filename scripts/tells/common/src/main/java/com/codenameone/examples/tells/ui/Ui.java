@@ -39,6 +39,7 @@ import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
 import com.codename1.ui.layouts.GridLayout;
+import com.codename1.ui.layouts.Layout;
 import com.codename1.ui.plaf.Style;
 import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.util.Resources;
@@ -158,6 +159,35 @@ public final class Ui {
             fit.run();
             f.revalidateLater();
         });
+    }
+
+    /// Holds `c` to at most `mm` millimetres wide, centred, at its own
+    /// height. On a phone it is the full width as before; in a wide desktop
+    /// window a menu, a sheet or the action bar stays a sensible panel
+    /// instead of a strip from one edge of the window to the other.
+    public static Container capped(final Component c, final float mm) {
+        Container box = new Container(new Layout() {
+            @Override
+            public void layoutContainer(Container parent) {
+                Style s = parent.getStyle();
+                int w = parent.getLayoutWidth() - s.getHorizontalPadding();
+                int h = parent.getLayoutHeight() - s.getVerticalPadding();
+                int cw = Math.min(w, CN.convertToPixels(mm));
+                c.setX(s.getPaddingLeftNoRTL() + (w - cw) / 2);
+                c.setY(s.getPaddingTop());
+                c.setWidth(cw);
+                c.setHeight(h);
+            }
+
+            @Override
+            public Dimension getPreferredSize(Container parent) {
+                Dimension d = c.getPreferredSize();
+                Style s = parent.getStyle();
+                return new Dimension(d.getWidth() + s.getHorizontalPadding(), d.getHeight() + s.getVerticalPadding());
+            }
+        });
+        box.add(c);
+        return box;
     }
 
     /// Adds a back command that leaves through `leave`.

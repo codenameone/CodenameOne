@@ -103,7 +103,11 @@ public abstract class E2e extends AbstractTest {
             return true;
         }
         if (desktopRun()) {
-            desktopWindow(1440, 900);
+            // tells.e2e.window=WxH overrides the size: the desktop recording
+            // uses a smaller window, so the 3D view keeps up with the recorder.
+            String size = System.getProperty("tells.e2e.window", "1440x900");
+            int x = size.indexOf('x');
+            desktopWindow(Integer.parseInt(size.substring(0, x)), Integer.parseInt(size.substring(x + 1)));
         }
         return run();
     }
