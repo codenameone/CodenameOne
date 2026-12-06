@@ -196,6 +196,14 @@ need_snapshots() {
 gate "source-gates.yml (all steps)" $RUN $WF/source-gates.yml --job source-gates \
   --all-run-steps --keep-going --base "$BASE"
 
+# pr.yml's first step is a source check that needs no build: classic /**
+# javadoc in the core or CLDC11 fails build-test before Java is even set up.
+# Missing here, it let a PR through every local gate and failed CI in a minute.
+if selected pr; then
+  gate "pr.yml markdown docs" $RUN $WF/pr.yml --job build-test --keep-going --base "$BASE" \
+    --step "Validate Java 25 markdown docs style (CodenameOne + CLDC11)"
+fi
+
 # Not only workflow changes: its golden-plan tests check the CURRENT tree's
 # screenshot tests against docs/website/data/port_status.json, so a new
 # hellocodenameone test or a manifest edit can fail it with no file under
