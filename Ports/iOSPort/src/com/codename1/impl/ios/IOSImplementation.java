@@ -487,6 +487,23 @@ public class IOSImplementation extends CodenameOneImplementation {
 
     private IOSWebRtc webRtc;
 
+    @Override
+    public com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
+        // Null when CN1_INCLUDE_TAP_TO_PAY was off: the builder enables it
+        // only for an app that references com.codename1.payment.terminal.tap,
+        // and only then is StripeTerminal linked.
+        if (tapToPay == null) {
+            IOSTapToPay candidate = new IOSTapToPay();
+            if (!candidate.isTapToPayCompiled()) {
+                return null;
+            }
+            tapToPay = candidate;
+        }
+        return tapToPay;
+    }
+
+    private IOSTapToPay tapToPay;
+
     /// The WebRTC bridge, on the WebRTC framework.
     ///
     /// Unlike [#getCallBridge()] this answers null when the build did not
