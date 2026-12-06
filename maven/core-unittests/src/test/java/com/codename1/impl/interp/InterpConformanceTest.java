@@ -630,7 +630,7 @@ class InterpConformanceTest {
         // differently: an object, an int, a boolean, a NaN double and float
         // (compared by canonical bits, so NaN equals NaN), a nested record and
         // a null. Records need a JDK 16 compiler, which the test JVM may not be.
-        if (Runtime.version().feature() >= 16) {
+        if (javaFeatureVersion() >= 16) {
             out.add(c("Records",
                     "public class Records {"
                     + " record P(String s, int i, boolean b, double d, float f) {}"
@@ -672,5 +672,21 @@ class InterpConformanceTest {
                 "failure differs for " + className
                         + "\n--- jvm ---\n" + jvm
                         + "\n--- interpreter ---\n" + interp);
+    }
+
+    // Runtime.version() is JDK 9+, and this module compiles on JDK 8 (PR CI's
+    // build-test (8) leg), so read the specification version instead: "1.8"
+    // on 8, "16" and up from there.
+    private static int javaFeatureVersion() {
+        String v = System.getProperty("java.specification.version", "1.8");
+        if (v.startsWith("1.")) {
+            v = v.substring(2);
+        }
+        int dot = v.indexOf('.');
+        try {
+            return Integer.parseInt(dot < 0 ? v : v.substring(0, dot));
+        } catch (NumberFormatException e) {
+            return 8;
+        }
     }
 }
