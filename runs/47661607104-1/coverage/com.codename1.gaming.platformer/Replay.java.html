@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Replay.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">Replay.java</span></div><h1>Replay.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+/// Plays a recorded run against a level and reports what happened, which is how a
+/// server verifies a score instead of trusting it.
+///
+/// ```java
+/// import com.codename1.gaming.platformer.*;
+///
+/// // levelJson, seed, upload and claimedTicks arrive with the player's claim
+/// String levelJson = &quot;{\&quot;tileSize\&quot;:16,\&quot;tiles\&quot;:[\&quot;....\&quot;,\&quot;####\&quot;]}&quot;;
+/// long seed = 1;
+/// String upload = new InputLog().encode();
+/// int claimedTicks = 0;
+/// Replay.Result r = Replay.run(LevelData.parse(levelJson), seed, InputLog.decode(upload, 60 * 60 * 15));
+/// if (r.isComplete() &amp;&amp; r.getTicks() == claimedTicks) {
+///     // the time is real
+/// }
+/// ```
+@com.codename1.impl.SharedWithBackend
+public final class Replay {
+    private Replay() {
+    }
+
+    /// The outcome of a replay.
+    public static final class Result {
+        private final boolean complete;
+        private final int ticks;
+        private final int deaths;
+        private final long hash;
+        private final int score;
+        private final int coins;
+        private final int secrets;
+
+        /// Snapshots a world's outcome as it stands, so a client can score the
+        /// run it just watched with the same rules the server applies to the
+        /// replay.
+        ///
+        /// #### Parameters
+        ///
+        /// - `w`: the world, usually finished
+<span class="fc" id="L64">        public Result(PlatformWorld w) {</span>
+<span class="fc" id="L65">            this.complete = w.isComplete();</span>
+<span class="fc" id="L66">            this.ticks = w.getTick();</span>
+<span class="fc" id="L67">            this.deaths = w.getDeaths();</span>
+<span class="fc" id="L68">            this.hash = w.hash();</span>
+<span class="fc" id="L69">            this.score = w.getScore();</span>
+<span class="fc" id="L70">            this.coins = w.getCoins();</span>
+<span class="fc" id="L71">            this.secrets = w.getSecrets();</span>
+<span class="fc" id="L72">        }</span>
+
+        /// The points the run scored in the world (pickups, stomps).
+        ///
+        /// #### Returns
+        ///
+        /// the world score
+        public int getScore() {
+<span class="nc" id="L80">            return score;</span>
+        }
+
+        /// The coins the run collected.
+        ///
+        /// #### Returns
+        ///
+        /// the coin count
+        public int getCoins() {
+<span class="nc" id="L89">            return coins;</span>
+        }
+
+        /// The secrets the run found.
+        ///
+        /// #### Returns
+        ///
+        /// the secret count
+        public int getSecrets() {
+<span class="nc" id="L98">            return secrets;</span>
+        }
+
+        /// Whether the run reached the goal.
+        ///
+        /// #### Returns
+        ///
+        /// true if complete
+        public boolean isComplete() {
+<span class="fc" id="L107">            return complete;</span>
+        }
+
+        /// The tick the goal was reached on, or the log's length if never.
+        ///
+        /// #### Returns
+        ///
+        /// the tick count
+        public int getTicks() {
+<span class="fc" id="L116">            return ticks;</span>
+        }
+
+        /// Deaths during the run.
+        ///
+        /// #### Returns
+        ///
+        /// the death count
+        public int getDeaths() {
+<span class="nc" id="L125">            return deaths;</span>
+        }
+
+        /// The world hash where the replay stopped.
+        ///
+        /// #### Returns
+        ///
+        /// the hash
+        public long getHash() {
+<span class="fc" id="L134">            return hash;</span>
+        }
+    }
+
+    /// Replays a log, stopping at the tick the goal is reached.
+    ///
+    /// #### Parameters
+    ///
+    /// - `level`: the level
+    /// - `seed`: the seed the run used
+    /// - `log`: the recorded input
+    ///
+    /// #### Returns
+    ///
+    /// the outcome
+    public static Result run(LevelData level, long seed, InputLog log) {
+<span class="fc" id="L150">        PlatformWorld w = level.createWorld(seed);</span>
+<span class="fc" id="L151">        int[] in = log.toArray();</span>
+<span class="pc bpc" id="L152" title="2 of 6 branches missed.">        for (int i = 0; i &lt; in.length &amp;&amp; !w.isComplete() &amp;&amp; !w.isGameOver(); i++) {</span>
+<span class="fc" id="L153">            w.step(in[i]);</span>
+        }
+<span class="fc" id="L155">        return new Result(w);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

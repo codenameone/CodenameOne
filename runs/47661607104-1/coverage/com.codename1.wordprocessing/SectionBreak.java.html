@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SectionBreak.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">SectionBreak.java</span></div><h1>SectionBreak.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+/// Starts a new section: the blocks after it, up to the next break, are laid out on the page
+/// this break gives, with its margins, orientation and columns. The blocks before the first
+/// break use the document's own page.
+///
+/// A break that does not start a new page (`continuous`) only changes the columns; the text
+/// before it is balanced across its own columns first, as a word processor does, so a page can
+/// carry a one-column heading over three-column text.
+public final class SectionBreak implements Block {
+    /// The block id.
+    public final String id;
+
+    /// The page of the section that starts here.
+    public final PageSpec page;
+
+    /// Whether the section starts on a new page; false continues on the current one.
+    public final boolean newPage;
+
+    /// Creates a break.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the block id
+    ///
+    /// - `page`: the page of the section that starts here, or null for A4
+    ///
+    /// - `newPage`: whether the section starts on a new page
+<span class="fc" id="L51">    public SectionBreak(String id, PageSpec page, boolean newPage) {</span>
+<span class="pc bpc" id="L52" title="2 of 4 branches missed.">        if (id == null || id.length() == 0) {</span>
+<span class="nc" id="L53">            throw new IllegalArgumentException(&quot;Section break id is required&quot;);</span>
+        }
+<span class="fc" id="L55">        this.id = id;</span>
+<span class="fc bfc" id="L56" title="All 2 branches covered.">        this.page = page == null ? PageSpec.A4 : page;</span>
+<span class="fc" id="L57">        this.newPage = newPage;</span>
+<span class="fc" id="L58">    }</span>
+
+    /// The block id.
+    ///
+    /// #### Returns
+    ///
+    /// the id
+    @Override
+    public String id() {
+<span class="fc" id="L67">        return id;</span>
+    }
+
+    /// Two breaks are equal when their id, page and start are.
+    ///
+    /// #### Parameters
+    ///
+    /// - `o`: the other object
+    ///
+    /// #### Returns
+    ///
+    /// true when equal
+    @Override
+    public boolean equals(Object o) {
+<span class="pc bpc" id="L81" title="1 of 2 branches missed.">        if (!(o instanceof SectionBreak)) {</span>
+<span class="nc" id="L82">            return false;</span>
+        }
+<span class="fc" id="L84">        SectionBreak b = (SectionBreak) o;</span>
+<span class="pc bpc" id="L85" title="3 of 6 branches missed.">        return id.equals(b.id) &amp;&amp; page.equals(b.page) &amp;&amp; newPage == b.newPage;</span>
+    }
+
+    /// A hash consistent with `equals`.
+    ///
+    /// #### Returns
+    ///
+    /// the hash
+    @Override
+    public int hashCode() {
+<span class="nc bnc" id="L95" title="All 2 branches missed.">        return id.hashCode() * 31 + page.hashCode() + (newPage ? 1 : 0);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

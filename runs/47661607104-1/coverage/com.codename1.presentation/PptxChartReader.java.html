@@ -1,0 +1,307 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PptxChartReader.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">PptxChartReader.java</span></div><h1>PptxChartReader.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Table;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Charts and tables for the PowerPoint reader.
+final class PptxChartReader {
+    private static final int MAX_SERIES = 256;
+    private static final int MAX_POINTS = 10000;
+    private static final int MAX_ROWS = 1000;
+    private static final int MAX_COLUMNS = 64;
+
+<span class="fc" id="L38">    private static final String[] KINDS = {&quot;barChart&quot;, &quot;bar3DChart&quot;, &quot;lineChart&quot;,</span>
+        &quot;line3DChart&quot;, &quot;areaChart&quot;, &quot;area3DChart&quot;, &quot;pieChart&quot;, &quot;pie3DChart&quot;, &quot;ofPieChart&quot;,
+        &quot;doughnutChart&quot;, &quot;scatterChart&quot;, &quot;bubbleChart&quot;, &quot;radarChart&quot;};
+
+    private PptxChartReader() {
+    }
+
+    /// A chart from a chart part's root.
+    static ChartElement chart(PptxNode space, String id, String name, float x, float y, float w,
+            float h, PptxReader r) {
+<span class="fc" id="L48">        PptxNode chart = space.child(&quot;chart&quot;);</span>
+<span class="pc bpc" id="L49" title="1 of 2 branches missed.">        PptxNode plot = chart == null ? null : chart.child(&quot;plotArea&quot;);</span>
+<span class="pc bpc" id="L50" title="1 of 2 branches missed.">        if (plot == null) {</span>
+<span class="nc" id="L51">            r.warn(&quot;A chart with no plot area was left out&quot;);</span>
+<span class="nc" id="L52">            return null;</span>
+        }
+<span class="fc" id="L54">        PptxNode type = null;</span>
+<span class="fc" id="L55">        String tname = null;</span>
+<span class="fc bfc" id="L56" title="All 4 branches covered.">        for (int i = 0; i &lt; plot.children.size() &amp;&amp; type == null; i++) {</span>
+<span class="fc" id="L57">            PptxNode c = plot.children.get(i);</span>
+<span class="fc bfc" id="L58" title="All 2 branches covered.">            for (String item : KINDS) {</span>
+<span class="fc bfc" id="L59" title="All 2 branches covered.">                if (item.equals(c.name)) {</span>
+<span class="fc" id="L60">                    type = c;</span>
+<span class="fc" id="L61">                    tname = c.name;</span>
+<span class="fc" id="L62">                    break;</span>
+                }
+            }
+        }
+<span class="pc bpc" id="L66" title="1 of 2 branches missed.">        if (type == null) {</span>
+<span class="nc" id="L67">            r.warn(&quot;A chart of a kind that cannot be converted was left out&quot;);</span>
+<span class="nc" id="L68">            return null;</span>
+        }
+        String kind;
+<span class="fc" id="L71">        boolean stacked = false;</span>
+<span class="pc bpc" id="L72" title="1 of 2 branches missed.">        if (tname.startsWith(&quot;bar&quot;)) {</span>
+<span class="fc" id="L73">            PptxNode dir = type.child(&quot;barDir&quot;);</span>
+<span class="pc bpc" id="L74" title="2 of 4 branches missed.">            kind = dir != null &amp;&amp; &quot;bar&quot;.equals(dir.attr(&quot;val&quot;)) ? ChartElement.BAR</span>
+                    : ChartElement.COLUMN;
+<span class="pc bnc" id="L76" title="All 2 branches missed.">        } else if (tname.startsWith(&quot;line&quot;)) {</span>
+<span class="nc" id="L77">            kind = ChartElement.LINE;</span>
+<span class="nc bnc" id="L78" title="All 2 branches missed.">        } else if (tname.startsWith(&quot;area&quot;)) {</span>
+<span class="nc" id="L79">            kind = ChartElement.AREA;</span>
+<span class="nc bnc" id="L80" title="All 2 branches missed.">        } else if (tname.startsWith(&quot;doughnut&quot;)) {</span>
+<span class="nc" id="L81">            kind = ChartElement.DOUGHNUT;</span>
+<span class="nc bnc" id="L82" title="All 4 branches missed.">        } else if (tname.startsWith(&quot;scatter&quot;) || tname.startsWith(&quot;bubble&quot;)) {</span>
+<span class="nc" id="L83">            kind = ChartElement.SCATTER;</span>
+<span class="nc bnc" id="L84" title="All 2 branches missed.">        } else if (tname.startsWith(&quot;radar&quot;)) {</span>
+<span class="nc" id="L85">            kind = ChartElement.RADAR;</span>
+        } else {
+<span class="nc" id="L87">            kind = ChartElement.PIE;</span>
+        }
+<span class="pc bpc" id="L89" title="3 of 6 branches missed.">        if (tname.indexOf(&quot;3D&quot;) &gt;= 0 || &quot;ofPieChart&quot;.equals(tname) || &quot;bubbleChart&quot;.equals(tname)) {</span>
+<span class="nc" id="L90">            r.warn(&quot;A &quot; + tname + &quot; was read as a flat &quot; + kind + &quot; chart&quot;);</span>
+        }
+<span class="fc" id="L92">        PptxNode grouping = type.child(&quot;grouping&quot;);</span>
+<span class="pc bpc" id="L93" title="1 of 2 branches missed.">        if (grouping != null) {</span>
+<span class="fc" id="L94">            String g = grouping.attr(&quot;val&quot;);</span>
+<span class="pc bpc" id="L95" title="1 of 4 branches missed.">            stacked = &quot;stacked&quot;.equals(g) || &quot;percentStacked&quot;.equals(g);</span>
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">            if (&quot;percentStacked&quot;.equals(g)) {</span>
+<span class="nc" id="L97">                r.warn(&quot;A 100% stacked chart was read as a stacked chart of its values&quot;);</span>
+            }
+        }
+<span class="fc" id="L100">        List&lt;PptxNode&gt; sers = type.all(&quot;ser&quot;);</span>
+<span class="fc" id="L101">        int n = Math.min(MAX_SERIES, sers.size());</span>
+<span class="fc" id="L102">        String[] names = new String[n];</span>
+<span class="fc" id="L103">        double[][] values = new double[n][];</span>
+<span class="fc" id="L104">        int[] colors = new int[n];</span>
+<span class="fc" id="L105">        boolean anyColor = false;</span>
+<span class="fc" id="L106">        String[] cats = new String[0];</span>
+<span class="fc bfc" id="L107" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L108">            PptxNode s = sers.get(i);</span>
+<span class="fc" id="L109">            PptxNode tx = s.child(&quot;tx&quot;);</span>
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">            names[i] = tx == null ? null : tx.allText();</span>
+<span class="fc" id="L111">            PptxNode val = s.child(&quot;val&quot;);</span>
+<span class="pc bpc" id="L112" title="1 of 2 branches missed.">            if (val == null) {</span>
+<span class="nc" id="L113">                val = s.child(&quot;yVal&quot;);</span>
+            }
+<span class="fc" id="L115">            values[i] = numbers(val);</span>
+<span class="fc" id="L116">            PptxNode cat = s.child(&quot;cat&quot;);</span>
+<span class="pc bpc" id="L117" title="1 of 2 branches missed.">            if (cat == null) {</span>
+<span class="nc" id="L118">                cat = s.child(&quot;xVal&quot;);</span>
+            }
+<span class="pc bpc" id="L120" title="1 of 4 branches missed.">            if (i == 0 &amp;&amp; cat != null) {</span>
+<span class="fc" id="L121">                cats = strings(cat, r);</span>
+            }
+<span class="fc" id="L123">            long c = PptxDrawing.color(s.path(&quot;spPr&quot;, &quot;solidFill&quot;), r, PptxDrawing.NONE);</span>
+<span class="fc bfc" id="L124" title="All 2 branches covered.">            if (c != PptxDrawing.NONE) {</span>
+<span class="fc" id="L125">                colors[i] = PptxDrawing.rgb(c);</span>
+<span class="fc" id="L126">                anyColor = true;</span>
+            } else {
+<span class="fc" id="L128">                colors[i] = r.theme.color(Theme.ACCENT1 + i % 6);</span>
+            }
+        }
+<span class="fc" id="L131">        String title = null;</span>
+<span class="fc" id="L132">        PptxNode t = chart.child(&quot;title&quot;);</span>
+<span class="pc bpc" id="L133" title="1 of 2 branches missed.">        if (t != null) {</span>
+<span class="fc" id="L134">            String s = t.allText();</span>
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">            title = s.length() == 0 ? null : s;</span>
+        }
+<span class="fc" id="L137">        return new ChartElement(id, name, kind, x, y, w, h, 0, title, stacked,</span>
+<span class="pc bpc" id="L138" title="1 of 4 branches missed.">                chart.child(&quot;legend&quot;) != null, cats, names, values, anyColor ? colors : null);</span>
+    }
+
+    private static PptxNode cache(PptxNode ref) {
+<span class="pc bpc" id="L142" title="1 of 2 branches missed.">        if (ref == null) {</span>
+<span class="nc" id="L143">            return null;</span>
+        }
+<span class="fc" id="L145">        String[] kinds = {&quot;numRef&quot;, &quot;strRef&quot;, &quot;multiLvlStrRef&quot;};</span>
+<span class="fc bfc" id="L146" title="All 2 branches covered.">        for (String item : kinds) {</span>
+<span class="fc" id="L147">            PptxNode c = ref.child(item);</span>
+<span class="fc bfc" id="L148" title="All 2 branches covered.">            if (c != null) {</span>
+<span class="fc" id="L149">                PptxNode cc = c.child(&quot;numCache&quot;);</span>
+<span class="fc bfc" id="L150" title="All 2 branches covered.">                if (cc == null) {</span>
+<span class="fc" id="L151">                    cc = c.child(&quot;strCache&quot;);</span>
+                }
+<span class="pc bpc" id="L153" title="1 of 2 branches missed.">                if (cc == null) {</span>
+<span class="nc" id="L154">                    cc = c.child(&quot;multiLvlStrCache&quot;);</span>
+                }
+<span class="fc" id="L156">                return cc;</span>
+            }
+        }
+<span class="fc" id="L159">        PptxNode lit = ref.child(&quot;numLit&quot;);</span>
+<span class="fc bfc" id="L160" title="All 2 branches covered.">        return lit != null ? lit : ref.child(&quot;strLit&quot;);</span>
+    }
+
+    private static int count(PptxNode cache) {
+<span class="fc" id="L164">        PptxNode pc = cache.child(&quot;ptCount&quot;);</span>
+<span class="pc bpc" id="L165" title="1 of 2 branches missed.">        int n = pc == null ? -1 : (int) Math.max(-1, Math.min(MAX_POINTS, pc.num(&quot;val&quot;, -1)));</span>
+<span class="pc bpc" id="L166" title="1 of 2 branches missed.">        if (n &lt; 0) {</span>
+<span class="nc" id="L167">            n = 0;</span>
+<span class="nc" id="L168">            List&lt;PptxNode&gt; pts = cache.all(&quot;pt&quot;);</span>
+<span class="nc bnc" id="L169" title="All 2 branches missed.">            for (PptxNode item : pts) {</span>
+<span class="nc" id="L170">                n = (int) Math.max(n, Math.min(MAX_POINTS, item.num(&quot;idx&quot;, 0) + 1));</span>
+<span class="nc" id="L171">            }</span>
+        }
+<span class="fc" id="L173">        return n;</span>
+    }
+
+    private static double[] numbers(PptxNode ref) {
+<span class="fc" id="L177">        PptxNode cache = cache(ref);</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">        if (cache == null) {</span>
+<span class="nc" id="L179">            return new double[0];</span>
+        }
+<span class="fc" id="L181">        double[] out = new double[count(cache)];</span>
+<span class="fc" id="L182">        List&lt;PptxNode&gt; pts = cache.all(&quot;pt&quot;);</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">        for (PptxNode p : pts) {</span>
+<span class="fc" id="L184">            int idx = (int) p.num(&quot;idx&quot;, -1);</span>
+<span class="pc bpc" id="L185" title="2 of 4 branches missed.">            if (idx &gt;= 0 &amp;&amp; idx &lt; out.length) {</span>
+<span class="fc" id="L186">                PptxNode v = p.child(&quot;v&quot;);</span>
+<span class="pc bpc" id="L187" title="1 of 2 branches missed.">                out[idx] = v == null ? 0 : PptxNode.number(v.text(), 0);</span>
+            }
+<span class="fc" id="L189">        }</span>
+<span class="fc" id="L190">        return out;</span>
+    }
+
+    private static String[] strings(PptxNode ref, PptxReader r) {
+<span class="fc" id="L194">        PptxNode cache = cache(ref);</span>
+<span class="pc bpc" id="L195" title="1 of 2 branches missed.">        if (cache == null) {</span>
+<span class="nc" id="L196">            return new String[0];</span>
+        }
+<span class="pc bpc" id="L198" title="1 of 2 branches missed.">        if (&quot;multiLvlStrCache&quot;.equals(cache.name)) {</span>
+<span class="nc" id="L199">            r.warn(&quot;Multi-level chart categories were read as their first level&quot;);</span>
+<span class="nc" id="L200">            PptxNode lvl = cache.child(&quot;lvl&quot;);</span>
+<span class="nc bnc" id="L201" title="All 2 branches missed.">            if (lvl == null) {</span>
+<span class="nc" id="L202">                return new String[0];</span>
+            }
+<span class="nc" id="L204">            String[] out = new String[count(cache)];</span>
+<span class="nc" id="L205">            fill(lvl, out);</span>
+<span class="nc" id="L206">            return out;</span>
+        }
+<span class="fc" id="L208">        String[] out = new String[count(cache)];</span>
+<span class="fc" id="L209">        fill(cache, out);</span>
+<span class="fc" id="L210">        return out;</span>
+    }
+
+    private static void fill(PptxNode holder, String[] out) {
+<span class="fc bfc" id="L214" title="All 2 branches covered.">        for (int i = 0; i &lt; out.length; i++) {</span>
+<span class="fc" id="L215">            out[i] = &quot;&quot;;</span>
+        }
+<span class="fc" id="L217">        List&lt;PptxNode&gt; pts = holder.all(&quot;pt&quot;);</span>
+<span class="fc bfc" id="L218" title="All 2 branches covered.">        for (PptxNode p : pts) {</span>
+<span class="fc" id="L219">            int idx = (int) p.num(&quot;idx&quot;, -1);</span>
+<span class="pc bpc" id="L220" title="2 of 4 branches missed.">            if (idx &gt;= 0 &amp;&amp; idx &lt; out.length) {</span>
+<span class="fc" id="L221">                PptxNode v = p.child(&quot;v&quot;);</span>
+<span class="pc bpc" id="L222" title="1 of 2 branches missed.">                out[idx] = v == null ? &quot;&quot; : v.text();</span>
+            }
+<span class="fc" id="L224">        }</span>
+<span class="fc" id="L225">    }</span>
+
+    /// A table from an `a:tbl`, or null.
+    static Table table(PptxNode tbl, PptxReader r, PptxReader.Part part,
+            PptxDrawing.Cascade cascade) {
+<span class="fc" id="L230">        List&lt;Float&gt; widths = new ArrayList&lt;Float&gt;();</span>
+<span class="fc" id="L231">        PptxNode grid = tbl.child(&quot;tblGrid&quot;);</span>
+<span class="pc bpc" id="L232" title="1 of 2 branches missed.">        if (grid != null) {</span>
+<span class="fc" id="L233">            List&lt;PptxNode&gt; cols = grid.all(&quot;gridCol&quot;);</span>
+<span class="pc bpc" id="L234" title="1 of 4 branches missed.">            for (int i = 0; i &lt; cols.size() &amp;&amp; i &lt; MAX_COLUMNS; i++) {</span>
+<span class="fc" id="L235">                widths.add(Float.valueOf(Math.max(1, Math.min(10000,</span>
+<span class="fc" id="L236">                        PptxDrawing.pt(cols.get(i).num(&quot;w&quot;, 914400))))));</span>
+            }
+        }
+<span class="fc" id="L239">        List&lt;PptxNode&gt; trs = tbl.all(&quot;tr&quot;);</span>
+<span class="pc bpc" id="L240" title="1 of 2 branches missed.">        if (trs.size() &gt; MAX_ROWS) {</span>
+<span class="nc" id="L241">            r.warn(&quot;Rows past &quot; + MAX_ROWS + &quot; of a table were left out&quot;);</span>
+        }
+<span class="fc" id="L243">        int rows = Math.min(MAX_ROWS, trs.size());</span>
+<span class="fc" id="L244">        int cols = widths.size();</span>
+<span class="fc bfc" id="L245" title="All 2 branches covered.">        for (int i = 0; i &lt; rows; i++) {</span>
+<span class="fc" id="L246">            cols = Math.max(cols, Math.min(MAX_COLUMNS, trs.get(i).all(&quot;tc&quot;).size()));</span>
+        }
+<span class="pc bpc" id="L248" title="2 of 4 branches missed.">        if (rows == 0 || cols == 0) {</span>
+<span class="nc" id="L249">            r.warn(&quot;An empty table was left out&quot;);</span>
+<span class="nc" id="L250">            return null;</span>
+        }
+<span class="fc" id="L252">        List&lt;List&lt;List&lt;Block&gt;&gt;&gt; cells = new ArrayList&lt;List&lt;List&lt;Block&gt;&gt;&gt;();</span>
+<span class="fc" id="L253">        List&lt;Table.Merge&gt; merges = new ArrayList&lt;Table.Merge&gt;();</span>
+<span class="fc" id="L254">        boolean[][] taken = new boolean[rows][cols];</span>
+<span class="fc bfc" id="L255" title="All 2 branches covered.">        for (int i = 0; i &lt; rows; i++) {</span>
+<span class="fc" id="L256">            List&lt;List&lt;Block&gt;&gt; row = new ArrayList&lt;List&lt;Block&gt;&gt;();</span>
+<span class="fc" id="L257">            List&lt;PptxNode&gt; tcs = trs.get(i).all(&quot;tc&quot;);</span>
+<span class="fc bfc" id="L258" title="All 2 branches covered.">            for (int c = 0; c &lt; cols; c++) {</span>
+<span class="pc bpc" id="L259" title="1 of 2 branches missed.">                if (c &gt;= tcs.size()) {</span>
+<span class="nc" id="L260">                    row.add(new ArrayList&lt;Block&gt;());</span>
+<span class="nc" id="L261">                    continue;</span>
+                }
+<span class="fc" id="L263">                PptxNode tc = tcs.get(c);</span>
+<span class="fc" id="L264">                row.add(PptxDrawing.blocks(tc.child(&quot;txBody&quot;), cascade, r, part));</span>
+<span class="pc bpc" id="L265" title="1 of 4 branches missed.">                if (tc.flag(&quot;hMerge&quot;, false) || tc.flag(&quot;vMerge&quot;, false)) {</span>
+<span class="nc" id="L266">                    continue;</span>
+                }
+<span class="fc" id="L268">                int span = (int) Math.max(1, Math.min(cols - c, tc.num(&quot;gridSpan&quot;, 1)));</span>
+<span class="fc" id="L269">                int down = (int) Math.max(1, Math.min(rows - i, tc.num(&quot;rowSpan&quot;, 1)));</span>
+<span class="pc bpc" id="L270" title="1 of 4 branches missed.">                if (span &gt; 1 || down &gt; 1) {</span>
+<span class="fc" id="L271">                    boolean free = true;</span>
+<span class="pc bpc" id="L272" title="1 of 4 branches missed.">                    for (int a = i; a &lt; i + down &amp;&amp; free; a++) {</span>
+<span class="fc bfc" id="L273" title="All 2 branches covered.">                        for (int b = c; b &lt; c + span; b++) {</span>
+<span class="pc bpc" id="L274" title="1 of 2 branches missed.">                            if (taken[a][b]) {</span>
+<span class="nc" id="L275">                                free = false;</span>
+<span class="nc" id="L276">                                break;</span>
+                            }
+                        }
+                    }
+<span class="pc bpc" id="L280" title="1 of 2 branches missed.">                    if (free) {</span>
+<span class="fc bfc" id="L281" title="All 2 branches covered.">                        for (int a = i; a &lt; i + down; a++) {</span>
+<span class="fc bfc" id="L282" title="All 2 branches covered.">                            for (int b = c; b &lt; c + span; b++) {</span>
+<span class="fc" id="L283">                                taken[a][b] = true;</span>
+                            }
+                        }
+<span class="fc" id="L286">                        merges.add(new Table.Merge(i, c, down, span));</span>
+                    } else {
+<span class="nc" id="L288">                        r.warn(&quot;Overlapping merged table cells were split&quot;);</span>
+                    }
+                }
+            }
+<span class="fc" id="L292">            cells.add(row);</span>
+        }
+<span class="fc" id="L294">        PptxNode pr = tbl.child(&quot;tblPr&quot;);</span>
+<span class="pc bpc" id="L295" title="1 of 4 branches missed.">        int header = pr != null &amp;&amp; pr.flag(&quot;firstRow&quot;, false) ? 1 : 0;</span>
+<span class="fc" id="L296">        Table t = new Table(r.nextId('b'), cells, merges, header);</span>
+<span class="pc bpc" id="L297" title="1 of 2 branches missed.">        if (widths.size() == cols) {</span>
+<span class="fc" id="L298">            float[] w = new float[cols];</span>
+<span class="fc bfc" id="L299" title="All 2 branches covered.">            for (int i = 0; i &lt; cols; i++) {</span>
+<span class="fc" id="L300">                w[i] = widths.get(i).floatValue();</span>
+            }
+<span class="fc" id="L302">            t = t.withColumnWidths(w);</span>
+        }
+<span class="fc" id="L304">        return t;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

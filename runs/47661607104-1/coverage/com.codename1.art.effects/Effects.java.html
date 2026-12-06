@@ -1,0 +1,999 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Effects.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art.effects</a> &gt; <span class="el_source">Effects.java</span></div><h1>Effects.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art.effects;
+
+import com.codename1.art.BlendMode;
+import com.codename1.art.Compositor;
+import com.codename1.art.Raster;
+import com.codename1.util.MathUtil;
+
+/// Factories for every effect kind, and the code that applies them.
+///
+/// Lengths (offsets, radii, widths) are in the units of the node the effect is on; they are
+/// scaled to device pixels when the effect is applied. A blur `radius` is twice the Gaussian
+/// standard deviation, as Sketch, Figma and CSS use it. Angles are in degrees,
+/// counter-clockwise from 3 o'clock, as Photoshop measures light. Every effect also takes
+/// `opacity` (0 to 1) and most take `blend`.
+public final class Effects {
+    private Effects() {
+    }
+
+    /// A drop shadow.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: shadow color
+    /// - `dx`: horizontal offset
+    /// - `dy`: vertical offset
+    /// - `radius`: blur radius
+    /// - `spread`: how far the shadow grows before it is blurred
+    public static Effect dropShadow(int color, float dx, float dy, float radius, float spread) {
+<span class="fc" id="L51">        return new Effect(Effect.DROP_SHADOW).setColor(&quot;color&quot;, color).set(&quot;dx&quot;, dx).set(&quot;dy&quot;, dy)</span>
+<span class="fc" id="L52">                .set(&quot;radius&quot;, radius).set(&quot;spread&quot;, spread);</span>
+    }
+
+    /// An inner shadow.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: shadow color
+    /// - `dx`: horizontal offset
+    /// - `dy`: vertical offset
+    /// - `radius`: blur radius
+    /// - `spread`: choke, how far the shadow grows inward before it is blurred
+    public static Effect innerShadow(int color, float dx, float dy, float radius, float spread) {
+<span class="nc" id="L65">        return new Effect(Effect.INNER_SHADOW).setColor(&quot;color&quot;, color).set(&quot;dx&quot;, dx).set(&quot;dy&quot;, dy)</span>
+<span class="nc" id="L66">                .set(&quot;radius&quot;, radius).set(&quot;spread&quot;, spread);</span>
+    }
+
+    /// An outer glow.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: glow color
+    /// - `radius`: blur radius
+    /// - `spread`: how far the glow grows before it is blurred
+    public static Effect outerGlow(int color, float radius, float spread) {
+<span class="nc" id="L77">        return new Effect(Effect.OUTER_GLOW).setColor(&quot;color&quot;, color).set(&quot;radius&quot;, radius).set(&quot;spread&quot;, spread)</span>
+<span class="nc" id="L78">                .set(&quot;blend&quot;, BlendMode.SCREEN);</span>
+    }
+
+    /// An inner glow.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: glow color
+    /// - `radius`: blur radius
+    /// - `center`: true to glow from the center instead of the edges
+    public static Effect innerGlow(int color, float radius, boolean center) {
+<span class="nc bnc" id="L89" title="All 2 branches missed.">        return new Effect(Effect.INNER_GLOW).setColor(&quot;color&quot;, color).set(&quot;radius&quot;, radius)</span>
+<span class="nc" id="L90">                .set(&quot;source&quot;, center ? &quot;center&quot; : &quot;edge&quot;).set(&quot;blend&quot;, BlendMode.SCREEN);</span>
+    }
+
+    /// A Gaussian blur of the layer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: blur radius
+    public static Effect gaussianBlur(float radius) {
+<span class="nc" id="L99">        return new Effect(Effect.GAUSSIAN_BLUR).set(&quot;radius&quot;, radius);</span>
+    }
+
+    /// A blur of what is behind the layer, seen through the layer's shape (frosted glass).
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: blur radius
+    public static Effect backgroundBlur(float radius) {
+<span class="nc" id="L108">        return new Effect(Effect.BACKGROUND_BLUR).set(&quot;radius&quot;, radius);</span>
+    }
+
+    /// A blur along one direction.
+    ///
+    /// #### Parameters
+    ///
+    /// - `angle`: direction in degrees
+    /// - `distance`: length of the blur
+    public static Effect motionBlur(float angle, float distance) {
+<span class="nc" id="L118">        return new Effect(Effect.MOTION_BLUR).set(&quot;angle&quot;, angle).set(&quot;distance&quot;, distance);</span>
+    }
+
+    /// A zoom blur: every pixel is smeared along the line toward a center point.
+    ///
+    /// #### Parameters
+    ///
+    /// - `amount`: how far toward the center the smear reaches, 0 (none) to 1 (all the way)
+    /// - `cx`: the center's x, as a fraction of the layer's width
+    /// - `cy`: the center's y, as a fraction of the layer's height
+    public static Effect zoomBlur(float amount, float cx, float cy) {
+<span class="nc" id="L129">        return new Effect(Effect.ZOOM_BLUR).set(&quot;amount&quot;, amount).set(&quot;cx&quot;, cx).set(&quot;cy&quot;, cy);</span>
+    }
+
+    /// An outline around the layer's opaque pixels.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: stroke color
+    /// - `width`: stroke width
+    /// - `position`: &quot;outside&quot;, &quot;inside&quot; or &quot;center&quot;
+    public static Effect stroke(int color, float width, String position) {
+<span class="fc" id="L140">        return new Effect(Effect.STROKE).setColor(&quot;color&quot;, color).set(&quot;width&quot;, width).set(&quot;position&quot;, position);</span>
+    }
+
+    /// A solid color over the layer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: the color
+    public static Effect colorOverlay(int color) {
+<span class="fc" id="L149">        return new Effect(Effect.COLOR_OVERLAY).setColor(&quot;color&quot;, color);</span>
+    }
+
+    /// A gradient over the layer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `positions`: stop offsets 0 to 1
+    /// - `colors`: stop colors
+    /// - `angle`: direction in degrees
+    /// - `style`: &quot;linear&quot;, &quot;radial&quot;, &quot;angle&quot;, &quot;reflected&quot; or &quot;diamond&quot;
+    public static Effect gradientOverlay(float[] positions, int[] colors, float angle, String style) {
+<span class="nc" id="L161">        return new Effect(Effect.GRADIENT_OVERLAY).set(&quot;positions&quot;, positions).set(&quot;colors&quot;, colors)</span>
+<span class="nc" id="L162">                .set(&quot;angle&quot;, angle).set(&quot;style&quot;, style);</span>
+    }
+
+    /// A tiled pattern over the layer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pattern`: the tile
+    /// - `scale`: tile scale
+    public static Effect patternOverlay(Raster pattern, float scale) {
+<span class="fc" id="L172">        return new Effect(Effect.PATTERN_OVERLAY).set(&quot;pattern&quot;, pattern).set(&quot;scale&quot;, scale);</span>
+    }
+
+    /// Bevel and emboss.
+    ///
+    /// #### Parameters
+    ///
+    /// - `style`: &quot;inner&quot;, &quot;outer&quot;, &quot;emboss&quot; or &quot;pillow&quot;
+    /// - `size`: bevel size
+    /// - `depth`: strength, 1 is Photoshop's 100%
+    /// - `angle`: light angle in degrees
+    /// - `altitude`: light altitude in degrees
+    public static Effect bevel(String style, float size, float depth, float angle, float altitude) {
+<span class="fc" id="L185">        return new Effect(Effect.BEVEL).set(&quot;style&quot;, style).set(&quot;size&quot;, size).set(&quot;depth&quot;, depth)</span>
+<span class="fc" id="L186">                .set(&quot;angle&quot;, angle).set(&quot;altitude&quot;, altitude);</span>
+    }
+
+    /// Satin shading.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: shading color
+    /// - `angle`: direction in degrees
+    /// - `distance`: offset of the two copies
+    /// - `size`: blur radius
+    public static Effect satin(int color, float angle, float distance, float size) {
+<span class="nc" id="L198">        return new Effect(Effect.SATIN).setColor(&quot;color&quot;, color).set(&quot;angle&quot;, angle).set(&quot;distance&quot;, distance)</span>
+<span class="nc" id="L199">                .set(&quot;size&quot;, size).set(&quot;blend&quot;, BlendMode.MULTIPLY);</span>
+    }
+
+    /// A color matrix in SVG's layout: four rows of five, applied to non-premultiplied
+    /// `r, g, b, a, 1` with values 0 to 1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: twenty coefficients
+    public static Effect colorMatrix(float[] m) {
+<span class="nc" id="L209">        return new Effect(Effect.COLOR_MATRIX).set(&quot;matrix&quot;, m);</span>
+    }
+
+    /// Levels.
+    ///
+    /// #### Parameters
+    ///
+    /// - `inBlack`: input black point, 0 to 1
+    /// - `inWhite`: input white point, 0 to 1
+    /// - `gamma`: midtone gamma, 1 for none
+    /// - `outBlack`: output black point
+    /// - `outWhite`: output white point
+    public static Effect levels(float inBlack, float inWhite, float gamma, float outBlack, float outWhite) {
+<span class="nc" id="L222">        return new Effect(Effect.LEVELS).set(&quot;inBlack&quot;, inBlack).set(&quot;inWhite&quot;, inWhite).set(&quot;gamma&quot;, gamma)</span>
+<span class="nc" id="L223">                .set(&quot;outBlack&quot;, outBlack).set(&quot;outWhite&quot;, outWhite);</span>
+    }
+
+    /// Tone curves through control points, each `x, y` pairs from 0 to 1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `master`: the curve for all channels; may be null
+    /// - `red`: red curve; may be null
+    /// - `green`: green curve; may be null
+    /// - `blue`: blue curve; may be null
+    public static Effect curves(float[] master, float[] red, float[] green, float[] blue) {
+<span class="nc" id="L235">        Effect e = new Effect(Effect.CURVES);</span>
+<span class="nc bnc" id="L236" title="All 2 branches missed.">        if (master != null) {</span>
+<span class="nc" id="L237">            e.set(&quot;master&quot;, master);</span>
+        }
+<span class="nc bnc" id="L239" title="All 2 branches missed.">        if (red != null) {</span>
+<span class="nc" id="L240">            e.set(&quot;red&quot;, red);</span>
+        }
+<span class="nc bnc" id="L242" title="All 2 branches missed.">        if (green != null) {</span>
+<span class="nc" id="L243">            e.set(&quot;green&quot;, green);</span>
+        }
+<span class="nc bnc" id="L245" title="All 2 branches missed.">        if (blue != null) {</span>
+<span class="nc" id="L246">            e.set(&quot;blue&quot;, blue);</span>
+        }
+<span class="nc" id="L248">        return e;</span>
+    }
+
+    /// Hue, saturation and lightness.
+    ///
+    /// #### Parameters
+    ///
+    /// - `hue`: hue rotation in degrees
+    /// - `saturation`: -1 (gray) to 1
+    /// - `lightness`: -1 (black) to 1 (white)
+    public static Effect hueSaturation(float hue, float saturation, float lightness) {
+<span class="nc" id="L259">        return new Effect(Effect.HUE_SATURATION).set(&quot;hue&quot;, hue).set(&quot;saturation&quot;, saturation)</span>
+<span class="nc" id="L260">                .set(&quot;lightness&quot;, lightness);</span>
+    }
+
+    /// Brightness and contrast.
+    ///
+    /// #### Parameters
+    ///
+    /// - `brightness`: -1 to 1
+    /// - `contrast`: -1 to 1
+    public static Effect brightnessContrast(float brightness, float contrast) {
+<span class="nc" id="L270">        return new Effect(Effect.BRIGHTNESS_CONTRAST).set(&quot;brightness&quot;, brightness).set(&quot;contrast&quot;, contrast);</span>
+    }
+
+    /// Inverted colors.
+    public static Effect invert() {
+<span class="nc" id="L275">        return new Effect(Effect.INVERT);</span>
+    }
+
+    /// Black where luminance is below `level`, white elsewhere.
+    ///
+    /// #### Parameters
+    ///
+    /// - `level`: 0 to 1
+    public static Effect threshold(float level) {
+<span class="nc" id="L284">        return new Effect(Effect.THRESHOLD).set(&quot;level&quot;, level);</span>
+    }
+
+    /// Luminance mapped through a gradient.
+    ///
+    /// #### Parameters
+    ///
+    /// - `positions`: stop offsets
+    /// - `colors`: stop colors
+    public static Effect gradientMap(float[] positions, int[] colors) {
+<span class="nc" id="L294">        return new Effect(Effect.GRADIENT_MAP).set(&quot;positions&quot;, positions).set(&quot;colors&quot;, colors);</span>
+    }
+
+    /// A channel mixer: three rows of `r, g, b, constant`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: twelve coefficients
+    public static Effect channelMixer(float[] m) {
+<span class="nc" id="L303">        return new Effect(Effect.CHANNEL_MIXER).set(&quot;matrix&quot;, m);</span>
+    }
+
+    /// A photo filter.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: the filter color
+    /// - `density`: 0 to 1
+    public static Effect photoFilter(int color, float density) {
+<span class="nc" id="L313">        return new Effect(Effect.PHOTO_FILTER).setColor(&quot;color&quot;, color).set(&quot;density&quot;, density)</span>
+<span class="nc" id="L314">                .set(&quot;preserveLuminosity&quot;, 1);</span>
+    }
+
+    /// Posterize.
+    ///
+    /// #### Parameters
+    ///
+    /// - `levels`: tones per channel, at least 2
+    public static Effect posterize(int levels) {
+<span class="nc" id="L323">        return new Effect(Effect.POSTERIZE).set(&quot;levels&quot;, levels);</span>
+    }
+
+    /// Exposure.
+    ///
+    /// #### Parameters
+    ///
+    /// - `exposure`: stops
+    /// - `offset`: added after exposure
+    /// - `gamma`: gamma correction, 1 for none
+    public static Effect exposure(float exposure, float offset, float gamma) {
+<span class="nc" id="L334">        return new Effect(Effect.EXPOSURE).set(&quot;exposure&quot;, exposure).set(&quot;offset&quot;, offset).set(&quot;gamma&quot;, gamma);</span>
+    }
+
+    /// Vibrance.
+    ///
+    /// #### Parameters
+    ///
+    /// - `amount`: -1 to 1
+    public static Effect vibrance(float amount) {
+<span class="fc" id="L343">        return new Effect(Effect.VIBRANCE).set(&quot;amount&quot;, amount);</span>
+    }
+
+    /// Black and white with Photoshop's default hue weights.
+    public static Effect blackAndWhite() {
+<span class="nc" id="L348">        return new Effect(Effect.BLACK_AND_WHITE).set(&quot;weights&quot;, new float[]{0.4f, 0.6f, 0.4f, 0.6f, 0.2f, 0.8f});</span>
+    }
+
+    /// Color balance. Each range is three numbers from -1 to 1: cyan to red, magenta to
+    /// green and yellow to blue.
+    ///
+    /// #### Parameters
+    ///
+    /// - `shadows`: the shift in the shadows
+    /// - `midtones`: the shift in the midtones
+    /// - `highlights`: the shift in the highlights
+    /// - `preserveLuminosity`: keep each pixel's luminosity
+    public static Effect colorBalance(float[] shadows, float[] midtones, float[] highlights,
+            boolean preserveLuminosity) {
+<span class="nc" id="L362">        return new Effect(Effect.COLOR_BALANCE).set(&quot;shadows&quot;, shadows).set(&quot;midtones&quot;, midtones)</span>
+<span class="nc bnc" id="L363" title="All 2 branches missed.">                .set(&quot;highlights&quot;, highlights).set(&quot;preserveLuminosity&quot;, preserveLuminosity ? 1 : 0);</span>
+    }
+
+    /// Selective color. `ranges` holds four numbers (cyan, magenta, yellow and black, -1 to
+    /// 1) for each of reds, yellows, greens, cyans, blues, magentas, whites, neutrals and
+    /// blacks, in that order.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ranges`: 36 adjustments
+    /// - `absolute`: true to add ink, false to change it in proportion to the ink present
+    public static Effect selectiveColor(float[] ranges, boolean absolute) {
+<span class="nc bnc" id="L375" title="All 2 branches missed.">        return new Effect(Effect.SELECTIVE_COLOR).set(&quot;ranges&quot;, ranges).set(&quot;absolute&quot;, absolute ? 1 : 0);</span>
+    }
+
+    /// An empty SVG filter graph; add primitives to `getPrimitives`.
+    public static Effect svgFilter() {
+<span class="fc" id="L380">        return new Effect(Effect.SVG_FILTER).set(&quot;primitives&quot;, new java.util.ArrayList&lt;Object&gt;());</span>
+    }
+
+    /// True for the kinds that only change colors pixel by pixel, which an
+    /// `AdjustmentNode` can hold.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: the kind
+    public static boolean isAdjustment(String kind) {
+<span class="pc bpc" id="L390" title="3 of 6 branches missed.">        return Effect.COLOR_MATRIX.equals(kind) || Effect.LEVELS.equals(kind) || Effect.CURVES.equals(kind)</span>
+<span class="pc bpc" id="L391" title="2 of 4 branches missed.">                || Effect.HUE_SATURATION.equals(kind) || Effect.BRIGHTNESS_CONTRAST.equals(kind)</span>
+<span class="pc bpc" id="L392" title="3 of 6 branches missed.">                || Effect.INVERT.equals(kind) || Effect.THRESHOLD.equals(kind) || Effect.GRADIENT_MAP.equals(kind)</span>
+<span class="pc bpc" id="L393" title="2 of 4 branches missed.">                || Effect.CHANNEL_MIXER.equals(kind) || Effect.PHOTO_FILTER.equals(kind)</span>
+<span class="pc bpc" id="L394" title="3 of 6 branches missed.">                || Effect.POSTERIZE.equals(kind) || Effect.EXPOSURE.equals(kind) || Effect.VIBRANCE.equals(kind)</span>
+<span class="nc bnc" id="L395" title="All 4 branches missed.">                || Effect.BLACK_AND_WHITE.equals(kind) || Effect.COLOR_BALANCE.equals(kind)</span>
+<span class="pc bnc" id="L396" title="All 2 branches missed.">                || Effect.SELECTIVE_COLOR.equals(kind);</span>
+    }
+
+    static int padding(Effect e, double s) {
+<span class="fc" id="L400">        String k = e.getKind();</span>
+<span class="fc" id="L401">        float r = e.getFloat(&quot;radius&quot;, 0);</span>
+<span class="fc bfc" id="L402" title="All 2 branches covered.">        if (Effect.DROP_SHADOW.equals(k)) {</span>
+<span class="fc" id="L403">            return (int) Math.ceil((Math.abs(e.getFloat(&quot;dx&quot;, 0)) + Math.abs(e.getFloat(&quot;dy&quot;, 0))</span>
+<span class="fc" id="L404">                    + r * 1.5 + Math.max(0, e.getFloat(&quot;spread&quot;, 0))) * s) + 2;</span>
+        }
+<span class="pc bpc" id="L406" title="1 of 2 branches missed.">        if (Effect.OUTER_GLOW.equals(k)) {</span>
+<span class="nc" id="L407">            return (int) Math.ceil((r * 1.5 + Math.max(0, e.getFloat(&quot;spread&quot;, 0))) * s) + 2;</span>
+        }
+<span class="pc bpc" id="L409" title="1 of 2 branches missed.">        if (Effect.GAUSSIAN_BLUR.equals(k)) {</span>
+<span class="nc" id="L410">            return (int) Math.ceil(r * 1.5 * s) + 2;</span>
+        }
+<span class="pc bpc" id="L412" title="1 of 2 branches missed.">        if (Effect.MOTION_BLUR.equals(k)) {</span>
+<span class="nc" id="L413">            return (int) Math.ceil(e.getFloat(&quot;distance&quot;, 0) * s) + 2;</span>
+        }
+<span class="fc bfc" id="L415" title="All 2 branches covered.">        if (Effect.STROKE.equals(k)) {</span>
+<span class="fc" id="L416">            return (int) Math.ceil(e.getFloat(&quot;width&quot;, 1) * s) + 2;</span>
+        }
+<span class="fc bfc" id="L418" title="All 2 branches covered.">        if (Effect.BEVEL.equals(k)) {</span>
+<span class="fc" id="L419">            String st = e.getString(&quot;style&quot;, &quot;inner&quot;);</span>
+<span class="pc bpc" id="L420" title="1 of 2 branches missed.">            return &quot;inner&quot;.equals(st) ? 0 : (int) Math.ceil(e.getFloat(&quot;size&quot;, 5) * s) + 2;</span>
+        }
+<span class="fc bfc" id="L422" title="All 2 branches covered.">        if (Effect.SVG_FILTER.equals(k)) {</span>
+<span class="fc" id="L423">            return (int) Math.ceil(e.getFloat(&quot;margin&quot;, 20) * s);</span>
+        }
+<span class="fc" id="L425">        return 0;</span>
+    }
+
+    /// Gives each pixel of `r` the color that, drawn normally over `backdrop`, shows it blended
+    /// with `mode`: the W3C source color `(1 - ab) cs + ab B(cb, cs)`. A shadow drawn under the
+    /// layer's own pixels keeps its own blend mode this way.
+    static void blendOnto(Raster r, Raster backdrop, BlendMode mode) {
+<span class="pc bpc" id="L432" title="2 of 4 branches missed.">        if (backdrop == null || mode == BlendMode.NORMAL) {</span>
+<span class="nc" id="L433">            return;</span>
+        }
+<span class="fc" id="L435">        int[] px = r.getPixels();</span>
+<span class="fc" id="L436">        int w = r.getWidth();</span>
+<span class="fc" id="L437">        double[] scratch = new double[Compositor.SCRATCH];</span>
+<span class="fc bfc" id="L438" title="All 2 branches covered.">        for (int i = 0; i &lt; px.length; i++) {</span>
+<span class="fc" id="L439">            int a = px[i] &gt;&gt;&gt; 24;</span>
+<span class="fc bfc" id="L440" title="All 2 branches covered.">            if (a == 0) {</span>
+<span class="fc" id="L441">                continue;</span>
+            }
+<span class="fc" id="L443">            int cb = backdrop.get(r.getX() + i % w, r.getY() + i / w);</span>
+<span class="fc" id="L444">            int res = Compositor.blend(px[i] | 0xff000000, cb, mode, 1, scratch);</span>
+<span class="fc" id="L445">            px[i] = (a &lt;&lt; 24) | (res &amp; 0xffffff);</span>
+        }
+<span class="fc" id="L447">    }</span>
+
+    static Raster apply(Effect e, Raster layer, EffectContext ctx) {
+<span class="fc" id="L450">        String k = e.getKind();</span>
+<span class="fc" id="L451">        double s = ctx.getScale();</span>
+<span class="fc" id="L452">        float opacity = e.getFloat(&quot;opacity&quot;, 1);</span>
+<span class="pc bpc" id="L453" title="1 of 4 branches missed.">        if (Effect.DROP_SHADOW.equals(k) || Effect.OUTER_GLOW.equals(k)) {</span>
+<span class="fc" id="L454">            boolean drop = Effect.DROP_SHADOW.equals(k);</span>
+<span class="fc" id="L455">            int pad = padding(e, s);</span>
+<span class="fc" id="L456">            Raster ex = Pixels.expand(layer, pad);</span>
+<span class="fc" id="L457">            int w = ex.getWidth();</span>
+<span class="fc" id="L458">            int h = ex.getHeight();</span>
+<span class="fc" id="L459">            float[] a = Pixels.alpha(ex);</span>
+<span class="fc" id="L460">            int spread = (int) Math.round(e.getFloat(&quot;spread&quot;, 0) * s);</span>
+<span class="pc bpc" id="L461" title="1 of 2 branches missed.">            if (spread &gt; 0) {</span>
+<span class="nc" id="L462">                a = disk(a, w, h, spread, true);</span>
+<span class="pc bpc" id="L463" title="1 of 2 branches missed.">            } else if (spread &lt; 0) {</span>
+<span class="nc" id="L464">                a = disk(a, w, h, -spread, false);</span>
+            }
+<span class="pc bpc" id="L466" title="1 of 2 branches missed.">            if (drop) {</span>
+<span class="fc" id="L467">                a = Pixels.shift(a, w, h, (int) Math.round(e.getFloat(&quot;dx&quot;, 0) * s),</span>
+<span class="fc" id="L468">                        (int) Math.round(e.getFloat(&quot;dy&quot;, 0) * s), 0);</span>
+            }
+<span class="fc" id="L470">            double sigma = e.getFloat(&quot;radius&quot;, 0) * s / 2;</span>
+<span class="fc" id="L471">            Pixels.blur(a, w, h, sigma, sigma);</span>
+<span class="pc bpc" id="L472" title="1 of 2 branches missed.">            Raster out = Pixels.fromAlpha(a, e.getColor(&quot;color&quot;, drop ? 0x80000000 : 0xbfffffbe),</span>
+<span class="fc" id="L473">                    ex.getX(), ex.getY(), w, h, opacity);</span>
+<span class="pc bpc" id="L474" title="1 of 2 branches missed.">            if (e.getFloat(&quot;knockout&quot;, 0) != 0) {</span>
+<span class="nc" id="L475">                knockout(out, ex);</span>
+            }
+<span class="fc" id="L477">            blendOnto(out, ctx.getBackdrop(), e.getBlend(BlendMode.NORMAL));</span>
+<span class="fc" id="L478">            out.composite(ex, BlendMode.NORMAL, 1);</span>
+<span class="fc" id="L479">            return out;</span>
+        }
+<span class="pc bpc" id="L481" title="2 of 4 branches missed.">        if (Effect.INNER_SHADOW.equals(k) || Effect.INNER_GLOW.equals(k)) {</span>
+<span class="nc" id="L482">            boolean shadow = Effect.INNER_SHADOW.equals(k);</span>
+<span class="nc" id="L483">            Raster out = layer.copy();</span>
+<span class="nc" id="L484">            int w = out.getWidth();</span>
+<span class="nc" id="L485">            int h = out.getHeight();</span>
+<span class="nc" id="L486">            float[] a = Pixels.alpha(out);</span>
+            float[] src;
+<span class="nc bnc" id="L488" title="All 4 branches missed.">            boolean center = !shadow &amp;&amp; &quot;center&quot;.equals(e.getString(&quot;source&quot;, &quot;edge&quot;));</span>
+<span class="nc bnc" id="L489" title="All 2 branches missed.">            if (center) {</span>
+<span class="nc" id="L490">                src = a.clone();</span>
+            } else {
+<span class="nc" id="L492">                src = new float[a.length];</span>
+<span class="nc bnc" id="L493" title="All 2 branches missed.">                for (int i = 0; i &lt; a.length; i++) {</span>
+<span class="nc" id="L494">                    src[i] = 1 - a[i];</span>
+                }
+            }
+<span class="nc bnc" id="L497" title="All 2 branches missed.">            if (shadow) {</span>
+<span class="nc" id="L498">                src = Pixels.shift(src, w, h, (int) Math.round(e.getFloat(&quot;dx&quot;, 0) * s),</span>
+<span class="nc" id="L499">                        (int) Math.round(e.getFloat(&quot;dy&quot;, 0) * s), 1);</span>
+            }
+<span class="nc" id="L501">            int spread = (int) Math.round(e.getFloat(&quot;spread&quot;, 0) * s);</span>
+<span class="nc bnc" id="L502" title="All 2 branches missed.">            if (spread &gt; 0) {</span>
+<span class="nc bnc" id="L503" title="All 2 branches missed.">                src = disk(src, w, h, spread, !center);</span>
+            }
+<span class="nc" id="L505">            double sigma = e.getFloat(&quot;radius&quot;, 0) * s / 2;</span>
+<span class="nc bnc" id="L506" title="All 2 branches missed.">            float[] b = padBlur(src, w, h, sigma, center ? 0 : 1);</span>
+<span class="nc bnc" id="L507" title="All 2 branches missed.">            if (center) {</span>
+<span class="nc bnc" id="L508" title="All 2 branches missed.">                for (int i = 0; i &lt; b.length; i++) {</span>
+<span class="nc" id="L509">                    b[i] = 1 - b[i];</span>
+                }
+            }
+<span class="nc bnc" id="L512" title="All 2 branches missed.">            for (int i = 0; i &lt; a.length; i++) {</span>
+<span class="nc" id="L513">                b[i] *= a[i];</span>
+            }
+<span class="nc bnc" id="L515" title="All 2 branches missed.">            Raster fx = Pixels.fromAlpha(b, e.getColor(&quot;color&quot;, shadow ? 0xbf000000 : 0xbfffffbe),</span>
+<span class="nc" id="L516">                    out.getX(), out.getY(), w, h, opacity);</span>
+<span class="nc bnc" id="L517" title="All 2 branches missed.">            atop(out, fx, e.getBlend(shadow ? BlendMode.NORMAL : BlendMode.SCREEN), 1);</span>
+<span class="nc" id="L518">            return out;</span>
+        }
+<span class="pc bpc" id="L520" title="1 of 2 branches missed.">        if (Effect.GAUSSIAN_BLUR.equals(k)) {</span>
+<span class="nc" id="L521">            double sigma = e.getFloat(&quot;radius&quot;, 0) * s / 2;</span>
+<span class="nc bnc" id="L522" title="All 2 branches missed.">            return sigma &lt;= 0 ? layer : Pixels.blurRaster(layer, sigma, sigma);</span>
+        }
+<span class="pc bpc" id="L524" title="1 of 2 branches missed.">        if (Effect.BACKGROUND_BLUR.equals(k)) {</span>
+<span class="nc" id="L525">            Raster bd = ctx.getBackdrop();</span>
+<span class="nc bnc" id="L526" title="All 2 branches missed.">            if (bd == null) {</span>
+<span class="nc" id="L527">                return layer;</span>
+            }
+<span class="nc" id="L529">            double sigma = e.getFloat(&quot;radius&quot;, 0) * s / 2;</span>
+<span class="nc" id="L530">            int pad = (int) Math.ceil(sigma * 3);</span>
+<span class="nc" id="L531">            Raster region = bd.resize(layer.getX() - pad, layer.getY() - pad,</span>
+<span class="nc" id="L532">                    layer.getWidth() + pad * 2, layer.getHeight() + pad * 2);</span>
+<span class="nc" id="L533">            Raster blurred = Pixels.blurRaster(region, sigma, sigma)</span>
+<span class="nc" id="L534">                    .resize(layer.getX(), layer.getY(), layer.getWidth(), layer.getHeight());</span>
+<span class="nc" id="L535">            int[] bp = blurred.getPixels();</span>
+<span class="nc" id="L536">            int[] lp = layer.getPixels();</span>
+<span class="nc bnc" id="L537" title="All 2 branches missed.">            for (int i = 0; i &lt; bp.length; i++) {</span>
+<span class="nc" id="L538">                int la = lp[i] &gt;&gt;&gt; 24;</span>
+<span class="nc" id="L539">                int ba = ((bp[i] &gt;&gt;&gt; 24) * la + 127) / 255;</span>
+<span class="nc" id="L540">                bp[i] = (ba &lt;&lt; 24) | (bp[i] &amp; 0xffffff);</span>
+            }
+<span class="nc" id="L542">            blurred.composite(layer, BlendMode.NORMAL, 1);</span>
+<span class="nc" id="L543">            return blurred;</span>
+        }
+<span class="pc bpc" id="L545" title="1 of 2 branches missed.">        if (Effect.MOTION_BLUR.equals(k)) {</span>
+<span class="nc" id="L546">            return motion(layer, e.getFloat(&quot;angle&quot;, 0), e.getFloat(&quot;distance&quot;, 0) * s);</span>
+        }
+<span class="pc bpc" id="L548" title="1 of 2 branches missed.">        if (Effect.ZOOM_BLUR.equals(k)) {</span>
+<span class="nc" id="L549">            return zoom(layer, e.getFloat(&quot;amount&quot;, 0), e.getFloat(&quot;cx&quot;, 0.5f), e.getFloat(&quot;cy&quot;, 0.5f));</span>
+        }
+<span class="fc bfc" id="L551" title="All 2 branches covered.">        if (Effect.STROKE.equals(k)) {</span>
+<span class="fc" id="L552">            return strokeFx(e, layer, s, opacity);</span>
+        }
+<span class="fc bfc" id="L554" title="All 2 branches covered.">        if (Effect.COLOR_OVERLAY.equals(k)) {</span>
+<span class="fc" id="L555">            Raster out = layer.copy();</span>
+<span class="fc" id="L556">            int c = e.getColor(&quot;color&quot;, 0xffff0000);</span>
+<span class="fc" id="L557">            Raster ov = new Raster(out.getX(), out.getY(), out.getWidth(), out.getHeight());</span>
+<span class="fc" id="L558">            java.util.Arrays.fill(ov.getPixels(), c);</span>
+<span class="fc" id="L559">            atop(out, ov, e.getBlend(BlendMode.NORMAL), opacity);</span>
+<span class="fc" id="L560">            return out;</span>
+        }
+<span class="pc bpc" id="L562" title="1 of 2 branches missed.">        if (Effect.GRADIENT_OVERLAY.equals(k)) {</span>
+<span class="nc" id="L563">            Raster out = layer.copy();</span>
+<span class="nc" id="L564">            atop(out, gradientFill(e, out), e.getBlend(BlendMode.NORMAL), opacity);</span>
+<span class="nc" id="L565">            return out;</span>
+        }
+<span class="fc bfc" id="L567" title="All 2 branches covered.">        if (Effect.PATTERN_OVERLAY.equals(k)) {</span>
+<span class="fc" id="L568">            Raster pat = e.getRaster(&quot;pattern&quot;);</span>
+<span class="pc bpc" id="L569" title="3 of 6 branches missed.">            if (pat == null || pat.getWidth() == 0 || pat.getHeight() == 0) {</span>
+<span class="nc" id="L570">                return layer;</span>
+            }
+<span class="fc" id="L572">            Raster out = layer.copy();</span>
+<span class="fc" id="L573">            Raster ov = new Raster(out.getX(), out.getY(), out.getWidth(), out.getHeight());</span>
+<span class="fc" id="L574">            double sc = e.getFloat(&quot;scale&quot;, 1) * s;</span>
+<span class="fc" id="L575">            int[] op = ov.getPixels();</span>
+<span class="fc" id="L576">            int i = 0;</span>
+<span class="fc bfc" id="L577" title="All 2 branches covered.">            for (int y = 0; y &lt; ov.getHeight(); y++) {</span>
+<span class="fc bfc" id="L578" title="All 2 branches covered.">                for (int x = 0; x &lt; ov.getWidth(); x++) {</span>
+<span class="fc" id="L579">                    int px = (int) Math.floor((ov.getX() + x) / sc) % pat.getWidth();</span>
+<span class="fc" id="L580">                    int py = (int) Math.floor((ov.getY() + y) / sc) % pat.getHeight();</span>
+<span class="pc bpc" id="L581" title="1 of 2 branches missed.">                    if (px &lt; 0) {</span>
+<span class="nc" id="L582">                        px += pat.getWidth();</span>
+                    }
+<span class="pc bpc" id="L584" title="1 of 2 branches missed.">                    if (py &lt; 0) {</span>
+<span class="nc" id="L585">                        py += pat.getHeight();</span>
+                    }
+<span class="fc" id="L587">                    op[i++] = pat.getPixels()[py * pat.getWidth() + px];</span>
+                }
+            }
+<span class="fc" id="L590">            atop(out, ov, e.getBlend(BlendMode.NORMAL), opacity);</span>
+<span class="fc" id="L591">            return out;</span>
+        }
+<span class="fc bfc" id="L593" title="All 2 branches covered.">        if (Effect.BEVEL.equals(k)) {</span>
+<span class="fc" id="L594">            return bevelFx(e, layer, s);</span>
+        }
+<span class="pc bpc" id="L596" title="1 of 2 branches missed.">        if (Effect.SATIN.equals(k)) {</span>
+<span class="nc" id="L597">            Raster out = layer.copy();</span>
+<span class="nc" id="L598">            int w = out.getWidth();</span>
+<span class="nc" id="L599">            int h = out.getHeight();</span>
+<span class="nc" id="L600">            float[] a = Pixels.alpha(out);</span>
+<span class="nc" id="L601">            double ang = Math.toRadians(e.getFloat(&quot;angle&quot;, 19));</span>
+<span class="nc" id="L602">            double d = e.getFloat(&quot;distance&quot;, 11) * s;</span>
+<span class="nc" id="L603">            int dx = (int) Math.round(Math.cos(ang) * d);</span>
+<span class="nc" id="L604">            int dy = (int) Math.round(-Math.sin(ang) * d);</span>
+<span class="nc" id="L605">            float[] s1 = Pixels.shift(a, w, h, dx, dy, 0);</span>
+<span class="nc" id="L606">            float[] s2 = Pixels.shift(a, w, h, -dx, -dy, 0);</span>
+<span class="nc" id="L607">            float[] diff = new float[a.length];</span>
+<span class="nc bnc" id="L608" title="All 2 branches missed.">            for (int i = 0; i &lt; a.length; i++) {</span>
+<span class="nc" id="L609">                diff[i] = Math.abs(s1[i] - s2[i]);</span>
+            }
+<span class="nc" id="L611">            double sigma = e.getFloat(&quot;size&quot;, 14) * s / 2;</span>
+<span class="nc" id="L612">            Pixels.blur(diff, w, h, sigma, sigma);</span>
+<span class="nc bnc" id="L613" title="All 2 branches missed.">            boolean inv = e.getFloat(&quot;invert&quot;, 0) != 0;</span>
+<span class="nc bnc" id="L614" title="All 2 branches missed.">            for (int i = 0; i &lt; a.length; i++) {</span>
+<span class="nc bnc" id="L615" title="All 2 branches missed.">                float v = inv ? 1 - diff[i] : diff[i];</span>
+<span class="nc" id="L616">                diff[i] = v * a[i];</span>
+            }
+<span class="nc" id="L618">            atop(out, Pixels.fromAlpha(diff, e.getColor(&quot;color&quot;, 0xff000000), out.getX(), out.getY(), w, h, 1),</span>
+<span class="nc" id="L619">                    e.getBlend(BlendMode.MULTIPLY), opacity);</span>
+<span class="nc" id="L620">            return out;</span>
+        }
+<span class="fc bfc" id="L622" title="All 2 branches covered.">        if (Effect.SVG_FILTER.equals(k)) {</span>
+<span class="fc" id="L623">            return FilterGraph.run(e, layer, ctx);</span>
+        }
+<span class="pc bpc" id="L625" title="1 of 2 branches missed.">        if (isAdjustment(k)) {</span>
+<span class="fc" id="L626">            Raster out = layer.copy();</span>
+<span class="fc" id="L627">            Adjust.apply(e, out.getPixels());</span>
+<span class="pc bpc" id="L628" title="1 of 2 branches missed.">            if (opacity &lt; 1) {</span>
+<span class="nc" id="L629">                Raster base = layer.copy();</span>
+<span class="nc" id="L630">                base.composite(out, BlendMode.NORMAL, opacity);</span>
+<span class="nc" id="L631">                return base;</span>
+            }
+<span class="fc" id="L633">            return out;</span>
+        }
+<span class="nc" id="L635">        return layer;</span>
+    }
+
+    private static void knockout(Raster shadow, Raster layer) {
+<span class="nc" id="L639">        int[] sp = shadow.getPixels();</span>
+<span class="nc" id="L640">        int[] lp = layer.getPixels();</span>
+<span class="nc bnc" id="L641" title="All 2 branches missed.">        for (int i = 0; i &lt; sp.length; i++) {</span>
+<span class="nc" id="L642">            int la = lp[i] &gt;&gt;&gt; 24;</span>
+<span class="nc bnc" id="L643" title="All 2 branches missed.">            if (la != 0) {</span>
+<span class="nc" id="L644">                int sa = ((sp[i] &gt;&gt;&gt; 24) * (255 - la) + 127) / 255;</span>
+<span class="nc" id="L645">                sp[i] = (sa &lt;&lt; 24) | (sp[i] &amp; 0xffffff);</span>
+            }
+        }
+<span class="nc" id="L648">    }</span>
+
+    /// Blurs a channel, treating the outside as `outside`.
+    private static float[] padBlur(float[] a, int w, int h, double sigma, float outside) {
+<span class="nc bnc" id="L652" title="All 2 branches missed.">        if (sigma &lt;= 0) {</span>
+<span class="nc" id="L653">            return a.clone();</span>
+        }
+<span class="nc" id="L655">        int pad = (int) Math.ceil(sigma * 3) + 1;</span>
+<span class="nc" id="L656">        int pw = w + pad * 2;</span>
+<span class="nc" id="L657">        int ph = h + pad * 2;</span>
+<span class="nc" id="L658">        float[] p = new float[pw * ph];</span>
+<span class="nc" id="L659">        java.util.Arrays.fill(p, outside);</span>
+<span class="nc bnc" id="L660" title="All 2 branches missed.">        for (int y = 0; y &lt; h; y++) {</span>
+<span class="nc" id="L661">            System.arraycopy(a, y * w, p, (y + pad) * pw + pad, w);</span>
+        }
+<span class="nc" id="L663">        Pixels.blur(p, pw, ph, sigma, sigma);</span>
+<span class="nc" id="L664">        float[] o = new float[a.length];</span>
+<span class="nc bnc" id="L665" title="All 2 branches missed.">        for (int y = 0; y &lt; h; y++) {</span>
+<span class="nc" id="L666">            System.arraycopy(p, (y + pad) * pw + pad, o, y * w, w);</span>
+        }
+<span class="nc" id="L668">        return o;</span>
+    }
+
+    /// Dilation or erosion with a round kernel; square past 24 pixels for speed.
+    static float[] disk(float[] a, int w, int h, int r, boolean grow) {
+<span class="pc bpc" id="L673" title="1 of 2 branches missed.">        if (r &lt;= 0) {</span>
+<span class="nc" id="L674">            return a;</span>
+        }
+<span class="pc bpc" id="L676" title="1 of 2 branches missed.">        if (r &gt; 24) {</span>
+<span class="nc" id="L677">            return Pixels.morph(a, w, h, r, r, grow);</span>
+        }
+<span class="fc" id="L679">        int[] span = new int[r * 2 + 1];</span>
+<span class="fc bfc" id="L680" title="All 2 branches covered.">        for (int dy = -r; dy &lt;= r; dy++) {</span>
+<span class="fc" id="L681">            span[dy + r] = (int) Math.floor(Math.sqrt((double) r * r - dy * dy));</span>
+        }
+<span class="fc" id="L683">        float[] o = new float[a.length];</span>
+<span class="fc bfc" id="L684" title="All 2 branches covered.">        for (int y = 0; y &lt; h; y++) {</span>
+<span class="fc bfc" id="L685" title="All 2 branches covered.">            for (int x = 0; x &lt; w; x++) {</span>
+<span class="fc bfc" id="L686" title="All 2 branches covered.">                float v = grow ? 0 : 1;</span>
+<span class="fc bfc" id="L687" title="All 2 branches covered.">                for (int dy = -r; dy &lt;= r; dy++) {</span>
+<span class="fc" id="L688">                    int yy = y + dy;</span>
+<span class="fc" id="L689">                    int sx = span[dy + r];</span>
+<span class="fc bfc" id="L690" title="All 2 branches covered.">                    for (int dx = -sx; dx &lt;= sx; dx++) {</span>
+<span class="fc" id="L691">                        int xx = x + dx;</span>
+<span class="fc bfc" id="L692" title="All 8 branches covered.">                        float s = xx &lt; 0 || yy &lt; 0 || xx &gt;= w || yy &gt;= h ? 0 : a[yy * w + xx];</span>
+<span class="fc bfc" id="L693" title="All 2 branches covered.">                        if (grow) {</span>
+<span class="fc bfc" id="L694" title="All 2 branches covered.">                            if (s &gt; v) {</span>
+<span class="fc" id="L695">                                v = s;</span>
+                            }
+<span class="fc bfc" id="L697" title="All 2 branches covered.">                        } else if (s &lt; v) {</span>
+<span class="fc" id="L698">                            v = s;</span>
+                        }
+                    }
+                }
+<span class="fc" id="L702">                o[y * w + x] = v;</span>
+            }
+        }
+<span class="fc" id="L705">        return o;</span>
+    }
+
+    /// Paints `over` on `base` keeping `base`'s alpha (source-atop with a blend mode).
+    static void atop(Raster base, Raster over, BlendMode mode, float opacity) {
+<span class="fc" id="L710">        int[] bp = base.getPixels();</span>
+<span class="fc" id="L711">        int bw = base.getWidth();</span>
+<span class="fc" id="L712">        double[] scratch = new double[Compositor.SCRATCH];</span>
+<span class="fc bfc" id="L713" title="All 2 branches covered.">        for (int y = 0; y &lt; base.getHeight(); y++) {</span>
+<span class="fc bfc" id="L714" title="All 2 branches covered.">            for (int x = 0; x &lt; bw; x++) {</span>
+<span class="fc" id="L715">                int i = y * bw + x;</span>
+<span class="fc" id="L716">                int b = bp[i];</span>
+<span class="fc" id="L717">                int ba = b &gt;&gt;&gt; 24;</span>
+<span class="fc bfc" id="L718" title="All 2 branches covered.">                if (ba == 0) {</span>
+<span class="fc" id="L719">                    continue;</span>
+                }
+<span class="fc" id="L721">                int o = over.get(base.getX() + x, base.getY() + y);</span>
+<span class="fc bfc" id="L722" title="All 2 branches covered.">                if ((o &gt;&gt;&gt; 24) == 0) {</span>
+<span class="fc" id="L723">                    continue;</span>
+                }
+<span class="fc" id="L725">                int res = Compositor.blend(o, 0xff000000 | b, mode, opacity, scratch);</span>
+<span class="fc" id="L726">                bp[i] = (ba &lt;&lt; 24) | (res &amp; 0xffffff);</span>
+            }
+        }
+<span class="fc" id="L729">    }</span>
+
+    private static Raster motion(Raster layer, float angle, double dist) {
+<span class="nc bnc" id="L732" title="All 2 branches missed.">        if (dist &lt;= 0) {</span>
+<span class="nc" id="L733">            return layer;</span>
+        }
+<span class="nc" id="L735">        int pad = (int) Math.ceil(dist) + 1;</span>
+<span class="nc" id="L736">        Raster ex = Pixels.expand(layer, pad);</span>
+<span class="nc" id="L737">        float[][] c = Pixels.premul(ex);</span>
+<span class="nc" id="L738">        int w = ex.getWidth();</span>
+<span class="nc" id="L739">        int h = ex.getHeight();</span>
+<span class="nc" id="L740">        float[][] o = new float[4][c[0].length];</span>
+<span class="nc" id="L741">        double ang = Math.toRadians(angle);</span>
+<span class="nc" id="L742">        double ux = Math.cos(ang);</span>
+<span class="nc" id="L743">        double uy = -Math.sin(ang);</span>
+<span class="nc" id="L744">        int steps = Math.max(2, (int) Math.ceil(dist));</span>
+<span class="nc bnc" id="L745" title="All 2 branches missed.">        for (int t = 0; t &lt;= steps; t++) {</span>
+<span class="nc" id="L746">            double f = (t / (double) steps - 0.5) * dist;</span>
+<span class="nc" id="L747">            int dx = (int) Math.round(ux * f);</span>
+<span class="nc" id="L748">            int dy = (int) Math.round(uy * f);</span>
+<span class="nc bnc" id="L749" title="All 2 branches missed.">            for (int y = 0; y &lt; h; y++) {</span>
+<span class="nc" id="L750">                int sy = y - dy;</span>
+<span class="nc bnc" id="L751" title="All 4 branches missed.">                if (sy &lt; 0 || sy &gt;= h) {</span>
+<span class="nc" id="L752">                    continue;</span>
+                }
+<span class="nc bnc" id="L754" title="All 2 branches missed.">                for (int x = 0; x &lt; w; x++) {</span>
+<span class="nc" id="L755">                    int sx = x - dx;</span>
+<span class="nc bnc" id="L756" title="All 4 branches missed.">                    if (sx &lt; 0 || sx &gt;= w) {</span>
+<span class="nc" id="L757">                        continue;</span>
+                    }
+<span class="nc" id="L759">                    int si = sy * w + sx;</span>
+<span class="nc" id="L760">                    int di = y * w + x;</span>
+<span class="nc bnc" id="L761" title="All 2 branches missed.">                    for (int k = 0; k &lt; 4; k++) {</span>
+<span class="nc" id="L762">                        o[k][di] += c[k][si];</span>
+                    }
+                }
+            }
+        }
+<span class="nc" id="L767">        float inv = 1f / (steps + 1);</span>
+<span class="nc bnc" id="L768" title="All 2 branches missed.">        for (int k = 0; k &lt; 4; k++) {</span>
+<span class="nc bnc" id="L769" title="All 2 branches missed.">            for (int i = 0; i &lt; o[k].length; i++) {</span>
+<span class="nc" id="L770">                o[k][i] *= inv;</span>
+            }
+        }
+<span class="nc" id="L773">        Pixels.unpremul(o, ex);</span>
+<span class="nc" id="L774">        return ex;</span>
+    }
+
+    private static Raster zoom(Raster layer, float amount, float fx, float fy) {
+<span class="nc bnc" id="L778" title="All 4 branches missed.">        if (amount &lt;= 0 || layer.isEmpty()) {</span>
+<span class="nc" id="L779">            return layer;</span>
+        }
+<span class="nc" id="L781">        float a = Math.min(1, amount);</span>
+<span class="nc" id="L782">        float[][] c = Pixels.premul(layer);</span>
+<span class="nc" id="L783">        int w = layer.getWidth();</span>
+<span class="nc" id="L784">        int h = layer.getHeight();</span>
+<span class="nc" id="L785">        double cx = fx * w;</span>
+<span class="nc" id="L786">        double cy = fy * h;</span>
+<span class="nc" id="L787">        double far = Math.sqrt(Math.max(cx * cx, (w - cx) * (w - cx)) + Math.max(cy * cy, (h - cy) * (h - cy)));</span>
+<span class="nc" id="L788">        int steps = Math.max(2, Math.min(64, (int) Math.ceil(far * a)));</span>
+<span class="nc" id="L789">        float[][] o = new float[4][c[0].length];</span>
+<span class="nc bnc" id="L790" title="All 2 branches missed.">        for (int y = 0; y &lt; h; y++) {</span>
+<span class="nc bnc" id="L791" title="All 2 branches missed.">            for (int x = 0; x &lt; w; x++) {</span>
+<span class="nc" id="L792">                int di = y * w + x;</span>
+<span class="nc bnc" id="L793" title="All 2 branches missed.">                for (int t = 0; t &lt;= steps; t++) {</span>
+<span class="nc" id="L794">                    double f = 1 - a * t / (double) steps;</span>
+<span class="nc" id="L795">                    int sx = (int) Math.round(cx + (x - cx) * f);</span>
+<span class="nc" id="L796">                    int sy = (int) Math.round(cy + (y - cy) * f);</span>
+<span class="nc bnc" id="L797" title="All 8 branches missed.">                    if (sx &lt; 0 || sy &lt; 0 || sx &gt;= w || sy &gt;= h) {</span>
+<span class="nc" id="L798">                        continue;</span>
+                    }
+<span class="nc" id="L800">                    int si = sy * w + sx;</span>
+<span class="nc bnc" id="L801" title="All 2 branches missed.">                    for (int k = 0; k &lt; 4; k++) {</span>
+<span class="nc" id="L802">                        o[k][di] += c[k][si];</span>
+                    }
+                }
+            }
+        }
+<span class="nc" id="L807">        float inv = 1f / (steps + 1);</span>
+<span class="nc bnc" id="L808" title="All 2 branches missed.">        for (int k = 0; k &lt; 4; k++) {</span>
+<span class="nc bnc" id="L809" title="All 2 branches missed.">            for (int i = 0; i &lt; o[k].length; i++) {</span>
+<span class="nc" id="L810">                o[k][i] *= inv;</span>
+            }
+        }
+<span class="nc" id="L813">        Raster out = new Raster(layer.getX(), layer.getY(), w, h);</span>
+<span class="nc" id="L814">        Pixels.unpremul(o, out);</span>
+<span class="nc" id="L815">        return out;</span>
+    }
+
+    private static Raster strokeFx(Effect e, Raster layer, double s, float opacity) {
+<span class="fc" id="L819">        int width = Math.max(1, (int) Math.round(e.getFloat(&quot;width&quot;, 3) * s));</span>
+<span class="fc" id="L820">        String pos = e.getString(&quot;position&quot;, &quot;outside&quot;);</span>
+<span class="fc" id="L821">        Raster ex = Pixels.expand(layer, width + 1);</span>
+<span class="fc" id="L822">        int w = ex.getWidth();</span>
+<span class="fc" id="L823">        int h = ex.getHeight();</span>
+<span class="fc" id="L824">        float[] a = Pixels.alpha(ex);</span>
+<span class="fc" id="L825">        float[] ring = new float[a.length];</span>
+<span class="pc bpc" id="L826" title="1 of 2 branches missed.">        if (&quot;inside&quot;.equals(pos)) {</span>
+<span class="nc" id="L827">            float[] er = disk(a, w, h, width, false);</span>
+<span class="nc bnc" id="L828" title="All 2 branches missed.">            for (int i = 0; i &lt; a.length; i++) {</span>
+<span class="nc" id="L829">                ring[i] = Math.max(0, a[i] - er[i]);</span>
+            }
+<span class="pc bpc" id="L831" title="1 of 2 branches missed.">        } else if (&quot;center&quot;.equals(pos)) {</span>
+<span class="nc" id="L832">            int half = Math.max(1, width / 2);</span>
+<span class="nc" id="L833">            float[] di = disk(a, w, h, half, true);</span>
+<span class="nc" id="L834">            float[] er = disk(a, w, h, half, false);</span>
+<span class="nc bnc" id="L835" title="All 2 branches missed.">            for (int i = 0; i &lt; a.length; i++) {</span>
+<span class="nc" id="L836">                ring[i] = Math.max(0, di[i] - er[i]);</span>
+            }
+<span class="nc" id="L838">        } else {</span>
+<span class="fc" id="L839">            float[] di = disk(a, w, h, width, true);</span>
+<span class="fc bfc" id="L840" title="All 2 branches covered.">            for (int i = 0; i &lt; a.length; i++) {</span>
+<span class="fc" id="L841">                ring[i] = Math.max(0, di[i] - a[i]);</span>
+            }
+        }
+<span class="fc" id="L844">        Raster rr = Pixels.fromAlpha(ring, e.getColor(&quot;color&quot;, 0xffff0000), ex.getX(), ex.getY(), w, h, opacity);</span>
+<span class="pc bpc" id="L845" title="1 of 2 branches missed.">        if (&quot;outside&quot;.equals(pos)) {</span>
+<span class="fc" id="L846">            rr.composite(ex, BlendMode.NORMAL, 1);</span>
+<span class="fc" id="L847">            return rr;</span>
+        }
+<span class="nc" id="L849">        ex.composite(rr, e.getBlend(BlendMode.NORMAL), 1);</span>
+<span class="nc" id="L850">        return ex;</span>
+    }
+
+    private static Raster gradientFill(Effect e, Raster r) {
+<span class="nc" id="L854">        float[] pos = e.getFloats(&quot;positions&quot;, new float[]{0, 1});</span>
+<span class="nc" id="L855">        int[] cols = e.getColors(&quot;colors&quot;, new int[]{0xff000000, 0xffffffff});</span>
+<span class="nc" id="L856">        com.codename1.art.GradientPaint g = new com.codename1.art.GradientPaint(</span>
+                com.codename1.art.GradientPaint.LINEAR, pos, cols);
+<span class="nc" id="L858">        String style = e.getString(&quot;style&quot;, &quot;linear&quot;);</span>
+<span class="nc" id="L859">        double ang = Math.toRadians(e.getFloat(&quot;angle&quot;, 90));</span>
+<span class="nc" id="L860">        double ux = Math.cos(ang);</span>
+<span class="nc" id="L861">        double uy = -Math.sin(ang);</span>
+<span class="nc" id="L862">        double cx = r.getX() + r.getWidth() / 2.0;</span>
+<span class="nc" id="L863">        double cy = r.getY() + r.getHeight() / 2.0;</span>
+<span class="nc" id="L864">        double half = (Math.abs(ux) * r.getWidth() + Math.abs(uy) * r.getHeight()) / 2 / Math.max(0.01, e.getFloat(&quot;scale&quot;, 1));</span>
+<span class="nc" id="L865">        double rad = Math.sqrt(r.getWidth() * r.getWidth() + r.getHeight() * r.getHeight()) / 2;</span>
+<span class="nc bnc" id="L866" title="All 2 branches missed.">        boolean reverse = e.getFloat(&quot;reverse&quot;, 0) != 0;</span>
+<span class="nc" id="L867">        Raster out = new Raster(r.getX(), r.getY(), r.getWidth(), r.getHeight());</span>
+<span class="nc" id="L868">        int[] p = out.getPixels();</span>
+<span class="nc" id="L869">        int i = 0;</span>
+<span class="nc bnc" id="L870" title="All 2 branches missed.">        for (int y = 0; y &lt; r.getHeight(); y++) {</span>
+<span class="nc bnc" id="L871" title="All 2 branches missed.">            for (int x = 0; x &lt; r.getWidth(); x++) {</span>
+<span class="nc" id="L872">                double dx = r.getX() + x + 0.5 - cx;</span>
+<span class="nc" id="L873">                double dy = r.getY() + y + 0.5 - cy;</span>
+                double t;
+<span class="nc bnc" id="L875" title="All 2 branches missed.">                if (&quot;radial&quot;.equals(style)) {</span>
+<span class="nc" id="L876">                    t = Math.sqrt(dx * dx + dy * dy) / Math.max(1, rad);</span>
+<span class="nc bnc" id="L877" title="All 2 branches missed.">                } else if (&quot;angle&quot;.equals(style)) {</span>
+<span class="nc" id="L878">                    double a = MathUtil.atan2(-dy, dx) - ang;</span>
+<span class="nc bnc" id="L879" title="All 2 branches missed.">                    while (a &lt; 0) {</span>
+<span class="nc" id="L880">                        a += Math.PI * 2;</span>
+                    }
+<span class="nc" id="L882">                    t = (a % (Math.PI * 2)) / (Math.PI * 2);</span>
+<span class="nc bnc" id="L883" title="All 2 branches missed.">                } else if (&quot;reflected&quot;.equals(style)) {</span>
+<span class="nc" id="L884">                    t = Math.abs(dx * ux + dy * uy) / Math.max(1, half);</span>
+<span class="nc bnc" id="L885" title="All 2 branches missed.">                } else if (&quot;diamond&quot;.equals(style)) {</span>
+<span class="nc" id="L886">                    t = (Math.abs(dx) + Math.abs(dy)) / Math.max(1, rad);</span>
+                } else {
+<span class="nc" id="L888">                    t = (dx * ux + dy * uy) / Math.max(1, half * 2) + 0.5;</span>
+                }
+<span class="nc bnc" id="L890" title="All 2 branches missed.">                if (reverse) {</span>
+<span class="nc" id="L891">                    t = 1 - t;</span>
+                }
+<span class="nc" id="L893">                p[i++] = g.colorFor(t);</span>
+            }
+        }
+<span class="nc" id="L896">        return out;</span>
+    }
+
+    private static Raster bevelFx(Effect e, Raster layer, double s) {
+<span class="fc" id="L900">        String style = e.getString(&quot;style&quot;, &quot;inner&quot;);</span>
+<span class="fc" id="L901">        double size = Math.max(1, e.getFloat(&quot;size&quot;, 5) * s);</span>
+<span class="fc" id="L902">        boolean strokeStyle = &quot;stroke&quot;.equals(style);</span>
+<span class="pc bpc" id="L903" title="2 of 4 branches missed.">        int pad = &quot;inner&quot;.equals(style) || strokeStyle ? 0 : (int) Math.ceil(size) + 2;</span>
+<span class="fc" id="L904">        Raster ex = Pixels.expand(layer, pad);</span>
+<span class="fc" id="L905">        int w = ex.getWidth();</span>
+<span class="fc" id="L906">        int h = ex.getHeight();</span>
+<span class="fc" id="L907">        float[] a = Pixels.alpha(ex);</span>
+<span class="fc" id="L908">        float[] hgt = a.clone();</span>
+        // A stroke emboss lights only the stroke: the band one stroke width inside the edge of
+        // the layer as stroked, which the stroke effect painted before this one.
+<span class="fc" id="L911">        float[] band = null;</span>
+<span class="pc bpc" id="L912" title="1 of 2 branches missed.">        if (strokeStyle) {</span>
+<span class="fc" id="L913">            float[] eroded = disk(a, w, h, Math.max(1, (int) Math.ceil(e.getFloat(&quot;strokeWidth&quot;, 3) * s)), false);</span>
+<span class="fc" id="L914">            band = new float[a.length];</span>
+<span class="fc bfc" id="L915" title="All 2 branches covered.">            for (int i = 0; i &lt; a.length; i++) {</span>
+<span class="fc" id="L916">                band[i] = Math.max(0, a[i] - eroded[i]);</span>
+            }
+        }
+<span class="pc bpc" id="L919" title="2 of 4 branches missed.">        if (&quot;outer&quot;.equals(style) || &quot;emboss&quot;.equals(style)) {</span>
+<span class="nc" id="L920">            float[] grown = disk(a, w, h, (int) Math.ceil(size), true);</span>
+<span class="nc bnc" id="L921" title="All 2 branches missed.">            for (int i = 0; i &lt; hgt.length; i++) {</span>
+<span class="nc" id="L922">                hgt[i] = (a[i] + grown[i]) / 2;</span>
+            }
+        }
+<span class="fc" id="L925">        Pixels.blur(hgt, w, h, size / 2, size / 2);</span>
+<span class="fc" id="L926">        double depth = e.getFloat(&quot;depth&quot;, 1) * size;</span>
+<span class="fc" id="L927">        double ang = Math.toRadians(e.getFloat(&quot;angle&quot;, 120));</span>
+<span class="fc" id="L928">        double alt = Math.toRadians(e.getFloat(&quot;altitude&quot;, 30));</span>
+<span class="fc" id="L929">        double lx = Math.cos(alt) * Math.cos(ang);</span>
+<span class="fc" id="L930">        double ly = -Math.cos(alt) * Math.sin(ang);</span>
+<span class="fc" id="L931">        double lz = Math.sin(alt);</span>
+<span class="fc" id="L932">        float[] hi = new float[a.length];</span>
+<span class="fc" id="L933">        float[] sh = new float[a.length];</span>
+<span class="fc" id="L934">        boolean pillow = &quot;pillow&quot;.equals(style);</span>
+<span class="fc bfc" id="L935" title="All 2 branches covered.">        for (int y = 0; y &lt; h; y++) {</span>
+<span class="fc bfc" id="L936" title="All 2 branches covered.">            for (int x = 0; x &lt; w; x++) {</span>
+<span class="fc" id="L937">                int i = y * w + x;</span>
+<span class="fc" id="L938">                double gx = (at(hgt, w, h, x + 1, y) - at(hgt, w, h, x - 1, y)) / 2 * depth;</span>
+<span class="fc" id="L939">                double gy = (at(hgt, w, h, x, y + 1) - at(hgt, w, h, x, y - 1)) / 2 * depth;</span>
+<span class="pc bpc" id="L940" title="3 of 4 branches missed.">                if (pillow &amp;&amp; a[i] &lt; 0.5f) {</span>
+<span class="nc" id="L941">                    gx = -gx;</span>
+<span class="nc" id="L942">                    gy = -gy;</span>
+                }
+<span class="fc" id="L944">                double nx = -gx;</span>
+<span class="fc" id="L945">                double ny = -gy;</span>
+<span class="fc" id="L946">                double nl = Math.sqrt(nx * nx + ny * ny + 1);</span>
+<span class="fc" id="L947">                double shade = (nx * lx + ny * ly + lz) / nl - lz;</span>
+                float region;
+<span class="pc bpc" id="L949" title="1 of 2 branches missed.">                if (band != null) {</span>
+<span class="fc" id="L950">                    region = band[i];</span>
+<span class="nc bnc" id="L951" title="All 2 branches missed.">                } else if (&quot;inner&quot;.equals(style)) {</span>
+<span class="nc" id="L952">                    region = a[i];</span>
+<span class="nc bnc" id="L953" title="All 2 branches missed.">                } else if (&quot;outer&quot;.equals(style)) {</span>
+<span class="nc" id="L954">                    region = 1 - a[i];</span>
+                } else {
+<span class="nc" id="L956">                    region = 1;</span>
+                }
+<span class="fc bfc" id="L958" title="All 2 branches covered.">                if (shade &gt; 0) {</span>
+<span class="fc" id="L959">                    hi[i] = (float) Math.min(1, shade * 2) * region;</span>
+                } else {
+<span class="fc" id="L961">                    sh[i] = (float) Math.min(1, -shade * 2) * region;</span>
+                }
+            }
+        }
+<span class="fc" id="L965">        Raster hr = Pixels.fromAlpha(hi, e.getColor(&quot;highlight&quot;, 0xffffffff), ex.getX(), ex.getY(), w, h,</span>
+<span class="fc" id="L966">                e.getFloat(&quot;highlightOpacity&quot;, 0.75f));</span>
+<span class="fc" id="L967">        Raster sr = Pixels.fromAlpha(sh, e.getColor(&quot;shadow&quot;, 0xff000000), ex.getX(), ex.getY(), w, h,</span>
+<span class="fc" id="L968">                e.getFloat(&quot;shadowOpacity&quot;, 0.75f));</span>
+<span class="pc bpc" id="L969" title="2 of 4 branches missed.">        if (&quot;inner&quot;.equals(style) || strokeStyle) {</span>
+<span class="fc" id="L970">            atop(ex, hr, BlendMode.SCREEN, 1);</span>
+<span class="fc" id="L971">            atop(ex, sr, BlendMode.MULTIPLY, 1);</span>
+<span class="fc" id="L972">            return ex;</span>
+        }
+<span class="nc" id="L974">        Raster under = new Raster(ex.getX(), ex.getY(), w, h);</span>
+<span class="nc" id="L975">        under.composite(sr, BlendMode.NORMAL, 1);</span>
+<span class="nc" id="L976">        under.composite(hr, BlendMode.NORMAL, 1);</span>
+<span class="nc" id="L977">        under.composite(ex, BlendMode.NORMAL, 1);</span>
+<span class="nc bnc" id="L978" title="All 2 branches missed.">        if (!&quot;outer&quot;.equals(style)) {</span>
+<span class="nc" id="L979">            atop(under, hr, BlendMode.SCREEN, 1);</span>
+<span class="nc" id="L980">            atop(under, sr, BlendMode.MULTIPLY, 1);</span>
+        }
+<span class="nc" id="L982">        return under;</span>
+    }
+
+    private static float at(float[] a, int w, int h, int x, int y) {
+<span class="fc bfc" id="L986" title="All 2 branches covered.">        if (x &lt; 0) {</span>
+<span class="fc" id="L987">            x = 0;</span>
+<span class="fc bfc" id="L988" title="All 2 branches covered.">        } else if (x &gt;= w) {</span>
+<span class="fc" id="L989">            x = w - 1;</span>
+        }
+<span class="fc bfc" id="L991" title="All 2 branches covered.">        if (y &lt; 0) {</span>
+<span class="fc" id="L992">            y = 0;</span>
+<span class="fc bfc" id="L993" title="All 2 branches covered.">        } else if (y &gt;= h) {</span>
+<span class="fc" id="L994">            y = h - 1;</span>
+        }
+<span class="fc" id="L996">        return a[y * w + x];</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

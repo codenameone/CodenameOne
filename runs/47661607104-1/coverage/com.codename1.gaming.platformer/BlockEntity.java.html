@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BlockEntity.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">BlockEntity.java</span></div><h1>BlockEntity.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+/// Base for entities that are made of solid tiles which come and go: doors, gates
+/// and crumbling blocks. The rectangle must be aligned to whole tiles.
+@com.codename1.impl.SharedWithBackend
+public abstract class BlockEntity extends LevelEntity {
+    private boolean solid;
+
+    /// Creates a block.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    /// - `type`: the kind
+    /// - `x`: left, fixed point, on a tile edge
+    /// - `y`: top, fixed point, on a tile edge
+    /// - `w`: width, fixed point, whole tiles
+    /// - `h`: height, fixed point, whole tiles
+    protected BlockEntity(String id, String type, int x, int y, int w, int h) {
+<span class="fc" id="L43">        super(id, type, x, y, w, h);</span>
+<span class="fc" id="L44">    }</span>
+
+    @Override
+    public int getTouchMargin() {
+<span class="fc" id="L48">        return Fx.of(2);</span>
+    }
+
+    /// Whether the block's cells are currently solid.
+    ///
+    /// #### Returns
+    ///
+    /// true while solid
+    public boolean isSolid() {
+<span class="fc" id="L57">        return solid;</span>
+    }
+
+    /// Makes the cells solid or empty. Becoming solid waits while an actor is
+    /// inside, so nobody is ever trapped in a wall.
+    ///
+    /// #### Parameters
+    ///
+    /// - `world`: the world
+    /// - `s`: true for solid
+    ///
+    /// #### Returns
+    ///
+    /// true if the cells now match `s`
+    protected boolean setSolid(PlatformWorld world, boolean s) {
+<span class="fc bfc" id="L72" title="All 2 branches covered.">        if (s == solid) {</span>
+<span class="fc" id="L73">            return true;</span>
+        }
+<span class="fc bfc" id="L75" title="All 2 branches covered.">        if (s) {</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">            for (int i = 0; i &lt; world.getActors().size(); i++) {</span>
+<span class="fc" id="L77">                Actor c = world.getActors().get(i);</span>
+<span class="pc bpc" id="L78" title="2 of 4 branches missed.">                if (c.isAlive() &amp;&amp; c.getBody().overlaps(x, y, w, h)) {</span>
+<span class="nc" id="L79">                    return false;</span>
+                }
+            }
+        }
+<span class="fc" id="L83">        TileGrid g = world.getGrid();</span>
+<span class="fc" id="L84">        int c1 = g.col(x + w - 1);</span>
+<span class="fc" id="L85">        int r1 = g.row(y + h - 1);</span>
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        for (int r = g.row(y); r &lt;= r1; r++) {</span>
+<span class="fc bfc" id="L87" title="All 2 branches covered.">            for (int c = g.col(x); c &lt;= c1; c++) {</span>
+<span class="fc bfc" id="L88" title="All 2 branches covered.">                g.set(c, r, s ? Tile.SOLID : Tile.EMPTY);</span>
+            }
+        }
+<span class="fc" id="L91">        solid = s;</span>
+<span class="fc" id="L92">        return true;</span>
+    }
+
+    @Override
+    public long hashState(long h) {
+<span class="nc bnc" id="L97" title="All 2 branches missed.">        return Ability.mix(super.hashState(h), solid ? 1 : 0);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

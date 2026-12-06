@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Pixels.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art.effects</a> &gt; <span class="el_source">Pixels.java</span></div><h1>Pixels.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art.effects;
+
+import com.codename1.art.Raster;
+
+/// Pixel helpers shared by the effects: alpha channels, blurs, morphology.
+final class Pixels {
+    private Pixels() {
+    }
+
+    /// A raster grown by `pad` pixels on every side.
+    static Raster expand(Raster r, int pad) {
+<span class="fc bfc" id="L34" title="All 2 branches covered.">        if (pad &lt;= 0) {</span>
+<span class="fc" id="L35">            return r.copy();</span>
+        }
+<span class="fc" id="L37">        return r.resize(r.getX() - pad, r.getY() - pad, r.getWidth() + pad * 2, r.getHeight() + pad * 2);</span>
+    }
+
+    /// The alpha channel, 0 to 1.
+    static float[] alpha(Raster r) {
+<span class="fc" id="L42">        int[] p = r.getPixels();</span>
+<span class="fc" id="L43">        int n = r.getWidth() * r.getHeight();</span>
+<span class="fc" id="L44">        float[] a = new float[n];</span>
+<span class="fc bfc" id="L45" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L46">            a[i] = (p[i] &gt;&gt;&gt; 24) / 255f;</span>
+        }
+<span class="fc" id="L48">        return a;</span>
+    }
+
+    /// Premultiplied channels: `[a, r, g, b]`, each 0 to 1.
+    static float[][] premul(Raster r) {
+<span class="fc" id="L53">        int[] p = r.getPixels();</span>
+<span class="fc" id="L54">        int n = r.getWidth() * r.getHeight();</span>
+<span class="fc" id="L55">        float[][] c = new float[4][n];</span>
+<span class="fc bfc" id="L56" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L57">            int v = p[i];</span>
+<span class="fc" id="L58">            float a = (v &gt;&gt;&gt; 24) / 255f;</span>
+<span class="fc" id="L59">            c[0][i] = a;</span>
+<span class="fc" id="L60">            c[1][i] = ((v &gt;&gt; 16) &amp; 0xff) / 255f * a;</span>
+<span class="fc" id="L61">            c[2][i] = ((v &gt;&gt; 8) &amp; 0xff) / 255f * a;</span>
+<span class="fc" id="L62">            c[3][i] = (v &amp; 0xff) / 255f * a;</span>
+        }
+<span class="fc" id="L64">        return c;</span>
+    }
+
+    /// Writes premultiplied channels back as non-premultiplied pixels.
+    static void unpremul(float[][] c, Raster r) {
+<span class="fc" id="L69">        int[] p = r.getPixels();</span>
+<span class="fc" id="L70">        int n = r.getWidth() * r.getHeight();</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L72">            float a = clamp01(c[0][i]);</span>
+<span class="pc bpc" id="L73" title="1 of 2 branches missed.">            if (a &lt;= 0) {</span>
+<span class="nc" id="L74">                p[i] = 0;</span>
+<span class="nc" id="L75">                continue;</span>
+            }
+<span class="fc" id="L77">            int ia = (int) (a * 255 + 0.5f);</span>
+<span class="fc" id="L78">            int rr = (int) (clamp01(c[1][i] / a) * 255 + 0.5f);</span>
+<span class="fc" id="L79">            int gg = (int) (clamp01(c[2][i] / a) * 255 + 0.5f);</span>
+<span class="fc" id="L80">            int bb = (int) (clamp01(c[3][i] / a) * 255 + 0.5f);</span>
+<span class="fc" id="L81">            p[i] = (ia &lt;&lt; 24) | (rr &lt;&lt; 16) | (gg &lt;&lt; 8) | bb;</span>
+        }
+<span class="fc" id="L83">    }</span>
+
+    static float clamp01(float v) {
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">        if (v &lt; 0) {</span>
+<span class="nc" id="L87">            return 0;</span>
+        }
+<span class="pc bpc" id="L89" title="1 of 2 branches missed.">        return v &gt; 1 ? 1 : v;</span>
+    }
+
+    /// A raster of one color with `a` as alpha.
+    static Raster fromAlpha(float[] a, int color, int x, int y, int w, int h, float opacity) {
+<span class="fc" id="L94">        Raster r = new Raster(x, y, w, h);</span>
+<span class="fc" id="L95">        int[] p = r.getPixels();</span>
+<span class="fc" id="L96">        int ca = color &gt;&gt;&gt; 24;</span>
+<span class="fc" id="L97">        int rgb = color &amp; 0xffffff;</span>
+<span class="fc bfc" id="L98" title="All 2 branches covered.">        for (int i = 0; i &lt; a.length; i++) {</span>
+<span class="fc" id="L99">            float v = a[i] * opacity * ca;</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">            if (v &gt; 0) {</span>
+<span class="fc" id="L101">                int ia = (int) (v + 0.5f);</span>
+<span class="pc bpc" id="L102" title="1 of 2 branches missed.">                p[i] = ((ia &gt; 255 ? 255 : ia) &lt;&lt; 24) | rgb;</span>
+            }
+        }
+<span class="fc" id="L105">        return r;</span>
+    }
+
+    /// The box sizes for three passes approximating a Gaussian (SVG 1.1, feGaussianBlur).
+    static int boxSize(double sigma) {
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        if (sigma &lt;= 0) {</span>
+<span class="fc" id="L111">            return 0;</span>
+        }
+<span class="fc" id="L113">        return (int) Math.floor(sigma * 3 * Math.sqrt(2 * Math.PI) / 4 + 0.5);</span>
+    }
+
+    /// Blurs one channel in place.
+    static void blur(float[] ch, int w, int h, double sx, double sy) {
+<span class="fc" id="L118">        int bx = boxSize(sx);</span>
+<span class="fc" id="L119">        int by = boxSize(sy);</span>
+<span class="fc" id="L120">        float[] tmp = new float[Math.max(w, h)];</span>
+<span class="fc bfc" id="L121" title="All 2 branches covered.">        if (bx &gt; 0) {</span>
+<span class="fc bfc" id="L122" title="All 2 branches covered.">            for (int pass = 0; pass &lt; 3; pass++) {</span>
+<span class="fc bfc" id="L123" title="All 2 branches covered.">                for (int y = 0; y &lt; h; y++) {</span>
+<span class="fc" id="L124">                    boxLine(ch, y * w, 1, w, bx, pass, tmp);</span>
+                }
+            }
+        }
+<span class="fc bfc" id="L128" title="All 2 branches covered.">        if (by &gt; 0) {</span>
+<span class="fc bfc" id="L129" title="All 2 branches covered.">            for (int pass = 0; pass &lt; 3; pass++) {</span>
+<span class="fc bfc" id="L130" title="All 2 branches covered.">                for (int x = 0; x &lt; w; x++) {</span>
+<span class="fc" id="L131">                    boxLine(ch, x, w, h, by, pass, tmp);</span>
+                }
+            }
+        }
+<span class="fc" id="L135">    }</span>
+
+    private static void boxLine(float[] ch, int start, int stride, int n, int d, int pass, float[] tmp) {
+        int left;
+        int right;
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">        if ((d &amp; 1) != 0) {</span>
+<span class="nc" id="L141">            left = d / 2;</span>
+<span class="nc" id="L142">            right = d / 2;</span>
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        } else if (pass == 0) {</span>
+<span class="fc" id="L144">            left = d / 2;</span>
+<span class="fc" id="L145">            right = d / 2 - 1;</span>
+<span class="fc bfc" id="L146" title="All 2 branches covered.">        } else if (pass == 1) {</span>
+<span class="fc" id="L147">            left = d / 2 - 1;</span>
+<span class="fc" id="L148">            right = d / 2;</span>
+        } else {
+<span class="fc" id="L150">            left = d / 2;</span>
+<span class="fc" id="L151">            right = d / 2;</span>
+<span class="fc" id="L152">            d = d + 1;</span>
+        }
+<span class="fc bfc" id="L154" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L155">            tmp[i] = ch[start + i * stride];</span>
+        }
+<span class="fc" id="L157">        float sum = 0;</span>
+<span class="fc bfc" id="L158" title="All 2 branches covered.">        for (int i = -left; i &lt;= right; i++) {</span>
+<span class="pc bpc" id="L159" title="1 of 4 branches missed.">            if (i &gt;= 0 &amp;&amp; i &lt; n) {</span>
+<span class="fc" id="L160">                sum += tmp[i];</span>
+            }
+        }
+<span class="fc bfc" id="L163" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L164">            ch[start + i * stride] = sum / d;</span>
+<span class="fc" id="L165">            int out = i - left;</span>
+<span class="fc" id="L166">            int in = i + right + 1;</span>
+<span class="pc bpc" id="L167" title="1 of 4 branches missed.">            if (out &gt;= 0 &amp;&amp; out &lt; n) {</span>
+<span class="fc" id="L168">                sum -= tmp[out];</span>
+            }
+<span class="pc bpc" id="L170" title="1 of 4 branches missed.">            if (in &gt;= 0 &amp;&amp; in &lt; n) {</span>
+<span class="fc" id="L171">                sum += tmp[in];</span>
+            }
+        }
+<span class="fc" id="L174">    }</span>
+
+    /// A blurred copy, grown to hold the blur.
+    static Raster blurRaster(Raster r, double sx, double sy) {
+<span class="nc" id="L178">        int pad = (int) Math.ceil(Math.max(sx, sy) * 3);</span>
+<span class="nc" id="L179">        Raster e = expand(r, pad);</span>
+<span class="nc" id="L180">        float[][] c = premul(e);</span>
+<span class="nc bnc" id="L181" title="All 2 branches missed.">        for (int k = 0; k &lt; 4; k++) {</span>
+<span class="nc" id="L182">            blur(c[k], e.getWidth(), e.getHeight(), sx, sy);</span>
+        }
+<span class="nc" id="L184">        unpremul(c, e);</span>
+<span class="nc" id="L185">        return e;</span>
+    }
+
+    /// Dilates (`grow` true) or erodes a channel with a rectangle of radius `rx, ry`. Outside
+    /// the raster counts as transparent. Each pass is van Herk/Gil-Werman, so the cost does not
+    /// grow with the radius, which a hostile document can set as large as it likes.
+    static float[] morph(float[] a, int w, int h, int rx, int ry, boolean grow) {
+<span class="fc" id="L192">        float[] t = new float[a.length];</span>
+<span class="fc" id="L193">        int r = Math.min(rx, w);</span>
+<span class="fc" id="L194">        float[] line = new float[w + 2 * r];</span>
+<span class="fc" id="L195">        float[] res = new float[w];</span>
+<span class="fc bfc" id="L196" title="All 2 branches covered.">        for (int y = 0; y &lt; h; y++) {</span>
+<span class="fc" id="L197">            java.util.Arrays.fill(line, 0);</span>
+<span class="fc" id="L198">            System.arraycopy(a, y * w, line, r, w);</span>
+<span class="fc" id="L199">            window(line, w, r, grow, res);</span>
+<span class="fc" id="L200">            System.arraycopy(res, 0, t, y * w, w);</span>
+        }
+<span class="fc" id="L202">        float[] o = new float[a.length];</span>
+<span class="fc" id="L203">        r = Math.min(ry, h);</span>
+<span class="fc" id="L204">        line = new float[h + 2 * r];</span>
+<span class="fc" id="L205">        res = new float[h];</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">        for (int x = 0; x &lt; w; x++) {</span>
+<span class="fc" id="L207">            java.util.Arrays.fill(line, 0);</span>
+<span class="fc bfc" id="L208" title="All 2 branches covered.">            for (int y = 0; y &lt; h; y++) {</span>
+<span class="fc" id="L209">                line[r + y] = t[y * w + x];</span>
+            }
+<span class="fc" id="L211">            window(line, h, r, grow, res);</span>
+<span class="fc bfc" id="L212" title="All 2 branches covered.">            for (int y = 0; y &lt; h; y++) {</span>
+<span class="fc" id="L213">                o[y * w + x] = res[y];</span>
+            }
+        }
+<span class="fc" id="L216">        return o;</span>
+    }
+
+    /// The max (or min) of every window of `2r+1` values of a padded line, answered for the
+    /// `n` windows centred on the unpadded values.
+    private static void window(float[] line, int n, int r, boolean grow, float[] out) {
+<span class="fc" id="L222">        int k = 2 * r + 1;</span>
+<span class="fc" id="L223">        int len = line.length;</span>
+<span class="fc" id="L224">        float[] g = new float[len];</span>
+<span class="fc" id="L225">        float[] hh = new float[len];</span>
+<span class="fc bfc" id="L226" title="All 2 branches covered.">        for (int i = 0; i &lt; len; i++) {</span>
+<span class="fc bfc" id="L227" title="All 2 branches covered.">            g[i] = i % k == 0 ? line[i] : pick(g[i - 1], line[i], grow);</span>
+        }
+<span class="fc bfc" id="L229" title="All 2 branches covered.">        for (int i = len - 1; i &gt;= 0; i--) {</span>
+<span class="fc bfc" id="L230" title="All 4 branches covered.">            hh[i] = i == len - 1 || (i + 1) % k == 0 ? line[i] : pick(hh[i + 1], line[i], grow);</span>
+        }
+<span class="fc bfc" id="L232" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L233">            out[i] = pick(hh[i], g[i + k - 1], grow);</span>
+        }
+<span class="fc" id="L235">    }</span>
+
+    private static float pick(float a, float b, boolean grow) {
+<span class="pc bpc" id="L238" title="1 of 2 branches missed.">        return grow ? Math.max(a, b) : Math.min(a, b);</span>
+    }
+
+    /// The channel shifted by whole pixels; what moves in is `fill`.
+    static float[] shift(float[] a, int w, int h, int dx, int dy, float fill) {
+<span class="fc" id="L243">        float[] o = new float[a.length];</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        for (int y = 0; y &lt; h; y++) {</span>
+<span class="fc" id="L245">            int sy = y - dy;</span>
+<span class="fc bfc" id="L246" title="All 2 branches covered.">            for (int x = 0; x &lt; w; x++) {</span>
+<span class="fc" id="L247">                int sx = x - dx;</span>
+<span class="pc bpc" id="L248" title="2 of 8 branches missed.">                o[y * w + x] = sx &lt; 0 || sy &lt; 0 || sx &gt;= w || sy &gt;= h ? fill : a[sy * w + sx];</span>
+            }
+        }
+<span class="fc" id="L251">        return o;</span>
+    }
+
+    /// Luminance of a non-premultiplied pixel, 0 to 1.
+    static float luminance(int p) {
+<span class="nc" id="L256">        return (0.2126f * ((p &gt;&gt; 16) &amp; 0xff) + 0.7152f * ((p &gt;&gt; 8) &amp; 0xff) + 0.0722f * (p &amp; 0xff)) / 255f;</span>
+    }
+
+    static int pack(int a, float r, float g, float b) {
+<span class="fc" id="L260">        return (a &lt;&lt; 24) | (to8(r) &lt;&lt; 16) | (to8(g) &lt;&lt; 8) | to8(b);</span>
+    }
+
+    static int to8(float v) {
+<span class="fc" id="L264">        int i = (int) (v * 255 + 0.5f);</span>
+<span class="pc bpc" id="L265" title="1 of 2 branches missed.">        if (i &lt; 0) {</span>
+<span class="nc" id="L266">            return 0;</span>
+        }
+<span class="pc bpc" id="L268" title="1 of 2 branches missed.">        return i &gt; 255 ? 255 : i;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

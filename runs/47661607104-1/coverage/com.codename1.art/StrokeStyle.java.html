@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>StrokeStyle.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">StrokeStyle.java</span></div><h1>StrokeStyle.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+/// How a shape's outline is drawn: paint, width, caps, joins, dashes and alignment.
+public final class StrokeStyle {
+    /// Flat ends at the path's end points.
+    public static final int CAP_BUTT = 0;
+    /// Rounded ends.
+    public static final int CAP_ROUND = 1;
+    /// Square ends that extend half the width past the end points.
+    public static final int CAP_SQUARE = 2;
+    /// Sharp corners, cut to a bevel past the miter limit.
+    public static final int JOIN_MITER = 0;
+    /// Rounded corners.
+    public static final int JOIN_ROUND = 1;
+    /// Cut corners.
+    public static final int JOIN_BEVEL = 2;
+    /// The stroke is centered on the path.
+    public static final int ALIGN_CENTER = 0;
+    /// The stroke lies inside the shape.
+    public static final int ALIGN_INSIDE = 1;
+    /// The stroke lies outside the shape.
+    public static final int ALIGN_OUTSIDE = 2;
+
+    private ArtPaint paint;
+<span class="nc" id="L47">    private float width = 1;</span>
+<span class="nc" id="L48">    private int cap = CAP_BUTT;</span>
+<span class="nc" id="L49">    private int join = JOIN_MITER;</span>
+<span class="nc" id="L50">    private float miterLimit = 4;</span>
+    private float[] dash;
+    private float dashOffset;
+<span class="nc" id="L53">    private int alignment = ALIGN_CENTER;</span>
+<span class="nc" id="L54">    private boolean enabled = true;</span>
+
+    /// Creates a stroke.
+    ///
+    /// #### Parameters
+    ///
+    /// - `paint`: what fills the outline
+    /// - `width`: width in the shape's units
+<span class="nc" id="L62">    public StrokeStyle(ArtPaint paint, float width) {</span>
+<span class="nc" id="L63">        this.paint = paint;</span>
+<span class="nc" id="L64">        this.width = width;</span>
+<span class="nc" id="L65">    }</span>
+
+    /// A deep copy.
+    public StrokeStyle copy() {
+<span class="nc bnc" id="L69" title="All 2 branches missed.">        StrokeStyle s = new StrokeStyle(paint == null ? null : paint.copy(), width);</span>
+<span class="nc" id="L70">        s.cap = cap;</span>
+<span class="nc" id="L71">        s.join = join;</span>
+<span class="nc" id="L72">        s.miterLimit = miterLimit;</span>
+<span class="nc bnc" id="L73" title="All 2 branches missed.">        if (dash != null) {</span>
+<span class="nc" id="L74">            s.dash = new float[dash.length];</span>
+<span class="nc" id="L75">            System.arraycopy(dash, 0, s.dash, 0, dash.length);</span>
+        }
+<span class="nc" id="L77">        s.dashOffset = dashOffset;</span>
+<span class="nc" id="L78">        s.alignment = alignment;</span>
+<span class="nc" id="L79">        s.enabled = enabled;</span>
+<span class="nc" id="L80">        return s;</span>
+    }
+
+    /// The paint.
+    public ArtPaint getPaint() {
+<span class="nc" id="L85">        return paint;</span>
+    }
+
+    /// Sets the paint.
+    ///
+    /// #### Parameters
+    ///
+    /// - `paint`: the new paint
+    public void setPaint(ArtPaint paint) {
+<span class="nc" id="L94">        this.paint = paint;</span>
+<span class="nc" id="L95">    }</span>
+
+    /// The width.
+    public float getWidth() {
+<span class="nc" id="L99">        return width;</span>
+    }
+
+    /// Sets the width.
+    ///
+    /// #### Parameters
+    ///
+    /// - `width`: the new width
+    public void setWidth(float width) {
+<span class="nc" id="L108">        this.width = width;</span>
+<span class="nc" id="L109">    }</span>
+
+    /// One of the `CAP_` constants.
+    public int getCap() {
+<span class="nc" id="L113">        return cap;</span>
+    }
+
+    /// Sets the cap.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cap`: one of the `CAP_` constants
+    public void setCap(int cap) {
+<span class="nc" id="L122">        this.cap = cap;</span>
+<span class="nc" id="L123">    }</span>
+
+    /// One of the `JOIN_` constants.
+    public int getJoin() {
+<span class="nc" id="L127">        return join;</span>
+    }
+
+    /// Sets the join.
+    ///
+    /// #### Parameters
+    ///
+    /// - `join`: one of the `JOIN_` constants
+    public void setJoin(int join) {
+<span class="nc" id="L136">        this.join = join;</span>
+<span class="nc" id="L137">    }</span>
+
+    /// The miter limit.
+    public float getMiterLimit() {
+<span class="nc" id="L141">        return miterLimit;</span>
+    }
+
+    /// Sets the miter limit.
+    ///
+    /// #### Parameters
+    ///
+    /// - `miterLimit`: the ratio past which a miter becomes a bevel
+    public void setMiterLimit(float miterLimit) {
+<span class="nc" id="L150">        this.miterLimit = miterLimit;</span>
+<span class="nc" id="L151">    }</span>
+
+    /// The dash pattern, as a copy, or null for a solid line.
+    public float[] getDash() {
+<span class="nc" id="L155">        return copyOf(dash);</span>
+    }
+
+    // Copied in and out: an undo snapshot shares nothing with what a caller holds.
+    private static float[] copyOf(float[] a) {
+<span class="nc bnc" id="L160" title="All 2 branches missed.">        if (a == null) {</span>
+<span class="nc" id="L161">            return null;</span>
+        }
+<span class="nc" id="L163">        float[] c = new float[a.length];</span>
+<span class="nc" id="L164">        System.arraycopy(a, 0, c, 0, a.length);</span>
+<span class="nc" id="L165">        return c;</span>
+    }
+
+    /// Sets the dash pattern.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dash`: alternating on and off lengths; null for solid
+    public void setDash(float[] dash) {
+<span class="nc" id="L174">        this.dash = copyOf(dash);</span>
+<span class="nc" id="L175">    }</span>
+
+    /// The dash offset.
+    public float getDashOffset() {
+<span class="nc" id="L179">        return dashOffset;</span>
+    }
+
+    /// Sets the dash offset.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dashOffset`: how far into the pattern the line starts
+    public void setDashOffset(float dashOffset) {
+<span class="nc" id="L188">        this.dashOffset = dashOffset;</span>
+<span class="nc" id="L189">    }</span>
+
+    /// One of the `ALIGN_` constants.
+    public int getAlignment() {
+<span class="nc" id="L193">        return alignment;</span>
+    }
+
+    /// Sets the alignment.
+    ///
+    /// #### Parameters
+    ///
+    /// - `alignment`: one of the `ALIGN_` constants
+    public void setAlignment(int alignment) {
+<span class="nc" id="L202">        this.alignment = alignment;</span>
+<span class="nc" id="L203">    }</span>
+
+    /// False when the stroke is kept but not drawn, as Sketch allows.
+    public boolean isEnabled() {
+<span class="nc" id="L207">        return enabled;</span>
+    }
+
+    /// Turns the stroke on or off.
+    ///
+    /// #### Parameters
+    ///
+    /// - `enabled`: true to draw it
+    public void setEnabled(boolean enabled) {
+<span class="nc" id="L216">        this.enabled = enabled;</span>
+<span class="nc" id="L217">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

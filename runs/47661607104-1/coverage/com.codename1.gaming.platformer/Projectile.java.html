@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Projectile.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">Projectile.java</span></div><h1>Projectile.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+/// A bullet, arrow or fireball: flies at a fixed velocity, optionally falls, and
+/// damages the first actor of another team it touches. It disappears on a
+/// solid tile, on a hit, or when its range runs out.
+@com.codename1.impl.SharedWithBackend
+public class Projectile extends LevelEntity {
+    private final int team;
+    private final int damage;
+    private final int gravity;
+    private int vx;
+    private int vy;
+    private int life;
+
+    /// Creates a projectile.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    /// - `type`: the kind, for the art (`&quot;bullet&quot;`, `&quot;arrow&quot;`, `&quot;slash&quot;`)
+    /// - `x`: left, fixed point
+    /// - `y`: top, fixed point
+    /// - `size`: width and height, fixed point
+    /// - `vx`: horizontal speed, fixed point per tick
+    /// - `vy`: vertical speed, fixed point per tick
+    /// - `gravity`: downward acceleration, 0 for a straight shot
+    /// - `team`: the shooter's team; it never hurts its own
+    /// - `damage`: hit points removed on a hit
+    /// - `lifeTicks`: ticks before it expires
+    public Projectile(String id, String type, int x, int y, int size, int vx, int vy, int gravity,
+                      int team, int damage, int lifeTicks) {
+<span class="fc" id="L55">        super(id, type, x, y, size, size);</span>
+<span class="fc" id="L56">        this.vx = vx;</span>
+<span class="fc" id="L57">        this.vy = vy;</span>
+<span class="fc" id="L58">        this.gravity = gravity;</span>
+<span class="fc" id="L59">        this.team = team;</span>
+<span class="fc" id="L60">        this.damage = damage;</span>
+<span class="fc" id="L61">        this.life = lifeTicks;</span>
+<span class="fc" id="L62">    }</span>
+
+    /// The horizontal speed, which the view uses to flip the sprite.
+    ///
+    /// #### Returns
+    ///
+    /// the speed, fixed point per tick
+    public int getVx() {
+<span class="nc" id="L70">        return vx;</span>
+    }
+
+    @Override
+    public void step(PlatformWorld world) {
+<span class="fc" id="L75">        life--;</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        if (life &lt;= 0) {</span>
+<span class="fc" id="L77">            deactivate();</span>
+<span class="fc" id="L78">            return;</span>
+        }
+<span class="fc" id="L80">        vy += gravity;</span>
+<span class="fc" id="L81">        x += vx;</span>
+<span class="fc" id="L82">        y += vy;</span>
+<span class="fc" id="L83">        TileGrid g = world.getGrid();</span>
+<span class="fc bfc" id="L84" title="All 2 branches covered.">        if (g.blocked(x, y, w, h)) {</span>
+<span class="fc" id="L85">            world.emit(WorldEvent.IMPACT, x + w / 2, y + h / 2, getId(), null);</span>
+<span class="fc" id="L86">            deactivate();</span>
+        }
+<span class="fc" id="L88">    }</span>
+
+    @Override
+    public void onTouch(PlatformWorld world, Actor c) {
+<span class="pc bpc" id="L92" title="1 of 4 branches missed.">        if (!isActive() || c.getTeam() == team) {</span>
+<span class="fc" id="L93">            return;</span>
+        }
+        // A shot is spent on whatever it hits, even a target that is still
+        // invulnerable from the last hit: passing through would read as a miss.
+<span class="fc" id="L97">        world.damage(c, damage, x + w / 2);</span>
+<span class="fc" id="L98">        world.emit(WorldEvent.IMPACT, x + w / 2, y + h / 2, getId(), c.getId());</span>
+<span class="fc" id="L99">        deactivate();</span>
+<span class="fc" id="L100">    }</span>
+
+    @Override
+    public long hashState(long h) {
+<span class="fc" id="L104">        return Ability.mix(Ability.mix(super.hashState(h), vy), life);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

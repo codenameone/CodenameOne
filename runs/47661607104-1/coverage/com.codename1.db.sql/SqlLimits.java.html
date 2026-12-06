@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SqlLimits.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.db.sql</a> &gt; <span class="el_source">SqlLimits.java</span></div><h1>SqlLimits.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.db.sql;
+
+import java.io.IOException;
+
+/// The ceiling on one message from a database server, shared by both wire
+/// protocols because the hazard is identical.
+///
+/// Both clients read a LENGTH the peer chose and allocate to match, before the
+/// connection is authenticated and -- with the default sslmode=prefer, or before
+/// MySQL's TLS is negotiated at all -- before it is even encrypted. PostgreSQL's
+/// header carries a 32-bit length, so a peer can ask for a 2GB array in one
+/// message; MySQL's logical packet is assembled from 16MB continuations with no
+/// limit on how many, so a peer can stream them until the process dies. Neither
+/// failure is an IOException the caller can handle: an OutOfMemoryError unwinds
+/// past every catch in this package and takes the backend with it.
+///
+/// 64MB is the same figure CN1_HTTP_MAX_UPLOAD_MB uses inbound, and it is far
+/// above any real message -- the largest legitimate one is a row carrying a blob
+/// column, and a driver that cannot read a 64MB blob is a problem worth having
+/// over a process that can be killed by a hostile DNS answer.
+@com.codename1.impl.SharedWithBackend
+final class SqlLimits {
+    private SqlLimits() {
+    }
+
+    /// CN1_DB_MAX_MESSAGE_MB, or 64. A value outside 1..2047 is ignored.
+    static long maxMessageBytes() {
+<span class="nc" id="L50">        long mb = 64;</span>
+<span class="nc" id="L51">        String text = System.getenv(&quot;CN1_DB_MAX_MESSAGE_MB&quot;);</span>
+<span class="nc bnc" id="L52" title="All 6 branches missed.">        if (text != null &amp;&amp; text.length() &gt; 0 &amp;&amp; text.length() &lt;= 4) {</span>
+<span class="nc" id="L53">            long parsed = 0;</span>
+<span class="nc" id="L54">            boolean digits = true;</span>
+<span class="nc bnc" id="L55" title="All 4 branches missed.">            for (int iter = 0 ; digits &amp;&amp; iter &lt; text.length() ; iter++) {</span>
+<span class="nc" id="L56">                char c = text.charAt(iter);</span>
+<span class="nc bnc" id="L57" title="All 4 branches missed.">                if (c &lt; '0' || c &gt; '9') {</span>
+<span class="nc" id="L58">                    digits = false;</span>
+                } else {
+<span class="nc" id="L60">                    parsed = parsed * 10 + (c - '0');</span>
+                }
+            }
+<span class="nc bnc" id="L63" title="All 6 branches missed.">            if (digits &amp;&amp; parsed &gt;= 1 &amp;&amp; parsed &lt;= 2047) {</span>
+<span class="nc" id="L64">                mb = parsed;</span>
+            }
+        }
+<span class="nc" id="L67">        return mb * 1024L * 1024L;</span>
+    }
+
+    /// Refuses an sslmode this code does not implement.
+    ///
+    /// FAILING CLOSED. Both engines compare the mode against &quot;disable&quot; and
+    /// &quot;require&quot; and treat everything else as &quot;prefer&quot;, so &quot;Require&quot;,
+    /// &quot;required&quot; or a plain typo asked for TLS and accepted plaintext if the
+    /// server declined -- the one outcome the person who wrote the word was
+    /// trying to prevent, reached by spelling it slightly wrong. A mode nobody
+    /// implements is a configuration error, and it is worth more as a refused
+    /// connection than as a quiet downgrade.
+    ///
+    /// Null is the default and stays it: both entry points document the
+    /// absent mode as &quot;prefer&quot;, and a URL without the parameter is the ordinary
+    /// case rather than a mistake.
+    ///
+    /// Answers the canonical mode the drivers branch on: every spelling
+    /// `Database` accepts in a URL (verify-full, MySQL's REQUIRED and so on) is
+    /// accepted here too, so a driver can be handed the mode exactly as the user
+    /// wrote it and name it that way in its errors. verify-full folds into
+    /// require, which is only safe because require verifies the chain and the
+    /// host (`verifiesHost`). The table must match `Database.Url.canonicalSslMode`;
+    /// `SqlLimitsAndKindsTest` holds the two together.
+    static String canonicalSslMode(String sslMode) throws IOException {
+<span class="nc bnc" id="L92" title="All 2 branches missed.">        if (sslMode == null) {</span>
+<span class="nc" id="L93">            return null;</span>
+        }
+<span class="nc" id="L95">        String v = sslMode.trim();</span>
+<span class="nc bnc" id="L96" title="All 6 branches missed.">        if (&quot;disable&quot;.equals(v) || &quot;DISABLED&quot;.equals(v) || &quot;false&quot;.equals(v)) {</span>
+<span class="nc" id="L97">            return &quot;disable&quot;;</span>
+        }
+<span class="nc bnc" id="L99" title="All 4 branches missed.">        if (&quot;prefer&quot;.equals(v) || &quot;PREFERRED&quot;.equals(v)) {</span>
+<span class="nc" id="L100">            return &quot;prefer&quot;;</span>
+        }
+<span class="nc bnc" id="L102" title="All 6 branches missed.">        if (&quot;require&quot;.equals(v) || &quot;REQUIRED&quot;.equals(v) || &quot;true&quot;.equals(v)</span>
+<span class="nc bnc" id="L103" title="All 4 branches missed.">                || &quot;verify-full&quot;.equals(v) || &quot;VERIFY_IDENTITY&quot;.equals(v)) {</span>
+<span class="nc" id="L104">            return &quot;require&quot;;</span>
+        }
+<span class="nc bnc" id="L106" title="All 4 branches missed.">        if (&quot;verify-ca&quot;.equals(v) || &quot;VERIFY_CA&quot;.equals(v)) {</span>
+<span class="nc" id="L107">            return &quot;verify-ca&quot;;</span>
+        }
+<span class="nc bnc" id="L109" title="All 2 branches missed.">        if (&quot;strict&quot;.equals(v)) {</span>
+<span class="nc" id="L110">            throw new IOException(&quot;sslmode=strict is SQL Server's TDS 8.0 and no other engine's: &quot;</span>
+                    + &quot;use require or verify-full for TLS verified for the host&quot;);
+        }
+<span class="nc" id="L113">        throw new IOException(&quot;sslmode=&quot; + sslMode + &quot; is not one this runtime &quot;</span>
+                + &quot;implements: use require, verify-full, verify-ca, prefer or disable. It is &quot;
+                + &quot;refused rather than read as prefer, which would accept plaintext&quot;);
+    }
+
+    /// Whether `sslMode` refuses a connection that cannot be encrypted.
+    static boolean demandsTls(String sslMode) {
+<span class="nc bnc" id="L120" title="All 4 branches missed.">        return &quot;require&quot;.equals(sslMode) || &quot;verify-ca&quot;.equals(sslMode);</span>
+    }
+
+    /// Whether the certificate's name must match the host: every mode but
+    /// `verify-ca`.
+    static boolean verifiesHost(String sslMode) {
+<span class="nc bnc" id="L126" title="All 2 branches missed.">        return !&quot;verify-ca&quot;.equals(sslMode);</span>
+    }
+
+    /// Refuses `verify-ca` without its own trust root: skipping the name check
+    /// against the public roots would accept any certificate any CA issued.
+    static void requireRootForVerifyCa(String sslMode, String caFile) throws IOException {
+<span class="nc bnc" id="L132" title="All 4 branches missed.">        if (&quot;verify-ca&quot;.equals(sslMode) &amp;&amp; caFile == null) {</span>
+<span class="nc" id="L133">            throw new IOException(&quot;sslmode=verify-ca needs sslrootcert naming the &quot;</span>
+                    + &quot;CA (or server certificate) to trust&quot;);
+        }
+<span class="nc" id="L136">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

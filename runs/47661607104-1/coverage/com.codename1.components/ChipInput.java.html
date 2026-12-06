@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ChipInput.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">ChipInput.java</span></div><h1>ChipInput.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.Container;
+import com.codename1.ui.TextField;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.DataChangedListener;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.util.EventDispatcher;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A text field that turns each entry into a removable `Chip`: a tag input,
+/// a recipient field or a list of keywords.
+///
+/// ![A recipient field holding three chips](https://www.codenameone.com/developer-guide/img/generated/components-chip-input.png)
+///
+/// ```java
+/// Form form = new Form(&quot;Tags&quot;, BoxLayout.y());
+/// ChipInput tags = new ChipInput();
+/// tags.setHint(&quot;Add a tag&quot;);
+/// tags.addValue(&quot;design&quot;);
+/// tags.addValue(&quot;mobile&quot;);
+/// tags.addActionListener(e -&gt; Log.p(&quot;Tags: &quot; + tags.getValues()));
+/// form.add(tags);
+/// form.show();
+/// ```
+///
+/// An entry becomes a chip when the user presses Done or types a separator
+/// (a comma by default, see `#setSeparators(String)`). Empty entries and, unless
+/// `#setAllowDuplicates(boolean)` says otherwise, repeated ones are ignored.
+/// Each chip has a close button that removes it. Action listeners fire after
+/// every addition and removal.
+///
+/// The ChipInput is a `BorderLayout` container whose center holds the chips
+/// and the field, so a component added beside them (a &quot;To:&quot; label, say) needs
+/// a constraint: `add(BorderLayout.WEST, label)`.
+///
+/// UIIDs: `ChipInput` for the container and `ChipInputField` for the text
+/// field, falling back to `TextField`; the chips use the `Chip` UIIDs.
+public class ChipInput extends Container {
+<span class="fc" id="L67">    private final TextField field = new TextField();</span>
+    // The chips and the field live in a private container, so a caller adding
+    // to the ChipInput itself can never shift the chip indices.
+<span class="fc" id="L70">    private final Container box = new Container(new FlowLayout());</span>
+<span class="fc" id="L71">    private final List&lt;String&gt; values = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L72">    private final EventDispatcher listeners = new EventDispatcher();</span>
+<span class="fc" id="L73">    private String separators = &quot;,&quot;;</span>
+    private boolean allowDuplicates;
+
+    /// An empty tag input.
+    public ChipInput() {
+<span class="fc" id="L78">        super(new BorderLayout());</span>
+<span class="fc" id="L79">        setUIID(&quot;ChipInput&quot;);</span>
+<span class="fc" id="L80">        box.setUIID(&quot;Container&quot;);</span>
+<span class="pc bpc" id="L81" title="1 of 2 branches missed.">        field.setUIID(getUIManager().isThemeStyleDefined(&quot;ChipInputField&quot;) ? &quot;ChipInputField&quot; : &quot;TextField&quot;);</span>
+<span class="fc" id="L82">        field.setColumns(8);</span>
+<span class="fc" id="L83">        field.setDoneListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="nc" id="L86">                commit();</span>
+<span class="nc" id="L87">            }</span>
+        });
+<span class="fc" id="L89">        field.addDataChangedListener(new DataChangedListener() {</span>
+            @Override
+            public void dataChanged(int type, int index) {
+<span class="fc" id="L92">                splitOnSeparator();</span>
+<span class="fc" id="L93">            }</span>
+        });
+<span class="fc" id="L95">        box.add(field);</span>
+<span class="fc" id="L96">        add(BorderLayout.CENTER, box);</span>
+<span class="fc" id="L97">    }</span>
+
+    @Override
+    protected void initUnselectedStyle(Style unselectedStyle) {
+<span class="fc" id="L101">        super.initUnselectedStyle(unselectedStyle);</span>
+<span class="pc bpc" id="L102" title="2 of 4 branches missed.">        if (unselectedStyle != null &amp;&amp; !getUIManager().isThemeStyleDefined(getUIID())) {</span>
+<span class="fc" id="L103">            unselectedStyle.setBgTransparency(0);</span>
+        }
+<span class="fc" id="L105">    }</span>
+
+    /// The text field the user types into.
+    ///
+    /// #### Returns
+    ///
+    /// the field
+    public TextField getTextField() {
+<span class="fc" id="L113">        return field;</span>
+    }
+
+    /// Sets the hint shown in the empty field.
+    ///
+    /// #### Parameters
+    ///
+    /// - `hint`: the hint
+    public void setHint(String hint) {
+<span class="nc" id="L122">        field.setHint(hint);</span>
+<span class="nc" id="L123">    }</span>
+
+    /// The characters that end an entry as it is typed.
+    ///
+    /// #### Returns
+    ///
+    /// the separators, &quot;,&quot; by default
+    public String getSeparators() {
+<span class="nc" id="L131">        return separators;</span>
+    }
+
+    /// Sets the characters that end an entry as it is typed, such as &quot;, ;&quot; to
+    /// split on commas, spaces and semicolons. Done always ends one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `separators`: the separator characters, or &quot;&quot; for Done only
+    public void setSeparators(String separators) {
+<span class="nc bnc" id="L141" title="All 2 branches missed.">        this.separators = separators == null ? &quot;&quot; : separators;</span>
+<span class="nc" id="L142">    }</span>
+
+    /// Whether the same value can be added twice.
+    ///
+    /// #### Returns
+    ///
+    /// false by default
+    public boolean isAllowDuplicates() {
+<span class="nc" id="L150">        return allowDuplicates;</span>
+    }
+
+    /// Allows or refuses repeated values. Values compare ignoring case.
+    ///
+    /// #### Parameters
+    ///
+    /// - `allowDuplicates`: true to allow them
+    public void setAllowDuplicates(boolean allowDuplicates) {
+<span class="fc" id="L159">        this.allowDuplicates = allowDuplicates;</span>
+<span class="fc" id="L160">    }</span>
+
+    /// The values, in the order they were added.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the values
+    public List&lt;String&gt; getValues() {
+<span class="fc" id="L168">        return new ArrayList&lt;String&gt;(values);</span>
+    }
+
+    /// Adds a value as a chip, as if the user had typed it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the value; surrounding white space is dropped
+    ///
+    /// #### Returns
+    ///
+    /// true if a chip was added, false for an empty or refused duplicate value
+    public boolean addValue(String value) {
+<span class="pc bpc" id="L181" title="1 of 2 branches missed.">        String v = value == null ? &quot;&quot; : value.trim();</span>
+<span class="fc bfc" id="L182" title="All 6 branches covered.">        if (v.length() == 0 || (!allowDuplicates &amp;&amp; indexOf(v) &gt;= 0)) {</span>
+<span class="fc" id="L183">            return false;</span>
+        }
+<span class="fc" id="L185">        values.add(v);</span>
+<span class="fc" id="L186">        final Chip chip = new Chip(v).setRemovable(true);</span>
+<span class="fc" id="L187">        chip.addRemoveListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L190">                removeChip(chip);</span>
+<span class="fc" id="L191">            }</span>
+        });
+<span class="fc" id="L193">        box.addComponent(box.getComponentIndex(field), chip);</span>
+<span class="fc" id="L194">        revalidateLater();</span>
+<span class="fc" id="L195">        fire();</span>
+<span class="fc" id="L196">        return true;</span>
+    }
+
+    /// Removes a value and its chip.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the value, compared ignoring case
+    ///
+    /// #### Returns
+    ///
+    /// true if it was there
+    public boolean removeValue(String value) {
+<span class="fc" id="L209">        int i = indexOf(value);</span>
+<span class="pc bpc" id="L210" title="1 of 2 branches missed.">        if (i &lt; 0) {</span>
+<span class="nc" id="L211">            return false;</span>
+        }
+<span class="fc" id="L213">        removeChipAt(i);</span>
+<span class="fc" id="L214">        return true;</span>
+    }
+
+    /// Removes every value.
+    public void clearValues() {
+<span class="fc bfc" id="L219" title="All 2 branches covered.">        while (!values.isEmpty()) {</span>
+<span class="fc" id="L220">            values.remove(0);</span>
+<span class="fc" id="L221">            box.removeComponent(box.getComponentAt(0));</span>
+        }
+<span class="fc" id="L223">        revalidateLater();</span>
+<span class="fc" id="L224">        fire();</span>
+<span class="fc" id="L225">    }</span>
+
+    /// Adds a listener called after every addition and removal.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addActionListener(ActionListener l) {
+<span class="fc" id="L233">        listeners.addListener(l);</span>
+<span class="fc" id="L234">    }</span>
+
+    /// Removes a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeActionListener(ActionListener l) {
+<span class="nc" id="L242">        listeners.removeListener(l);</span>
+<span class="nc" id="L243">    }</span>
+
+    /// Turns the text in the field into a chip, as Done does.
+    public void commit() {
+<span class="fc" id="L247">        String t = field.getText();</span>
+        // A refused entry (a duplicate) stays in the field for the user to fix.
+<span class="pc bpc" id="L249" title="2 of 6 branches missed.">        if (t != null &amp;&amp; t.trim().length() &gt; 0 &amp;&amp; addValue(t)) {</span>
+<span class="fc" id="L250">            field.setText(&quot;&quot;);</span>
+        }
+<span class="fc" id="L252">    }</span>
+
+    private void removeChip(Chip chip) {
+<span class="fc" id="L255">        int i = box.getComponentIndex(chip);</span>
+<span class="pc bpc" id="L256" title="2 of 4 branches missed.">        if (i &gt;= 0 &amp;&amp; i &lt; values.size()) {</span>
+<span class="fc" id="L257">            removeChipAt(i);</span>
+        }
+<span class="fc" id="L259">    }</span>
+
+    private void removeChipAt(int i) {
+<span class="fc" id="L262">        values.remove(i);</span>
+<span class="fc" id="L263">        box.removeComponent(box.getComponentAt(i));</span>
+<span class="fc" id="L264">        revalidateLater();</span>
+<span class="fc" id="L265">        fire();</span>
+<span class="fc" id="L266">    }</span>
+
+    private int indexOf(String v) {
+<span class="pc bpc" id="L269" title="1 of 2 branches missed.">        if (v == null) {</span>
+<span class="nc" id="L270">            return -1;</span>
+        }
+<span class="fc" id="L272">        String t = v.trim();</span>
+<span class="fc bfc" id="L273" title="All 2 branches covered.">        for (int i = 0; i &lt; values.size(); i++) {</span>
+<span class="fc bfc" id="L274" title="All 2 branches covered.">            if (values.get(i).equalsIgnoreCase(t)) {</span>
+<span class="fc" id="L275">                return i;</span>
+            }
+        }
+<span class="fc" id="L278">        return -1;</span>
+    }
+
+    private void splitOnSeparator() {
+<span class="pc bpc" id="L282" title="1 of 2 branches missed.">        if (separators.length() == 0) {</span>
+<span class="nc" id="L283">            return;</span>
+        }
+<span class="fc" id="L285">        String t = field.getText();</span>
+<span class="pc bpc" id="L286" title="1 of 2 branches missed.">        if (t == null) {</span>
+<span class="nc" id="L287">            return;</span>
+        }
+<span class="fc" id="L289">        int start = 0;</span>
+<span class="fc" id="L290">        boolean split = false;</span>
+<span class="fc" id="L291">        StringBuilder kept = new StringBuilder();</span>
+<span class="fc bfc" id="L292" title="All 2 branches covered.">        for (int i = 0; i &lt; t.length(); i++) {</span>
+<span class="fc bfc" id="L293" title="All 2 branches covered.">            if (separators.indexOf(t.charAt(i)) &gt;= 0) {</span>
+<span class="fc" id="L294">                String part = t.substring(start, i);</span>
+                // A refused segment (a duplicate) stays in the field.
+<span class="pc bpc" id="L296" title="1 of 4 branches missed.">                if (!addValue(part) &amp;&amp; part.trim().length() &gt; 0) {</span>
+<span class="fc" id="L297">                    kept.append(part.trim()).append(' ');</span>
+                }
+<span class="fc" id="L299">                start = i + 1;</span>
+<span class="fc" id="L300">                split = true;</span>
+            }
+        }
+<span class="fc bfc" id="L303" title="All 2 branches covered.">        if (split) {</span>
+<span class="fc" id="L304">            field.setText(kept.append(t.substring(start)).toString());</span>
+        }
+<span class="fc" id="L306">    }</span>
+
+    private void fire() {
+<span class="fc" id="L309">        listeners.fireActionEvent(new ActionEvent(this, ActionEvent.Type.Change));</span>
+<span class="fc" id="L310">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

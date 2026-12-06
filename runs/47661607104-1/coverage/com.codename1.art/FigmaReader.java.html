@@ -1,0 +1,751 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>FigmaReader.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">FigmaReader.java</span></div><h1>FigmaReader.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import com.codename1.art.effects.Effects;
+import com.codename1.io.JSONParser;
+import com.codename1.ui.geom.GeneralPath;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Reads a Figma file from the JSON of Figma's REST API (`GET /v1/files/:key`) into an
+/// `ArtDocument`.
+///
+/// Request the file with `geometry=paths`: each node's outline then comes as SVG path data,
+/// which is drawn exactly -- boolean operations and vector networks included. Without it,
+/// rectangles, ellipses and frames are rebuilt from their sizes and other vectors are skipped
+/// with a note. `FigmaClient` fetches a file that way.
+///
+/// Every canvas (page) becomes a group under the root; the first is visible and the document
+/// is sized to its content. Frames, groups, components and instances keep their structure;
+/// fills, strokes, drop and inner shadows, layer and background blurs, blend modes, masks,
+/// opacity and text are read and rendered. Image fills are looked up by their `imageRef`.
+public final class FigmaReader {
+    /// The deepest node nesting read.
+    public static final int MAX_DEPTH = 256;
+    /// The most nodes read.
+    public static final int MAX_NODES = 500000;
+
+    private final Map&lt;String, byte[]&gt; imageBytes;
+<span class="fc" id="L56">    private final Map&lt;String, Raster&gt; images = new HashMap&lt;String, Raster&gt;();</span>
+<span class="fc" id="L57">    private final List&lt;ImportNote&gt; notes = new ArrayList&lt;ImportNote&gt;();</span>
+    private int nodes;
+
+<span class="fc" id="L60">    private FigmaReader(Map&lt;String, byte[]&gt; imageBytes) {</span>
+<span class="pc bpc" id="L61" title="1 of 2 branches missed.">        this.imageBytes = imageBytes == null ? new HashMap&lt;String, byte[]&gt;() : imageBytes;</span>
+<span class="fc" id="L62">    }</span>
+
+    /// Reads a file's JSON.
+    ///
+    /// #### Parameters
+    ///
+    /// - `json`: the API response; read to its end, not closed
+    /// - `images`: image fill bytes keyed by `imageRef`, or null to leave image fills empty
+    public static ArtDocument read(InputStream json, Map&lt;String, byte[]&gt; images) throws IOException {
+<span class="nc" id="L71">        ByteArrayOutputStream bo = new ByteArrayOutputStream();</span>
+<span class="nc" id="L72">        byte[] buf = new byte[65536];</span>
+        int n;
+<span class="nc bnc" id="L74" title="All 2 branches missed.">        while ((n = json.read(buf)) &gt; 0) {</span>
+<span class="nc" id="L75">            bo.write(buf, 0, n);</span>
+        }
+<span class="nc" id="L77">        return read(bo.toByteArray(), images);</span>
+    }
+
+    /// Reads a file's JSON from bytes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `json`: the API response
+    /// - `images`: image fill bytes keyed by `imageRef`, or null
+    public static ArtDocument read(byte[] json, Map&lt;String, byte[]&gt; images) throws IOException {
+        try {
+<span class="fc" id="L88">            return new FigmaReader(images).parse(JSONParser.parseJSON(json));</span>
+<span class="nc" id="L89">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L90">            throw ArtFormats.damaged(e);</span>
+        }
+    }
+
+    /// The `imageRef` of every image fill in a file's JSON, so the caller can fetch them.
+    ///
+    /// #### Parameters
+    ///
+    /// - `json`: the parsed API response
+    public static List&lt;String&gt; imageRefs(Map&lt;String, Object&gt; json) {
+<span class="nc" id="L100">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="nc" id="L101">        collectRefs(Json.obj(json, &quot;document&quot;), out, 0);</span>
+<span class="nc" id="L102">        return out;</span>
+    }
+
+    private static void collectRefs(Map&lt;String, Object&gt; n, List&lt;String&gt; out, int depth) {
+<span class="nc bnc" id="L106" title="All 4 branches missed.">        if (n == null || depth &gt; MAX_DEPTH) {</span>
+<span class="nc" id="L107">            return;</span>
+        }
+<span class="nc" id="L109">        List&lt;Object&gt; fills = Json.list(n, &quot;fills&quot;);</span>
+<span class="nc bnc" id="L110" title="All 2 branches missed.">        if (fills != null) {</span>
+<span class="nc bnc" id="L111" title="All 2 branches missed.">            for (int i = 0; i &lt; fills.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L112">                String r = Json.str(fills.get(i), &quot;imageRef&quot;);</span>
+<span class="nc bnc" id="L113" title="All 4 branches missed.">                if (r != null &amp;&amp; !out.contains(r)) {</span>
+<span class="nc" id="L114">                    out.add(r);</span>
+                }
+            }
+        }
+<span class="nc" id="L118">        List&lt;Object&gt; ch = Json.list(n, &quot;children&quot;);</span>
+<span class="nc bnc" id="L119" title="All 2 branches missed.">        if (ch != null) {</span>
+<span class="nc bnc" id="L120" title="All 2 branches missed.">            for (int i = 0; i &lt; ch.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L121">                collectRefs(Json.asObj(ch.get(i)), out, depth + 1);</span>
+            }
+        }
+<span class="nc" id="L124">    }</span>
+
+    private void note(String where, String msg) {
+<span class="nc bnc" id="L127" title="All 2 branches missed.">        for (ImportNote n : notes) {</span>
+<span class="nc bnc" id="L128" title="All 4 branches missed.">            if (n.getWhere().equals(where) &amp;&amp; n.getMessage().equals(msg)) {</span>
+<span class="nc" id="L129">                return;</span>
+            }
+<span class="nc" id="L131">        }</span>
+<span class="nc bnc" id="L132" title="All 2 branches missed.">        if (notes.size() &lt; 500) {</span>
+<span class="nc" id="L133">            notes.add(new ImportNote(where, msg));</span>
+        }
+<span class="nc" id="L135">    }</span>
+
+    private ArtDocument parse(Map&lt;String, Object&gt; json) throws IOException {
+<span class="fc" id="L138">        Map&lt;String, Object&gt; document = Json.obj(json, &quot;document&quot;);</span>
+<span class="pc bpc" id="L139" title="2 of 4 branches missed.">        if (document == null || !&quot;DOCUMENT&quot;.equals(Json.str(document, &quot;type&quot;))) {</span>
+<span class="nc" id="L140">            throw new IOException(&quot;Not a Figma file: no DOCUMENT node&quot;);</span>
+        }
+<span class="fc" id="L142">        GroupNode root = new GroupNode();</span>
+<span class="fc" id="L143">        List&lt;Object&gt; canvases = Json.list(document, &quot;children&quot;);</span>
+<span class="fc" id="L144">        double[] box = null;</span>
+<span class="pc bpc" id="L145" title="1 of 2 branches missed.">        if (canvases != null) {</span>
+<span class="fc bfc" id="L146" title="All 2 branches covered.">            for (int i = 0; i &lt; canvases.size(); i++) {</span>
+<span class="fc" id="L147">                Map&lt;String, Object&gt; c = Json.asObj(canvases.get(i));</span>
+<span class="pc bpc" id="L148" title="1 of 2 branches missed.">                if (c == null) {</span>
+<span class="nc" id="L149">                    continue;</span>
+                }
+<span class="fc" id="L151">                GroupNode g = new GroupNode();</span>
+<span class="fc" id="L152">                g.setName(Json.str(c, &quot;name&quot;));</span>
+<span class="fc" id="L153">                g.setId(Json.str(c, &quot;id&quot;));</span>
+<span class="fc" id="L154">                children(c, g, null, 1);</span>
+<span class="pc bpc" id="L155" title="1 of 2 branches missed.">                g.setVisible(i == 0);</span>
+<span class="pc bpc" id="L156" title="1 of 2 branches missed.">                if (i == 0) {</span>
+<span class="fc" id="L157">                    box = g.getBounds();</span>
+                }
+<span class="fc" id="L159">                root.add(g);</span>
+            }
+        }
+<span class="pc bpc" id="L162" title="3 of 6 branches missed.">        if (box == null || box[2] &lt;= 0 || box[3] &lt;= 0) {</span>
+<span class="nc" id="L163">            box = new double[]{0, 0, 100, 100};</span>
+        }
+<span class="fc" id="L165">        Matrix shift = Matrix.translate(-box[0], -box[1]);</span>
+<span class="fc bfc" id="L166" title="All 2 branches covered.">        for (int i = 0; i &lt; root.getChildren().size(); i++) {</span>
+<span class="fc" id="L167">            root.getChildren().get(i).setTransform(shift);</span>
+        }
+<span class="fc" id="L169">        ArtDocument doc = new ArtDocument(Math.ceil(box[2]), Math.ceil(box[3]));</span>
+<span class="fc" id="L170">        doc.setTitle(Json.str(json, &quot;name&quot;));</span>
+<span class="fc" id="L171">        doc.setRoot(root);</span>
+<span class="fc" id="L172">        doc.getNotes().addAll(notes);</span>
+<span class="fc" id="L173">        return doc;</span>
+    }
+
+    private void children(Map&lt;String, Object&gt; parent, GroupNode into, double[] parentBox, int depth)
+            throws IOException {
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">        if (depth &gt; MAX_DEPTH) {</span>
+<span class="nc" id="L179">            throw new IOException(&quot;Figma file nests too deeply&quot;);</span>
+        }
+<span class="fc" id="L181">        List&lt;Object&gt; ch = Json.list(parent, &quot;children&quot;);</span>
+<span class="pc bpc" id="L182" title="1 of 2 branches missed.">        if (ch == null) {</span>
+<span class="nc" id="L183">            return;</span>
+        }
+<span class="fc" id="L185">        GroupNode masked = null;</span>
+<span class="fc bfc" id="L186" title="All 2 branches covered.">        for (int i = 0; i &lt; ch.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="fc" id="L187">            Map&lt;String, Object&gt; c = Json.asObj(ch.get(i));</span>
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">            if (c == null) {</span>
+<span class="nc" id="L189">                continue;</span>
+            }
+<span class="fc" id="L191">            ArtNode n = node(c, parentBox, depth);</span>
+<span class="pc bpc" id="L192" title="1 of 2 branches missed.">            if (n == null) {</span>
+<span class="nc" id="L193">                continue;</span>
+            }
+<span class="pc bpc" id="L195" title="1 of 2 branches missed.">            if (Json.bool(c, &quot;isMask&quot;, false)) {</span>
+                // A mask is not drawn; it masks the siblings above it in the same parent.
+<span class="nc" id="L197">                masked = new GroupNode();</span>
+<span class="nc" id="L198">                masked.setPassThrough(true);</span>
+<span class="nc" id="L199">                n.setVisible(true);</span>
+<span class="nc" id="L200">                n.setOpacity(1);</span>
+<span class="nc" id="L201">                n.getEffects().clear();</span>
+<span class="nc" id="L202">                masked.setMask(n, &quot;LUMINANCE&quot;.equals(Json.str(c, &quot;maskType&quot;)));</span>
+<span class="nc" id="L203">                into.add(masked);</span>
+<span class="nc" id="L204">                continue;</span>
+            }
+<span class="pc bpc" id="L206" title="1 of 2 branches missed.">            if (masked != null) {</span>
+<span class="nc" id="L207">                masked.add(n);</span>
+            } else {
+<span class="fc" id="L209">                into.add(n);</span>
+            }
+        }
+<span class="fc" id="L212">    }</span>
+
+<span class="fc" id="L214">    private static final String[] LAYOUT_KEYS = {</span>
+        &quot;type&quot;, &quot;layoutMode&quot;, &quot;layoutWrap&quot;, &quot;itemSpacing&quot;, &quot;counterAxisSpacing&quot;,
+        &quot;paddingLeft&quot;, &quot;paddingRight&quot;, &quot;paddingTop&quot;, &quot;paddingBottom&quot;,
+        &quot;primaryAxisAlignItems&quot;, &quot;counterAxisAlignItems&quot;, &quot;primaryAxisSizingMode&quot;,
+        &quot;counterAxisSizingMode&quot;, &quot;layoutAlign&quot;, &quot;layoutGrow&quot;, &quot;layoutPositioning&quot;,
+        &quot;layoutSizingHorizontal&quot;, &quot;layoutSizingVertical&quot;, &quot;componentId&quot;, &quot;cornerRadius&quot;,
+        &quot;minWidth&quot;, &quot;maxWidth&quot;
+    };
+
+    /// Keeps the auto-layout, constraint and component facts the render model has no
+    /// field for, so a design tool reading the document can still use them.
+    private static void layoutAttributes(Map&lt;String, Object&gt; n, ArtNode out) {
+<span class="fc bfc" id="L226" title="All 2 branches covered.">        for (String k : LAYOUT_KEYS) {</span>
+<span class="fc" id="L227">            Object v = n.get(k);</span>
+<span class="pc bpc" id="L228" title="2 of 6 branches missed.">            if (v instanceof String || v instanceof Number || v instanceof Boolean) {</span>
+<span class="pc bpc" id="L229" title="1 of 2 branches missed.">                String key = &quot;type&quot;.equals(k) ? &quot;sourceType&quot; : k;</span>
+<span class="fc" id="L230">                out.setAttribute(key, number(v));</span>
+            }
+        }
+<span class="fc" id="L233">        Map&lt;String, Object&gt; c = Json.obj(n, &quot;constraints&quot;);</span>
+<span class="pc bpc" id="L234" title="1 of 2 branches missed.">        if (c != null) {</span>
+<span class="nc" id="L235">            out.setAttribute(&quot;constraints.horizontal&quot;, Json.str(c, &quot;horizontal&quot;));</span>
+<span class="nc" id="L236">            out.setAttribute(&quot;constraints.vertical&quot;, Json.str(c, &quot;vertical&quot;));</span>
+        }
+<span class="fc" id="L238">    }</span>
+
+    private static String number(Object v) {
+<span class="pc bpc" id="L241" title="1 of 2 branches missed.">        if (v instanceof Number) {</span>
+<span class="nc" id="L242">            double d = ((Number) v).doubleValue();</span>
+<span class="nc bnc" id="L243" title="All 4 branches missed.">            if (d == Math.floor(d) &amp;&amp; Math.abs(d) &lt; 1e15) {</span>
+<span class="nc" id="L244">                return String.valueOf((long) d);</span>
+            }
+        }
+<span class="fc" id="L247">        return String.valueOf(v);</span>
+    }
+
+    private static double[] box(Map&lt;String, Object&gt; n) {
+<span class="fc" id="L251">        Map&lt;String, Object&gt; b = Json.obj(n, &quot;absoluteBoundingBox&quot;);</span>
+<span class="fc bfc" id="L252" title="All 2 branches covered.">        if (b == null) {</span>
+<span class="fc" id="L253">            return null;</span>
+        }
+<span class="fc" id="L255">        return new double[]{Json.num(b, &quot;x&quot;, 0), Json.num(b, &quot;y&quot;, 0), Json.num(b, &quot;width&quot;, 0),</span>
+<span class="fc" id="L256">            Json.num(b, &quot;height&quot;, 0)};</span>
+    }
+
+    private static double[] size(Map&lt;String, Object&gt; n, double[] abs) {
+<span class="fc" id="L260">        Map&lt;String, Object&gt; s = Json.obj(n, &quot;size&quot;);</span>
+<span class="fc bfc" id="L261" title="All 2 branches covered.">        if (s != null) {</span>
+<span class="fc" id="L262">            return new double[]{Json.num(s, &quot;x&quot;, 0), Json.num(s, &quot;y&quot;, 0)};</span>
+        }
+<span class="pc bpc" id="L264" title="1 of 2 branches missed.">        return abs == null ? new double[]{0, 0} : new double[]{abs[2], abs[3]};</span>
+    }
+
+    private static Matrix transform(Map&lt;String, Object&gt; n, double[] abs, double[] parentBox) {
+<span class="fc" id="L268">        List&lt;Object&gt; rt = Json.list(n, &quot;relativeTransform&quot;);</span>
+<span class="pc bpc" id="L269" title="4 of 8 branches missed.">        if (rt != null &amp;&amp; rt.size() == 2 &amp;&amp; rt.get(0) instanceof List &amp;&amp; rt.get(1) instanceof List) {</span>
+<span class="fc" id="L270">            List&lt;?&gt; r0 = (List&lt;?&gt;) rt.get(0);</span>
+<span class="fc" id="L271">            List&lt;?&gt; r1 = (List&lt;?&gt;) rt.get(1);</span>
+<span class="pc bpc" id="L272" title="2 of 4 branches missed.">            if (r0.size() == 3 &amp;&amp; r1.size() == 3) {</span>
+<span class="fc" id="L273">                return new Matrix(d(r0.get(0)), d(r1.get(0)), d(r0.get(1)), d(r1.get(1)), d(r0.get(2)), d(r1.get(2)));</span>
+            }
+        }
+<span class="nc bnc" id="L276" title="All 2 branches missed.">        if (abs == null) {</span>
+<span class="nc" id="L277">            return Matrix.IDENTITY;</span>
+        }
+<span class="nc bnc" id="L279" title="All 2 branches missed.">        double px = parentBox == null ? 0 : parentBox[0];</span>
+<span class="nc bnc" id="L280" title="All 2 branches missed.">        double py = parentBox == null ? 0 : parentBox[1];</span>
+<span class="nc" id="L281">        return Matrix.translate(abs[0] - px, abs[1] - py);</span>
+    }
+
+    /// Whether a group's children carry relativeTransforms in the group's parent's space rather
+    /// than the group's. Files differ: the REST API has been seen to send both, so the absolute
+    /// boxes decide. An unrotated child's offset says which space it is in: its box minus the
+    /// group's box, or minus the parent's. With nothing to compare, the group's space is taken,
+    /// which is what current files send.
+    private static boolean childrenInParentSpace(Map&lt;String, Object&gt; n, double[] abs, double[] parentBox) {
+<span class="pc bpc" id="L290" title="2 of 4 branches missed.">        if (abs == null || parentBox == null) {</span>
+<span class="nc" id="L291">            return false;</span>
+        }
+<span class="fc" id="L293">        List&lt;Object&gt; kids = Json.list(n, &quot;children&quot;);</span>
+<span class="pc bpc" id="L294" title="1 of 2 branches missed.">        if (kids == null) {</span>
+<span class="nc" id="L295">            return false;</span>
+        }
+<span class="pc bpc" id="L297" title="1 of 2 branches missed.">        for (int i = 0; i &lt; kids.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="pc bpc" id="L298" title="1 of 2 branches missed.">            if (!(kids.get(i) instanceof Map)) {</span>
+<span class="nc" id="L299">                continue;</span>
+            }
+            @SuppressWarnings(&quot;unchecked&quot;)
+<span class="fc" id="L302">            Map&lt;String, Object&gt; k = (Map&lt;String, Object&gt;) kids.get(i);</span>
+<span class="fc" id="L303">            double[] kb = box(k);</span>
+<span class="fc" id="L304">            List&lt;Object&gt; rt = Json.list(k, &quot;relativeTransform&quot;);</span>
+<span class="pc bpc" id="L305" title="4 of 8 branches missed.">            if (kb == null || rt == null || rt.size() != 2 || !(rt.get(0) instanceof List)</span>
+<span class="pc bpc" id="L306" title="1 of 2 branches missed.">                    || !(rt.get(1) instanceof List)) {</span>
+<span class="nc" id="L307">                continue;</span>
+            }
+<span class="fc" id="L309">            List&lt;?&gt; r0 = (List&lt;?&gt;) rt.get(0);</span>
+<span class="fc" id="L310">            List&lt;?&gt; r1 = (List&lt;?&gt;) rt.get(1);</span>
+<span class="pc bpc" id="L311" title="3 of 6 branches missed.">            if (r0.size() != 3 || r1.size() != 3 || Math.abs(d(r0.get(0)) - 1) &gt; 0.001</span>
+<span class="pc bpc" id="L312" title="2 of 4 branches missed.">                    || Math.abs(d(r1.get(1)) - 1) &gt; 0.001 || Math.abs(d(r0.get(1))) &gt; 0.001) {</span>
+<span class="nc" id="L313">                continue;</span>
+            }
+<span class="fc" id="L315">            double tx = d(r0.get(2));</span>
+<span class="fc" id="L316">            double ty = d(r1.get(2));</span>
+<span class="fc" id="L317">            double inGroup = Math.abs(kb[0] - abs[0] - tx) + Math.abs(kb[1] - abs[1] - ty);</span>
+<span class="fc" id="L318">            double inParent = Math.abs(kb[0] - parentBox[0] - tx) + Math.abs(kb[1] - parentBox[1] - ty);</span>
+            // A child at the group's own corner fits both readings and decides nothing.
+<span class="pc bpc" id="L320" title="1 of 4 branches missed.">            if (inGroup &gt;= 0.5 || inParent &gt;= 0.5) {</span>
+<span class="fc bfc" id="L321" title="All 2 branches covered.">                return inParent &lt; inGroup;</span>
+            }
+        }
+<span class="nc" id="L324">        return false;</span>
+    }
+
+    private static double d(Object o) {
+<span class="pc bpc" id="L328" title="1 of 2 branches missed.">        return o instanceof Number ? ((Number) o).doubleValue() : 0;</span>
+    }
+
+    private ArtNode node(Map&lt;String, Object&gt; n, double[] parentBox, int depth) throws IOException {
+<span class="fc" id="L332">        nodes++;</span>
+<span class="pc bpc" id="L333" title="1 of 2 branches missed.">        if (nodes &gt; MAX_NODES) {</span>
+<span class="nc" id="L334">            throw new IOException(&quot;Figma file has too many nodes&quot;);</span>
+        }
+<span class="fc" id="L336">        String type = Json.str(n, &quot;type&quot;);</span>
+<span class="pc bpc" id="L337" title="1 of 2 branches missed.">        if (type == null) {</span>
+<span class="nc" id="L338">            return null;</span>
+        }
+<span class="fc" id="L340">        String name = Json.str(n, &quot;name&quot;);</span>
+<span class="fc" id="L341">        double[] abs = box(n);</span>
+<span class="fc" id="L342">        double[] sz = size(n, abs);</span>
+        ArtNode out;
+<span class="pc bpc" id="L344" title="2 of 6 branches missed.">        if (&quot;FRAME&quot;.equals(type) || &quot;COMPONENT&quot;.equals(type) || &quot;COMPONENT_SET&quot;.equals(type)</span>
+<span class="pc bpc" id="L345" title="2 of 4 branches missed.">                || &quot;INSTANCE&quot;.equals(type) || &quot;SECTION&quot;.equals(type)) {</span>
+<span class="fc" id="L346">            GroupNode g = new GroupNode();</span>
+<span class="pc bpc" id="L347" title="1 of 2 branches missed.">            g.setFrame(0, 0, sz[0], sz[1], Json.bool(n, &quot;clipsContent&quot;, !&quot;SECTION&quot;.equals(type)));</span>
+<span class="fc" id="L348">            ShapeNode bg = new ShapeNode(outline(n, sz, &quot;fillGeometry&quot;));</span>
+<span class="fc" id="L349">            paints(n, bg, sz);</span>
+<span class="pc bpc" id="L350" title="1 of 4 branches missed.">            if (!bg.getFills().isEmpty() || !bg.getStrokes().isEmpty()) {</span>
+<span class="fc" id="L351">                bg.setName(&quot;Background&quot;);</span>
+<span class="fc" id="L352">                g.add(bg);</span>
+            }
+<span class="fc" id="L354">            children(n, g, abs, depth + 1);</span>
+<span class="pc bpc" id="L355" title="1 of 2 branches missed.">            if (&quot;INSTANCE&quot;.equals(type)) {</span>
+<span class="nc" id="L356">                g.setSymbolId(Json.str(n, &quot;componentId&quot;));</span>
+            }
+<span class="fc" id="L358">            out = g;</span>
+<span class="fc bfc" id="L359" title="All 2 branches covered.">        } else if (&quot;GROUP&quot;.equals(type)) {</span>
+<span class="fc" id="L360">            GroupNode g = new GroupNode();</span>
+<span class="fc" id="L361">            children(n, g, abs, depth + 1);</span>
+<span class="fc" id="L362">            out = g;</span>
+<span class="pc bpc" id="L363" title="1 of 2 branches missed.">        } else if (&quot;TEXT&quot;.equals(type)) {</span>
+<span class="nc" id="L364">            out = text(n, sz);</span>
+<span class="pc bpc" id="L365" title="3 of 6 branches missed.">        } else if (&quot;SLICE&quot;.equals(type) || &quot;CONNECTOR&quot;.equals(type) || &quot;STICKY&quot;.equals(type)</span>
+<span class="pc bpc" id="L366" title="3 of 6 branches missed.">                || &quot;WIDGET&quot;.equals(type) || &quot;EMBED&quot;.equals(type) || &quot;LINK_UNFURL&quot;.equals(type)) {</span>
+<span class="nc" id="L367">            return null;</span>
+        } else {
+            // RECTANGLE, ELLIPSE, VECTOR, STAR, LINE, REGULAR_POLYGON, BOOLEAN_OPERATION...
+<span class="fc" id="L370">            GeneralPath p = outline(n, sz, &quot;fillGeometry&quot;);</span>
+<span class="fc" id="L371">            ShapeNode s = new ShapeNode(p);</span>
+<span class="fc" id="L372">            paints(n, s, sz);</span>
+<span class="fc" id="L373">            out = s;</span>
+        }
+<span class="pc bpc" id="L375" title="1 of 2 branches missed.">        if (out == null) {</span>
+<span class="nc" id="L376">            return null;</span>
+        }
+        // A group in the REST API is positioned in its parent's space but its children are
+        // positioned relative to it, so groups need their own offset like any other node.
+<span class="fc" id="L380">        out.setTransform(transform(n, abs, parentBox));</span>
+<span class="pc bpc" id="L381" title="1 of 4 branches missed.">        if (&quot;GROUP&quot;.equals(type) &amp;&amp; Json.list(n, &quot;relativeTransform&quot;) != null</span>
+<span class="fc bfc" id="L382" title="All 2 branches covered.">                &amp;&amp; childrenInParentSpace(n, abs, parentBox)) {</span>
+            // Here the group's children are positioned in the group's parent's space, not the
+            // group's: take the group's own offset back out of them.
+<span class="fc" id="L385">            Matrix t = out.getTransform();</span>
+<span class="fc" id="L386">            Matrix inv = t.invert();</span>
+<span class="pc bpc" id="L387" title="1 of 2 branches missed.">            if (inv != null) {</span>
+<span class="fc" id="L388">                List&lt;ArtNode&gt; ch = ((GroupNode) out).getChildren();</span>
+<span class="fc bfc" id="L389" title="All 2 branches covered.">                for (int i = 0; i &lt; ch.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="fc" id="L390">                    ch.get(i).setTransform(inv.multiply(ch.get(i).getTransform()));</span>
+                }
+            }
+        }
+<span class="fc" id="L394">        out.setName(name);</span>
+<span class="fc" id="L395">        out.setId(Json.str(n, &quot;id&quot;));</span>
+<span class="fc" id="L396">        layoutAttributes(n, out);</span>
+<span class="fc" id="L397">        out.setVisible(Json.bool(n, &quot;visible&quot;, true));</span>
+<span class="fc" id="L398">        out.setLocked(Json.bool(n, &quot;locked&quot;, false));</span>
+<span class="fc" id="L399">        out.setOpacity((float) Json.num(n, &quot;opacity&quot;, 1));</span>
+<span class="fc" id="L400">        String bm = Json.str(n, &quot;blendMode&quot;);</span>
+<span class="pc bpc" id="L401" title="3 of 4 branches missed.">        if (&quot;PASS_THROUGH&quot;.equals(bm) &amp;&amp; out instanceof GroupNode) {</span>
+<span class="nc" id="L402">            ((GroupNode) out).setPassThrough(true);</span>
+<span class="fc bfc" id="L403" title="All 2 branches covered.">        } else if (out instanceof GroupNode) {</span>
+<span class="fc" id="L404">            ((GroupNode) out).setPassThrough(false);</span>
+<span class="fc" id="L405">            out.setBlendMode(blend(bm));</span>
+        } else {
+<span class="fc" id="L407">            out.setBlendMode(blend(bm));</span>
+        }
+<span class="fc" id="L409">        effects(n, out);</span>
+<span class="fc" id="L410">        return out;</span>
+    }
+
+    static BlendMode blend(String s) {
+<span class="pc bpc" id="L414" title="1 of 2 branches missed.">        if (s == null) {</span>
+<span class="fc" id="L415">            return BlendMode.NORMAL;</span>
+        }
+<span class="nc" id="L417">        String[] k = {&quot;MULTIPLY&quot;, &quot;SCREEN&quot;, &quot;OVERLAY&quot;, &quot;DARKEN&quot;, &quot;LIGHTEN&quot;, &quot;COLOR_DODGE&quot;, &quot;COLOR_BURN&quot;, &quot;HARD_LIGHT&quot;,</span>
+            &quot;SOFT_LIGHT&quot;, &quot;DIFFERENCE&quot;, &quot;EXCLUSION&quot;, &quot;HUE&quot;, &quot;SATURATION&quot;, &quot;COLOR&quot;, &quot;LUMINOSITY&quot;, &quot;LINEAR_BURN&quot;,
+            &quot;LINEAR_DODGE&quot;};
+<span class="nc" id="L420">        BlendMode[] m = {BlendMode.MULTIPLY, BlendMode.SCREEN, BlendMode.OVERLAY, BlendMode.DARKEN, BlendMode.LIGHTEN,</span>
+            BlendMode.COLOR_DODGE, BlendMode.COLOR_BURN, BlendMode.HARD_LIGHT, BlendMode.SOFT_LIGHT,
+            BlendMode.DIFFERENCE, BlendMode.EXCLUSION, BlendMode.HUE, BlendMode.SATURATION, BlendMode.COLOR,
+            BlendMode.LUMINOSITY, BlendMode.LINEAR_BURN, BlendMode.LINEAR_DODGE};
+<span class="nc bnc" id="L424" title="All 2 branches missed.">        for (int i = 0; i &lt; k.length; i++) {</span>
+<span class="nc bnc" id="L425" title="All 2 branches missed.">            if (k[i].equals(s)) {</span>
+<span class="nc" id="L426">                return m[i];</span>
+            }
+        }
+<span class="nc" id="L429">        return BlendMode.NORMAL;</span>
+    }
+
+    private GeneralPath outline(Map&lt;String, Object&gt; n, double[] sz, String key) {
+<span class="fc" id="L433">        List&lt;Object&gt; geo = Json.list(n, key);</span>
+<span class="pc bpc" id="L434" title="1 of 4 branches missed.">        if (geo != null &amp;&amp; !geo.isEmpty()) {</span>
+<span class="fc" id="L435">            GeneralPath p = new GeneralPath();</span>
+<span class="fc" id="L436">            boolean evenOdd = false;</span>
+<span class="fc bfc" id="L437" title="All 2 branches covered.">            for (int i = 0; i &lt; geo.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="fc" id="L438">                String d = Json.str(geo.get(i), &quot;path&quot;);</span>
+<span class="pc bpc" id="L439" title="1 of 2 branches missed.">                if (d != null) {</span>
+<span class="fc" id="L440">                    p.append(PathData.parse(d), false);</span>
+                }
+<span class="fc" id="L442">                evenOdd |= &quot;EVENODD&quot;.equals(Json.str(geo.get(i), &quot;windingRule&quot;));</span>
+            }
+<span class="pc bpc" id="L444" title="1 of 2 branches missed.">            if (evenOdd) {</span>
+<span class="nc" id="L445">                p.setWindingRule(GeneralPath.WIND_EVEN_ODD);</span>
+            }
+<span class="fc" id="L447">            return p;</span>
+        }
+<span class="fc" id="L449">        String type = Json.str(n, &quot;type&quot;);</span>
+<span class="pc bpc" id="L450" title="1 of 2 branches missed.">        if (&quot;ELLIPSE&quot;.equals(type)) {</span>
+<span class="nc" id="L451">            return Shapes.ellipse(sz[0] / 2, sz[1] / 2, sz[0] / 2, sz[1] / 2);</span>
+        }
+<span class="pc bpc" id="L453" title="1 of 2 branches missed.">        if (&quot;LINE&quot;.equals(type)) {</span>
+<span class="nc" id="L454">            GeneralPath p = new GeneralPath();</span>
+<span class="nc" id="L455">            p.moveTo(0, 0);</span>
+<span class="nc" id="L456">            p.lineTo(sz[0], 0);</span>
+<span class="nc" id="L457">            return p;</span>
+        }
+<span class="pc bpc" id="L459" title="4 of 6 branches missed.">        if (!&quot;RECTANGLE&quot;.equals(type) &amp;&amp; !&quot;FRAME&quot;.equals(type) &amp;&amp; !&quot;COMPONENT&quot;.equals(type)</span>
+<span class="nc bnc" id="L460" title="All 6 branches missed.">                &amp;&amp; !&quot;INSTANCE&quot;.equals(type) &amp;&amp; !&quot;COMPONENT_SET&quot;.equals(type) &amp;&amp; !&quot;SECTION&quot;.equals(type)</span>
+<span class="nc bnc" id="L461" title="All 2 branches missed.">                &amp;&amp; &quot;fillGeometry&quot;.equals(key)) {</span>
+<span class="nc bnc" id="L462" title="All 2 branches missed.">            note(Json.str(n, &quot;name&quot;) == null ? &quot;vector&quot; : Json.str(n, &quot;name&quot;),</span>
+                    &quot;no geometry in the file; request it with geometry=paths&quot;);
+        }
+<span class="fc" id="L465">        List&lt;Object&gt; radii = Json.list(n, &quot;rectangleCornerRadii&quot;);</span>
+<span class="pc bpc" id="L466" title="3 of 4 branches missed.">        if (radii != null &amp;&amp; radii.size() == 4) {</span>
+<span class="nc" id="L467">            double[] r = new double[4];</span>
+<span class="nc bnc" id="L468" title="All 2 branches missed.">            for (int i = 0; i &lt; 4; i++) {</span>
+<span class="nc" id="L469">                r[i] = d(radii.get(i));</span>
+            }
+<span class="nc" id="L471">            return Shapes.roundRect(0, 0, sz[0], sz[1], r);</span>
+        }
+<span class="fc" id="L473">        double r = Json.num(n, &quot;cornerRadius&quot;, 0);</span>
+<span class="fc" id="L474">        return Shapes.roundRect(0, 0, sz[0], sz[1], r, r);</span>
+    }
+
+    private void paints(Map&lt;String, Object&gt; n, ShapeNode s, double[] sz) {
+<span class="fc" id="L478">        List&lt;Object&gt; fills = Json.list(n, &quot;fills&quot;);</span>
+<span class="fc bfc" id="L479" title="All 2 branches covered.">        if (fills != null) {</span>
+<span class="fc bfc" id="L480" title="All 2 branches covered.">            for (int i = 0; i &lt; fills.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="fc" id="L481">                ArtPaint p = paint(fills.get(i), sz);</span>
+<span class="pc bpc" id="L482" title="1 of 2 branches missed.">                if (p != null) {</span>
+<span class="fc" id="L483">                    s.fill(p);</span>
+                }
+            }
+        }
+<span class="fc" id="L487">        List&lt;Object&gt; strokes = Json.list(n, &quot;strokes&quot;);</span>
+<span class="pc bpc" id="L488" title="3 of 4 branches missed.">        if (strokes == null || strokes.isEmpty()) {</span>
+<span class="fc" id="L489">            return;</span>
+        }
+<span class="nc" id="L491">        float w = (float) Json.num(n, &quot;strokeWeight&quot;, 1);</span>
+<span class="nc" id="L492">        String align = Json.str(n, &quot;strokeAlign&quot;);</span>
+<span class="nc bnc" id="L493" title="All 2 branches missed.">        for (int i = 0; i &lt; strokes.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L494">            ArtPaint p = paint(strokes.get(i), sz);</span>
+<span class="nc bnc" id="L495" title="All 2 branches missed.">            if (p == null) {</span>
+<span class="nc" id="L496">                continue;</span>
+            }
+<span class="nc" id="L498">            StrokeStyle st = new StrokeStyle(p, w);</span>
+<span class="nc bnc" id="L499" title="All 2 branches missed.">            st.setAlignment(&quot;INSIDE&quot;.equals(align) ? StrokeStyle.ALIGN_INSIDE</span>
+<span class="nc bnc" id="L500" title="All 2 branches missed.">                    : &quot;OUTSIDE&quot;.equals(align) ? StrokeStyle.ALIGN_OUTSIDE : StrokeStyle.ALIGN_CENTER);</span>
+<span class="nc" id="L501">            String cap = Json.str(n, &quot;strokeCap&quot;);</span>
+<span class="nc bnc" id="L502" title="All 4 branches missed.">            st.setCap(&quot;ROUND&quot;.equals(cap) ? StrokeStyle.CAP_ROUND : &quot;SQUARE&quot;.equals(cap) ? StrokeStyle.CAP_SQUARE</span>
+                    : StrokeStyle.CAP_BUTT);
+<span class="nc" id="L504">            String join = Json.str(n, &quot;strokeJoin&quot;);</span>
+<span class="nc bnc" id="L505" title="All 4 branches missed.">            st.setJoin(&quot;ROUND&quot;.equals(join) ? StrokeStyle.JOIN_ROUND : &quot;BEVEL&quot;.equals(join) ? StrokeStyle.JOIN_BEVEL</span>
+                    : StrokeStyle.JOIN_MITER);
+<span class="nc" id="L507">            List&lt;Object&gt; dash = Json.list(n, &quot;strokeDashes&quot;);</span>
+<span class="nc bnc" id="L508" title="All 4 branches missed.">            if (dash != null &amp;&amp; !dash.isEmpty()) {</span>
+<span class="nc" id="L509">                float[] dd = new float[dash.size()];</span>
+<span class="nc bnc" id="L510" title="All 2 branches missed.">                for (int k = 0; k &lt; dd.length; k++) {</span>
+<span class="nc" id="L511">                    dd[k] = (float) d(dash.get(k));</span>
+                }
+<span class="nc" id="L513">                st.setDash(dd);</span>
+            }
+<span class="nc" id="L515">            s.stroke(st);</span>
+        }
+<span class="nc" id="L517">    }</span>
+
+    static int color(Map&lt;String, Object&gt; c, double opacity) {
+<span class="pc bpc" id="L520" title="1 of 2 branches missed.">        if (c == null) {</span>
+<span class="nc" id="L521">            return 0;</span>
+        }
+<span class="fc" id="L523">        int a = clamp(Json.num(c, &quot;a&quot;, 1) * opacity);</span>
+<span class="fc" id="L524">        return (a &lt;&lt; 24) | (clamp(Json.num(c, &quot;r&quot;, 0)) &lt;&lt; 16) | (clamp(Json.num(c, &quot;g&quot;, 0)) &lt;&lt; 8)</span>
+<span class="fc" id="L525">                | clamp(Json.num(c, &quot;b&quot;, 0));</span>
+    }
+
+    private static int clamp(double v) {
+<span class="fc" id="L529">        int i = (int) Math.round(v * 255);</span>
+<span class="pc bpc" id="L530" title="2 of 4 branches missed.">        return i &lt; 0 ? 0 : (i &gt; 255 ? 255 : i);</span>
+    }
+
+    private ArtPaint paint(Object f, double[] sz) {
+<span class="pc bpc" id="L534" title="1 of 2 branches missed.">        if (!Json.bool(f, &quot;visible&quot;, true)) {</span>
+<span class="nc" id="L535">            return null;</span>
+        }
+<span class="fc" id="L537">        String type = Json.str(f, &quot;type&quot;);</span>
+<span class="fc" id="L538">        float op = (float) Json.num(f, &quot;opacity&quot;, 1);</span>
+        ArtPaint p;
+<span class="pc bpc" id="L540" title="1 of 2 branches missed.">        if (&quot;SOLID&quot;.equals(type)) {</span>
+<span class="fc" id="L541">            p = new SolidPaint(color(Json.obj(f, &quot;color&quot;), 1));</span>
+<span class="nc bnc" id="L542" title="All 4 branches missed.">        } else if (type != null &amp;&amp; type.startsWith(&quot;GRADIENT_&quot;)) {</span>
+<span class="nc" id="L543">            p = gradient(f, type, sz);</span>
+<span class="nc bnc" id="L544" title="All 2 branches missed.">        } else if (&quot;IMAGE&quot;.equals(type)) {</span>
+<span class="nc" id="L545">            p = imagePaint(f, sz);</span>
+        } else {
+<span class="nc" id="L547">            return null;</span>
+        }
+<span class="pc bpc" id="L549" title="1 of 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L550">            return null;</span>
+        }
+<span class="fc" id="L552">        p.setOpacity(op);</span>
+<span class="fc" id="L553">        p.setBlendMode(blend(Json.str(f, &quot;blendMode&quot;)));</span>
+<span class="fc" id="L554">        return p;</span>
+    }
+
+    private static ArtPaint gradient(Object f, String type, double[] sz) {
+<span class="nc" id="L558">        List&lt;Object&gt; st = Json.list(f, &quot;gradientStops&quot;);</span>
+<span class="nc bnc" id="L559" title="All 2 branches missed.">        int n = st == null ? 0 : st.size();</span>
+<span class="nc" id="L560">        float[] pos = new float[Math.max(2, n)];</span>
+<span class="nc" id="L561">        int[] cols = new int[Math.max(2, n)];</span>
+<span class="nc bnc" id="L562" title="All 2 branches missed.">        if (n &lt; 2) {</span>
+<span class="nc" id="L563">            pos[1] = 1;</span>
+<span class="nc" id="L564">            cols[1] = 0xff000000;</span>
+        }
+<span class="nc bnc" id="L566" title="All 2 branches missed.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L567">            pos[i] = (float) Json.num(st.get(i), &quot;position&quot;, 0);</span>
+<span class="nc" id="L568">            cols[i] = color(Json.obj(st.get(i), &quot;color&quot;), 1);</span>
+        }
+<span class="nc" id="L570">        List&lt;Object&gt; h = Json.list(f, &quot;gradientHandlePositions&quot;);</span>
+<span class="nc" id="L571">        double[][] hp = {{0, 0.5}, {1, 0.5}, {0, 1}};</span>
+<span class="nc bnc" id="L572" title="All 2 branches missed.">        if (h != null) {</span>
+<span class="nc bnc" id="L573" title="All 2 branches missed.">            for (int i = 0; i &lt; Math.min(3, h.size()); i++) {</span>
+<span class="nc" id="L574">                hp[i][0] = Json.num(h.get(i), &quot;x&quot;, hp[i][0]);</span>
+<span class="nc" id="L575">                hp[i][1] = Json.num(h.get(i), &quot;y&quot;, hp[i][1]);</span>
+            }
+        }
+<span class="nc" id="L578">        double x0 = hp[0][0] * sz[0];</span>
+<span class="nc" id="L579">        double y0 = hp[0][1] * sz[1];</span>
+<span class="nc" id="L580">        double x1 = hp[1][0] * sz[0];</span>
+<span class="nc" id="L581">        double y1 = hp[1][1] * sz[1];</span>
+<span class="nc" id="L582">        double x2 = hp[2][0] * sz[0];</span>
+<span class="nc" id="L583">        double y2 = hp[2][1] * sz[1];</span>
+<span class="nc bnc" id="L584" title="All 2 branches missed.">        if (&quot;GRADIENT_LINEAR&quot;.equals(type)) {</span>
+<span class="nc" id="L585">            return GradientPaint.linear(x0, y0, x1, y1, pos, cols);</span>
+        }
+        // Radial, angular and diamond gradients are an ellipse whose axes are the handles:
+        // a unit gradient mapped by the matrix the three handles span.
+<span class="nc" id="L589">        Matrix m = new Matrix(x1 - x0, y1 - y0, x2 - x0, y2 - y0, x0, y0);</span>
+        GradientPaint g;
+<span class="nc bnc" id="L591" title="All 2 branches missed.">        if (&quot;GRADIENT_ANGULAR&quot;.equals(type)) {</span>
+<span class="nc" id="L592">            g = GradientPaint.conic(0, 0, 0, pos, cols);</span>
+<span class="nc bnc" id="L593" title="All 2 branches missed.">        } else if (&quot;GRADIENT_DIAMOND&quot;.equals(type)) {</span>
+<span class="nc" id="L594">            g = GradientPaint.diamond(0, 0, 1, pos, cols);</span>
+        } else {
+<span class="nc" id="L596">            g = GradientPaint.radial(0, 0, 1, pos, cols);</span>
+        }
+<span class="nc" id="L598">        g.setTransform(m);</span>
+<span class="nc" id="L599">        return g;</span>
+    }
+
+    private ArtPaint imagePaint(Object f, double[] sz) {
+<span class="nc" id="L603">        String ref = Json.str(f, &quot;imageRef&quot;);</span>
+<span class="nc" id="L604">        Raster img = null;</span>
+<span class="nc bnc" id="L605" title="All 2 branches missed.">        if (ref != null) {</span>
+<span class="nc bnc" id="L606" title="All 2 branches missed.">            if (images.containsKey(ref)) {</span>
+<span class="nc" id="L607">                img = images.get(ref);</span>
+            } else {
+<span class="nc" id="L609">                byte[] b = imageBytes.get(ref);</span>
+<span class="nc bnc" id="L610" title="All 2 branches missed.">                img = b == null ? null : ArtImages.decode(b);</span>
+<span class="nc" id="L611">                images.put(ref, img);</span>
+<span class="nc bnc" id="L612" title="All 2 branches missed.">                if (img == null) {</span>
+<span class="nc bnc" id="L613" title="All 2 branches missed.">                    note(ref, b == null ? &quot;image fill was not supplied&quot; : &quot;image fill could not be decoded&quot;);</span>
+                }
+            }
+        }
+<span class="nc bnc" id="L617" title="All 2 branches missed.">        if (img == null) {</span>
+<span class="nc" id="L618">            return null;</span>
+        }
+<span class="nc" id="L620">        ImagePaint ip = new ImagePaint(img);</span>
+<span class="nc" id="L621">        String mode = Json.str(f, &quot;scaleMode&quot;);</span>
+<span class="nc" id="L622">        double iw = Math.max(1, img.getWidth());</span>
+<span class="nc" id="L623">        double ih = Math.max(1, img.getHeight());</span>
+<span class="nc bnc" id="L624" title="All 2 branches missed.">        if (&quot;TILE&quot;.equals(mode)) {</span>
+<span class="nc" id="L625">            double sc = Json.num(f, &quot;scalingFactor&quot;, 1);</span>
+<span class="nc" id="L626">            ip.setTiled(true);</span>
+<span class="nc" id="L627">            ip.setTransform(Matrix.scale(sc, sc));</span>
+<span class="nc bnc" id="L628" title="All 2 branches missed.">        } else if (&quot;STRETCH&quot;.equals(mode)) {</span>
+<span class="nc" id="L629">            ip.setTransform(Matrix.scale(sz[0] / iw, sz[1] / ih));</span>
+        } else {
+<span class="nc" id="L631">            double sx = sz[0] / iw;</span>
+<span class="nc" id="L632">            double sy = sz[1] / ih;</span>
+<span class="nc bnc" id="L633" title="All 2 branches missed.">            double s = &quot;FIT&quot;.equals(mode) ? Math.min(sx, sy) : Math.max(sx, sy);</span>
+<span class="nc" id="L634">            ip.setTransform(Matrix.translate((sz[0] - iw * s) / 2, (sz[1] - ih * s) / 2).multiply(Matrix.scale(s, s)));</span>
+        }
+<span class="nc" id="L636">        return ip;</span>
+    }
+
+    private void effects(Map&lt;String, Object&gt; n, ArtNode out) {
+<span class="fc" id="L640">        List&lt;Object&gt; fx = Json.list(n, &quot;effects&quot;);</span>
+<span class="pc bpc" id="L641" title="1 of 2 branches missed.">        if (fx == null) {</span>
+<span class="fc" id="L642">            return;</span>
+        }
+<span class="nc bnc" id="L644" title="All 2 branches missed.">        for (Object e : fx) {</span>
+<span class="nc bnc" id="L645" title="All 2 branches missed.">            if (!Json.bool(e, &quot;visible&quot;, true)) {</span>
+<span class="nc" id="L646">                continue;</span>
+            }
+<span class="nc" id="L648">            String t = Json.str(e, &quot;type&quot;);</span>
+<span class="nc" id="L649">            float r = (float) Json.num(e, &quot;radius&quot;, 0);</span>
+<span class="nc" id="L650">            int c = color(Json.obj(e, &quot;color&quot;), 1);</span>
+<span class="nc" id="L651">            Map&lt;String, Object&gt; off = Json.obj(e, &quot;offset&quot;);</span>
+<span class="nc" id="L652">            float dx = (float) Json.num(off, &quot;x&quot;, 0);</span>
+<span class="nc" id="L653">            float dy = (float) Json.num(off, &quot;y&quot;, 0);</span>
+<span class="nc" id="L654">            float spread = (float) Json.num(e, &quot;spread&quot;, 0);</span>
+<span class="nc bnc" id="L655" title="All 2 branches missed.">            if (&quot;DROP_SHADOW&quot;.equals(t)) {</span>
+<span class="nc" id="L656">                out.getEffects().add(Effects.dropShadow(c, dx, dy, r, spread)</span>
+<span class="nc" id="L657">                        .set(&quot;blend&quot;, blend(Json.str(e, &quot;blendMode&quot;))));</span>
+<span class="nc bnc" id="L658" title="All 2 branches missed.">            } else if (&quot;INNER_SHADOW&quot;.equals(t)) {</span>
+<span class="nc" id="L659">                out.getEffects().add(Effects.innerShadow(c, dx, dy, r, spread)</span>
+<span class="nc" id="L660">                        .set(&quot;blend&quot;, blend(Json.str(e, &quot;blendMode&quot;))));</span>
+<span class="nc bnc" id="L661" title="All 2 branches missed.">            } else if (&quot;LAYER_BLUR&quot;.equals(t)) {</span>
+<span class="nc" id="L662">                out.getEffects().add(Effects.gaussianBlur(r));</span>
+<span class="nc bnc" id="L663" title="All 2 branches missed.">            } else if (&quot;BACKGROUND_BLUR&quot;.equals(t)) {</span>
+<span class="nc" id="L664">                out.getEffects().add(Effects.backgroundBlur(r));</span>
+            }
+<span class="nc" id="L666">        }</span>
+<span class="nc" id="L667">    }</span>
+
+    private ArtNode text(Map&lt;String, Object&gt; n, double[] sz) {
+<span class="nc" id="L670">        String s = Json.str(n, &quot;characters&quot;);</span>
+<span class="nc bnc" id="L671" title="All 2 branches missed.">        if (s == null) {</span>
+<span class="nc" id="L672">            return null;</span>
+        }
+<span class="nc" id="L674">        Map&lt;String, Object&gt; base = Json.obj(n, &quot;style&quot;);</span>
+<span class="nc" id="L675">        List&lt;Object&gt; overrides = Json.list(n, &quot;characterStyleOverrides&quot;);</span>
+<span class="nc" id="L676">        Map&lt;String, Object&gt; table = Json.obj(n, &quot;styleOverrideTable&quot;);</span>
+<span class="nc" id="L677">        List&lt;Object&gt; fills = Json.list(n, &quot;fills&quot;);</span>
+<span class="nc" id="L678">        TextNode t = new TextNode();</span>
+<span class="nc" id="L679">        int start = 0;</span>
+<span class="nc" id="L680">        int len = s.length();</span>
+<span class="nc bnc" id="L681" title="All 2 branches missed.">        while (start &lt; len) {</span>
+<span class="nc" id="L682">            int key = styleAt(overrides, start);</span>
+<span class="nc" id="L683">            int end = start + 1;</span>
+<span class="nc bnc" id="L684" title="All 4 branches missed.">            while (end &lt; len &amp;&amp; styleAt(overrides, end) == key) {</span>
+<span class="nc" id="L685">                end++;</span>
+            }
+<span class="nc bnc" id="L687" title="All 2 branches missed.">            Map&lt;String, Object&gt; st = key == 0 ? null : Json.obj(table, String.valueOf(key));</span>
+<span class="nc" id="L688">            t.getRuns().add(run(s.substring(start, end), base, st, fills));</span>
+<span class="nc" id="L689">            start = end;</span>
+<span class="nc" id="L690">        }</span>
+<span class="nc bnc" id="L691" title="All 2 branches missed.">        if (t.getRuns().isEmpty()) {</span>
+<span class="nc" id="L692">            t.getRuns().add(run(&quot;&quot;, base, null, fills));</span>
+        }
+<span class="nc" id="L694">        String al = Json.str(base, &quot;textAlignHorizontal&quot;);</span>
+<span class="nc bnc" id="L695" title="All 4 branches missed.">        t.setAlign(&quot;CENTER&quot;.equals(al) ? TextNode.ALIGN_CENTER : &quot;RIGHT&quot;.equals(al) ? TextNode.ALIGN_RIGHT</span>
+                : TextNode.ALIGN_LEFT);
+<span class="nc" id="L697">        float size = (float) Json.num(base, &quot;fontSize&quot;, 12);</span>
+<span class="nc" id="L698">        double lh = Json.num(base, &quot;lineHeightPx&quot;, size * 1.2);</span>
+<span class="nc bnc" id="L699" title="All 2 branches missed.">        if (size &gt; 0) {</span>
+<span class="nc" id="L700">            t.setLineHeight((float) (lh / size));</span>
+        }
+<span class="nc bnc" id="L702" title="All 4 branches missed.">        if (!&quot;WIDTH_AND_HEIGHT&quot;.equals(Json.str(base, &quot;textAutoResize&quot;)) || t.getAlign() != TextNode.ALIGN_LEFT) {</span>
+<span class="nc" id="L703">            t.setBoxWidth(sz[0]);</span>
+        }
+<span class="nc" id="L705">        t.setPosition(0, (lh - size) / 2 + size * 0.95);</span>
+<span class="nc" id="L706">        return t;</span>
+    }
+
+    private static int styleAt(List&lt;Object&gt; overrides, int i) {
+<span class="nc bnc" id="L710" title="All 4 branches missed.">        if (overrides == null || i &gt;= overrides.size()) {</span>
+<span class="nc" id="L711">            return 0;</span>
+        }
+<span class="nc" id="L713">        Object o = overrides.get(i);</span>
+<span class="nc bnc" id="L714" title="All 2 branches missed.">        return o instanceof Number ? ((Number) o).intValue() : 0;</span>
+    }
+
+    private TextRun run(String text, Map&lt;String, Object&gt; base, Map&lt;String, Object&gt; st, List&lt;Object&gt; fills) {
+<span class="nc" id="L718">        String family = Json.str(st, &quot;fontFamily&quot;);</span>
+<span class="nc bnc" id="L719" title="All 2 branches missed.">        if (family == null) {</span>
+<span class="nc" id="L720">            family = Json.str(base, &quot;fontFamily&quot;);</span>
+        }
+<span class="nc" id="L722">        float size = (float) Json.num(st, &quot;fontSize&quot;, Json.num(base, &quot;fontSize&quot;, 12));</span>
+<span class="nc" id="L723">        double weight = Json.num(st, &quot;fontWeight&quot;, Json.num(base, &quot;fontWeight&quot;, 400));</span>
+<span class="nc" id="L724">        boolean italic = Json.bool(st, &quot;italic&quot;, Json.bool(base, &quot;italic&quot;, false));</span>
+<span class="nc" id="L725">        List&lt;Object&gt; f = Json.list(st, &quot;fills&quot;);</span>
+<span class="nc bnc" id="L726" title="All 2 branches missed.">        if (f == null) {</span>
+<span class="nc" id="L727">            f = fills;</span>
+        }
+<span class="nc" id="L729">        ArtPaint paint = null;</span>
+<span class="nc bnc" id="L730" title="All 2 branches missed.">        if (f != null) {</span>
+<span class="nc bnc" id="L731" title="All 4 branches missed.">            for (int i = 0; i &lt; f.size() &amp;&amp; paint == null; i++) {</span>
+<span class="nc" id="L732">                paint = paint(f.get(i), new double[]{1, 1});</span>
+            }
+        }
+<span class="nc bnc" id="L735" title="All 2 branches missed.">        if (paint == null) {</span>
+<span class="nc" id="L736">            paint = new SolidPaint(0xff000000);</span>
+        }
+<span class="nc" id="L738">        TextRun r = new TextRun(text, family, size, paint);</span>
+<span class="nc bnc" id="L739" title="All 2 branches missed.">        r.setBold(weight &gt;= 600);</span>
+<span class="nc" id="L740">        r.setItalic(italic);</span>
+<span class="nc" id="L741">        String deco = Json.str(st, &quot;textDecoration&quot;);</span>
+<span class="nc bnc" id="L742" title="All 2 branches missed.">        if (deco == null) {</span>
+<span class="nc" id="L743">            deco = Json.str(base, &quot;textDecoration&quot;);</span>
+        }
+<span class="nc" id="L745">        r.setUnderline(&quot;UNDERLINE&quot;.equals(deco));</span>
+<span class="nc" id="L746">        r.setStrikethrough(&quot;STRIKETHROUGH&quot;.equals(deco));</span>
+<span class="nc" id="L747">        r.setLetterSpacing((float) Json.num(st, &quot;letterSpacing&quot;, Json.num(base, &quot;letterSpacing&quot;, 0)));</span>
+<span class="nc" id="L748">        return r;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

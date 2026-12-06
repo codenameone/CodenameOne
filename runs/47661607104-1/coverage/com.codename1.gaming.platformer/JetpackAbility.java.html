@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JetpackAbility.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">JetpackAbility.java</span></div><h1>JetpackAbility.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+/// A jetpack: holding `Input#ALT` in the air thrusts upward while fuel lasts; fuel
+/// refills on the ground.
+@com.codename1.impl.SharedWithBackend
+<span class="fc" id="L29">public class JetpackAbility extends Ability {</span>
+    /// Upward acceleration while thrusting, fixed point per tick squared.
+<span class="fc" id="L31">    public int thrust = Fx.ratio(9, 20);</span>
+    /// Fastest rise, fixed point per tick.
+<span class="fc" id="L33">    public int maxRise = Fx.of(3);</span>
+    /// Ticks of thrust on a full tank.
+<span class="fc" id="L35">    public int fuelTicks = 90;</span>
+    /// Fuel regained per tick on the ground.
+<span class="fc" id="L37">    public int refill = 3;</span>
+
+<span class="fc" id="L39">    private int fuel = -1;</span>
+
+    @Override
+    public void process(Actor c, PlatformWorld world) {
+<span class="fc bfc" id="L43" title="All 2 branches covered.">        if (fuel &lt; 0) {</span>
+<span class="fc" id="L44">            fuel = fuelTicks;</span>
+        }
+<span class="fc" id="L46">        Body b = c.getBody();</span>
+<span class="fc bfc" id="L47" title="All 2 branches covered.">        if (b.isGrounded()) {</span>
+<span class="fc" id="L48">            fuel = Math.min(fuelTicks, fuel + refill);</span>
+        }
+<span class="fc" id="L50">        MovementState s = c.getState();</span>
+<span class="pc bpc" id="L51" title="4 of 10 branches missed.">        if (!c.held(Input.ALT) || fuel == 0 || b.isGrounded() || s == MovementState.CLIMBING</span>
+                || s == MovementState.DASHING) {
+<span class="fc" id="L53">            return;</span>
+        }
+<span class="fc" id="L55">        fuel--;</span>
+<span class="fc" id="L56">        b.vy = Math.max(-maxRise, b.vy - thrust);</span>
+<span class="fc" id="L57">        c.suspendGravity();</span>
+<span class="fc" id="L58">        c.claimState(MovementState.JETPACKING);</span>
+<span class="fc" id="L59">    }</span>
+
+    /// Fuel left, for the HUD.
+    ///
+    /// #### Returns
+    ///
+    /// ticks of thrust remaining
+    public int getFuel() {
+<span class="nc bnc" id="L67" title="All 2 branches missed.">        return fuel &lt; 0 ? fuelTicks : fuel;</span>
+    }
+
+    @Override
+    public long hashState(long h) {
+<span class="nc" id="L72">        return mix(h, fuel);</span>
+    }
+
+    @Override
+    public void reset() {
+<span class="nc" id="L77">        fuel = -1;</span>
+<span class="nc" id="L78">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

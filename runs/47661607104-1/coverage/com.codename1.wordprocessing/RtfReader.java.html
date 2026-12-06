@@ -1,0 +1,1473 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RtfReader.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">RtfReader.java</span></div><h1>RtfReader.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Reads Rich Text Format.
+///
+/// Reads character formatting, the font and color tables, named paragraph styles, paragraph
+/// layout, lists (both the list table and the older `\pn` numbering), tables with merged cells,
+/// fields and hyperlinks, footnotes and endnotes, PNG and JPEG pictures, annotations, tracked
+/// changes, the title and the page geometry.
+final class RtfReader {
+    private static final int MAX_DEPTH = 512;
+
+    private static final int MAX_COLUMNS = 64;
+
+    /// The characters 0x80 to 0x9f of Windows code page 1252; zero where it has none.
+    private static final String CP1252 = &quot;\u20ac\u0000\u201a\u0192\u201e\u2026\u2020\u2021&quot;
+            + &quot;\u02c6\u2030\u0160\u2039\u0152\u0000\u017d\u0000\u0000\u2018\u2019\u201c\u201d&quot;
+            + &quot;\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u0000\u017e\u0178&quot;;
+
+    private final String src;
+    private int pos;
+<span class="fc" id="L49">    private final Ids ids = new Ids();</span>
+<span class="fc" id="L50">    private final Map&lt;Integer, String&gt; fontsById = new HashMap&lt;Integer, String&gt;();</span>
+<span class="fc" id="L51">    private final List&lt;Integer&gt; colors = new ArrayList&lt;Integer&gt;();</span>
+<span class="fc" id="L52">    private final Map&lt;Integer, String&gt; styleNames = new HashMap&lt;Integer, String&gt;();</span>
+<span class="fc" id="L53">    private final Map&lt;Integer, String[]&gt; listFormats = new HashMap&lt;Integer, String[]&gt;();</span>
+<span class="fc" id="L54">    private final Map&lt;Integer, Integer&gt; overrides = new HashMap&lt;Integer, Integer&gt;();</span>
+<span class="fc" id="L55">    private final Map&lt;Integer, int[]&gt; overrideStarts = new HashMap&lt;Integer, int[]&gt;();</span>
+<span class="fc" id="L56">    private final java.util.Set&lt;String&gt; seenLists = new java.util.HashSet&lt;String&gt;();</span>
+<span class="fc" id="L57">    private final List&lt;String&gt; authors = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L58">    private final List&lt;Comment&gt; comments = new ArrayList&lt;Comment&gt;();</span>
+<span class="fc" id="L59">    private final Map&lt;String, int[]&gt; rangeStarts = new HashMap&lt;String, int[]&gt;();</span>
+<span class="fc" id="L60">    private final Map&lt;String, String&gt; rangeStartParas = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L61">    private final Map&lt;String, String[]&gt; rangeEnds = new HashMap&lt;String, String[]&gt;();</span>
+    private String title;
+<span class="fc" id="L63">    private float paperW = 612;</span>
+<span class="fc" id="L64">    private float paperH = 792;</span>
+<span class="fc" id="L65">    private float margL = 90;</span>
+<span class="fc" id="L66">    private float margR = 90;</span>
+<span class="fc" id="L67">    private float margT = 72;</span>
+<span class="fc" id="L68">    private float margB = 72;</span>
+    private boolean pageSet;
+    private boolean trackChanges;
+    private int noteCounter;
+    private int commentCounter;
+<span class="fc" id="L73">    private int ucSkip = 1;</span>
+
+<span class="fc" id="L75">    private RtfReader(String src) {</span>
+<span class="fc" id="L76">        this.src = src;</span>
+<span class="fc" id="L77">    }</span>
+
+    static Document read(byte[] data) throws IOException {
+<span class="fc" id="L80">        StringBuilder b = new StringBuilder(data.length);</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        for (byte d : data) {</span>
+<span class="fc" id="L82">            b.append((char) (d &amp; 0xff));</span>
+        }
+<span class="fc" id="L84">        String s = b.toString();</span>
+<span class="fc" id="L85">        int start = s.indexOf(&quot;{\\rtf&quot;);</span>
+<span class="pc bpc" id="L86" title="1 of 4 branches missed.">        if (start &lt; 0 || start &gt; 16) {</span>
+<span class="fc" id="L87">            throw new IOException(&quot;Not an RTF document&quot;);</span>
+        }
+<span class="fc" id="L89">        RtfReader r = new RtfReader(s);</span>
+<span class="fc" id="L90">        r.pos = start;</span>
+<span class="fc" id="L91">        return r.read();</span>
+    }
+
+    /// Character formatting; copied on every group.
+<span class="fc" id="L95">    static final class Chr {</span>
+<span class="fc" id="L96">        int font = -1;</span>
+<span class="fc" id="L97">        float size = 12;</span>
+        int color;
+<span class="fc" id="L99">        int background = TextStyle.NO_BACKGROUND;</span>
+        boolean bold;
+        boolean italic;
+        boolean underline;
+        boolean strike;
+        boolean hidden;
+<span class="fc" id="L105">        String script = TextStyle.BASELINE;</span>
+        Revision revision;
+        boolean deleted;
+<span class="fc" id="L108">        int revAuthor = -1;</span>
+        String revDate;
+
+        Chr copy() {
+<span class="fc" id="L112">            Chr c = new Chr();</span>
+<span class="fc" id="L113">            c.font = font;</span>
+<span class="fc" id="L114">            c.size = size;</span>
+<span class="fc" id="L115">            c.color = color;</span>
+<span class="fc" id="L116">            c.background = background;</span>
+<span class="fc" id="L117">            c.bold = bold;</span>
+<span class="fc" id="L118">            c.italic = italic;</span>
+<span class="fc" id="L119">            c.underline = underline;</span>
+<span class="fc" id="L120">            c.strike = strike;</span>
+<span class="fc" id="L121">            c.hidden = hidden;</span>
+<span class="fc" id="L122">            c.script = script;</span>
+<span class="fc" id="L123">            c.revision = revision;</span>
+<span class="fc" id="L124">            c.deleted = deleted;</span>
+<span class="fc" id="L125">            c.revAuthor = revAuthor;</span>
+<span class="fc" id="L126">            c.revDate = revDate;</span>
+<span class="fc" id="L127">            return c;</span>
+        }
+
+        void reset() {
+<span class="fc" id="L131">            font = -1;</span>
+<span class="fc" id="L132">            size = 12;</span>
+<span class="fc" id="L133">            color = 0;</span>
+<span class="fc" id="L134">            background = TextStyle.NO_BACKGROUND;</span>
+<span class="fc" id="L135">            bold = false;</span>
+<span class="fc" id="L136">            italic = false;</span>
+<span class="fc" id="L137">            underline = false;</span>
+<span class="fc" id="L138">            strike = false;</span>
+<span class="fc" id="L139">            hidden = false;</span>
+<span class="fc" id="L140">            script = TextStyle.BASELINE;</span>
+<span class="fc" id="L141">            revision = null;</span>
+<span class="fc" id="L142">            deleted = false;</span>
+<span class="fc" id="L143">            revAuthor = -1;</span>
+<span class="fc" id="L144">            revDate = null;</span>
+<span class="fc" id="L145">        }</span>
+    }
+
+    /// Paragraph formatting, which in RTF belongs to the stream, not to groups.
+<span class="fc" id="L149">    static final class Par {</span>
+        int style;
+<span class="fc" id="L151">        String align = Paragraph.LEFT;</span>
+        float before;
+        float after;
+        float indent;
+        float firstLine;
+        float rightIndent;
+        // tab stops of the paragraph; the alignment and leader words come before the \tx
+        // they qualify
+<span class="fc" id="L159">        final List&lt;TabStop&gt; tabs = new ArrayList&lt;TabStop&gt;();</span>
+<span class="fc" id="L160">        String tabAlign = TabStop.LEFT;</span>
+<span class="fc" id="L161">        char tabLeader = ' ';</span>
+<span class="fc" id="L162">        float spacing = 1;</span>
+        boolean pageBreak;
+        boolean keepNext;
+        int ls;
+        int level;
+        String legacyList;
+        int legacyStart;
+        boolean inTable;
+
+        void reset() {
+<span class="fc" id="L172">            style = 0;</span>
+<span class="fc" id="L173">            align = Paragraph.LEFT;</span>
+<span class="fc" id="L174">            before = 0;</span>
+<span class="fc" id="L175">            after = 0;</span>
+<span class="fc" id="L176">            indent = 0;</span>
+<span class="fc" id="L177">            firstLine = 0;</span>
+<span class="fc" id="L178">            rightIndent = 0;</span>
+<span class="fc" id="L179">            tabs.clear();</span>
+<span class="fc" id="L180">            tabAlign = TabStop.LEFT;</span>
+<span class="fc" id="L181">            tabLeader = ' ';</span>
+<span class="fc" id="L182">            spacing = 1;</span>
+<span class="fc" id="L183">            pageBreak = false;</span>
+<span class="fc" id="L184">            keepNext = false;</span>
+<span class="fc" id="L185">            ls = 0;</span>
+<span class="fc" id="L186">            level = 0;</span>
+<span class="fc" id="L187">            legacyList = null;</span>
+<span class="fc" id="L188">            legacyStart = 0;</span>
+<span class="fc" id="L189">            inTable = false;</span>
+<span class="fc" id="L190">        }</span>
+    }
+
+    /// Where text goes: the body, a note, or a table cell, each its own block list.
+<span class="fc" id="L194">    final class Sink {</span>
+<span class="fc" id="L195">        final List&lt;Block&gt; blocks = new ArrayList&lt;Block&gt;();</span>
+<span class="fc" id="L196">        RichText.Builder text = new RichText.Builder();</span>
+<span class="fc" id="L197">        String paraId = ids.next('p');</span>
+<span class="fc" id="L198">        final Par par = new Par();</span>
+        // table being collected
+        List&lt;List&lt;List&lt;Block&gt;&gt;&gt; rows;
+        List&lt;int[]&gt; rowMerges;
+<span class="fc" id="L202">        List&lt;Block&gt; cell = new ArrayList&lt;Block&gt;();</span>
+<span class="fc" id="L203">        List&lt;List&lt;Block&gt;&gt; row = new ArrayList&lt;List&lt;Block&gt;&gt;();</span>
+<span class="fc" id="L204">        int[] cellMerge = new int[MAX_COLUMNS];</span>
+        int cellDefs;
+        int headerRows;
+        boolean rowHeader;
+        boolean pendingBreak;
+
+        void flushParagraph(boolean cellEnd) {
+<span class="fc" id="L211">            Par p = par;</span>
+<span class="fc" id="L212">            String kind = Paragraph.NO_LIST;</span>
+<span class="fc" id="L213">            int start = 0;</span>
+<span class="pc bpc" id="L214" title="1 of 2 branches missed.">            if (p.ls &gt; 0) {</span>
+<span class="nc" id="L215">                Integer list = overrides.get(Integer.valueOf(p.ls));</span>
+<span class="nc bnc" id="L216" title="All 2 branches missed.">                String[] formats = list == null ? null : listFormats.get(list);</span>
+<span class="nc bnc" id="L217" title="All 2 branches missed.">                String f = formats == null ? null : formats[Math.min(8, p.level)];</span>
+<span class="nc bnc" id="L218" title="All 4 branches missed.">                kind = &quot;bullet&quot;.equals(f) ? Paragraph.BULLET : f == null ? Paragraph.BULLET</span>
+                        : Paragraph.NUMBERED;
+<span class="nc bnc" id="L220" title="All 2 branches missed.">                if (Paragraph.NUMBERED.equals(kind)) {</span>
+<span class="nc" id="L221">                    int[] st = overrideStarts.get(Integer.valueOf(p.ls));</span>
+<span class="nc bnc" id="L222" title="All 6 branches missed.">                    if (st != null &amp;&amp; st[p.level] &gt; 0 &amp;&amp; seenLists.add(p.ls + &quot;:&quot; + p.level)) {</span>
+<span class="nc" id="L223">                        start = st[p.level];</span>
+                    }
+                }
+<span class="pc bfc" id="L226" title="All 2 branches covered.">            } else if (p.legacyList != null) {</span>
+<span class="fc" id="L227">                kind = p.legacyList;</span>
+<span class="fc bfc" id="L228" title="All 4 branches covered.">                if (Paragraph.NUMBERED.equals(kind) &amp;&amp; p.legacyStart &gt; 0) {</span>
+<span class="fc" id="L229">                    start = p.legacyStart;</span>
+                }
+            }
+<span class="fc" id="L232">            RichText t = text.build();</span>
+<span class="fc" id="L233">            String style = styleNames.get(Integer.valueOf(p.style));</span>
+            Block b;
+<span class="fc bfc" id="L235" title="All 4 branches covered.">            if (t.length() == 1 &amp;&amp; t.objectAt(0) instanceof Picture</span>
+<span class="pc bpc" id="L236" title="1 of 2 branches missed.">                    &amp;&amp; Paragraph.NO_LIST.equals(kind)) {</span>
+<span class="fc" id="L237">                b = (Picture) t.objectAt(0);</span>
+            } else {
+<span class="fc" id="L239">                b = new Paragraph(paraId, styleName(style), p.align, kind, p.level, start,</span>
+<span class="pc bpc" id="L240" title="1 of 4 branches missed.">                        p.before, p.after, Math.max(0, p.indent), p.spacing,</span>
+                        p.pageBreak || pendingBreak, p.keepNext, t);
+<span class="pc bpc" id="L242" title="1 of 4 branches missed.">                if (p.firstLine != 0 || p.rightIndent != 0) {</span>
+<span class="fc" id="L243">                    b = ((Paragraph) b).withIndents(Math.max(0, p.indent), p.firstLine,</span>
+<span class="fc" id="L244">                            Math.max(0, p.rightIndent));</span>
+                }
+<span class="fc bfc" id="L246" title="All 2 branches covered.">                if (!p.tabs.isEmpty()) {</span>
+<span class="fc" id="L247">                    b = ((Paragraph) b).withTabs(new ArrayList&lt;TabStop&gt;(p.tabs));</span>
+                }
+            }
+<span class="fc" id="L250">            pendingBreak = false;</span>
+<span class="pc bpc" id="L251" title="1 of 4 branches missed.">            if (p.inTable || cellEnd) {</span>
+<span class="fc" id="L252">                cell.add(b);</span>
+            } else {
+<span class="fc" id="L254">                endTable();</span>
+<span class="fc" id="L255">                blocks.add(b);</span>
+            }
+<span class="fc" id="L257">            text = new RichText.Builder();</span>
+<span class="fc" id="L258">            paraId = ids.next('p');</span>
+<span class="fc" id="L259">        }</span>
+
+        void endCell() {
+<span class="fc" id="L262">            flushParagraph(true);</span>
+<span class="fc bfc" id="L263" title="All 2 branches covered.">            if (row.size() &lt; MAX_COLUMNS) {</span>
+<span class="fc" id="L264">                cellMerge[row.size()] = cellMergeFlags[Math.min(row.size(), MAX_COLUMNS - 1)];</span>
+<span class="fc" id="L265">                row.add(cell);</span>
+            }
+<span class="fc" id="L267">            cell = new ArrayList&lt;Block&gt;();</span>
+<span class="fc" id="L268">        }</span>
+
+        void endRow() {
+<span class="pc bpc" id="L271" title="2 of 4 branches missed.">            if (!text.build().isEmpty() || !cell.isEmpty()) {</span>
+<span class="nc" id="L272">                endCell();</span>
+            }
+<span class="pc bpc" id="L274" title="1 of 2 branches missed.">            if (rows == null) {</span>
+<span class="nc" id="L275">                rows = new ArrayList&lt;List&lt;List&lt;Block&gt;&gt;&gt;();</span>
+<span class="nc" id="L276">                rowMerges = new ArrayList&lt;int[]&gt;();</span>
+<span class="nc" id="L277">                headerRows = 0;</span>
+            }
+<span class="pc bpc" id="L279" title="1 of 2 branches missed.">            if (!row.isEmpty()) {</span>
+<span class="pc bpc" id="L280" title="1 of 4 branches missed.">                if (rowHeader &amp;&amp; headerRows == rows.size()) {</span>
+<span class="fc" id="L281">                    headerRows++;</span>
+                }
+<span class="fc" id="L283">                rows.add(row);</span>
+<span class="fc" id="L284">                int[] m = new int[MAX_COLUMNS];</span>
+<span class="fc" id="L285">                System.arraycopy(cellMerge, 0, m, 0, MAX_COLUMNS);</span>
+<span class="fc" id="L286">                rowMerges.add(m);</span>
+            }
+<span class="fc" id="L288">            row = new ArrayList&lt;List&lt;Block&gt;&gt;();</span>
+<span class="fc" id="L289">            cellMerge = new int[MAX_COLUMNS];</span>
+<span class="fc" id="L290">        }</span>
+
+        void endTable() {
+<span class="fc bfc" id="L293" title="All 2 branches covered.">            if (rows == null) {</span>
+<span class="fc" id="L294">                return;</span>
+            }
+<span class="pc bpc" id="L296" title="1 of 2 branches missed.">            if (!row.isEmpty()) {</span>
+<span class="nc" id="L297">                endRow();</span>
+            }
+<span class="fc" id="L299">            List&lt;List&lt;List&lt;Block&gt;&gt;&gt; r = rows;</span>
+<span class="fc" id="L300">            List&lt;int[]&gt; m = rowMerges;</span>
+<span class="fc" id="L301">            rows = null;</span>
+<span class="fc" id="L302">            rowMerges = null;</span>
+<span class="pc bpc" id="L303" title="1 of 2 branches missed.">            if (r.isEmpty()) {</span>
+<span class="nc" id="L304">                return;</span>
+            }
+<span class="fc" id="L306">            blocks.add(buildTable(r, m, headerRows));</span>
+<span class="fc" id="L307">        }</span>
+    }
+
+    /// Merge flags of the cells defined by the current row: 1 starts a horizontal merge,
+    /// 2 continues one, 4 starts a vertical merge, 8 continues one.
+<span class="fc" id="L312">    private int[] cellMergeFlags = new int[MAX_COLUMNS];</span>
+
+    private Table buildTable(List&lt;List&lt;List&lt;Block&gt;&gt;&gt; rows, List&lt;int[]&gt; flags, int headerRows) {
+<span class="fc" id="L315">        int columns = 0;</span>
+<span class="fc bfc" id="L316" title="All 2 branches covered.">        for (List&lt;List&lt;Block&gt;&gt; r : rows) {</span>
+<span class="fc" id="L317">            columns = Math.max(columns, r.size());</span>
+<span class="fc" id="L318">        }</span>
+<span class="fc bfc" id="L319" title="All 2 branches covered.">        for (List&lt;List&lt;Block&gt;&gt; r : rows) {</span>
+<span class="pc bpc" id="L320" title="1 of 2 branches missed.">            while (r.size() &lt; columns) {</span>
+<span class="nc" id="L321">                r.add(new ArrayList&lt;Block&gt;());</span>
+            }
+<span class="fc" id="L323">        }</span>
+<span class="fc" id="L324">        List&lt;Table.Merge&gt; merges = new ArrayList&lt;Table.Merge&gt;();</span>
+<span class="fc" id="L325">        boolean[][] used = new boolean[rows.size()][columns];</span>
+<span class="fc bfc" id="L326" title="All 2 branches covered.">        for (int r = 0; r &lt; rows.size(); r++) {</span>
+<span class="fc bfc" id="L327" title="All 2 branches covered.">            for (int c = 0; c &lt; columns; c++) {</span>
+<span class="fc" id="L328">                int f = flags.get(r)[c];</span>
+<span class="pc bpc" id="L329" title="2 of 6 branches missed.">                if (used[r][c] || (f &amp; 2) != 0 || (f &amp; 8) != 0) {</span>
+<span class="nc" id="L330">                    continue;</span>
+                }
+<span class="fc" id="L332">                int w = 1;</span>
+<span class="fc bfc" id="L333" title="All 4 branches covered.">                while (c + w &lt; columns &amp;&amp; (flags.get(r)[c + w] &amp; 2) != 0) {</span>
+<span class="fc" id="L334">                    w++;</span>
+                }
+<span class="fc" id="L336">                int h = 1;</span>
+<span class="fc bfc" id="L337" title="All 2 branches covered.">                if ((f &amp; 4) != 0) {</span>
+<span class="pc bpc" id="L338" title="1 of 4 branches missed.">                    while (r + h &lt; rows.size() &amp;&amp; (flags.get(r + h)[c] &amp; 8) != 0) {</span>
+<span class="fc" id="L339">                        h++;</span>
+                    }
+                }
+<span class="fc" id="L342">                boolean free = true;</span>
+<span class="pc bpc" id="L343" title="1 of 4 branches missed.">                for (int rr = r; rr &lt; r + h &amp;&amp; free; rr++) {</span>
+<span class="fc bfc" id="L344" title="All 2 branches covered.">                    for (int cc = c; cc &lt; c + w; cc++) {</span>
+<span class="pc bpc" id="L345" title="1 of 2 branches missed.">                        if (used[rr][cc]) {</span>
+<span class="nc" id="L346">                            free = false;</span>
+<span class="nc" id="L347">                            break;</span>
+                        }
+                    }
+                }
+<span class="pc bpc" id="L351" title="1 of 2 branches missed.">                if (!free) {</span>
+<span class="nc" id="L352">                    continue;</span>
+                }
+<span class="fc bfc" id="L354" title="All 2 branches covered.">                for (int rr = r; rr &lt; r + h; rr++) {</span>
+<span class="fc bfc" id="L355" title="All 2 branches covered.">                    for (int cc = c; cc &lt; c + w; cc++) {</span>
+<span class="fc" id="L356">                        used[rr][cc] = true;</span>
+                    }
+                }
+<span class="fc bfc" id="L359" title="All 4 branches covered.">                if (w &gt; 1 || h &gt; 1) {</span>
+<span class="fc" id="L360">                    merges.add(new Table.Merge(r, c, h, w));</span>
+                }
+            }
+        }
+<span class="fc" id="L364">        return new Table(ids.next('t'), rows, merges, Math.min(headerRows, rows.size()));</span>
+    }
+
+    private static String styleName(String name) {
+<span class="fc bfc" id="L368" title="All 2 branches covered.">        if (name == null) {</span>
+<span class="fc" id="L369">            return &quot;Normal&quot;;</span>
+        }
+<span class="fc" id="L371">        String fold = Ids.asciiLower(name).replace(&quot; &quot;, &quot;&quot;);</span>
+<span class="pc bpc" id="L372" title="2 of 6 branches missed.">        if (fold.startsWith(&quot;heading&quot;) &amp;&amp; fold.length() == 8 &amp;&amp; fold.charAt(7) &gt;= '1'</span>
+<span class="pc bpc" id="L373" title="1 of 2 branches missed.">                &amp;&amp; fold.charAt(7) &lt;= '6') {</span>
+<span class="fc" id="L374">            return &quot;Heading&quot; + fold.charAt(7);</span>
+        }
+<span class="pc bpc" id="L376" title="1 of 2 branches missed.">        if (&quot;title&quot;.equals(fold)) {</span>
+<span class="nc" id="L377">            return &quot;Title&quot;;</span>
+        }
+<span class="pc bpc" id="L379" title="1 of 2 branches missed.">        if (&quot;quote&quot;.equals(fold)) {</span>
+<span class="nc" id="L380">            return &quot;Quote&quot;;</span>
+        }
+<span class="pc bpc" id="L382" title="1 of 2 branches missed.">        if (&quot;code&quot;.equals(fold)) {</span>
+<span class="nc" id="L383">            return &quot;Code&quot;;</span>
+        }
+<span class="fc bfc" id="L385" title="All 2 branches covered.">        if (&quot;normal&quot;.equals(fold)) {</span>
+<span class="fc" id="L386">            return &quot;Normal&quot;;</span>
+        }
+<span class="fc" id="L388">        return name;</span>
+    }
+
+    private TextStyle style(Chr c, String link) {
+<span class="fc bfc" id="L392" title="All 2 branches covered.">        String font = c.font &gt;= 0 ? fontsById.get(Integer.valueOf(c.font)) : null;</span>
+<span class="fc bfc" id="L393" title="All 2 branches covered.">        if (font == null) {</span>
+<span class="fc" id="L394">            font = fontsById.get(Integer.valueOf(defaultFont));</span>
+        }
+<span class="fc bfc" id="L396" title="All 4 branches covered.">        if (font == null || &quot;Times New Roman&quot;.equals(font)) {</span>
+<span class="fc" id="L397">            font = &quot;Serif&quot;;</span>
+<span class="fc bfc" id="L398" title="All 2 branches covered.">        } else if (&quot;Arial&quot;.equals(font)) {</span>
+<span class="fc" id="L399">            font = &quot;SansSerif&quot;;</span>
+<span class="fc bfc" id="L400" title="All 2 branches covered.">        } else if (&quot;Courier New&quot;.equals(font)) {</span>
+<span class="fc" id="L401">            font = &quot;Monospace&quot;;</span>
+        }
+<span class="fc" id="L403">        Revision r = null;</span>
+<span class="fc bfc" id="L404" title="All 4 branches covered.">        if (c.revision != null || c.deleted) {</span>
+<span class="pc bpc" id="L405" title="2 of 4 branches missed.">            String author = c.revAuthor &gt;= 0 &amp;&amp; c.revAuthor &lt; authors.size()</span>
+<span class="pc" id="L406">                    ? authors.get(c.revAuthor) : null;</span>
+<span class="fc bfc" id="L407" title="All 4 branches covered.">            r = new Revision(&quot;rv&quot; + (c.deleted ? &quot;d&quot; : &quot;i&quot;) + c.revAuthor, c.deleted</span>
+                    ? Revision.DELETE : Revision.INSERT, author, c.revDate);
+        }
+<span class="pc bpc" id="L410" title="2 of 6 branches missed.">        int color = c.color &gt; 0 &amp;&amp; c.color &lt; colors.size() &amp;&amp; colors.get(c.color) != null</span>
+<span class="fc" id="L411">                ? colors.get(c.color).intValue() : TextStyle.DEFAULT.color;</span>
+<span class="fc" id="L412">        return new TextStyle(font, c.size, color, c.bold, c.italic, c.underline, c.strike,</span>
+                c.background, link, c.script, r);
+    }
+
+    private int defaultFont;
+
+    // ------------------------------------------------------------------ the scanner
+
+    private String word;
+    private int param;
+    private boolean hasParam;
+
+    /// Reads the next token: returns '{', '}', '\\' (control word in `word`/`param`), 'c' for a
+    /// control symbol (in `word`), 't' for text (in `word`), or -1 at the end.
+    private int token() {
+<span class="fc bfc" id="L427" title="All 2 branches covered.">        while (pos &lt; src.length()) {</span>
+<span class="fc" id="L428">            char c = src.charAt(pos);</span>
+<span class="pc bpc" id="L429" title="1 of 4 branches missed.">            if (c == '\r' || c == '\n') {</span>
+<span class="fc" id="L430">                pos++;</span>
+<span class="fc" id="L431">                continue;</span>
+            }
+<span class="fc bfc" id="L433" title="All 4 branches covered.">            if (c == '{' || c == '}') {</span>
+<span class="fc" id="L434">                pos++;</span>
+<span class="fc" id="L435">                return c;</span>
+            }
+<span class="fc bfc" id="L437" title="All 2 branches covered.">            if (c == '\\') {</span>
+<span class="fc" id="L438">                pos++;</span>
+<span class="pc bpc" id="L439" title="1 of 2 branches missed.">                if (pos &gt;= src.length()) {</span>
+<span class="nc" id="L440">                    return -1;</span>
+                }
+<span class="fc" id="L442">                char d = src.charAt(pos);</span>
+<span class="fc bfc" id="L443" title="All 2 branches covered.">                if (isLetter(d)) {</span>
+<span class="fc" id="L444">                    int start = pos;</span>
+<span class="pc bpc" id="L445" title="2 of 6 branches missed.">                    while (pos &lt; src.length() &amp;&amp; isLetter(src.charAt(pos)) &amp;&amp; pos - start &lt; 32) {</span>
+<span class="fc" id="L446">                        pos++;</span>
+                    }
+<span class="fc" id="L448">                    word = src.substring(start, pos);</span>
+<span class="fc" id="L449">                    hasParam = false;</span>
+<span class="fc" id="L450">                    param = 0;</span>
+<span class="pc bpc" id="L451" title="1 of 4 branches missed.">                    if (pos &lt; src.length() &amp;&amp; (src.charAt(pos) == '-'</span>
+<span class="fc bfc" id="L452" title="All 2 branches covered.">                            || Character.isDigit(src.charAt(pos)))) {</span>
+<span class="fc bfc" id="L453" title="All 2 branches covered.">                        boolean neg = src.charAt(pos) == '-';</span>
+<span class="fc bfc" id="L454" title="All 2 branches covered.">                        if (neg) {</span>
+<span class="fc" id="L455">                            pos++;</span>
+                        }
+<span class="fc" id="L457">                        long v = 0;</span>
+<span class="fc" id="L458">                        int digits = 0;</span>
+<span class="pc bpc" id="L459" title="1 of 4 branches missed.">                        while (pos &lt; src.length() &amp;&amp; Character.isDigit(src.charAt(pos))) {</span>
+<span class="fc bfc" id="L460" title="All 2 branches covered.">                            if (digits++ &lt; 10) { //NOPMD AssignmentInOperand - counts digits while skipping the excess</span>
+<span class="fc" id="L461">                                v = v * 10 + (src.charAt(pos) - '0');</span>
+                            }
+<span class="fc" id="L463">                            pos++;</span>
+                        }
+<span class="fc" id="L465">                        v = Math.min(v, Integer.MAX_VALUE);</span>
+<span class="fc bfc" id="L466" title="All 2 branches covered.">                        param = (int) (neg ? -v : v);</span>
+<span class="fc" id="L467">                        hasParam = true;</span>
+                    }
+<span class="pc bpc" id="L469" title="1 of 4 branches missed.">                    if (pos &lt; src.length() &amp;&amp; src.charAt(pos) == ' ') {</span>
+<span class="fc" id="L470">                        pos++;</span>
+                    }
+<span class="fc" id="L472">                    return '\\';</span>
+                }
+<span class="fc" id="L474">                pos++;</span>
+<span class="fc bfc" id="L475" title="All 2 branches covered.">                if (d == '\'') {</span>
+<span class="fc bfc" id="L476" title="All 2 branches covered.">                    int v = pos + 2 &lt;= src.length() ? hex2(src, pos) : -1;</span>
+<span class="fc" id="L477">                    pos = Math.min(src.length(), pos + 2);</span>
+<span class="fc bfc" id="L478" title="All 2 branches covered.">                    word = v &lt; 0 ? &quot;&quot; : String.valueOf(ansi(v));</span>
+<span class="fc" id="L479">                    return 't';</span>
+                }
+<span class="pc bpc" id="L481" title="2 of 4 branches missed.">                if (d == '\r' || d == '\n') {</span>
+<span class="nc" id="L482">                    word = &quot;par&quot;;</span>
+<span class="nc" id="L483">                    hasParam = false;</span>
+<span class="nc" id="L484">                    return '\\';</span>
+                }
+<span class="fc" id="L486">                word = String.valueOf(d);</span>
+<span class="fc" id="L487">                return 'c';</span>
+            }
+<span class="fc" id="L489">            int start = pos;</span>
+<span class="fc bfc" id="L490" title="All 2 branches covered.">            while (pos &lt; src.length()) {</span>
+<span class="fc" id="L491">                char e = src.charAt(pos);</span>
+<span class="pc bpc" id="L492" title="2 of 10 branches missed.">                if (e == '\\' || e == '{' || e == '}' || e == '\r' || e == '\n') {</span>
+<span class="nc" id="L493">                    break;</span>
+                }
+<span class="fc" id="L495">                pos++;</span>
+<span class="fc" id="L496">            }</span>
+<span class="fc" id="L497">            word = src.substring(start, pos);</span>
+<span class="fc" id="L498">            return 't'; //NOPMD AvoidBranchingStatementAsLastInLoop - the loop only skips line breaks</span>
+        }
+<span class="fc" id="L500">        return -1;</span>
+    }
+
+    private static boolean isLetter(char c) {
+<span class="pc bpc" id="L504" title="1 of 8 branches missed.">        return c &gt;= 'a' &amp;&amp; c &lt;= 'z' || c &gt;= 'A' &amp;&amp; c &lt;= 'Z';</span>
+    }
+
+    private static int hex2(String s, int at) {
+<span class="fc" id="L508">        int a = Character.digit(s.charAt(at), 16);</span>
+<span class="fc" id="L509">        int b = Character.digit(s.charAt(at + 1), 16);</span>
+<span class="pc bpc" id="L510" title="2 of 4 branches missed.">        return a &lt; 0 || b &lt; 0 ? -1 : a * 16 + b;</span>
+    }
+
+    private static char ansi(int v) {
+<span class="pc bpc" id="L514" title="2 of 4 branches missed.">        if (v &gt;= 0x80 &amp;&amp; v &lt; 0xa0) {</span>
+<span class="nc" id="L515">            char c = CP1252.charAt(v - 0x80);</span>
+<span class="nc bnc" id="L516" title="All 2 branches missed.">            return c == 0 ? '?' : c;</span>
+        }
+<span class="fc" id="L518">        return (char) v;</span>
+    }
+
+    /// Skips the rest of the current group, the opening brace already read.
+    private void skipGroup() {
+<span class="fc" id="L523">        int depth = 1;</span>
+<span class="pc bpc" id="L524" title="1 of 4 branches missed.">        while (depth &gt; 0 &amp;&amp; pos &lt; src.length()) {</span>
+<span class="fc" id="L525">            char c = src.charAt(pos++);</span>
+<span class="fc bfc" id="L526" title="All 2 branches covered.">            if (c == '\\') {</span>
+<span class="fc" id="L527">                pos++;</span>
+<span class="pc bpc" id="L528" title="1 of 2 branches missed.">            } else if (c == '{') {</span>
+<span class="nc" id="L529">                depth++;</span>
+<span class="fc bfc" id="L530" title="All 2 branches covered.">            } else if (c == '}') {</span>
+<span class="fc" id="L531">                depth--;</span>
+            }
+<span class="fc" id="L533">        }</span>
+<span class="fc" id="L534">    }</span>
+
+    /// The plain text of the rest of the current group.
+    private String groupText() {
+<span class="fc" id="L538">        StringBuilder b = new StringBuilder();</span>
+<span class="fc" id="L539">        int depth = 1;</span>
+<span class="fc bfc" id="L540" title="All 2 branches covered.">        while (depth &gt; 0) {</span>
+<span class="fc" id="L541">            int t = token();</span>
+<span class="pc bpc" id="L542" title="1 of 2 branches missed.">            if (t &lt; 0) {</span>
+<span class="nc" id="L543">                break;</span>
+            }
+<span class="pc bpc" id="L545" title="1 of 2 branches missed.">            if (t == '{') {</span>
+<span class="nc" id="L546">                depth++;</span>
+<span class="fc bfc" id="L547" title="All 2 branches covered.">            } else if (t == '}') {</span>
+<span class="fc" id="L548">                depth--;</span>
+<span class="fc bfc" id="L549" title="All 2 branches covered.">            } else if (t == 't') {</span>
+<span class="fc" id="L550">                b.append(word);</span>
+<span class="pc bpc" id="L551" title="3 of 4 branches missed.">            } else if (t == '\\' &amp;&amp; &quot;u&quot;.equals(word)) {</span>
+<span class="nc bnc" id="L552" title="All 2 branches missed.">                b.append((char) (param &lt; 0 ? param + 65536 : param));</span>
+<span class="nc" id="L553">                skipFallback();</span>
+<span class="pc bpc" id="L554" title="6 of 8 branches missed.">            } else if (t == 'c' &amp;&amp; (&quot;\\&quot;.equals(word) || &quot;{&quot;.equals(word) || &quot;}&quot;.equals(word))) {</span>
+<span class="fc" id="L555">                b.append(word);</span>
+            }
+<span class="fc" id="L557">        }</span>
+<span class="fc" id="L558">        return b.toString();</span>
+    }
+
+    private void skipFallback() {
+<span class="pc bpc" id="L562" title="1 of 4 branches missed.">        for (int i = 0; i &lt; ucSkip &amp;&amp; pos &lt; src.length(); i++) {</span>
+<span class="fc" id="L563">            char c = src.charAt(pos);</span>
+<span class="pc bpc" id="L564" title="1 of 2 branches missed.">            if (c == '\\') {</span>
+<span class="nc bnc" id="L565" title="All 4 branches missed.">                if (pos + 1 &lt; src.length() &amp;&amp; src.charAt(pos + 1) == '\'') {</span>
+<span class="nc" id="L566">                    pos += 4;</span>
+                } else {
+                    break;
+                }
+<span class="pc bpc" id="L570" title="2 of 4 branches missed.">            } else if (c == '{' || c == '}') {</span>
+<span class="nc" id="L571">                break;</span>
+            } else {
+<span class="fc" id="L573">                pos++;</span>
+            }
+        }
+<span class="fc" id="L576">    }</span>
+
+    // ------------------------------------------------------------------ the parser
+
+    private Document read() throws IOException {
+<span class="pc bpc" id="L581" title="1 of 2 branches missed.">        if (token() != '{') {</span>
+<span class="nc" id="L582">            throw new IOException(&quot;Not an RTF document&quot;);</span>
+        }
+<span class="fc" id="L584">        Sink body = new Sink();</span>
+<span class="fc" id="L585">        group(body, new Chr(), &quot;&quot;, 1);</span>
+<span class="fc" id="L586">        body.par.inTable = false;</span>
+<span class="fc bfc" id="L587" title="All 2 branches covered.">        if (!body.text.build().isEmpty()) {</span>
+<span class="fc" id="L588">            body.flushParagraph(false);</span>
+        }
+<span class="fc" id="L590">        body.endTable();</span>
+<span class="fc bfc" id="L591" title="All 2 branches covered.">        for (Map.Entry&lt;String, int[]&gt; e : rangeStarts.entrySet()) {</span>
+<span class="fc" id="L592">            String[] end = rangeEnds.get(e.getKey());</span>
+<span class="fc" id="L593">            int[] start = e.getValue();</span>
+<span class="pc bpc" id="L594" title="1 of 4 branches missed.">            if (start[1] &lt; 0 || start[1] &gt;= comments.size()) {</span>
+<span class="nc" id="L595">                continue;</span>
+            }
+<span class="fc" id="L597">            Comment c = comments.get(start[1]);</span>
+<span class="fc" id="L598">            String startPara = rangeStartParas.get(e.getKey());</span>
+<span class="pc bpc" id="L599" title="2 of 4 branches missed.">            comments.set(start[1], new Comment(c.id, c.author, c.date, c.text, false, startPara,</span>
+                    start[0], end == null ? c.endId : end[0], end == null ? c.end
+<span class="fc" id="L601">                    : Integer.parseInt(end[1])));</span>
+<span class="fc" id="L602">        }</span>
+<span class="fc" id="L603">        PageSpec page = null;</span>
+<span class="fc bfc" id="L604" title="All 2 branches covered.">        if (pageSet) {</span>
+            try {
+<span class="fc" id="L606">                page = new PageSpec(paperW, paperH, margT, margR, margB, margL);</span>
+<span class="nc" id="L607">            } catch (IllegalArgumentException ignored) {</span>
+<span class="nc" id="L608">                page = null;</span>
+<span class="fc" id="L609">            }</span>
+        }
+<span class="fc" id="L611">        return new Document(body.blocks, page, title, ids.peek(), comments, trackChanges);</span>
+    }
+
+    /// Reads a group's content up to its closing brace.
+    private void group(Sink sink, Chr chr, String link, int depth) throws IOException {
+<span class="pc bpc" id="L616" title="1 of 2 branches missed.">        if (depth &gt; MAX_DEPTH) {</span>
+<span class="nc" id="L617">            throw new IOException(&quot;The RTF document nests too deeply&quot;);</span>
+        }
+<span class="fc" id="L619">        boolean first = true;</span>
+        while (true) {
+<span class="fc" id="L621">            int t = token();</span>
+<span class="fc bfc" id="L622" title="All 2 branches covered.">            if (t &lt; 0) {</span>
+<span class="fc" id="L623">                return;</span>
+            }
+<span class="fc bfc" id="L625" title="All 2 branches covered.">            if (t == '}') {</span>
+<span class="fc" id="L626">                return;</span>
+            }
+<span class="fc bfc" id="L628" title="All 2 branches covered.">            if (t == '{') {</span>
+<span class="fc" id="L629">                inner(sink, chr, link, depth + 1);</span>
+<span class="fc" id="L630">                first = false;</span>
+<span class="fc" id="L631">                continue;</span>
+            }
+<span class="fc bfc" id="L633" title="All 2 branches covered.">            if (t == 't') {</span>
+<span class="pc bpc" id="L634" title="1 of 2 branches missed.">                if (!chr.hidden) {</span>
+<span class="fc" id="L635">                    appendText(sink, word, chr, link);</span>
+                }
+<span class="fc" id="L637">                first = false;</span>
+<span class="fc" id="L638">                continue;</span>
+            }
+<span class="pc bpc" id="L640" title="1 of 2 branches missed.">            if (t == 'c') {</span>
+<span class="nc" id="L641">                String w = word;</span>
+<span class="nc bnc" id="L642" title="All 6 branches missed.">                if (&quot;\\&quot;.equals(w) || &quot;{&quot;.equals(w) || &quot;}&quot;.equals(w)) {</span>
+<span class="nc" id="L643">                    appendText(sink, w, chr, link);</span>
+<span class="nc bnc" id="L644" title="All 2 branches missed.">                } else if (&quot;~&quot;.equals(w)) {</span>
+<span class="nc" id="L645">                    appendText(sink, &quot;\u00a0&quot;, chr, link);</span>
+<span class="nc bnc" id="L646" title="All 2 branches missed.">                } else if (&quot;-&quot;.equals(w)) {</span>
+<span class="nc" id="L647">                    appendText(sink, &quot;\u00ad&quot;, chr, link);</span>
+<span class="nc bnc" id="L648" title="All 2 branches missed.">                } else if (&quot;_&quot;.equals(w)) {</span>
+<span class="nc" id="L649">                    appendText(sink, &quot;-&quot;, chr, link);</span>
+<span class="nc bnc" id="L650" title="All 4 branches missed.">                } else if (&quot;*&quot;.equals(w) &amp;&amp; first) {</span>
+<span class="nc" id="L651">                    skipGroup();</span>
+<span class="nc" id="L652">                    return;</span>
+                }
+<span class="nc" id="L654">                first = false;</span>
+<span class="nc" id="L655">                continue;</span>
+            }
+<span class="fc" id="L657">            first = false;</span>
+<span class="fc" id="L658">            control(sink, chr, link);</span>
+<span class="fc" id="L659">        }</span>
+    }
+
+    private void appendText(Sink sink, String s, Chr chr, String link) {
+<span class="fc bfc" id="L663" title="All 2 branches covered.">        if (s.length() &gt; 0) {</span>
+<span class="fc" id="L664">            sink.text.append(s, style(chr, link));</span>
+        }
+<span class="fc" id="L666">    }</span>
+
+    private void control(Sink sink, Chr c, String link) {
+<span class="fc" id="L669">        String w = word;</span>
+<span class="fc" id="L670">        Par p = sink.par;</span>
+<span class="fc" id="L671">        int v = param;</span>
+<span class="fc bfc" id="L672" title="All 4 branches covered.">        boolean on = !hasParam || v != 0;</span>
+<span class="fc bfc" id="L673" title="All 2 branches covered.">        if (&quot;par&quot;.equals(w)) {</span>
+<span class="fc" id="L674">            sink.flushParagraph(false);</span>
+<span class="fc bfc" id="L675" title="All 2 branches covered.">        } else if (&quot;line&quot;.equals(w)) {</span>
+<span class="fc" id="L676">            appendText(sink, &quot;\n&quot;, c, link);</span>
+<span class="fc bfc" id="L677" title="All 2 branches covered.">        } else if (&quot;tab&quot;.equals(w)) {</span>
+<span class="fc" id="L678">            appendText(sink, &quot;\t&quot;, c, link);</span>
+<span class="pc bpc" id="L679" title="1 of 2 branches missed.">        } else if (&quot;page&quot;.equals(w)) {</span>
+<span class="nc bnc" id="L680" title="All 2 branches missed.">            if (sink.text.length() &gt; 0) {</span>
+<span class="nc" id="L681">                sink.flushParagraph(false);</span>
+            }
+<span class="nc" id="L683">            sink.pendingBreak = true;</span>
+<span class="fc bfc" id="L684" title="All 2 branches covered.">        } else if (&quot;u&quot;.equals(w)) {</span>
+<span class="pc bpc" id="L685" title="1 of 2 branches missed.">            if (!c.hidden) {</span>
+<span class="pc bpc" id="L686" title="1 of 2 branches missed.">                appendText(sink, String.valueOf((char) (v &lt; 0 ? v + 65536 : v)), c, link);</span>
+            }
+<span class="fc" id="L688">            skipFallback();</span>
+<span class="fc bfc" id="L689" title="All 2 branches covered.">        } else if (&quot;uc&quot;.equals(w)) {</span>
+<span class="fc" id="L690">            ucSkip = Math.max(0, Math.min(10, v));</span>
+<span class="pc bpc" id="L691" title="1 of 2 branches missed.">        } else if (&quot;emdash&quot;.equals(w)) {</span>
+<span class="nc" id="L692">            appendText(sink, &quot;\u2014&quot;, c, link);</span>
+<span class="pc bpc" id="L693" title="1 of 2 branches missed.">        } else if (&quot;endash&quot;.equals(w)) {</span>
+<span class="nc" id="L694">            appendText(sink, &quot;\u2013&quot;, c, link);</span>
+<span class="pc bpc" id="L695" title="1 of 2 branches missed.">        } else if (&quot;bullet&quot;.equals(w)) {</span>
+<span class="nc" id="L696">            appendText(sink, &quot;\u2022&quot;, c, link);</span>
+<span class="pc bpc" id="L697" title="1 of 2 branches missed.">        } else if (&quot;lquote&quot;.equals(w)) {</span>
+<span class="nc" id="L698">            appendText(sink, &quot;\u2018&quot;, c, link);</span>
+<span class="pc bpc" id="L699" title="1 of 2 branches missed.">        } else if (&quot;rquote&quot;.equals(w)) {</span>
+<span class="nc" id="L700">            appendText(sink, &quot;\u2019&quot;, c, link);</span>
+<span class="pc bpc" id="L701" title="1 of 2 branches missed.">        } else if (&quot;ldblquote&quot;.equals(w)) {</span>
+<span class="nc" id="L702">            appendText(sink, &quot;\u201c&quot;, c, link);</span>
+<span class="pc bpc" id="L703" title="1 of 2 branches missed.">        } else if (&quot;rdblquote&quot;.equals(w)) {</span>
+<span class="nc" id="L704">            appendText(sink, &quot;\u201d&quot;, c, link);</span>
+<span class="fc bfc" id="L705" title="All 2 branches covered.">        } else if (&quot;plain&quot;.equals(w)) {</span>
+<span class="fc" id="L706">            c.reset();</span>
+<span class="fc" id="L707">            c.font = defaultFont;</span>
+<span class="fc bfc" id="L708" title="All 2 branches covered.">        } else if (&quot;b&quot;.equals(w)) {</span>
+<span class="fc" id="L709">            c.bold = on;</span>
+<span class="fc bfc" id="L710" title="All 2 branches covered.">        } else if (&quot;i&quot;.equals(w)) {</span>
+<span class="fc" id="L711">            c.italic = on;</span>
+<span class="pc bpc" id="L712" title="3 of 8 branches missed.">        } else if (&quot;ul&quot;.equals(w) || &quot;uld&quot;.equals(w) || &quot;uldb&quot;.equals(w) || &quot;ulw&quot;.equals(w)) {</span>
+<span class="fc" id="L713">            c.underline = on;</span>
+<span class="pc bpc" id="L714" title="1 of 2 branches missed.">        } else if (&quot;ulnone&quot;.equals(w)) {</span>
+<span class="nc" id="L715">            c.underline = false;</span>
+<span class="pc bpc" id="L716" title="1 of 4 branches missed.">        } else if (&quot;strike&quot;.equals(w) || &quot;striked&quot;.equals(w)) {</span>
+<span class="fc" id="L717">            c.strike = on;</span>
+<span class="pc bpc" id="L718" title="1 of 2 branches missed.">        } else if (&quot;v&quot;.equals(w)) {</span>
+<span class="nc" id="L719">            c.hidden = on;</span>
+<span class="fc bfc" id="L720" title="All 2 branches covered.">        } else if (&quot;f&quot;.equals(w)) {</span>
+<span class="fc" id="L721">            c.font = v;</span>
+<span class="fc bfc" id="L722" title="All 2 branches covered.">        } else if (&quot;fs&quot;.equals(w)) {</span>
+<span class="pc bpc" id="L723" title="1 of 4 branches missed.">            if (v &gt; 0 &amp;&amp; v &lt; 3277) {</span>
+<span class="fc" id="L724">                c.size = v / 2f;</span>
+            }
+<span class="fc bfc" id="L726" title="All 2 branches covered.">        } else if (&quot;cf&quot;.equals(w)) {</span>
+<span class="fc" id="L727">            c.color = v;</span>
+<span class="pc bpc" id="L728" title="2 of 6 branches missed.">        } else if (&quot;cb&quot;.equals(w) || &quot;highlight&quot;.equals(w) || &quot;chcbpat&quot;.equals(w)) {</span>
+<span class="pc bpc" id="L729" title="3 of 6 branches missed.">            c.background = v &gt; 0 &amp;&amp; v &lt; colors.size() &amp;&amp; colors.get(v) != null</span>
+<span class="pc" id="L730">                    ? colors.get(v).intValue() : TextStyle.NO_BACKGROUND;</span>
+<span class="fc bfc" id="L731" title="All 2 branches covered.">        } else if (&quot;super&quot;.equals(w)) {</span>
+<span class="fc" id="L732">            c.script = TextStyle.SUPERSCRIPT;</span>
+<span class="fc bfc" id="L733" title="All 2 branches covered.">        } else if (&quot;sub&quot;.equals(w)) {</span>
+<span class="fc" id="L734">            c.script = TextStyle.SUBSCRIPT;</span>
+<span class="pc bpc" id="L735" title="1 of 2 branches missed.">        } else if (&quot;nosupersub&quot;.equals(w)) {</span>
+<span class="nc" id="L736">            c.script = TextStyle.BASELINE;</span>
+<span class="fc bfc" id="L737" title="All 2 branches covered.">        } else if (&quot;revised&quot;.equals(w)) {</span>
+<span class="pc bpc" id="L738" title="1 of 2 branches missed.">            c.revision = on ? new Revision(&quot;i&quot;, Revision.INSERT, null, null) : null;</span>
+<span class="fc bfc" id="L739" title="All 2 branches covered.">        } else if (&quot;deleted&quot;.equals(w)) {</span>
+<span class="fc" id="L740">            c.deleted = on;</span>
+<span class="fc bfc" id="L741" title="All 4 branches covered.">        } else if (&quot;revauth&quot;.equals(w) || &quot;revauthdel&quot;.equals(w)) {</span>
+<span class="fc" id="L742">            c.revAuthor = v;</span>
+<span class="fc bfc" id="L743" title="All 4 branches covered.">        } else if (&quot;revdttm&quot;.equals(w) || &quot;revdttmdel&quot;.equals(w)) {</span>
+<span class="fc" id="L744">            c.revDate = dttm(v);</span>
+<span class="fc bfc" id="L745" title="All 2 branches covered.">        } else if (&quot;revisions&quot;.equals(w)) {</span>
+<span class="fc" id="L746">            trackChanges = true;</span>
+<span class="fc bfc" id="L747" title="All 2 branches covered.">        } else if (&quot;pard&quot;.equals(w)) {</span>
+<span class="fc" id="L748">            p.reset();</span>
+<span class="fc bfc" id="L749" title="All 2 branches covered.">        } else if (&quot;s&quot;.equals(w)) {</span>
+<span class="fc" id="L750">            p.style = v;</span>
+<span class="pc bpc" id="L751" title="1 of 2 branches missed.">        } else if (&quot;ql&quot;.equals(w)) {</span>
+<span class="nc" id="L752">            p.align = Paragraph.LEFT;</span>
+<span class="fc bfc" id="L753" title="All 2 branches covered.">        } else if (&quot;qc&quot;.equals(w)) {</span>
+<span class="fc" id="L754">            p.align = Paragraph.CENTER;</span>
+<span class="fc bfc" id="L755" title="All 2 branches covered.">        } else if (&quot;qr&quot;.equals(w)) {</span>
+<span class="fc" id="L756">            p.align = Paragraph.RIGHT;</span>
+<span class="pc bpc" id="L757" title="2 of 4 branches missed.">        } else if (&quot;qj&quot;.equals(w) || &quot;qd&quot;.equals(w)) {</span>
+<span class="nc" id="L758">            p.align = Paragraph.JUSTIFY;</span>
+<span class="fc bfc" id="L759" title="All 2 branches covered.">        } else if (&quot;sb&quot;.equals(w)) {</span>
+<span class="fc" id="L760">            p.before = Math.max(0, v / 20f);</span>
+<span class="fc bfc" id="L761" title="All 2 branches covered.">        } else if (&quot;sa&quot;.equals(w)) {</span>
+<span class="fc" id="L762">            p.after = Math.max(0, v / 20f);</span>
+<span class="fc bfc" id="L763" title="All 2 branches covered.">        } else if (&quot;li&quot;.equals(w)) {</span>
+<span class="fc" id="L764">            p.indent = v / 20f;</span>
+<span class="fc bfc" id="L765" title="All 2 branches covered.">        } else if (&quot;fi&quot;.equals(w)) {</span>
+<span class="fc" id="L766">            p.firstLine = v / 20f;</span>
+<span class="fc bfc" id="L767" title="All 2 branches covered.">        } else if (&quot;ri&quot;.equals(w)) {</span>
+<span class="fc" id="L768">            p.rightIndent = v / 20f;</span>
+<span class="fc bfc" id="L769" title="All 2 branches covered.">        } else if (&quot;tqc&quot;.equals(w)) {</span>
+<span class="fc" id="L770">            p.tabAlign = TabStop.CENTER;</span>
+<span class="fc bfc" id="L771" title="All 2 branches covered.">        } else if (&quot;tqr&quot;.equals(w)) {</span>
+<span class="fc" id="L772">            p.tabAlign = TabStop.RIGHT;</span>
+<span class="pc bpc" id="L773" title="1 of 2 branches missed.">        } else if (&quot;tqdec&quot;.equals(w)) {</span>
+<span class="nc" id="L774">            p.tabAlign = TabStop.DECIMAL;</span>
+<span class="fc bfc" id="L775" title="All 2 branches covered.">        } else if (&quot;tldot&quot;.equals(w)) {</span>
+<span class="fc" id="L776">            p.tabLeader = '.';</span>
+<span class="pc bpc" id="L777" title="1 of 2 branches missed.">        } else if (&quot;tlhyph&quot;.equals(w)) {</span>
+<span class="nc" id="L778">            p.tabLeader = '-';</span>
+<span class="pc bpc" id="L779" title="2 of 4 branches missed.">        } else if (&quot;tlul&quot;.equals(w) || &quot;tlth&quot;.equals(w)) {</span>
+<span class="nc" id="L780">            p.tabLeader = '_';</span>
+<span class="fc bfc" id="L781" title="All 2 branches covered.">        } else if (&quot;tx&quot;.equals(w)) {</span>
+<span class="pc bpc" id="L782" title="1 of 2 branches missed.">            if (p.tabs.size() &lt; 64) {</span>
+<span class="fc" id="L783">                p.tabs.add(new TabStop(v / 20f, p.tabAlign, p.tabLeader));</span>
+            }
+<span class="fc" id="L785">            p.tabAlign = TabStop.LEFT;</span>
+<span class="fc" id="L786">            p.tabLeader = ' ';</span>
+<span class="fc bfc" id="L787" title="All 2 branches covered.">        } else if (&quot;sl&quot;.equals(w)) {</span>
+<span class="pc bpc" id="L788" title="1 of 2 branches missed.">            if (v &gt; 0) {</span>
+<span class="fc" id="L789">                p.spacing = Math.round(v * 100f / 240) / 100f;</span>
+            }
+<span class="fc bfc" id="L791" title="All 2 branches covered.">        } else if (&quot;pagebb&quot;.equals(w)) {</span>
+<span class="fc" id="L792">            p.pageBreak = on;</span>
+<span class="fc bfc" id="L793" title="All 2 branches covered.">        } else if (&quot;keepn&quot;.equals(w)) {</span>
+<span class="fc" id="L794">            p.keepNext = on;</span>
+<span class="pc bpc" id="L795" title="1 of 2 branches missed.">        } else if (&quot;ls&quot;.equals(w)) {</span>
+<span class="nc" id="L796">            p.ls = v;</span>
+<span class="fc bfc" id="L797" title="All 2 branches covered.">        } else if (&quot;ilvl&quot;.equals(w)) {</span>
+<span class="fc" id="L798">            p.level = Math.max(0, Math.min(8, v));</span>
+<span class="pc bpc" id="L799" title="1 of 2 branches missed.">        } else if (&quot;pnlvlblt&quot;.equals(w)) {</span>
+<span class="nc" id="L800">            p.legacyList = Paragraph.BULLET;</span>
+<span class="pc bpc" id="L801" title="2 of 4 branches missed.">        } else if (&quot;pnlvlbody&quot;.equals(w) || &quot;pndec&quot;.equals(w)) {</span>
+<span class="nc bnc" id="L802" title="All 2 branches missed.">            if (p.legacyList == null) {</span>
+<span class="nc" id="L803">                p.legacyList = Paragraph.NUMBERED;</span>
+            }
+<span class="fc bfc" id="L805" title="All 2 branches covered.">        } else if (&quot;intbl&quot;.equals(w)) {</span>
+<span class="fc" id="L806">            p.inTable = true;</span>
+<span class="fc bfc" id="L807" title="All 2 branches covered.">        } else if (&quot;trowd&quot;.equals(w)) {</span>
+<span class="fc" id="L808">            cellMergeFlags = new int[MAX_COLUMNS];</span>
+<span class="fc" id="L809">            sink.cellDefs = 0;</span>
+<span class="fc" id="L810">            sink.rowHeader = false;</span>
+<span class="fc bfc" id="L811" title="All 2 branches covered.">            if (sink.rows == null) {</span>
+<span class="fc" id="L812">                sink.rows = new ArrayList&lt;List&lt;List&lt;Block&gt;&gt;&gt;();</span>
+<span class="fc" id="L813">                sink.rowMerges = new ArrayList&lt;int[]&gt;();</span>
+<span class="fc" id="L814">                sink.headerRows = 0;</span>
+            }
+<span class="fc bfc" id="L816" title="All 2 branches covered.">        } else if (&quot;trhdr&quot;.equals(w)) {</span>
+<span class="fc" id="L817">            sink.rowHeader = true;</span>
+<span class="fc bfc" id="L818" title="All 2 branches covered.">        } else if (&quot;clmgf&quot;.equals(w)) {</span>
+<span class="fc" id="L819">            mergeFlag(sink, 1);</span>
+<span class="fc bfc" id="L820" title="All 2 branches covered.">        } else if (&quot;clmrg&quot;.equals(w)) {</span>
+<span class="fc" id="L821">            mergeFlag(sink, 2);</span>
+<span class="fc bfc" id="L822" title="All 2 branches covered.">        } else if (&quot;clvmgf&quot;.equals(w)) {</span>
+<span class="fc" id="L823">            mergeFlag(sink, 4);</span>
+<span class="fc bfc" id="L824" title="All 2 branches covered.">        } else if (&quot;clvmrg&quot;.equals(w)) {</span>
+<span class="fc" id="L825">            mergeFlag(sink, 8);</span>
+<span class="fc bfc" id="L826" title="All 2 branches covered.">        } else if (&quot;cellx&quot;.equals(w)) {</span>
+<span class="fc" id="L827">            sink.cellDefs = Math.min(MAX_COLUMNS - 1, sink.cellDefs + 1);</span>
+<span class="pc bpc" id="L828" title="1 of 4 branches missed.">        } else if (&quot;cell&quot;.equals(w) || &quot;nestcell&quot;.equals(w)) {</span>
+<span class="fc" id="L829">            sink.endCell();</span>
+<span class="pc bpc" id="L830" title="1 of 4 branches missed.">        } else if (&quot;row&quot;.equals(w) || &quot;nestrow&quot;.equals(w)) {</span>
+<span class="fc" id="L831">            sink.endRow();</span>
+<span class="fc bfc" id="L832" title="All 2 branches covered.">        } else if (&quot;paperw&quot;.equals(w)) {</span>
+<span class="fc" id="L833">            paperW = twips(v, paperW);</span>
+<span class="fc" id="L834">            pageSet = true;</span>
+<span class="fc bfc" id="L835" title="All 2 branches covered.">        } else if (&quot;paperh&quot;.equals(w)) {</span>
+<span class="fc" id="L836">            paperH = twips(v, paperH);</span>
+<span class="fc" id="L837">            pageSet = true;</span>
+<span class="fc bfc" id="L838" title="All 2 branches covered.">        } else if (&quot;margl&quot;.equals(w)) {</span>
+<span class="fc" id="L839">            margL = twips(v, margL);</span>
+<span class="fc" id="L840">            pageSet = true;</span>
+<span class="fc bfc" id="L841" title="All 2 branches covered.">        } else if (&quot;margr&quot;.equals(w)) {</span>
+<span class="fc" id="L842">            margR = twips(v, margR);</span>
+<span class="fc" id="L843">            pageSet = true;</span>
+<span class="fc bfc" id="L844" title="All 2 branches covered.">        } else if (&quot;margt&quot;.equals(w)) {</span>
+<span class="fc" id="L845">            margT = twips(v, margT);</span>
+<span class="fc" id="L846">            pageSet = true;</span>
+<span class="fc bfc" id="L847" title="All 2 branches covered.">        } else if (&quot;margb&quot;.equals(w)) {</span>
+<span class="fc" id="L848">            margB = twips(v, margB);</span>
+<span class="fc" id="L849">            pageSet = true;</span>
+<span class="fc bfc" id="L850" title="All 2 branches covered.">        } else if (&quot;deff&quot;.equals(w)) {</span>
+<span class="fc" id="L851">            defaultFont = v;</span>
+        }
+<span class="fc" id="L853">    }</span>
+
+    private void mergeFlag(Sink sink, int flag) {
+<span class="fc" id="L856">        int i = Math.min(MAX_COLUMNS - 1, sink.cellDefs);</span>
+<span class="fc" id="L857">        cellMergeFlags[i] |= flag;</span>
+<span class="fc" id="L858">    }</span>
+
+    private static float twips(int v, float fallback) {
+<span class="pc bpc" id="L861" title="2 of 4 branches missed.">        return v &gt; 0 &amp;&amp; v &lt; 20 * 20000 ? v / 20f : fallback;</span>
+    }
+
+    private static String dttm(int v) {
+<span class="fc" id="L865">        int min = v &amp; 0x3f;</span>
+<span class="fc" id="L866">        int hr = v &gt;&gt; 6 &amp; 0x1f;</span>
+<span class="fc" id="L867">        int day = v &gt;&gt; 11 &amp; 0x1f;</span>
+<span class="fc" id="L868">        int mon = v &gt;&gt; 16 &amp; 0xf;</span>
+<span class="fc" id="L869">        int yr = (v &gt;&gt; 20 &amp; 0x1ff) + 1900;</span>
+<span class="pc bpc" id="L870" title="3 of 6 branches missed.">        if (mon &lt; 1 || mon &gt; 12 || day &lt; 1) {</span>
+<span class="nc" id="L871">            return null;</span>
+        }
+<span class="fc" id="L873">        return yr + &quot;-&quot; + two(mon) + &quot;-&quot; + two(day) + &quot;T&quot; + two(hr) + &quot;:&quot; + two(min) + &quot;:00Z&quot;;</span>
+    }
+
+    private static String two(int v) {
+<span class="pc bpc" id="L877" title="1 of 2 branches missed.">        return v &lt; 10 ? &quot;0&quot; + v : String.valueOf(v);</span>
+    }
+
+    /// A group just opened: dispatch on its first control word.
+    private void inner(Sink sink, Chr outer, String link, int depth) throws IOException {
+<span class="fc bfc" id="L882" title="All 2 branches covered.">        if (depth &gt; MAX_DEPTH) {</span>
+<span class="fc" id="L883">            throw new IOException(&quot;The RTF document nests too deeply&quot;);</span>
+        }
+<span class="fc" id="L885">        int save = pos;</span>
+<span class="fc" id="L886">        int t = token();</span>
+<span class="fc bfc" id="L887" title="All 4 branches covered.">        String w = t == '\\' ? word : t == 'c' ? word : null;</span>
+<span class="fc" id="L888">        boolean starred = false;</span>
+<span class="pc bpc" id="L889" title="1 of 4 branches missed.">        if (t == 'c' &amp;&amp; &quot;*&quot;.equals(word)) {</span>
+<span class="fc" id="L890">            starred = true;</span>
+<span class="fc" id="L891">            t = token();</span>
+<span class="pc bpc" id="L892" title="1 of 2 branches missed.">            w = t == '\\' ? word : null;</span>
+        }
+<span class="fc bfc" id="L894" title="All 2 branches covered.">        if (w == null) {</span>
+<span class="fc" id="L895">            pos = save;</span>
+<span class="nc" id="L896">            group(sink, outer.copy(), link, depth);</span>
+<span class="nc" id="L897">            return;</span>
+        }
+<span class="fc bfc" id="L899" title="All 2 branches covered.">        if (&quot;fonttbl&quot;.equals(w)) {</span>
+<span class="fc" id="L900">            fontTable();</span>
+<span class="fc bfc" id="L901" title="All 2 branches covered.">        } else if (&quot;colortbl&quot;.equals(w)) {</span>
+<span class="fc" id="L902">            colorTable();</span>
+<span class="fc bfc" id="L903" title="All 2 branches covered.">        } else if (&quot;stylesheet&quot;.equals(w)) {</span>
+<span class="fc" id="L904">            styleSheet();</span>
+<span class="pc bpc" id="L905" title="1 of 2 branches missed.">        } else if (&quot;listtable&quot;.equals(w)) {</span>
+<span class="nc" id="L906">            listTable();</span>
+<span class="pc bpc" id="L907" title="1 of 2 branches missed.">        } else if (&quot;listoverridetable&quot;.equals(w)) {</span>
+<span class="nc" id="L908">            overrideTable();</span>
+<span class="fc bfc" id="L909" title="All 2 branches covered.">        } else if (&quot;revtbl&quot;.equals(w)) {</span>
+<span class="fc" id="L910">            revTable();</span>
+<span class="fc bfc" id="L911" title="All 2 branches covered.">        } else if (&quot;info&quot;.equals(w)) {</span>
+<span class="fc" id="L912">            info();</span>
+<span class="fc bfc" id="L913" title="All 2 branches covered.">        } else if (&quot;footnote&quot;.equals(w)) {</span>
+<span class="fc" id="L914">            footnote(sink, outer, link, depth);</span>
+<span class="fc bfc" id="L915" title="All 2 branches covered.">        } else if (&quot;field&quot;.equals(w)) {</span>
+<span class="fc" id="L916">            field(sink, outer, link, depth);</span>
+<span class="fc bfc" id="L917" title="All 2 branches covered.">        } else if (&quot;pict&quot;.equals(w)) {</span>
+<span class="fc" id="L918">            Picture pic = picture();</span>
+<span class="fc bfc" id="L919" title="All 2 branches covered.">            if (pic != null) {</span>
+<span class="fc" id="L920">                sink.text.append(pic, style(outer, link));</span>
+            }
+<span class="pc bpc" id="L922" title="1 of 2 branches missed.">        } else if (&quot;shppict&quot;.equals(w)) {</span>
+<span class="nc" id="L923">            group(sink, outer.copy(), link, depth);</span>
+<span class="pc bpc" id="L924" title="1 of 2 branches missed.">        } else if (&quot;nonshppict&quot;.equals(w)) {</span>
+<span class="nc" id="L925">            skipGroup();</span>
+<span class="fc bfc" id="L926" title="All 2 branches covered.">        } else if (&quot;cnonenotemark&quot;.equals(w)) {</span>
+<span class="fc" id="L927">            pendingNoteMark = groupText();</span>
+<span class="pc bpc" id="L928" title="1 of 4 branches missed.">        } else if (&quot;atnid&quot;.equals(w) || &quot;atnauthor&quot;.equals(w)) {</span>
+<span class="fc" id="L929">            annotationAuthor = groupText();</span>
+<span class="fc bfc" id="L930" title="All 2 branches covered.">        } else if (&quot;annotation&quot;.equals(w)) {</span>
+<span class="fc" id="L931">            annotation(sink);</span>
+<span class="fc bfc" id="L932" title="All 2 branches covered.">        } else if (&quot;atrfstart&quot;.equals(w)) {</span>
+<span class="fc" id="L933">            String id = groupText().trim();</span>
+<span class="fc" id="L934">            rangeStarts.put(id, new int[] {sink.text.length(), -1});</span>
+<span class="fc" id="L935">            rangeStartParas.put(id, sink.paraId);</span>
+<span class="fc bfc" id="L936" title="All 2 branches covered.">        } else if (&quot;atrfend&quot;.equals(w)) {</span>
+<span class="fc" id="L937">            String id = groupText().trim();</span>
+<span class="fc" id="L938">            rangeEnds.put(id, new String[] {sink.paraId, String.valueOf(sink.text.length())});</span>
+<span class="fc bfc" id="L939" title="All 2 branches covered.">        } else if (&quot;atnref&quot;.equals(w)) {</span>
+<span class="fc" id="L940">            annotationRef = groupText().trim();</span>
+<span class="fc bfc" id="L941" title="All 2 branches covered.">        } else if (&quot;atndate&quot;.equals(w)) {</span>
+<span class="fc" id="L942">            String d = groupText().trim();</span>
+            try {
+<span class="fc" id="L944">                annotationDate = dttm(Integer.parseInt(d));</span>
+<span class="nc" id="L945">            } catch (NumberFormatException e) {</span>
+<span class="nc" id="L946">                annotationDate = null;</span>
+<span class="fc" id="L947">            }</span>
+<span class="pc bpc" id="L948" title="3 of 8 branches missed.">        } else if (starred || &quot;header&quot;.equals(w) || &quot;footer&quot;.equals(w) || &quot;headerl&quot;.equals(w)</span>
+<span class="pc bpc" id="L949" title="3 of 6 branches missed.">                || &quot;headerr&quot;.equals(w) || &quot;headerf&quot;.equals(w) || &quot;footerl&quot;.equals(w)</span>
+<span class="pc bpc" id="L950" title="3 of 6 branches missed.">                || &quot;footerr&quot;.equals(w) || &quot;footerf&quot;.equals(w) || &quot;pn&quot;.equals(w)</span>
+<span class="pc bpc" id="L951" title="2 of 6 branches missed.">                || &quot;pntext&quot;.equals(w) || &quot;listtext&quot;.equals(w) || &quot;xe&quot;.equals(w)</span>
+<span class="pc bpc" id="L952" title="3 of 6 branches missed.">                || &quot;tc&quot;.equals(w) || &quot;bkmkstart&quot;.equals(w) || &quot;bkmkend&quot;.equals(w)</span>
+<span class="pc bpc" id="L953" title="3 of 6 branches missed.">                || &quot;object&quot;.equals(w) || &quot;generator&quot;.equals(w) || &quot;themedata&quot;.equals(w)</span>
+<span class="pc bpc" id="L954" title="2 of 4 branches missed.">                || &quot;latentstyles&quot;.equals(w) || &quot;datastore&quot;.equals(w)) {</span>
+<span class="fc bfc" id="L955" title="All 2 branches covered.">            if (&quot;pn&quot;.equals(w)) {</span>
+<span class="fc" id="L956">                pnGroup(sink);</span>
+            } else {
+<span class="fc" id="L958">                skipGroup();</span>
+            }
+        } else {
+<span class="fc" id="L961">            pos = save;</span>
+<span class="fc" id="L962">            group(sink, outer.copy(), link, depth);</span>
+        }
+<span class="fc" id="L964">    }</span>
+
+    private String annotationAuthor;
+    private String annotationRef;
+    private String annotationDate;
+
+    private void pnGroup(Sink sink) {
+<span class="fc" id="L971">        int depth = 1;</span>
+<span class="fc bfc" id="L972" title="All 2 branches covered.">        while (depth &gt; 0) {</span>
+<span class="fc" id="L973">            int t = token();</span>
+<span class="pc bpc" id="L974" title="1 of 2 branches missed.">            if (t &lt; 0) {</span>
+<span class="nc" id="L975">                return;</span>
+            }
+<span class="fc bfc" id="L977" title="All 2 branches covered.">            if (t == '{') {</span>
+<span class="fc" id="L978">                depth++;</span>
+<span class="fc bfc" id="L979" title="All 2 branches covered.">            } else if (t == '}') {</span>
+<span class="fc" id="L980">                depth--;</span>
+<span class="pc bpc" id="L981" title="1 of 2 branches missed.">            } else if (t == '\\') {</span>
+<span class="fc bfc" id="L982" title="All 2 branches covered.">                if (&quot;pnlvlblt&quot;.equals(word)) {</span>
+<span class="fc" id="L983">                    sink.par.legacyList = Paragraph.BULLET;</span>
+<span class="fc bfc" id="L984" title="All 4 branches covered.">                } else if (&quot;pnlvlbody&quot;.equals(word) || &quot;pndec&quot;.equals(word)) {</span>
+<span class="fc bfc" id="L985" title="All 2 branches covered.">                    if (sink.par.legacyList == null) {</span>
+<span class="fc" id="L986">                        sink.par.legacyList = Paragraph.NUMBERED;</span>
+                    }
+<span class="pc bpc" id="L988" title="1 of 4 branches missed.">                } else if (&quot;pnstart&quot;.equals(word) &amp;&amp; param &gt; 0) {</span>
+<span class="fc" id="L989">                    sink.par.legacyStart = param;</span>
+<span class="pc bpc" id="L990" title="1 of 4 branches missed.">                } else if (&quot;pntxtb&quot;.equals(word) || &quot;pntxta&quot;.equals(word)) {</span>
+<span class="fc" id="L991">                    skipGroup();</span>
+<span class="fc" id="L992">                    depth--;</span>
+                }
+            }
+<span class="fc" id="L995">        }</span>
+<span class="fc" id="L996">    }</span>
+
+    private void fontTable() {
+<span class="fc" id="L999">        int depth = 1;</span>
+<span class="fc" id="L1000">        int id = -1;</span>
+<span class="fc" id="L1001">        StringBuilder name = new StringBuilder();</span>
+<span class="fc bfc" id="L1002" title="All 2 branches covered.">        while (depth &gt; 0) {</span>
+<span class="fc" id="L1003">            int t = token();</span>
+<span class="pc bpc" id="L1004" title="1 of 2 branches missed.">            if (t &lt; 0) {</span>
+<span class="nc" id="L1005">                return;</span>
+            }
+<span class="fc bfc" id="L1007" title="All 2 branches covered.">            if (t == '{') {</span>
+<span class="fc" id="L1008">                depth++;</span>
+<span class="pc bpc" id="L1009" title="1 of 2 branches missed.">                if (depth &gt; 2) {</span>
+<span class="nc" id="L1010">                    skipGroup();</span>
+<span class="nc" id="L1011">                    depth--;</span>
+                }
+<span class="fc bfc" id="L1013" title="All 2 branches covered.">            } else if (t == '}') {</span>
+<span class="fc" id="L1014">                depth--;</span>
+<span class="pc bpc" id="L1015" title="1 of 4 branches missed.">                if (depth &gt;= 1 &amp;&amp; id &gt;= 0) {</span>
+<span class="nc" id="L1016">                    commitFont(id, name);</span>
+<span class="nc" id="L1017">                    id = -1;</span>
+<span class="nc" id="L1018">                    name.setLength(0);</span>
+                }
+<span class="fc bfc" id="L1020" title="All 4 branches covered.">            } else if (t == '\\' &amp;&amp; &quot;f&quot;.equals(word)) {</span>
+<span class="pc bpc" id="L1021" title="1 of 2 branches missed.">                if (id &gt;= 0) {</span>
+<span class="nc" id="L1022">                    commitFont(id, name);</span>
+<span class="nc" id="L1023">                    name.setLength(0);</span>
+                }
+<span class="fc" id="L1025">                id = param;</span>
+<span class="fc bfc" id="L1026" title="All 2 branches covered.">            } else if (t == 't') {</span>
+<span class="fc" id="L1027">                name.append(word);</span>
+<span class="fc" id="L1028">                int semi = name.indexOf(&quot;;&quot;);</span>
+<span class="pc bpc" id="L1029" title="2 of 4 branches missed.">                if (semi &gt;= 0 &amp;&amp; id &gt;= 0) {</span>
+<span class="fc" id="L1030">                    name.setLength(semi);</span>
+<span class="fc" id="L1031">                    commitFont(id, name);</span>
+<span class="fc" id="L1032">                    id = -1;</span>
+<span class="fc" id="L1033">                    name.setLength(0);</span>
+                }
+<span class="pc bpc" id="L1035" title="3 of 4 branches missed.">            } else if (t == 'c' &amp;&amp; &quot;*&quot;.equals(word)) {</span>
+<span class="nc" id="L1036">                skipGroup();</span>
+<span class="nc" id="L1037">                depth--;</span>
+            }
+<span class="fc" id="L1039">        }</span>
+<span class="fc" id="L1040">    }</span>
+
+    private void commitFont(int id, StringBuilder name) {
+<span class="fc" id="L1043">        String n = name.toString().trim();</span>
+<span class="pc bpc" id="L1044" title="1 of 2 branches missed.">        if (n.endsWith(&quot;;&quot;)) {</span>
+<span class="nc" id="L1045">            n = n.substring(0, n.length() - 1).trim();</span>
+        }
+<span class="pc bpc" id="L1047" title="2 of 4 branches missed.">        if (n.length() &gt; 0 &amp;&amp; fontsById.size() &lt; 4096) {</span>
+<span class="fc" id="L1048">            fontsById.put(Integer.valueOf(id), n);</span>
+        }
+<span class="fc" id="L1050">    }</span>
+
+    private void colorTable() {
+<span class="fc" id="L1053">        int r = 0;</span>
+<span class="fc" id="L1054">        int g = 0;</span>
+<span class="fc" id="L1055">        int b = 0;</span>
+<span class="fc" id="L1056">        boolean any = false;</span>
+        while (true) {
+<span class="fc" id="L1058">            int t = token();</span>
+<span class="pc bpc" id="L1059" title="1 of 4 branches missed.">            if (t &lt; 0 || t == '}') {</span>
+<span class="fc" id="L1060">                return;</span>
+            }
+<span class="fc bfc" id="L1062" title="All 2 branches covered.">            if (t == '\\') {</span>
+<span class="fc bfc" id="L1063" title="All 2 branches covered.">                if (&quot;red&quot;.equals(word)) {</span>
+<span class="fc" id="L1064">                    r = param &amp; 0xff;</span>
+<span class="fc" id="L1065">                    any = true;</span>
+<span class="fc bfc" id="L1066" title="All 2 branches covered.">                } else if (&quot;green&quot;.equals(word)) {</span>
+<span class="fc" id="L1067">                    g = param &amp; 0xff;</span>
+<span class="fc" id="L1068">                    any = true;</span>
+<span class="pc bpc" id="L1069" title="1 of 2 branches missed.">                } else if (&quot;blue&quot;.equals(word)) {</span>
+<span class="fc" id="L1070">                    b = param &amp; 0xff;</span>
+<span class="fc" id="L1071">                    any = true;</span>
+                }
+<span class="pc bpc" id="L1073" title="1 of 2 branches missed.">            } else if (t == 't') {</span>
+<span class="fc bfc" id="L1074" title="All 2 branches covered.">                for (int i = 0; i &lt; word.length(); i++) {</span>
+<span class="pc bpc" id="L1075" title="2 of 4 branches missed.">                    if (word.charAt(i) == ';' &amp;&amp; colors.size() &lt; 4096) {</span>
+<span class="fc bfc" id="L1076" title="All 2 branches covered.">                        colors.add(any ? Integer.valueOf(r &lt;&lt; 16 | g &lt;&lt; 8 | b) : null);</span>
+<span class="fc" id="L1077">                        r = 0;</span>
+<span class="fc" id="L1078">                        g = 0;</span>
+<span class="fc" id="L1079">                        b = 0;</span>
+<span class="fc" id="L1080">                        any = false;</span>
+                    }
+                }
+<span class="nc bnc" id="L1083" title="All 2 branches missed.">            } else if (t == '{') {</span>
+<span class="nc" id="L1084">                skipGroup();</span>
+            }
+<span class="fc" id="L1086">        }</span>
+    }
+
+    private void styleSheet() {
+<span class="fc" id="L1090">        int depth = 1;</span>
+<span class="fc bfc" id="L1091" title="All 2 branches covered.">        while (depth &gt; 0) {</span>
+<span class="fc" id="L1092">            int t = token();</span>
+<span class="pc bpc" id="L1093" title="1 of 2 branches missed.">            if (t &lt; 0) {</span>
+<span class="nc" id="L1094">                return;</span>
+            }
+<span class="fc bfc" id="L1096" title="All 2 branches covered.">            if (t == '}') {</span>
+<span class="fc" id="L1097">                depth--;</span>
+<span class="pc bpc" id="L1098" title="1 of 2 branches missed.">            } else if (t == '{') {</span>
+<span class="fc" id="L1099">                int id = 0;</span>
+<span class="fc" id="L1100">                boolean paragraph = true;</span>
+<span class="fc" id="L1101">                StringBuilder name = new StringBuilder();</span>
+<span class="fc" id="L1102">                int d = 1;</span>
+<span class="fc bfc" id="L1103" title="All 2 branches covered.">                while (d &gt; 0) {</span>
+<span class="fc" id="L1104">                    int u = token();</span>
+<span class="pc bpc" id="L1105" title="1 of 2 branches missed.">                    if (u &lt; 0) {</span>
+<span class="nc" id="L1106">                        return;</span>
+                    }
+<span class="pc bpc" id="L1108" title="1 of 2 branches missed.">                    if (u == '{') {</span>
+<span class="nc" id="L1109">                        skipGroup();</span>
+<span class="fc bfc" id="L1110" title="All 2 branches covered.">                    } else if (u == '}') {</span>
+<span class="fc" id="L1111">                        d--;</span>
+<span class="fc bfc" id="L1112" title="All 2 branches covered.">                    } else if (u == '\\') {</span>
+<span class="pc bpc" id="L1113" title="1 of 2 branches missed.">                        if (&quot;s&quot;.equals(word)) {</span>
+<span class="fc" id="L1114">                            id = param;</span>
+<span class="nc bnc" id="L1115" title="All 6 branches missed.">                        } else if (&quot;cs&quot;.equals(word) || &quot;ds&quot;.equals(word) || &quot;ts&quot;.equals(word)) {</span>
+<span class="nc" id="L1116">                            paragraph = false;</span>
+                        }
+<span class="pc bpc" id="L1118" title="1 of 2 branches missed.">                    } else if (u == 't') {</span>
+<span class="fc" id="L1119">                        name.append(word);</span>
+                    }
+<span class="fc" id="L1121">                }</span>
+<span class="fc" id="L1122">                String n = name.toString().trim();</span>
+<span class="pc bpc" id="L1123" title="1 of 2 branches missed.">                if (n.endsWith(&quot;;&quot;)) {</span>
+<span class="fc" id="L1124">                    n = n.substring(0, n.length() - 1).trim();</span>
+                }
+<span class="pc bpc" id="L1126" title="2 of 4 branches missed.">                if (paragraph &amp;&amp; n.length() &gt; 0) {</span>
+<span class="fc" id="L1127">                    styleNames.put(Integer.valueOf(id), n);</span>
+                }
+            }
+<span class="fc" id="L1130">        }</span>
+<span class="fc" id="L1131">    }</span>
+
+    private void listTable() {
+<span class="nc" id="L1134">        int depth = 1;</span>
+<span class="nc" id="L1135">        String[] levels = null;</span>
+<span class="nc" id="L1136">        int level = -1;</span>
+<span class="nc" id="L1137">        int listDepth = 0;</span>
+<span class="nc bnc" id="L1138" title="All 2 branches missed.">        while (depth &gt; 0) {</span>
+<span class="nc" id="L1139">            int t = token();</span>
+<span class="nc bnc" id="L1140" title="All 2 branches missed.">            if (t &lt; 0) {</span>
+<span class="nc" id="L1141">                return;</span>
+            }
+<span class="nc bnc" id="L1143" title="All 2 branches missed.">            if (t == '{') {</span>
+<span class="nc" id="L1144">                depth++;</span>
+<span class="nc bnc" id="L1145" title="All 2 branches missed.">            } else if (t == '}') {</span>
+<span class="nc" id="L1146">                depth--;</span>
+<span class="nc bnc" id="L1147" title="All 4 branches missed.">                if (listDepth &gt; 0 &amp;&amp; depth &lt; listDepth) {</span>
+<span class="nc" id="L1148">                    listDepth = 0;</span>
+                }
+<span class="nc bnc" id="L1150" title="All 2 branches missed.">            } else if (t == '\\') {</span>
+<span class="nc" id="L1151">                String w = word;</span>
+<span class="nc bnc" id="L1152" title="All 2 branches missed.">                if (&quot;list&quot;.equals(w)) {</span>
+<span class="nc" id="L1153">                    levels = new String[9];</span>
+<span class="nc" id="L1154">                    level = -1;</span>
+<span class="nc" id="L1155">                    listDepth = depth;</span>
+<span class="nc bnc" id="L1156" title="All 4 branches missed.">                } else if (&quot;listlevel&quot;.equals(w) &amp;&amp; levels != null) {</span>
+<span class="nc" id="L1157">                    level++;</span>
+<span class="nc bnc" id="L1158" title="All 4 branches missed.">                } else if (&quot;levelnfc&quot;.equals(w) || &quot;levelnfcn&quot;.equals(w)) {</span>
+<span class="nc bnc" id="L1159" title="All 6 branches missed.">                    if (levels != null &amp;&amp; level &gt;= 0 &amp;&amp; level &lt; 9) {</span>
+<span class="nc bnc" id="L1160" title="All 4 branches missed.">                        levels[level] = param == 23 ? &quot;bullet&quot; : param == 255 ? &quot;none&quot; : &quot;number&quot;;</span>
+                    }
+<span class="nc bnc" id="L1162" title="All 4 branches missed.">                } else if (&quot;listid&quot;.equals(w) &amp;&amp; levels != null) {</span>
+<span class="nc" id="L1163">                    listFormats.put(Integer.valueOf(param), levels);</span>
+<span class="nc bnc" id="L1164" title="All 4 branches missed.">                } else if (&quot;leveltext&quot;.equals(w) || &quot;levelnumbers&quot;.equals(w)</span>
+<span class="nc bnc" id="L1165" title="All 2 branches missed.">                        || &quot;listname&quot;.equals(w)) {</span>
+<span class="nc" id="L1166">                    skipGroup();</span>
+<span class="nc" id="L1167">                    depth--;</span>
+                }
+<span class="nc bnc" id="L1169" title="All 4 branches missed.">            } else if (t == 'c' &amp;&amp; &quot;*&quot;.equals(word)) {</span>
+<span class="nc" id="L1170">                skipGroup();</span>
+<span class="nc" id="L1171">                depth--;</span>
+            }
+<span class="nc" id="L1173">        }</span>
+<span class="nc" id="L1174">    }</span>
+
+    private void overrideTable() {
+<span class="nc" id="L1177">        int depth = 1;</span>
+<span class="nc" id="L1178">        int listId = 0;</span>
+<span class="nc" id="L1179">        int[] starts = null;</span>
+<span class="nc" id="L1180">        int level = -1;</span>
+<span class="nc bnc" id="L1181" title="All 2 branches missed.">        while (depth &gt; 0) {</span>
+<span class="nc" id="L1182">            int t = token();</span>
+<span class="nc bnc" id="L1183" title="All 2 branches missed.">            if (t &lt; 0) {</span>
+<span class="nc" id="L1184">                return;</span>
+            }
+<span class="nc bnc" id="L1186" title="All 2 branches missed.">            if (t == '{') {</span>
+<span class="nc" id="L1187">                depth++;</span>
+<span class="nc bnc" id="L1188" title="All 2 branches missed.">            } else if (t == '}') {</span>
+<span class="nc" id="L1189">                depth--;</span>
+<span class="nc bnc" id="L1190" title="All 2 branches missed.">            } else if (t == '\\') {</span>
+<span class="nc" id="L1191">                String w = word;</span>
+<span class="nc bnc" id="L1192" title="All 2 branches missed.">                if (&quot;listoverride&quot;.equals(w)) {</span>
+<span class="nc" id="L1193">                    starts = new int[9];</span>
+<span class="nc" id="L1194">                    level = -1;</span>
+<span class="nc bnc" id="L1195" title="All 2 branches missed.">                } else if (&quot;listid&quot;.equals(w)) {</span>
+<span class="nc" id="L1196">                    listId = param;</span>
+<span class="nc bnc" id="L1197" title="All 2 branches missed.">                } else if (&quot;lfolevel&quot;.equals(w)) {</span>
+<span class="nc" id="L1198">                    level++;</span>
+<span class="nc bnc" id="L1199" title="All 12 branches missed.">                } else if ((&quot;listoverridestartat&quot;.equals(w) || &quot;levelstartat&quot;.equals(w))</span>
+                        &amp;&amp; starts != null &amp;&amp; level &gt;= 0 &amp;&amp; level &lt; 9 &amp;&amp; hasParam) {
+<span class="nc" id="L1201">                    starts[level] = Math.max(1, param);</span>
+<span class="nc bnc" id="L1202" title="All 2 branches missed.">                } else if (&quot;ls&quot;.equals(w)) {</span>
+<span class="nc" id="L1203">                    overrides.put(Integer.valueOf(param), Integer.valueOf(listId));</span>
+<span class="nc bnc" id="L1204" title="All 2 branches missed.">                    if (starts != null) {</span>
+<span class="nc" id="L1205">                        overrideStarts.put(Integer.valueOf(param), starts);</span>
+                    }
+                }
+            }
+<span class="nc" id="L1209">        }</span>
+<span class="nc" id="L1210">    }</span>
+
+    private void revTable() {
+<span class="fc" id="L1213">        int depth = 1;</span>
+<span class="fc" id="L1214">        StringBuilder name = new StringBuilder();</span>
+<span class="fc bfc" id="L1215" title="All 2 branches covered.">        while (depth &gt; 0) {</span>
+<span class="fc" id="L1216">            int t = token();</span>
+<span class="pc bpc" id="L1217" title="1 of 2 branches missed.">            if (t &lt; 0) {</span>
+<span class="nc" id="L1218">                return;</span>
+            }
+<span class="fc bfc" id="L1220" title="All 2 branches covered.">            if (t == '{') {</span>
+<span class="fc" id="L1221">                depth++;</span>
+<span class="fc" id="L1222">                name.setLength(0);</span>
+<span class="fc bfc" id="L1223" title="All 2 branches covered.">            } else if (t == '}') {</span>
+<span class="fc" id="L1224">                depth--;</span>
+<span class="fc" id="L1225">                String n = name.toString().trim();</span>
+<span class="fc bfc" id="L1226" title="All 2 branches covered.">                if (n.endsWith(&quot;;&quot;)) {</span>
+<span class="fc" id="L1227">                    n = n.substring(0, n.length() - 1);</span>
+                }
+<span class="pc bpc" id="L1229" title="1 of 4 branches missed.">                if (depth &gt;= 1 &amp;&amp; authors.size() &lt; 4096) {</span>
+<span class="fc" id="L1230">                    authors.add(n);</span>
+                }
+<span class="fc" id="L1232">                name.setLength(0);</span>
+<span class="pc bpc" id="L1233" title="1 of 2 branches missed.">            } else if (t == 't') {</span>
+<span class="fc" id="L1234">                name.append(word);</span>
+            }
+<span class="fc" id="L1236">        }</span>
+<span class="fc" id="L1237">    }</span>
+
+    private void info() {
+<span class="fc" id="L1240">        int depth = 1;</span>
+<span class="fc bfc" id="L1241" title="All 2 branches covered.">        while (depth &gt; 0) {</span>
+<span class="fc" id="L1242">            int t = token();</span>
+<span class="pc bpc" id="L1243" title="1 of 2 branches missed.">            if (t &lt; 0) {</span>
+<span class="nc" id="L1244">                return;</span>
+            }
+<span class="fc bfc" id="L1246" title="All 2 branches covered.">            if (t == '{') {</span>
+<span class="fc" id="L1247">                int u = token();</span>
+<span class="pc bpc" id="L1248" title="2 of 4 branches missed.">                if (u == '\\' &amp;&amp; &quot;title&quot;.equals(word)) {</span>
+<span class="fc" id="L1249">                    title = groupText().trim();</span>
+                } else {
+<span class="nc" id="L1251">                    skipGroup();</span>
+                }
+<span class="pc bpc" id="L1253" title="1 of 2 branches missed.">            } else if (t == '}') {</span>
+<span class="fc" id="L1254">                depth--;</span>
+            }
+<span class="fc" id="L1256">        }</span>
+<span class="fc" id="L1257">    }</span>
+
+    private void footnote(Sink sink, Chr outer, String link, int depth) throws IOException {
+<span class="fc" id="L1260">        Sink note = new Sink();</span>
+<span class="fc" id="L1261">        int save = pos;</span>
+<span class="fc" id="L1262">        boolean endnote = false;</span>
+<span class="fc" id="L1263">        int t = token();</span>
+<span class="pc bpc" id="L1264" title="1 of 4 branches missed.">        if (t == '\\' &amp;&amp; &quot;ftnalt&quot;.equals(word)) {</span>
+<span class="fc" id="L1265">            endnote = true;</span>
+        } else {
+<span class="fc" id="L1267">            pos = save;</span>
+        }
+<span class="fc" id="L1269">        group(note, new Chr(), &quot;&quot;, depth);</span>
+<span class="fc" id="L1270">        note.par.inTable = false;</span>
+<span class="pc bpc" id="L1271" title="1 of 2 branches missed.">        if (!note.text.build().isEmpty()) {</span>
+<span class="nc" id="L1272">            note.flushParagraph(false);</span>
+        }
+<span class="fc" id="L1274">        note.endTable();</span>
+<span class="fc" id="L1275">        List&lt;Block&gt; body = note.blocks;</span>
+        // the note text repeats the reference mark (chftn); drop it from the start
+<span class="pc bpc" id="L1277" title="2 of 4 branches missed.">        if (!body.isEmpty() &amp;&amp; body.get(0) instanceof Paragraph) {</span>
+<span class="fc" id="L1278">            Paragraph p = (Paragraph) body.get(0);</span>
+<span class="fc" id="L1279">            String plain = p.text.plainText();</span>
+<span class="fc" id="L1280">            int cut = 0;</span>
+<span class="pc bpc" id="L1281" title="2 of 4 branches missed.">            while (cut &lt; plain.length() &amp;&amp; plain.charAt(cut) == ' ') {</span>
+<span class="nc" id="L1282">                cut++;</span>
+            }
+<span class="pc bpc" id="L1284" title="1 of 2 branches missed.">            if (cut &gt; 0) {</span>
+<span class="nc" id="L1285">                body.set(0, p.withText(p.text.substring(cut, p.text.length())));</span>
+            }
+        }
+<span class="fc" id="L1288">        String mark = pendingNoteMark;</span>
+<span class="fc" id="L1289">        pendingNoteMark = null;</span>
+<span class="fc bfc" id="L1290" title="All 2 branches covered.">        sink.text.append(new Note(&quot;n&quot; + ++noteCounter, endnote ? Note.ENDNOTE : Note.FOOTNOTE,</span>
+<span class="fc" id="L1291">                mark, body), style(outer, link));</span>
+<span class="fc" id="L1292">    }</span>
+
+    private String pendingNoteMark;
+
+    private void field(Sink sink, Chr outer, String link, int depth) throws IOException {
+<span class="fc" id="L1297">        String instruction = &quot;&quot;;</span>
+<span class="fc" id="L1298">        Sink result = null;</span>
+<span class="fc" id="L1299">        boolean locked = false;</span>
+        while (true) {
+<span class="fc" id="L1301">            int t = token();</span>
+<span class="fc bfc" id="L1302" title="All 4 branches covered.">            if (t &lt; 0 || t == '}') {</span>
+<span class="fc" id="L1303">                break;</span>
+            }
+<span class="pc bpc" id="L1305" title="1 of 4 branches missed.">            if (t == '\\' &amp;&amp; &quot;fldlock&quot;.equals(word)) {</span>
+<span class="fc" id="L1306">                locked = true;</span>
+<span class="pc bpc" id="L1307" title="1 of 2 branches missed.">            } else if (t == '{') {</span>
+<span class="fc" id="L1308">                int save = pos;</span>
+<span class="fc" id="L1309">                int u = token();</span>
+<span class="pc bpc" id="L1310" title="1 of 4 branches missed.">                if (u == 'c' &amp;&amp; &quot;*&quot;.equals(word)) {</span>
+<span class="fc" id="L1311">                    u = token();</span>
+                }
+<span class="pc bpc" id="L1313" title="1 of 4 branches missed.">                if (u == '\\' &amp;&amp; &quot;fldinst&quot;.equals(word)) {</span>
+<span class="fc" id="L1314">                    instruction = groupText().trim();</span>
+<span class="pc bpc" id="L1315" title="2 of 4 branches missed.">                } else if (u == '\\' &amp;&amp; &quot;fldrslt&quot;.equals(word)) {</span>
+<span class="fc" id="L1316">                    result = new Sink();</span>
+<span class="fc" id="L1317">                    result.par.style = sink.par.style;</span>
+<span class="fc" id="L1318">                    String target = null;</span>
+<span class="fc bfc" id="L1319" title="All 2 branches covered.">                    if (Ids.asciiLower(instruction).startsWith(&quot;hyperlink&quot;)) {</span>
+<span class="fc" id="L1320">                        target = hyperlink(instruction);</span>
+                    }
+<span class="fc bfc" id="L1322" title="All 2 branches covered.">                    group(result, outer.copy(), target != null ? target : link, depth + 1);</span>
+<span class="fc" id="L1323">                } else {</span>
+<span class="nc" id="L1324">                    pos = save;</span>
+<span class="nc" id="L1325">                    skipGroup();</span>
+                }
+            }
+<span class="fc" id="L1328">        }</span>
+<span class="fc" id="L1329">        RichText shown = RichText.EMPTY;</span>
+<span class="pc bpc" id="L1330" title="1 of 2 branches missed.">        if (result != null) {</span>
+            // a result spanning paragraphs (a table of contents) keeps every line
+<span class="fc" id="L1332">            RichText.Builder all = new RichText.Builder();</span>
+<span class="fc bfc" id="L1333" title="All 2 branches covered.">            for (Block b : result.blocks) {</span>
+<span class="pc bpc" id="L1334" title="1 of 2 branches missed.">                if (b instanceof Paragraph) {</span>
+<span class="fc" id="L1335">                    all.append(((Paragraph) b).text);</span>
+<span class="fc" id="L1336">                    all.append(&quot;\n&quot;, TextStyle.DEFAULT);</span>
+                }
+<span class="fc" id="L1338">            }</span>
+<span class="fc" id="L1339">            all.append(result.text.build());</span>
+<span class="fc" id="L1340">            shown = all.build();</span>
+        }
+<span class="fc bfc" id="L1342" title="All 2 branches covered.">        if (Ids.asciiLower(instruction).startsWith(&quot;hyperlink&quot;)) {</span>
+<span class="fc" id="L1343">            sink.text.append(shown);</span>
+<span class="fc" id="L1344">            return;</span>
+        }
+<span class="pc bpc" id="L1346" title="1 of 2 branches missed.">        if (instruction.length() == 0) {</span>
+<span class="nc" id="L1347">            sink.text.append(shown);</span>
+<span class="nc" id="L1348">            return;</span>
+        }
+<span class="pc bpc" id="L1350" title="1 of 2 branches missed.">        TextStyle s = shown.runCount() &gt; 0 ? shown.runStyle(0) : style(outer, link);</span>
+<span class="fc" id="L1351">        sink.text.append(new Field(instruction, shown.displayText(), locked), s);</span>
+<span class="fc" id="L1352">    }</span>
+
+    private static String hyperlink(String instruction) {
+<span class="fc" id="L1355">        int q = instruction.indexOf('&quot;');</span>
+<span class="pc bpc" id="L1356" title="1 of 2 branches missed.">        if (q &lt; 0) {</span>
+<span class="nc" id="L1357">            return DocxReader.lastWord(instruction);</span>
+        }
+<span class="fc" id="L1359">        int end = instruction.indexOf('&quot;', q + 1);</span>
+<span class="pc bpc" id="L1360" title="1 of 2 branches missed.">        String url = end &gt; q ? instruction.substring(q + 1, end) : instruction.substring(q + 1);</span>
+<span class="fc" id="L1361">        int l = instruction.indexOf(&quot;\\l&quot;);</span>
+<span class="pc bpc" id="L1362" title="3 of 4 branches missed.">        return l &gt;= 0 &amp;&amp; l &lt; q ? &quot;#&quot; + url : url;</span>
+    }
+
+    private Picture picture() {
+<span class="fc" id="L1366">        float wGoal = 0;</span>
+<span class="fc" id="L1367">        float hGoal = 0;</span>
+<span class="fc" id="L1368">        float w = 0;</span>
+<span class="fc" id="L1369">        float h = 0;</span>
+<span class="fc" id="L1370">        int scaleX = 100;</span>
+<span class="fc" id="L1371">        int scaleY = 100;</span>
+<span class="fc" id="L1372">        boolean known = false;</span>
+<span class="fc" id="L1373">        java.io.ByteArrayOutputStream data = new java.io.ByteArrayOutputStream();</span>
+<span class="fc" id="L1374">        int pending = -1;</span>
+<span class="fc" id="L1375">        int depth = 1;</span>
+<span class="fc bfc" id="L1376" title="All 2 branches covered.">        while (depth &gt; 0) {</span>
+<span class="fc" id="L1377">            int t = token();</span>
+<span class="pc bpc" id="L1378" title="1 of 2 branches missed.">            if (t &lt; 0) {</span>
+<span class="nc" id="L1379">                break;</span>
+            }
+<span class="pc bpc" id="L1381" title="1 of 2 branches missed.">            if (t == '{') {</span>
+<span class="nc" id="L1382">                skipGroup();</span>
+<span class="fc bfc" id="L1383" title="All 2 branches covered.">            } else if (t == '}') {</span>
+<span class="fc" id="L1384">                depth--;</span>
+<span class="fc bfc" id="L1385" title="All 2 branches covered.">            } else if (t == '\\') {</span>
+<span class="fc" id="L1386">                String x = word;</span>
+<span class="pc bpc" id="L1387" title="1 of 4 branches missed.">                if (&quot;pngblip&quot;.equals(x) || &quot;jpegblip&quot;.equals(x)) {</span>
+<span class="fc" id="L1388">                    known = true;</span>
+<span class="fc bfc" id="L1389" title="All 2 branches covered.">                } else if (&quot;picwgoal&quot;.equals(x)) {</span>
+<span class="fc" id="L1390">                    wGoal = param / 20f;</span>
+<span class="pc bpc" id="L1391" title="1 of 2 branches missed.">                } else if (&quot;pichgoal&quot;.equals(x)) {</span>
+<span class="fc" id="L1392">                    hGoal = param / 20f;</span>
+<span class="nc bnc" id="L1393" title="All 2 branches missed.">                } else if (&quot;picw&quot;.equals(x)) {</span>
+<span class="nc" id="L1394">                    w = param;</span>
+<span class="nc bnc" id="L1395" title="All 2 branches missed.">                } else if (&quot;pich&quot;.equals(x)) {</span>
+<span class="nc" id="L1396">                    h = param;</span>
+<span class="nc bnc" id="L1397" title="All 2 branches missed.">                } else if (&quot;picscalex&quot;.equals(x)) {</span>
+<span class="nc" id="L1398">                    scaleX = param;</span>
+<span class="nc bnc" id="L1399" title="All 2 branches missed.">                } else if (&quot;picscaley&quot;.equals(x)) {</span>
+<span class="nc" id="L1400">                    scaleY = param;</span>
+<span class="nc bnc" id="L1401" title="All 4 branches missed.">                } else if (&quot;bin&quot;.equals(x) &amp;&amp; param &gt; 0) {</span>
+<span class="nc" id="L1402">                    int n = Math.min(param, src.length() - pos);</span>
+<span class="nc bnc" id="L1403" title="All 2 branches missed.">                    for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L1404">                        data.write(src.charAt(pos + i));</span>
+                    }
+<span class="nc" id="L1406">                    pos += n;</span>
+                }
+<span class="pc bpc" id="L1408" title="1 of 2 branches missed.">            } else if (t == 't') {</span>
+<span class="fc" id="L1409">                String s = word;</span>
+<span class="fc bfc" id="L1410" title="All 2 branches covered.">                for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L1411">                    int d = Character.digit(s.charAt(i), 16);</span>
+<span class="fc bfc" id="L1412" title="All 2 branches covered.">                    if (d &lt; 0) {</span>
+<span class="fc" id="L1413">                        continue;</span>
+                    }
+<span class="fc bfc" id="L1415" title="All 2 branches covered.">                    if (pending &lt; 0) {</span>
+<span class="fc" id="L1416">                        pending = d;</span>
+                    } else {
+<span class="fc" id="L1418">                        data.write(pending * 16 + d);</span>
+<span class="fc" id="L1419">                        pending = -1;</span>
+                    }
+                }
+            }
+<span class="fc" id="L1423">        }</span>
+<span class="pc bpc" id="L1424" title="1 of 4 branches missed.">        if (!known || data.size() == 0) {</span>
+<span class="fc" id="L1425">            return null;</span>
+        }
+<span class="pc bpc" id="L1427" title="1 of 2 branches missed.">        float pw = wGoal &gt; 0 ? wGoal : w * 0.75f;</span>
+<span class="pc bpc" id="L1428" title="1 of 2 branches missed.">        float ph = hGoal &gt; 0 ? hGoal : h * 0.75f;</span>
+<span class="fc" id="L1429">        pw = pw * scaleX / 100;</span>
+<span class="fc" id="L1430">        ph = ph * scaleY / 100;</span>
+<span class="pc bpc" id="L1431" title="6 of 12 branches missed.">        if (Float.isNaN(pw) || Float.isNaN(ph) || pw &lt;= 0 || ph &lt;= 0 || pw &gt; 20000 || ph &gt; 20000) {</span>
+<span class="nc" id="L1432">            pw = 100;</span>
+<span class="nc" id="L1433">            ph = 100;</span>
+        }
+<span class="fc" id="L1435">        return new Picture(ids.next('i'), data.toByteArray(), null, pw, ph, null);</span>
+    }
+
+    private void annotation(Sink sink) throws IOException {
+<span class="fc" id="L1439">        Sink a = new Sink();</span>
+<span class="fc" id="L1440">        group(a, new Chr(), &quot;&quot;, 2);</span>
+<span class="fc" id="L1441">        a.par.inTable = false;</span>
+<span class="pc bpc" id="L1442" title="1 of 2 branches missed.">        if (!a.text.build().isEmpty()) {</span>
+<span class="fc" id="L1443">            a.flushParagraph(false);</span>
+        }
+<span class="fc" id="L1445">        a.endTable();</span>
+<span class="fc" id="L1446">        StringBuilder text = new StringBuilder();</span>
+<span class="fc bfc" id="L1447" title="All 2 branches covered.">        for (Block b : a.blocks) {</span>
+<span class="pc bpc" id="L1448" title="1 of 2 branches missed.">            if (text.length() &gt; 0) {</span>
+<span class="nc" id="L1449">                text.append('\n');</span>
+            }
+<span class="fc" id="L1451">            Document.appendPlainText(text, b);</span>
+<span class="fc" id="L1452">        }</span>
+<span class="fc" id="L1453">        String body = text.toString().trim();</span>
+<span class="fc" id="L1454">        int at = sink.text.length();</span>
+<span class="fc" id="L1455">        Comment c = new Comment(&quot;c&quot; + ++commentCounter, annotationAuthor, annotationDate, body,</span>
+                false, sink.paraId, at, sink.paraId, at);
+<span class="fc" id="L1457">        comments.add(c);</span>
+<span class="pc bpc" id="L1458" title="2 of 4 branches missed.">        if (annotationRef != null &amp;&amp; rangeStarts.containsKey(annotationRef)) {</span>
+<span class="fc" id="L1459">            rangeStarts.get(annotationRef)[1] = comments.size() - 1;</span>
+<span class="nc bnc" id="L1460" title="All 2 branches missed.">        } else if (annotationRef != null) {</span>
+<span class="nc" id="L1461">            rangeStarts.remove(annotationRef);</span>
+        }
+<span class="fc bfc" id="L1463" title="All 2 branches covered.">        for (Map.Entry&lt;String, int[]&gt; e : rangeStarts.entrySet()) {</span>
+<span class="pc bpc" id="L1464" title="1 of 2 branches missed.">            if (e.getValue()[1] &lt; 0) {</span>
+<span class="nc" id="L1465">                e.getValue()[1] = comments.size() - 1;</span>
+            }
+<span class="fc" id="L1467">        }</span>
+<span class="fc" id="L1468">        annotationAuthor = null;</span>
+<span class="fc" id="L1469">        annotationRef = null;</span>
+<span class="fc" id="L1470">        annotationDate = null;</span>
+<span class="fc" id="L1471">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

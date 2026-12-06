@@ -1,0 +1,1024 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HunspellDictionary.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.spellcheck</a> &gt; <span class="el_source">HunspellDictionary.java</span></div><h1>HunspellDictionary.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.spellcheck;
+
+import java.io.UnsupportedEncodingException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/// A Hunspell dictionary -- an `.aff` affix file and a `.dic` word list -- read for spelling
+/// checks and suggestions. Hunspell dictionaries exist for most languages under open licenses
+/// (LibreOffice ships them); none is bundled with Codename One, so an application supplies the
+/// pair, typically from its resources.
+///
+/// Supported: `SET` (UTF-8, ISO8859-1, ISO8859-2), `FLAG` (character, `long`, `num`), `AF`
+/// aliases, `PFX`/`SFX` rules with strip, add, condition and cross products, continuation
+/// classes (two suffixes in a row), `FORBIDDENWORD`, `NEEDAFFIX`, `ONLYINCOMPOUND`, compounding
+/// by `COMPOUNDFLAG`/`COMPOUNDBEGIN`/`COMPOUNDMIDDLE`/`COMPOUNDEND` with `COMPOUNDMIN` and
+/// `COMPOUNDWORDMAX`, `ICONV`/`OCONV`, `TRY`, `MAP` and `REP`. Words that need
+/// `COMPOUNDRULE` or the `CHECKCOMPOUND*` restrictions are reported as misspelled.
+///
+/// ```java
+/// // the .aff and .dic files of a Hunspell dictionary, here as two tiny strings
+/// byte[] aff = &quot;SET UTF-8\nSFX S Y 1\nSFX S 0 s .\n&quot;.getBytes();
+/// byte[] dic = &quot;2\ncat/S\ndog/S\n&quot;.getBytes();
+/// HunspellDictionary d = HunspellDictionary.fromBytes(aff, dic);
+/// SpellChecker spell = SpellChecker.create(d);
+/// Log.p(&quot;cats: &quot; + spell.isCorrect(&quot;cats&quot;) + &quot;, cots: &quot; + spell.isCorrect(&quot;cots&quot;));
+/// ```
+public final class HunspellDictionary {
+    private static final String LATIN2 =
+            &quot;\u00a0\u0104\u02d8\u0141\u00a4\u013d\u015a\u00a7\u00a8\u0160\u015e\u0164\u0179\u00ad\u017d\u017b&quot;
+            + &quot;\u00b0\u0105\u02db\u0142\u00b4\u013e\u015b\u02c7\u00b8\u0161\u015f\u0165\u017a\u02dd\u017e\u017c&quot;
+            + &quot;\u0154\u00c1\u00c2\u0102\u00c4\u0139\u0106\u00c7\u010c\u00c9\u0118\u00cb\u011a\u00cd\u00ce\u010e&quot;
+            + &quot;\u0110\u0143\u0147\u00d3\u00d4\u0150\u00d6\u00d7\u0158\u016e\u00da\u0170\u00dc\u00dd\u0162\u00df&quot;
+            + &quot;\u0155\u00e1\u00e2\u0103\u00e4\u013a\u0107\u00e7\u010d\u00e9\u0119\u00eb\u011b\u00ed\u00ee\u010f&quot;
+            + &quot;\u0111\u0144\u0148\u00f3\u00f4\u0151\u00f6\u00f7\u0159\u016f\u00fa\u0171\u00fc\u00fd\u0163\u02d9&quot;;
+
+    // Suggestion costs, lower ranks first.
+    private static final int COST_CASE = 0;
+    private static final int COST_ADD_DIACRITIC = 4;
+    private static final int COST_OTHER_MAP = 7;
+    private static final int COST_DROP_DIACRITIC = 11;
+    private static final int COST_REP = 10;
+    private static final int COST_SPLIT = 12;
+    private static final int COST_SPLIT_RARE = 18;
+    private static final int COST_SWAP = 14;
+    private static final int COST_DROP_OR_ADD = 15;
+    private static final int COST_MISTYPE = 16;
+    private static final int COST_SCAN = 20;
+    private static final int MAX_MAP_CHANGES = 4;
+    private static final int MAX_MAP_VARIANTS = 4096;
+    private static final int SCAN_STEMS = 48;
+<span class="fc" id="L79">    private static final String[] NO_FLAGS = new String[0];</span>
+
+    private static final class Affix {
+        final String flag;
+        final boolean cross;
+        final String strip;
+        final String add;
+        final String[] cond;
+        final String[] cont;
+
+<span class="fc" id="L89">        Affix(String flag, boolean cross, String strip, String add, String[] cond, String[] cont) {</span>
+<span class="fc" id="L90">            this.flag = flag;</span>
+<span class="fc" id="L91">            this.cross = cross;</span>
+<span class="fc" id="L92">            this.strip = strip;</span>
+<span class="fc" id="L93">            this.add = add;</span>
+<span class="fc" id="L94">            this.cond = cond;</span>
+<span class="fc" id="L95">            this.cont = cont;</span>
+<span class="fc" id="L96">        }</span>
+    }
+
+<span class="fc" id="L99">    private final Map&lt;String, List&lt;String[]&gt;&gt; roots = new HashMap&lt;String, List&lt;String[]&gt;&gt;();</span>
+<span class="fc" id="L100">    private final List&lt;Affix&gt; prefixes = new ArrayList&lt;Affix&gt;();</span>
+<span class="fc" id="L101">    private final List&lt;Affix&gt; suffixes = new ArrayList&lt;Affix&gt;();</span>
+<span class="fc" id="L102">    private final List&lt;String[]&gt; rep = new ArrayList&lt;String[]&gt;();</span>
+<span class="fc" id="L103">    private final List&lt;String&gt; map = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L104">    private final List&lt;String[]&gt; iconv = new ArrayList&lt;String[]&gt;();</span>
+<span class="fc" id="L105">    private final List&lt;String[]&gt; oconv = new ArrayList&lt;String[]&gt;();</span>
+<span class="fc" id="L106">    private final List&lt;String&gt; aliases = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L107">    private String tryChars = &quot;&quot;;</span>
+<span class="fc" id="L108">    private String flagMode = &quot;&quot;;</span>
+    private String forbidden;
+    private String noSuggest;
+    private String needAffix;
+    private String onlyInCompound;
+    private String compoundFlag;
+    private String compoundBegin;
+    private String compoundMiddle;
+    private String compoundEnd;
+<span class="fc" id="L117">    private int compoundMin = 3;</span>
+    private int compoundWordMax;
+<span class="fc" id="L119">    private Set&lt;String&gt; leadingWords = new HashSet&lt;String&gt;();</span>
+<span class="fc" id="L120">    private Set&lt;String&gt; trailingWords = new HashSet&lt;String&gt;();</span>
+
+    /// Reads a dictionary from the text of its two files.
+    ///
+    /// #### Parameters
+    ///
+    /// - `aff`: the affix file
+    ///
+    /// - `dic`: the word list
+<span class="fc" id="L129">    public HunspellDictionary(String aff, String dic) {</span>
+<span class="fc" id="L130">        parseAff(aff);</span>
+<span class="fc" id="L131">        parseDic(dic);</span>
+<span class="fc" id="L132">    }</span>
+
+    /// Reads a dictionary from the raw bytes of its two files, decoded by the `SET` line.
+    ///
+    /// #### Parameters
+    ///
+    /// - `aff`: the affix file
+    ///
+    /// - `dic`: the word list
+    ///
+    /// #### Returns
+    ///
+    /// the dictionary
+    public static HunspellDictionary fromBytes(byte[] aff, byte[] dic) {
+<span class="fc" id="L146">        String set = encodingOf(aff);</span>
+<span class="fc" id="L147">        return new HunspellDictionary(decode(aff, set), decode(dic, set));</span>
+    }
+
+    static String decode(byte[] bytes, String set) {
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">        String s = set == null ? &quot;&quot; : asciiLower(set);</span>
+<span class="fc bfc" id="L152" title="All 2 branches covered.">        if (s.startsWith(&quot;utf&quot;)) {</span>
+            try {
+<span class="fc" id="L154">                return new String(bytes, &quot;UTF-8&quot;);</span>
+<span class="nc" id="L155">            } catch (UnsupportedEncodingException e) {</span>
+<span class="nc" id="L156">                throw new IllegalStateException(e.toString()); //NOPMD PreserveStackTrace - CLDC has no cause constructor</span>
+            }
+        }
+<span class="pc bpc" id="L159" title="1 of 2 branches missed.">        boolean l2 = s.indexOf(&quot;8859-2&quot;) &gt;= 0;</span>
+<span class="fc" id="L160">        char[] c = new char[bytes.length];</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">        for (int i = 0; i &lt; bytes.length; i++) {</span>
+<span class="fc" id="L162">            int b = bytes[i] &amp; 0xff;</span>
+<span class="pc bpc" id="L163" title="3 of 4 branches missed.">            c[i] = l2 &amp;&amp; b &gt;= 0xa0 ? LATIN2.charAt(b - 0xa0) : (char) b;</span>
+        }
+<span class="fc" id="L165">        return new String(c);</span>
+    }
+
+    static String encodingOf(byte[] aff) {
+<span class="pc bpc" id="L169" title="1 of 2 branches missed.">        for (String line : split(decode(aff, &quot;ISO8859-1&quot;), '\n')) {</span>
+<span class="fc" id="L170">            String t = line.trim();</span>
+<span class="pc bpc" id="L171" title="1 of 2 branches missed.">            if (t.startsWith(&quot;SET &quot;)) {</span>
+<span class="fc" id="L172">                return t.substring(4).trim();</span>
+            }
+<span class="nc" id="L174">        }</span>
+<span class="nc" id="L175">        return &quot;&quot;;</span>
+    }
+
+    private static String asciiLower(String s) {
+<span class="fc" id="L179">        char[] c = s.toCharArray();</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">        for (int i = 0; i &lt; c.length; i++) {</span>
+<span class="pc bpc" id="L181" title="1 of 4 branches missed.">            if (c[i] &gt;= 'A' &amp;&amp; c[i] &lt;= 'Z') {</span>
+<span class="fc" id="L182">                c[i] = (char) (c[i] + 32);</span>
+            }
+        }
+<span class="fc" id="L185">        return new String(c);</span>
+    }
+
+    static List&lt;String&gt; split(String s, char sep) {
+<span class="fc" id="L189">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L190">        int from = 0;</span>
+<span class="fc bfc" id="L191" title="All 2 branches covered.">        for (int i = s.indexOf(sep); i &gt;= 0; i = s.indexOf(sep, from)) {</span>
+<span class="fc" id="L192">            out.add(s.substring(from, i));</span>
+<span class="fc" id="L193">            from = i + 1;</span>
+        }
+<span class="fc" id="L195">        out.add(s.substring(from));</span>
+<span class="fc" id="L196">        return out;</span>
+    }
+
+    /// Lower cases a word letter by letter, which unlike `String.toLowerCase` does not depend
+    /// on the device's locale.
+    static String lower(String s) {
+<span class="fc" id="L202">        char[] c = s.toCharArray();</span>
+<span class="fc bfc" id="L203" title="All 2 branches covered.">        for (int i = 0; i &lt; c.length; i++) {</span>
+<span class="fc" id="L204">            c[i] = Character.toLowerCase(c[i]);</span>
+        }
+<span class="fc" id="L206">        return new String(c);</span>
+    }
+
+    static String upper(String s) {
+<span class="fc" id="L210">        char[] c = s.toCharArray();</span>
+<span class="fc bfc" id="L211" title="All 2 branches covered.">        for (int i = 0; i &lt; c.length; i++) {</span>
+<span class="fc" id="L212">            c[i] = Character.toUpperCase(c[i]);</span>
+        }
+<span class="fc" id="L214">        return new String(c);</span>
+    }
+
+    static String capitalize(String w) {
+<span class="pc bpc" id="L218" title="1 of 2 branches missed.">        return w.length() == 0 ? w : Character.toUpperCase(w.charAt(0)) + w.substring(1);</span>
+    }
+
+    private static List&lt;String&gt; fields(String line) {
+<span class="fc" id="L222">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L223" title="All 2 branches covered.">        for (String f : split(line.replace('\t', ' '), ' ')) {</span>
+<span class="pc bpc" id="L224" title="1 of 2 branches missed.">            if (f.length() &gt; 0) {</span>
+<span class="fc" id="L225">                out.add(f);</span>
+            }
+<span class="fc" id="L227">        }</span>
+<span class="fc" id="L228">        return out;</span>
+    }
+
+    private static String strip(String raw) {
+<span class="fc" id="L232">        String line = raw.trim();</span>
+<span class="pc bpc" id="L233" title="1 of 4 branches missed.">        return line.length() &gt; 0 &amp;&amp; line.charAt(0) == '\ufeff' ? line.substring(1) : line;</span>
+    }
+
+    private void parseAff(String aff) {
+<span class="fc" id="L237">        Map&lt;String, Boolean&gt; pending = new HashMap&lt;String, Boolean&gt;();</span>
+<span class="fc bfc" id="L238" title="All 2 branches covered.">        for (String raw : split(aff, '\n')) {</span>
+<span class="fc" id="L239">            String line = strip(raw);</span>
+<span class="pc bpc" id="L240" title="1 of 4 branches missed.">            if (line.length() == 0 || line.charAt(0) == '#') {</span>
+<span class="nc" id="L241">                continue;</span>
+            }
+<span class="fc" id="L243">            List&lt;String&gt; f = fields(line);</span>
+<span class="fc" id="L244">            String k = f.get(0);</span>
+<span class="pc bpc" id="L245" title="1 of 2 branches missed.">            if (f.size() &lt; 2) {</span>
+<span class="nc" id="L246">                continue;</span>
+            }
+<span class="fc" id="L248">            String v = f.get(1);</span>
+<span class="fc bfc" id="L249" title="All 4 branches covered.">            if (&quot;PFX&quot;.equals(k) || &quot;SFX&quot;.equals(k)) {</span>
+<span class="fc" id="L250">                affix(k, f, pending);</span>
+<span class="pc bpc" id="L251" title="2 of 6 branches missed.">            } else if (&quot;ICONV&quot;.equals(k) || &quot;OCONV&quot;.equals(k) || &quot;REP&quot;.equals(k)) {</span>
+<span class="fc bfc" id="L252" title="All 2 branches covered.">                if (f.size() &gt; 2) {</span>
+<span class="fc" id="L253">                    String[] pair = {v.replace('_', ' '), f.get(2).replace('_', ' ')};</span>
+<span class="pc bpc" id="L254" title="2 of 4 branches missed.">                    (&quot;ICONV&quot;.equals(k) ? iconv : &quot;OCONV&quot;.equals(k) ? oconv : rep).add(pair);</span>
+<span class="fc" id="L255">                }</span>
+            } else {
+<span class="fc" id="L257">                option(k, v);</span>
+            }
+<span class="fc" id="L259">        }</span>
+<span class="fc" id="L260">    }</span>
+
+    private void option(String k, String v) {
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">        if (&quot;FLAG&quot;.equals(k)) {</span>
+<span class="nc" id="L264">            flagMode = v;</span>
+<span class="fc bfc" id="L265" title="All 2 branches covered.">        } else if (&quot;TRY&quot;.equals(k)) {</span>
+<span class="fc" id="L266">            tryChars = v;</span>
+<span class="fc bfc" id="L267" title="All 2 branches covered.">        } else if (&quot;FORBIDDENWORD&quot;.equals(k)) {</span>
+<span class="fc" id="L268">            forbidden = v;</span>
+<span class="pc bpc" id="L269" title="1 of 2 branches missed.">        } else if (&quot;NOSUGGEST&quot;.equals(k)) {</span>
+<span class="nc" id="L270">            noSuggest = v;</span>
+<span class="pc bpc" id="L271" title="1 of 2 branches missed.">        } else if (&quot;NEEDAFFIX&quot;.equals(k)) {</span>
+<span class="nc" id="L272">            needAffix = v;</span>
+<span class="pc bpc" id="L273" title="1 of 2 branches missed.">        } else if (&quot;ONLYINCOMPOUND&quot;.equals(k)) {</span>
+<span class="nc" id="L274">            onlyInCompound = v;</span>
+<span class="pc bpc" id="L275" title="1 of 2 branches missed.">        } else if (&quot;COMPOUNDFLAG&quot;.equals(k)) {</span>
+<span class="nc" id="L276">            compoundFlag = v;</span>
+<span class="pc bpc" id="L277" title="1 of 2 branches missed.">        } else if (&quot;COMPOUNDBEGIN&quot;.equals(k)) {</span>
+<span class="nc" id="L278">            compoundBegin = v;</span>
+<span class="pc bpc" id="L279" title="1 of 2 branches missed.">        } else if (&quot;COMPOUNDMIDDLE&quot;.equals(k)) {</span>
+<span class="nc" id="L280">            compoundMiddle = v;</span>
+<span class="pc bpc" id="L281" title="1 of 2 branches missed.">        } else if (&quot;COMPOUNDEND&quot;.equals(k)) {</span>
+<span class="nc" id="L282">            compoundEnd = v;</span>
+<span class="pc bpc" id="L283" title="3 of 4 branches missed.">        } else if (&quot;COMPOUNDMIN&quot;.equals(k) &amp;&amp; isNumber(v)) {</span>
+<span class="nc" id="L284">            compoundMin = Math.max(1, Integer.parseInt(v));</span>
+<span class="pc bpc" id="L285" title="3 of 4 branches missed.">        } else if (&quot;COMPOUNDWORDMAX&quot;.equals(k) &amp;&amp; isNumber(v)) {</span>
+<span class="nc" id="L286">            compoundWordMax = Integer.parseInt(v);</span>
+<span class="pc bpc" id="L287" title="3 of 4 branches missed.">        } else if (&quot;AF&quot;.equals(k) &amp;&amp; !isNumber(v)) {</span>
+<span class="nc" id="L288">            aliases.add(v);</span>
+<span class="fc bfc" id="L289" title="All 4 branches covered.">        } else if (&quot;MAP&quot;.equals(k) &amp;&amp; !isNumber(v)) {</span>
+<span class="fc" id="L290">            map.add(v);</span>
+        }
+<span class="fc" id="L292">    }</span>
+
+    private void affix(String k, List&lt;String&gt; f, Map&lt;String, Boolean&gt; pending) {
+<span class="pc bpc" id="L295" title="1 of 2 branches missed.">        if (f.size() &lt; 4) {</span>
+<span class="nc" id="L296">            return;</span>
+        }
+<span class="fc" id="L298">        String flag = f.get(1);</span>
+<span class="pc bpc" id="L299" title="1 of 4 branches missed.">        if (!pending.containsKey(flag + k) &amp;&amp; f.size() == 4) {</span>
+<span class="fc" id="L300">            pending.put(flag + k, Boolean.valueOf(&quot;Y&quot;.equals(f.get(2))));</span>
+<span class="fc" id="L301">            return;</span>
+        }
+<span class="fc" id="L303">        Boolean cross = pending.get(flag + k);</span>
+<span class="pc bpc" id="L304" title="1 of 2 branches missed.">        String strip = &quot;0&quot;.equals(f.get(2)) ? &quot;&quot; : f.get(2);</span>
+<span class="fc" id="L305">        String add = f.get(3);</span>
+<span class="fc" id="L306">        int slash = add.indexOf('/');</span>
+<span class="fc" id="L307">        String[] cont = NO_FLAGS;</span>
+<span class="pc bpc" id="L308" title="1 of 2 branches missed.">        if (slash &gt;= 0) {</span>
+<span class="nc" id="L309">            cont = flags(add.substring(slash + 1));</span>
+<span class="nc" id="L310">            add = add.substring(0, slash);</span>
+        }
+<span class="pc bpc" id="L312" title="1 of 2 branches missed.">        if (&quot;0&quot;.equals(add)) {</span>
+<span class="nc" id="L313">            add = &quot;&quot;;</span>
+        }
+<span class="pc bpc" id="L315" title="1 of 2 branches missed.">        String cond = f.size() &gt; 4 ? f.get(4) : &quot;.&quot;;</span>
+<span class="pc bpc" id="L316" title="2 of 4 branches missed.">        Affix a = new Affix(flag, cross != null &amp;&amp; cross.booleanValue(), strip, add,</span>
+<span class="fc" id="L317">                conditions(cond), cont);</span>
+<span class="fc bfc" id="L318" title="All 2 branches covered.">        if (&quot;PFX&quot;.equals(k)) {</span>
+<span class="fc" id="L319">            prefixes.add(a);</span>
+        } else {
+<span class="fc" id="L321">            suffixes.add(a);</span>
+        }
+<span class="fc" id="L323">    }</span>
+
+    private static boolean isNumber(String s) {
+<span class="pc bpc" id="L326" title="1 of 2 branches missed.">        if (s.length() == 0) {</span>
+<span class="nc" id="L327">            return false;</span>
+        }
+<span class="fc bfc" id="L329" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="pc bpc" id="L330" title="1 of 4 branches missed.">            if (s.charAt(i) &lt; '0' || s.charAt(i) &gt; '9') {</span>
+<span class="fc" id="L331">                return false;</span>
+            }
+        }
+<span class="fc" id="L334">        return true;</span>
+    }
+
+    /// A condition as one entry per character: &quot;.&quot; any, &quot;abc&quot; one of, &quot;^abc&quot; none of.
+    private static String[] conditions(String c) {
+<span class="fc" id="L339">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="fc bfc" id="L340" title="All 2 branches covered.">        for (int i = 0; i &lt; c.length(); i++) {</span>
+<span class="fc" id="L341">            char ch = c.charAt(i);</span>
+<span class="fc bfc" id="L342" title="All 2 branches covered.">            if (ch == '[') {</span>
+<span class="fc" id="L343">                int j = c.indexOf(']', i);</span>
+<span class="pc bpc" id="L344" title="1 of 2 branches missed.">                if (j &lt; 0) {</span>
+<span class="nc" id="L345">                    j = c.length();</span>
+                }
+<span class="fc" id="L347">                out.add(c.substring(i + 1, j));</span>
+<span class="fc" id="L348">                i = j;</span>
+<span class="fc" id="L349">            } else {</span>
+<span class="fc" id="L350">                out.add(String.valueOf(ch));</span>
+            }
+        }
+<span class="fc" id="L353">        return out.toArray(new String[out.size()]);</span>
+    }
+
+    private static boolean matches(String[] cond, String s, int from) {
+<span class="pc bpc" id="L357" title="2 of 4 branches missed.">        if (from &lt; 0 || from + cond.length &gt; s.length()) {</span>
+<span class="nc" id="L358">            return false;</span>
+        }
+<span class="fc bfc" id="L360" title="All 2 branches covered.">        for (int i = 0; i &lt; cond.length; i++) {</span>
+<span class="fc" id="L361">            String c = cond[i];</span>
+<span class="fc bfc" id="L362" title="All 2 branches covered.">            if (&quot;.&quot;.equals(c)) {</span>
+<span class="fc" id="L363">                continue;</span>
+            }
+<span class="pc bpc" id="L365" title="1 of 4 branches missed.">            boolean neg = c.length() &gt; 0 &amp;&amp; c.charAt(0) == '^';</span>
+<span class="fc bfc" id="L366" title="All 4 branches covered.">            boolean in = (neg ? c.substring(1) : c).indexOf(s.charAt(from + i)) &gt;= 0;</span>
+<span class="fc bfc" id="L367" title="All 2 branches covered.">            if (in == neg) {</span>
+<span class="fc" id="L368">                return false;</span>
+            }
+        }
+<span class="fc" id="L371">        return true;</span>
+    }
+
+    private String[] flags(String str) {
+<span class="fc" id="L375">        String s = str;</span>
+<span class="pc bpc" id="L376" title="3 of 4 branches missed.">        if (!aliases.isEmpty() &amp;&amp; isNumber(s)) {</span>
+<span class="nc" id="L377">            int n = Integer.parseInt(s);</span>
+<span class="nc bnc" id="L378" title="All 4 branches missed.">            if (n &gt;= 1 &amp;&amp; n &lt;= aliases.size()) {</span>
+<span class="nc" id="L379">                s = aliases.get(n - 1);</span>
+            }
+        }
+<span class="fc" id="L382">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="pc bpc" id="L383" title="1 of 2 branches missed.">        if (&quot;long&quot;.equals(flagMode)) {</span>
+<span class="nc bnc" id="L384" title="All 2 branches missed.">            for (int i = 0; i + 1 &lt; s.length(); i += 2) {</span>
+<span class="nc" id="L385">                out.add(s.substring(i, i + 2));</span>
+            }
+<span class="pc bpc" id="L387" title="1 of 2 branches missed.">        } else if (&quot;num&quot;.equals(flagMode)) {</span>
+<span class="nc bnc" id="L388" title="All 2 branches missed.">            for (String p : split(s, ',')) {</span>
+<span class="nc bnc" id="L389" title="All 2 branches missed.">                if (p.length() &gt; 0) {</span>
+<span class="nc" id="L390">                    out.add(p);</span>
+                }
+<span class="nc" id="L392">            }</span>
+        } else {
+<span class="fc bfc" id="L394" title="All 2 branches covered.">            for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L395">                out.add(String.valueOf(s.charAt(i)));</span>
+            }
+        }
+<span class="fc" id="L398">        return out.toArray(new String[out.size()]);</span>
+    }
+
+    private void parseDic(String dic) {
+<span class="fc" id="L402">        boolean first = true;</span>
+<span class="fc bfc" id="L403" title="All 2 branches covered.">        for (String raw : split(dic, '\n')) {</span>
+<span class="fc" id="L404">            String line = strip(raw);</span>
+<span class="fc bfc" id="L405" title="All 2 branches covered.">            if (first) {</span>
+<span class="fc" id="L406">                first = false;</span>
+<span class="pc bpc" id="L407" title="1 of 2 branches missed.">                if (isNumber(line)) {</span>
+<span class="fc" id="L408">                    continue;</span>
+                }
+            }
+<span class="pc bpc" id="L411" title="1 of 4 branches missed.">            if (line.length() == 0 || line.charAt(0) == '#') {</span>
+<span class="nc" id="L412">                continue;</span>
+            }
+<span class="fc" id="L414">            int tab = line.indexOf('\t');</span>
+<span class="fc" id="L415">            int sp = line.indexOf(' ');</span>
+<span class="pc bpc" id="L416" title="3 of 4 branches missed.">            int cut = tab &lt; 0 ? sp : sp &lt; 0 ? tab : Math.min(tab, sp);</span>
+<span class="pc bpc" id="L417" title="1 of 2 branches missed.">            if (cut &gt;= 0) {</span>
+<span class="nc" id="L418">                line = line.substring(0, cut);</span>
+            }
+<span class="fc" id="L420">            int slash = -1;</span>
+<span class="fc bfc" id="L421" title="All 2 branches covered.">            for (int i = 0; i &lt; line.length(); i++) {</span>
+<span class="pc bpc" id="L422" title="2 of 6 branches missed.">                if (line.charAt(i) == '/' &amp;&amp; (i == 0 || line.charAt(i - 1) != '\\')) {</span>
+<span class="fc" id="L423">                    slash = i;</span>
+<span class="fc" id="L424">                    break;</span>
+                }
+            }
+<span class="fc bfc" id="L427" title="All 2 branches covered.">            String word = slash &lt; 0 ? line : line.substring(0, slash);</span>
+<span class="fc bfc" id="L428" title="All 2 branches covered.">            String[] fl = slash &lt; 0 ? NO_FLAGS : flags(line.substring(slash + 1));</span>
+<span class="fc" id="L429">            word = word.replace(&quot;\\/&quot;, &quot;/&quot;);</span>
+<span class="pc bpc" id="L430" title="1 of 2 branches missed.">            if (word.length() == 0) {</span>
+<span class="nc" id="L431">                continue;</span>
+            }
+<span class="fc" id="L433">            List&lt;String[]&gt; list = roots.get(word);</span>
+<span class="pc bpc" id="L434" title="1 of 2 branches missed.">            if (list == null) {</span>
+<span class="fc" id="L435">                list = new ArrayList&lt;String[]&gt;(1);</span>
+<span class="fc" id="L436">                roots.put(word, list);</span>
+            }
+<span class="fc" id="L438">            list.add(fl);</span>
+<span class="fc" id="L439">        }</span>
+<span class="fc" id="L440">    }</span>
+
+    private static boolean has(String[] fl, String f) {
+<span class="fc bfc" id="L443" title="All 2 branches covered.">        if (f == null) {</span>
+<span class="fc" id="L444">            return false;</span>
+        }
+<span class="fc bfc" id="L446" title="All 2 branches covered.">        for (String x : fl) {</span>
+<span class="fc bfc" id="L447" title="All 2 branches covered.">            if (x.equals(f)) {</span>
+<span class="fc" id="L448">                return true;</span>
+            }
+        }
+<span class="fc" id="L451">        return false;</span>
+    }
+
+    /// Does a root carry the given flags? A null `flagA` asks for a bare root; `need` is a
+    /// flag the root must carry too; ONLYINCOMPOUND roots count only inside a compound.
+    private boolean root(String stem, String flagA, String flagB, String need, boolean inCompound) {
+<span class="fc" id="L457">        List&lt;String[]&gt; list = roots.get(stem);</span>
+<span class="fc bfc" id="L458" title="All 2 branches covered.">        if (list == null) {</span>
+<span class="fc" id="L459">            return false;</span>
+        }
+<span class="pc bpc" id="L461" title="1 of 2 branches missed.">        for (String[] fl : list) {</span>
+<span class="pc bpc" id="L462" title="3 of 8 branches missed.">            boolean rejected = has(fl, forbidden) || !inCompound &amp;&amp; has(fl, onlyInCompound)</span>
+<span class="pc bpc" id="L463" title="1 of 4 branches missed.">                    || flagA == null &amp;&amp; has(fl, needAffix)</span>
+<span class="pc bpc" id="L464" title="1 of 4 branches missed.">                    || flagA != null &amp;&amp; !has(fl, flagA)</span>
+<span class="pc bpc" id="L465" title="2 of 4 branches missed.">                    || flagB != null &amp;&amp; !has(fl, flagB)</span>
+<span class="pc bnc" id="L466" title="All 2 branches missed.">                    || need != null &amp;&amp; !has(fl, need);</span>
+<span class="pc bpc" id="L467" title="1 of 2 branches missed.">            if (!rejected) {</span>
+<span class="fc" id="L468">                return true;</span>
+            }
+<span class="nc" id="L470">        }</span>
+<span class="nc" id="L471">        return false;</span>
+    }
+
+    private boolean formHasFlag(String w, String bit, int depth, String need, boolean inCompound) {
+<span class="fc bfc" id="L475" title="All 2 branches covered.">        if (root(w, bit, null, need, inCompound)) {</span>
+<span class="fc" id="L476">            return true;</span>
+        }
+<span class="pc bpc" id="L478" title="1 of 2 branches missed.">        if (depth == 0) {</span>
+<span class="nc" id="L479">            return false;</span>
+        }
+<span class="fc bfc" id="L481" title="All 2 branches covered.">        for (Affix s : suffixes) {</span>
+<span class="pc bpc" id="L482" title="1 of 2 branches missed.">            if (!has(s.cont, bit)) {</span>
+<span class="fc" id="L483">                continue;</span>
+            }
+<span class="nc" id="L485">            String stem = unSuffix(s, w);</span>
+<span class="nc bnc" id="L486" title="All 4 branches missed.">            if (stem != null &amp;&amp; formHasFlag(stem, s.flag, depth - 1, need, inCompound)) {</span>
+<span class="nc" id="L487">                return true;</span>
+            }
+<span class="nc" id="L489">        }</span>
+<span class="fc" id="L490">        return false;</span>
+    }
+
+    private boolean isForbidden(String w) {
+<span class="fc" id="L494">        List&lt;String[]&gt; list = roots.get(w);</span>
+<span class="fc bfc" id="L495" title="All 4 branches covered.">        if (list == null || forbidden == null) {</span>
+<span class="fc" id="L496">            return false;</span>
+        }
+<span class="fc bfc" id="L498" title="All 2 branches covered.">        for (String[] fl : list) {</span>
+<span class="fc bfc" id="L499" title="All 2 branches covered.">            if (has(fl, forbidden)) {</span>
+<span class="fc" id="L500">                return true;</span>
+            }
+<span class="fc" id="L502">        }</span>
+<span class="fc" id="L503">        return false;</span>
+    }
+
+    private static String unSuffix(Affix a, String w) {
+<span class="pc bpc" id="L507" title="1 of 4 branches missed.">        if (!w.endsWith(a.add) || w.length() - a.add.length() + a.strip.length() == 0) {</span>
+<span class="fc" id="L508">            return null;</span>
+        }
+<span class="fc" id="L510">        String stem = w.substring(0, w.length() - a.add.length()) + a.strip;</span>
+<span class="fc bfc" id="L511" title="All 2 branches covered.">        return matches(a.cond, stem, stem.length() - a.cond.length) ? stem : null;</span>
+    }
+
+    private static String unPrefix(Affix a, String w) {
+<span class="pc bpc" id="L515" title="1 of 4 branches missed.">        if (!w.startsWith(a.add) || w.length() - a.add.length() + a.strip.length() == 0) {</span>
+<span class="fc" id="L516">            return null;</span>
+        }
+<span class="fc" id="L518">        String stem = a.strip + w.substring(a.add.length());</span>
+<span class="pc bpc" id="L519" title="1 of 2 branches missed.">        return matches(a.cond, stem, 0) ? stem : null;</span>
+    }
+
+    /// Is this exact form, with its case as given, in the dictionary or derived by its rules?
+    ///
+    /// #### Parameters
+    ///
+    /// - `w`: the word
+    ///
+    /// #### Returns
+    ///
+    /// true when it is
+    public boolean lookup(String w) {
+<span class="pc bpc" id="L532" title="1 of 4 branches missed.">        if (w.length() == 0 || isForbidden(w)) {</span>
+<span class="fc" id="L533">            return false;</span>
+        }
+<span class="pc bpc" id="L535" title="1 of 4 branches missed.">        return simple(w, null, false) || compound(w, 0, 0);</span>
+    }
+
+    private boolean simple(String w, String need, boolean inCompound) {
+<span class="fc bfc" id="L539" title="All 2 branches covered.">        if (root(w, null, null, need, inCompound)) {</span>
+<span class="fc" id="L540">            return true;</span>
+        }
+<span class="fc bfc" id="L542" title="All 2 branches covered.">        for (Affix s : suffixes) {</span>
+<span class="fc" id="L543">            String stem = unSuffix(s, w);</span>
+<span class="fc bfc" id="L544" title="All 2 branches covered.">            if (stem == null) {</span>
+<span class="fc" id="L545">                continue;</span>
+            }
+<span class="fc bfc" id="L547" title="All 2 branches covered.">            if (formHasFlag(stem, s.flag, 1, need, inCompound)) {</span>
+<span class="fc" id="L548">                return true;</span>
+            }
+<span class="pc bpc" id="L550" title="1 of 2 branches missed.">            if (s.cross) {</span>
+<span class="fc bfc" id="L551" title="All 2 branches covered.">                for (Affix p : prefixes) {</span>
+<span class="pc bpc" id="L552" title="1 of 2 branches missed.">                    if (!p.cross) {</span>
+<span class="nc" id="L553">                        continue;</span>
+                    }
+<span class="fc" id="L555">                    String st2 = unPrefix(p, stem);</span>
+<span class="pc bpc" id="L556" title="1 of 4 branches missed.">                    if (st2 != null &amp;&amp; root(st2, s.flag, p.flag, need, inCompound)) {</span>
+<span class="fc" id="L557">                        return true;</span>
+                    }
+<span class="fc" id="L559">                }</span>
+            }
+<span class="fc" id="L561">        }</span>
+<span class="fc bfc" id="L562" title="All 2 branches covered.">        for (Affix p : prefixes) {</span>
+<span class="fc" id="L563">            String stem = unPrefix(p, w);</span>
+<span class="pc bpc" id="L564" title="3 of 4 branches missed.">            if (stem != null &amp;&amp; formHasFlag(stem, p.flag, 1, need, inCompound)) {</span>
+<span class="nc" id="L565">                return true;</span>
+            }
+<span class="fc" id="L567">        }</span>
+<span class="fc" id="L568">        return false;</span>
+    }
+
+    private boolean part(String p, int pos) {
+<span class="nc bnc" id="L572" title="All 4 branches missed.">        if (p.length() &lt; compoundMin || isForbidden(p)) {</span>
+<span class="nc" id="L573">            return false;</span>
+        }
+<span class="nc bnc" id="L575" title="All 4 branches missed.">        String specific = pos == 0 ? compoundBegin : pos == 1 ? compoundMiddle : compoundEnd;</span>
+<span class="nc bnc" id="L576" title="All 6 branches missed.">        return compoundFlag != null &amp;&amp; simple(p, compoundFlag, true)</span>
+<span class="nc bnc" id="L577" title="All 2 branches missed.">                || specific != null &amp;&amp; simple(p, specific, true);</span>
+    }
+
+    private boolean compound(String w, int from, int count) {
+<span class="pc bpc" id="L581" title="6 of 8 branches missed.">        if (compoundFlag == null &amp;&amp; compoundBegin == null</span>
+                || compoundWordMax &gt; 0 &amp;&amp; count &gt;= compoundWordMax) {
+<span class="fc" id="L583">            return false;</span>
+        }
+<span class="nc bnc" id="L585" title="All 2 branches missed.">        for (int i = from + compoundMin; i &lt;= w.length() - compoundMin; i++) {</span>
+<span class="nc bnc" id="L586" title="All 4 branches missed.">            if (!part(w.substring(from, i), count == 0 ? 0 : 1)) {</span>
+<span class="nc" id="L587">                continue;</span>
+            }
+<span class="nc bnc" id="L589" title="All 4 branches missed.">            boolean lastOk = compoundWordMax == 0 || count + 2 &lt;= compoundWordMax;</span>
+<span class="nc bnc" id="L590" title="All 6 branches missed.">            if (lastOk &amp;&amp; part(w.substring(i), 2) || compound(w, i, count + 1)) {</span>
+<span class="nc" id="L591">                return true;</span>
+            }
+        }
+<span class="nc" id="L594">        return false;</span>
+    }
+
+    private static String convert(List&lt;String[]&gt; table, String w) {
+<span class="pc bpc" id="L598" title="1 of 2 branches missed.">        if (table.isEmpty()) {</span>
+<span class="fc" id="L599">            return w;</span>
+        }
+<span class="nc" id="L601">        StringBuilder b = new StringBuilder();</span>
+<span class="nc" id="L602">        int i = 0;</span>
+<span class="nc bnc" id="L603" title="All 2 branches missed.">        while (i &lt; w.length()) {</span>
+<span class="nc" id="L604">            String[] best = null;</span>
+<span class="nc bnc" id="L605" title="All 2 branches missed.">            for (String[] r : table) {</span>
+<span class="nc bnc" id="L606" title="All 6 branches missed.">                if (r[0].length() &gt; 0 &amp;&amp; w.startsWith(r[0], i)</span>
+<span class="nc bnc" id="L607" title="All 2 branches missed.">                        &amp;&amp; (best == null || r[0].length() &gt; best[0].length())) {</span>
+<span class="nc" id="L608">                    best = r;</span>
+                }
+<span class="nc" id="L610">            }</span>
+<span class="nc bnc" id="L611" title="All 2 branches missed.">            if (best == null) {</span>
+<span class="nc" id="L612">                b.append(w.charAt(i));</span>
+<span class="nc" id="L613">                i++;</span>
+            } else {
+<span class="nc" id="L615">                b.append(best[1]);</span>
+<span class="nc" id="L616">                i += best[0].length();</span>
+            }
+<span class="nc" id="L618">        }</span>
+<span class="nc" id="L619">        return b.toString();</span>
+    }
+
+    /// Short words that often run into the next word (leading) or the one before (trailing):
+    /// a missing space next to one ranks before other splits in `suggest`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `leading`: words that run into the next word, or null
+    ///
+    /// - `trailing`: words that run into the previous one, or null
+    public void setSplitWords(Set&lt;String&gt; leading, Set&lt;String&gt; trailing) {
+<span class="nc bnc" id="L631" title="All 2 branches missed.">        leadingWords = leading == null ? new HashSet&lt;String&gt;() : leading;</span>
+<span class="nc bnc" id="L632" title="All 2 branches missed.">        trailingWords = trailing == null ? new HashSet&lt;String&gt;() : trailing;</span>
+<span class="nc" id="L633">    }</span>
+
+    /// Is the word correct? A capitalized or all capitals word is also accepted in lower case
+    /// (sentence starts, headings), but not the reverse: a name listed capitalized is wrong in
+    /// lower case.
+    ///
+    /// #### Parameters
+    ///
+    /// - `word`: the word
+    ///
+    /// #### Returns
+    ///
+    /// true when it is spelled correctly
+    public boolean check(String word) {
+<span class="fc" id="L647">        String w = convert(iconv, word);</span>
+<span class="pc bpc" id="L648" title="1 of 2 branches missed.">        if (w.length() == 0) {</span>
+<span class="nc" id="L649">            return false;</span>
+        }
+<span class="fc bfc" id="L651" title="All 2 branches covered.">        if (lookup(w)) {</span>
+<span class="fc" id="L652">            return true;</span>
+        }
+<span class="fc" id="L654">        String l = lower(w);</span>
+<span class="fc bfc" id="L655" title="All 2 branches covered.">        if (!l.equals(w)) {</span>
+<span class="fc bfc" id="L656" title="All 2 branches covered.">            if (lookup(l)) {</span>
+<span class="fc" id="L657">                return true;</span>
+            }
+<span class="fc" id="L659">            String cap = capitalize(l);</span>
+<span class="pc bpc" id="L660" title="1 of 4 branches missed.">            return !cap.equals(w) &amp;&amp; lookup(cap);</span>
+        }
+<span class="fc" id="L662">        return false;</span>
+    }
+
+    /// Candidate collector: suggestion to {cost, order found}.
+    private final class Collector {
+        final String input;
+<span class="fc" id="L668">        final Set&lt;String&gt; tested = new HashSet&lt;String&gt;();</span>
+<span class="fc" id="L669">        final Map&lt;String, int[]&gt; found = new HashMap&lt;String, int[]&gt;();</span>
+        int seq;
+
+<span class="fc" id="L672">        Collector(String input) {</span>
+<span class="fc" id="L673">            this.input = input;</span>
+<span class="fc" id="L674">        }</span>
+
+        void offer(String cand, int baseCost) {
+<span class="pc bpc" id="L677" title="2 of 6 branches missed.">            if (cand.length() == 0 || cand.equals(input) || !tested.add(cand)) {</span>
+<span class="fc" id="L678">                return;</span>
+            }
+<span class="fc" id="L680">            int cost = baseCost;</span>
+<span class="fc" id="L681">            StringBuilder b = new StringBuilder();</span>
+<span class="fc bfc" id="L682" title="All 2 branches covered.">            for (String part : split(cand, ' ')) {</span>
+                String w;
+<span class="pc bpc" id="L684" title="1 of 4 branches missed.">                if (part.length() &gt; 0 &amp;&amp; lookup(convert(iconv, part))) {</span>
+<span class="fc" id="L685">                    w = part;</span>
+                } else {
+<span class="fc" id="L687">                    String c = capitalize(part);</span>
+<span class="pc bpc" id="L688" title="2 of 4 branches missed.">                    if (part.length() == 0 || !lookup(convert(iconv, c))) {</span>
+<span class="fc" id="L689">                        return;</span>
+                    }
+<span class="nc" id="L691">                    w = c;</span>
+                    // a name ranks after a common word at the same distance
+<span class="nc" id="L693">                    cost++;</span>
+                }
+<span class="fc bfc" id="L695" title="All 2 branches covered.">                if (b.length() &gt; 0) {</span>
+<span class="fc" id="L696">                    b.append(' ');</span>
+                }
+<span class="fc" id="L698">                b.append(w);</span>
+<span class="fc" id="L699">            }</span>
+<span class="pc bpc" id="L700" title="1 of 2 branches missed.">            if (suggestable(cand)) {</span>
+<span class="fc" id="L701">                keep(b.toString(), cost);</span>
+            }
+<span class="fc" id="L703">        }</span>
+
+        void keep(String text, int cost) {
+<span class="fc" id="L706">            seq++;</span>
+<span class="fc" id="L707">            int[] e = found.get(text);</span>
+<span class="pc bpc" id="L708" title="3 of 4 branches missed.">            if (e == null || cost &lt; e[0]) {</span>
+<span class="pc bpc" id="L709" title="1 of 2 branches missed.">                found.put(text, new int[] {cost, e == null ? seq : e[1]});</span>
+            }
+<span class="fc" id="L711">        }</span>
+
+        int countWithin(int cost) {
+<span class="fc" id="L714">            int n = 0;</span>
+<span class="fc bfc" id="L715" title="All 2 branches covered.">            for (int[] e : found.values()) {</span>
+<span class="fc bfc" id="L716" title="All 2 branches covered.">                if (e[0] &lt;= cost) {</span>
+<span class="fc" id="L717">                    n++;</span>
+                }
+<span class="fc" id="L719">            }</span>
+<span class="fc" id="L720">            return n;</span>
+        }
+    }
+
+    /// False for a word whose every root entry carries the NOSUGGEST flag: such words are
+    /// accepted when typed but never offered.
+    private boolean suggestable(String cand) {
+<span class="pc bpc" id="L727" title="1 of 2 branches missed.">        if (noSuggest == null) {</span>
+<span class="fc" id="L728">            return true;</span>
+        }
+<span class="nc bnc" id="L730" title="All 2 branches missed.">        for (String part : split(cand, ' ')) {</span>
+<span class="nc bnc" id="L731" title="All 2 branches missed.">            for (String form : new String[] {part, capitalize(part)}) {</span>
+<span class="nc" id="L732">                List&lt;String[]&gt; list = roots.get(form);</span>
+<span class="nc bnc" id="L733" title="All 2 branches missed.">                if (list == null) {</span>
+<span class="nc" id="L734">                    continue;</span>
+                }
+<span class="nc" id="L736">                boolean any = false;</span>
+<span class="nc bnc" id="L737" title="All 2 branches missed.">                for (String[] fl : list) {</span>
+<span class="nc bnc" id="L738" title="All 2 branches missed.">                    any |= !has(fl, noSuggest);</span>
+<span class="nc" id="L739">                }</span>
+<span class="nc bnc" id="L740" title="All 2 branches missed.">                if (!any) {</span>
+<span class="nc" id="L741">                    return false;</span>
+                }
+            }
+<span class="nc" id="L744">        }</span>
+<span class="nc" id="L745">        return true;</span>
+    }
+
+    private static boolean ascii(char c) {
+<span class="fc bfc" id="L749" title="All 2 branches covered.">        return c &lt; 128;</span>
+    }
+
+    private static int mapCost(char from, char to) {
+<span class="pc bpc" id="L753" title="2 of 4 branches missed.">        if (ascii(from) &amp;&amp; !ascii(to)) {</span>
+<span class="fc" id="L754">            return COST_ADD_DIACRITIC;</span>
+        }
+<span class="nc bnc" id="L756" title="All 4 branches missed.">        if (!ascii(from) &amp;&amp; ascii(to)) {</span>
+<span class="nc" id="L757">            return COST_DROP_DIACRITIC;</span>
+        }
+<span class="nc" id="L759">        return COST_OTHER_MAP;</span>
+    }
+
+    private String alternatives(char c) {
+<span class="fc" id="L763">        StringBuilder b = new StringBuilder();</span>
+<span class="fc bfc" id="L764" title="All 2 branches covered.">        for (String g : map) {</span>
+<span class="fc bfc" id="L765" title="All 2 branches covered.">            if (g.indexOf(c) &lt; 0) {</span>
+<span class="fc" id="L766">                continue;</span>
+            }
+<span class="fc bfc" id="L768" title="All 2 branches covered.">            for (int i = 0; i &lt; g.length(); i++) {</span>
+<span class="fc" id="L769">                char x = g.charAt(i);</span>
+<span class="pc bpc" id="L770" title="3 of 8 branches missed.">                if (x != c &amp;&amp; x != '(' &amp;&amp; x != ')' &amp;&amp; b.indexOf(String.valueOf(x)) &lt; 0) {</span>
+<span class="fc" id="L771">                    b.append(x);</span>
+                }
+            }
+<span class="fc" id="L774">        }</span>
+<span class="fc" id="L775">        return b.toString();</span>
+    }
+
+    private void mapVariants(char[] chars, String[] alts, int i, int changes, int cost, char[] buf,
+            List&lt;Object[]&gt; out) {
+<span class="pc bpc" id="L780" title="1 of 2 branches missed.">        if (out.size() &gt;= MAX_MAP_VARIANTS) {</span>
+<span class="nc" id="L781">            return;</span>
+        }
+<span class="fc bfc" id="L783" title="All 2 branches covered.">        if (i == chars.length) {</span>
+<span class="fc bfc" id="L784" title="All 2 branches covered.">            if (changes &gt; 0) {</span>
+<span class="fc" id="L785">                out.add(new Object[] {new String(buf), Integer.valueOf(cost)});</span>
+            }
+<span class="fc" id="L787">            return;</span>
+        }
+<span class="fc" id="L789">        buf[i] = chars[i];</span>
+<span class="fc" id="L790">        mapVariants(chars, alts, i + 1, changes, cost, buf, out);</span>
+<span class="pc bpc" id="L791" title="1 of 2 branches missed.">        if (changes &gt;= MAX_MAP_CHANGES) {</span>
+<span class="nc" id="L792">            return;</span>
+        }
+<span class="fc bfc" id="L794" title="All 2 branches covered.">        for (int k = 0; k &lt; alts[i].length(); k++) {</span>
+<span class="fc" id="L795">            buf[i] = alts[i].charAt(k);</span>
+<span class="fc" id="L796">            mapVariants(chars, alts, i + 1, changes + 1, cost + mapCost(chars[i], buf[i]), buf,</span>
+                    out);
+        }
+<span class="fc" id="L799">        buf[i] = chars[i];</span>
+<span class="fc" id="L800">    }</span>
+
+    /// Suggestions for a misspelled word, best first: a case change, `MAP` slips (a missing
+    /// diacritic first), `REP` confusions, a missing space, one typo with the `TRY` letters,
+    /// and when those find too few, the dictionary words that start like it within two typos.
+    ///
+    /// #### Parameters
+    ///
+    /// - `word`: the misspelled word
+    ///
+    /// - `max`: the most suggestions to return
+    ///
+    /// #### Returns
+    ///
+    /// the suggestions, in the case the word was written in
+    public List&lt;String&gt; suggest(String word, int max) {
+<span class="fc" id="L816">        String w = convert(iconv, word.trim());</span>
+<span class="fc" id="L817">        List&lt;String&gt; res = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L818">        int n = w.length();</span>
+<span class="pc bpc" id="L819" title="4 of 8 branches missed.">        if (n == 0 || n &gt; 40 || max &lt;= 0 || w.indexOf(' ') &gt;= 0) {</span>
+<span class="nc" id="L820">            return res;</span>
+        }
+<span class="fc" id="L822">        String input = lower(w);</span>
+<span class="fc bfc" id="L823" title="All 2 branches covered.">        boolean initial = Character.isUpperCase(w.charAt(0))</span>
+<span class="pc bpc" id="L824" title="1 of 2 branches missed.">                &amp;&amp; lower(w.substring(1)).equals(w.substring(1));</span>
+<span class="pc bpc" id="L825" title="4 of 6 branches missed.">        boolean upperCase = n &gt; 1 &amp;&amp; upper(w).equals(w) &amp;&amp; !input.equals(w);</span>
+<span class="fc" id="L826">        Collector col = new Collector(input);</span>
+<span class="pc bpc" id="L827" title="3 of 4 branches missed.">        if (lookup(input) &amp;&amp; !w.equals(input)) {</span>
+<span class="nc" id="L828">            col.keep(input, COST_CASE);</span>
+<span class="pc bpc" id="L829" title="3 of 4 branches missed.">        } else if (lookup(capitalize(input)) &amp;&amp; !w.equals(capitalize(input))) {</span>
+<span class="nc" id="L830">            col.keep(capitalize(input), COST_CASE);</span>
+        }
+<span class="fc" id="L832">        char[] chars = input.toCharArray();</span>
+<span class="fc" id="L833">        String[] alts = new String[n];</span>
+<span class="fc bfc" id="L834" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L835">            alts[i] = alternatives(chars[i]);</span>
+        }
+<span class="fc" id="L837">        List&lt;Object[]&gt; variants = new ArrayList&lt;Object[]&gt;();</span>
+<span class="fc" id="L838">        mapVariants(chars, alts, 0, 0, 0, new char[n], variants);</span>
+<span class="fc bfc" id="L839" title="All 2 branches covered.">        for (Object[] v : variants) {</span>
+<span class="fc" id="L840">            col.offer((String) v[0], ((Integer) v[1]).intValue());</span>
+<span class="fc" id="L841">        }</span>
+<span class="fc bfc" id="L842" title="All 2 branches covered.">        for (String[] r : rep) {</span>
+<span class="pc bpc" id="L843" title="1 of 2 branches missed.">            if (r[0].length() == 0) {</span>
+<span class="nc" id="L844">                continue;</span>
+            }
+<span class="fc bfc" id="L846" title="All 2 branches covered.">            for (int i = input.indexOf(r[0]); i &gt;= 0; i = input.indexOf(r[0], i + 1)) {</span>
+<span class="fc" id="L847">                col.offer(input.substring(0, i) + r[1] + input.substring(i + r[0].length()),</span>
+                        COST_REP);
+            }
+<span class="fc" id="L850">        }</span>
+<span class="fc" id="L851">        splits(col, input);</span>
+<span class="fc" id="L852">        typos(col, input, chars);</span>
+<span class="pc bpc" id="L853" title="1 of 2 branches missed.">        if (col.countWithin(COST_MISTYPE) &lt; max) {</span>
+<span class="fc" id="L854">            scan(col, input);</span>
+        }
+<span class="fc" id="L856">        List&lt;Map.Entry&lt;String, int[]&gt;&gt; found =</span>
+<span class="fc" id="L857">                new ArrayList&lt;Map.Entry&lt;String, int[]&gt;&gt;(col.found.entrySet());</span>
+<span class="fc" id="L858">        Collections.sort(found, new ByCost());</span>
+<span class="fc bfc" id="L859" title="All 2 branches covered.">        for (Map.Entry&lt;String, int[]&gt; e : found) {</span>
+<span class="fc" id="L860">            String s = e.getKey();</span>
+<span class="fc bfc" id="L861" title="All 2 branches covered.">            if (initial) {</span>
+<span class="fc" id="L862">                s = capitalize(s);</span>
+<span class="pc bpc" id="L863" title="1 of 2 branches missed.">            } else if (upperCase) {</span>
+<span class="nc" id="L864">                s = upper(s);</span>
+            }
+<span class="fc" id="L866">            s = convert(oconv, s);</span>
+<span class="pc bpc" id="L867" title="2 of 4 branches missed.">            if (!s.equals(w) &amp;&amp; !res.contains(s)) {</span>
+<span class="fc" id="L868">                res.add(s);</span>
+            }
+<span class="pc bpc" id="L870" title="1 of 2 branches missed.">            if (res.size() &gt;= max) {</span>
+<span class="nc" id="L871">                break;</span>
+            }
+<span class="fc" id="L873">        }</span>
+<span class="fc" id="L874">        return res;</span>
+    }
+
+    private void splits(Collector col, String input) {
+<span class="fc" id="L878">        int n = input.length();</span>
+<span class="fc bfc" id="L879" title="All 2 branches covered.">        for (int i = 1; i &lt; n; i++) {</span>
+<span class="fc" id="L880">            String a = input.substring(0, i);</span>
+<span class="fc" id="L881">            String b = input.substring(i);</span>
+            int cost;
+<span class="pc bpc" id="L883" title="3 of 4 branches missed.">            if (leadingWords.contains(a) &amp;&amp; b.length() &gt;= 3</span>
+<span class="pc bpc" id="L884" title="1 of 4 branches missed.">                    || a.length() &gt;= 3 &amp;&amp; trailingWords.contains(b)) {</span>
+<span class="nc" id="L885">                cost = COST_SPLIT;</span>
+<span class="fc bfc" id="L886" title="All 4 branches covered.">            } else if (a.length() &gt;= 3 &amp;&amp; b.length() &gt;= 3) {</span>
+<span class="fc" id="L887">                cost = COST_SPLIT_RARE;</span>
+            } else {
+                continue;
+            }
+<span class="fc" id="L891">            col.offer(a + &quot; &quot; + b, cost);</span>
+        }
+<span class="fc" id="L893">    }</span>
+
+    private void typos(Collector col, String input, char[] chars) {
+<span class="fc" id="L896">        int n = chars.length;</span>
+<span class="fc" id="L897">        StringBuilder letters = new StringBuilder();</span>
+<span class="fc bfc" id="L898" title="All 2 branches covered.">        for (int i = 0; i &lt; tryChars.length(); i++) {</span>
+<span class="pc bpc" id="L899" title="1 of 2 branches missed.">            if (Character.isLowerCase(tryChars.charAt(i))) {</span>
+<span class="fc" id="L900">                letters.append(tryChars.charAt(i));</span>
+            }
+        }
+<span class="fc bfc" id="L903" title="All 2 branches covered.">        String t = letters.length() &gt; 0 ? letters.toString() : &quot;abcdefghijklmnopqrstuvwxyz&quot;;</span>
+<span class="fc bfc" id="L904" title="All 2 branches covered.">        for (int i = 0; i + 1 &lt; n; i++) {</span>
+<span class="fc bfc" id="L905" title="All 2 branches covered.">            if (chars[i] != chars[i + 1]) {</span>
+<span class="fc" id="L906">                col.offer(input.substring(0, i) + chars[i + 1] + chars[i] + input.substring(i + 2),</span>
+                        COST_SWAP);
+            }
+        }
+<span class="fc bfc" id="L910" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L911">            col.offer(input.substring(0, i) + input.substring(i + 1), COST_DROP_OR_ADD);</span>
+        }
+<span class="fc bfc" id="L913" title="All 2 branches covered.">        for (int i = 0; i &lt;= n; i++) {</span>
+<span class="fc bfc" id="L914" title="All 2 branches covered.">            for (int k = 0; k &lt; t.length(); k++) {</span>
+<span class="fc" id="L915">                col.offer(input.substring(0, i) + t.charAt(k) + input.substring(i),</span>
+                        COST_DROP_OR_ADD);
+            }
+        }
+<span class="fc bfc" id="L919" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc bfc" id="L920" title="All 2 branches covered.">            for (int k = 0; k &lt; t.length(); k++) {</span>
+<span class="fc bfc" id="L921" title="All 2 branches covered.">                if (chars[i] != t.charAt(k)) {</span>
+<span class="fc" id="L922">                    col.offer(input.substring(0, i) + t.charAt(k) + input.substring(i + 1),</span>
+                            COST_MISTYPE);
+                }
+            }
+        }
+<span class="fc" id="L927">    }</span>
+
+    private static final class ByCost implements Comparator&lt;Map.Entry&lt;String, int[]&gt;&gt; {
+        @Override
+        public int compare(Map.Entry&lt;String, int[]&gt; x, Map.Entry&lt;String, int[]&gt; y) {
+<span class="fc" id="L932">            int[] a = x.getValue();</span>
+<span class="fc" id="L933">            int[] b = y.getValue();</span>
+<span class="pc bpc" id="L934" title="1 of 2 branches missed.">            return a[0] != b[0] ? a[0] - b[0] : a[1] - b[1];</span>
+        }
+    }
+
+    private static final class ByShared implements Comparator&lt;Object[]&gt; {
+        @Override
+        public int compare(Object[] x, Object[] y) {
+<span class="fc" id="L941">            return ((Integer) y[1]).intValue() - ((Integer) x[1]).intValue();</span>
+        }
+    }
+
+    private char fold(char c) {
+<span class="fc bfc" id="L946" title="All 2 branches covered.">        for (String g : map) {</span>
+<span class="fc bfc" id="L947" title="All 2 branches covered.">            if (g.indexOf(c) &gt;= 0) {</span>
+<span class="pc bpc" id="L948" title="1 of 2 branches missed.">                for (int i = 0; i &lt; g.length(); i++) {</span>
+<span class="fc" id="L949">                    char x = g.charAt(i);</span>
+<span class="pc bpc" id="L950" title="3 of 6 branches missed.">                    if (ascii(x) &amp;&amp; x != '(' &amp;&amp; x != ')') {</span>
+<span class="fc" id="L951">                        return x;</span>
+                    }
+                }
+            }
+<span class="fc" id="L955">        }</span>
+<span class="fc" id="L956">        return c;</span>
+    }
+
+    private void scan(Collector col, String input) {
+<span class="fc" id="L960">        char first = fold(input.charAt(0));</span>
+<span class="fc" id="L961">        List&lt;Object[]&gt; best = new ArrayList&lt;Object[]&gt;();</span>
+<span class="fc bfc" id="L962" title="All 2 branches covered.">        for (String r : roots.keySet()) {</span>
+<span class="pc bpc" id="L963" title="1 of 4 branches missed.">            if (r.length() == 0 || fold(Character.toLowerCase(r.charAt(0))) != first</span>
+<span class="fc bfc" id="L964" title="All 2 branches covered.">                    || Math.abs(r.length() - input.length()) &gt; 2) {</span>
+<span class="fc" id="L965">                continue;</span>
+            }
+<span class="fc" id="L967">            int shared = 0;</span>
+<span class="fc bfc" id="L968" title="All 2 branches covered.">            for (int i = 0; i + 1 &lt; input.length(); i++) {</span>
+<span class="fc bfc" id="L969" title="All 2 branches covered.">                if (r.indexOf(input.substring(i, i + 2)) &gt;= 0) {</span>
+<span class="fc" id="L970">                    shared++;</span>
+                }
+            }
+<span class="fc" id="L973">            best.add(new Object[] {r, Integer.valueOf(shared)});</span>
+<span class="fc" id="L974">        }</span>
+<span class="fc" id="L975">        Collections.sort(best, new ByShared());</span>
+<span class="pc bpc" id="L976" title="1 of 4 branches missed.">        for (int k = 0; k &lt; best.size() &amp;&amp; k &lt; SCAN_STEMS; k++) {</span>
+<span class="fc" id="L977">            String r = (String) best.get(k)[0];</span>
+<span class="fc" id="L978">            String l = lower(r);</span>
+<span class="fc" id="L979">            int d = weightedDistance(input, l, 4);</span>
+<span class="fc bfc" id="L980" title="All 2 branches covered.">            if (d &lt;= 4) {</span>
+<span class="fc" id="L981">                col.offer(l, COST_SCAN + d);</span>
+            }
+        }
+<span class="fc" id="L984">    }</span>
+
+    /// Damerau distance in half steps: a typo costs 2, a MAP (diacritic) slip 1.
+    private int weightedDistance(String a, String b, int limit) {
+<span class="fc" id="L988">        int m = a.length();</span>
+<span class="fc" id="L989">        int n = b.length();</span>
+<span class="pc bpc" id="L990" title="1 of 2 branches missed.">        if (Math.abs(m - n) * 2 &gt; limit) {</span>
+<span class="nc" id="L991">            return limit + 1;</span>
+        }
+<span class="fc" id="L993">        int[][] d = new int[m + 1][n + 1];</span>
+<span class="fc bfc" id="L994" title="All 2 branches covered.">        for (int i = 0; i &lt;= m; i++) {</span>
+<span class="fc" id="L995">            d[i][0] = 2 * i;</span>
+        }
+<span class="fc bfc" id="L997" title="All 2 branches covered.">        for (int j = 0; j &lt;= n; j++) {</span>
+<span class="fc" id="L998">            d[0][j] = 2 * j;</span>
+        }
+<span class="fc bfc" id="L1000" title="All 2 branches covered.">        for (int i = 1; i &lt;= m; i++) {</span>
+<span class="fc bfc" id="L1001" title="All 2 branches covered.">            for (int j = 1; j &lt;= n; j++) {</span>
+<span class="fc" id="L1002">                char x = a.charAt(i - 1);</span>
+<span class="fc" id="L1003">                char y = b.charAt(j - 1);</span>
+<span class="fc bfc" id="L1004" title="All 4 branches covered.">                int sub = x == y ? 0 : fold(x) == fold(y) ? 1 : 2;</span>
+<span class="fc" id="L1005">                int v = Math.min(Math.min(d[i - 1][j] + 2, d[i][j - 1] + 2), d[i - 1][j - 1] + sub);</span>
+<span class="fc bfc" id="L1006" title="All 8 branches covered.">                if (i &gt; 1 &amp;&amp; j &gt; 1 &amp;&amp; x == b.charAt(j - 2) &amp;&amp; a.charAt(i - 2) == y) {</span>
+<span class="fc" id="L1007">                    v = Math.min(v, d[i - 2][j - 2] + 2);</span>
+                }
+<span class="fc" id="L1009">                d[i][j] = v;</span>
+            }
+        }
+<span class="fc" id="L1012">        return d[m][n];</span>
+    }
+
+    /// The number of words in the word list, before affixes.
+    ///
+    /// #### Returns
+    ///
+    /// the root count
+    public int size() {
+<span class="fc" id="L1021">        return roots.size();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

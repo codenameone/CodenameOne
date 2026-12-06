@@ -1,0 +1,370 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MentionField.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">MentionField.java</span></div><h1>MentionField.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.Button;
+import com.codename1.ui.Container;
+import com.codename1.ui.TextArea;
+import com.codename1.ui.TextField;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.DataChangedListener;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.util.EventDispatcher;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A text field that suggests people (or tags, or channels) as the user types
+/// an `@` mention, and completes the name when one is tapped.
+///
+/// ![A text field suggesting names after an at sign](https://www.codenameone.com/developer-guide/img/generated/components-mention-field.png)
+///
+/// ```java
+/// Form form = new Form(&quot;Comment&quot;, BoxLayout.y());
+/// MentionField comment = new MentionField();
+/// comment.setCandidates(&quot;Ada Lovelace&quot;, &quot;Alan Turing&quot;, &quot;Grace Hopper&quot;);
+/// comment.getTextField().setHint(&quot;Write a comment&quot;);
+/// form.add(comment);
+/// form.show();
+/// // later
+/// java.util.List&lt;String&gt; notify = comment.getMentions();
+/// ```
+///
+/// The suggestions show under the field, in the layout, while the word at the
+/// cursor starts with the trigger (`@` by default, see `#setTrigger(char)`)
+/// and matches a candidate: one whose name, or any word of it, starts with
+/// what was typed after the trigger, ignoring case. Picking one replaces that
+/// word with the trigger, the name and a space. A trigger in the middle of a
+/// word, as in an email address, does not start a mention.
+///
+/// For a directory too large to list up front, override `#suggest(String)`.
+///
+/// UIIDs: `MentionField` for the container, `MentionFieldSuggestions` for the
+/// list and `MentionFieldSuggestion` for each row, falling back to
+/// `TextField`, `Container` and a `Label` look.
+public class MentionField extends Container {
+<span class="fc" id="L68">    private final TextField field = new TextField();</span>
+<span class="fc" id="L69">    private final Container suggestions = new Container(BoxLayout.y());</span>
+<span class="fc" id="L70">    private final List&lt;String&gt; candidates = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L71">    private final List&lt;String&gt; mentions = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L72">    private final EventDispatcher listeners = new EventDispatcher();</span>
+<span class="fc" id="L73">    private char trigger = '@';</span>
+<span class="fc" id="L74">    private int maxSuggestions = 5;</span>
+<span class="fc" id="L75">    private int tokenStart = -1;</span>
+<span class="fc" id="L76">    private int tokenEnd = -1;</span>
+    private boolean picking;
+
+    /// An empty mention field.
+    public MentionField() {
+<span class="fc" id="L81">        super(BoxLayout.y());</span>
+<span class="fc" id="L82">        setUIID(&quot;MentionField&quot;);</span>
+<span class="fc" id="L83">        suggestions.setUIID(themed(&quot;MentionFieldSuggestions&quot;, &quot;Container&quot;));</span>
+<span class="fc" id="L84">        suggestions.setHidden(true);</span>
+<span class="fc" id="L85">        field.addDataChangedListener(new DataChangedListener() {</span>
+            @Override
+            public void dataChanged(int type, int index) {
+<span class="fc" id="L88">                updateSuggestions();</span>
+<span class="fc" id="L89">            }</span>
+        });
+<span class="fc" id="L91">        add(field).add(suggestions);</span>
+<span class="fc" id="L92">    }</span>
+
+    @Override
+    protected void initUnselectedStyle(Style unselectedStyle) {
+<span class="fc" id="L96">        super.initUnselectedStyle(unselectedStyle);</span>
+<span class="pc bpc" id="L97" title="2 of 4 branches missed.">        if (unselectedStyle != null &amp;&amp; !getUIManager().isThemeStyleDefined(getUIID())) {</span>
+<span class="fc" id="L98">            unselectedStyle.setBgTransparency(0);</span>
+        }
+<span class="fc" id="L100">    }</span>
+
+    private String themed(String uiid, String fallback) {
+<span class="pc bpc" id="L103" title="1 of 2 branches missed.">        return getUIManager().isThemeStyleDefined(uiid) ? uiid : fallback;</span>
+    }
+
+    /// The text field the user types into.
+    ///
+    /// #### Returns
+    ///
+    /// the field
+    public TextField getTextField() {
+<span class="nc" id="L112">        return field;</span>
+    }
+
+    /// The field's text.
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    public String getText() {
+<span class="fc" id="L121">        return field.getText();</span>
+    }
+
+    /// Sets the field's text and updates the suggestions for its last word.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text
+    public void setText(String text) {
+<span class="fc" id="L130">        field.setText(text);</span>
+<span class="fc" id="L131">        updateSuggestions();</span>
+<span class="fc" id="L132">    }</span>
+
+    /// Sets the names offered.
+    ///
+    /// #### Parameters
+    ///
+    /// - `names`: the candidates
+    public void setCandidates(String... names) {
+<span class="fc" id="L140">        candidates.clear();</span>
+<span class="pc bpc" id="L141" title="1 of 2 branches missed.">        if (names != null) {</span>
+<span class="fc bfc" id="L142" title="All 2 branches covered.">            for (String n : names) {</span>
+<span class="fc" id="L143">                candidates.add(n);</span>
+            }
+        }
+<span class="fc" id="L146">        updateSuggestions();</span>
+<span class="fc" id="L147">    }</span>
+
+    /// The character that starts a mention.
+    ///
+    /// #### Returns
+    ///
+    /// `@` by default
+    public char getTrigger() {
+<span class="nc" id="L155">        return trigger;</span>
+    }
+
+    /// Sets the character that starts a mention, such as `#` for tags.
+    ///
+    /// #### Parameters
+    ///
+    /// - `trigger`: the trigger character
+    public void setTrigger(char trigger) {
+<span class="nc" id="L164">        this.trigger = trigger;</span>
+<span class="nc" id="L165">        updateSuggestions();</span>
+<span class="nc" id="L166">    }</span>
+
+    /// Sets how many suggestions show at most.
+    ///
+    /// #### Parameters
+    ///
+    /// - `max`: the limit, 5 by default
+    public void setMaxSuggestions(int max) {
+<span class="nc" id="L174">        maxSuggestions = Math.max(1, max);</span>
+<span class="nc" id="L175">        updateSuggestions();</span>
+<span class="nc" id="L176">    }</span>
+
+    /// The names the user picked from the suggestions that are still in the
+    /// text, in the order picked.
+    ///
+    /// #### Returns
+    ///
+    /// the mentioned names
+    public List&lt;String&gt; getMentions() {
+<span class="fc" id="L185">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="pc bpc" id="L186" title="1 of 2 branches missed.">        String text = field.getText() == null ? &quot;&quot; : field.getText();</span>
+        // Filtered into the copy only: a name deleted and typed back is found again.
+<span class="fc bfc" id="L188" title="All 2 branches covered.">        for (String m : mentions) {</span>
+<span class="pc bpc" id="L189" title="1 of 4 branches missed.">            if (!out.contains(m) &amp;&amp; containsMention(text, trigger + m)) {</span>
+<span class="fc" id="L190">                out.add(m);</span>
+            }
+<span class="fc" id="L192">        }</span>
+<span class="fc" id="L193">        return out;</span>
+    }
+
+    /// True when `token` appears with a word boundary on both sides, so a
+    /// picked &quot;@Ann&quot; is not found inside &quot;@Anna&quot; or &quot;x@Ann&quot;.
+    private static boolean containsMention(String text, String token) {
+<span class="fc" id="L199">        int from = 0;</span>
+        while (true) {
+<span class="fc" id="L201">            int i = text.indexOf(token, from);</span>
+<span class="fc bfc" id="L202" title="All 2 branches covered.">            if (i &lt; 0) {</span>
+<span class="fc" id="L203">                return false;</span>
+            }
+<span class="fc" id="L205">            int end = i + token.length();</span>
+<span class="pc bpc" id="L206" title="1 of 4 branches missed.">            boolean startOk = i == 0 || Character.isWhitespace(text.charAt(i - 1));</span>
+<span class="pc bpc" id="L207" title="1 of 4 branches missed.">            boolean endOk = end == text.length() || !Character.isLetterOrDigit(text.charAt(end));</span>
+<span class="pc bpc" id="L208" title="1 of 4 branches missed.">            if (startOk &amp;&amp; endOk) {</span>
+<span class="fc" id="L209">                return true;</span>
+            }
+<span class="fc" id="L211">            from = i + 1;</span>
+<span class="fc" id="L212">        }</span>
+    }
+
+    /// Adds a listener called when the user picks a suggestion.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addActionListener(ActionListener l) {
+<span class="nc" id="L221">        listeners.addListener(l);</span>
+<span class="nc" id="L222">    }</span>
+
+    /// Removes a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeActionListener(ActionListener l) {
+<span class="nc" id="L230">        listeners.removeListener(l);</span>
+<span class="nc" id="L231">    }</span>
+
+    /// True while the suggestion list shows.
+    ///
+    /// #### Returns
+    ///
+    /// whether suggestions are visible
+    public boolean isShowingSuggestions() {
+<span class="fc bfc" id="L239" title="All 2 branches covered.">        return !suggestions.isHidden();</span>
+    }
+
+    /// The suggestions for what was typed after the trigger. Override to query
+    /// a server or a large directory; the default matches the candidates.
+    ///
+    /// #### Parameters
+    ///
+    /// - `query`: the text after the trigger, possibly empty
+    ///
+    /// #### Returns
+    ///
+    /// the names to offer, best first
+    protected List&lt;String&gt; suggest(String query) {
+<span class="fc" id="L253">        List&lt;String&gt; out = new ArrayList&lt;String&gt;();</span>
+<span class="pc bpc" id="L254" title="1 of 4 branches missed.">        for (int i = 0; i &lt; candidates.size() &amp;&amp; out.size() &lt; maxSuggestions; i++) {</span>
+<span class="fc" id="L255">            String c = candidates.get(i);</span>
+<span class="fc bfc" id="L256" title="All 2 branches covered.">            if (matches(c, query)) {</span>
+<span class="fc" id="L257">                out.add(c);</span>
+            }
+        }
+<span class="fc" id="L260">        return out;</span>
+    }
+
+    /// True when the name, or a word of it, starts with the query, ignoring case.
+    static boolean matches(String name, String query) {
+<span class="fc bfc" id="L265" title="All 2 branches covered.">        if (query.length() == 0) {</span>
+<span class="fc" id="L266">            return true;</span>
+        }
+<span class="fc bfc" id="L268" title="All 2 branches covered.">        for (int i = 0; i &lt; name.length(); i++) {</span>
+<span class="fc bfc" id="L269" title="All 4 branches covered.">            boolean wordStart = i == 0 || name.charAt(i - 1) == ' ';</span>
+<span class="fc bfc" id="L270" title="All 4 branches covered.">            if (wordStart &amp;&amp; name.regionMatches(true, i, query, 0, query.length())) {</span>
+<span class="fc" id="L271">                return true;</span>
+            }
+        }
+<span class="fc" id="L274">        return false;</span>
+    }
+
+    /// Picks a suggestion as a tap would.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name to insert in place of the word being typed
+    public void pick(String name) {
+<span class="pc bpc" id="L283" title="1 of 2 branches missed.">        String text = field.getText() == null ? &quot;&quot; : field.getText();</span>
+<span class="pc bpc" id="L284" title="2 of 4 branches missed.">        if (tokenStart &lt; 0 || tokenEnd &gt; text.length()) {</span>
+<span class="nc" id="L285">            return;</span>
+        }
+<span class="fc" id="L287">        String before = text.substring(0, tokenStart);</span>
+<span class="fc" id="L288">        String after = text.substring(tokenEnd);</span>
+<span class="fc" id="L289">        String inserted = trigger + name + &quot; &quot;;</span>
+<span class="pc bpc" id="L290" title="3 of 4 branches missed.">        if (after.length() &gt; 0 &amp;&amp; after.charAt(0) == ' ') {</span>
+<span class="nc" id="L291">            inserted = trigger + name;</span>
+        }
+<span class="fc" id="L293">        mentions.add(name);</span>
+<span class="fc" id="L294">        tokenStart = -1;</span>
+<span class="fc" id="L295">        tokenEnd = -1;</span>
+        // setText notifies the data listener before the cursor moves, and the
+        // scan would find the completed name and offer it again.
+<span class="fc" id="L298">        picking = true;</span>
+        try {
+<span class="fc" id="L300">            field.setText(before + inserted + after);</span>
+<span class="fc" id="L301">            field.setCursorPosition(before.length() + inserted.length());</span>
+        } finally {
+<span class="fc" id="L303">            picking = false;</span>
+        }
+<span class="fc" id="L305">        hideSuggestions();</span>
+<span class="fc" id="L306">        listeners.fireActionEvent(new ActionEvent(this, ActionEvent.Type.Other));</span>
+<span class="fc" id="L307">    }</span>
+
+    private void hideSuggestions() {
+<span class="fc bfc" id="L310" title="All 2 branches covered.">        if (!suggestions.isHidden()) {</span>
+<span class="fc" id="L311">            suggestions.removeAll();</span>
+<span class="fc" id="L312">            suggestions.setHidden(true);</span>
+<span class="fc" id="L313">            revalidateLater();</span>
+        }
+<span class="fc" id="L315">    }</span>
+
+    private void updateSuggestions() {
+<span class="fc bfc" id="L318" title="All 2 branches covered.">        if (picking) {</span>
+<span class="fc" id="L319">            return;</span>
+        }
+<span class="pc bpc" id="L321" title="1 of 2 branches missed.">        String text = field.getText() == null ? &quot;&quot; : field.getText();</span>
+<span class="fc" id="L322">        int cursor = cursor(field, text);</span>
+<span class="fc" id="L323">        int start = cursor;</span>
+<span class="pc bpc" id="L324" title="1 of 4 branches missed.">        while (start &gt; 0 &amp;&amp; !Character.isWhitespace(text.charAt(start - 1))</span>
+<span class="fc bfc" id="L325" title="All 2 branches covered.">                &amp;&amp; text.charAt(start - 1) != trigger) {</span>
+<span class="fc" id="L326">            start--;</span>
+        }
+<span class="pc bpc" id="L328" title="1 of 6 branches missed.">        boolean mention = start &gt; 0 &amp;&amp; text.charAt(start - 1) == trigger</span>
+<span class="fc bfc" id="L329" title="All 2 branches covered.">                &amp;&amp; (start == 1 || Character.isWhitespace(text.charAt(start - 2)));</span>
+<span class="fc bfc" id="L330" title="All 2 branches covered.">        if (!mention) {</span>
+<span class="fc" id="L331">            tokenStart = -1;</span>
+<span class="fc" id="L332">            hideSuggestions();</span>
+<span class="fc" id="L333">            return;</span>
+        }
+<span class="fc" id="L335">        tokenStart = start - 1;</span>
+<span class="fc" id="L336">        tokenEnd = cursor;</span>
+<span class="fc" id="L337">        List&lt;String&gt; found = suggest(text.substring(start, cursor));</span>
+<span class="pc bpc" id="L338" title="1 of 2 branches missed.">        if (found.isEmpty()) {</span>
+<span class="nc" id="L339">            hideSuggestions();</span>
+<span class="nc" id="L340">            return;</span>
+        }
+<span class="fc" id="L342">        suggestions.removeAll();</span>
+<span class="fc" id="L343">        String uiid = themed(&quot;MentionFieldSuggestion&quot;, &quot;Label&quot;);</span>
+<span class="pc bpc" id="L344" title="1 of 4 branches missed.">        for (int i = 0; i &lt; found.size() &amp;&amp; i &lt; maxSuggestions; i++) {</span>
+<span class="fc" id="L345">            final String name = found.get(i);</span>
+<span class="fc" id="L346">            Button b = new Button(name);</span>
+<span class="fc" id="L347">            b.setUIID(uiid);</span>
+<span class="fc" id="L348">            b.addActionListener(new ActionListener() {</span>
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+<span class="fc" id="L351">                    pick(name);</span>
+<span class="fc" id="L352">                }</span>
+            });
+<span class="fc" id="L354">            suggestions.add(b);</span>
+        }
+<span class="fc" id="L356">        suggestions.setHidden(false);</span>
+<span class="fc" id="L357">        revalidateLater();</span>
+<span class="fc" id="L358">    }</span>
+
+    private static int cursor(TextArea f, String text) {
+<span class="fc" id="L361">        int c = f.getCursorPosition();</span>
+<span class="pc bpc" id="L362" title="2 of 4 branches missed.">        if (c &lt; 0 || c &gt; text.length()) {</span>
+<span class="nc" id="L363">            return text.length();</span>
+        }
+        // A field that is not being edited reports 0; read that as the end.
+        // While editing, 0 is a real position at the start of the text.
+<span class="pc bpc" id="L367" title="1 of 4 branches missed.">        return c == 0 &amp;&amp; !f.isEditing() ? text.length() : c;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

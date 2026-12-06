@@ -1,0 +1,340 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TouchControls.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming</a> &gt; <span class="el_source">TouchControls.java</span></div><h1>TouchControls.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gaming;
+
+import com.codename1.ui.Display;
+import java.util.ArrayList;
+import java.util.List;
+
+/// On-screen controls for touch devices: an optional analog `VirtualJoystick` plus
+/// any number of `VirtualButton`s. The framework draws them over the game and routes
+/// touches into the view's `GameInput`, so a touch game reads input exactly like a
+/// keyboard game -- `GameInput#isGameKeyDown(int)`, `GameInput#isKeyDown(int)` and
+/// the joystick's analog `GameInput#getAxisX()` / `getAxisY()` all work whether the
+/// player is on a phone or a desktop.
+///
+/// Get the instance from `GameView#getControls()` and add the controls you want,
+/// placing them in the view's pixel coordinates (origin at the top left):
+///
+/// ```java
+/// int fire = Display.getInstance().getKeyCode(Display.GAME_FIRE);
+/// getControls().addJoystick(140, getHeight() - 140, 90);
+/// getControls().addButton(fire, getWidth() - 120, getHeight() - 120, 55).setLabel(&quot;A&quot;);
+/// ```
+///
+/// Multi-touch is supported, so the player can steer with the stick and press a
+/// button at the same time.
+public class TouchControls {
+    /// Horizontal anchor: pin to the left safe-area edge.
+    public static final int LEFT = 0;
+    /// Horizontal/vertical anchor: center on the safe area.
+    public static final int CENTER = 1;
+    /// Horizontal anchor: pin to the right safe-area edge.
+    public static final int RIGHT = 2;
+    /// Vertical anchor: pin to the top safe-area edge.
+    public static final int TOP = 0;
+    /// Vertical anchor: pin to the bottom safe-area edge.
+    public static final int BOTTOM = 2;
+
+    private final GameInput input;
+    private VirtualJoystick joystick;
+<span class="fc" id="L61">    private final List buttons = new ArrayList();</span>
+    private boolean replay;
+<span class="fc" id="L63">    private boolean visible = true;</span>
+
+    // current digital state of the joystick's four directions
+    private boolean left;
+    private boolean right;
+    private boolean up;
+    private boolean down;
+
+<span class="fc" id="L71">    TouchControls(GameInput input) {</span>
+<span class="fc" id="L72">        this.input = input;</span>
+<span class="fc" id="L73">    }</span>
+
+    /// Adds (or replaces) the analog joystick at the given center and radius. Returns
+    /// it so you can tune the dead zone etc.
+    public VirtualJoystick addJoystick(float centerX, float centerY, float radius) {
+<span class="fc" id="L78">        joystick = new VirtualJoystick(centerX, centerY, radius);</span>
+<span class="fc" id="L79">        return joystick;</span>
+    }
+
+    /// Adds (or replaces) the analog joystick anchored to a corner of the view's safe
+    /// area, so it stays clear of notches and home indicators and follows rotation
+    /// automatically (the framework repositions it; you never recompute coordinates).
+    /// `hAlign` is one of `#LEFT` / `#CENTER` / `#RIGHT`, `vAlign` one of `#TOP` /
+    /// `#CENTER` / `#BOTTOM`, and `margin` is the gap from the safe-area edges.
+    public VirtualJoystick addJoystick(float radius, int hAlign, int vAlign, float margin) {
+<span class="fc" id="L88">        joystick = new VirtualJoystick(0, 0, radius);</span>
+<span class="fc" id="L89">        joystick.setAnchor(hAlign, vAlign, margin, margin);</span>
+<span class="fc" id="L90">        return joystick;</span>
+    }
+
+    /// Adds a button mapped to the given key code. Use
+    /// `com.codename1.ui.Display#getKeyCode(int)` to map a game action.
+    public VirtualButton addButton(int keyCode, float centerX, float centerY, float radius) {
+<span class="fc" id="L96">        VirtualButton b = new VirtualButton(keyCode, centerX, centerY, radius);</span>
+<span class="fc" id="L97">        buttons.add(b);</span>
+<span class="fc" id="L98">        return b;</span>
+    }
+
+    /// Adds a button anchored to a corner of the view's safe area (see
+    /// `#addJoystick(float, int, int, float)`), so it stays inside the safe area and
+    /// follows rotation automatically.
+    public VirtualButton addButton(int keyCode, float radius, int hAlign, int vAlign, float margin) {
+<span class="fc" id="L105">        VirtualButton b = new VirtualButton(keyCode, 0, 0, radius);</span>
+<span class="fc" id="L106">        b.setAnchor(hAlign, vAlign, margin, margin);</span>
+<span class="fc" id="L107">        buttons.add(b);</span>
+<span class="fc" id="L108">        return b;</span>
+    }
+
+    /// Adds a button anchored to a corner of the view's safe area with its own
+    /// horizontal and vertical gaps, so a cluster of buttons can sit in an arc
+    /// around a bigger one rather than on the corner's diagonal.
+    public VirtualButton addButton(int keyCode, float radius, int hAlign, int vAlign, float marginX,
+            float marginY) {
+<span class="nc" id="L116">        VirtualButton b = new VirtualButton(keyCode, 0, 0, radius);</span>
+<span class="nc" id="L117">        b.setAnchor(hAlign, vAlign, marginX, marginY);</span>
+<span class="nc" id="L118">        buttons.add(b);</span>
+<span class="nc" id="L119">        return b;</span>
+    }
+
+    /// Repositions every anchored control within the given safe-area rectangle (in
+    /// view-local pixels). Called by `GameView` each frame; absolutely positioned
+    /// controls are left untouched.
+    void relayout(int safeX, int safeY, int safeW, int safeH) {
+<span class="fc bfc" id="L126" title="All 2 branches covered.">        if (joystick != null) {</span>
+<span class="fc" id="L127">            joystick.applyAnchor(safeX, safeY, safeW, safeH);</span>
+        }
+<span class="fc bfc" id="L129" title="All 2 branches covered.">        for (Object b : buttons) {</span>
+<span class="fc" id="L130">            ((VirtualButton) b).applyAnchor(safeX, safeY, safeW, safeH);</span>
+<span class="fc" id="L131">        }</span>
+<span class="fc" id="L132">    }</span>
+
+    /// Whether the controls are drawn and active. Hide them on platforms with a real
+    /// keyboard if you prefer.
+    public void setVisible(boolean visible) {
+<span class="fc" id="L137">        this.visible = visible;</span>
+<span class="pc bpc" id="L138" title="1 of 2 branches missed.">        if (!visible) {</span>
+<span class="fc" id="L139">            reset();</span>
+        }
+<span class="fc" id="L141">    }</span>
+
+    /// Shows input that came from somewhere other than a finger -- a recorded
+    /// run playing back -- so a viewer sees what is being pressed. While
+    /// replaying, real touches are ignored and nothing reaches `GameInput`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `axisX`: the joystick's horizontal axis, -1 to 1
+    /// - `axisY`: the joystick's vertical axis, -1 to 1
+    /// - `heldKeys`: the key codes of the buttons held, or null for none
+    public void showReplayed(float axisX, float axisY, int[] heldKeys) {
+<span class="nc" id="L153">        replay = true;</span>
+<span class="nc bnc" id="L154" title="All 2 branches missed.">        if (joystick != null) {</span>
+<span class="nc" id="L155">            joystick.showAxis(axisX, axisY);</span>
+        }
+<span class="nc bnc" id="L157" title="All 2 branches missed.">        for (int i = 0; i &lt; buttons.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="nc" id="L158">            VirtualButton b = (VirtualButton) buttons.get(i);</span>
+<span class="nc" id="L159">            boolean held = false;</span>
+<span class="nc bnc" id="L160" title="All 2 branches missed.">            if (heldKeys != null) {</span>
+<span class="nc bnc" id="L161" title="All 2 branches missed.">                for (int key : heldKeys) {</span>
+<span class="nc bnc" id="L162" title="All 2 branches missed.">                    held |= key == b.getKeyCode();</span>
+                }
+            }
+<span class="nc" id="L165">            b.setPressed(held);</span>
+        }
+<span class="nc" id="L167">    }</span>
+
+    /// Ends `#showReplayed(float, float, int[])`: touches drive the controls again.
+    public void stopReplay() {
+<span class="nc bnc" id="L171" title="All 2 branches missed.">        if (replay) {</span>
+<span class="nc" id="L172">            replay = false;</span>
+<span class="nc bnc" id="L173" title="All 2 branches missed.">            if (joystick != null) {</span>
+<span class="nc" id="L174">                joystick.release();</span>
+            }
+<span class="nc bnc" id="L176" title="All 2 branches missed.">            for (int i = 0; i &lt; buttons.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="nc" id="L177">                ((VirtualButton) buttons.get(i)).setPressed(false);</span>
+            }
+        }
+<span class="nc" id="L180">    }</span>
+
+    /// Whether the controls are showing a replay rather than touches.
+    ///
+    /// #### Returns
+    ///
+    /// true between `#showReplayed(float, float, int[])` and `#stopReplay()`
+    public boolean isReplaying() {
+<span class="nc" id="L188">        return replay;</span>
+    }
+
+    public boolean isVisible() {
+<span class="fc" id="L192">        return visible;</span>
+    }
+
+    public VirtualJoystick getJoystick() {
+<span class="fc" id="L196">        return joystick;</span>
+    }
+
+    /// The button that holds `keyCode`, to place a hint beside it or to press
+    /// it from a test.
+    ///
+    /// #### Parameters
+    ///
+    /// - `keyCode`: the key code the button was added with
+    ///
+    /// #### Returns
+    ///
+    /// the button, or null when there is none
+    public VirtualButton findButton(int keyCode) {
+<span class="nc bnc" id="L210" title="All 2 branches missed.">        for (int i = 0; i &lt; buttons.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk</span>
+<span class="nc" id="L211">            Object o = buttons.get(i);</span>
+<span class="nc bnc" id="L212" title="All 4 branches missed.">            if (o instanceof VirtualButton &amp;&amp; ((VirtualButton) o).getKeyCode() == keyCode) {</span>
+<span class="nc" id="L213">                return (VirtualButton) o;</span>
+            }
+        }
+<span class="nc" id="L216">        return null;</span>
+    }
+
+    int getButtonCount() {
+<span class="fc" id="L220">        return buttons.size();</span>
+    }
+
+    VirtualButton getButton(int i) {
+<span class="fc" id="L224">        return (VirtualButton) buttons.get(i);</span>
+    }
+
+    boolean hasControls() {
+<span class="pc bpc" id="L228" title="1 of 4 branches missed.">        return joystick != null || !buttons.isEmpty();</span>
+    }
+
+    /// Routes the current set of touch points (view-local pixels) into the controls
+    /// and on into `GameInput`. Called by `GameView` for every pointer event.
+    void onTouches(int[] xs, int[] ys, boolean anyDown) {
+<span class="pc bpc" id="L234" title="2 of 4 branches missed.">        if (!visible || replay) {</span>
+<span class="nc" id="L235">            return;</span>
+        }
+<span class="fc bfc" id="L237" title="All 2 branches covered.">        if (joystick != null) {</span>
+<span class="fc bfc" id="L238" title="All 2 branches covered.">            if (joystick.isActive()) {</span>
+<span class="pc bpc" id="L239" title="1 of 2 branches missed.">                int idx = anyDown ? nearestTouch(xs, ys, joystick.getKnobX(), joystick.getKnobY()) : -1;</span>
+<span class="pc bpc" id="L240" title="1 of 2 branches missed.">                if (idx &gt;= 0) {</span>
+<span class="nc" id="L241">                    joystick.drag(xs[idx], ys[idx]);</span>
+                } else {
+<span class="fc" id="L243">                    joystick.release();</span>
+                }
+<span class="pc bpc" id="L245" title="1 of 2 branches missed.">            } else if (anyDown) {</span>
+<span class="fc" id="L246">                int idx = firstTouchIn(xs, ys, joystick);</span>
+<span class="fc bfc" id="L247" title="All 2 branches covered.">                if (idx &gt;= 0) {</span>
+<span class="fc" id="L248">                    joystick.press(xs[idx], ys[idx]);</span>
+                }
+            }
+<span class="fc" id="L251">            applyJoystick();</span>
+        }
+<span class="fc bfc" id="L253" title="All 2 branches covered.">        for (Object o : buttons) {</span>
+<span class="fc" id="L254">            VirtualButton b = (VirtualButton) o;</span>
+<span class="fc bfc" id="L255" title="All 4 branches covered.">            boolean now = anyDown &amp;&amp; anyTouchIn(xs, ys, b);</span>
+<span class="fc bfc" id="L256" title="All 2 branches covered.">            if (now != b.isPressed()) {</span>
+<span class="fc" id="L257">                b.setPressed(now);</span>
+<span class="fc bfc" id="L258" title="All 2 branches covered.">                if (now) {</span>
+<span class="fc" id="L259">                    input.keyDown(b.getKeyCode());</span>
+                } else {
+<span class="fc" id="L261">                    input.keyUp(b.getKeyCode());</span>
+                }
+            }
+<span class="fc" id="L264">        }</span>
+<span class="fc" id="L265">    }</span>
+
+    private void applyJoystick() {
+<span class="fc" id="L268">        float dz = joystick.getDeadZone();</span>
+<span class="fc" id="L269">        input.setAxis(joystick.getAxisX(), joystick.getAxisY());</span>
+<span class="pc bpc" id="L270" title="1 of 2 branches missed.">        left = setDir(left, Display.GAME_LEFT, joystick.getAxisX() &lt;= -dz);</span>
+<span class="fc bfc" id="L271" title="All 2 branches covered.">        right = setDir(right, Display.GAME_RIGHT, joystick.getAxisX() &gt;= dz);</span>
+<span class="fc bfc" id="L272" title="All 2 branches covered.">        up = setDir(up, Display.GAME_UP, joystick.getAxisY() &lt;= -dz);</span>
+<span class="pc bpc" id="L273" title="1 of 2 branches missed.">        down = setDir(down, Display.GAME_DOWN, joystick.getAxisY() &gt;= dz);</span>
+<span class="fc" id="L274">    }</span>
+
+    private boolean setDir(boolean wasDown, int gameAction, boolean nowDown) {
+<span class="fc bfc" id="L277" title="All 2 branches covered.">        if (nowDown == wasDown) {</span>
+<span class="fc" id="L278">            return wasDown;</span>
+        }
+<span class="fc" id="L280">        int keyCode = Display.getInstance().getKeyCode(gameAction);</span>
+<span class="fc bfc" id="L281" title="All 2 branches covered.">        if (nowDown) {</span>
+<span class="fc" id="L282">            input.keyDown(keyCode);</span>
+        } else {
+<span class="fc" id="L284">            input.keyUp(keyCode);</span>
+        }
+<span class="fc" id="L286">        return nowDown;</span>
+    }
+
+    private void reset() {
+<span class="pc bpc" id="L290" title="1 of 2 branches missed.">        if (replay) {</span>
+<span class="nc" id="L291">            stopReplay();</span>
+<span class="nc" id="L292">            return;</span>
+        }
+<span class="pc bpc" id="L294" title="1 of 2 branches missed.">        if (joystick != null) {</span>
+<span class="fc" id="L295">            joystick.release();</span>
+<span class="fc" id="L296">            applyJoystick();</span>
+        }
+<span class="pc bpc" id="L298" title="1 of 2 branches missed.">        for (Object o : buttons) {</span>
+<span class="nc" id="L299">            VirtualButton b = (VirtualButton) o;</span>
+<span class="nc bnc" id="L300" title="All 2 branches missed.">            if (b.isPressed()) {</span>
+<span class="nc" id="L301">                b.setPressed(false);</span>
+<span class="nc" id="L302">                input.keyUp(b.getKeyCode());</span>
+            }
+<span class="nc" id="L304">        }</span>
+<span class="fc" id="L305">    }</span>
+
+    private int firstTouchIn(int[] xs, int[] ys, VirtualJoystick j) {
+<span class="fc bfc" id="L308" title="All 2 branches covered.">        for (int i = 0; i &lt; xs.length; i++) {</span>
+<span class="fc bfc" id="L309" title="All 2 branches covered.">            if (j.contains(xs[i], ys[i])) {</span>
+<span class="fc" id="L310">                return i;</span>
+            }
+        }
+<span class="fc" id="L313">        return -1;</span>
+    }
+
+    private boolean anyTouchIn(int[] xs, int[] ys, VirtualButton b) {
+<span class="fc bfc" id="L317" title="All 2 branches covered.">        for (int i = 0; i &lt; xs.length; i++) {</span>
+<span class="fc bfc" id="L318" title="All 2 branches covered.">            if (b.contains(xs[i], ys[i])) {</span>
+<span class="fc" id="L319">                return true;</span>
+            }
+        }
+<span class="fc" id="L322">        return false;</span>
+    }
+
+    private int nearestTouch(int[] xs, int[] ys, float px, float py) {
+<span class="nc" id="L326">        int best = -1;</span>
+<span class="nc" id="L327">        float bestD = Float.MAX_VALUE;</span>
+<span class="nc bnc" id="L328" title="All 2 branches missed.">        for (int i = 0; i &lt; xs.length; i++) {</span>
+<span class="nc" id="L329">            float dx = xs[i] - px;</span>
+<span class="nc" id="L330">            float dy = ys[i] - py;</span>
+<span class="nc" id="L331">            float d = dx * dx + dy * dy;</span>
+<span class="nc bnc" id="L332" title="All 2 branches missed.">            if (d &lt; bestD) {</span>
+<span class="nc" id="L333">                bestD = d;</span>
+<span class="nc" id="L334">                best = i;</span>
+            }
+        }
+<span class="nc" id="L337">        return best;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

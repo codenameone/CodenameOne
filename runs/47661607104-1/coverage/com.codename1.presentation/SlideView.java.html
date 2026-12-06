@@ -1,0 +1,889 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SlideView.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">SlideView.java</span></div><h1>SlideView.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Display;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Stroke;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.geom.GeneralPath;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.Layout;
+import com.codename1.ui.util.EventDispatcher;
+import com.codename1.util.MathUtil;
+import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Document;
+import com.codename1.wordprocessing.DocumentListener;
+import com.codename1.wordprocessing.DocumentModel;
+import com.codename1.wordprocessing.DocumentView;
+import com.codename1.wordprocessing.Paragraph;
+import com.codename1.wordprocessing.Picture;
+import com.codename1.wordprocessing.RichText;
+import com.codename1.wordprocessing.TextStyle;
+import java.util.ArrayList;
+import java.util.List;
+
+/// An editor for a presentation: a strip of slide thumbnails, the slide being edited and its
+/// speaker notes.
+///
+/// Tap an element to select it, drag it to move, drag a corner or edge handle to resize and
+/// the round handle above it to rotate (snapping to 15 degrees); every drag is one undo step.
+/// Double tap a shape to edit its text in place -- the editor is a
+/// `com.codename1.wordprocessing.DocumentView`, so typing, selection, the clipboard and the
+/// keyboard behave exactly as they do in a document. Every edit goes through the
+/// `PresentationModel`, so `getModel().undo()` undoes it.
+///
+/// ```java
+/// void edit(Form form, byte[] bytes) throws IOException {
+///     PresentationModel model = new PresentationModel(Presentation.read(bytes));
+///     SlideView editor = new SlideView(model);
+///     form.add(BorderLayout.CENTER, editor);
+///     editor.addShape(&quot;roundRect&quot;);
+/// }
+/// ```
+public class SlideView extends Container {
+    private static final int DESK = 0xe4e7eb;
+    private static final int ACCENT = 0x1f6feb;
+    private static final float HANDLE_MM = 1.6f;
+
+    private final PresentationModel model;
+<span class="fc" id="L74">    private final SlideRenderer renderer = new SlideRenderer();</span>
+<span class="fc" id="L75">    private final EventDispatcher selectionListeners = new EventDispatcher();</span>
+<span class="fc" id="L76">    private final ThumbStrip thumbs = new ThumbStrip();</span>
+<span class="fc" id="L77">    private final Canvas canvas = new Canvas();</span>
+    private final DocumentView notes;
+<span class="fc" id="L79">    private final PresentationListener modelListener = new PresentationListener() {</span>
+        @Override
+        public void presentationChanged(PresentationModel m, Presentation before,
+                Presentation after) {
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">            if (slide &gt;= after.slides.size()) {</span>
+<span class="nc" id="L84">                slide = Math.max(0, after.slides.size() - 1);</span>
+            }
+<span class="pc bpc" id="L86" title="2 of 4 branches missed.">            if (selection != null &amp;&amp; (after.slides.isEmpty()</span>
+<span class="pc bpc" id="L87" title="1 of 2 branches missed.">                    || after.slides.get(slide).find(selection) == null)) {</span>
+<span class="nc" id="L88">                selection = null;</span>
+            }
+<span class="pc bpc" id="L90" title="1 of 2 branches missed.">            if (!syncingNotes) {</span>
+<span class="fc" id="L91">                loadNotes();</span>
+            }
+<span class="fc" id="L93">            thumbs.setShouldCalcPreferredSize(true);</span>
+<span class="fc" id="L94">            revalidateLater();</span>
+<span class="fc" id="L95">            repaint();</span>
+<span class="fc" id="L96">        }</span>
+    };
+    private int slide;
+    private String selection;
+    private boolean syncingNotes;
+    private TextEdit textEdit;
+
+    /// An editor of a model.
+    ///
+    /// #### Parameters
+    ///
+    /// - `model`: the model every edit goes through
+    public SlideView(PresentationModel model) {
+<span class="fc" id="L109">        super(new BorderLayout());</span>
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">        if (model == null) {</span>
+<span class="nc" id="L111">            throw new IllegalArgumentException(&quot;model&quot;);</span>
+        }
+<span class="fc" id="L113">        this.model = model;</span>
+<span class="fc" id="L114">        setUIIDFinal(&quot;SlideView&quot;);</span>
+<span class="fc" id="L115">        notes = new DocumentView(new DocumentModel(new Document()));</span>
+<span class="fc" id="L116">        notes.setFitWidth(true);</span>
+<span class="fc" id="L117">        notes.setPreferredH(Display.getInstance().convertToPixels(22));</span>
+<span class="fc" id="L118">        notes.getModel().addDocumentListener(new DocumentListener() {</span>
+            @Override
+            public void documentChanged(DocumentModel m, Document before, Document after) {
+<span class="pc bpc" id="L121" title="3 of 4 branches missed.">                if (syncingNotes || getSlideCount() == 0) {</span>
+<span class="fc" id="L122">                    return;</span>
+                }
+<span class="nc" id="L124">                syncingNotes = true;</span>
+                try {
+<span class="nc" id="L126">                    SlideView.this.model.setNotes(slide, after.blocks);</span>
+                } finally {
+<span class="nc" id="L128">                    syncingNotes = false;</span>
+                }
+<span class="nc" id="L130">            }</span>
+        });
+<span class="fc" id="L132">        add(BorderLayout.WEST, thumbs);</span>
+<span class="fc" id="L133">        add(BorderLayout.CENTER, canvas);</span>
+<span class="fc" id="L134">        add(BorderLayout.SOUTH, notes);</span>
+<span class="fc" id="L135">        loadNotes();</span>
+<span class="fc" id="L136">    }</span>
+
+    private int getSlideCount() {
+<span class="fc" id="L139">        return model.getSlideCount();</span>
+    }
+
+    private void loadNotes() {
+<span class="fc" id="L143">        syncingNotes = true;</span>
+        try {
+<span class="pc bpc" id="L145" title="1 of 2 branches missed.">            List&lt;Block&gt; n = getSlideCount() == 0 ? new ArrayList&lt;Block&gt;()</span>
+<span class="fc" id="L146">                    : model.getSlide(slide).notes;</span>
+<span class="fc bfc" id="L147" title="All 2 branches covered.">            notes.getModel().reset(new Document(n.isEmpty() ? placeholderNotes() : n, null, null,</span>
+                    1));
+        } finally {
+<span class="fc" id="L150">            syncingNotes = false;</span>
+        }
+<span class="fc" id="L152">    }</span>
+
+    private static List&lt;Block&gt; placeholderNotes() {
+<span class="fc" id="L155">        List&lt;Block&gt; l = new ArrayList&lt;Block&gt;();</span>
+<span class="fc" id="L156">        l.add(new Paragraph(&quot;notes&quot;, RichText.of(&quot;&quot;)));</span>
+<span class="fc" id="L157">        return l;</span>
+    }
+
+    @Override
+    protected void initComponent() {
+<span class="fc" id="L162">        super.initComponent();</span>
+<span class="fc" id="L163">        model.addPresentationListener(modelListener);</span>
+<span class="fc" id="L164">    }</span>
+
+    @Override
+    protected void deinitialize() {
+        // a drag or a text edit cut short by leaving the form must not leave an undo group
+        // open, or every later edit would join it
+<span class="fc" id="L170">        endTextEdit();</span>
+<span class="fc" id="L171">        canvas.endDrag();</span>
+<span class="fc" id="L172">        model.removePresentationListener(modelListener);</span>
+<span class="fc" id="L173">        super.deinitialize();</span>
+<span class="fc" id="L174">    }</span>
+
+    /// The model.
+    ///
+    /// #### Returns
+    ///
+    /// the model
+    public PresentationModel getModel() {
+<span class="nc" id="L182">        return model;</span>
+    }
+
+    /// The renderer the slides are painted with.
+    ///
+    /// #### Returns
+    ///
+    /// the renderer
+    public SlideRenderer getRenderer() {
+<span class="nc" id="L191">        return renderer;</span>
+    }
+
+    /// The notes editor, to hide it or style it.
+    ///
+    /// #### Returns
+    ///
+    /// the notes view
+    public DocumentView getNotesView() {
+<span class="nc" id="L200">        return notes;</span>
+    }
+
+    /// The index of the slide being edited.
+    ///
+    /// #### Returns
+    ///
+    /// the index
+    public int getSlideIndex() {
+<span class="nc" id="L209">        return slide;</span>
+    }
+
+    /// Edits another slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the slide
+    public void setSlideIndex(int index) {
+<span class="pc bpc" id="L218" title="2 of 4 branches missed.">        if (index &lt; 0 || index &gt;= getSlideCount()) {</span>
+<span class="nc" id="L219">            throw new IndexOutOfBoundsException(&quot;slide &quot; + index);</span>
+        }
+<span class="fc" id="L221">        endTextEdit();</span>
+<span class="fc" id="L222">        slide = index;</span>
+<span class="fc" id="L223">        selection = null;</span>
+<span class="fc" id="L224">        loadNotes();</span>
+<span class="fc" id="L225">        fireSelection();</span>
+<span class="fc" id="L226">        repaint();</span>
+<span class="fc" id="L227">    }</span>
+
+    /// The id of the selected element, or null.
+    ///
+    /// #### Returns
+    ///
+    /// the id
+    public String getSelection() {
+<span class="fc" id="L235">        return selection;</span>
+    }
+
+    /// Selects an element of the current slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `elementId`: the id, or null for nothing
+    public void setSelection(String elementId) {
+<span class="pc bpc" id="L244" title="2 of 4 branches missed.">        if (elementId != null &amp;&amp; (getSlideCount() == 0</span>
+<span class="pc bpc" id="L245" title="1 of 2 branches missed.">                || model.getSlide(slide).find(elementId) == null)) {</span>
+<span class="nc" id="L246">            throw new IllegalArgumentException(&quot;No element &quot; + elementId);</span>
+        }
+<span class="pc bpc" id="L248" title="3 of 4 branches missed.">        if (textEdit != null &amp;&amp; !textEdit.id.equals(elementId)) {</span>
+<span class="nc" id="L249">            endTextEdit();</span>
+        }
+<span class="fc" id="L251">        selection = elementId;</span>
+<span class="fc" id="L252">        fireSelection();</span>
+<span class="fc" id="L253">        canvas.repaint();</span>
+<span class="fc" id="L254">    }</span>
+
+    /// Adds a listener told when the selection or the slide changes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addSelectionListener(ActionListener&lt;ActionEvent&gt; l) {
+<span class="nc" id="L262">        selectionListeners.addListener(l);</span>
+<span class="nc" id="L263">    }</span>
+
+    /// Removes a selection listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeSelectionListener(ActionListener&lt;ActionEvent&gt; l) {
+<span class="nc" id="L271">        selectionListeners.removeListener(l);</span>
+<span class="nc" id="L272">    }</span>
+
+    private void fireSelection() {
+<span class="pc bpc" id="L275" title="1 of 2 branches missed.">        if (selectionListeners.hasListeners()) {</span>
+<span class="nc" id="L276">            selectionListeners.fireActionEvent(new ActionEvent(this, ActionEvent.Type.Other));</span>
+        }
+<span class="fc" id="L278">    }</span>
+
+    private Slide currentSlide() {
+<span class="pc bpc" id="L281" title="1 of 2 branches missed.">        return getSlideCount() == 0 ? null : model.getSlide(slide);</span>
+    }
+
+    private SlideElement selected() {
+<span class="fc" id="L285">        Slide s = currentSlide();</span>
+<span class="pc bpc" id="L286" title="1 of 4 branches missed.">        return s == null || selection == null ? null : s.find(selection);</span>
+    }
+
+    // ------------------------------------------------------------ editing commands
+
+    /// Adds a preset shape in the middle of the slide and selects it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `geometry`: a preset name, see `ShapeGeometry.presets()`
+    ///
+    /// #### Returns
+    ///
+    /// the new element's id
+    public String addShape(String geometry) {
+<span class="fc" id="L301">        Presentation p = model.getPresentation();</span>
+<span class="fc" id="L302">        float w = p.width / 4;</span>
+<span class="pc bpc" id="L303" title="1 of 2 branches missed.">        float h = ShapeGeometry.isLine(geometry) ? 0 : p.height / 4;</span>
+<span class="fc" id="L304">        String id = model.newId('e');</span>
+<span class="fc" id="L305">        Theme t = p.theme;</span>
+<span class="fc" id="L306">        ShapeElement e = new ShapeElement(id, null, geometry, (p.width - w) / 2,</span>
+                (p.height - h) / 2, w, h, 0, false, false,
+<span class="pc bpc" id="L308" title="1 of 2 branches missed.">                ShapeGeometry.isLine(geometry) ? Fill.NO_FILL</span>
+<span class="fc" id="L309">                        : Fill.solid(t.color(Theme.ACCENT1)),</span>
+<span class="pc bpc" id="L310" title="1 of 2 branches missed.">                new LineStyle(ShapeGeometry.isLine(geometry) ? t.color(Theme.DARK1)</span>
+<span class="fc" id="L311">                        : t.color(Theme.ACCENT1), 1.5f), null, null, null);</span>
+<span class="fc" id="L312">        return addAndSelect(e);</span>
+    }
+
+    /// Adds a text box and starts editing it.
+    ///
+    /// #### Returns
+    ///
+    /// the new element's id
+    public String addTextBox() {
+<span class="nc" id="L321">        Presentation p = model.getPresentation();</span>
+<span class="nc" id="L322">        String id = model.newId('e');</span>
+<span class="nc" id="L323">        TextFrame f = TextFrame.of(id + &quot;p&quot;, &quot;Text&quot;, TextStyle.DEFAULT.withSize(24)</span>
+<span class="nc" id="L324">                .withFont(p.theme.minorFont), Paragraph.LEFT);</span>
+<span class="nc" id="L325">        addAndSelect(ShapeElement.textBox(id, p.width / 4, p.height / 2 - 30, p.width / 2, 60,</span>
+                f));
+<span class="nc" id="L327">        beginTextEdit(id);</span>
+<span class="nc" id="L328">        return id;</span>
+    }
+
+    /// Adds a picture, fitted inside half the slide, and selects it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `picture`: the picture
+    ///
+    /// #### Returns
+    ///
+    /// the new element's id
+    public String addPicture(Picture picture) {
+<span class="nc" id="L341">        Presentation p = model.getPresentation();</span>
+<span class="nc" id="L342">        float w = Math.max(1, picture.width);</span>
+<span class="nc" id="L343">        float h = Math.max(1, picture.height);</span>
+<span class="nc" id="L344">        float k = Math.min(1, Math.min(p.width / 2 / w, p.height / 2 / h));</span>
+<span class="nc" id="L345">        w *= k;</span>
+<span class="nc" id="L346">        h *= k;</span>
+<span class="nc" id="L347">        return addAndSelect(new PictureElement(model.newId('e'), picture, (p.width - w) / 2,</span>
+                (p.height - h) / 2, w, h));
+    }
+
+    private String addAndSelect(SlideElement e) {
+<span class="pc bpc" id="L352" title="1 of 2 branches missed.">        if (getSlideCount() == 0) {</span>
+<span class="nc" id="L353">            model.addSlide(-1);</span>
+<span class="nc" id="L354">            slide = 0;</span>
+        }
+<span class="fc" id="L356">        model.addElement(slide, e);</span>
+<span class="fc" id="L357">        setSelection(e.id);</span>
+<span class="fc" id="L358">        return e.id;</span>
+    }
+
+    /// Removes the selected element.
+    ///
+    /// #### Returns
+    ///
+    /// false when nothing was selected
+    public boolean deleteSelection() {
+<span class="pc bpc" id="L367" title="1 of 2 branches missed.">        if (selection == null) {</span>
+<span class="nc" id="L368">            return false;</span>
+        }
+<span class="fc" id="L370">        endTextEdit();</span>
+<span class="fc" id="L371">        String id = selection;</span>
+<span class="fc" id="L372">        selection = null;</span>
+<span class="fc" id="L373">        boolean done = model.removeElement(slide, id);</span>
+<span class="fc" id="L374">        fireSelection();</span>
+<span class="fc" id="L375">        return done;</span>
+    }
+
+    /// Moves the selected element in front of every other.
+    public void bringToFront() {
+<span class="nc bnc" id="L380" title="All 2 branches missed.">        if (selection != null) {</span>
+<span class="nc" id="L381">            model.moveElement(slide, selection, Integer.MAX_VALUE);</span>
+        }
+<span class="nc" id="L383">    }</span>
+
+    /// Moves the selected element behind every other.
+    public void sendToBack() {
+<span class="pc bpc" id="L387" title="1 of 2 branches missed.">        if (selection != null) {</span>
+<span class="fc" id="L388">            model.moveElement(slide, selection, 0);</span>
+        }
+<span class="fc" id="L390">    }</span>
+
+    // ------------------------------------------------------------ text editing
+
+    /// Starts editing a shape's text in place.
+    ///
+    /// #### Parameters
+    ///
+    /// - `elementId`: a shape on the current slide
+    ///
+    /// #### Returns
+    ///
+    /// false when the element is not a shape
+    public boolean beginTextEdit(String elementId) {
+<span class="fc" id="L404">        Slide s = currentSlide();</span>
+<span class="pc bpc" id="L405" title="1 of 2 branches missed.">        SlideElement e = s == null ? null : s.find(elementId);</span>
+<span class="pc bpc" id="L406" title="1 of 4 branches missed.">        if (!(e instanceof ShapeElement) || ((ShapeElement) e).isLine()) {</span>
+<span class="fc" id="L407">            return false;</span>
+        }
+<span class="fc" id="L409">        endTextEdit();</span>
+<span class="fc" id="L410">        selection = elementId;</span>
+<span class="fc" id="L411">        ShapeElement shape = (ShapeElement) e;</span>
+<span class="pc bpc" id="L412" title="1 of 2 branches missed.">        TextFrame frame = shape.text == null ? new TextFrame(placeholderNotes()) : shape.text;</span>
+<span class="fc" id="L413">        textEdit = new TextEdit(elementId, frame);</span>
+<span class="fc" id="L414">        canvas.add(textEdit.view);</span>
+<span class="fc" id="L415">        canvas.revalidate();</span>
+<span class="fc" id="L416">        textEdit.view.requestFocus();</span>
+<span class="fc" id="L417">        fireSelection();</span>
+<span class="fc" id="L418">        return true;</span>
+    }
+
+    /// The text editor while a shape's text is being edited, else null.
+    ///
+    /// #### Returns
+    ///
+    /// the editor
+    public DocumentView getTextEditor() {
+<span class="pc bpc" id="L427" title="1 of 2 branches missed.">        return textEdit == null ? null : textEdit.view;</span>
+    }
+
+    /// Ends in-place text editing; the text is already in the model.
+    public void endTextEdit() {
+<span class="fc bfc" id="L432" title="All 2 branches covered.">        if (textEdit == null) {</span>
+<span class="fc" id="L433">            return;</span>
+        }
+<span class="fc" id="L435">        TextEdit t = textEdit;</span>
+<span class="fc" id="L436">        textEdit = null;</span>
+<span class="fc" id="L437">        t.close();</span>
+<span class="fc" id="L438">        canvas.removeComponent(t.view);</span>
+<span class="fc" id="L439">        canvas.repaint();</span>
+<span class="fc" id="L440">    }</span>
+
+    /// The editing of one shape's text: a chromeless document view at the canvas scale whose
+    /// every change replaces the shape's text, all of it one undo step.
+    private final class TextEdit implements DocumentListener {
+        final String id;
+        final DocumentView view;
+        final TextFrame frame;
+        private boolean grouped;
+
+<span class="fc" id="L450">        TextEdit(String id, TextFrame frame) {</span>
+<span class="fc" id="L451">            this.id = id;</span>
+<span class="fc" id="L452">            this.frame = frame;</span>
+<span class="fc" id="L453">            DocumentModel dm = new DocumentModel(new Document(frame.blocks, null, null, 1));</span>
+<span class="fc" id="L454">            view = new DocumentView(dm);</span>
+<span class="fc" id="L455">            view.setChromeless(true);</span>
+<span class="fc" id="L456">            view.getAllStyles().setBgTransparency(0);</span>
+<span class="fc" id="L457">            view.getAllStyles().setPadding(0, 0, 0, 0);</span>
+<span class="fc" id="L458">            view.getAllStyles().setMargin(0, 0, 0, 0);</span>
+<span class="fc" id="L459">            view.getAllStyles().setBorder(null);</span>
+<span class="fc" id="L460">            dm.addDocumentListener(this);</span>
+<span class="fc" id="L461">        }</span>
+
+        @Override
+        public void documentChanged(DocumentModel m, Document before, Document after) {
+<span class="fc bfc" id="L465" title="All 2 branches covered.">            if (!grouped) {</span>
+<span class="fc" id="L466">                model.beginGroup();</span>
+<span class="fc" id="L467">                grouped = true;</span>
+            }
+<span class="fc" id="L469">            model.setText(slide, id, after.blocks);</span>
+<span class="fc" id="L470">        }</span>
+
+        void close() {
+<span class="fc" id="L473">            view.getModel().removeDocumentListener(this);</span>
+<span class="pc bpc" id="L474" title="1 of 2 branches missed.">            if (grouped) {</span>
+<span class="fc" id="L475">                model.endGroup();</span>
+<span class="fc" id="L476">                grouped = false;</span>
+            }
+<span class="fc" id="L478">        }</span>
+    }
+
+    // ------------------------------------------------------------ the canvas
+
+    /// Where the slide is drawn in the canvas: x, y in canvas coordinates and the scale.
+    float[] slideArea() {
+<span class="fc" id="L485">        Presentation p = model.getPresentation();</span>
+<span class="fc" id="L486">        int margin = Display.getInstance().convertToPixels(4);</span>
+<span class="fc" id="L487">        float w = Math.max(1, canvas.getWidth() - 2 * margin);</span>
+<span class="fc" id="L488">        float h = Math.max(1, canvas.getHeight() - 2 * margin);</span>
+<span class="fc" id="L489">        float scale = Math.min(w / p.width, h / p.height);</span>
+<span class="fc" id="L490">        return new float[] {(canvas.getWidth() - p.width * scale) / 2,</span>
+<span class="fc" id="L491">            (canvas.getHeight() - p.height * scale) / 2, scale};</span>
+    }
+
+    /// A point of the canvas, in absolute pixels, in slide points.
+    float[] toSlide(int absX, int absY) {
+<span class="nc" id="L496">        float[] a = slideArea();</span>
+<span class="nc" id="L497">        return new float[] {(absX - canvas.getAbsoluteX() - a[0]) / a[2],</span>
+<span class="nc" id="L498">            (absY - canvas.getAbsoluteY() - a[1]) / a[2]};</span>
+    }
+
+    /// The corners and handle points of an element in slide points, rotated: 8 resize handles
+    /// clockwise from the top left, then the rotation handle.
+    static float[][] handles(SlideElement e, float handleOffset) {
+<span class="fc" id="L504">        float[][] local = {</span>
+            {-1, -1}, {0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}};
+<span class="fc" id="L506">        float cx = e.x + e.width / 2;</span>
+<span class="fc" id="L507">        float cy = e.y + e.height / 2;</span>
+<span class="fc" id="L508">        double a = Math.toRadians(e.rotation);</span>
+<span class="fc" id="L509">        float cos = (float) Math.cos(a);</span>
+<span class="fc" id="L510">        float sin = (float) Math.sin(a);</span>
+<span class="fc" id="L511">        float[][] out = new float[9][];</span>
+<span class="fc bfc" id="L512" title="All 2 branches covered.">        for (int i = 0; i &lt; 8; i++) {</span>
+<span class="fc" id="L513">            float lx = local[i][0] * e.width / 2;</span>
+<span class="fc" id="L514">            float ly = local[i][1] * e.height / 2;</span>
+<span class="fc" id="L515">            out[i] = new float[] {cx + lx * cos - ly * sin, cy + lx * sin + ly * cos};</span>
+        }
+<span class="fc" id="L517">        float ly = -e.height / 2 - handleOffset;</span>
+<span class="fc" id="L518">        out[8] = new float[] {cx - ly * sin, cy + ly * cos};</span>
+<span class="fc" id="L519">        return out;</span>
+    }
+
+    /// The resize directions of the 8 handles.
+<span class="fc" id="L523">    private static final int[][] HANDLE_DIR = {</span>
+        {-1, -1}, {0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}};
+
+    /// The element's box resized by dragging a handle by (`dx`, `dy`) slide points, keeping
+    /// the opposite side where it is under any rotation.
+    static float[] resize(SlideElement e, int handle, float dx, float dy) {
+<span class="fc" id="L529">        double a = Math.toRadians(e.rotation);</span>
+<span class="fc" id="L530">        float cos = (float) Math.cos(a);</span>
+<span class="fc" id="L531">        float sin = (float) Math.sin(a);</span>
+<span class="fc" id="L532">        float ldx = dx * cos + dy * sin;</span>
+<span class="fc" id="L533">        float ldy = -dx * sin + dy * cos;</span>
+<span class="fc" id="L534">        int sx = HANDLE_DIR[handle][0];</span>
+<span class="fc" id="L535">        int sy = HANDLE_DIR[handle][1];</span>
+<span class="fc" id="L536">        float nw = Math.max(1, e.width + sx * ldx);</span>
+<span class="pc bpc" id="L537" title="4 of 6 branches missed.">        float nh = e.height == 0 &amp;&amp; sy == 0 ? 0 : Math.max(e.height == 0 ? 0 : 1,</span>
+                e.height + sy * ldy);
+<span class="fc" id="L539">        float shx = sx * (nw - e.width) / 2;</span>
+<span class="fc" id="L540">        float shy = sy * (nh - e.height) / 2;</span>
+<span class="fc" id="L541">        float cx = e.x + e.width / 2 + shx * cos - shy * sin;</span>
+<span class="fc" id="L542">        float cy = e.y + e.height / 2 + shx * sin + shy * cos;</span>
+<span class="fc" id="L543">        return new float[] {cx - nw / 2, cy - nh / 2, nw, nh};</span>
+    }
+
+    /// The rotation a drag of the rotation handle to a point gives, snapped near multiples
+    /// of 15 degrees.
+    static float rotationTo(SlideElement e, float px, float py) {
+<span class="fc" id="L549">        float cx = e.x + e.width / 2;</span>
+<span class="fc" id="L550">        float cy = e.y + e.height / 2;</span>
+<span class="fc" id="L551">        double deg = Math.toDegrees(MathUtil.atan2(py - cy, px - cx)) + 90;</span>
+        // atan2 answers -180..180, so one turn at most brings it into 0..360
+<span class="pc bpc" id="L553" title="1 of 2 branches missed.">        if (deg &lt; 0) {</span>
+<span class="nc" id="L554">            deg += 360;</span>
+        }
+<span class="pc bpc" id="L556" title="1 of 2 branches missed.">        if (deg &gt;= 360) {</span>
+<span class="nc" id="L557">            deg -= 360;</span>
+        }
+<span class="fc" id="L559">        double snap = Math.round(deg / 15) * 15.0;</span>
+<span class="pc bpc" id="L560" title="1 of 2 branches missed.">        if (Math.abs(deg - snap) &lt; 3) {</span>
+<span class="fc" id="L561">            deg = snap % 360;</span>
+        }
+<span class="fc" id="L563">        return (float) deg;</span>
+    }
+
+    private final class Canvas extends Container {
+        private static final int NONE = -1;
+        private static final int MOVE = 9;
+        private static final int ROTATE = 8;
+<span class="fc" id="L570">        private int mode = NONE;</span>
+        private float[] pressAt;
+        private SlideElement pressed;
+        private boolean grouped;
+        private long lastTap;
+        private String lastTapId;
+
+<span class="fc" id="L577">        Canvas() {</span>
+<span class="fc" id="L578">            super(new EditorPlacement());</span>
+<span class="fc" id="L579">            setUIIDFinal(&quot;SlideViewCanvas&quot;);</span>
+<span class="fc" id="L580">            setFocusable(true);</span>
+<span class="fc" id="L581">            setGrabsPointerEvents(true);</span>
+<span class="fc" id="L582">        }</span>
+
+        private float handleRadius() {
+<span class="fc" id="L585">            return Display.getInstance().convertToPixels(HANDLE_MM) / slideArea()[2];</span>
+        }
+
+        @Override
+        public void paintBackground(Graphics g) {
+<span class="fc" id="L590">            g.setColor(DESK);</span>
+<span class="fc" id="L591">            g.fillRect(getX(), getY(), getWidth(), getHeight());</span>
+<span class="fc" id="L592">        }</span>
+
+        @Override
+        public void paint(Graphics g) {
+<span class="fc" id="L596">            Slide s = currentSlide();</span>
+<span class="pc bpc" id="L597" title="1 of 2 branches missed.">            if (s == null) {</span>
+<span class="nc" id="L598">                return;</span>
+            }
+<span class="fc" id="L600">            float[] a = slideArea();</span>
+<span class="fc" id="L601">            int sx = getX() + Math.round(a[0]);</span>
+<span class="fc" id="L602">            int sy = getY() + Math.round(a[1]);</span>
+<span class="fc" id="L603">            Presentation p = model.getPresentation();</span>
+<span class="fc" id="L604">            g.setColor(0xc5cad1);</span>
+<span class="fc" id="L605">            g.fillRect(sx + 2, sy + 2, Math.round(p.width * a[2]), Math.round(p.height * a[2]));</span>
+            // while text is edited the editor draws it; the shape itself stays
+<span class="pc bpc" id="L607" title="1 of 2 branches missed.">            renderer.paint(g, p, textEdit != null ? withoutText(s, textEdit.id) : s, sx, sy,</span>
+                    a[2]);
+<span class="fc" id="L609">            SlideElement e = selected();</span>
+<span class="fc bfc" id="L610" title="All 2 branches covered.">            if (e != null) {</span>
+<span class="fc" id="L611">                paintSelection(g, e, sx, sy, a[2]);</span>
+            }
+<span class="fc" id="L613">            super.paint(g);</span>
+<span class="fc" id="L614">        }</span>
+
+        private Slide withoutText(Slide s, String id) {
+<span class="nc" id="L617">            SlideElement e = s.find(id);</span>
+<span class="nc" id="L618">            int i = s.indexOf(id);</span>
+<span class="nc bnc" id="L619" title="All 4 branches missed.">            if (!(e instanceof ShapeElement) || i &lt; 0) {</span>
+<span class="nc" id="L620">                return s;</span>
+            }
+<span class="nc" id="L622">            return s.withElement(i, ((ShapeElement) e).withText(null));</span>
+        }
+
+        private void paintSelection(Graphics g, SlideElement e, int sx, int sy, float scale) {
+<span class="fc" id="L626">            float r = handleRadius();</span>
+<span class="fc" id="L627">            float[][] h = handles(e, r * 5);</span>
+<span class="fc" id="L628">            g.setColor(ACCENT);</span>
+<span class="fc" id="L629">            GeneralPath box = new GeneralPath();</span>
+<span class="fc" id="L630">            int[] order = {0, 2, 4, 6};</span>
+<span class="fc bfc" id="L631" title="All 2 branches covered.">            for (int i = 0; i &lt; order.length; i++) {</span>
+<span class="fc" id="L632">                float[] pt = h[order[i]];</span>
+<span class="fc" id="L633">                float px = sx + pt[0] * scale;</span>
+<span class="fc" id="L634">                float py = sy + pt[1] * scale;</span>
+<span class="fc bfc" id="L635" title="All 2 branches covered.">                if (i == 0) {</span>
+<span class="fc" id="L636">                    box.moveTo(px, py);</span>
+                } else {
+<span class="fc" id="L638">                    box.lineTo(px, py);</span>
+                }
+            }
+<span class="fc" id="L641">            box.closePath();</span>
+<span class="fc" id="L642">            int rp = Math.max(3, Math.round(r * scale));</span>
+<span class="pc bpc" id="L643" title="1 of 2 branches missed.">            if (g.isShapeSupported()) {</span>
+<span class="nc" id="L644">                g.drawShape(box, new Stroke(1, Stroke.CAP_BUTT, Stroke.JOIN_MITER, 1));</span>
+            }
+<span class="fc" id="L646">            g.drawLine(Math.round(sx + h[1][0] * scale), Math.round(sy + h[1][1] * scale),</span>
+<span class="fc" id="L647">                    Math.round(sx + h[8][0] * scale), Math.round(sy + h[8][1] * scale));</span>
+<span class="fc bfc" id="L648" title="All 2 branches covered.">            for (int i = 0; i &lt; 9; i++) {</span>
+<span class="fc" id="L649">                int px = Math.round(sx + h[i][0] * scale);</span>
+<span class="fc" id="L650">                int py = Math.round(sy + h[i][1] * scale);</span>
+<span class="fc" id="L651">                g.setColor(0xffffff);</span>
+<span class="fc" id="L652">                g.fillArc(px - rp, py - rp, rp * 2, rp * 2, 0, 360);</span>
+<span class="fc" id="L653">                g.setColor(ACCENT);</span>
+<span class="fc" id="L654">                g.drawArc(px - rp, py - rp, rp * 2, rp * 2, 0, 360);</span>
+            }
+<span class="fc" id="L656">        }</span>
+
+        private int handleAt(SlideElement e, float px, float py) {
+<span class="nc" id="L659">            float r = handleRadius() * 1.8f;</span>
+<span class="nc" id="L660">            float[][] h = handles(e, handleRadius() * 5);</span>
+<span class="nc bnc" id="L661" title="All 2 branches missed.">            for (int i = 8; i &gt;= 0; i--) {</span>
+<span class="nc" id="L662">                float dx = px - h[i][0];</span>
+<span class="nc" id="L663">                float dy = py - h[i][1];</span>
+<span class="nc bnc" id="L664" title="All 2 branches missed.">                if (dx * dx + dy * dy &lt;= r * r) {</span>
+<span class="nc" id="L665">                    return i;</span>
+                }
+            }
+<span class="nc" id="L668">            return NONE;</span>
+        }
+
+        private SlideElement elementAt(float px, float py) {
+<span class="nc" id="L672">            Slide s = currentSlide();</span>
+<span class="nc bnc" id="L673" title="All 2 branches missed.">            if (s == null) {</span>
+<span class="nc" id="L674">                return null;</span>
+            }
+<span class="nc" id="L676">            float slop = handleRadius();</span>
+<span class="nc bnc" id="L677" title="All 2 branches missed.">            for (int i = s.elements.size() - 1; i &gt;= 0; i--) {</span>
+<span class="nc" id="L678">                SlideElement e = s.elements.get(i);</span>
+<span class="nc bnc" id="L679" title="All 6 branches missed.">                if (e.contains(px, py) || (e.width &lt; slop * 2 || e.height &lt; slop * 2)</span>
+<span class="nc" id="L680">                        &amp;&amp; e.withBounds(e.x - slop, e.y - slop, e.width + 2 * slop,</span>
+<span class="nc bnc" id="L681" title="All 2 branches missed.">                        e.height + 2 * slop).contains(px, py)) {</span>
+<span class="nc" id="L682">                    return e;</span>
+                }
+            }
+<span class="nc" id="L685">            return null;</span>
+        }
+
+        @Override
+        public void pointerPressed(int x, int y) {
+            // a press with a drag still open means its release was lost
+<span class="nc" id="L691">            endDrag();</span>
+<span class="nc" id="L692">            float[] pt = toSlide(x, y);</span>
+<span class="nc" id="L693">            SlideElement sel = selected();</span>
+<span class="nc bnc" id="L694" title="All 2 branches missed.">            int h = sel == null ? NONE : handleAt(sel, pt[0], pt[1]);</span>
+<span class="nc bnc" id="L695" title="All 2 branches missed.">            if (textEdit != null) {</span>
+<span class="nc" id="L696">                SlideElement edited = currentSlide().find(textEdit.id);</span>
+<span class="nc bnc" id="L697" title="All 4 branches missed.">                if (edited != null &amp;&amp; edited.contains(pt[0], pt[1])) {</span>
+<span class="nc" id="L698">                    super.pointerPressed(x, y);</span>
+<span class="nc" id="L699">                    return;</span>
+                }
+<span class="nc" id="L701">                endTextEdit();</span>
+            }
+<span class="nc bnc" id="L703" title="All 2 branches missed.">            if (h != NONE) {</span>
+<span class="nc" id="L704">                mode = h;</span>
+<span class="nc" id="L705">                pressed = sel;</span>
+            } else {
+<span class="nc" id="L707">                SlideElement hit = elementAt(pt[0], pt[1]);</span>
+<span class="nc" id="L708">                long now = System.currentTimeMillis();</span>
+<span class="nc bnc" id="L709" title="All 6 branches missed.">                if (hit != null &amp;&amp; hit.id.equals(lastTapId) &amp;&amp; now - lastTap &lt; 400) {</span>
+<span class="nc" id="L710">                    beginTextEdit(hit.id);</span>
+<span class="nc" id="L711">                    mode = NONE;</span>
+<span class="nc" id="L712">                    return;</span>
+                }
+<span class="nc" id="L714">                lastTap = now;</span>
+<span class="nc bnc" id="L715" title="All 2 branches missed.">                lastTapId = hit == null ? null : hit.id;</span>
+<span class="nc bnc" id="L716" title="All 2 branches missed.">                setSelection(hit == null ? null : hit.id);</span>
+<span class="nc bnc" id="L717" title="All 2 branches missed.">                mode = hit == null ? NONE : MOVE;</span>
+<span class="nc" id="L718">                pressed = hit;</span>
+            }
+<span class="nc" id="L720">            pressAt = pt;</span>
+<span class="nc" id="L721">            requestFocus();</span>
+<span class="nc" id="L722">        }</span>
+
+        @Override
+        public void pointerDragged(int x, int y) {
+<span class="nc bnc" id="L726" title="All 4 branches missed.">            if (mode == NONE || pressed == null) {</span>
+<span class="nc" id="L727">                super.pointerDragged(x, y);</span>
+<span class="nc" id="L728">                return;</span>
+            }
+<span class="nc" id="L730">            float[] pt = toSlide(x, y);</span>
+<span class="nc bnc" id="L731" title="All 2 branches missed.">            if (!grouped) {</span>
+<span class="nc" id="L732">                model.beginGroup();</span>
+<span class="nc" id="L733">                grouped = true;</span>
+            }
+<span class="nc" id="L735">            float dx = pt[0] - pressAt[0];</span>
+<span class="nc" id="L736">            float dy = pt[1] - pressAt[1];</span>
+<span class="nc bnc" id="L737" title="All 2 branches missed.">            if (mode == MOVE) {</span>
+<span class="nc" id="L738">                model.setBounds(slide, pressed.id, pressed.x + dx, pressed.y + dy,</span>
+                        pressed.width, pressed.height);
+<span class="nc bnc" id="L740" title="All 2 branches missed.">            } else if (mode == ROTATE) {</span>
+<span class="nc" id="L741">                model.setRotation(slide, pressed.id, rotationTo(pressed, pt[0], pt[1]));</span>
+            } else {
+<span class="nc" id="L743">                float[] b = resize(pressed, mode, dx, dy);</span>
+<span class="nc" id="L744">                model.setBounds(slide, pressed.id, b[0], b[1], b[2], b[3]);</span>
+            }
+<span class="nc" id="L746">        }</span>
+
+        @Override
+        public void pointerReleased(int x, int y) {
+<span class="nc" id="L750">            endDrag();</span>
+<span class="nc" id="L751">            super.pointerReleased(x, y);</span>
+<span class="nc" id="L752">        }</span>
+
+        /// Ends a drag, closing its undo group; also when its release never arrived.
+        void endDrag() {
+<span class="pc bpc" id="L756" title="1 of 2 branches missed.">            if (grouped) {</span>
+<span class="nc" id="L757">                model.endGroup();</span>
+<span class="nc" id="L758">                grouped = false;</span>
+            }
+<span class="fc" id="L760">            mode = NONE;</span>
+<span class="fc" id="L761">            pressed = null;</span>
+<span class="fc" id="L762">        }</span>
+
+        @Override
+        public void keyPressed(int keyCode) {
+<span class="nc bnc" id="L766" title="All 2 branches missed.">            if (textEdit != null) {</span>
+<span class="nc" id="L767">                super.keyPressed(keyCode);</span>
+<span class="nc" id="L768">                return;</span>
+            }
+<span class="nc" id="L770">            SlideElement e = selected();</span>
+<span class="nc" id="L771">            int game = Display.getInstance().getGameAction(keyCode);</span>
+<span class="nc bnc" id="L772" title="All 8 branches missed.">            if (e != null &amp;&amp; (keyCode == 8 || keyCode == 127 || keyCode == -8)) {</span>
+<span class="nc" id="L773">                deleteSelection();</span>
+<span class="nc bnc" id="L774" title="All 10 branches missed.">            } else if (e != null &amp;&amp; (game == Display.GAME_LEFT || game == Display.GAME_RIGHT</span>
+                    || game == Display.GAME_UP || game == Display.GAME_DOWN)) {
+<span class="nc bnc" id="L776" title="All 4 branches missed.">                float nx = game == Display.GAME_LEFT ? -1 : game == Display.GAME_RIGHT ? 1 : 0;</span>
+<span class="nc bnc" id="L777" title="All 4 branches missed.">                float ny = game == Display.GAME_UP ? -1 : game == Display.GAME_DOWN ? 1 : 0;</span>
+<span class="nc" id="L778">                model.setBounds(slide, e.id, e.x + nx, e.y + ny, e.width, e.height);</span>
+<span class="nc" id="L779">            } else {</span>
+<span class="nc" id="L780">                super.keyPressed(keyCode);</span>
+            }
+<span class="nc" id="L782">        }</span>
+    }
+
+    /// Lays the in-place text editor over the shape it edits.
+<span class="fc" id="L786">    private final class EditorPlacement extends Layout {</span>
+        @Override
+        public void layoutContainer(Container parent) {
+<span class="pc bpc" id="L789" title="1 of 4 branches missed.">            if (textEdit == null || parent.getComponentCount() == 0) {</span>
+<span class="fc" id="L790">                return;</span>
+            }
+<span class="fc" id="L792">            Slide s = currentSlide();</span>
+<span class="pc bpc" id="L793" title="1 of 2 branches missed.">            SlideElement e = s == null ? null : s.find(textEdit.id);</span>
+<span class="pc bpc" id="L794" title="1 of 2 branches missed.">            if (!(e instanceof ShapeElement)) {</span>
+<span class="nc" id="L795">                return;</span>
+            }
+<span class="fc" id="L797">            float[] a = slideArea();</span>
+<span class="fc" id="L798">            TextBoxLayout tl = TextBoxLayout.of(textEdit.frame, e.width, e.height,</span>
+<span class="fc" id="L799">                    renderer.getMeasurer());</span>
+<span class="fc" id="L800">            Component c = textEdit.view;</span>
+<span class="fc" id="L801">            c.setX(Math.round(a[0] + e.x * a[2]));</span>
+<span class="fc" id="L802">            c.setY(Math.round(a[1] + (e.y + tl.offsetY) * a[2]));</span>
+<span class="fc" id="L803">            c.setWidth(Math.max(1, Math.round(e.width * a[2])));</span>
+<span class="fc" id="L804">            c.setHeight(Math.max(1, Math.round(Math.max(tl.usedHeight, e.height - tl.offsetY)</span>
+                    * a[2])));
+<span class="fc" id="L806">            textEdit.view.setFixedScale(a[2] * tl.shrink);</span>
+<span class="fc" id="L807">        }</span>
+
+        @Override
+        public Dimension getPreferredSize(Container parent) {
+<span class="nc" id="L811">            return new Dimension(Display.getInstance().convertToPixels(100),</span>
+<span class="nc" id="L812">                    Display.getInstance().convertToPixels(60));</span>
+        }
+    }
+
+    // ------------------------------------------------------------ thumbnails
+
+    /// The slides as a column of thumbnails; tap one to edit it.
+    private final class ThumbStrip extends Component {
+<span class="fc" id="L820">        ThumbStrip() {</span>
+<span class="fc" id="L821">            setUIIDFinal(&quot;SlideViewThumbnails&quot;);</span>
+<span class="fc" id="L822">            setScrollableY(true);</span>
+<span class="fc" id="L823">            setFocusable(false);</span>
+<span class="fc" id="L824">        }</span>
+
+        private int thumbWidth() {
+<span class="fc" id="L827">            return Display.getInstance().convertToPixels(22);</span>
+        }
+
+        private int thumbHeight() {
+<span class="fc" id="L831">            Presentation p = model.getPresentation();</span>
+<span class="fc" id="L832">            return Math.round(thumbWidth() * p.height / p.width);</span>
+        }
+
+        private int gap() {
+<span class="fc" id="L836">            return Display.getInstance().convertToPixels(2);</span>
+        }
+
+        @Override
+        protected Dimension calcPreferredSize() {
+<span class="fc" id="L841">            int n = getSlideCount();</span>
+<span class="fc" id="L842">            return new Dimension(thumbWidth() + gap() * 3, n * (thumbHeight() + gap()) + gap());</span>
+        }
+
+        @Override
+        public void paint(Graphics g) {
+<span class="fc" id="L847">            Presentation p = model.getPresentation();</span>
+<span class="fc" id="L848">            int tw = thumbWidth();</span>
+<span class="fc" id="L849">            int th = thumbHeight();</span>
+<span class="fc" id="L850">            int x = getX() + gap() * 2;</span>
+<span class="fc" id="L851">            float scale = tw / p.width;</span>
+<span class="fc bfc" id="L852" title="All 2 branches covered.">            for (int i = 0; i &lt; p.slides.size(); i++) {</span>
+<span class="fc" id="L853">                int y = getY() + gap() + i * (th + gap());</span>
+<span class="pc bpc" id="L854" title="2 of 4 branches missed.">                if (y + th &lt; getY() + getScrollY() || y &gt; getY() + getScrollY() + getHeight()) {</span>
+<span class="nc" id="L855">                    continue;</span>
+                }
+<span class="fc bfc" id="L857" title="All 2 branches covered.">                if (i == slide) {</span>
+<span class="fc" id="L858">                    g.setColor(ACCENT);</span>
+<span class="fc" id="L859">                    g.fillRect(x - 3, y - 3, tw + 6, th + 6);</span>
+                }
+<span class="fc" id="L861">                renderer.paint(g, p, p.slides.get(i), x, y, scale);</span>
+<span class="fc bfc" id="L862" title="All 2 branches covered.">                if (p.slides.get(i).hidden) {</span>
+<span class="fc" id="L863">                    int was = g.getAlpha();</span>
+<span class="fc" id="L864">                    g.setColor(0xffffff);</span>
+<span class="fc" id="L865">                    g.setAlpha(150 * was / 255);</span>
+<span class="fc" id="L866">                    g.fillRect(x, y, tw, th);</span>
+<span class="fc" id="L867">                    g.setAlpha(was);</span>
+                }
+                // in the strip's own font: the renderer leaves the graphics on whatever
+                // scaled slide font it used last, which after a slide of small table
+                // text drew the number a pixel high
+<span class="fc" id="L872">                g.setFont(getStyle().getFont());</span>
+<span class="fc" id="L873">                g.setColor(0x6b7280);</span>
+<span class="fc" id="L874">                g.drawString(String.valueOf(i + 1), getX() + 2, y);</span>
+            }
+<span class="fc" id="L876">        }</span>
+
+        @Override
+        public void pointerReleased(int x, int y) {
+<span class="nc" id="L880">            super.pointerReleased(x, y);</span>
+<span class="nc" id="L881">            int ry = y - getAbsoluteY() + getScrollY() - gap();</span>
+<span class="nc" id="L882">            int i = ry / (thumbHeight() + gap());</span>
+<span class="nc bnc" id="L883" title="All 6 branches missed.">            if (ry &gt;= 0 &amp;&amp; i &gt;= 0 &amp;&amp; i &lt; getSlideCount()) {</span>
+<span class="nc" id="L884">                setSlideIndex(i);</span>
+            }
+<span class="nc" id="L886">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,348 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ZoomContainer.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">ZoomContainer.java</span></div><h1>ZoomContainer.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Transform;
+import com.codename1.ui.layouts.BorderLayout;
+
+/// Shows one component that the user can zoom with a pinch or a double tap and pan
+/// with a drag while it is zoomed: a chart, a map drawn as a component, a page of a
+/// document.
+///
+/// ```java
+/// Label picture = new Label(Image.createImage(400, 300, 0xff336699));
+/// ZoomContainer zoom = new ZoomContainer(picture);
+/// zoom.setMaxScale(4f);
+/// Form f = new Form(&quot;Zoom&quot;, new BorderLayout());
+/// f.add(BorderLayout.CENTER, zoom);
+/// f.show();
+/// ```
+///
+/// The content is laid out at the container's size and drawn scaled, so it zooms
+/// as a picture of itself: text grows instead of reflowing. While zoomed, the
+/// content cannot leave the viewport; there is always content to the edge.
+/// At scale 1 with no pan, pointer events reach the content's own components as
+/// usual. While the content is zoomed or panned the container takes every pointer
+/// event over its area, so the content shows but does not respond to taps. A port
+/// without affine transforms never zooms: the content stays unscaled and keeps
+/// its pointer events.
+public class ZoomContainer extends Container {
+    private static final long DOUBLE_TAP_MS = 350;
+    private final Component content;
+<span class="fc" id="L56">    private float scale = 1f;</span>
+<span class="fc" id="L57">    private float minScale = 1f;</span>
+<span class="fc" id="L58">    private float maxScale = 3f;</span>
+<span class="fc" id="L59">    private float doubleTapScale = 2f;</span>
+    private float panX;
+    private float panY;
+<span class="fc" id="L62">    private float pinchStartScale = -1f;</span>
+    private int lastX;
+    private int lastY;
+    private int pressX;
+    private int pressY;
+    private boolean moved;
+    private long lastTapTime;
+<span class="fc" id="L69">    private float pinchX = -1f;</span>
+<span class="fc" id="L70">    private float pinchY = -1f;</span>
+    private int lastTapX;
+    private int lastTapY;
+
+    /// Wraps a component.
+    ///
+    /// #### Parameters
+    ///
+    /// - `content`: the component to zoom
+    public ZoomContainer(Component content) {
+<span class="fc" id="L80">        super(new BorderLayout());</span>
+<span class="fc" id="L81">        this.content = content;</span>
+<span class="fc" id="L82">        setUIID(Palette.uiid(this, &quot;ZoomContainer&quot;, &quot;Container&quot;));</span>
+<span class="fc" id="L83">        add(BorderLayout.CENTER, content);</span>
+<span class="fc" id="L84">    }</span>
+
+    /// The component being zoomed.
+    ///
+    /// #### Returns
+    ///
+    /// the content
+    public Component getContent() {
+<span class="nc" id="L92">        return content;</span>
+    }
+
+    /// The current zoom.
+    ///
+    /// #### Returns
+    ///
+    /// 1 for the content at its laid out size, 2 for twice that
+    public float getScale() {
+<span class="fc" id="L101">        return scale;</span>
+    }
+
+    /// Zooms around the center of the container.
+    ///
+    /// #### Parameters
+    ///
+    /// - `scale`: the zoom, clamped to the minimum and maximum
+    public void setScale(float scale) {
+<span class="fc" id="L110">        zoomAround(scale, getWidth() / 2f, getHeight() / 2f);</span>
+<span class="fc" id="L111">    }</span>
+
+    /// Zooms keeping one point of the container still.
+    ///
+    /// #### Parameters
+    ///
+    /// - `newScale`: the zoom, clamped to the minimum and maximum
+    ///
+    /// - `fx`: the x of the still point, relative to the container
+    ///
+    /// - `fy`: the y of the still point, relative to the container
+    public void zoomAround(float newScale, float fx, float fy) {
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">        if (!Transform.isSupported()) {</span>
+            // No affine transform on this port: paint() could not show a
+            // zoom, so none is kept and drags stay with the content.
+<span class="nc" id="L126">            return;</span>
+        }
+<span class="fc" id="L128">        float s = PinchZoom.clamp(newScale, minScale, maxScale);</span>
+<span class="fc" id="L129">        panX = PinchZoom.zoomAround(panX, fx, scale, s);</span>
+<span class="fc" id="L130">        panY = PinchZoom.zoomAround(panY, fy, scale, s);</span>
+<span class="fc" id="L131">        scale = s;</span>
+<span class="fc" id="L132">        constrain();</span>
+<span class="fc" id="L133">        repaint();</span>
+<span class="fc" id="L134">    }</span>
+
+    /// The smallest zoom.
+    ///
+    /// #### Returns
+    ///
+    /// the minimum scale
+    public float getMinScale() {
+<span class="nc" id="L142">        return minScale;</span>
+    }
+
+    /// Sets the smallest zoom.
+    ///
+    /// #### Parameters
+    ///
+    /// - `minScale`: a positive scale, 1 by default
+    public void setMinScale(float minScale) {
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">        if (minScale &lt;= 0f) {</span>
+<span class="nc" id="L152">            throw new IllegalArgumentException(&quot;The minimum scale must be positive&quot;);</span>
+        }
+<span class="fc" id="L154">        this.minScale = minScale;</span>
+<span class="fc" id="L155">        setScale(scale);</span>
+<span class="fc" id="L156">    }</span>
+
+    /// The largest zoom.
+    ///
+    /// #### Returns
+    ///
+    /// the maximum scale
+    public float getMaxScale() {
+<span class="nc" id="L164">        return maxScale;</span>
+    }
+
+    /// Sets the largest zoom.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxScale`: the maximum scale, 3 by default
+    public void setMaxScale(float maxScale) {
+<span class="fc" id="L173">        this.maxScale = Math.max(minScale, maxScale);</span>
+<span class="fc" id="L174">        setScale(scale);</span>
+<span class="fc" id="L175">    }</span>
+
+    /// Sets the zoom a double tap goes to from the minimum. A double tap while zoomed
+    /// goes back to the minimum.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doubleTapScale`: the zoom, 2 by default
+    public void setDoubleTapScale(float doubleTapScale) {
+<span class="nc" id="L184">        this.doubleTapScale = doubleTapScale;</span>
+<span class="nc" id="L185">    }</span>
+
+    /// How far the content is moved from the left edge.
+    ///
+    /// #### Returns
+    ///
+    /// the horizontal offset in pixels, zero or negative while zoomed in
+    public float getPanX() {
+<span class="fc" id="L193">        return panX;</span>
+    }
+
+    /// How far the content is moved from the top edge.
+    ///
+    /// #### Returns
+    ///
+    /// the vertical offset in pixels, zero or negative while zoomed in
+    public float getPanY() {
+<span class="fc" id="L202">        return panY;</span>
+    }
+
+    private void constrain() {
+<span class="fc" id="L206">        float w = getWidth();</span>
+<span class="fc" id="L207">        float h = getHeight();</span>
+<span class="fc" id="L208">        panX = PinchZoom.clampPan(panX, 0f, w, w * scale);</span>
+<span class="fc" id="L209">        panY = PinchZoom.clampPan(panY, 0f, h, h * scale);</span>
+<span class="fc" id="L210">    }</span>
+
+    /// Whether the content is drawn transformed. Only then does this container
+    /// take the pointer for itself: the content's own components would get
+    /// screen coordinates that no longer match where they are drawn.
+    boolean isTransformed() {
+<span class="pc bpc" id="L216" title="2 of 6 branches missed.">        return Math.abs(scale - 1f) &gt;= 0.0001f || Math.abs(panX) &gt;= 0.5f || Math.abs(panY) &gt;= 0.5f;</span>
+    }
+
+    /// Whether the content is larger than the view, so a drag pans it. The
+    /// single condition both `pointerDragged` and `isStickyDrag` use.
+    boolean canPan() {
+<span class="fc bfc" id="L222" title="All 2 branches covered.">        return scale &gt; 1.0001f;</span>
+    }
+
+    @Override
+    public Component getComponentAt(int x, int y) {
+<span class="pc bpc" id="L227" title="1 of 4 branches missed.">        if (isTransformed() &amp;&amp; contains(x, y)) {</span>
+<span class="fc" id="L228">            return this;</span>
+        }
+<span class="fc" id="L230">        return super.getComponentAt(x, y);</span>
+    }
+
+    @Override
+    protected boolean isStickyDrag() {
+<span class="fc" id="L235">        return canPan();</span>
+    }
+
+    @Override
+    public void pointerPressed(int x, int y) {
+<span class="fc" id="L240">        super.pointerPressed(x, y);</span>
+<span class="fc" id="L241">        lastX = x;</span>
+<span class="fc" id="L242">        lastY = y;</span>
+<span class="fc" id="L243">        pressX = x;</span>
+<span class="fc" id="L244">        pressY = y;</span>
+<span class="fc" id="L245">        moved = false;</span>
+<span class="fc" id="L246">    }</span>
+
+    @Override
+    public void pointerDragged(int x, int y) {
+<span class="pc bpc" id="L250" title="1 of 2 branches missed.">        if (pinchStartScale &gt; 0f) {</span>
+<span class="nc" id="L251">            return;</span>
+        }
+<span class="fc" id="L253">        int slop = CN.convertToPixels(1);</span>
+<span class="pc bpc" id="L254" title="3 of 4 branches missed.">        if (Math.abs(x - pressX) &gt; slop || Math.abs(y - pressY) &gt; slop) {</span>
+<span class="fc" id="L255">            moved = true;</span>
+        }
+<span class="pc bpc" id="L257" title="1 of 2 branches missed.">        if (canPan()) {</span>
+<span class="fc" id="L258">            panX += x - lastX;</span>
+<span class="fc" id="L259">            panY += y - lastY;</span>
+<span class="fc" id="L260">            constrain();</span>
+<span class="fc" id="L261">            repaint();</span>
+        } else {
+<span class="nc" id="L263">            super.pointerDragged(x, y);</span>
+        }
+<span class="fc" id="L265">        lastX = x;</span>
+<span class="fc" id="L266">        lastY = y;</span>
+<span class="fc" id="L267">    }</span>
+
+    @Override
+    public void pointerReleased(int x, int y) {
+<span class="fc" id="L271">        super.pointerReleased(x, y);</span>
+<span class="pc bpc" id="L272" title="1 of 4 branches missed.">        if (moved || pinchStartScale &gt; 0f) {</span>
+<span class="fc" id="L273">            lastTapTime = 0;</span>
+<span class="fc" id="L274">            return;</span>
+        }
+<span class="fc" id="L276">        long now = System.currentTimeMillis();</span>
+<span class="fc" id="L277">        int slop = CN.convertToPixels(4);</span>
+<span class="pc bpc" id="L278" title="1 of 4 branches missed.">        if (now - lastTapTime &lt; DOUBLE_TAP_MS &amp;&amp; Math.abs(x - lastTapX) &lt; slop</span>
+<span class="pc bpc" id="L279" title="1 of 2 branches missed.">                &amp;&amp; Math.abs(y - lastTapY) &lt; slop) {</span>
+<span class="fc" id="L280">            lastTapTime = 0;</span>
+<span class="fc bfc" id="L281" title="All 2 branches covered.">            float target = scale &gt; minScale + 0.01f ? minScale : doubleTapScale;</span>
+<span class="fc" id="L282">            zoomAround(target, x - getAbsoluteX(), y - getAbsoluteY());</span>
+<span class="fc" id="L283">            return;</span>
+        }
+<span class="fc" id="L285">        lastTapTime = now;</span>
+<span class="fc" id="L286">        lastTapX = x;</span>
+<span class="fc" id="L287">        lastTapY = y;</span>
+<span class="fc" id="L288">    }</span>
+
+    @Override
+    protected boolean pinch(int[] x, int[] y) {
+        // Called just before pinch(float): remember the midpoint of the two
+        // fingers so the zoom keeps the point between them in place.
+<span class="pc bpc" id="L294" title="4 of 8 branches missed.">        if (x != null &amp;&amp; y != null &amp;&amp; x.length &gt; 1 &amp;&amp; y.length &gt; 1) {</span>
+<span class="fc" id="L295">            pinchX = (x[0] + x[1]) / 2f - getAbsoluteX();</span>
+<span class="fc" id="L296">            pinchY = (y[0] + y[1]) / 2f - getAbsoluteY();</span>
+        }
+<span class="fc" id="L298">        return false;</span>
+    }
+
+    @Override
+    protected boolean pinch(float s) {
+<span class="fc bfc" id="L303" title="All 2 branches covered.">        if (pinchStartScale &lt; 0f) {</span>
+<span class="fc" id="L304">            pinchStartScale = scale;</span>
+        }
+<span class="pc bpc" id="L306" title="1 of 4 branches missed.">        if (pinchX &gt;= 0f &amp;&amp; pinchY &gt;= 0f) {</span>
+<span class="fc" id="L307">            zoomAround(pinchStartScale * s, pinchX, pinchY);</span>
+        } else {
+<span class="fc" id="L309">            setScale(pinchStartScale * s);</span>
+        }
+<span class="fc" id="L311">        return true;</span>
+    }
+
+    @Override
+    protected void pinchReleased(int x, int y) {
+<span class="fc" id="L316">        pinchStartScale = -1f;</span>
+<span class="fc" id="L317">        pinchX = -1f;</span>
+<span class="fc" id="L318">        pinchY = -1f;</span>
+<span class="fc" id="L319">        lastX = x;</span>
+<span class="fc" id="L320">        lastY = y;</span>
+<span class="fc" id="L321">        moved = true;</span>
+<span class="fc" id="L322">    }</span>
+
+    @Override
+    public void layoutContainer() {
+<span class="fc" id="L326">        super.layoutContainer();</span>
+<span class="fc" id="L327">        constrain();</span>
+<span class="fc" id="L328">    }</span>
+
+    @Override
+    public void paint(Graphics g) {
+<span class="pc bpc" id="L332" title="2 of 4 branches missed.">        if (!isTransformed() || !g.isAffineSupported()) {</span>
+<span class="fc" id="L333">            super.paint(g);</span>
+<span class="fc" id="L334">            return;</span>
+        }
+<span class="nc" id="L336">        Transform t = g.getTransform();</span>
+<span class="nc" id="L337">        Transform orig = t.copy();</span>
+<span class="nc" id="L338">        float ox = getX() + g.getTranslateX();</span>
+<span class="nc" id="L339">        float oy = getY() + g.getTranslateY();</span>
+<span class="nc" id="L340">        t.translate(ox + panX, oy + panY);</span>
+<span class="nc" id="L341">        t.scale(scale, scale);</span>
+<span class="nc" id="L342">        t.translate(-ox, -oy);</span>
+<span class="nc" id="L343">        g.setTransform(t);</span>
+<span class="nc" id="L344">        super.paint(g);</span>
+<span class="nc" id="L345">        g.setTransform(orig);</span>
+<span class="nc" id="L346">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

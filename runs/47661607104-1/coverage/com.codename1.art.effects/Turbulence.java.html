@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Turbulence.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art.effects</a> &gt; <span class="el_source">Turbulence.java</span></div><h1>Turbulence.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art.effects;
+
+/// Perlin noise as SVG's `feTurbulence` defines it, so the same seed gives the same texture
+/// a browser draws.
+final class Turbulence {
+    private static final int SIZE = 0x100;
+    private static final int MASK = 0xff;
+    private static final int RAND_M = 2147483647;
+    private static final int RAND_A = 16807;
+    private static final int RAND_Q = 127773;
+    private static final int RAND_R = 2836;
+    private static final int PERLIN_N = 0x1000;
+
+<span class="nc" id="L36">    private final int[] lattice = new int[SIZE + SIZE + 2];</span>
+<span class="nc" id="L37">    private final double[][][] gradient = new double[4][SIZE + SIZE + 2][2];</span>
+
+<span class="nc" id="L39">    Turbulence(int seed) {</span>
+<span class="nc" id="L40">        long s = seed;</span>
+<span class="nc bnc" id="L41" title="All 2 branches missed.">        if (s &lt;= 0) {</span>
+<span class="nc" id="L42">            s = -(s % (RAND_M - 1)) + 1;</span>
+        }
+<span class="nc bnc" id="L44" title="All 2 branches missed.">        if (s &gt; RAND_M - 1) {</span>
+<span class="nc" id="L45">            s = RAND_M - 1;</span>
+        }
+<span class="nc bnc" id="L47" title="All 2 branches missed.">        for (int k = 0; k &lt; 4; k++) {</span>
+<span class="nc bnc" id="L48" title="All 2 branches missed.">            for (int i = 0; i &lt; SIZE; i++) {</span>
+<span class="nc" id="L49">                lattice[i] = i;</span>
+<span class="nc bnc" id="L50" title="All 2 branches missed.">                for (int j = 0; j &lt; 2; j++) {</span>
+<span class="nc" id="L51">                    s = random(s);</span>
+<span class="nc" id="L52">                    gradient[k][i][j] = (double) ((s % (SIZE + SIZE)) - SIZE) / SIZE;</span>
+                }
+<span class="nc" id="L54">                double len = Math.sqrt(gradient[k][i][0] * gradient[k][i][0] + gradient[k][i][1] * gradient[k][i][1]);</span>
+<span class="nc bnc" id="L55" title="All 2 branches missed.">                if (len != 0) {</span>
+<span class="nc" id="L56">                    gradient[k][i][0] /= len;</span>
+<span class="nc" id="L57">                    gradient[k][i][1] /= len;</span>
+                }
+            }
+        }
+<span class="nc bnc" id="L61" title="All 2 branches missed.">        for (int i = SIZE - 1; i &gt; 0; i--) {</span>
+<span class="nc" id="L62">            int k = lattice[i];</span>
+<span class="nc" id="L63">            s = random(s);</span>
+<span class="nc" id="L64">            int j = (int) (s % SIZE);</span>
+<span class="nc" id="L65">            lattice[i] = lattice[j];</span>
+<span class="nc" id="L66">            lattice[j] = k;</span>
+        }
+<span class="nc bnc" id="L68" title="All 2 branches missed.">        for (int i = 0; i &lt; SIZE + 2; i++) {</span>
+<span class="nc" id="L69">            lattice[SIZE + i] = lattice[i];</span>
+<span class="nc bnc" id="L70" title="All 2 branches missed.">            for (int k = 0; k &lt; 4; k++) {</span>
+<span class="nc" id="L71">                gradient[k][SIZE + i][0] = gradient[k][i][0];</span>
+<span class="nc" id="L72">                gradient[k][SIZE + i][1] = gradient[k][i][1];</span>
+            }
+        }
+<span class="nc" id="L75">    }</span>
+
+    private static long random(long s) {
+<span class="nc" id="L78">        long r = RAND_A * (s % RAND_Q) - RAND_R * (s / RAND_Q);</span>
+<span class="nc bnc" id="L79" title="All 2 branches missed.">        if (r &lt;= 0) {</span>
+<span class="nc" id="L80">            r += RAND_M;</span>
+        }
+<span class="nc" id="L82">        return r;</span>
+    }
+
+    private static double sCurve(double t) {
+<span class="nc" id="L86">        return t * t * (3 - 2 * t);</span>
+    }
+
+    private double noise2(int ch, double vx, double vy) {
+<span class="nc" id="L90">        double t = vx + PERLIN_N;</span>
+<span class="nc" id="L91">        int bx0 = ((int) t) &amp; MASK;</span>
+<span class="nc" id="L92">        int bx1 = (bx0 + 1) &amp; MASK;</span>
+<span class="nc" id="L93">        double rx0 = t - (int) t;</span>
+<span class="nc" id="L94">        double rx1 = rx0 - 1;</span>
+<span class="nc" id="L95">        t = vy + PERLIN_N;</span>
+<span class="nc" id="L96">        int by0 = ((int) t) &amp; MASK;</span>
+<span class="nc" id="L97">        int by1 = (by0 + 1) &amp; MASK;</span>
+<span class="nc" id="L98">        double ry0 = t - (int) t;</span>
+<span class="nc" id="L99">        double ry1 = ry0 - 1;</span>
+<span class="nc" id="L100">        int i = lattice[bx0];</span>
+<span class="nc" id="L101">        int j = lattice[bx1];</span>
+<span class="nc" id="L102">        int b00 = lattice[i + by0];</span>
+<span class="nc" id="L103">        int b10 = lattice[j + by0];</span>
+<span class="nc" id="L104">        int b01 = lattice[i + by1];</span>
+<span class="nc" id="L105">        int b11 = lattice[j + by1];</span>
+<span class="nc" id="L106">        double sx = sCurve(rx0);</span>
+<span class="nc" id="L107">        double sy = sCurve(ry0);</span>
+<span class="nc" id="L108">        double[] q = gradient[ch][b00];</span>
+<span class="nc" id="L109">        double u = rx0 * q[0] + ry0 * q[1];</span>
+<span class="nc" id="L110">        q = gradient[ch][b10];</span>
+<span class="nc" id="L111">        double v = rx1 * q[0] + ry0 * q[1];</span>
+<span class="nc" id="L112">        double a = u + sx * (v - u);</span>
+<span class="nc" id="L113">        q = gradient[ch][b01];</span>
+<span class="nc" id="L114">        u = rx0 * q[0] + ry1 * q[1];</span>
+<span class="nc" id="L115">        q = gradient[ch][b11];</span>
+<span class="nc" id="L116">        v = rx1 * q[0] + ry1 * q[1];</span>
+<span class="nc" id="L117">        double b = u + sx * (v - u);</span>
+<span class="nc" id="L118">        return a + sy * (b - a);</span>
+    }
+
+    double turbulence(int ch, double[] point, double fx, double fy, int octaves, boolean fractal) {
+<span class="nc" id="L122">        double sum = 0;</span>
+<span class="nc" id="L123">        double vx = point[0] * fx;</span>
+<span class="nc" id="L124">        double vy = point[1] * fy;</span>
+<span class="nc" id="L125">        double ratio = 1;</span>
+<span class="nc bnc" id="L126" title="All 2 branches missed.">        for (int o = 0; o &lt; octaves; o++) {</span>
+<span class="nc" id="L127">            double n = noise2(ch, vx, vy);</span>
+<span class="nc bnc" id="L128" title="All 2 branches missed.">            sum += fractal ? n / ratio : Math.abs(n) / ratio;</span>
+<span class="nc" id="L129">            vx *= 2;</span>
+<span class="nc" id="L130">            vy *= 2;</span>
+<span class="nc" id="L131">            ratio *= 2;</span>
+        }
+<span class="nc" id="L133">        return sum;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

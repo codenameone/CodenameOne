@@ -1,0 +1,346 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Carousel.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">Carousel.java</span></div><h1>Carousel.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Form;
+import com.codename1.ui.Tabs;
+import com.codename1.ui.TopLevelContainer;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.SelectionListener;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.util.UITimer;
+
+/// A carousel (also called an image slider, view pager, banner rotator or
+/// onboarding pager): pages the user swipes between, with page dots under them
+/// and optional auto play.
+///
+/// ```java
+/// Form form = new Form(&quot;Carousel&quot;, new BorderLayout());
+/// Carousel carousel = new Carousel();
+/// carousel.addPage(new Label(&quot;First&quot;));
+/// carousel.addPage(new Label(&quot;Second&quot;));
+/// carousel.addPage(new Label(&quot;Third&quot;));
+/// carousel.setAutoPlay(4000);
+/// carousel.addSelectionListener((oldPage, newPage) -&gt;
+///         System.out.println(&quot;Page &quot; + (newPage + 1)));
+/// form.add(BorderLayout.NORTH, carousel);
+/// form.show();
+/// ```
+///
+/// It is swipeable `Tabs` with the tab bar hidden plus a [PageIndicator], so
+/// it swipes, snaps and mirrors for right to left languages as `Tabs` does.
+/// `#getTabs()` and `#getIndicator()` give access to both for anything this
+/// class does not wrap.
+///
+/// Auto play advances one page per interval while the carousel is on screen,
+/// waits a full interval after the user touches it, and wraps from the last
+/// page to the first when `#setLoop(boolean)` is on (the default).
+///
+/// UIIDs: [Carousel] for the container, [PageIndicator] for the dots.
+public class Carousel extends Container {
+
+    @Override
+    protected void initUnselectedStyle(Style unselectedStyle) {
+<span class="fc" id="L69">        super.initUnselectedStyle(unselectedStyle);</span>
+        // A UIID the theme does not define gets a default style that is
+        // opaque white, which reads as a white box in dark mode. Unstyled,
+        // this component draws only what it paints itself.
+<span class="pc bpc" id="L73" title="2 of 4 branches missed.">        if (unselectedStyle != null &amp;&amp; !getUIManager().isThemeStyleDefined(getUIID())) {</span>
+<span class="fc" id="L74">            unselectedStyle.setBgTransparency(0);</span>
+        }
+<span class="fc" id="L76">    }</span>
+<span class="fc" id="L77">    private final Tabs tabs = new Tabs();</span>
+<span class="fc" id="L78">    private final PageIndicator indicator = new PageIndicator();</span>
+<span class="fc" id="L79">    private String indicatorPosition = BorderLayout.SOUTH;</span>
+    private int autoPlay;
+<span class="fc" id="L81">    private boolean loop = true;</span>
+    private long lastTouch;
+    private UITimer timer;
+    private Form touchForm;
+    /// A press lands on the deepest component, never on this container, so
+    /// presses are heard on the form and kept when they fall inside it.
+<span class="fc" id="L87">    private final ActionListener touchListener = new ActionListener() {</span>
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+<span class="nc bnc" id="L90" title="All 2 branches missed.">            if (contains(evt.getX(), evt.getY())) {</span>
+<span class="nc" id="L91">                lastTouch = System.currentTimeMillis();</span>
+            }
+<span class="nc" id="L93">        }</span>
+    };
+
+    /// An empty carousel; add pages with `#addPage(Component)`.
+    public Carousel() {
+<span class="fc" id="L98">        super(new BorderLayout());</span>
+<span class="fc" id="L99">        setUIID(&quot;Carousel&quot;);</span>
+<span class="fc" id="L100">        tabs.hideTabs();</span>
+<span class="fc" id="L101">        tabs.setSwipeActivated(true);</span>
+<span class="fc" id="L102">        tabs.getContentPane().setUIID(&quot;Container&quot;);</span>
+<span class="fc" id="L103">        tabs.setUIID(&quot;Container&quot;);</span>
+<span class="fc" id="L104">        indicator.bind(tabs);</span>
+<span class="fc" id="L105">        tabs.addSelectionListener(new SelectionListener() {</span>
+            @Override
+            public void selectionChanged(int oldSelected, int newSelected) {
+                // No lastTouch update here: Tabs fires this when an auto play
+                // slide ends, which would push every other tick back. User
+                // swipes and taps start with a press, which the form pointer
+                // listener records.
+<span class="fc" id="L112">                announce(newSelected);</span>
+<span class="fc" id="L113">            }</span>
+        });
+<span class="fc" id="L115">        add(BorderLayout.CENTER, tabs);</span>
+<span class="fc" id="L116">        add(indicatorPosition, indicator);</span>
+<span class="fc" id="L117">    }</span>
+
+    /// Adds a page at the end.
+    ///
+    /// #### Parameters
+    ///
+    /// - `page`: the page's content
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public Carousel addPage(Component page) {
+<span class="fc" id="L129">        tabs.addTab(&quot;&quot;, page);</span>
+<span class="fc" id="L130">        indicator.setPageCount(tabs.getTabCount());</span>
+<span class="fc" id="L131">        return this;</span>
+    }
+
+    /// Removes a page.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the zero based page
+    public void removePage(int index) {
+        // Tabs.removeTabAt always steps back one page; keep the page the user
+        // is looking at unless that is the one removed.
+<span class="fc" id="L142">        int current = tabs.getSelectedIndex();</span>
+<span class="fc" id="L143">        tabs.removeTabAt(index);</span>
+<span class="pc bpc" id="L144" title="1 of 4 branches missed.">        if (index &gt; current &amp;&amp; current &lt; tabs.getTabCount()) {</span>
+<span class="fc" id="L145">            tabs.setSelectedIndex(current);</span>
+        }
+<span class="fc" id="L147">        indicator.setPageCount(tabs.getTabCount());</span>
+<span class="fc" id="L148">        indicator.setCurrentPage(tabs.getSelectedIndex());</span>
+<span class="fc" id="L149">    }</span>
+
+    /// The number of pages.
+    ///
+    /// #### Returns
+    ///
+    /// the page count
+    public int getPageCount() {
+<span class="fc" id="L157">        return tabs.getTabCount();</span>
+    }
+
+    /// The page on screen.
+    ///
+    /// #### Returns
+    ///
+    /// the zero based page
+    public int getSelectedIndex() {
+<span class="fc" id="L166">        return tabs.getSelectedIndex();</span>
+    }
+
+    /// Moves to a page.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the zero based page
+    ///
+    /// - `animate`: true to slide there, false to jump
+    public void setSelectedIndex(int index, boolean animate) {
+<span class="fc" id="L177">        tabs.setSelectedIndex(index, animate);</span>
+<span class="fc" id="L178">        indicator.setCurrentPage(index);</span>
+<span class="fc" id="L179">    }</span>
+
+    /// Listens to page changes, from swipes, taps on the dots, auto play and
+    /// `#setSelectedIndex(int, boolean)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener, told the previous page and the new one
+    public void addSelectionListener(SelectionListener l) {
+<span class="fc" id="L188">        tabs.addSelectionListener(l);</span>
+<span class="fc" id="L189">    }</span>
+
+    /// Stops a listener from hearing page changes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeSelectionListener(SelectionListener l) {
+<span class="nc" id="L197">        tabs.removeSelectionListener(l);</span>
+<span class="nc" id="L198">    }</span>
+
+    /// Advances the pages on a timer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `millis`: the time each page stays on screen; 0 or less turns auto play
+    ///   off
+    public void setAutoPlay(int millis) {
+<span class="fc" id="L207">        autoPlay = Math.max(0, millis);</span>
+<span class="fc" id="L208">        stopTimer();</span>
+<span class="pc bpc" id="L209" title="1 of 2 branches missed.">        if (isInitialized()) {</span>
+<span class="fc" id="L210">            startTimer();</span>
+        }
+<span class="fc" id="L212">    }</span>
+
+    /// The auto play interval.
+    ///
+    /// #### Returns
+    ///
+    /// milliseconds per page, 0 when auto play is off
+    public int getAutoPlay() {
+<span class="nc" id="L220">        return autoPlay;</span>
+    }
+
+    /// Whether auto play wraps from the last page to the first. On by default;
+    /// off, auto play stops at the last page.
+    ///
+    /// #### Parameters
+    ///
+    /// - `loop`: true to wrap
+    public void setLoop(boolean loop) {
+<span class="fc" id="L230">        this.loop = loop;</span>
+<span class="fc" id="L231">    }</span>
+
+    /// Whether auto play wraps from the last page to the first.
+    ///
+    /// #### Returns
+    ///
+    /// true if it wraps
+    public boolean isLoop() {
+<span class="nc" id="L239">        return loop;</span>
+    }
+
+    /// Where the dots go: `BorderLayout.SOUTH` (the default), `BorderLayout.NORTH`,
+    /// or null to hide them.
+    ///
+    /// #### Parameters
+    ///
+    /// - `position`: a `BorderLayout` constraint, or null
+    public void setIndicatorPosition(String position) {
+<span class="pc bpc" id="L249" title="1 of 2 branches missed.">        if (indicator.getParent() != null) {</span>
+<span class="fc" id="L250">            removeComponent(indicator);</span>
+        }
+<span class="fc" id="L252">        indicatorPosition = position;</span>
+<span class="fc bfc" id="L253" title="All 2 branches covered.">        if (position != null) {</span>
+<span class="fc" id="L254">            add(position, indicator);</span>
+        }
+<span class="fc" id="L256">        revalidateLater();</span>
+<span class="fc" id="L257">    }</span>
+
+    /// The swipeable tabs that hold the pages.
+    ///
+    /// #### Returns
+    ///
+    /// the tabs
+    public Tabs getTabs() {
+<span class="fc" id="L265">        return tabs;</span>
+    }
+
+    /// The page dots.
+    ///
+    /// #### Returns
+    ///
+    /// the indicator
+    public PageIndicator getIndicator() {
+<span class="fc" id="L274">        return indicator;</span>
+    }
+
+    @Override
+    protected void initComponent() {
+<span class="fc" id="L279">        super.initComponent();</span>
+<span class="fc" id="L280">        touchForm = getComponentForm();</span>
+<span class="pc bpc" id="L281" title="1 of 2 branches missed.">        if (touchForm != null) {</span>
+<span class="fc" id="L282">            touchForm.addPointerPressedListener(touchListener);</span>
+        }
+<span class="fc" id="L284">        startTimer();</span>
+<span class="fc" id="L285">    }</span>
+
+    @Override
+    protected void deinitialize() {
+<span class="fc" id="L289">        stopTimer();</span>
+<span class="pc bpc" id="L290" title="1 of 2 branches missed.">        if (touchForm != null) {</span>
+<span class="fc" id="L291">            touchForm.removePointerPressedListener(touchListener);</span>
+<span class="fc" id="L292">            touchForm = null;</span>
+        }
+<span class="fc" id="L294">        super.deinitialize();</span>
+<span class="fc" id="L295">    }</span>
+
+    private void startTimer() {
+<span class="pc bpc" id="L298" title="1 of 4 branches missed.">        if (autoPlay &lt;= 0 || timer != null) {</span>
+<span class="fc" id="L299">            return;</span>
+        }
+<span class="fc" id="L301">        TopLevelContainer top = getTopLevelContainer();</span>
+<span class="pc bpc" id="L302" title="1 of 2 branches missed.">        if (top == null) {</span>
+<span class="nc" id="L303">            return;</span>
+        }
+<span class="fc" id="L305">        lastTouch = System.currentTimeMillis();</span>
+<span class="fc" id="L306">        timer = UITimer.timer(autoPlay, true, top, new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L309">                tick();</span>
+<span class="fc" id="L310">            }</span>
+        });
+<span class="fc" id="L312">    }</span>
+
+    private void stopTimer() {
+<span class="fc bfc" id="L315" title="All 2 branches covered.">        if (timer != null) {</span>
+<span class="fc" id="L316">            timer.cancel();</span>
+<span class="fc" id="L317">            timer = null;</span>
+        }
+<span class="fc" id="L319">    }</span>
+
+    /// One auto play step: skipped while the user has touched the carousel
+    /// within the last interval, so it never moves under a finger.
+    void tick() {
+<span class="fc" id="L324">        int count = tabs.getTabCount();</span>
+<span class="pc bpc" id="L325" title="2 of 4 branches missed.">        if (count &lt; 2 || System.currentTimeMillis() - lastTouch &lt; autoPlay - 50) {</span>
+<span class="nc" id="L326">            return;</span>
+        }
+        // The indicator moves at once; the tabs commit their index only when
+        // the slide ends, so they would still name the page being left.
+<span class="fc" id="L330">        int next = indicator.getCurrentPage() + 1;</span>
+<span class="fc bfc" id="L331" title="All 2 branches covered.">        if (next &gt;= count) {</span>
+<span class="fc bfc" id="L332" title="All 2 branches covered.">            if (!loop) {</span>
+<span class="fc" id="L333">                return;</span>
+            }
+<span class="fc" id="L335">            next = 0;</span>
+        }
+<span class="fc" id="L337">        setSelectedIndex(next, true);</span>
+<span class="fc" id="L338">    }</span>
+
+    private void announce(int page) {
+<span class="fc bfc" id="L341" title="All 2 branches covered.">        if (isInitialized()) {</span>
+<span class="fc" id="L342">            CN.announceForAccessibility(this, &quot;Page &quot; + (page + 1) + &quot; of &quot; + tabs.getTabCount());</span>
+        }
+<span class="fc" id="L344">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

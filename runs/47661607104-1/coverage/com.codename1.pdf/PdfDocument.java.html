@@ -1,0 +1,433 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PdfDocument.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.pdf</a> &gt; <span class="el_source">PdfDocument.java</span></div><h1>PdfDocument.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.pdf;
+
+import com.codename1.impl.pdf.FontState;
+import com.codename1.impl.pdf.PdfFormat;
+import com.codename1.impl.pdf.PdfWriter;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Builds a PDF file. Works the same in an application and on a Codename
+/// One backend server: nothing here needs a display.
+///
+/// ```java
+/// PdfDocument doc = new PdfDocument();
+/// doc.setTitle(&quot;Invoice 2031&quot;);
+/// PdfPage page = doc.addPage(PdfPageSize.A4);
+/// PdfCanvas c = page.getCanvas();
+/// c.setFont(PdfFont.HELVETICA_BOLD, 20);
+/// c.drawText(&quot;Invoice 2031&quot;, 72, 96);
+/// byte[] pdf = doc.toByteArray();
+/// ```
+///
+/// For flowing text, tables and automatic page breaks use [PdfLayout] on
+/// top of a document. A document is not safe for use by several threads
+/// at once, but separate documents are independent.
+@com.codename1.impl.SharedWithBackend
+<span class="fc" id="L53">public final class PdfDocument {</span>
+<span class="fc" id="L54">    private final List&lt;PdfPage&gt; pages = new ArrayList&lt;PdfPage&gt;();</span>
+<span class="fc" id="L55">    private final Map&lt;PdfFont, FontState&gt; fonts = new HashMap&lt;PdfFont, FontState&gt;();</span>
+<span class="fc" id="L56">    private final List&lt;FontState&gt; fontOrder = new ArrayList&lt;FontState&gt;();</span>
+<span class="fc" id="L57">    private final Map&lt;PdfImage, String&gt; imageNames = new HashMap&lt;PdfImage, String&gt;();</span>
+<span class="fc" id="L58">    private final List&lt;PdfImage&gt; imageOrder = new ArrayList&lt;PdfImage&gt;();</span>
+<span class="fc" id="L59">    private final Map&lt;PdfImage, Integer&gt; imageObjects = new HashMap&lt;PdfImage, Integer&gt;();</span>
+<span class="fc" id="L60">    private final Map&lt;String, String&gt; extGStates = new HashMap&lt;String, String&gt;();</span>
+<span class="fc" id="L61">    private final List&lt;String&gt; extGStateOrder = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L62">    private final List&lt;PdfBookmark&gt; bookmarks = new ArrayList&lt;PdfBookmark&gt;();</span>
+    private String title;
+    private String author;
+    private String subject;
+    private String keywords;
+    private String creator;
+<span class="fc" id="L68">    private long creationDate = System.currentTimeMillis();</span>
+<span class="fc" id="L69">    private boolean compress = true;</span>
+    private PdfSignature signature;
+
+    /// Adds a page of `size` at the end of the document.
+    public PdfPage addPage(PdfPageSize size) {
+<span class="fc" id="L74">        PdfPage p = new PdfPage(this, size.getWidth(), size.getHeight());</span>
+<span class="fc" id="L75">        pages.add(p);</span>
+<span class="fc" id="L76">        return p;</span>
+    }
+
+    /// Adds a page of `width` by `height` points.
+    public PdfPage addPage(float width, float height) {
+<span class="fc" id="L81">        return addPage(new PdfPageSize(width, height));</span>
+    }
+
+    /// The number of pages so far.
+    public int getPageCount() {
+<span class="fc" id="L86">        return pages.size();</span>
+    }
+
+    /// Page `index`, from zero.
+    public PdfPage getPage(int index) {
+<span class="nc" id="L91">        return pages.get(index);</span>
+    }
+
+    int indexOf(PdfPage page) {
+<span class="nc" id="L95">        return pages.indexOf(page);</span>
+    }
+
+    /// Adds a top-level outline entry that jumps to `y` points from the
+    /// top of `page`.
+    public PdfBookmark addBookmark(String title, PdfPage page, float y) {
+<span class="nc bnc" id="L101" title="All 2 branches missed.">        if (page.document() != this) { // NOPMD CompareObjectsWithEquals - the same document object is required</span>
+<span class="nc" id="L102">            throw new IllegalArgumentException(&quot;The page belongs to another document&quot;);</span>
+        }
+<span class="nc" id="L104">        PdfBookmark b = new PdfBookmark(title, page, y);</span>
+<span class="nc" id="L105">        bookmarks.add(b);</span>
+<span class="nc" id="L106">        return b;</span>
+    }
+
+    /// Sets the document title readers show in place of the file name.
+    public PdfDocument setTitle(String title) {
+<span class="fc" id="L111">        this.title = title;</span>
+<span class="fc" id="L112">        return this;</span>
+    }
+
+    /// Sets the author metadata.
+    public PdfDocument setAuthor(String author) {
+<span class="fc" id="L117">        this.author = author;</span>
+<span class="fc" id="L118">        return this;</span>
+    }
+
+    /// Sets the subject metadata.
+    public PdfDocument setSubject(String subject) {
+<span class="nc" id="L123">        this.subject = subject;</span>
+<span class="nc" id="L124">        return this;</span>
+    }
+
+    /// Sets the keywords metadata.
+    public PdfDocument setKeywords(String keywords) {
+<span class="nc" id="L129">        this.keywords = keywords;</span>
+<span class="nc" id="L130">        return this;</span>
+    }
+
+    /// Sets the name of the application that created the content.
+    public PdfDocument setCreator(String creator) {
+<span class="nc" id="L135">        this.creator = creator;</span>
+<span class="nc" id="L136">        return this;</span>
+    }
+
+    /// Sets the creation date, in milliseconds since the epoch; defaults to
+    /// the time the document object was made.
+    public PdfDocument setCreationDate(long millis) {
+<span class="nc" id="L142">        this.creationDate = millis;</span>
+<span class="nc" id="L143">        return this;</span>
+    }
+
+    /// Signs the document with `signature` when it is saved. Pass null to
+    /// save unsigned again. Every save signs afresh, so the bytes differ
+    /// between saves.
+    ///
+    /// @throws IllegalArgumentException if a visible signature is placed on
+    /// a page of another document
+    public PdfDocument sign(PdfSignature signature) {
+<span class="pc bpc" id="L153" title="1 of 4 branches missed.">        if (signature != null &amp;&amp; signature.getPage() != null</span>
+<span class="pc bpc" id="L154" title="1 of 2 branches missed.">                &amp;&amp; signature.getPage().document() != this) { // NOPMD CompareObjectsWithEquals - the same document object is required</span>
+<span class="nc" id="L155">            throw new IllegalArgumentException(&quot;The signature's page belongs to another document&quot;);</span>
+        }
+<span class="fc" id="L157">        this.signature = signature;</span>
+<span class="fc" id="L158">        return this;</span>
+    }
+
+    /// Turns stream compression off, for a file that can be read in a text
+    /// editor while debugging. On by default.
+    public PdfDocument setCompress(boolean compress) {
+<span class="fc" id="L164">        this.compress = compress;</span>
+<span class="fc" id="L165">        return this;</span>
+    }
+
+    FontState fontState(PdfFont font) {
+<span class="fc" id="L169">        FontState s = fonts.get(font);</span>
+<span class="fc bfc" id="L170" title="All 2 branches covered.">        if (s == null) {</span>
+<span class="fc" id="L171">            s = font.createState();</span>
+<span class="fc" id="L172">            s.resourceName = &quot;F&quot; + (fontOrder.size() + 1);</span>
+<span class="fc" id="L173">            fonts.put(font, s);</span>
+<span class="fc" id="L174">            fontOrder.add(s);</span>
+        }
+<span class="fc" id="L176">        return s;</span>
+    }
+
+    String imageName(PdfImage image) {
+<span class="fc" id="L180">        String n = imageNames.get(image);</span>
+<span class="pc bpc" id="L181" title="1 of 2 branches missed.">        if (n == null) {</span>
+<span class="fc" id="L182">            n = &quot;Im&quot; + (imageOrder.size() + 1);</span>
+<span class="fc" id="L183">            imageNames.put(image, n);</span>
+<span class="fc" id="L184">            imageOrder.add(image);</span>
+        }
+<span class="fc" id="L186">        return n;</span>
+    }
+
+    int imageObject(PdfImage image) {
+<span class="fc" id="L190">        return imageObjects.get(image).intValue();</span>
+    }
+
+    String extGState(String key, float value) {
+<span class="fc" id="L194">        StringBuilder sb = new StringBuilder(&quot;/&quot;).append(key).append(' ');</span>
+<span class="fc" id="L195">        PdfFormat.number(sb, value);</span>
+<span class="fc" id="L196">        String body = sb.toString();</span>
+<span class="fc" id="L197">        String name = extGStates.get(body);</span>
+<span class="fc bfc" id="L198" title="All 2 branches covered.">        if (name == null) {</span>
+<span class="fc" id="L199">            name = &quot;GS&quot; + (extGStateOrder.size() + 1);</span>
+<span class="fc" id="L200">            extGStates.put(body, name);</span>
+<span class="fc" id="L201">            extGStateOrder.add(body);</span>
+        }
+<span class="fc" id="L203">        return name;</span>
+    }
+
+    private int[] extGStateObjects;
+
+    String extGStateResources() {
+<span class="fc" id="L209">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L210" title="All 2 branches covered.">        for (int i = 0; i &lt; extGStateOrder.size(); i++) {</span>
+<span class="fc" id="L211">            sb.append('/').append(extGStates.get(extGStateOrder.get(i))).append(' ')</span>
+<span class="fc" id="L212">                    .append(extGStateObjects[i]).append(&quot; 0 R &quot;);</span>
+        }
+<span class="fc" id="L214">        return sb.toString();</span>
+    }
+
+    /// Writes the document to `out`. The stream is flushed, not closed.
+    /// A document with no pages gets one empty page, since a PDF must have
+    /// at least one.
+    public void save(OutputStream out) throws IOException {
+<span class="pc bpc" id="L221" title="1 of 2 branches missed.">        if (pages.isEmpty()) {</span>
+<span class="nc" id="L222">            addPage(PdfPageSize.A4);</span>
+        }
+<span class="fc bfc" id="L224" title="All 2 branches covered.">        if (signature == null) {</span>
+<span class="fc" id="L225">            write(out, null);</span>
+<span class="fc" id="L226">            return;</span>
+        }
+<span class="fc" id="L228">        ByteArrayOutputStream bo = new ByteArrayOutputStream();</span>
+<span class="fc bfc" id="L229" title="All 2 branches covered.">        PdfPage target = signature.getPage() != null ? signature.getPage() : pages.get(0);</span>
+<span class="fc" id="L230">        write(bo, target);</span>
+<span class="fc" id="L231">        byte[] file = bo.toByteArray();</span>
+<span class="fc" id="L232">        PdfSignatures.complete(file, signature);</span>
+<span class="fc" id="L233">        out.write(file);</span>
+<span class="fc" id="L234">        out.flush();</span>
+<span class="fc" id="L235">    }</span>
+
+    private void write(OutputStream out, PdfPage signedPage) throws IOException {
+<span class="fc" id="L238">        PdfWriter w = new PdfWriter(out);</span>
+<span class="fc" id="L239">        int catalog = w.reserve();</span>
+<span class="fc" id="L240">        int tree = w.reserve();</span>
+<span class="fc bfc" id="L241" title="All 2 branches covered.">        for (int i = 0; i &lt; pages.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops</span>
+<span class="fc" id="L242">            pages.get(i).objectNumber = w.reserve();</span>
+        }
+<span class="fc bfc" id="L244" title="All 2 branches covered.">        for (int i = 0; i &lt; fontOrder.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops</span>
+<span class="fc" id="L245">            fontOrder.get(i).objectNumber = w.reserve();</span>
+        }
+<span class="fc bfc" id="L247" title="All 2 branches covered.">        for (int i = 0; i &lt; imageOrder.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops</span>
+<span class="fc" id="L248">            imageObjects.put(imageOrder.get(i), Integer.valueOf(w.reserve()));</span>
+        }
+<span class="fc" id="L250">        int sigField = 0;</span>
+<span class="fc bfc" id="L251" title="All 2 branches covered.">        if (signedPage != null) {</span>
+<span class="fc" id="L252">            sigField = w.reserve();</span>
+<span class="fc" id="L253">            signedPage.signatureWidget = sigField;</span>
+        }
+<span class="fc" id="L255">        extGStateObjects = new int[extGStateOrder.size()];</span>
+<span class="fc bfc" id="L256" title="All 2 branches covered.">        for (int i = 0; i &lt; extGStateObjects.length; i++) {</span>
+<span class="fc" id="L257">            extGStateObjects[i] = w.reserve();</span>
+<span class="fc" id="L258">            w.object(extGStateObjects[i], &quot;&lt;&lt;/Type /ExtGState &quot; + extGStateOrder.get(i) + &quot;&gt;&gt;&quot;);</span>
+        }
+<span class="fc" id="L260">        StringBuilder kids = new StringBuilder();</span>
+<span class="fc bfc" id="L261" title="All 2 branches covered.">        for (int i = 0; i &lt; pages.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops</span>
+<span class="fc" id="L262">            PdfPage p = pages.get(i);</span>
+<span class="fc" id="L263">            int content = w.reserve();</span>
+<span class="fc" id="L264">            w.stream(content, &quot;&quot;, PdfFormat.ascii(p.content()), compress);</span>
+<span class="fc" id="L265">            StringBuilder sb = new StringBuilder(&quot;&lt;&lt;/Type /Page /Parent &quot;).append(tree).append(&quot; 0 R /MediaBox [0 0 &quot;);</span>
+<span class="fc" id="L266">            PdfFormat.number(sb, p.getWidth());</span>
+<span class="fc" id="L267">            sb.append(' ');</span>
+<span class="fc" id="L268">            PdfFormat.number(sb, p.getHeight());</span>
+<span class="fc" id="L269">            sb.append(&quot;] /Resources &quot;).append(p.resources()).append(&quot; /Contents &quot;).append(content).append(&quot; 0 R&quot;)</span>
+<span class="fc" id="L270">                    .append(p.annotations()).append(&quot;&gt;&gt;&quot;);</span>
+<span class="fc" id="L271">            w.object(p.objectNumber, sb.toString());</span>
+<span class="fc" id="L272">            kids.append(p.objectNumber).append(&quot; 0 R &quot;);</span>
+        }
+<span class="fc" id="L274">        w.object(tree, &quot;&lt;&lt;/Type /Pages /Kids [&quot; + kids + &quot;] /Count &quot; + pages.size() + &quot;&gt;&gt;&quot;);</span>
+<span class="fc bfc" id="L275" title="All 2 branches covered.">        for (int i = 0; i &lt; fontOrder.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops</span>
+<span class="fc" id="L276">            fontOrder.get(i).write(w);</span>
+        }
+<span class="fc bfc" id="L278" title="All 2 branches covered.">        for (int i = 0; i &lt; imageOrder.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops</span>
+<span class="fc" id="L279">            PdfImage img = imageOrder.get(i);</span>
+<span class="fc" id="L280">            img.write(w, imageObject(img));</span>
+        }
+<span class="fc bfc" id="L282" title="All 2 branches covered.">        if (signedPage != null) {</span>
+<span class="fc" id="L283">            signedPage.signatureWidget = 0;</span>
+<span class="fc" id="L284">            PdfSignatures.writeField(w, signature, signedPage, sigField);</span>
+        }
+<span class="pc bpc" id="L286" title="1 of 2 branches missed.">        int outlines = bookmarks.isEmpty() ? 0 : writeOutlines(w);</span>
+<span class="fc" id="L287">        StringBuilder cat = new StringBuilder(&quot;&lt;&lt;/Type /Catalog /Pages &quot;).append(tree).append(&quot; 0 R&quot;);</span>
+<span class="fc bfc" id="L288" title="All 2 branches covered.">        if (signedPage != null) {</span>
+<span class="fc" id="L289">            cat.append(&quot; /AcroForm &lt;&lt;/Fields [&quot;).append(sigField).append(&quot; 0 R] /SigFlags 3&gt;&gt;&quot;);</span>
+        }
+<span class="pc bpc" id="L291" title="1 of 2 branches missed.">        if (outlines &gt; 0) {</span>
+<span class="nc" id="L292">            cat.append(&quot; /Outlines &quot;).append(outlines).append(&quot; 0 R /PageMode /UseOutlines&quot;);</span>
+        }
+<span class="fc" id="L294">        cat.append(&quot;&gt;&gt;&quot;);</span>
+<span class="fc" id="L295">        w.object(catalog, cat.toString());</span>
+<span class="fc" id="L296">        int info = w.reserve();</span>
+<span class="fc" id="L297">        w.object(info, info());</span>
+<span class="fc" id="L298">        w.finish(catalog, info, fileId());</span>
+<span class="fc" id="L299">    }</span>
+
+    /// Returns the document as the bytes of a PDF file.
+    public byte[] toByteArray() throws IOException {
+<span class="fc" id="L303">        ByteArrayOutputStream bo = new ByteArrayOutputStream();</span>
+<span class="fc" id="L304">        save(bo);</span>
+<span class="fc" id="L305">        return bo.toByteArray();</span>
+    }
+
+    private int writeOutlines(PdfWriter w) throws IOException {
+<span class="nc" id="L309">        int root = w.reserve();</span>
+<span class="nc" id="L310">        reserve(w, bookmarks);</span>
+<span class="nc" id="L311">        int total = writeLevel(w, bookmarks, root);</span>
+<span class="nc" id="L312">        w.object(root, &quot;&lt;&lt;/Type /Outlines /First &quot; + bookmarks.get(0).objectNumber + &quot; 0 R /Last &quot;</span>
+<span class="nc" id="L313">                + bookmarks.get(bookmarks.size() - 1).objectNumber + &quot; 0 R /Count &quot; + total + &quot;&gt;&gt;&quot;);</span>
+<span class="nc" id="L314">        return root;</span>
+    }
+
+    private static void reserve(PdfWriter w, List&lt;PdfBookmark&gt; level) {
+<span class="nc bnc" id="L318" title="All 2 branches missed.">        for (int i = 0; i &lt; level.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops</span>
+<span class="nc" id="L319">            PdfBookmark b = level.get(i);</span>
+<span class="nc" id="L320">            b.objectNumber = w.reserve();</span>
+<span class="nc" id="L321">            reserve(w, b.children);</span>
+        }
+<span class="nc" id="L323">    }</span>
+
+    private int writeLevel(PdfWriter w, List&lt;PdfBookmark&gt; level, int parent) throws IOException {
+<span class="nc" id="L326">        int count = 0;</span>
+<span class="nc bnc" id="L327" title="All 2 branches missed.">        for (int i = 0; i &lt; level.size(); i++) {</span>
+<span class="nc" id="L328">            PdfBookmark b = level.get(i);</span>
+<span class="nc bnc" id="L329" title="All 2 branches missed.">            int below = b.children.isEmpty() ? 0 : writeLevel(w, b.children, b.objectNumber);</span>
+<span class="nc" id="L330">            StringBuilder sb = new StringBuilder(&quot;&lt;&lt;/Title &quot;);</span>
+<span class="nc" id="L331">            PdfFormat.textString(sb, b.title);</span>
+<span class="nc" id="L332">            sb.append(&quot; /Parent &quot;).append(parent).append(&quot; 0 R&quot;);</span>
+<span class="nc bnc" id="L333" title="All 2 branches missed.">            if (i &gt; 0) {</span>
+<span class="nc" id="L334">                sb.append(&quot; /Prev &quot;).append(level.get(i - 1).objectNumber).append(&quot; 0 R&quot;);</span>
+            }
+<span class="nc bnc" id="L336" title="All 2 branches missed.">            if (i + 1 &lt; level.size()) {</span>
+<span class="nc" id="L337">                sb.append(&quot; /Next &quot;).append(level.get(i + 1).objectNumber).append(&quot; 0 R&quot;);</span>
+            }
+<span class="nc bnc" id="L339" title="All 2 branches missed.">            if (below &gt; 0) {</span>
+<span class="nc" id="L340">                sb.append(&quot; /First &quot;).append(b.children.get(0).objectNumber).append(&quot; 0 R /Last &quot;)</span>
+<span class="nc" id="L341">                        .append(b.children.get(b.children.size() - 1).objectNumber).append(&quot; 0 R /Count &quot;)</span>
+<span class="nc" id="L342">                        .append(-below);</span>
+            }
+<span class="nc" id="L344">            sb.append(&quot; /Dest [&quot;).append(b.page.objectNumber).append(&quot; 0 R /XYZ 0 &quot;);</span>
+<span class="nc" id="L345">            PdfFormat.number(sb, b.page.getHeight() - b.y);</span>
+<span class="nc" id="L346">            sb.append(&quot; null]&gt;&gt;&quot;);</span>
+<span class="nc" id="L347">            w.object(b.objectNumber, sb.toString());</span>
+<span class="nc" id="L348">            count += 1 + below;</span>
+        }
+<span class="nc" id="L350">        return count;</span>
+    }
+
+    private String info() {
+<span class="fc" id="L354">        StringBuilder sb = new StringBuilder(&quot;&lt;&lt;/Producer (Codename One)&quot;);</span>
+<span class="fc" id="L355">        entry(sb, &quot;Title&quot;, title);</span>
+<span class="fc" id="L356">        entry(sb, &quot;Author&quot;, author);</span>
+<span class="fc" id="L357">        entry(sb, &quot;Subject&quot;, subject);</span>
+<span class="fc" id="L358">        entry(sb, &quot;Keywords&quot;, keywords);</span>
+<span class="fc" id="L359">        entry(sb, &quot;Creator&quot;, creator);</span>
+<span class="fc" id="L360">        sb.append(&quot; /CreationDate &quot;);</span>
+<span class="fc" id="L361">        PdfFormat.literal(sb, pdfDate(creationDate));</span>
+<span class="fc" id="L362">        sb.append(&quot;&gt;&gt;&quot;);</span>
+<span class="fc" id="L363">        return sb.toString();</span>
+    }
+
+    private static void entry(StringBuilder sb, String key, String value) {
+<span class="fc bfc" id="L367" title="All 2 branches covered.">        if (value != null) {</span>
+<span class="fc" id="L368">            sb.append(&quot; /&quot;).append(key).append(' ');</span>
+<span class="fc" id="L369">            PdfFormat.textString(sb, value);</span>
+        }
+<span class="fc" id="L371">    }</span>
+
+    /// `D:YYYYMMDDHHmmSSZ` for `millis` in UTC, computed without a
+    /// calendar class (days-to-civil, Howard Hinnant's algorithm).
+    static String pdfDate(long millis) {
+<span class="fc" id="L376">        long secs = millis / 1000;</span>
+<span class="pc bpc" id="L377" title="3 of 4 branches missed.">        if (millis &lt; 0 &amp;&amp; secs * 1000 != millis) {</span>
+<span class="nc" id="L378">            secs--;</span>
+        }
+<span class="fc" id="L380">        long days = secs / 86400;</span>
+<span class="fc" id="L381">        long rem = secs - days * 86400;</span>
+<span class="pc bpc" id="L382" title="1 of 2 branches missed.">        if (rem &lt; 0) {</span>
+<span class="nc" id="L383">            rem += 86400;</span>
+<span class="nc" id="L384">            days--;</span>
+        }
+<span class="fc" id="L386">        long z = days + 719468;</span>
+<span class="pc bpc" id="L387" title="1 of 2 branches missed.">        long era = (z &gt;= 0 ? z : z - 146096) / 146097;</span>
+<span class="fc" id="L388">        long doe = z - era * 146097;</span>
+<span class="fc" id="L389">        long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;</span>
+<span class="fc" id="L390">        long y = yoe + era * 400;</span>
+<span class="fc" id="L391">        long doy = doe - (365 * yoe + yoe / 4 - yoe / 100);</span>
+<span class="fc" id="L392">        long mp = (5 * doy + 2) / 153;</span>
+<span class="fc" id="L393">        long d = doy - (153 * mp + 2) / 5 + 1;</span>
+<span class="pc bpc" id="L394" title="1 of 2 branches missed.">        long m = mp &lt; 10 ? mp + 3 : mp - 9;</span>
+<span class="pc bpc" id="L395" title="1 of 2 branches missed.">        if (m &lt;= 2) {</span>
+<span class="nc" id="L396">            y++;</span>
+        }
+<span class="fc" id="L398">        StringBuilder sb = new StringBuilder(&quot;D:&quot;);</span>
+<span class="fc" id="L399">        pad(sb, y, 4);</span>
+<span class="fc" id="L400">        pad(sb, m, 2);</span>
+<span class="fc" id="L401">        pad(sb, d, 2);</span>
+<span class="fc" id="L402">        pad(sb, rem / 3600, 2);</span>
+<span class="fc" id="L403">        pad(sb, (rem / 60) % 60, 2);</span>
+<span class="fc" id="L404">        pad(sb, rem % 60, 2);</span>
+<span class="fc" id="L405">        sb.append('Z');</span>
+<span class="fc" id="L406">        return sb.toString();</span>
+    }
+
+    private static void pad(StringBuilder sb, long v, int width) {
+<span class="fc" id="L410">        String s = Long.toString(v);</span>
+<span class="fc bfc" id="L411" title="All 2 branches covered.">        for (int i = s.length(); i &lt; width; i++) {</span>
+<span class="fc" id="L412">            sb.append('0');</span>
+        }
+<span class="fc" id="L414">        sb.append(s);</span>
+<span class="fc" id="L415">    }</span>
+
+    private byte[] fileId() {
+<span class="fc" id="L418">        long h1 = 0x9e3779b97f4a7c15L ^ creationDate;</span>
+<span class="fc" id="L419">        long h2 = 0xc2b2ae3d27d4eb4fL + pages.size();</span>
+<span class="fc" id="L420">        String seed = String.valueOf(title) + String.valueOf(author) + System.currentTimeMillis();</span>
+<span class="fc bfc" id="L421" title="All 2 branches covered.">        for (int i = 0; i &lt; seed.length(); i++) {</span>
+<span class="fc" id="L422">            h1 = (h1 ^ seed.charAt(i)) * 0x100000001b3L;</span>
+<span class="fc" id="L423">            h2 = (h2 + seed.charAt(i)) * 0xff51afd7ed558ccdL;</span>
+        }
+<span class="fc" id="L425">        byte[] id = new byte[16];</span>
+<span class="fc bfc" id="L426" title="All 2 branches covered.">        for (int i = 0; i &lt; 8; i++) {</span>
+<span class="fc" id="L427">            id[i] = (byte) (h1 &gt;&gt;&gt; (i * 8));</span>
+<span class="fc" id="L428">            id[8 + i] = (byte) (h2 &gt;&gt;&gt; (i * 8));</span>
+        }
+<span class="fc" id="L430">        return id;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

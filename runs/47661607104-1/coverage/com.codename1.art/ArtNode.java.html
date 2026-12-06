@@ -1,0 +1,324 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ArtNode.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">ArtNode.java</span></div><h1>ArtNode.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import com.codename1.art.effects.Effect;
+import com.codename1.ui.geom.GeneralPath;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// One element of an artwork: a group, shape, text, image or adjustment layer.
+///
+/// Every node has its own transform (from its space to its parent's), opacity, blend mode,
+/// an optional clip path and mask, and a list of effects applied in order.
+<span class="fc" id="L38">public abstract class ArtNode {</span>
+    private String id;
+    private String name;
+<span class="fc" id="L41">    private boolean visible = true;</span>
+    private boolean locked;
+<span class="fc" id="L43">    private float opacity = 1;</span>
+<span class="fc" id="L44">    private BlendMode blendMode = BlendMode.NORMAL;</span>
+<span class="fc" id="L45">    private Matrix transform = Matrix.IDENTITY;</span>
+    private GeneralPath clipPath;
+    private ArtNode mask;
+    private boolean luminanceMask;
+    private boolean knockout;
+<span class="fc" id="L50">    private final List&lt;Effect&gt; effects = new ArrayList&lt;Effect&gt;();</span>
+    private Map&lt;String, String&gt; attributes;
+
+    /// A source attribute the reader kept, or null.
+    ///
+    /// Readers keep facts the rendering model has no field for, so that tools reading
+    /// the document as a design can still see them: Figma's auto-layout
+    /// (`layoutMode`, `itemSpacing`, `paddingLeft`...), resizing constraints
+    /// (`constraints.horizontal`), component instances (`componentId`), and the
+    /// source's own node type (`sourceType`). Rendering never reads them.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the attribute name
+    public String getAttribute(String key) {
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">        return attributes == null ? null : attributes.get(key);</span>
+    }
+
+    /// Sets a source attribute; null removes it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the attribute name
+    /// - `value`: the value, or null
+    public void setAttribute(String key, String value) {
+<span class="fc bfc" id="L75" title="All 2 branches covered.">        if (value == null) {</span>
+<span class="pc bpc" id="L76" title="1 of 2 branches missed.">            if (attributes != null) {</span>
+<span class="fc" id="L77">                attributes.remove(key);</span>
+            }
+<span class="fc" id="L79">            return;</span>
+        }
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        if (attributes == null) {</span>
+<span class="fc" id="L82">            attributes = new LinkedHashMap&lt;String, String&gt;();</span>
+        }
+<span class="fc" id="L84">        attributes.put(key, value);</span>
+<span class="fc" id="L85">    }</span>
+
+    /// Every source attribute, in the order they were set; read only.
+    public Map&lt;String, String&gt; getAttributes() {
+<span class="fc bfc" id="L89" title="All 2 branches covered.">        if (attributes == null) {</span>
+<span class="fc" id="L90">            return Collections.emptyMap();</span>
+        }
+<span class="fc" id="L92">        return Collections.unmodifiableMap(attributes);</span>
+    }
+
+    /// The node's id, unique within a document when set.
+    public String getId() {
+<span class="fc" id="L97">        return id;</span>
+    }
+
+    /// Sets the id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    public void setId(String id) {
+<span class="fc" id="L106">        this.id = id;</span>
+<span class="fc" id="L107">    }</span>
+
+    /// The display name, as a layers panel shows it.
+    public String getName() {
+<span class="fc" id="L111">        return name;</span>
+    }
+
+    /// Sets the name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name
+    public void setName(String name) {
+<span class="fc" id="L120">        this.name = name;</span>
+<span class="fc" id="L121">    }</span>
+
+    /// False hides the node and everything in it.
+    public boolean isVisible() {
+<span class="fc" id="L125">        return visible;</span>
+    }
+
+    /// Shows or hides the node.
+    ///
+    /// #### Parameters
+    ///
+    /// - `visible`: true to show it
+    public void setVisible(boolean visible) {
+<span class="fc" id="L134">        this.visible = visible;</span>
+<span class="fc" id="L135">    }</span>
+
+    /// True keeps the editor from selecting the node.
+    public boolean isLocked() {
+<span class="fc" id="L139">        return locked;</span>
+    }
+
+    /// Locks or unlocks the node.
+    ///
+    /// #### Parameters
+    ///
+    /// - `locked`: true to lock
+    public void setLocked(boolean locked) {
+<span class="fc" id="L148">        this.locked = locked;</span>
+<span class="fc" id="L149">    }</span>
+
+    /// Opacity, 0 to 1.
+    public float getOpacity() {
+<span class="fc" id="L153">        return opacity;</span>
+    }
+
+    /// Sets the opacity.
+    ///
+    /// #### Parameters
+    ///
+    /// - `opacity`: 0 to 1
+    public void setOpacity(float opacity) {
+<span class="fc" id="L162">        this.opacity = Math.max(0, Math.min(1, opacity));</span>
+<span class="fc" id="L163">    }</span>
+
+    /// The blend mode.
+    public BlendMode getBlendMode() {
+<span class="fc" id="L167">        return blendMode;</span>
+    }
+
+    /// Sets the blend mode.
+    ///
+    /// #### Parameters
+    ///
+    /// - `blendMode`: the mode
+    public void setBlendMode(BlendMode blendMode) {
+<span class="pc bpc" id="L176" title="1 of 2 branches missed.">        this.blendMode = blendMode == null ? BlendMode.NORMAL : blendMode;</span>
+<span class="fc" id="L177">    }</span>
+
+    /// The transform from this node's space to its parent's.
+    public Matrix getTransform() {
+<span class="fc" id="L181">        return transform;</span>
+    }
+
+    /// Sets the transform.
+    ///
+    /// #### Parameters
+    ///
+    /// - `transform`: the new transform
+    public void setTransform(Matrix transform) {
+<span class="pc bpc" id="L190" title="1 of 2 branches missed.">        this.transform = transform == null ? Matrix.IDENTITY : transform;</span>
+<span class="fc" id="L191">    }</span>
+
+    /// A clip path in this node's space, or null.
+    public GeneralPath getClipPath() {
+<span class="fc" id="L195">        return clipPath;</span>
+    }
+
+    /// Sets the clip path.
+    ///
+    /// #### Parameters
+    ///
+    /// - `clipPath`: the clip; null for none
+    public void setClipPath(GeneralPath clipPath) {
+<span class="nc" id="L204">        this.clipPath = clipPath;</span>
+<span class="nc" id="L205">    }</span>
+
+    /// A node whose alpha (or luminance) masks this one, in this node's space; or null.
+    public ArtNode getMask() {
+<span class="fc" id="L209">        return mask;</span>
+    }
+
+    /// Sets the mask.
+    ///
+    /// #### Parameters
+    ///
+    /// - `mask`: the mask node; null for none
+    /// - `luminance`: true to mask by luminance (SVG), false by alpha
+    public void setMask(ArtNode mask, boolean luminance) {
+<span class="fc" id="L219">        this.mask = mask;</span>
+<span class="fc" id="L220">        this.luminanceMask = luminance;</span>
+<span class="fc" id="L221">    }</span>
+
+    /// True when the node knocks out what is below it in its group, Photoshop's shallow
+    /// knockout: where the node is opaque, the layers under it in the same group are erased
+    /// before it is drawn, so the group's backdrop shows through.
+    public boolean isKnockout() {
+<span class="fc" id="L227">        return knockout;</span>
+    }
+
+    /// Sets the knockout.
+    ///
+    /// #### Parameters
+    ///
+    /// - `knockout`: true to knock out the layers below in the group
+    public void setKnockout(boolean knockout) {
+<span class="fc" id="L236">        this.knockout = knockout;</span>
+<span class="fc" id="L237">    }</span>
+
+    /// True when the mask works by luminance.
+    public boolean isLuminanceMask() {
+<span class="fc" id="L241">        return luminanceMask;</span>
+    }
+
+    /// The effects, applied in order. The list is live.
+    public List&lt;Effect&gt; getEffects() {
+<span class="fc" id="L246">        return effects;</span>
+    }
+
+    /// The bounds of this node's own content in its own space as `x, y, w, h`, without
+    /// effects; null when it has none.
+    public abstract double[] getLocalBounds();
+
+    /// A deep copy.
+    public abstract ArtNode copy();
+
+    /// A copy for undo: like `copy`, but pixel data is shared rather than duplicated. Code that
+    /// draws into a raster replaces it with a copy first, so a snapshot never changes.
+    ArtNode snapshot() {
+<span class="fc" id="L259">        return copy();</span>
+    }
+
+    /// Copies the shared properties into `n` and returns it.
+    protected ArtNode copyBase(ArtNode n) {
+<span class="fc" id="L264">        n.id = id;</span>
+<span class="fc" id="L265">        n.name = name;</span>
+<span class="fc" id="L266">        n.visible = visible;</span>
+<span class="fc" id="L267">        n.locked = locked;</span>
+<span class="fc" id="L268">        n.opacity = opacity;</span>
+<span class="fc" id="L269">        n.blendMode = blendMode;</span>
+<span class="fc" id="L270">        n.transform = transform;</span>
+<span class="pc bpc" id="L271" title="1 of 2 branches missed.">        n.clipPath = clipPath == null ? null : new GeneralPath(clipPath);</span>
+<span class="pc bpc" id="L272" title="1 of 2 branches missed.">        n.mask = mask == null ? null : mask.copy();</span>
+<span class="fc" id="L273">        n.luminanceMask = luminanceMask;</span>
+<span class="fc" id="L274">        n.knockout = knockout;</span>
+<span class="fc bfc" id="L275" title="All 2 branches covered.">        if (attributes != null) {</span>
+<span class="fc" id="L276">            n.attributes = new LinkedHashMap&lt;String, String&gt;(attributes);</span>
+        }
+<span class="pc bpc" id="L278" title="1 of 2 branches missed.">        for (int i = 0; i &lt; effects.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L279">            n.effects.add(effects.get(i).copy());</span>
+        }
+<span class="fc" id="L281">        return n;</span>
+    }
+
+    /// Bounds in the parent's space, as `x, y, w, h`; null when empty.
+    public double[] getBounds() {
+<span class="fc" id="L286">        return transformBounds(getLocalBounds(), transform);</span>
+    }
+
+    static double[] transformBounds(double[] b, Matrix m) {
+<span class="pc bpc" id="L290" title="1 of 2 branches missed.">        if (b == null) {</span>
+<span class="nc" id="L291">            return null;</span>
+        }
+<span class="fc" id="L293">        double[] xs = {b[0], b[0] + b[2], b[0], b[0] + b[2]};</span>
+<span class="fc" id="L294">        double[] ys = {b[1], b[1], b[1] + b[3], b[1] + b[3]};</span>
+<span class="fc" id="L295">        double minX = Double.MAX_VALUE;</span>
+<span class="fc" id="L296">        double minY = Double.MAX_VALUE;</span>
+<span class="fc" id="L297">        double maxX = -Double.MAX_VALUE;</span>
+<span class="fc" id="L298">        double maxY = -Double.MAX_VALUE;</span>
+<span class="fc bfc" id="L299" title="All 2 branches covered.">        for (int i = 0; i &lt; 4; i++) {</span>
+<span class="fc" id="L300">            double x = m.mapX(xs[i], ys[i]);</span>
+<span class="fc" id="L301">            double y = m.mapY(xs[i], ys[i]);</span>
+<span class="fc" id="L302">            minX = Math.min(minX, x);</span>
+<span class="fc" id="L303">            minY = Math.min(minY, y);</span>
+<span class="fc" id="L304">            maxX = Math.max(maxX, x);</span>
+<span class="fc" id="L305">            maxY = Math.max(maxY, y);</span>
+        }
+<span class="fc" id="L307">        return new double[]{minX, minY, maxX - minX, maxY - minY};</span>
+    }
+
+    static double[] union(double[] a, double[] b) {
+<span class="fc bfc" id="L311" title="All 2 branches covered.">        if (a == null) {</span>
+<span class="fc" id="L312">            return b;</span>
+        }
+<span class="pc bpc" id="L314" title="1 of 2 branches missed.">        if (b == null) {</span>
+<span class="nc" id="L315">            return a;</span>
+        }
+<span class="fc" id="L317">        double x = Math.min(a[0], b[0]);</span>
+<span class="fc" id="L318">        double y = Math.min(a[1], b[1]);</span>
+<span class="fc" id="L319">        double r = Math.max(a[0] + a[2], b[0] + b[2]);</span>
+<span class="fc" id="L320">        double btm = Math.max(a[1] + a[3], b[1] + b[3]);</span>
+<span class="fc" id="L321">        return new double[]{x, y, r - x, btm - y};</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

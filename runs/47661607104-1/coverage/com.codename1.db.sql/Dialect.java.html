@@ -1,0 +1,1712 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Dialect.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.db.sql</a> &gt; <span class="el_source">Dialect.java</span></div><h1>Dialect.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.db.sql;
+
+import java.io.IOException;
+
+/// What the three engines spell differently, in one place.
+///
+/// A the backend `Database` already hides which engine answered a
+/// query: rows come back as the same Java types whichever one produced them. What
+/// it could not hide was the STATEMENT. PostgreSQL binds $1 where SQLite and MySQL
+/// bind ?, it has no last-insert-id to ask for, and the three name their column
+/// types and quote their identifiers differently -- so portable-looking code still
+/// carried an &quot;am I on PostgreSQL&quot; branch at every call site. This repository's own
+/// database check is the proof: it grew a placeholders(postgres, n) helper and a
+/// separate INSERT ... RETURNING arm, and any application would grow the same.
+///
+/// A Dialect is that branch, written once. Statements are written in ONE
+/// portable form -- ? for every parameter, plain unquoted names -- and the dialect
+/// renders them for whichever engine the connection turns out to be.
+///
+/// ```java
+/// ServerDatabase db = new PostgresDatabase(&quot;localhost&quot;, 5432, &quot;app&quot;, &quot;app&quot;, &quot;secret&quot;);
+/// Dialect d = db.getDialect();
+/// db.execute(&quot;INSERT INTO notes (title) VALUES (?)&quot;, &quot;A note&quot;);
+/// ```
+///
+/// The rewrite happens inside Database, so the example above needs no dialect at
+/// all; the type is public because schema generation -- the ORM's, or an
+/// application's own migration code -- has to ask what this engine calls a 64-bit
+/// integer.
+///
+/// Nothing here queries the server: a Dialect is chosen from the URL scheme
+/// before a connection exists, and it holds no state, so the three instances are
+/// shared constants.
+@com.codename1.impl.SharedWithBackend
+public abstract class Dialect {
+
+    /// The portable column kinds. These are the Java types an entity can hold,
+    /// not SQL types: what each engine calls them is the point of this class.
+    ///
+    /// BOOLEAN and TIMESTAMP are deliberately stored as integers on every
+    /// engine -- 0/1, and epoch milliseconds. A native BOOLEAN column reads back
+    /// as a Long from all three anyway (PostgreSQL decodes bool to 0/1, MySQL
+    /// sends TINYINT), but a native timestamp does NOT: it arrives as text whose
+    /// format follows the server's DateStyle and time zone, which is a second
+    /// portability problem underneath the first one. Milliseconds in a BIGINT are
+    /// the same number everywhere and need no parsing.
+    public static final int TEXT = 0;
+    /// A 32-bit integer.
+    public static final int INTEGER = 1;
+    /// A 64-bit integer.
+    public static final int BIGINT = 2;
+    /// A double-precision floating point number.
+    public static final int REAL = 3;
+    /// Arbitrary bytes.
+    public static final int BLOB = 4;
+    /// True or false, stored as 0 or 1.
+    public static final int BOOLEAN = 5;
+    /// A moment in time, stored as epoch milliseconds.
+    public static final int TIMESTAMP = 6;
+
+<span class="fc" id="L83">    public static final Dialect SQLITE = new SqliteDialect();</span>
+<span class="fc" id="L84">    public static final Dialect POSTGRES = new PostgresDialect();</span>
+<span class="fc" id="L85">    public static final Dialect MYSQL = new MySqlDialect();</span>
+
+    /// MariaDB, which is the MySQL dialect with one difference: the collation it
+    /// can name for a text column.
+    ///
+    /// Both need a collation that is case sensitive AND NO PAD, so &quot;A&quot; and
+    /// &quot;a&quot; are two keys and &quot;token &quot; keeps its space. Neither server has the
+    /// other's. Measured, creating a key column under each name:
+    ///
+    /// ```text
+    ///                      mariadb 10.11   mariadb 11.8   mysql 8.0
+    /// utf8mb4_0900_bin     unknown         ok             ok
+    /// utf8mb4_nopad_bin    ok              ok             unknown
+    /// utf8mb4_bin          collides        collides       collides
+    /// ```
+    ///
+    /// So there is no single name, and utf8mb4_bin -- the one both have -- is
+    /// PAD SPACE on both. Which is chosen comes from the SERVER's handshake
+    /// banner rather than from the URL scheme, because a mysql:// URL points at
+    /// a MariaDB server perfectly often. [#getName] still answers &quot;mysql&quot;:
+    /// this is the same wire protocol and the same SQL, and everything that
+    /// branches on the engine name means that family.
+<span class="fc" id="L107">    public static final Dialect MARIADB = new MariaDbDialect();</span>
+    /// Microsoft SQL Server and Azure SQL.
+<span class="fc" id="L109">    public static final Dialect SQLSERVER = new SqlServerDialect();</span>
+    /// Oracle Database.
+<span class="fc" id="L111">    public static final Dialect ORACLE = new OracleDialect();</span>
+
+<span class="fc" id="L113">    Dialect() {</span>
+<span class="fc" id="L114">    }</span>
+
+    /// The dialect for an engine name, or null when the name is not one of the
+    /// three. Accepts the spellings that appear in a URL scheme, ignoring case --
+    /// &quot;postgres&quot; and &quot;postgresql&quot; are the same engine. &quot;mysql&quot; and &quot;mariadb&quot; are
+    /// the same PROTOCOL but not the same dialect: they have no case-sensitive
+    /// NO PAD collation in common, so each name answers its own. A connection
+    /// picks between them by the server's handshake banner instead, which is the
+    /// better answer when there is a server to ask; this is for callers that
+    /// have only a name.
+    public static Dialect forName(String engine) {
+<span class="nc bnc" id="L125" title="All 2 branches missed.">        if (engine == null) {</span>
+<span class="nc" id="L126">            return null;</span>
+        }
+<span class="nc bnc" id="L128" title="All 2 branches missed.">        if (equalsIgnoreCaseAscii(engine, &quot;sqlite&quot;)) {</span>
+<span class="nc" id="L129">            return SQLITE;</span>
+        }
+<span class="nc bnc" id="L131" title="All 2 branches missed.">        if (equalsIgnoreCaseAscii(engine, &quot;postgres&quot;)</span>
+<span class="nc bnc" id="L132" title="All 2 branches missed.">                || equalsIgnoreCaseAscii(engine, &quot;postgresql&quot;)) {</span>
+<span class="nc" id="L133">            return POSTGRES;</span>
+        }
+<span class="nc bnc" id="L135" title="All 2 branches missed.">        if (equalsIgnoreCaseAscii(engine, &quot;mariadb&quot;)) {</span>
+            // The MariaDB name answers the MariaDB dialect. They differ only in
+            // the collation they can name, and MySQL's is unknown to MariaDB
+            // 10.11 -- so a schema generator that asked by name and got MYSQL
+            // emitted DDL that server refuses outright.
+<span class="nc" id="L140">            return MARIADB;</span>
+        }
+<span class="nc bnc" id="L142" title="All 2 branches missed.">        if (equalsIgnoreCaseAscii(engine, &quot;mysql&quot;)) {</span>
+<span class="nc" id="L143">            return MYSQL;</span>
+        }
+<span class="nc bnc" id="L145" title="All 4 branches missed.">        if (equalsIgnoreCaseAscii(engine, &quot;sqlserver&quot;) || equalsIgnoreCaseAscii(engine, &quot;mssql&quot;)) {</span>
+<span class="nc" id="L146">            return SQLSERVER;</span>
+        }
+<span class="nc bnc" id="L148" title="All 2 branches missed.">        if (equalsIgnoreCaseAscii(engine, &quot;oracle&quot;)) {</span>
+<span class="nc" id="L149">            return ORACLE;</span>
+        }
+<span class="nc" id="L151">        return null;</span>
+    }
+
+    /// &quot;sqlite&quot;, &quot;postgresql&quot;, &quot;mysql&quot;, &quot;sqlserver&quot; or &quot;oracle&quot;.
+    public abstract String getName();
+
+    /// `identifier` quoted so that its case is preserved and a reserved word
+    /// is still usable as a name.
+    ///
+    /// Quoting is not decoration here, it is what keeps a schema portable:
+    /// PostgreSQL folds an UNQUOTED name to lower case while SQLite and MySQL
+    /// preserve it, so a column written createdAt is createdat on one engine and
+    /// createdAt on the other two, and code that reads rows by name stops finding
+    /// it on exactly one of the three.
+    ///
+    /// The quote character itself is doubled, which is the escape all three
+    /// accept (Oracle, which has none, refuses a name containing its quote). A name carrying a NUL is refused rather than escaped: no engine can
+    /// hold one, and SQLite reads statements as C strings, so passing it through
+    /// would truncate the statement instead of failing.
+    public abstract String quote(String identifier);
+
+    /// What this engine calls one of the portable kinds above.
+    public abstract String columnType(int kind);
+
+    /// The full declaration of a primary key column whose value the DATABASE
+    /// assigns -- everything after the column name.
+    ///
+    /// This is the least portable line in any schema: SQLite wants INTEGER
+    /// PRIMARY KEY AUTOINCREMENT and refuses the keyword on any other type,
+    /// MySQL wants AUTO_INCREMENT on the type it was given, and PostgreSQL has
+    /// neither and uses an identity column.
+    public String generatedKeyColumn(int kind, String quotedColumn) {
+<span class="nc" id="L183">        return generatedKeyColumn(kind);</span>
+    }
+
+    public abstract String generatedKeyColumn(int kind);
+
+    /// The declaration of a primary key column whose value the APPLICATION
+    /// assigns -- a UUID, a key issued by another service.
+    ///
+    /// NOT NULL is not redundant, whatever the standard says. SQLite lets a
+    /// PRIMARY KEY column that is not INTEGER PRIMARY KEY hold null, and even
+    /// several nulls, where PostgreSQL and MySQL refuse: an insert that forgot
+    /// its key succeeded in development and failed in production, and the row it
+    /// wrote could not be found again by the generated id = ? predicate. The
+    /// other two already imply the constraint, so saying it costs nothing there.
+    public String assignedKeyColumn(int kind) {
+<span class="nc" id="L198">        return columnType(kind) + &quot; NOT NULL PRIMARY KEY&quot;;</span>
+    }
+
+    /// Whether a generated key comes back from the INSERT itself rather than from
+    /// a follow-up question.
+    ///
+    /// True for PostgreSQL alone, and it is not a preference: PostgreSQL has no
+    /// last-insert-id concept, so INSERT ... RETURNING is the only way to learn the
+    /// key at all. the backend `Database.insert` is what reads this;
+    /// it exists so callers do not have to.
+    public boolean generatedKeysThroughReturning() {
+<span class="nc" id="L209">        return false;</span>
+    }
+
+    /// Whether an upsert can answer with the key of the row it touched, the
+    /// inserted one or the updated one. Wherever keys come back through
+    /// RETURNING, except Oracle: its upsert is MERGE, which takes no RETURNING.
+    public boolean upsertKeysThroughReturning() {
+<span class="nc" id="L216">        return generatedKeysThroughReturning();</span>
+    }
+
+    /// The clause [#generatedKeysThroughReturning] appends to an INSERT to have
+    /// it answer with `quotedColumn`.
+    ///
+    /// PostgreSQL's RETURNING makes the INSERT return a row. Oracle's
+    /// `RETURNING ... INTO` writes the value into a bind variable instead, which
+    /// the Oracle client hands back as the one row of the result.
+    public String returningClause(String quotedColumn) {
+<span class="nc" id="L226">        return &quot; RETURNING &quot; + quotedColumn;</span>
+    }
+
+    /// An INSERT that supplies NO columns, for the entity whose only persisted
+    /// field is a key the database generates.
+    ///
+    /// Another line the three spell differently, and the naive construction is
+    /// not merely ugly but invalid: &quot;INSERT INTO t () VALUES ()&quot; is what an empty
+    /// column list builds, and SQLite and PostgreSQL both refuse it. They want
+    /// DEFAULT VALUES; MySQL wants the empty lists and has no DEFAULT VALUES form
+    /// at all.
+    public String insertDefaults(String quotedTable) {
+<span class="nc" id="L238">        return &quot;INSERT INTO &quot; + quotedTable + &quot; DEFAULT VALUES&quot;;</span>
+    }
+
+    /// [#insertDefaults(String)] for a table whose generated key is
+    /// `quotedKeyColumn`. Oracle has no `DEFAULT VALUES` and names the column
+    /// it fills: `INSERT INTO t (id) VALUES (DEFAULT)`.
+    public String insertDefaults(String quotedTable, String quotedKeyColumn) {
+<span class="nc" id="L245">        return insertDefaults(quotedTable);</span>
+    }
+
+    /// A text column of at most `length` characters, for a column that is
+    /// indexed or bounded: VARCHAR(n) on most engines, NVARCHAR(n) on SQL
+    /// Server, whose VARCHAR is not Unicode, and VARCHAR2(n CHAR) on Oracle.
+    public String varchar(int length) {
+<span class="nc" id="L252">        return &quot;VARCHAR(&quot; + length + &quot;)&quot;;</span>
+    }
+
+    /// `count` rows starting at `offset`, or an empty string when both
+    /// are unbounded. All three accept LIMIT n OFFSET m; MySQL needs a limit before
+    /// it will accept an offset at all, so an offset-only request is given the
+    /// largest limit its parser takes.
+    public String limit(int count, int offset) {
+<span class="nc bnc" id="L260" title="All 4 branches missed.">        if (count &lt; 0 &amp;&amp; offset &lt;= 0) {</span>
+<span class="nc" id="L261">            return &quot;&quot;;</span>
+        }
+<span class="nc" id="L263">        StringBuilder out = new StringBuilder();</span>
+<span class="nc bnc" id="L264" title="All 2 branches missed.">        out.append(&quot; LIMIT &quot;).append(count &lt; 0 ? unboundedLimit() : String.valueOf(count));</span>
+<span class="nc bnc" id="L265" title="All 2 branches missed.">        if (offset &gt; 0) {</span>
+<span class="nc" id="L266">            out.append(&quot; OFFSET &quot;).append(offset);</span>
+        }
+<span class="nc" id="L268">        return out.toString();</span>
+    }
+
+    /// As [#limit(int, int)], told whether the statement it is appended to
+    /// already has an ORDER BY.
+    ///
+    /// It matters on SQL Server alone, where the paging clause is PART of ORDER
+    /// BY and a statement without one cannot be paged at all; there an unordered
+    /// statement is given an ordering that sorts nothing.
+    public String limit(int count, int offset, boolean ordered) {
+<span class="nc" id="L278">        return limit(count, offset);</span>
+    }
+
+    /// The standard paging clause, which SQL Server and Oracle take in place of
+    /// LIMIT. `fetchNeedsOffset` is SQL Server's rule that FETCH cannot stand
+    /// without an OFFSET before it.
+    static String offsetFetch(int count, int offset, boolean fetchNeedsOffset) {
+<span class="nc bnc" id="L285" title="All 4 branches missed.">        if (count &lt; 0 &amp;&amp; offset &lt;= 0) {</span>
+<span class="nc" id="L286">            return &quot;&quot;;</span>
+        }
+<span class="nc" id="L288">        StringBuilder out = new StringBuilder();</span>
+<span class="nc bnc" id="L289" title="All 4 branches missed.">        if (offset &gt; 0 || fetchNeedsOffset) {</span>
+<span class="nc bnc" id="L290" title="All 2 branches missed.">            out.append(&quot; OFFSET &quot;).append(offset &gt; 0 ? offset : 0).append(&quot; ROWS&quot;);</span>
+        }
+<span class="nc bnc" id="L292" title="All 2 branches missed.">        if (count &gt;= 0) {</span>
+<span class="nc bnc" id="L293" title="All 4 branches missed.">            out.append(offset &gt; 0 || fetchNeedsOffset ? &quot; FETCH NEXT &quot; : &quot; FETCH FIRST &quot;)</span>
+<span class="nc" id="L294">                    .append(count).append(&quot; ROWS ONLY&quot;);</span>
+        }
+<span class="nc" id="L296">        return out.toString();</span>
+    }
+
+    /// The limit that means &quot;all of them&quot;, for the offset-without-limit case.
+    String unboundedLimit() {
+<span class="nc" id="L301">        return &quot;-1&quot;;</span>
+    }
+
+    /// `sql` written in the portable form, rendered for this engine.
+    ///
+    /// The portable form is the one SQLite and MySQL already use: ? for each
+    /// parameter, in order. PostgreSQL is the engine that differs, and this is
+    /// where that difference stops -- it becomes $1, $2 and so on here rather than
+    /// at every call site. A literal question mark that is NOT a parameter is
+    /// written ?? -- which matters only on PostgreSQL, whose jsonb operators are
+    /// spelled ?, ?| and ?&amp; -- and collapses to a single ? on every engine, so
+    /// the escape means the same thing everywhere.
+    ///
+    /// A statement with no ? in it is passed through untouched and unchecked.
+    /// That is what keeps engine-native SQL working: code that already writes $1
+    /// for PostgreSQL, or that calls a function whose name contains no placeholder
+    /// at all, is not this method's business. Once a statement DOES carry a
+    /// placeholder it is in the portable form, and then the count has to match
+    /// `paramCount` -- a mismatch is refused here, naming both numbers,
+    /// rather than reaching an engine that answers for it in three different ways
+    /// (SQLite binds the missing ones to NULL and commits the row).
+    ///
+    /// Placeholders are recognised only where a parameter can appear. String
+    /// literals, quoted identifiers, dollar-quoted bodies and comments are scanned
+    /// through, so a ? inside any of them stays what it was.
+    public String bind(String sql, int paramCount) throws IOException {
+<span class="pc bpc" id="L327" title="1 of 2 branches missed.">        if (sql == null) {</span>
+<span class="nc" id="L328">            throw new IOException(&quot;No statement&quot;);</span>
+        }
+<span class="fc" id="L330">        return Placeholders.render(conditionalDdl(sql), paramCount, parameterMarker(), nestedBlockComments(),</span>
+<span class="fc" id="L331">                backslashEscapesInLiterals(), hashLineComments(), dollarQuotedStrings(),</span>
+<span class="fc" id="L332">                dashCommentNeedsSpace(), bracketIdentifiers(),</span>
+<span class="fc" id="L333">                executableComments());</span>
+    }
+
+    /// countInsertRows: the row count depends on the server version.
+    public static final int VERSION_GATED = Placeholders.VERSION_GATED;
+
+    /// How many rows an INSERT's VALUES clause writes, or -1 when the shape does
+    /// not say -- an INSERT ... SELECT, or a statement with no VALUES at all.
+    ///
+    /// the backend `Database.insert` answers with one key, and
+    /// a multi-row insert has no single key that means the same thing on three
+    /// engines. Counting the tuples is what lets it refuse BEFORE the rows are
+    /// written rather than after.
+    ///
+    /// [#VERSION_GATED] is the third answer: a MySQL statement whose
+    /// tuples sit behind a version-gated executable comment inserts a number of
+    /// rows that depends on the server, and this has no connection to ask.
+    public int countInsertRows(String sql) throws IOException {
+<span class="nc bnc" id="L351" title="All 2 branches missed.">        if (sql == null) {</span>
+<span class="nc" id="L352">            throw new IOException(&quot;No statement&quot;);</span>
+        }
+<span class="nc" id="L354">        return Placeholders.countInsertRows(sql, nestedBlockComments(),</span>
+<span class="nc" id="L355">                backslashEscapesInLiterals(), hashLineComments(), dollarQuotedStrings(),</span>
+<span class="nc" id="L356">                dashCommentNeedsSpace(), bracketIdentifiers(),</span>
+<span class="nc" id="L357">                executableComments());</span>
+    }
+
+    /// The operator a portable `like` renders to, and the pattern it binds.
+    ///
+    /// SQLite's LIKE folds ASCII case and PostgreSQL's does not, so the same
+    /// query answered different rows depending on the engine. The obvious fix --
+    /// PRAGMA case_sensitive_like -- is connection wide, and that reaches further
+    /// than the ORM: measured, a table declared CHECK(v LIKE 'A%') accepts 'abc'
+    /// under the default and REFUSES it once the pragma is on, so merely opening
+    /// an existing database would change what writes it accepts, and an
+    /// expression index built on LIKE would no longer agree with its own rows.
+    ///
+    /// So SQLite renders GLOB instead, which is case sensitive, always
+    /// present, and scoped to the one comparison being made. The pattern is
+    /// translated to match: see [#likePattern].
+    public String likeOperator() {
+        // ESCAPE '' DISABLES THE ESCAPE. PostgreSQL and MySQL give LIKE a
+        // default escape of backslash and SQLite gives it none, so
+        // like(&quot;name&quot;, &quot;100\\%&quot;) looked for the literal &quot;100%&quot; on two engines
+        // and for a &quot;100\\&quot; prefix on the third. Measured, matching 1, 1 and 0
+        // rows. An empty ESCAPE makes both of them agree with SQLite, where a
+        // backslash is an ordinary character -- and with the GLOB rendering
+        // below, whose translation leaves a backslash alone for the same reason.
+        //
+        // SQLite cannot say ESCAPE '' at all (&quot;ESCAPE expression must be a
+        // single character&quot;), which is another reason the SQLite branch renders
+        // something else entirely rather than sharing this string.
+        //
+        // AND THE MySQL FAMILY CAN, which review has now asked about twice: the
+        // suggestion is that those engines require exactly one character here
+        // and reject the statement, so every like() would fail on them. They do
+        // not. MySQL's own manual says the escape expression &quot;must evaluate to a
+        // string that is empty or one character long&quot;, and measured by running
+        // SELECT 1 WHERE 'abc' LIKE ? ESCAPE '' with 'a%' bound:
+        //
+        //   MySQL 8.0.46        accepted, 1 row
+        //   MariaDB 11.8.9      accepted, 1 row
+        //   MariaDB 10.11.19    accepted, 1 row
+        //   MariaDB 10.4.34     accepted, 1 row
+        //   PostgreSQL 16.15    accepted, 1 row
+        //
+        // OrmCheck holds this without needing a case of its own: its five like()
+        // checks are not gated by dialect, so they run on all four MySQL-family
+        // arms of the matrix, and a rejected ESCAPE clause would fail every one
+        // of them rather than go unnoticed.
+<span class="nc" id="L403">        return &quot; LIKE ? ESCAPE ''&quot;;</span>
+    }
+
+    /// `pattern` as [#likeOperator] expects it. Unchanged except on
+    /// SQLite, where GLOB spells its wildcards differently.
+    public String likePattern(String pattern) {
+<span class="nc" id="L409">        return pattern;</span>
+    }
+
+    /// One ORDER BY term, with NULLs placed the same way on every engine.
+    ///
+    /// The engines disagree by default, measured over one null and two values:
+    ///
+    /// ```text
+    ///                 ASC       DESC
+    /// sqlite          null,a,b  b,a,null
+    /// postgresql      a,b,null  null,b,a
+    /// mysql           null,a,b  b,a,null
+    /// ```
+    ///
+    /// So `orderBy(&quot;name&quot;, true).first()` answered the null row on two
+    /// engines and a real one on the third. NULL sorts LOWEST here -- first
+    /// ascending, last descending -- which is what SQLite and MySQL already do,
+    /// and PostgreSQL is brought to match rather than the other way round
+    /// because two of three and the usual reading of NULL agree on it.
+    ///
+    /// MySQL cannot say NULLS FIRST at all: it answers a syntax error, so the
+    /// order is expressed there as a leading `(col IS NULL)` term, which is
+    /// the documented way to get the same effect.
+    public String orderBy(String quotedColumn, boolean ascending) {
+<span class="nc" id="L433">        return orderBy(quotedColumn, ascending, false);</span>
+    }
+
+    /// [#orderBy(String, boolean)] for a column whose kind is known.
+    ///
+    /// A TEXT column needs its collation pinned as well as its nulls placed.
+    /// Measured over &quot;Z&quot; and &quot;a&quot;: SQLite orders them Z then a, because its
+    /// default collation is byte order, while a PostgreSQL database initialised
+    /// with a locale-aware collation orders a then Z -- so
+    /// `orderBy(&quot;name&quot;, true).first()` answered a different entity
+    /// depending on the database. Byte order is the one all three can agree on:
+    /// SQLite is already there, MySQL's text columns carry a binary collation
+    /// for the case-sensitivity reason, and PostgreSQL says it as COLLATE &quot;C&quot;.
+    ///
+    /// The kind has to be passed because COLLATE is only valid on text. An
+    /// integer column with one is a type error, not a no-op.
+    public String orderBy(String quotedColumn, boolean ascending, boolean text) {
+<span class="nc bnc" id="L450" title="All 2 branches missed.">        return quotedColumn + (ascending ? &quot; ASC NULLS FIRST&quot; : &quot; DESC NULLS LAST&quot;);</span>
+    }
+
+    /// The left side of an ORDERING comparison -- &gt;, &gt;=, &lt;, &lt;= -- on a
+    /// column of this kind.
+    ///
+    /// The same reason [#orderBy(String, boolean, boolean)] exists, for
+    /// the same columns, and leaving the two inconsistent is worse than leaving
+    /// both alone: ordering was pinned to byte order while the comparisons that
+    /// decide which rows come back were not, so a query could exclude a row that
+    /// its own ORDER BY would have placed first.
+    ///
+    /// MEASURED on a database created the way the standard image creates one,
+    /// with lc_collate en_US.utf8, against rows holding 'Z' and 'a':
+    ///
+    /// ```text
+    /// WHERE v &gt; 'Z'    SQLite: a    MySQL: a    PostgreSQL: (none)
+    /// ```
+    ///
+    /// SQLite compares BINARY and the generated MySQL column carries a binary
+    /// collation, so both answer in byte order; PostgreSQL follows the database's
+    /// locale, where 'a' sorts before 'Z'. One entity, one query, two answers.
+    ///
+    /// EQUALITY is deliberately NOT routed through here. PostgreSQL requires a
+    /// deterministic collation by default, and under one, equality is byte
+    /// equality whatever the sort order is -- so eq, ne and in already agree
+    /// across the three, and collating them would be noise in every statement
+    /// that uses them.
+    public String comparison(String quotedColumn, boolean text) {
+<span class="nc" id="L479">        return quotedColumn;</span>
+    }
+
+    /// A SQL string literal holding `value`, in PostgreSQL's E'' form --
+    /// which means the same thing WHATEVER standard_conforming_strings is set to.
+    ///
+    /// It exists rather than each caller writing quotes around a name because
+    /// a table called owner's_items is a perfectly ordinary identifier, and
+    /// pasting it between apostrophes ends the literal early and leaves the rest
+    /// of the statement as syntax. Doubling the apostrophe answers that.
+    ///
+    /// Doubling the apostrophe is NOT the whole of the escape, which is the
+    /// part that took a second look. It is right only while
+    /// standard_conforming_strings is on. With it off --
+    /// and a session can turn it off -- a backslash in a plain literal starts an
+    /// escape, so an @Entity(table) or column name containing one, which a quoted
+    /// identifier creates perfectly happily, decodes to different text inside the
+    /// literal: a name holding the two characters backslash and n reaches
+    /// pg_get_serial_sequence as a newline, it looks for a relation nobody has,
+    /// and the resync fails on a table that exists.
+    ///
+    /// E'' always interprets escapes, so doubling the backslashes here is
+    /// correct under both settings rather than under one of them. Deliberately
+    /// NOT on the base class: E'' is a syntax error on MySQL, where the E would
+    /// be read as an identifier.
+    static String postgresLiteral(String value) {
+<span class="nc" id="L505">        StringBuilder out = new StringBuilder(value.length() + 3);</span>
+<span class="nc" id="L506">        out.append(&quot;E'&quot;);</span>
+<span class="nc bnc" id="L507" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; value.length() ; iter++) {</span>
+<span class="nc" id="L508">            char c = value.charAt(iter);</span>
+<span class="nc bnc" id="L509" title="All 4 branches missed.">            if (c == '\'' || c == '\\') {</span>
+<span class="nc" id="L510">                out.append(c);</span>
+            }
+<span class="nc" id="L512">            out.append(c);</span>
+        }
+<span class="nc" id="L514">        return out.append('\'').toString();</span>
+    }
+
+    /// A statement that puts a generated key back in step with the rows that are
+    /// there, or null when the engine needs none.
+    ///
+    /// SUPPLYING YOUR OWN KEY IS A DOCUMENTED CAPABILITY -- it is why
+    /// PostgreSQL's column is GENERATED BY DEFAULT rather than ALWAYS, so a data
+    /// import or a test fixture can insert the value it already has. On SQLite and
+    /// MySQL doing that also moves the counter, so the next generated insert
+    /// carries on above it. On PostgreSQL it does NOT: the identity's sequence is
+    /// untouched by an explicit value, and the next generated insert reuses a key
+    /// that is already there.
+    ///
+    /// MEASURED on a fresh table, explicit id 1 then a generated insert:
+    ///
+    /// ```text
+    /// SQLite: 2   MySQL: 2   PostgreSQL: duplicate key value violates unique
+    ///                                    constraint &quot;idsync_pkey&quot;
+    /// ```
+    ///
+    /// So the capability is portable only if the caller can put the sequence
+    /// back, and this is what lets the ORM offer that in one call rather than
+    /// leaving every importer to write engine-specific SQL it has no reason to
+    /// know about.
+    public String resyncGeneratedKey(String table, String column) {
+<span class="nc" id="L540">        return null;</span>
+    }
+
+    /// The statement that holds inserts off `table` while
+    /// [#resyncGeneratedKey] runs, or null where none is needed.
+    ///
+    /// Null here, and that is not an oversight for the two engines that answer
+    /// it. Neither SQLite nor MySQL needs a resync at all -- both advance their
+    /// counter past an explicitly assigned key on their own -- so
+    /// resyncGeneratedKey is null for them and this is never reached.
+    ///
+    /// Must run in the SAME TRANSACTION as the resync, which is the only thing
+    /// that makes it a lock rather than a gesture: a lock taken by a statement of
+    /// its own is released the moment that statement ends.
+    public String lockForResync(String table) {
+<span class="nc" id="L555">        return null;</span>
+    }
+
+    /// Whether anything follows the first statement in `sql`.
+    ///
+    /// What the backend `Database` refuses before dispatching,
+    /// because SQLite would run the first statement and drop the rest in silence.
+    /// See [Placeholders#hasTrailingStatement].
+    public boolean hasTrailingStatement(String sql) throws IOException {
+<span class="nc bnc" id="L564" title="All 2 branches missed.">        if (sql == null) {</span>
+<span class="nc" id="L565">            throw new IOException(&quot;No statement&quot;);</span>
+        }
+<span class="nc" id="L567">        return Placeholders.hasTrailingStatement(sql, nestedBlockComments(),</span>
+<span class="nc" id="L568">                backslashEscapesInLiterals(), hashLineComments(), dollarQuotedStrings(),</span>
+<span class="nc" id="L569">                dashCommentNeedsSpace(), bracketIdentifiers(),</span>
+<span class="nc" id="L570">                executableComments());</span>
+    }
+
+    /// Cuts a script into its statements, by this engine's lexical rules.
+    ///
+    /// For migration scripts: everything else hands
+    /// the backend `Database` one statement at a time. Semicolons
+    /// inside literals, comments, dollar-quoted bodies and trigger bodies do not
+    /// split, and a piece that holds only comments is dropped. MySQL's
+    /// `DELIMITER` is a directive of its command-line client, not SQL, and is
+    /// not understood here.
+    ///
+    /// @param script the script
+    /// @return the statements in order, without their terminators; empty for a
+    ///     script that holds none
+    /// @throws IOException if a literal or comment in the script is never closed
+    public String[] splitStatements(String script) throws IOException {
+<span class="nc bnc" id="L587" title="All 2 branches missed.">        if (script == null) {</span>
+<span class="nc" id="L588">            throw new IOException(&quot;No script&quot;);</span>
+        }
+<span class="nc" id="L590">        return Placeholders.split(script, nestedBlockComments(),</span>
+<span class="nc" id="L591">                backslashEscapesInLiterals(), hashLineComments(), dollarQuotedStrings(),</span>
+<span class="nc" id="L592">                dashCommentNeedsSpace(), bracketIdentifiers(),</span>
+<span class="nc" id="L593">                executableComments());</span>
+    }
+
+    /// Whether `sql` updates an existing row when it conflicts.
+    ///
+    /// What the backend `Database.insert` needs before it
+    /// trusts a key that came from connection state. See
+    /// [Placeholders#updatesOnConflict].
+    public boolean updatesOnConflict(String sql) throws IOException {
+<span class="nc bnc" id="L602" title="All 2 branches missed.">        if (sql == null) {</span>
+<span class="nc" id="L603">            throw new IOException(&quot;No statement&quot;);</span>
+        }
+<span class="nc" id="L605">        return Placeholders.updatesOnConflict(sql, nestedBlockComments(),</span>
+<span class="nc" id="L606">                backslashEscapesInLiterals(), hashLineComments(), dollarQuotedStrings(),</span>
+<span class="nc" id="L607">                dashCommentNeedsSpace(), bracketIdentifiers(),</span>
+<span class="nc" id="L608">                executableComments());</span>
+    }
+
+    /// Where `sql` stops being the statement and starts being its
+    /// terminator, its trailing comment or trailing space.
+    ///
+    /// What the backend `Database.insert` needs to put
+    /// RETURNING somewhere it will run. See [Placeholders#endOfStatement].
+    public int endOfStatement(String sql) throws IOException {
+<span class="nc bnc" id="L617" title="All 2 branches missed.">        if (sql == null) {</span>
+<span class="nc" id="L618">            throw new IOException(&quot;No statement&quot;);</span>
+        }
+<span class="nc" id="L620">        return Placeholders.endOfStatement(sql, nestedBlockComments(),</span>
+<span class="nc" id="L621">                backslashEscapesInLiterals(), hashLineComments(), dollarQuotedStrings(),</span>
+<span class="nc" id="L622">                dashCommentNeedsSpace(), bracketIdentifiers(),</span>
+<span class="nc" id="L623">                executableComments());</span>
+    }
+
+    /// `sql` with a leading `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF
+    /// NOT EXISTS`, `DROP TABLE IF EXISTS` or `DROP VIEW IF EXISTS` spelled
+    /// the way this engine spells it.
+    ///
+    /// The conditional forms are part of the portable form, like the ?
+    /// placeholder: SQLite, PostgreSQL and MySQL take them as written, and the
+    /// engines that have no such clause get the test their own way here, so the
+    /// runtime's own tables and an application's are created by one statement
+    /// wherever it runs.
+    String conditionalDdl(String sql) {
+<span class="fc" id="L636">        return sql;</span>
+    }
+
+    /// The parts of a conditional DDL statement, or null when `sql` is not one:
+    /// the verb and kind (&quot;CREATE TABLE&quot;, &quot;CREATE INDEX&quot;, &quot;CREATE UNIQUE INDEX&quot;,
+    /// &quot;DROP TABLE&quot;, &quot;DROP VIEW&quot;), the object's name as written, and the rest of
+    /// the statement after the name.
+    static String[] conditionalParts(String sql) {
+<span class="nc" id="L644">        int at = blanks(sql, 0);</span>
+<span class="nc" id="L645">        boolean create = sql.regionMatches(true, at, &quot;CREATE&quot;, 0, 6);</span>
+<span class="nc bnc" id="L646" title="All 4 branches missed.">        if (!create &amp;&amp; !sql.regionMatches(true, at, &quot;DROP&quot;, 0, 4)) {</span>
+<span class="nc" id="L647">            return null;</span>
+        }
+<span class="nc bnc" id="L649" title="All 2 branches missed.">        at = blanks(sql, at + (create ? 6 : 4));</span>
+<span class="nc" id="L650">        String unique = &quot;&quot;;</span>
+<span class="nc bnc" id="L651" title="All 4 branches missed.">        if (create &amp;&amp; word(sql, at, &quot;UNIQUE&quot;)) {</span>
+<span class="nc" id="L652">            unique = &quot;UNIQUE &quot;;</span>
+<span class="nc" id="L653">            at = blanks(sql, at + 6);</span>
+        }
+        String kind;
+<span class="nc bnc" id="L656" title="All 4 branches missed.">        if (word(sql, at, &quot;TABLE&quot;) &amp;&amp; unique.length() == 0) {</span>
+<span class="nc" id="L657">            kind = &quot;TABLE&quot;;</span>
+<span class="nc bnc" id="L658" title="All 4 branches missed.">        } else if (word(sql, at, &quot;INDEX&quot;) &amp;&amp; create) {</span>
+<span class="nc" id="L659">            kind = &quot;INDEX&quot;;</span>
+<span class="nc bnc" id="L660" title="All 4 branches missed.">        } else if (word(sql, at, &quot;VIEW&quot;) &amp;&amp; !create) {</span>
+<span class="nc" id="L661">            kind = &quot;VIEW&quot;;</span>
+        } else {
+<span class="nc" id="L663">            return null;</span>
+        }
+<span class="nc" id="L665">        at = blanks(sql, at + kind.length());</span>
+<span class="nc bnc" id="L666" title="All 2 branches missed.">        if (!word(sql, at, &quot;IF&quot;)) {</span>
+<span class="nc" id="L667">            return null;</span>
+        }
+<span class="nc" id="L669">        at = blanks(sql, at + 2);</span>
+<span class="nc bnc" id="L670" title="All 2 branches missed.">        if (create) {</span>
+<span class="nc bnc" id="L671" title="All 2 branches missed.">            if (!word(sql, at, &quot;NOT&quot;)) {</span>
+<span class="nc" id="L672">                return null;</span>
+            }
+<span class="nc" id="L674">            at = blanks(sql, at + 3);</span>
+        }
+<span class="nc bnc" id="L676" title="All 2 branches missed.">        if (!word(sql, at, &quot;EXISTS&quot;)) {</span>
+<span class="nc" id="L677">            return null;</span>
+        }
+<span class="nc" id="L679">        at = blanks(sql, at + 6);</span>
+<span class="nc" id="L680">        int end = nameEnd(sql, at);</span>
+<span class="nc bnc" id="L681" title="All 2 branches missed.">        if (end &lt;= at) {</span>
+<span class="nc" id="L682">            return null;</span>
+        }
+<span class="nc bnc" id="L684" title="All 2 branches missed.">        return new String[] {(create ? &quot;CREATE &quot; : &quot;DROP &quot;) + unique + kind,</span>
+<span class="nc" id="L685">            sql.substring(at, end), sql.substring(end)};</span>
+    }
+
+    /// &quot;ALTER TABLE t ADD COLUMN c ...&quot; without the COLUMN, which SQL Server
+    /// and Oracle do not accept; null for any other statement.
+    static String addColumn(String sql) {
+<span class="nc" id="L691">        int at = blanks(sql, 0);</span>
+<span class="nc bnc" id="L692" title="All 2 branches missed.">        if (!word(sql, at, &quot;ALTER&quot;)) {</span>
+<span class="nc" id="L693">            return null;</span>
+        }
+<span class="nc" id="L695">        at = blanks(sql, at + 5);</span>
+<span class="nc bnc" id="L696" title="All 2 branches missed.">        if (!word(sql, at, &quot;TABLE&quot;)) {</span>
+<span class="nc" id="L697">            return null;</span>
+        }
+<span class="nc" id="L699">        at = blanks(sql, nameEnd(sql, blanks(sql, at + 5)));</span>
+<span class="nc bnc" id="L700" title="All 2 branches missed.">        if (!word(sql, at, &quot;ADD&quot;)) {</span>
+<span class="nc" id="L701">            return null;</span>
+        }
+<span class="nc" id="L703">        int column = blanks(sql, at + 3);</span>
+<span class="nc bnc" id="L704" title="All 2 branches missed.">        if (!word(sql, column, &quot;COLUMN&quot;)) {</span>
+<span class="nc" id="L705">            return null;</span>
+        }
+<span class="nc" id="L707">        return sql.substring(0, at + 3) + sql.substring(column + 6);</span>
+    }
+
+    static int blanks(String sql, int from) {
+<span class="nc" id="L711">        int at = from;</span>
+<span class="nc bnc" id="L712" title="All 4 branches missed.">        while (at &lt; sql.length() &amp;&amp; sql.charAt(at) &lt;= ' ') {</span>
+<span class="nc" id="L713">            at++;</span>
+        }
+<span class="nc" id="L715">        return at;</span>
+    }
+
+    static boolean word(String sql, int at, String word) {
+<span class="nc" id="L719">        int end = at + word.length();</span>
+<span class="nc bnc" id="L720" title="All 2 branches missed.">        return sql.regionMatches(true, at, word, 0, word.length())</span>
+<span class="nc bnc" id="L721" title="All 4 branches missed.">                &amp;&amp; (end &gt;= sql.length() || sql.charAt(end) &lt;= ' ');</span>
+    }
+
+    /// Where the possibly quoted, possibly dotted name starting at `from` ends.
+    static int nameEnd(String sql, int from) {
+<span class="nc" id="L726">        int at = from;</span>
+<span class="nc bnc" id="L727" title="All 2 branches missed.">        while (at &lt; sql.length()) {</span>
+<span class="nc" id="L728">            char c = sql.charAt(at);</span>
+<span class="nc bnc" id="L729" title="All 6 branches missed.">            if (c == '[' || c == '&quot;' || c == '`') {</span>
+<span class="nc bnc" id="L730" title="All 2 branches missed.">                char close = c == '[' ? ']' : c;</span>
+<span class="nc" id="L731">                at++;</span>
+<span class="nc bnc" id="L732" title="All 2 branches missed.">                while (at &lt; sql.length()) {</span>
+<span class="nc bnc" id="L733" title="All 2 branches missed.">                    if (sql.charAt(at) == close) {</span>
+<span class="nc bnc" id="L734" title="All 4 branches missed.">                        if (at + 1 &lt; sql.length() &amp;&amp; sql.charAt(at + 1) == close) {</span>
+<span class="nc" id="L735">                            at++;</span>
+                        } else {
+                            break;
+                        }
+                    }
+<span class="nc" id="L740">                    at++;</span>
+                }
+<span class="nc" id="L742">                at++;</span>
+<span class="nc bnc" id="L743" title="All 6 branches missed.">            } else if (c &lt;= ' ' || c == '(' || c == ';') {</span>
+<span class="nc" id="L744">                break;</span>
+            } else {
+<span class="nc" id="L746">                at++;</span>
+            }
+<span class="nc" id="L748">        }</span>
+<span class="nc bnc" id="L749" title="All 2 branches missed.">        return at &gt; sql.length() ? sql.length() : at;</span>
+    }
+
+    /// `text` as the body of a single-quoted SQL literal.
+    static String literalBody(String text) {
+<span class="nc bnc" id="L754" title="All 2 branches missed.">        return text.indexOf('\'') &lt; 0 ? text : text.replace(&quot;'&quot;, &quot;''&quot;);</span>
+    }
+
+    /// Whether this engine's parameters are written $1, $2 rather than ?.
+    boolean dollarPlaceholders() {
+<span class="nc" id="L759">        return false;</span>
+    }
+
+    /// What a numbered parameter opens with, or null where parameters stay ?.
+    ///
+    /// Three engines number them and none agrees on the spelling: $1 on
+    /// PostgreSQL, @p1 on SQL Server, :1 on Oracle.
+    String parameterMarker() {
+<span class="pc bpc" id="L767" title="1 of 2 branches missed.">        return dollarPlaceholders() ? &quot;$&quot; : null;</span>
+    }
+
+    /// Whether a backslash escapes the next character inside an ordinary string
+    /// literal.
+    ///
+    /// True for MySQL, whose default SQL mode works that way. False for SQLite,
+    /// where a backslash is an ordinary character, and for PostgreSQL, where it is
+    /// one unless the literal carries an E prefix.
+    ///
+    /// A MySQL server started with NO_BACKSLASH_ESCAPES is the case this reads
+    /// the wrong way, and it is the right way round to be wrong: that mode is
+    /// off by default, and the statement it mis-scans has to end a literal with a
+    /// backslash.
+    boolean backslashEscapesInLiterals() {
+<span class="fc" id="L782">        return false;</span>
+    }
+
+    /// Whether # begins a line comment. MySQL alone.
+    boolean hashLineComments() {
+<span class="fc" id="L787">        return false;</span>
+    }
+
+    /// Whether $tag$...$tag$ is a string literal. PostgreSQL alone.
+    ///
+    /// Scanning for one everywhere refused valid MySQL: $ is legal inside an
+    /// unquoted identifier there, so a column pair like total$usd$ opened a
+    /// dollar-quoted body that never closed and the statement was rejected before
+    /// the server saw it.
+    boolean dollarQuotedStrings() {
+<span class="nc" id="L797">        return false;</span>
+    }
+
+    /// Whether a double dash begins a comment only when whitespace follows it.
+    ///
+    /// MySQL alone. There, &quot;5--1&quot; is five minus minus-one and only &quot;-- &quot; opens
+    /// a comment; SQLite and PostgreSQL take the two dashes whatever follows. Read
+    /// MySQL the other way, &quot;VALUES (5--1), (2)&quot; looked like one row with a
+    /// comment after it instead of the two rows it is -- which is exactly what the
+    /// multi-row insert check was reading.
+    boolean dashCommentNeedsSpace() {
+<span class="fc" id="L808">        return false;</span>
+    }
+
+    /// Whether \[brackets\] quote an identifier.
+    ///
+    /// SQLite alone, and deliberately not PostgreSQL: brackets are an ARRAY
+    /// SUBSCRIPT there, so treating a\[1\] as a quoted name would swallow the rest
+    /// of the statement.
+    boolean bracketIdentifiers() {
+<span class="fc" id="L817">        return false;</span>
+    }
+
+    /// Whether a block comment opening &quot;/*!&quot; is SQL that RUNS rather than text
+    /// that is ignored.
+    ///
+    /// MySQL alone. Its version-gated executable comments are how a statement
+    /// says &quot;run this on MySQL and nowhere else&quot;, so what is inside one has to be
+    /// scanned as the statement it is.
+    int executableComments() {
+<span class="fc" id="L827">        return Placeholders.NO_EXECUTABLE_COMMENTS;</span>
+    }
+
+    /// Whether block comments nest. PostgreSQL's do -- it is the one engine where
+    /// a comment opened inside another comment has to be closed before the outer
+    /// one ends.
+    boolean nestedBlockComments() {
+<span class="nc" id="L834">        return false;</span>
+    }
+
+    @Override
+    public String toString() {
+<span class="nc" id="L839">        return getName();</span>
+    }
+
+    /// ASCII case-insensitive comparison. String.equalsIgnoreCase is already
+    /// locale independent, so this exists only for the length check that keeps
+    /// it from allocating on a mismatch.
+    private static boolean equalsIgnoreCaseAscii(String value, String constant) {
+<span class="nc bnc" id="L846" title="All 4 branches missed.">        return value.length() == constant.length() &amp;&amp; value.equalsIgnoreCase(constant);</span>
+    }
+
+    /// The shared identifier quoting, parameterised on the quote character.
+    /// Microsoft SQL Server, 2017 and later, and Azure SQL.
+    private static final class SqlServerDialect extends Dialect {
+        /// The collation every text column is given.
+        ///
+        /// The server default is case and accent insensitive, so eq(&quot;name&quot;, &quot;A&quot;)
+        /// would match a stored &quot;a&quot; here and nothing on the other engines; a
+        /// binary collation makes equality byte equality, as MySQL's columns are
+        /// given one for. BIN2 rather than a _UTF8 collation: those arrived in
+        /// SQL Server 2019 and the columns are NVARCHAR, which needs none.
+        ///
+        /// It does NOT make a trailing space significant. SQL Server pads the
+        /// shorter operand of = under every collation, so that difference is
+        /// answered where the comparison is written, not here.
+        private static final String TEXT_COLLATION = &quot;Latin1_General_100_BIN2&quot;;
+
+        @Override
+        public String getName() {
+<span class="nc" id="L867">            return &quot;sqlserver&quot;;</span>
+        }
+
+        /// Brackets, with a closing bracket doubled. Double quotes would work
+        /// only while QUOTED_IDENTIFIER is on, which a session can turn off.
+        @Override
+        public String quote(String identifier) {
+<span class="nc bnc" id="L874" title="All 4 branches missed.">            if (identifier == null || identifier.length() == 0) {</span>
+<span class="nc" id="L875">                throw new IllegalArgumentException(&quot;An SQL identifier cannot be empty&quot;);</span>
+            }
+<span class="nc" id="L877">            StringBuilder out = new StringBuilder(identifier.length() + 4);</span>
+<span class="nc" id="L878">            out.append('[');</span>
+<span class="nc bnc" id="L879" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; identifier.length() ; iter++) {</span>
+<span class="nc" id="L880">                char c = identifier.charAt(iter);</span>
+<span class="nc bnc" id="L881" title="All 2 branches missed.">                if (c == 0) {</span>
+<span class="nc" id="L882">                    throw new IllegalArgumentException(&quot;An SQL identifier cannot hold a NUL: '&quot;</span>
+                            + identifier + &quot;'&quot;);
+                }
+<span class="nc bnc" id="L885" title="All 2 branches missed.">                if (c == ']') {</span>
+<span class="nc" id="L886">                    out.append(']');</span>
+                }
+<span class="nc" id="L888">                out.append(c);</span>
+            }
+<span class="nc" id="L890">            out.append(']');</span>
+<span class="nc" id="L891">            return out.toString();</span>
+        }
+
+        @Override
+        public String columnType(int kind) {
+<span class="nc bnc" id="L896" title="All 6 branches missed.">            switch (kind) {</span>
+                case INTEGER:
+<span class="nc" id="L898">                    return &quot;INT&quot;;</span>
+                case BIGINT:
+                case TIMESTAMP:
+<span class="nc" id="L901">                    return &quot;BIGINT&quot;;</span>
+                case BOOLEAN:
+                    // Not BIT, so that every engine stores 0/1 as a number and
+                    // every read decodes the same way.
+<span class="nc" id="L905">                    return &quot;SMALLINT&quot;;</span>
+                case REAL:
+<span class="nc" id="L907">                    return &quot;FLOAT(53)&quot;;</span>
+                case BLOB:
+<span class="nc" id="L909">                    return &quot;VARBINARY(MAX)&quot;;</span>
+                default:
+<span class="nc" id="L911">                    return &quot;NVARCHAR(MAX) COLLATE &quot; + TEXT_COLLATION;</span>
+            }
+        }
+
+        @Override
+        public String varchar(int length) {
+<span class="nc" id="L917">            return &quot;NVARCHAR(&quot; + length + &quot;) COLLATE &quot; + TEXT_COLLATION;</span>
+        }
+
+        @Override
+        public String generatedKeyColumn(int kind) {
+<span class="nc bnc" id="L922" title="All 2 branches missed.">            return (kind == INTEGER ? &quot;INT&quot; : &quot;BIGINT&quot;) + &quot; IDENTITY(1,1) NOT NULL PRIMARY KEY&quot;;</span>
+        }
+
+        /// A (MAX) column cannot be indexed, so a text key is bounded, at the
+        /// length MySQL's is.
+        @Override
+        public String assignedKeyColumn(int kind) {
+<span class="nc bnc" id="L929" title="All 2 branches missed.">            if (kind == TEXT) {</span>
+<span class="nc" id="L930">                return &quot;NVARCHAR(255) COLLATE &quot; + TEXT_COLLATION + &quot; NOT NULL PRIMARY KEY&quot;;</span>
+            }
+<span class="nc" id="L932">            return columnType(kind) + &quot; NOT NULL PRIMARY KEY&quot;;</span>
+        }
+
+        /// Appended to a statement the caller says nothing about, this takes it
+        /// to be ordered: an ORDER BY added to one that has its own is a syntax
+        /// error, which is the worse of the two mistakes.
+        @Override
+        public String limit(int count, int offset) {
+<span class="nc" id="L940">            return offsetFetch(count, offset, true);</span>
+        }
+
+        @Override
+        public String limit(int count, int offset, boolean ordered) {
+<span class="nc" id="L945">            String paging = offsetFetch(count, offset, true);</span>
+<span class="nc bnc" id="L946" title="All 4 branches missed.">            if (ordered || paging.length() == 0) {</span>
+<span class="nc" id="L947">                return paging;</span>
+            }
+<span class="nc" id="L949">            return &quot; ORDER BY (SELECT NULL)&quot; + paging;</span>
+        }
+
+        /// NULLS FIRST is a syntax error here and is not needed: SQL Server
+        /// already sorts a null below every value, so ascending puts the nulls
+        /// first and descending puts them last.
+        @Override
+        public String orderBy(String quotedColumn, boolean ascending, boolean text) {
+<span class="nc bnc" id="L957" title="All 2 branches missed.">            return quotedColumn + (ascending ? &quot; ASC&quot; : &quot; DESC&quot;);</span>
+        }
+
+        @Override
+        String parameterMarker() {
+<span class="nc" id="L962">            return &quot;@p&quot;;</span>
+        }
+
+        /// MERGE is SQL Server's upsert, and like ON CONFLICT it may update a
+        /// row instead of inserting one, so no generated key is its answer.
+        @Override
+        public boolean updatesOnConflict(String sql) throws IOException {
+<span class="nc bnc" id="L969" title="All 2 branches missed.">            if (super.updatesOnConflict(sql)) {</span>
+<span class="nc" id="L970">                return true;</span>
+            }
+<span class="nc" id="L972">            int at = blanks(sql, 0);</span>
+<span class="nc" id="L973">            return word(sql, at, &quot;MERGE&quot;);</span>
+        }
+
+        /// SQL Server refuses an empty ESCAPE and has no default one, and it
+        /// reads `[` as the start of a character class. So the escape is `!`,
+        /// and [#likePattern] escapes `!` and `[` to keep both literal.
+        @Override
+        public String likeOperator() {
+<span class="nc" id="L981">            return &quot; LIKE ? ESCAPE '!'&quot;;</span>
+        }
+
+        @Override
+        public String likePattern(String pattern) {
+<span class="nc bnc" id="L986" title="All 6 branches missed.">            if (pattern == null || pattern.indexOf('!') &lt; 0 &amp;&amp; pattern.indexOf('[') &lt; 0) {</span>
+<span class="nc" id="L987">                return pattern;</span>
+            }
+<span class="nc" id="L989">            StringBuilder out = new StringBuilder(pattern.length() + 4);</span>
+<span class="nc bnc" id="L990" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; pattern.length() ; iter++) {</span>
+<span class="nc" id="L991">                char c = pattern.charAt(iter);</span>
+<span class="nc bnc" id="L992" title="All 4 branches missed.">                if (c == '!' || c == '[') {</span>
+<span class="nc" id="L993">                    out.append('!');</span>
+                }
+<span class="nc" id="L995">                out.append(c);</span>
+            }
+<span class="nc" id="L997">            return out.toString();</span>
+        }
+
+        /// SQL Server has DROP ... IF EXISTS and no CREATE ... IF NOT EXISTS, so
+        /// the two CREATE forms are guarded by a lookup of the object.
+        @Override
+        String conditionalDdl(String sql) {
+<span class="nc" id="L1004">            String added = addColumn(sql);</span>
+<span class="nc bnc" id="L1005" title="All 2 branches missed.">            if (added != null) {</span>
+<span class="nc" id="L1006">                return added;</span>
+            }
+<span class="nc" id="L1008">            String[] parts = conditionalParts(sql);</span>
+<span class="nc bnc" id="L1009" title="All 4 branches missed.">            if (parts == null || !parts[0].startsWith(&quot;CREATE&quot;)) {</span>
+<span class="nc" id="L1010">                return sql;</span>
+            }
+<span class="nc bnc" id="L1012" title="All 2 branches missed.">            if (&quot;CREATE TABLE&quot;.equals(parts[0])) {</span>
+<span class="nc" id="L1013">                return &quot;IF OBJECT_ID(N'&quot; + literalBody(parts[1]) + &quot;', N'U') IS NULL CREATE TABLE &quot;</span>
+                        + parts[1] + parts[2];
+            }
+            // CREATE [UNIQUE] INDEX name ON table (...): the index is looked up by
+            // name on its table, since two tables may each have one of that name.
+<span class="nc" id="L1018">            String rest = parts[2];</span>
+<span class="nc" id="L1019">            int on = blanks(rest, 0);</span>
+<span class="nc bnc" id="L1020" title="All 2 branches missed.">            if (!word(rest, on, &quot;ON&quot;)) {</span>
+<span class="nc" id="L1021">                return sql;</span>
+            }
+<span class="nc" id="L1023">            int table = blanks(rest, on + 2);</span>
+<span class="nc" id="L1024">            int tableEnd = nameEnd(rest, table);</span>
+<span class="nc" id="L1025">            return &quot;IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'&quot;</span>
+<span class="nc" id="L1026">                    + literalBody(unquoted(parts[1])) + &quot;' AND object_id = OBJECT_ID(N'&quot;</span>
+<span class="nc" id="L1027">                    + literalBody(rest.substring(table, tableEnd)) + &quot;')) &quot; + parts[0] + &quot; &quot;</span>
+                    + parts[1] + rest;
+        }
+
+        private static String unquoted(String name) {
+<span class="nc bnc" id="L1032" title="All 4 branches missed.">            if (name.length() &gt;= 2 &amp;&amp; name.charAt(0) == '[') {</span>
+<span class="nc" id="L1033">                return name.substring(1, name.length() - 1).replace(&quot;]]&quot;, &quot;]&quot;);</span>
+            }
+<span class="nc bnc" id="L1035" title="All 4 branches missed.">            if (name.length() &gt;= 2 &amp;&amp; name.charAt(0) == '&quot;') {</span>
+<span class="nc" id="L1036">                return name.substring(1, name.length() - 1).replace(&quot;\&quot;\&quot;&quot;, &quot;\&quot;&quot;);</span>
+            }
+<span class="nc" id="L1038">            return name;</span>
+        }
+
+        @Override
+        boolean bracketIdentifiers() {
+<span class="nc" id="L1043">            return true;</span>
+        }
+    }
+
+    /// Oracle Database, 19c and later.
+    private static final class OracleDialect extends Dialect {
+        @Override
+        public String getName() {
+<span class="nc" id="L1051">            return &quot;oracle&quot;;</span>
+        }
+
+        @Override
+        public String varchar(int length) {
+<span class="nc" id="L1056">            return &quot;VARCHAR2(&quot; + length + &quot; CHAR)&quot;;</span>
+        }
+
+        /// Oracle before 23ai has no IF [NOT] EXISTS, so the statement runs
+        /// without it in a block that ignores the one error the clause would
+        /// have avoided: ORA-00955 (or ORA-01408, an index on the same columns)
+        /// for a CREATE, ORA-00942 for a DROP.
+        @Override
+        String conditionalDdl(String sql) {
+<span class="nc" id="L1065">            String added = addColumn(sql);</span>
+<span class="nc bnc" id="L1066" title="All 2 branches missed.">            if (added != null) {</span>
+<span class="nc" id="L1067">                return added;</span>
+            }
+<span class="nc" id="L1069">            String[] parts = conditionalParts(sql);</span>
+<span class="nc bnc" id="L1070" title="All 2 branches missed.">            if (parts == null) {</span>
+<span class="nc" id="L1071">                return sql;</span>
+            }
+<span class="nc" id="L1073">            boolean create = parts[0].startsWith(&quot;CREATE&quot;);</span>
+<span class="nc" id="L1074">            String plain = parts[0] + &quot; &quot; + parts[1] + parts[2];</span>
+<span class="nc bnc" id="L1075" title="All 4 branches missed.">            if (!create &amp;&amp; &quot;DROP TABLE&quot;.equals(parts[0])) {</span>
+<span class="nc" id="L1076">                plain += &quot; CASCADE CONSTRAINTS&quot;;</span>
+            }
+<span class="nc bnc" id="L1078" title="All 2 branches missed.">            return &quot;BEGIN EXECUTE IMMEDIATE '&quot; + plain.replace(&quot;'&quot;, &quot;''&quot;)</span>
+                    + &quot;'; EXCEPTION WHEN OTHERS THEN IF SQLCODE NOT IN (&quot;
+                    + (create ? &quot;-955, -1408&quot; : &quot;-942&quot;) + &quot;) THEN RAISE; END IF; END;&quot;;
+        }
+
+        /// Upper case inside the quotes, because Oracle folds an UNQUOTED name to
+        /// upper case: `&quot;USERS&quot;` is the table a hand-written `SELECT * FROM users`
+        /// reads, where `&quot;users&quot;` would be a different table that only quoted
+        /// SQL could reach. The client folds an all-upper-case column label back
+        /// to lower case, so rows are keyed the way they are on PostgreSQL.
+        @Override
+        ///
+        /// Oracle has no escape for `&quot;` inside a quoted name -- doubling it ends
+        /// the identifier and starts another token -- so such a name is refused.
+        public String quote(String identifier) {
+<span class="nc bnc" id="L1093" title="All 4 branches missed.">            if (identifier != null &amp;&amp; identifier.indexOf('&quot;') &gt;= 0) {</span>
+<span class="nc" id="L1094">                throw new IllegalArgumentException(&quot;An Oracle identifier cannot contain '\&quot;': &quot;</span>
+                        + identifier);
+            }
+<span class="nc" id="L1097">            return quoteWith(asciiUpper(identifier), '&quot;');</span>
+        }
+
+        /// Oracle returns the key through `RETURNING ... INTO`; there is no
+        /// connection-wide last id to ask for afterwards.
+        @Override
+        public boolean generatedKeysThroughReturning() {
+<span class="nc" id="L1104">            return true;</span>
+        }
+
+        @Override
+        public String returningClause(String quotedColumn) {
+<span class="nc" id="L1109">            return &quot; RETURNING &quot; + quotedColumn + &quot; INTO :cn1_key&quot;;</span>
+        }
+
+        @Override
+        public String insertDefaults(String quotedTable, String quotedKeyColumn) {
+<span class="nc" id="L1114">            return &quot;INSERT INTO &quot; + quotedTable + &quot; (&quot; + quotedKeyColumn + &quot;) VALUES (DEFAULT)&quot;;</span>
+        }
+
+        @Override
+        public boolean upsertKeysThroughReturning() {
+<span class="nc" id="L1119">            return false;</span>
+        }
+
+        /// MERGE is Oracle's upsert.
+        @Override
+        public boolean updatesOnConflict(String sql) throws IOException {
+<span class="nc bnc" id="L1125" title="All 2 branches missed.">            if (super.updatesOnConflict(sql)) {</span>
+<span class="nc" id="L1126">                return true;</span>
+            }
+<span class="nc" id="L1128">            return word(sql, blanks(sql, 0), &quot;MERGE&quot;);</span>
+        }
+
+        /// Oracle refuses an empty ESCAPE, and LIKE without one has no escape
+        /// character at all, which is what the empty ESCAPE asks for elsewhere.
+        @Override
+        public String likeOperator() {
+<span class="nc" id="L1135">            return &quot; LIKE ?&quot;;</span>
+        }
+
+        @Override
+        public String columnType(int kind) {
+<span class="nc bnc" id="L1140" title="All 6 branches missed.">            switch (kind) {</span>
+                case INTEGER:
+<span class="nc" id="L1142">                    return &quot;NUMBER(10)&quot;;</span>
+                case BIGINT:
+                case TIMESTAMP:
+<span class="nc" id="L1145">                    return &quot;NUMBER(19)&quot;;</span>
+                case BOOLEAN:
+<span class="nc" id="L1147">                    return &quot;NUMBER(1)&quot;;</span>
+                case REAL:
+<span class="nc" id="L1149">                    return &quot;BINARY_DOUBLE&quot;;</span>
+                case BLOB:
+<span class="nc" id="L1151">                    return &quot;BLOB&quot;;</span>
+                default:
+                    // VARCHAR2 and not CLOB: a CLOB cannot stand in a
+                    // comparison, an ORDER BY, a GROUP BY or a DISTINCT, so eq()
+                    // on a string column would be refused outright. The price
+                    // is the bound -- 4000 bytes unless the database was created
+                    // with MAX_STRING_SIZE=EXTENDED -- where the other engines'
+                    // string columns have none.
+<span class="nc" id="L1159">                    return &quot;VARCHAR2(4000 CHAR)&quot;;</span>
+            }
+        }
+
+        /// BY DEFAULT, as on PostgreSQL, so a caller that supplies its own key
+        /// inserts a value the column accepts.
+        @Override
+        public String generatedKeyColumn(int kind) {
+<span class="nc bnc" id="L1167" title="All 2 branches missed.">            return (kind == INTEGER ? &quot;NUMBER(10)&quot; : &quot;NUMBER(19)&quot;)</span>
+                    + &quot; GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY&quot;;
+        }
+
+        @Override
+        public String assignedKeyColumn(int kind) {
+<span class="nc bnc" id="L1173" title="All 2 branches missed.">            if (kind == TEXT) {</span>
+<span class="nc" id="L1174">                return &quot;VARCHAR2(255 CHAR) NOT NULL PRIMARY KEY&quot;;</span>
+            }
+<span class="nc" id="L1176">            return columnType(kind) + &quot; NOT NULL PRIMARY KEY&quot;;</span>
+        }
+
+        @Override
+        public String limit(int count, int offset) {
+<span class="nc" id="L1181">            return offsetFetch(count, offset, false);</span>
+        }
+
+        @Override
+        String parameterMarker() {
+<span class="nc" id="L1186">            return &quot;:&quot;;</span>
+        }
+    }
+
+    /// ASCII-only upper case: `toUpperCase()` follows the default locale, and
+    /// under Turkish an `i` becomes a dotted capital I that names another table.
+    static String asciiUpper(String text) {
+<span class="nc bnc" id="L1193" title="All 2 branches missed.">        if (text == null) {</span>
+<span class="nc" id="L1194">            return null;</span>
+        }
+<span class="nc" id="L1196">        StringBuilder out = new StringBuilder(text.length());</span>
+<span class="nc bnc" id="L1197" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; text.length() ; iter++) {</span>
+<span class="nc" id="L1198">            char c = text.charAt(iter);</span>
+<span class="nc bnc" id="L1199" title="All 4 branches missed.">            out.append(c &gt;= 'a' &amp;&amp; c &lt;= 'z' ? (char) (c - 32) : c);</span>
+        }
+<span class="nc" id="L1201">        return out.toString();</span>
+    }
+
+    static String quoteWith(String identifier, char quote) {
+<span class="nc bnc" id="L1205" title="All 4 branches missed.">        if (identifier == null || identifier.length() == 0) {</span>
+<span class="nc" id="L1206">            throw new IllegalArgumentException(&quot;An SQL identifier cannot be empty&quot;);</span>
+        }
+<span class="nc" id="L1208">        StringBuilder out = new StringBuilder(identifier.length() + 4);</span>
+<span class="nc" id="L1209">        out.append(quote);</span>
+<span class="nc bnc" id="L1210" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; identifier.length() ; iter++) {</span>
+<span class="nc" id="L1211">            char c = identifier.charAt(iter);</span>
+<span class="nc bnc" id="L1212" title="All 2 branches missed.">            if (c == 0) {</span>
+<span class="nc" id="L1213">                throw new IllegalArgumentException(&quot;An SQL identifier cannot hold a NUL: '&quot;</span>
+                        + identifier + &quot;'&quot;);
+            }
+<span class="nc bnc" id="L1216" title="All 2 branches missed.">            if (c == quote) {</span>
+<span class="nc" id="L1217">                out.append(quote);</span>
+            }
+<span class="nc" id="L1219">            out.append(c);</span>
+        }
+<span class="nc" id="L1221">        out.append(quote);</span>
+<span class="nc" id="L1222">        return out.toString();</span>
+    }
+
+    // ------------------------------------------------------------------
+    // The three engines
+    // ------------------------------------------------------------------
+
+    private static final class SqliteDialect extends Dialect {
+        @Override
+        public String likeOperator() {
+<span class="nc" id="L1232">            return &quot; GLOB ?&quot;;</span>
+        }
+
+        /// A LIKE pattern as GLOB spells it; see [Dialect#likeOperator].
+        ///
+        /// GLOB's wildcards are * and ?, and a literal one of those -- or of
+        /// the \[ that opens its character classes -- is written by bracketing it.
+        /// LIKE has no escape character unless ESCAPE names one, which this
+        /// builder does not offer, so every other character is literal and
+        /// passes through.
+        @Override
+        public String likePattern(String pattern) {
+<span class="nc bnc" id="L1244" title="All 2 branches missed.">            if (pattern == null) {</span>
+<span class="nc" id="L1245">                return null;</span>
+            }
+<span class="nc" id="L1247">            StringBuilder out = new StringBuilder(pattern.length() + 8);</span>
+<span class="nc bnc" id="L1248" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; pattern.length() ; iter++) {</span>
+<span class="nc" id="L1249">                char c = pattern.charAt(iter);</span>
+<span class="nc bnc" id="L1250" title="All 2 branches missed.">                if (c == '%') {</span>
+<span class="nc" id="L1251">                    out.append('*');</span>
+<span class="nc bnc" id="L1252" title="All 2 branches missed.">                } else if (c == '_') {</span>
+<span class="nc" id="L1253">                    out.append('?');</span>
+<span class="nc bnc" id="L1254" title="All 6 branches missed.">                } else if (c == '*' || c == '?' || c == '[') {</span>
+<span class="nc" id="L1255">                    out.append('[').append(c).append(']');</span>
+                } else {
+<span class="nc" id="L1257">                    out.append(c);</span>
+                }
+            }
+<span class="nc" id="L1260">            return out.toString();</span>
+        }
+
+
+        @Override
+        public String getName() {
+<span class="nc" id="L1266">            return &quot;sqlite&quot;;</span>
+        }
+
+        @Override
+        public String quote(String identifier) {
+<span class="nc" id="L1271">            return quoteWith(identifier, '&quot;');</span>
+        }
+
+        @Override
+        public String columnType(int kind) {
+<span class="nc bnc" id="L1276" title="All 4 branches missed.">            switch (kind) {</span>
+                case INTEGER:
+                case BIGINT:
+                case BOOLEAN:
+                case TIMESTAMP:
+<span class="nc" id="L1281">                    return &quot;INTEGER&quot;;</span>
+                case REAL:
+<span class="nc" id="L1283">                    return &quot;REAL&quot;;</span>
+                case BLOB:
+<span class="nc" id="L1285">                    return &quot;BLOB&quot;;</span>
+                default:
+<span class="nc" id="L1287">                    return &quot;TEXT&quot;;</span>
+            }
+        }
+
+        /// AUTOINCREMENT is legal after INTEGER PRIMARY KEY and nothing else, which
+        /// is why the kind is ignored rather than mapped: an int id and a long id
+        /// are the same column here, and a String one cannot be generated at all.
+        @Override
+        public String generatedKeyColumn(int kind) {
+<span class="nc" id="L1296">            return generatedKeyColumn(kind, null);</span>
+        }
+
+        /// A generated key declared as `int` is BOUNDED to the Java int range
+        /// here, which the other two get from their column type for nothing.
+        ///
+        /// PostgreSQL declares INTEGER and MySQL declares INT for that kind, so
+        /// both refuse a key past 2147483647 at the database. SQLite has one
+        /// generated-key form -- AUTOINCREMENT is legal only after the exact words
+        /// INTEGER PRIMARY KEY -- and that column is 64 bit whatever the entity
+        /// said. So SQLite alone would hand back a key that does not fit the field
+        /// it has to be written into: the row COMMITS, and then Values.asInt throws
+        /// while narrowing it. The caller sees a failed insert over a row that
+        /// exists and an entity with no usable id, and retrying duplicates it.
+        ///
+        /// A CHECK is the only way to say it here, since the type cannot change.
+        /// It costs nothing until the counter actually reaches the bound, and at
+        /// that point it turns a committed row with an unusable key into a refused
+        /// insert -- which is what the other two already do.
+        @Override
+        public String generatedKeyColumn(int kind, String quotedColumn) {
+<span class="nc bnc" id="L1317" title="All 4 branches missed.">            if (kind == INTEGER &amp;&amp; quotedColumn != null) {</span>
+<span class="nc" id="L1318">                return &quot;INTEGER PRIMARY KEY AUTOINCREMENT CHECK(&quot; + quotedColumn</span>
+                        + &quot; BETWEEN -2147483648 AND 2147483647)&quot;;
+            }
+<span class="nc" id="L1321">            return &quot;INTEGER PRIMARY KEY AUTOINCREMENT&quot;;</span>
+        }
+
+        @Override
+        boolean bracketIdentifiers() {
+<span class="nc" id="L1326">            return true;</span>
+        }
+    }
+
+    private static final class PostgresDialect extends Dialect {
+        @Override
+        public String comparison(String quotedColumn, boolean text) {
+<span class="nc bnc" id="L1333" title="All 2 branches missed.">            return text ? quotedColumn + &quot; COLLATE \&quot;C\&quot;&quot; : quotedColumn;</span>
+        }
+
+        @Override
+        public String orderBy(String quotedColumn, boolean ascending, boolean text) {
+            // COLLATE &quot;C&quot; is byte order, which is what the other two already
+            // give. Without it a locale-aware database ordered &quot;a&quot; before &quot;Z&quot;
+            // and the other two ordered &quot;Z&quot; first.
+<span class="nc bnc" id="L1341" title="All 4 branches missed.">            return (text ? quotedColumn + &quot; COLLATE \&quot;C\&quot;&quot; : quotedColumn)</span>
+                    + (ascending ? &quot; ASC NULLS FIRST&quot; : &quot; DESC NULLS LAST&quot;);
+        }
+
+        @Override
+        public String getName() {
+<span class="nc" id="L1347">            return &quot;postgresql&quot;;</span>
+        }
+
+        @Override
+        public String quote(String identifier) {
+<span class="nc" id="L1352">            return quoteWith(identifier, '&quot;');</span>
+        }
+
+        @Override
+        public String columnType(int kind) {
+<span class="nc bnc" id="L1357" title="All 6 branches missed.">            switch (kind) {</span>
+                case INTEGER:
+<span class="nc" id="L1359">                    return &quot;INTEGER&quot;;</span>
+                case BIGINT:
+                case TIMESTAMP:
+<span class="nc" id="L1362">                    return &quot;BIGINT&quot;;</span>
+                case BOOLEAN:
+                    // SMALLINT rather than BOOLEAN, so that every engine stores
+                    // 0/1 and every read decodes the same way. See the note on
+                    // the constants above.
+<span class="nc" id="L1367">                    return &quot;SMALLINT&quot;;</span>
+                case REAL:
+<span class="nc" id="L1369">                    return &quot;DOUBLE PRECISION&quot;;</span>
+                case BLOB:
+<span class="nc" id="L1371">                    return &quot;BYTEA&quot;;</span>
+                default:
+<span class="nc" id="L1373">                    return &quot;TEXT&quot;;</span>
+            }
+        }
+
+        /// An identity column, which is the standard spelling and has been
+        /// available since PostgreSQL 10. BY DEFAULT rather than ALWAYS: a caller
+        /// that supplies its own key -- a data import, a test fixture -- is then
+        /// inserting a value the column accepts rather than one it refuses.
+        @Override
+        public String generatedKeyColumn(int kind) {
+<span class="nc bnc" id="L1383" title="All 2 branches missed.">            return (kind == INTEGER ? &quot;INTEGER&quot; : &quot;BIGINT&quot;)</span>
+                    + &quot; GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY&quot;;
+        }
+
+        /// pg_get_serial_sequence finds the identity's sequence from the table and
+        /// column rather than from a name this would otherwise have to guess --
+        /// the sequence is named after them, but the rule has exceptions and a
+        /// truncated name is one of them.
+        ///
+        /// The third argument of setval is false so the NEXT value is the one
+        /// given: coalesce(max, 0) + 1 on an empty table is 1, which is where a
+        /// fresh identity starts. Passing the max with the default true would skip
+        /// a key on an empty table, which is harmless but wrong.
+        @Override
+        public String resyncGeneratedKey(String table, String column) {
+            // RAW NAMES IN, and each one spelled for the position it lands in.
+            // This took the QUOTED forms and dropped them into a SQL string
+            // literal, which breaks on two ordinary names:
+            //
+            //   @Entity(table = &quot;owner's_items&quot;) creates fine, because the
+            //   identifier is double quoted -- and then closed the literal here,
+            //   making the statement invalid;
+            //
+            //   a column with a double quote in it arrives already escaped as
+            //   &quot;&quot; inside the quoted form, and trimming the outer quotes left
+            //   the doubling behind, so pg_get_serial_sequence looked for a
+            //   column nobody has.
+            //
+            // pg_get_serial_sequence takes TEXT, and its first argument is parsed
+            // as an identifier -- so the table goes in as its quoted form, which
+            // preserves case, and the column goes in raw, because that argument
+            // is matched against the column name as given. Both are escaped as
+            // string literals by doubling the apostrophes, which is the only
+            // escape a PostgreSQL literal needs. The identifier positions below
+            // keep the quoted forms.
+            //
+            // CLAMPED TO 1, because an import can carry negative keys and
+            // PostgreSQL accepts them: max(id) + 1 is then zero or negative, and
+            // setval refuses that outright because the identity's sequence starts
+            // at 1. SQLite and MySQL are left ready to generate a positive key
+            // after such an import, so without the clamp the resync turns a
+            // portable capability into one that throws on one engine only -- the
+            // exact shape it was added to remove.
+<span class="nc" id="L1426">            String quotedTable = quote(table);</span>
+<span class="nc" id="L1427">            String quotedColumn = quote(column);</span>
+            // READ AND WRITE UNDER THE LOCK lockForResync takes, because the two
+            // halves are not atomic on their own: max() is a snapshot, and a
+            // concurrent insert can take the very value this then installs as the
+            // sequence's next one, so the following generated insert fails on a
+            // duplicate key. EXCLUSIVE mode is what excludes that insert.
+<span class="nc" id="L1433">            return &quot;SELECT setval(pg_get_serial_sequence(&quot; + postgresLiteral(quotedTable)</span>
+<span class="nc" id="L1434">                    + &quot;, &quot; + postgresLiteral(column) + &quot;), &quot;</span>
+                    + &quot;greatest(coalesce((SELECT max(&quot; + quotedColumn + &quot;) FROM &quot;
+                    + quotedTable + &quot;), 0) + 1, 1), false)&quot;;
+        }
+
+        /// EXCLUSIVE, which is the weakest mode that excludes an insert: it
+        /// conflicts with ROW EXCLUSIVE, which every INSERT, UPDATE and DELETE
+        /// takes, and does not conflict with ACCESS SHARE, so ordinary reads of
+        /// the table continue while this runs.
+        ///
+        /// ACCESS EXCLUSIVE would also work and is worse -- it would stop
+        /// readers as well, for a maintenance statement that only needs writers
+        /// held still.
+        @Override
+        public String lockForResync(String table) {
+<span class="nc" id="L1449">            return &quot;LOCK TABLE &quot; + quote(table) + &quot; IN EXCLUSIVE MODE&quot;;</span>
+        }
+
+        @Override
+        public boolean generatedKeysThroughReturning() {
+<span class="nc" id="L1454">            return true;</span>
+        }
+
+        @Override
+        boolean dollarPlaceholders() {
+<span class="fc" id="L1459">            return true;</span>
+        }
+
+        @Override
+        boolean nestedBlockComments() {
+<span class="fc" id="L1464">            return true;</span>
+        }
+
+        @Override
+        boolean dollarQuotedStrings() {
+<span class="fc" id="L1469">            return true;</span>
+        }
+
+        /// PostgreSQL spells an unbounded limit LIMIT ALL.
+        @Override
+        String unboundedLimit() {
+<span class="nc" id="L1475">            return &quot;ALL&quot;;</span>
+        }
+    }
+
+    /// See [#MARIADB].
+<span class="fc" id="L1480">    private static final class MariaDbDialect extends MySqlDialect {</span>
+        @Override
+        String textCollation() {
+<span class="nc" id="L1483">            return &quot;utf8mb4_nopad_bin&quot;;</span>
+        }
+
+        @Override
+        int executableComments() {
+            // &quot;/*M! ... */&quot; as well as &quot;/*! ... */&quot;. Only MariaDB runs the
+            // former: measured, &quot;VALUES (1) /*M! , (2) */&quot; inserts one row on
+            // SQLite, PostgreSQL and MySQL and TWO here, so a scanner blind to
+            // it counted one tuple for a statement writing two. Reading it as
+            // executable on MySQL would be the mirror mistake.
+<span class="nc" id="L1493">            return Placeholders.MARIADB_EXECUTABLE_COMMENTS;</span>
+        }
+    }
+
+    private static class MySqlDialect extends Dialect {
+        /// The case-sensitive NO PAD collation THIS server has; see
+        /// [Dialect#MARIADB] for why the two differ.
+        String textCollation() {
+<span class="nc" id="L1501">            return &quot;utf8mb4_0900_bin&quot;;</span>
+        }
+
+        @Override
+        public String getName() {
+<span class="nc" id="L1506">            return &quot;mysql&quot;;</span>
+        }
+
+        @Override
+        public String quote(String identifier) {
+<span class="nc" id="L1511">            return quoteWith(identifier, '`');</span>
+        }
+
+        @Override
+        public String columnType(int kind) {
+<span class="nc bnc" id="L1516" title="All 6 branches missed.">            switch (kind) {</span>
+                case INTEGER:
+<span class="nc" id="L1518">                    return &quot;INT&quot;;</span>
+                case BIGINT:
+                case TIMESTAMP:
+<span class="nc" id="L1521">                    return &quot;BIGINT&quot;;</span>
+                case BOOLEAN:
+<span class="nc" id="L1523">                    return &quot;TINYINT&quot;;</span>
+                case REAL:
+<span class="nc" id="L1525">                    return &quot;DOUBLE&quot;;</span>
+                case BLOB:
+<span class="nc" id="L1527">                    return &quot;LONGBLOB&quot;;</span>
+                default:
+                    // LONGTEXT, for the reason the LONGBLOB above it already
+                    // takes: MySQL's TEXT holds 65,535 BYTES, while SQLite and
+                    // PostgreSQL leave a string column unbounded. A document
+                    // body past that limit stored fine on two engines and was
+                    // rejected by a strict MySQL or silently TRUNCATED by a
+                    // permissive one -- and nothing in a generated write could
+                    // have caught it, because the limit is the column's, not the
+                    // field's. The blob branch got this right and the string one
+                    // did not, in the same switch.
+                    //
+                    // A KEY is unaffected: assignedKeyColumn overrides this with
+                    // VARCHAR(255), because MySQL cannot index an unbounded
+                    // column at all. See Table.MAX_ASSIGNED_TEXT_KEY.
+                    //
+                    // The same BINARY COLLATION the key column pins, and for the
+                    // same reason: MySQL's default is case and accent
+                    // insensitive, so with the server's default collation
+                    // dao.query().eq(&quot;name&quot;, &quot;A&quot;) matched a stored &quot;a&quot; here and
+                    // matched nothing on the other two. Measured -- eq returned
+                    // 2 rows on MySQL against 1 on SQLite and PostgreSQL. eq and
+                    // in() are the operations an application builds its
+                    // behaviour on, so they have to mean one thing.
+                    // The NO PAD collation here too, so a trailing space is
+                    // part of an ordinary value exactly as it is part of a key.
+<span class="nc" id="L1553">                    return &quot;LONGTEXT CHARACTER SET utf8mb4 COLLATE &quot; + textCollation();</span>
+            }
+        }
+
+        @Override
+        public String generatedKeyColumn(int kind) {
+<span class="nc bnc" id="L1559" title="All 2 branches missed.">            return (kind == INTEGER ? &quot;INT&quot; : &quot;BIGINT&quot;) + &quot; NOT NULL AUTO_INCREMENT PRIMARY KEY&quot;;</span>
+        }
+
+        /// True, which is this server's default and NOT its only setting: a
+        /// session with NO_BACKSLASH_ESCAPES in its sql_mode treats a backslash
+        /// as an ordinary character, and the scanner then disagrees with the
+        /// server about where a literal ends.
+        ///
+        /// The session is deliberately NOT pinned, because the disagreement
+        /// FAILS CLOSED. A backslash immediately before a quote is the only way
+        /// the two readings diverge: this scanner swallows that quote, which
+        /// flips the quote parity for the whole rest of the statement, and every
+        /// further tuple contributes an even number of quotes -- so the parity
+        /// stays odd and the scan ends inside an unterminated literal, which
+        /// countInsertRows refuses outright. Measured against a MySQL session
+        /// holding sql_mode='NO_BACKSLASH_ESCAPES', six crafted statements
+        /// including VALUES ('x\'), ('y') and the three- and four-tuple
+        /// versions of it: all six refused, ROWS WRITTEN 0 in every case. The
+        /// one that did restore the parity was then refused by the server itself
+        /// with a 1064. Nothing was committed and no key was answered, so the
+        /// single-row contract of Database#insert holds in that mode too.
+        ///
+        /// The refusal of an unterminated literal is what does that work, and
+        /// it is load bearing rather than incidental: with that one throw removed
+        /// and nothing else changed, the same six statements go to 3 accepted and
+        /// 8 ROWS WRITTEN. So the protection is real and this is where it lives.
+        ///
+        /// What the mode does cost is a false REFUSAL -- an application that
+        /// has turned it on can write VALUES ('C:\') as one legal row and be
+        /// told the statement ends inside a literal. That is the residual, and
+        /// it is preferred to the two alternatives. Pinning sql_mode on connect
+        /// would silently reinterpret the application's OWN literals, which is a
+        /// data change rather than a refusal; and reading the active mode per
+        /// connection cannot reach this method, because the dialects are shared
+        /// singletons with no connection to ask. OrmCheck.aBackslashModeStillFailsClosed
+        /// is what holds the measured behaviour in place.
+        @Override
+        boolean backslashEscapesInLiterals() {
+<span class="nc" id="L1597">            return true;</span>
+        }
+
+        @Override
+        boolean hashLineComments() {
+<span class="nc" id="L1602">            return true;</span>
+        }
+
+        @Override
+        boolean dashCommentNeedsSpace() {
+<span class="nc" id="L1607">            return true;</span>
+        }
+
+        @Override
+        int executableComments() {
+<span class="nc" id="L1612">            return Placeholders.MYSQL_EXECUTABLE_COMMENTS;</span>
+        }
+
+        /// MySQL has no DEFAULT VALUES; the empty lists are its spelling.
+        @Override
+        public String insertDefaults(String quotedTable) {
+<span class="nc" id="L1618">            return &quot;INSERT INTO &quot; + quotedTable + &quot; () VALUES ()&quot;;</span>
+        }
+
+        /// VARCHAR rather than the TEXT this engine uses for an ordinary string
+        /// column: MySQL indexes a TEXT column only by a prefix whose length it
+        /// has to be given, so TEXT PRIMARY KEY is refused outright.
+        ///
+        /// 255 is the conventional bound and it fits InnoDB's modern 3072-byte
+        /// index limit with utf8mb4 to spare (255 * 4 = 1020). An earlier version
+        /// of this comment justified it by the 767-byte limit of much older
+        /// servers, which is arithmetic that does not work -- utf8mb4 would allow
+        /// only 191 characters under that one. The number is right; the reason
+        /// given for it was not.
+        ///
+        /// The other two engines leave a string key unbounded, so 255 is also the
+        /// portable bound and Table refuses a longer one on every engine rather
+        /// than letting the same entity work on two and fail on the third. See
+        /// Table.MAX_ASSIGNED_TEXT_KEY.
+        @Override
+        public String orderBy(String quotedColumn, boolean ascending, boolean text) {
+            // NULLS FIRST is a syntax error here, so the same placement is spelled
+            // with the boolean term MySQL's own documentation gives for it:
+            // (col IS NULL) is 1 for a null and 0 otherwise, so ordering that
+            // DESC puts the nulls first and ASC puts them last.
+            //
+            // The THREE-argument form is the one to override. Overriding only
+            // the two-argument one left Query calling the base version, which
+            // emitted NULLS FIRST and was refused outright -- text needs no
+            // COLLATE here, because these columns already carry a binary one.
+<span class="nc bnc" id="L1647" title="All 4 branches missed.">            return &quot;(&quot; + quotedColumn + &quot; IS NULL) &quot; + (ascending ? &quot;DESC&quot; : &quot;ASC&quot;)</span>
+                    + &quot;, &quot; + quotedColumn + (ascending ? &quot; ASC&quot; : &quot; DESC&quot;);
+        }
+
+        @Override
+        public String assignedKeyColumn(int kind) {
+<span class="nc bnc" id="L1653" title="All 2 branches missed.">            if (kind == TEXT) {</span>
+                // BINARY COLLATION, because MySQL's default one is case AND
+                // accent insensitive: with it, &quot;A&quot; and &quot;a&quot; are the same primary
+                // key. Measured against a live server -- inserting both gives
+                // &quot;Duplicate entry 'a' for key 'PRIMARY'&quot; here, while SQLite and
+                // PostgreSQL store two rows. An application that issued keys as
+                // mixed-case tokens lost rows on one engine only, and the loss
+                // is a duplicate-key error at best and a silent overwrite of
+                // meaning at worst.
+                //
+                // The charset is pinned with it: COLLATE alone conflicts when
+                // the table or database charset is not utf8mb4, and the other
+                // two engines are UTF-8 throughout, so naming it is what makes
+                // the three agree rather than depending on server defaults.
+                // utf8mb4_0900_bin rather than utf8mb4_bin, because the older
+                // binary collation is still PAD SPACE: measured, &quot;token&quot; and
+                // &quot;token &quot; are the same primary key under utf8mb4_bin and the
+                // second insert answers &quot;Duplicate entry 'token '&quot;, while
+                // SQLite and PostgreSQL keep them apart. The _0900_ collations
+                // are NO PAD and keep the trailing space, which is what the
+                // other two do.
+                //
+                // This is the one place the backend needs MySQL 8.0: the _0900_
+                // collations arrived with it. 5.7 has been out of support since
+                // October 2023, and the alternative -- VARBINARY -- would stop
+                // the column being text at all and change what every read of it
+                // returns.
+<span class="nc" id="L1680">                return &quot;VARCHAR(255) CHARACTER SET utf8mb4 COLLATE &quot; + textCollation()</span>
+                        + &quot; NOT NULL PRIMARY KEY&quot;;
+            }
+<span class="nc" id="L1683">            return columnType(kind) + &quot; NOT NULL PRIMARY KEY&quot;;</span>
+        }
+
+        /// MySQL's parser requires a limit before it accepts an offset, and this
+        /// is the value its own documentation gives for &quot;all rows from here on&quot;.
+        @Override
+        String unboundedLimit() {
+<span class="nc" id="L1690">            return &quot;18446744073709551615&quot;;</span>
+        }
+    }
+
+    /// The name, if it is a plain SQL identifier: an ASCII letter or underscore,
+    /// then letters, digits and underscores. For the few statements that cannot
+    /// take a parameter where a name goes -- a savepoint -- so a name reaching the
+    /// text of a statement can never carry anything else.
+    public static String checkIdentifier(String name) throws IOException {
+<span class="nc bnc" id="L1699" title="All 6 branches missed.">        if (name == null || name.length() == 0 || name.length() &gt; 63) {</span>
+<span class="nc" id="L1700">            throw new IOException(&quot;Not an identifier: &quot; + name);</span>
+        }
+<span class="nc bnc" id="L1702" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; name.length() ; iter++) {</span>
+<span class="nc" id="L1703">            char c = name.charAt(iter);</span>
+<span class="nc bnc" id="L1704" title="All 10 branches missed.">            boolean letter = (c &gt;= 'a' &amp;&amp; c &lt;= 'z') || (c &gt;= 'A' &amp;&amp; c &lt;= 'Z') || c == '_';</span>
+<span class="nc bnc" id="L1705" title="All 8 branches missed.">            if (!letter &amp;&amp; (iter == 0 || c &lt; '0' || c &gt; '9')) {</span>
+<span class="nc" id="L1706">                throw new IOException(&quot;Not an identifier: &quot; + name);</span>
+            }
+        }
+<span class="nc" id="L1709">        return name;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

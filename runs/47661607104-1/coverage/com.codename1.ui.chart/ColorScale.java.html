@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ColorScale.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart</a> &gt; <span class="el_source">ColorScale.java</span></div><h1>ColorScale.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart;
+
+/// Maps numbers to colours for heatmaps: a sequence of colour stops interpolated linearly.
+///
+/// ```java
+/// ColorScale temp = ColorScale.diverging(0x2166AC, 0xF7F7F7, 0xB2182B);
+/// int rgb = temp.colorAt(0.75);
+/// ```
+public class ColorScale {
+    private final double[] positions;
+    private final int[] colors;
+
+    /// Creates a scale from stops.
+    ///
+    /// #### Parameters
+    ///
+    /// - `positions`: ascending stop positions from 0 to 1
+    ///
+    /// - `colors`: the colour at each stop
+<span class="fc" id="L42">    public ColorScale(double[] positions, int[] colors) {</span>
+<span class="pc bpc" id="L43" title="2 of 8 branches missed.">        if (positions == null || colors == null || positions.length == 0</span>
+                || positions.length != colors.length) {
+            // interpolation pairs stops by index: a missing or unpaired stop fails here, not
+            // as an index error in the first paint
+<span class="fc" id="L47">            throw new IllegalArgumentException(&quot;positions and colors must be non-empty and of equal length&quot;);</span>
+        }
+<span class="fc bfc" id="L49" title="All 2 branches covered.">        for (int i = 0; i &lt; positions.length; i++) {</span>
+<span class="fc" id="L50">            double v = positions[i];</span>
+            // interpolation searches the stops in order: NaN, an infinity or a step back finds the wrong pair
+<span class="fc bfc" id="L52" title="All 8 branches covered.">            if (!(v &gt; Double.NEGATIVE_INFINITY &amp;&amp; v &lt; Double.POSITIVE_INFINITY) || i &gt; 0 &amp;&amp; v &lt; positions[i - 1]) { //NOPMD LogicInversion - also true for NaN</span>
+<span class="fc" id="L53">                throw new IllegalArgumentException(&quot;positions must be finite and non-decreasing&quot;);</span>
+            }
+        }
+<span class="fc" id="L56">        this.positions = new double[positions.length];</span>
+<span class="fc" id="L57">        this.colors = new int[colors.length];</span>
+<span class="fc" id="L58">        System.arraycopy(positions, 0, this.positions, 0, positions.length);</span>
+<span class="fc" id="L59">        System.arraycopy(colors, 0, this.colors, 0, colors.length);</span>
+<span class="fc" id="L60">    }</span>
+
+    /// A single hue scale from a pale tint to the full colour, for magnitudes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rgb`: the colour of the largest values
+    ///
+    /// #### Returns
+    ///
+    /// the scale
+    public static ColorScale sequential(int rgb) {
+<span class="fc" id="L72">        return new ColorScale(new double[]{0, 1}, new int[]{mix(rgb, 0xffffff, 0.88f), rgb});</span>
+    }
+
+    /// A two hue scale through a neutral middle, for values above and below a reference.
+    ///
+    /// #### Parameters
+    ///
+    /// - `low`: the colour of the smallest values
+    ///
+    /// - `mid`: the neutral middle colour
+    ///
+    /// - `high`: the colour of the largest values
+    ///
+    /// #### Returns
+    ///
+    /// the scale
+    public static ColorScale diverging(int low, int mid, int high) {
+<span class="nc" id="L89">        return new ColorScale(new double[]{0, 0.5, 1}, new int[]{low, mid, high});</span>
+    }
+
+    /// A perceptually uniform scale (viridis) that stays readable in greyscale and for
+    /// colour-blind readers.
+    ///
+    /// #### Returns
+    ///
+    /// the scale
+    public static ColorScale viridis() {
+<span class="nc" id="L99">        return new ColorScale(new double[]{0, 0.25, 0.5, 0.75, 1},</span>
+                new int[]{0x440154, 0x3B528B, 0x21918C, 0x5EC962, 0xFDE725});
+    }
+
+    /// The colour at a position.
+    ///
+    /// #### Parameters
+    ///
+    /// - `f`: 0 to 1; values outside are clamped
+    ///
+    /// #### Returns
+    ///
+    /// an RGB colour
+    public int colorAt(double f) {
+<span class="fc bfc" id="L113" title="All 2 branches covered.">        if (f != f) {</span>
+<span class="fc" id="L114">            return colors[0];</span>
+        }
+<span class="fc bfc" id="L116" title="All 2 branches covered.">        if (f &lt;= positions[0]) {</span>
+<span class="fc" id="L117">            return colors[0];</span>
+        }
+<span class="fc" id="L119">        int n = positions.length;</span>
+<span class="fc bfc" id="L120" title="All 2 branches covered.">        if (f &gt;= positions[n - 1]) {</span>
+<span class="fc" id="L121">            return colors[n - 1];</span>
+        }
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">        for (int i = 1; i &lt; n; i++) {</span>
+<span class="pc bpc" id="L124" title="1 of 2 branches missed.">            if (f &lt;= positions[i]) {</span>
+<span class="fc" id="L125">                double span = positions[i] - positions[i - 1];</span>
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">                float t = span &lt;= 0 ? 1 : (float) ((f - positions[i - 1]) / span);</span>
+<span class="fc" id="L127">                return mix(colors[i - 1], colors[i], t);</span>
+            }
+        }
+<span class="nc" id="L130">        return colors[n - 1];</span>
+    }
+
+    static int mix(int a, int b, float t) {
+<span class="fc" id="L134">        int r = (int) (((a &gt;&gt; 16) &amp; 0xff) * (1 - t) + ((b &gt;&gt; 16) &amp; 0xff) * t + 0.5f);</span>
+<span class="fc" id="L135">        int g = (int) (((a &gt;&gt; 8) &amp; 0xff) * (1 - t) + ((b &gt;&gt; 8) &amp; 0xff) * t + 0.5f);</span>
+<span class="fc" id="L136">        int bl = (int) ((a &amp; 0xff) * (1 - t) + (b &amp; 0xff) * t + 0.5f);</span>
+<span class="fc" id="L137">        return (r &lt;&lt; 16) | (g &lt;&lt; 8) | bl;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

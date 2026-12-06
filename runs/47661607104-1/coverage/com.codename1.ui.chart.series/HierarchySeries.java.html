@@ -1,0 +1,579 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HierarchySeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">HierarchySeries.java</span></div><h1>HierarchySeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.ChartPoint;
+import com.codename1.ui.chart.Series;
+import com.codename1.ui.chart.TreeNode;
+import com.codename1.ui.chart.layout.LabelLayout;
+
+import java.util.ArrayList;
+
+/// Base of the hierarchical series. It keeps the tree, the node currently zoomed into and the
+/// geometry of the last paint for hit testing, and handles drill down: tapping a node with
+/// children zooms into it, tapping the breadcrumb goes back up.
+public abstract class HierarchySeries extends Series {
+    TreeNode root;
+    TreeNode current;
+<span class="fc" id="L41">    private boolean drillDown = true;</span>
+<span class="fc" id="L42">    private int maxDepth = 2;</span>
+    /// Nodes painted in the last frame, parallel to `cells`.
+<span class="fc" id="L44">    final ArrayList&lt;TreeNode&gt; nodes = new ArrayList&lt;TreeNode&gt;();</span>
+<span class="fc" id="L45">    final ArrayList&lt;float[]&gt; cells = new ArrayList&lt;float[]&gt;();</span>
+    int[] crumb;
+    // what crumb points at while the breadcrumb is shown, reused by every paint
+<span class="fc" id="L48">    final int[] crumbBuf = new int[4];</span>
+    private boolean entering;
+    /// Bumped by every change to the tree, so a cached layout knows it is stale.
+    int treeVersion;
+    // recorded geometries, reused from one paint to the next once nodes and cells are cleared
+<span class="fc" id="L53">    private final ArrayList&lt;float[]&gt; cellPool = new ArrayList&lt;float[]&gt;();</span>
+    // the breadcrumb text, rebuilt only when the node, the width, the font or the tree changes
+    private String crumbText;
+    private TreeNode crumbNode;
+    private Font crumbFont;
+    private int crumbWidth;
+    private int crumbVersion;
+
+    /// Creates the series.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the series name
+    ///
+    /// - `root`: the tree's root
+    protected HierarchySeries(String name, TreeNode root) {
+<span class="fc" id="L69">        super(name);</span>
+<span class="fc" id="L70">        setRoot(root);</span>
+<span class="fc" id="L71">    }</span>
+
+    @Override
+    public boolean isCartesian() {
+<span class="fc" id="L75">        return false;</span>
+    }
+
+    /// Replaces the tree and zooms back out to its root.
+    ///
+    /// #### Parameters
+    ///
+    /// - `root`: the new root
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public HierarchySeries setRoot(TreeNode root) {
+<span class="fc bfc" id="L88" title="All 2 branches covered.">        if (getChart() != null) {</span>
+<span class="fc" id="L89">            getChart().beginChange();</span>
+        }
+<span class="pc bpc" id="L91" title="1 of 4 branches missed.">        if (attached &amp;&amp; this.root != null) {</span>
+<span class="fc" id="L92">            this.root.removeChangeListener(treeListener);</span>
+        }
+<span class="fc" id="L94">        this.root = root;</span>
+<span class="fc" id="L95">        this.current = root;</span>
+<span class="pc bpc" id="L96" title="1 of 4 branches missed.">        if (attached &amp;&amp; root != null) {</span>
+<span class="fc" id="L97">            root.addChangeListener(treeListener);</span>
+        }
+<span class="fc" id="L99">        treeVersion++;</span>
+<span class="fc" id="L100">        dataChanged();</span>
+<span class="fc" id="L101">        return this;</span>
+    }
+
+    // the tree is listened to only while this series is in a chart that is not off screen, so
+    // a tree that outlives the chart does not keep the chart (and this series) reachable
+    private boolean attached;
+
+    @Override
+    protected void attached() {
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        if (attached) {</span>
+<span class="fc" id="L111">            return;</span>
+        }
+<span class="fc" id="L113">        attached = true;</span>
+        // edits made while detached fired no change: cached layouts must not survive them
+<span class="fc" id="L115">        treeVersion++;</span>
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">        if (root != null) {</span>
+<span class="fc" id="L117">            root.addChangeListener(treeListener);</span>
+            // edits made while detached were not seen: a drilled-in node may have left the tree
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">            if (!isUnderRoot(current)) {</span>
+<span class="nc" id="L120">                current = root;</span>
+            }
+        }
+<span class="fc" id="L123">    }</span>
+
+    @Override
+    protected void detached() {
+<span class="pc bpc" id="L127" title="1 of 2 branches missed.">        if (!attached) {</span>
+<span class="nc" id="L128">            return;</span>
+        }
+<span class="fc" id="L130">        attached = false;</span>
+<span class="pc bpc" id="L131" title="1 of 2 branches missed.">        if (root != null) {</span>
+<span class="fc" id="L132">            root.removeChangeListener(treeListener);</span>
+        }
+<span class="fc" id="L134">    }</span>
+
+    // a change to a node of the tree animates like any other data change
+<span class="fc" id="L137">    private final TreeNode.ChangeListener treeListener = new TreeNode.ChangeListener() {</span>
+        @Override
+        public void treeChanging(TreeNode node) {
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">            if (getChart() != null) {</span>
+<span class="fc" id="L141">                getChart().beginChange();</span>
+            }
+<span class="fc" id="L143">        }</span>
+
+        @Override
+        public void treeChanged(TreeNode node) {
+            // a node zoomed into that was moved out of the tree can no longer be painted or
+            // drilled out of: fall back to the root
+<span class="pc bpc" id="L149" title="1 of 2 branches missed.">            if (!isUnderRoot(current)) {</span>
+<span class="nc" id="L150">                current = root;</span>
+            }
+<span class="fc" id="L152">            treeVersion++;</span>
+<span class="fc" id="L153">            dataChanged();</span>
+<span class="fc" id="L154">        }</span>
+    };
+
+    /// The root node.
+    public TreeNode getRoot() {
+<span class="fc" id="L159">        return root;</span>
+    }
+
+    /// The node currently zoomed into.
+    public TreeNode getCurrent() {
+        // a series out of a chart does not listen to its tree, so a node zoomed into may have
+        // been moved out since: checked here, and by every paint, rather than by a listener
+<span class="pc bpc" id="L166" title="1 of 4 branches missed.">        if (current != null &amp;&amp; !isUnderRoot(current)) {</span>
+<span class="fc" id="L167">            current = root;</span>
+        }
+<span class="fc" id="L169">        return current;</span>
+    }
+
+    /// Zooms into a node, animated.
+    ///
+    /// #### Parameters
+    ///
+    /// - `node`: a node of this tree, or null for the root
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public HierarchySeries setCurrent(TreeNode node) {
+<span class="fc bfc" id="L182" title="All 2 branches covered.">        if (getChart() != null) {</span>
+<span class="fc" id="L183">            getChart().beginChange();</span>
+        }
+        // a node outside this tree (or above a root that is itself a subtree) would paint and drill
+        // through nodes the chart does not own, so it falls back to the root
+<span class="fc bfc" id="L187" title="All 2 branches covered.">        current = isUnderRoot(node) ? node : root;</span>
+<span class="fc" id="L188">        entering = true;</span>
+<span class="fc" id="L189">        dataChanged();</span>
+<span class="fc" id="L190">        return this;</span>
+    }
+
+    private boolean isUnderRoot(TreeNode node) {
+<span class="fc bfc" id="L194" title="All 2 branches covered.">        for (TreeNode n = node; n != null; n = n.getParent()) {</span>
+<span class="fc bfc" id="L195" title="All 2 branches covered.">            if (n == root) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="fc" id="L196">                return true;</span>
+            }
+        }
+<span class="fc" id="L199">        return false;</span>
+    }
+
+    /// True when a point, in screen coordinates, is on the breadcrumb that goes back up.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ax`: the x coordinate
+    ///
+    /// - `ay`: the y coordinate
+    ///
+    /// #### Returns
+    ///
+    /// true on the breadcrumb
+    protected boolean crumbContains(float ax, float ay) {
+<span class="pc bpc" id="L214" title="2 of 10 branches missed.">        return crumb != null &amp;&amp; ax &gt;= crumb[0] &amp;&amp; ax &lt;= crumb[0] + crumb[2] &amp;&amp; ay &gt;= crumb[1] &amp;&amp; ay &lt;= crumb[1] + crumb[3];</span>
+    }
+
+    /// Enables zooming into a node by tapping it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `d`: true to allow drill down
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public HierarchySeries setDrillDown(boolean d) {
+<span class="nc" id="L227">        drillDown = d;</span>
+<span class="nc" id="L228">        return this;</span>
+    }
+
+    /// How many levels below the current node are drawn.
+    ///
+    /// #### Parameters
+    ///
+    /// - `depth`: 1 or more
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public HierarchySeries setMaxDepth(int depth) {
+<span class="fc" id="L241">        maxDepth = Math.max(1, depth);</span>
+<span class="fc" id="L242">        repaintChart();</span>
+<span class="fc" id="L243">        return this;</span>
+    }
+
+    /// The number of levels drawn.
+    public int getMaxDepth() {
+<span class="fc" id="L248">        return maxDepth;</span>
+    }
+
+    @Override
+    protected void captureEntryStart() {
+<span class="fc" id="L253">        entering = true;</span>
+<span class="fc" id="L254">    }</span>
+
+    // where each node was drawn when the data started to change, so the change animates
+    private java.util.HashMap&lt;TreeNode, float[]&gt; fromCells;
+
+    @Override
+    protected void captureTransitionStart() {
+<span class="fc bfc" id="L261" title="All 2 branches covered.">        if (nodes.isEmpty()) {</span>
+<span class="fc" id="L262">            fromCells = null;</span>
+<span class="fc" id="L263">            return;</span>
+        }
+<span class="fc" id="L265">        java.util.HashMap&lt;TreeNode, float[]&gt; m = new java.util.HashMap&lt;TreeNode, float[]&gt;();</span>
+<span class="fc bfc" id="L266" title="All 2 branches covered.">        for (int i = 0; i &lt; nodes.size(); i++) {</span>
+<span class="fc" id="L267">            float[] c = cells.get(i);</span>
+<span class="fc" id="L268">            float[] copy = new float[c.length];</span>
+<span class="fc" id="L269">            System.arraycopy(c, 0, copy, 0, c.length);</span>
+<span class="fc" id="L270">            m.put(nodes.get(i), copy);</span>
+        }
+<span class="fc" id="L272">        fromCells = m;</span>
+<span class="fc" id="L273">    }</span>
+
+    @Override
+    protected void transitionEnded() {
+<span class="fc" id="L277">        fromCells = null;</span>
+<span class="fc" id="L278">    }</span>
+
+    /// Moves a node's geometry, in place, part of the way from where the node was drawn before
+    /// the data changed to `geometry`, by the progress of the change. A node the change added
+    /// starts from `collapsed(geometry)`. Does nothing when no change is animating.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ctx`: the paint context
+    ///
+    /// - `n`: the node
+    ///
+    /// - `geometry`: the node's geometry after the change, replaced by this frame's
+    protected final void tween(ChartContext ctx, TreeNode n, float[] geometry) {
+<span class="fc bfc" id="L292" title="All 2 branches covered.">        if (fromCells == null) {</span>
+<span class="fc" id="L293">            return;</span>
+        }
+<span class="fc" id="L295">        float p = ctx.getProgress();</span>
+<span class="pc bpc" id="L296" title="1 of 2 branches missed.">        if (p &gt;= 1) {</span>
+<span class="nc" id="L297">            return;</span>
+        }
+<span class="fc" id="L299">        float[] from = fromCells.get(n);</span>
+<span class="pc bpc" id="L300" title="2 of 4 branches missed.">        if (from == null || from.length != geometry.length) {</span>
+<span class="nc" id="L301">            from = collapsed(geometry);</span>
+        }
+<span class="fc bfc" id="L303" title="All 2 branches covered.">        for (int i = 0; i &lt; geometry.length; i++) {</span>
+<span class="fc" id="L304">            geometry[i] = from[i] + (geometry[i] - from[i]) * p;</span>
+        }
+<span class="fc" id="L306">    }</span>
+
+    /// The geometry a node added by a data change grows from: by default the geometry itself,
+    /// so the node appears in place.
+    ///
+    /// #### Parameters
+    ///
+    /// - `geometry`: the node's geometry after the change
+    ///
+    /// #### Returns
+    ///
+    /// a new array of the same length
+    protected float[] collapsed(float[] geometry) {
+<span class="nc" id="L319">        float[] r = new float[geometry.length];</span>
+<span class="nc" id="L320">        System.arraycopy(geometry, 0, r, 0, geometry.length);</span>
+<span class="nc" id="L321">        return r;</span>
+    }
+
+    /// The fraction of the zoom or entry animation done, 1 when idle.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ctx`: the paint context
+    ///
+    /// #### Returns
+    ///
+    /// 0 to 1
+    protected float growth(ChartContext ctx) {
+<span class="fc bfc" id="L334" title="All 2 branches covered.">        if (!entering) {</span>
+<span class="fc" id="L335">            return 1;</span>
+        }
+<span class="fc bfc" id="L337" title="All 2 branches covered.">        if (ctx.getProgress() &gt;= 1) {</span>
+<span class="fc" id="L338">            entering = false;</span>
+<span class="fc" id="L339">            return 1;</span>
+        }
+<span class="fc" id="L341">        return ctx.getProgress();</span>
+    }
+
+    /// The colour of a node: its own, its nearest coloured ancestor's tinted by depth, or the
+    /// palette colour of its top level branch.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ctx`: the paint context
+    ///
+    /// - `n`: the node
+    ///
+    /// #### Returns
+    ///
+    /// an RGB colour
+    protected int colorOf(ChartContext ctx, TreeNode n) {
+<span class="pc bpc" id="L357" title="1 of 2 branches missed.">        if (n.getColor() != null) {</span>
+<span class="nc" id="L358">            return n.getColor().intValue();</span>
+        }
+<span class="fc" id="L360">        TreeNode branch = n;</span>
+<span class="fc" id="L361">        int depth = 0;</span>
+<span class="pc bpc" id="L362" title="2 of 6 branches missed.">        while (branch.getParent() != null &amp;&amp; branch.getParent() != current &amp;&amp; branch.getParent() != root) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="pc bpc" id="L363" title="1 of 2 branches missed.">            if (branch.getColor() != null) {</span>
+<span class="nc" id="L364">                break;</span>
+            }
+<span class="fc" id="L366">            branch = branch.getParent();</span>
+<span class="fc" id="L367">            depth++;</span>
+        }
+        int base;
+<span class="pc bpc" id="L370" title="1 of 2 branches missed.">        if (branch.getColor() != null) {</span>
+<span class="nc" id="L371">            base = branch.getColor().intValue();</span>
+        } else {
+            // the branch's own cached position, not a search of its parent's children
+<span class="fc" id="L374">            base = ctx.getTheme().getSeriesColor(branch.getIndexInParent());</span>
+        }
+<span class="fc" id="L376">        return ctx.getTheme().tint(base, depth * 0.22f);</span>
+    }
+
+    /// Paints the breadcrumb row when zoomed in and returns its height.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ctx`: the paint context
+    ///
+    /// #### Returns
+    ///
+    /// the height used, 0 at the root
+    protected int paintBreadcrumb(ChartContext ctx) {
+<span class="fc" id="L389">        crumb = null;</span>
+<span class="pc bpc" id="L390" title="1 of 4 branches missed.">        if (current == root || current == null) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="fc" id="L391">            return 0;</span>
+        }
+<span class="fc" id="L393">        Graphics g = ctx.getGraphics();</span>
+<span class="fc" id="L394">        Font f = ctx.getFont();</span>
+<span class="fc" id="L395">        int fh = f.getHeight();</span>
+<span class="pc bpc" id="L396" title="5 of 6 branches missed.">        if (crumbText == null || crumbNode != current || crumbFont != f //NOPMD CompareObjectsWithEquals - identity is the cache key</span>
+<span class="nc bnc" id="L397" title="All 4 branches missed.">                || crumbWidth != ctx.getPlotWidth() || crumbVersion != treeVersion) {</span>
+<span class="fc" id="L398">            crumbText = LabelLayout.ellipsize(f, &quot;&lt; &quot; + current.getPath(), ctx.getPlotWidth());</span>
+<span class="fc" id="L399">            crumbNode = current;</span>
+<span class="fc" id="L400">            crumbFont = f;</span>
+<span class="fc" id="L401">            crumbWidth = ctx.getPlotWidth();</span>
+<span class="fc" id="L402">            crumbVersion = treeVersion;</span>
+        }
+<span class="fc" id="L404">        String text = crumbText;</span>
+<span class="fc" id="L405">        g.setColor(ctx.getTheme().getSecondaryTextColor());</span>
+<span class="fc" id="L406">        g.setFont(f);</span>
+<span class="fc" id="L407">        g.drawString(text, ctx.getPlotX(), ctx.getPlotY());</span>
+<span class="fc" id="L408">        crumb = crumbBuf;</span>
+<span class="fc" id="L409">        crumb[0] = ctx.getPlotX();</span>
+<span class="fc" id="L410">        crumb[1] = ctx.getPlotY();</span>
+<span class="fc" id="L411">        crumb[2] = f.stringWidth(text);</span>
+<span class="fc" id="L412">        crumb[3] = fh;</span>
+<span class="fc" id="L413">        ctx.getLabels().reserve(crumb[0], crumb[1], crumb[2], crumb[3]);</span>
+<span class="fc" id="L414">        return fh + ctx.mm(1);</span>
+    }
+
+    /// Records a painted node for hit testing; later records win.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    ///
+    /// - `geometry`: the shape's geometry, interpreted by the subclass
+    // a geometry array for the next record call: the one the same slot held last paint when it
+    // has the length, so painting an unchanged tree allocates nothing
+    final float[] nextCell(int len) {
+<span class="fc" id="L427">        int k = cells.size();</span>
+<span class="fc bfc" id="L428" title="All 2 branches covered.">        if (k &lt; cellPool.size()) {</span>
+<span class="fc" id="L429">            float[] c = cellPool.get(k);</span>
+<span class="pc bpc" id="L430" title="1 of 2 branches missed.">            if (c.length == len) {</span>
+<span class="fc" id="L431">                return c;</span>
+            }
+<span class="nc" id="L433">            c = new float[len];</span>
+<span class="nc" id="L434">            cellPool.set(k, c);</span>
+<span class="nc" id="L435">            return c;</span>
+        }
+<span class="fc" id="L437">        float[] c = new float[len];</span>
+<span class="fc" id="L438">        cellPool.add(c);</span>
+<span class="fc" id="L439">        return c;</span>
+    }
+
+    protected void record(TreeNode n, float[] geometry) {
+<span class="fc" id="L443">        nodes.add(n);</span>
+<span class="fc" id="L444">        cells.add(geometry);</span>
+<span class="fc" id="L445">    }</span>
+
+    /// True if the absolute point lies in a recorded geometry.
+    ///
+    /// #### Parameters
+    ///
+    /// - `geometry`: a recorded geometry
+    ///
+    /// - `x`: absolute x
+    ///
+    /// - `y`: absolute y
+    ///
+    /// #### Returns
+    ///
+    /// true on a hit
+    protected abstract boolean contains(float[] geometry, float x, float y);
+
+    /// The anchor point of a recorded geometry, `{x, y}` absolute.
+    ///
+    /// #### Parameters
+    ///
+    /// - `geometry`: a recorded geometry
+    ///
+    /// #### Returns
+    ///
+    /// the point a tooltip points at
+    protected abstract float[] anchor(float[] geometry);
+
+    @Override
+    public ChartPoint hitTest(ChartContext ctx, int x, int y, int radius) {
+<span class="fc" id="L475">        float ax = x + ctx.getOriginX();</span>
+<span class="fc" id="L476">        float ay = y + ctx.getOriginY();</span>
+<span class="fc bfc" id="L477" title="All 2 branches covered.">        if (crumbContains(ax, ay)) {</span>
+<span class="pc bpc" id="L478" title="1 of 2 branches missed.">            return new ChartPoint(this, -1, 0, current.getValue(), x, y, current.getParent() == null ? null : current.getParent().getLabel());</span>
+        }
+<span class="fc bfc" id="L480" title="All 2 branches covered.">        for (int i = nodes.size() - 1; i &gt;= 0; i--) {</span>
+<span class="fc bfc" id="L481" title="All 2 branches covered.">            if (contains(cells.get(i), ax, ay)) {</span>
+<span class="fc" id="L482">                return getPoint(ctx, i);</span>
+            }
+        }
+<span class="fc" id="L485">        return null;</span>
+    }
+
+    @Override
+    protected boolean isPointCountFromLayout() {
+<span class="nc" id="L490">        return true;</span>
+    }
+
+    @Override
+    public int getPointCount() {
+<span class="fc" id="L495">        return nodes.size();</span>
+    }
+
+    @Override
+    public ChartPoint getPoint(ChartContext ctx, int index) {
+<span class="pc bpc" id="L500" title="2 of 4 branches missed.">        if (index &lt; 0 || index &gt;= nodes.size()) {</span>
+<span class="nc" id="L501">            return null;</span>
+        }
+<span class="fc" id="L503">        TreeNode n = nodes.get(index);</span>
+<span class="fc" id="L504">        float[] a = anchor(cells.get(index));</span>
+<span class="fc" id="L505">        return new ChartPoint(this, index, index, n.getValue(), Math.round(a[0]) - ctx.getOriginX(),</span>
+<span class="fc" id="L506">                Math.round(a[1]) - ctx.getOriginY(), n.getLabel());</span>
+    }
+
+    /// The node behind a point from `hitTest` or a selection event.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the point
+    ///
+    /// #### Returns
+    ///
+    /// the node, or null
+    public TreeNode getNode(ChartPoint p) {
+<span class="fc" id="L519">        int i = p.getIndex();</span>
+<span class="pc bpc" id="L520" title="2 of 4 branches missed.">        return i &gt;= 0 &amp;&amp; i &lt; nodes.size() ? nodes.get(i) : null;</span>
+    }
+
+    @Override
+    public boolean handleTap(ChartPoint p) {
+<span class="pc bpc" id="L525" title="1 of 2 branches missed.">        if (!drillDown) {</span>
+<span class="nc" id="L526">            return false;</span>
+        }
+<span class="fc bfc" id="L528" title="All 2 branches covered.">        if (p.getIndex() &lt; 0) {</span>
+<span class="fc bfc" id="L529" title="All 2 branches covered.">            setCurrent(current == root ? root : current.getParent()); //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="fc" id="L530">            return true;</span>
+        }
+<span class="fc" id="L532">        TreeNode n = getNode(p);</span>
+<span class="pc bpc" id="L533" title="1 of 2 branches missed.">        if (n == null) {</span>
+<span class="nc" id="L534">            return false;</span>
+        }
+        // zoom into the tapped node's top level branch under the current node
+<span class="fc" id="L537">        TreeNode target = n;</span>
+<span class="pc bpc" id="L538" title="4 of 6 branches missed.">        while (target.getParent() != null &amp;&amp; target.getParent() != current &amp;&amp; target != root) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="nc" id="L539">            target = target.getParent();</span>
+        }
+<span class="pc bpc" id="L541" title="2 of 4 branches missed.">        if (target.getChildCount() &gt; 0 &amp;&amp; target != current) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="fc" id="L542">            setCurrent(target);</span>
+<span class="fc" id="L543">            return true;</span>
+        }
+<span class="nc" id="L545">        return false;</span>
+    }
+
+    @Override
+    public String formatTooltip(ChartContext ctx, ChartPoint p) {
+<span class="pc bpc" id="L550" title="1 of 2 branches missed.">        if (p.getIndex() &lt; 0) {</span>
+<span class="nc bnc" id="L551" title="All 2 branches missed.">            return p.getLabel() == null ? &quot;&quot; : &quot;&lt; &quot; + p.getLabel();</span>
+        }
+<span class="fc" id="L553">        TreeNode n = getNode(p);</span>
+<span class="pc bpc" id="L554" title="1 of 2 branches missed.">        if (n == null) {</span>
+<span class="nc" id="L555">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L557">        String pct = &quot;&quot;;</span>
+<span class="pc bpc" id="L558" title="2 of 4 branches missed.">        if (n.getParent() != null &amp;&amp; n.getParent().getValue() &gt; 0) {</span>
+<span class="fc" id="L559">            pct = &quot; (&quot; + com.codename1.ui.chart.axis.Axis.formatNumber(n.getValue() * 100 / n.getParent().getValue(), 1) + &quot;%)&quot;;</span>
+        }
+<span class="fc" id="L561">        return n.getLabel() + &quot;: &quot; + formatValue(ctx, n.getValue()) + pct;</span>
+    }
+
+    @Override
+    public void collectTableRows(java.util.List&lt;String[]&gt; rows) {
+<span class="pc bpc" id="L566" title="1 of 2 branches missed.">        if (root != null) {</span>
+<span class="fc" id="L567">            collect(root, rows);</span>
+        }
+<span class="fc" id="L569">    }</span>
+
+    private void collect(TreeNode n, java.util.List&lt;String[]&gt; rows) {
+<span class="fc bfc" id="L572" title="All 2 branches covered.">        for (int i = 0; i &lt; n.getChildCount(); i++) {</span>
+<span class="fc" id="L573">            TreeNode c = n.getChild(i);</span>
+<span class="fc" id="L574">            rows.add(new String[]{getName(), c.getPath(), formatValue(null, c.getValue())});</span>
+<span class="fc" id="L575">            collect(c, rows);</span>
+        }
+<span class="fc" id="L577">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

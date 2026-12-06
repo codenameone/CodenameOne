@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TextRun.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">TextRun.java</span></div><h1>TextRun.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+/// A stretch of text with one style.
+public final class TextRun {
+    private String text;
+    private String fontFamily;
+    private float size;
+    private boolean bold;
+    private boolean italic;
+    private boolean underline;
+    private boolean strikethrough;
+    private ArtPaint fill;
+    private float letterSpacing;
+
+    /// Creates a run.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the characters; `\n` breaks a line
+    /// - `fontFamily`: the family name, or null for the default
+    /// - `size`: the font size in the node's units
+    /// - `fill`: the text color or paint
+<span class="fc" id="L45">    public TextRun(String text, String fontFamily, float size, ArtPaint fill) {</span>
+<span class="pc bpc" id="L46" title="1 of 2 branches missed.">        this.text = text == null ? &quot;&quot; : text;</span>
+<span class="fc" id="L47">        this.fontFamily = fontFamily;</span>
+<span class="fc" id="L48">        this.size = size;</span>
+<span class="fc" id="L49">        this.fill = fill;</span>
+<span class="fc" id="L50">    }</span>
+
+    /// A deep copy.
+    public TextRun copy() {
+<span class="nc bnc" id="L54" title="All 2 branches missed.">        TextRun r = new TextRun(text, fontFamily, size, fill == null ? null : fill.copy());</span>
+<span class="nc" id="L55">        r.bold = bold;</span>
+<span class="nc" id="L56">        r.italic = italic;</span>
+<span class="nc" id="L57">        r.underline = underline;</span>
+<span class="nc" id="L58">        r.strikethrough = strikethrough;</span>
+<span class="nc" id="L59">        r.letterSpacing = letterSpacing;</span>
+<span class="nc" id="L60">        return r;</span>
+    }
+
+    /// The characters.
+    public String getText() {
+<span class="fc" id="L65">        return text;</span>
+    }
+
+    /// Sets the characters.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the characters
+    public void setText(String text) {
+<span class="nc bnc" id="L74" title="All 2 branches missed.">        this.text = text == null ? &quot;&quot; : text;</span>
+<span class="nc" id="L75">    }</span>
+
+    /// The family name, or null.
+    public String getFontFamily() {
+<span class="nc" id="L79">        return fontFamily;</span>
+    }
+
+    /// Sets the family.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fontFamily`: the family name
+    public void setFontFamily(String fontFamily) {
+<span class="nc" id="L88">        this.fontFamily = fontFamily;</span>
+<span class="nc" id="L89">    }</span>
+
+    /// The size in the node's units.
+    public float getSize() {
+<span class="fc" id="L93">        return size;</span>
+    }
+
+    /// Sets the size.
+    ///
+    /// #### Parameters
+    ///
+    /// - `size`: the size
+    public void setSize(float size) {
+<span class="nc" id="L102">        this.size = size;</span>
+<span class="nc" id="L103">    }</span>
+
+    /// True for bold.
+    public boolean isBold() {
+<span class="nc" id="L107">        return bold;</span>
+    }
+
+    /// Sets bold.
+    ///
+    /// #### Parameters
+    ///
+    /// - `bold`: true for bold
+    public void setBold(boolean bold) {
+<span class="fc" id="L116">        this.bold = bold;</span>
+<span class="fc" id="L117">    }</span>
+
+    /// True for italic.
+    public boolean isItalic() {
+<span class="nc" id="L121">        return italic;</span>
+    }
+
+    /// Sets italic.
+    ///
+    /// #### Parameters
+    ///
+    /// - `italic`: true for italic
+    public void setItalic(boolean italic) {
+<span class="fc" id="L130">        this.italic = italic;</span>
+<span class="fc" id="L131">    }</span>
+
+    /// True for underline.
+    public boolean isUnderline() {
+<span class="nc" id="L135">        return underline;</span>
+    }
+
+    /// Sets underline.
+    ///
+    /// #### Parameters
+    ///
+    /// - `underline`: true to underline
+    public void setUnderline(boolean underline) {
+<span class="fc" id="L144">        this.underline = underline;</span>
+<span class="fc" id="L145">    }</span>
+
+    /// True for strikethrough.
+    public boolean isStrikethrough() {
+<span class="nc" id="L149">        return strikethrough;</span>
+    }
+
+    /// Sets strikethrough.
+    ///
+    /// #### Parameters
+    ///
+    /// - `strikethrough`: true to strike through
+    public void setStrikethrough(boolean strikethrough) {
+<span class="fc" id="L158">        this.strikethrough = strikethrough;</span>
+<span class="fc" id="L159">    }</span>
+
+    /// The text paint.
+    public ArtPaint getFill() {
+<span class="nc" id="L163">        return fill;</span>
+    }
+
+    /// Sets the text paint.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fill`: the paint
+    public void setFill(ArtPaint fill) {
+<span class="nc" id="L172">        this.fill = fill;</span>
+<span class="nc" id="L173">    }</span>
+
+    /// Extra space between characters, in the node's units.
+    public float getLetterSpacing() {
+<span class="fc" id="L177">        return letterSpacing;</span>
+    }
+
+    /// Sets the letter spacing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `letterSpacing`: extra space between characters
+    public void setLetterSpacing(float letterSpacing) {
+<span class="fc" id="L186">        this.letterSpacing = letterSpacing;</span>
+<span class="fc" id="L187">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

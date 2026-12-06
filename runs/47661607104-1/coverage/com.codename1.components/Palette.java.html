@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Palette.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">Palette.java</span></div><h1>Palette.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.Component;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.plaf.UIManager;
+
+/// Colours for the components in this package that paint themselves rather
+/// than delegate to a theme border: a range slider's fill, a progress ring, a
+/// waveform's played bars. Each is read from the component's own UIID when the
+/// theme defines it, and otherwise from a UIID every native theme styles, so an
+/// unstyled component follows the app's accent colour (including an
+/// `@accent-color` override) and switches with dark mode.
+final class Palette {
+    private Palette() {
+    }
+
+    /// The UIID to use for a part of a component: `uiid` when the installed
+    /// theme styles it, otherwise `fallback`. New components keep working on
+    /// every native theme this way, and pick up a theme's own entry as soon as
+    /// it defines one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the component whose UI manager is asked
+    /// - `uiid`: the component's own UIID
+    /// - `fallback`: a UIID every theme defines
+    ///
+    /// #### Returns
+    ///
+    /// the UIID to set
+    static String uiid(Component c, String uiid, String fallback) {
+<span class="pc bpc" id="L54" title="1 of 2 branches missed.">        return c.getUIManager().isThemeStyleDefined(uiid) ? uiid : fallback;</span>
+    }
+
+    /// `#uiid(Component, String, String)` against the global theme, for
+    /// builders that are not components themselves.
+    ///
+    /// #### Parameters
+    ///
+    /// - `uiid`: the component's own UIID
+    /// - `fallback`: a UIID every theme defines
+    ///
+    /// #### Returns
+    ///
+    /// the UIID to set
+    static String uiid(String uiid, String fallback) {
+<span class="nc bnc" id="L69" title="All 2 branches missed.">        return UIManager.getInstance().isThemeStyleDefined(uiid) ? uiid : fallback;</span>
+    }
+
+    /// The UIID of a primary button: `RaisedButton` where the theme has one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the component whose UI manager is asked
+    ///
+    /// #### Returns
+    ///
+    /// `RaisedButton` or `Button`
+    static String raised(Component c) {
+<span class="pc bpc" id="L82" title="1 of 2 branches missed.">        return c.getUIManager().isThemeStyleDefined(&quot;RaisedButton&quot;) ? &quot;RaisedButton&quot; : &quot;Button&quot;;</span>
+    }
+
+    /// The accent colour: the component's UIID foreground when themed, otherwise
+    /// the theme's `SliderFull` background.
+    static int accent(Component c, String uiid) {
+<span class="fc" id="L88">        UIManager m = c.getUIManager();</span>
+<span class="pc bpc" id="L89" title="1 of 4 branches missed.">        if (uiid != null &amp;&amp; m.isThemeStyleDefined(uiid)) {</span>
+<span class="nc" id="L90">            return m.getComponentStyle(uiid).getFgColor();</span>
+        }
+<span class="fc" id="L92">        Style full = m.getComponentStyle(&quot;SliderFull&quot;);</span>
+<span class="pc bpc" id="L93" title="1 of 2 branches missed.">        return m.isThemeStyleDefined(&quot;SliderFull&quot;) ? full.getBgColor() : 0x6750a4;</span>
+    }
+
+    /// The track colour behind a fill: the UIID's background when themed,
+    /// otherwise the theme's `Slider` background, otherwise a faded text colour.
+    static int track(Component c, String uiid) {
+<span class="fc" id="L99">        UIManager m = c.getUIManager();</span>
+<span class="pc bpc" id="L100" title="1 of 4 branches missed.">        if (uiid != null &amp;&amp; m.isThemeStyleDefined(uiid)) {</span>
+<span class="nc" id="L101">            return m.getComponentStyle(uiid).getBgColor();</span>
+        }
+<span class="pc bpc" id="L103" title="1 of 2 branches missed.">        if (m.isThemeStyleDefined(&quot;Slider&quot;)) {</span>
+<span class="nc" id="L104">            Style s = m.getComponentStyle(&quot;Slider&quot;);</span>
+<span class="nc bnc" id="L105" title="All 2 branches missed.">            if ((s.getBgTransparency() &amp; 0xff) != 0) {</span>
+<span class="nc" id="L106">                return s.getBgColor();</span>
+            }
+        }
+<span class="fc" id="L109">        return blend(text(c), background(c), 0.2f);</span>
+    }
+
+    /// The text colour of the theme's `Label`.
+    static int text(Component c) {
+<span class="fc" id="L114">        return c.getUIManager().getComponentStyle(&quot;Label&quot;).getFgColor();</span>
+    }
+
+    /// The form background, used to tell light from dark when mixing colours.
+    static int background(Component c) {
+<span class="fc" id="L119">        UIManager m = c.getUIManager();</span>
+<span class="fc" id="L120">        Style s = m.getComponentStyle(&quot;Form&quot;);</span>
+<span class="pc bpc" id="L121" title="1 of 2 branches missed.">        if ((s.getBgTransparency() &amp; 0xff) != 0) {</span>
+<span class="fc" id="L122">            return s.getBgColor();</span>
+        }
+<span class="nc bnc" id="L124" title="All 2 branches missed.">        return isDark(text(c)) ? 0xffffff : 0x000000;</span>
+    }
+
+    /// Mixes `a` into `b`: 0 answers `b`, 1 answers `a`.
+    static int blend(int a, int b, float amount) {
+<span class="fc" id="L129">        int r = mix((a &gt;&gt; 16) &amp; 0xff, (b &gt;&gt; 16) &amp; 0xff, amount);</span>
+<span class="fc" id="L130">        int g = mix((a &gt;&gt; 8) &amp; 0xff, (b &gt;&gt; 8) &amp; 0xff, amount);</span>
+<span class="fc" id="L131">        int bl = mix(a &amp; 0xff, b &amp; 0xff, amount);</span>
+<span class="fc" id="L132">        return (r &lt;&lt; 16) | (g &lt;&lt; 8) | bl;</span>
+    }
+
+    private static int mix(int a, int b, float amount) {
+<span class="fc" id="L136">        return Math.max(0, Math.min(255, Math.round(b + (a - b) * amount)));</span>
+    }
+
+    /// True for a colour dark enough that white text reads better on it.
+    static boolean isDark(int rgb) {
+<span class="fc" id="L141">        int r = (rgb &gt;&gt; 16) &amp; 0xff;</span>
+<span class="fc" id="L142">        int g = (rgb &gt;&gt; 8) &amp; 0xff;</span>
+<span class="fc" id="L143">        int b = rgb &amp; 0xff;</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">        return r * 299 + g * 587 + b * 114 &lt; 128000;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

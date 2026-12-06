@@ -1,0 +1,415 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Adjust.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art.effects</a> &gt; <span class="el_source">Adjust.java</span></div><h1>Adjust.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art.effects;
+
+import com.codename1.art.GradientPaint;
+import com.codename1.util.MathUtil;
+
+/// Per-pixel color adjustments. Alpha is kept.
+final class Adjust {
+    private Adjust() {
+    }
+
+    static void apply(Effect e, int[] px) {
+<span class="fc" id="L34">        String k = e.getKind();</span>
+<span class="pc bpc" id="L35" title="3 of 6 branches missed.">        if (Effect.CURVES.equals(k) || Effect.LEVELS.equals(k) || Effect.POSTERIZE.equals(k)</span>
+<span class="pc bpc" id="L36" title="2 of 4 branches missed.">                || Effect.EXPOSURE.equals(k) || Effect.INVERT.equals(k)) {</span>
+<span class="nc" id="L37">            int[][] lut = luts(e);</span>
+<span class="nc bnc" id="L38" title="All 2 branches missed.">            for (int i = 0; i &lt; px.length; i++) {</span>
+<span class="nc" id="L39">                int p = px[i];</span>
+<span class="nc bnc" id="L40" title="All 2 branches missed.">                if ((p &gt;&gt;&gt; 24) == 0) {</span>
+<span class="nc" id="L41">                    continue;</span>
+                }
+<span class="nc" id="L43">                px[i] = (p &amp; 0xff000000) | (lut[0][(p &gt;&gt; 16) &amp; 0xff] &lt;&lt; 16)</span>
+                        | (lut[1][(p &gt;&gt; 8) &amp; 0xff] &lt;&lt; 8) | lut[2][p &amp; 0xff];
+            }
+<span class="nc" id="L46">            return;</span>
+        }
+<span class="fc" id="L48">        float[] m = null;</span>
+<span class="pc bpc" id="L49" title="1 of 2 branches missed.">        if (Effect.COLOR_MATRIX.equals(k)) {</span>
+<span class="nc" id="L50">            m = e.getFloats(&quot;matrix&quot;, null);</span>
+<span class="nc bnc" id="L51" title="All 4 branches missed.">            if (m == null || m.length &lt; 20) {</span>
+<span class="nc" id="L52">                return;</span>
+            }
+        }
+<span class="fc" id="L55">        GradientPaint map = null;</span>
+<span class="pc bpc" id="L56" title="1 of 2 branches missed.">        if (Effect.GRADIENT_MAP.equals(k)) {</span>
+<span class="nc" id="L57">            map = new GradientPaint(GradientPaint.LINEAR, e.getFloats(&quot;positions&quot;, new float[]{0, 1}),</span>
+<span class="nc" id="L58">                    e.getColors(&quot;colors&quot;, new int[]{0xff000000, 0xffffffff}));</span>
+        }
+<span class="fc" id="L60">        float[] rgb = new float[3];</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">        for (int i = 0; i &lt; px.length; i++) {</span>
+<span class="fc" id="L62">            int p = px[i];</span>
+<span class="fc" id="L63">            int a = p &gt;&gt;&gt; 24;</span>
+<span class="pc bpc" id="L64" title="1 of 2 branches missed.">            if (a == 0) {</span>
+<span class="nc" id="L65">                continue;</span>
+            }
+<span class="fc" id="L67">            float r = ((p &gt;&gt; 16) &amp; 0xff) / 255f;</span>
+<span class="fc" id="L68">            float g = ((p &gt;&gt; 8) &amp; 0xff) / 255f;</span>
+<span class="fc" id="L69">            float b = (p &amp; 0xff) / 255f;</span>
+<span class="pc bpc" id="L70" title="1 of 2 branches missed.">            if (m != null) {</span>
+<span class="nc" id="L71">                float af = a / 255f;</span>
+<span class="nc" id="L72">                float nr = m[0] * r + m[1] * g + m[2] * b + m[3] * af + m[4];</span>
+<span class="nc" id="L73">                float ng = m[5] * r + m[6] * g + m[7] * b + m[8] * af + m[9];</span>
+<span class="nc" id="L74">                float nb = m[10] * r + m[11] * g + m[12] * b + m[13] * af + m[14];</span>
+<span class="nc" id="L75">                float na = m[15] * r + m[16] * g + m[17] * b + m[18] * af + m[19];</span>
+<span class="nc" id="L76">                px[i] = Pixels.pack(Pixels.to8(na), nr, ng, nb);</span>
+<span class="nc" id="L77">                continue;</span>
+            }
+<span class="pc bpc" id="L79" title="1 of 2 branches missed.">            if (map != null) {</span>
+<span class="nc" id="L80">                int c = map.colorFor(Pixels.luminance(p));</span>
+<span class="nc" id="L81">                px[i] = (a &lt;&lt; 24) | (c &amp; 0xffffff);</span>
+<span class="nc" id="L82">                continue;</span>
+            }
+<span class="fc" id="L84">            rgb[0] = r;</span>
+<span class="fc" id="L85">            rgb[1] = g;</span>
+<span class="fc" id="L86">            rgb[2] = b;</span>
+<span class="fc" id="L87">            pixel(e, k, rgb);</span>
+<span class="fc" id="L88">            px[i] = Pixels.pack(a, rgb[0], rgb[1], rgb[2]);</span>
+        }
+<span class="fc" id="L90">    }</span>
+
+    private static void pixel(Effect e, String k, float[] c) {
+<span class="pc bpc" id="L93" title="1 of 2 branches missed.">        if (Effect.HUE_SATURATION.equals(k)) {</span>
+<span class="nc" id="L94">            float[] hsl = toHsl(c[0], c[1], c[2]);</span>
+<span class="nc bnc" id="L95" title="All 2 branches missed.">            if (e.getFloat(&quot;colorize&quot;, 0) != 0) {</span>
+<span class="nc" id="L96">                hsl[0] = e.getFloat(&quot;hue&quot;, 0) / 360f;</span>
+<span class="nc" id="L97">                hsl[1] = Pixels.clamp01((e.getFloat(&quot;saturation&quot;, 0) + 1) / 2);</span>
+            } else {
+<span class="nc" id="L99">                hsl[0] = hsl[0] + e.getFloat(&quot;hue&quot;, 0) / 360f;</span>
+<span class="nc" id="L100">                hsl[0] = hsl[0] - (float) Math.floor(hsl[0]);</span>
+<span class="nc" id="L101">                float sat = e.getFloat(&quot;saturation&quot;, 0);</span>
+<span class="nc bnc" id="L102" title="All 2 branches missed.">                hsl[1] = sat &lt; 0 ? hsl[1] * (1 + sat) : hsl[1] + (1 - hsl[1]) * sat;</span>
+            }
+<span class="nc" id="L104">            float li = e.getFloat(&quot;lightness&quot;, 0);</span>
+<span class="nc bnc" id="L105" title="All 2 branches missed.">            hsl[2] = li &lt; 0 ? hsl[2] * (1 + li) : hsl[2] + (1 - hsl[2]) * li;</span>
+<span class="nc" id="L106">            fromHsl(hsl[0], Pixels.clamp01(hsl[1]), Pixels.clamp01(hsl[2]), c);</span>
+<span class="pc bpc" id="L107" title="1 of 2 branches missed.">        } else if (Effect.BRIGHTNESS_CONTRAST.equals(k)) {</span>
+<span class="nc" id="L108">            float br = e.getFloat(&quot;brightness&quot;, 0);</span>
+<span class="nc" id="L109">            float ct = e.getFloat(&quot;contrast&quot;, 0);</span>
+<span class="nc bnc" id="L110" title="All 2 branches missed.">            float f = ct &gt;= 0 ? 1 / Math.max(0.01f, 1 - ct) : 1 + ct;</span>
+<span class="nc bnc" id="L111" title="All 2 branches missed.">            for (int i = 0; i &lt; 3; i++) {</span>
+<span class="nc" id="L112">                c[i] = Pixels.clamp01((c[i] - 0.5f) * f + 0.5f + br);</span>
+            }
+<span class="pc bpc" id="L114" title="1 of 2 branches missed.">        } else if (Effect.THRESHOLD.equals(k)) {</span>
+<span class="nc bnc" id="L115" title="All 2 branches missed.">            float v = (0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2]) &gt;= e.getFloat(&quot;level&quot;, 0.5f) ? 1 : 0;</span>
+<span class="nc" id="L116">            c[0] = v;</span>
+<span class="nc" id="L117">            c[1] = v;</span>
+<span class="nc" id="L118">            c[2] = v;</span>
+<span class="pc bpc" id="L119" title="1 of 2 branches missed.">        } else if (Effect.CHANNEL_MIXER.equals(k)) {</span>
+<span class="nc" id="L120">            float[] m = e.getFloats(&quot;matrix&quot;, new float[]{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0});</span>
+<span class="nc bnc" id="L121" title="All 2 branches missed.">            if (m.length &gt;= 12) {</span>
+<span class="nc" id="L122">                float r = c[0];</span>
+<span class="nc" id="L123">                float g = c[1];</span>
+<span class="nc" id="L124">                float b = c[2];</span>
+<span class="nc" id="L125">                c[0] = Pixels.clamp01(m[0] * r + m[1] * g + m[2] * b + m[3]);</span>
+<span class="nc" id="L126">                c[1] = Pixels.clamp01(m[4] * r + m[5] * g + m[6] * b + m[7]);</span>
+<span class="nc" id="L127">                c[2] = Pixels.clamp01(m[8] * r + m[9] * g + m[10] * b + m[11]);</span>
+<span class="nc bnc" id="L128" title="All 2 branches missed.">                if (e.getFloat(&quot;monochrome&quot;, 0) != 0) {</span>
+<span class="nc" id="L129">                    c[1] = c[0];</span>
+<span class="nc" id="L130">                    c[2] = c[0];</span>
+                }
+            }
+<span class="pc bpc" id="L133" title="1 of 2 branches missed.">        } else if (Effect.PHOTO_FILTER.equals(k)) {</span>
+<span class="nc" id="L134">            int col = e.getColor(&quot;color&quot;, 0xffec8a00);</span>
+<span class="nc" id="L135">            float d = e.getFloat(&quot;density&quot;, 0.25f);</span>
+<span class="nc" id="L136">            float lum = 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2];</span>
+<span class="nc" id="L137">            float fr = ((col &gt;&gt; 16) &amp; 0xff) / 255f;</span>
+<span class="nc" id="L138">            float fg = ((col &gt;&gt; 8) &amp; 0xff) / 255f;</span>
+<span class="nc" id="L139">            float fb = (col &amp; 0xff) / 255f;</span>
+<span class="nc" id="L140">            c[0] = c[0] + (c[0] * fr - c[0]) * d * 2;</span>
+<span class="nc" id="L141">            c[1] = c[1] + (c[1] * fg - c[1]) * d * 2;</span>
+<span class="nc" id="L142">            c[2] = c[2] + (c[2] * fb - c[2]) * d * 2;</span>
+<span class="nc bnc" id="L143" title="All 2 branches missed.">            if (e.getFloat(&quot;preserveLuminosity&quot;, 1) != 0) {</span>
+<span class="nc" id="L144">                float nl = 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2];</span>
+<span class="nc bnc" id="L145" title="All 2 branches missed.">                if (nl &gt; 0) {</span>
+<span class="nc" id="L146">                    float f = lum / nl;</span>
+<span class="nc bnc" id="L147" title="All 2 branches missed.">                    for (int i = 0; i &lt; 3; i++) {</span>
+<span class="nc" id="L148">                        c[i] *= f;</span>
+                    }
+                }
+            }
+<span class="nc bnc" id="L152" title="All 2 branches missed.">            for (int i = 0; i &lt; 3; i++) {</span>
+<span class="nc" id="L153">                c[i] = Pixels.clamp01(c[i]);</span>
+            }
+<span class="pc bpc" id="L155" title="1 of 2 branches missed.">        } else if (Effect.VIBRANCE.equals(k)) {</span>
+<span class="fc" id="L156">            float amt = e.getFloat(&quot;amount&quot;, 0);</span>
+<span class="fc" id="L157">            float max = Math.max(c[0], Math.max(c[1], c[2]));</span>
+<span class="fc" id="L158">            float avg = (c[0] + c[1] + c[2]) / 3;</span>
+<span class="fc" id="L159">            float f = amt * (1 - (max - avg) * 3);</span>
+<span class="fc bfc" id="L160" title="All 2 branches covered.">            for (int i = 0; i &lt; 3; i++) {</span>
+<span class="fc" id="L161">                c[i] = Pixels.clamp01(c[i] + (c[i] - avg) * f);</span>
+            }
+            // Photoshop's vibrance layer also has a plain saturation slider, -1 to 1.
+<span class="fc" id="L164">            float sat = e.getFloat(&quot;saturation&quot;, 0);</span>
+<span class="pc bpc" id="L165" title="1 of 2 branches missed.">            if (sat != 0) {</span>
+<span class="fc" id="L166">                float lum = 0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2];</span>
+<span class="fc bfc" id="L167" title="All 2 branches covered.">                for (int i = 0; i &lt; 3; i++) {</span>
+<span class="fc" id="L168">                    c[i] = Pixels.clamp01(lum + (c[i] - lum) * (1 + sat));</span>
+                }
+            }
+<span class="pc bnc" id="L171" title="All 2 branches missed.">        } else if (Effect.BLACK_AND_WHITE.equals(k)) {</span>
+<span class="nc" id="L172">            float[] wts = e.getFloats(&quot;weights&quot;, new float[]{0.4f, 0.6f, 0.4f, 0.6f, 0.2f, 0.8f});</span>
+<span class="nc" id="L173">            float[] hsl = toHsl(c[0], c[1], c[2]);</span>
+<span class="nc" id="L174">            float hue = hsl[0] * 6;</span>
+<span class="nc" id="L175">            int i0 = (int) Math.floor(hue) % 6;</span>
+<span class="nc" id="L176">            int i1 = (i0 + 1) % 6;</span>
+<span class="nc" id="L177">            float f = hue - (float) Math.floor(hue);</span>
+<span class="nc bnc" id="L178" title="All 2 branches missed.">            float wt = wts.length &gt;= 6 ? wts[i0] + (wts[i1] - wts[i0]) * f : 0.5f;</span>
+<span class="nc" id="L179">            float lum = 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2];</span>
+<span class="nc" id="L180">            float v = Pixels.clamp01(lum + (wt - 0.5f) * hsl[1]);</span>
+<span class="nc" id="L181">            c[0] = v;</span>
+<span class="nc" id="L182">            c[1] = v;</span>
+<span class="nc" id="L183">            c[2] = v;</span>
+<span class="nc bnc" id="L184" title="All 2 branches missed.">        } else if (Effect.COLOR_BALANCE.equals(k)) {</span>
+<span class="nc" id="L185">            colorBalance(e, c);</span>
+<span class="nc bnc" id="L186" title="All 2 branches missed.">        } else if (Effect.SELECTIVE_COLOR.equals(k)) {</span>
+<span class="nc" id="L187">            selectiveColor(e, c);</span>
+        }
+<span class="fc" id="L189">    }</span>
+
+    private static float smooth(float a, float b, float x) {
+<span class="nc" id="L192">        float t = Pixels.clamp01((x - a) / (b - a));</span>
+<span class="nc" id="L193">        return t * t * (3 - 2 * t);</span>
+    }
+
+    private static void colorBalance(Effect e, float[] c) {
+<span class="nc" id="L197">        float[] sh = e.getFloats(&quot;shadows&quot;, new float[3]);</span>
+<span class="nc" id="L198">        float[] mid = e.getFloats(&quot;midtones&quot;, new float[3]);</span>
+<span class="nc" id="L199">        float[] hi = e.getFloats(&quot;highlights&quot;, new float[3]);</span>
+<span class="nc" id="L200">        float l = (Math.max(c[0], Math.max(c[1], c[2])) + Math.min(c[0], Math.min(c[1], c[2]))) / 2;</span>
+<span class="nc" id="L201">        float before = 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2];</span>
+<span class="nc" id="L202">        float ws = 1 - smooth(0, 0.5f, l);</span>
+<span class="nc" id="L203">        float wh = smooth(0.5f, 1, l);</span>
+<span class="nc" id="L204">        float wm = 1 - ws - wh;</span>
+<span class="nc bnc" id="L205" title="All 2 branches missed.">        for (int i = 0; i &lt; 3; i++) {</span>
+<span class="nc bnc" id="L206" title="All 6 branches missed.">            float d = (i &lt; sh.length ? sh[i] : 0) * ws + (i &lt; mid.length ? mid[i] : 0) * wm</span>
+                    + (i &lt; hi.length ? hi[i] : 0) * wh;
+<span class="nc" id="L208">            c[i] = Pixels.clamp01(c[i] + d * 0.5f);</span>
+        }
+<span class="nc bnc" id="L210" title="All 2 branches missed.">        if (e.getFloat(&quot;preserveLuminosity&quot;, 1) != 0) {</span>
+<span class="nc" id="L211">            float after = 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2];</span>
+<span class="nc" id="L212">            float diff = before - after;</span>
+<span class="nc bnc" id="L213" title="All 2 branches missed.">            for (int i = 0; i &lt; 3; i++) {</span>
+<span class="nc" id="L214">                c[i] = Pixels.clamp01(c[i] + diff);</span>
+            }
+        }
+<span class="nc" id="L217">    }</span>
+
+    private static void selectiveColor(Effect e, float[] c) {
+<span class="nc" id="L220">        float[] r = e.getFloats(&quot;ranges&quot;, null);</span>
+<span class="nc bnc" id="L221" title="All 4 branches missed.">        if (r == null || r.length &lt; 36) {</span>
+<span class="nc" id="L222">            return;</span>
+        }
+<span class="nc bnc" id="L224" title="All 2 branches missed.">        boolean abs = e.getFloat(&quot;absolute&quot;, 0) != 0;</span>
+<span class="nc" id="L225">        float max = Math.max(c[0], Math.max(c[1], c[2]));</span>
+<span class="nc" id="L226">        float min = Math.min(c[0], Math.min(c[1], c[2]));</span>
+<span class="nc" id="L227">        float mid = c[0] + c[1] + c[2] - max - min;</span>
+<span class="nc" id="L228">        float[] w = new float[9];</span>
+        // Reds, yellows, greens, cyans, blues and magentas: a primary weighs max - mid, a
+        // secondary mid - min, when the channels are in that order.
+<span class="nc" id="L231">        int[] prim = {0, -1, 1, -1, 2, -1};</span>
+<span class="nc bnc" id="L232" title="All 2 branches missed.">        for (int k = 0; k &lt; 6; k++) {</span>
+<span class="nc bnc" id="L233" title="All 2 branches missed.">            if (prim[k] &gt;= 0) {</span>
+<span class="nc bnc" id="L234" title="All 2 branches missed.">                w[k] = c[prim[k]] == max ? max - mid : 0;</span>
+            } else {
+<span class="nc bnc" id="L236" title="All 4 branches missed.">                int a = k == 1 ? 0 : (k == 3 ? 1 : 2);</span>
+<span class="nc bnc" id="L237" title="All 4 branches missed.">                int b = k == 1 ? 1 : (k == 3 ? 2 : 0);</span>
+<span class="nc" id="L238">                int other = 3 - a - b;</span>
+<span class="nc bnc" id="L239" title="All 2 branches missed.">                w[k] = c[other] == min ? Math.min(c[a], c[b]) - min : 0;</span>
+            }
+        }
+<span class="nc bnc" id="L242" title="All 2 branches missed.">        w[6] = min &gt; 0.5f ? (min - 0.5f) * 2 : 0;</span>
+<span class="nc" id="L243">        w[7] = Math.max(0, 1 - (Math.abs(max - 0.5f) + Math.abs(min - 0.5f)));</span>
+<span class="nc bnc" id="L244" title="All 2 branches missed.">        w[8] = max &lt; 0.5f ? (0.5f - max) * 2 : 0;</span>
+<span class="nc" id="L245">        float[] ink = {1 - c[0], 1 - c[1], 1 - c[2]};</span>
+<span class="nc" id="L246">        float[] out = {ink[0], ink[1], ink[2]};</span>
+<span class="nc bnc" id="L247" title="All 2 branches missed.">        for (int k = 0; k &lt; 9; k++) {</span>
+<span class="nc bnc" id="L248" title="All 2 branches missed.">            if (w[k] == 0) {</span>
+<span class="nc" id="L249">                continue;</span>
+            }
+<span class="nc" id="L251">            float black = r[k * 4 + 3];</span>
+<span class="nc bnc" id="L252" title="All 2 branches missed.">            for (int i = 0; i &lt; 3; i++) {</span>
+<span class="nc" id="L253">                float adj = r[k * 4 + i] + black;</span>
+<span class="nc bnc" id="L254" title="All 2 branches missed.">                float amount = abs ? adj : adj * ink[i];</span>
+<span class="nc" id="L255">                out[i] += amount * w[k];</span>
+            }
+        }
+<span class="nc bnc" id="L258" title="All 2 branches missed.">        for (int i = 0; i &lt; 3; i++) {</span>
+<span class="nc" id="L259">            c[i] = Pixels.clamp01(1 - out[i]);</span>
+        }
+<span class="nc" id="L261">    }</span>
+
+    private static int[][] luts(Effect e) {
+<span class="nc" id="L264">        String k = e.getKind();</span>
+<span class="nc" id="L265">        int[][] l = new int[3][256];</span>
+<span class="nc bnc" id="L266" title="All 2 branches missed.">        for (int ch = 0; ch &lt; 3; ch++) {</span>
+<span class="nc bnc" id="L267" title="All 2 branches missed.">            for (int i = 0; i &lt; 256; i++) {</span>
+<span class="nc" id="L268">                float v = i / 255f;</span>
+<span class="nc bnc" id="L269" title="All 2 branches missed.">                if (Effect.INVERT.equals(k)) {</span>
+<span class="nc" id="L270">                    v = 1 - v;</span>
+<span class="nc bnc" id="L271" title="All 2 branches missed.">                } else if (Effect.LEVELS.equals(k)) {</span>
+<span class="nc" id="L272">                    float ib = e.getFloat(&quot;inBlack&quot;, 0);</span>
+<span class="nc" id="L273">                    float iw = e.getFloat(&quot;inWhite&quot;, 1);</span>
+<span class="nc" id="L274">                    float ga = Math.max(0.01f, e.getFloat(&quot;gamma&quot;, 1));</span>
+<span class="nc" id="L275">                    float ob = e.getFloat(&quot;outBlack&quot;, 0);</span>
+<span class="nc" id="L276">                    float ow = e.getFloat(&quot;outWhite&quot;, 1);</span>
+<span class="nc bnc" id="L277" title="All 4 branches missed.">                    float t = iw &lt;= ib ? (v &gt;= iw ? 1 : 0) : Pixels.clamp01((v - ib) / (iw - ib));</span>
+<span class="nc" id="L278">                    t = (float) MathUtil.pow(t, 1 / ga);</span>
+<span class="nc" id="L279">                    v = ob + (ow - ob) * t;</span>
+<span class="nc bnc" id="L280" title="All 2 branches missed.">                } else if (Effect.POSTERIZE.equals(k)) {</span>
+<span class="nc" id="L281">                    int n = Math.max(2, (int) e.getFloat(&quot;levels&quot;, 4));</span>
+<span class="nc" id="L282">                    v = Math.round(v * (n - 1)) / (float) (n - 1);</span>
+<span class="nc bnc" id="L283" title="All 2 branches missed.">                } else if (Effect.EXPOSURE.equals(k)) {</span>
+<span class="nc" id="L284">                    v = v * (float) MathUtil.pow(2, e.getFloat(&quot;exposure&quot;, 0)) + e.getFloat(&quot;offset&quot;, 0);</span>
+<span class="nc" id="L285">                    v = (float) MathUtil.pow(Pixels.clamp01(v), 1 / Math.max(0.01f, e.getFloat(&quot;gamma&quot;, 1)));</span>
+<span class="nc bnc" id="L286" title="All 2 branches missed.">                } else if (Effect.CURVES.equals(k)) {</span>
+<span class="nc" id="L287">                    float[] master = e.getFloats(&quot;master&quot;, null);</span>
+<span class="nc" id="L288">                    String[] names = {&quot;red&quot;, &quot;green&quot;, &quot;blue&quot;};</span>
+<span class="nc" id="L289">                    float[] own = e.getFloats(names[ch], null);</span>
+<span class="nc bnc" id="L290" title="All 2 branches missed.">                    if (own != null) {</span>
+<span class="nc" id="L291">                        v = curve(own, v);</span>
+                    }
+<span class="nc bnc" id="L293" title="All 2 branches missed.">                    if (master != null) {</span>
+<span class="nc" id="L294">                        v = curve(master, v);</span>
+                    }
+                }
+<span class="nc" id="L297">                l[ch][i] = Pixels.to8(v);</span>
+            }
+        }
+<span class="nc" id="L300">        return l;</span>
+    }
+
+    /// Monotone cubic interpolation through `x, y` pairs (Fritsch-Carlson).
+    static float curve(float[] pts, float x) {
+<span class="nc" id="L305">        int n = pts.length / 2;</span>
+<span class="nc bnc" id="L306" title="All 2 branches missed.">        if (n == 0) {</span>
+<span class="nc" id="L307">            return x;</span>
+        }
+<span class="nc bnc" id="L309" title="All 4 branches missed.">        if (n == 1 || x &lt;= pts[0]) {</span>
+<span class="nc" id="L310">            return Pixels.clamp01(pts[1]);</span>
+        }
+<span class="nc bnc" id="L312" title="All 2 branches missed.">        if (x &gt;= pts[(n - 1) * 2]) {</span>
+<span class="nc" id="L313">            return Pixels.clamp01(pts[(n - 1) * 2 + 1]);</span>
+        }
+<span class="nc" id="L315">        float[] d = new float[n - 1];</span>
+<span class="nc bnc" id="L316" title="All 2 branches missed.">        for (int i = 0; i &lt; n - 1; i++) {</span>
+<span class="nc" id="L317">            float dx = pts[(i + 1) * 2] - pts[i * 2];</span>
+<span class="nc bnc" id="L318" title="All 2 branches missed.">            d[i] = dx &lt;= 0 ? 0 : (pts[(i + 1) * 2 + 1] - pts[i * 2 + 1]) / dx;</span>
+        }
+<span class="nc" id="L320">        float[] m = new float[n];</span>
+<span class="nc" id="L321">        m[0] = d[0];</span>
+<span class="nc" id="L322">        m[n - 1] = d[n - 2];</span>
+<span class="nc bnc" id="L323" title="All 2 branches missed.">        for (int i = 1; i &lt; n - 1; i++) {</span>
+<span class="nc bnc" id="L324" title="All 2 branches missed.">            m[i] = d[i - 1] * d[i] &lt;= 0 ? 0 : (d[i - 1] + d[i]) / 2;</span>
+        }
+<span class="nc bnc" id="L326" title="All 2 branches missed.">        for (int i = 0; i &lt; n - 1; i++) {</span>
+<span class="nc bnc" id="L327" title="All 2 branches missed.">            if (d[i] == 0) {</span>
+<span class="nc" id="L328">                m[i] = 0;</span>
+<span class="nc" id="L329">                m[i + 1] = 0;</span>
+            } else {
+<span class="nc" id="L331">                float a = m[i] / d[i];</span>
+<span class="nc" id="L332">                float b = m[i + 1] / d[i];</span>
+<span class="nc" id="L333">                float s = a * a + b * b;</span>
+<span class="nc bnc" id="L334" title="All 2 branches missed.">                if (s &gt; 9) {</span>
+<span class="nc" id="L335">                    float t = 3 / (float) Math.sqrt(s);</span>
+<span class="nc" id="L336">                    m[i] = t * a * d[i];</span>
+<span class="nc" id="L337">                    m[i + 1] = t * b * d[i];</span>
+                }
+            }
+        }
+<span class="nc" id="L341">        int i = 0;</span>
+<span class="nc bnc" id="L342" title="All 4 branches missed.">        while (i &lt; n - 2 &amp;&amp; x &gt; pts[(i + 1) * 2]) {</span>
+<span class="nc" id="L343">            i++;</span>
+        }
+<span class="nc" id="L345">        float x0 = pts[i * 2];</span>
+<span class="nc" id="L346">        float x1 = pts[(i + 1) * 2];</span>
+<span class="nc" id="L347">        float y0 = pts[i * 2 + 1];</span>
+<span class="nc" id="L348">        float y1 = pts[(i + 1) * 2 + 1];</span>
+<span class="nc" id="L349">        float hh = x1 - x0;</span>
+<span class="nc bnc" id="L350" title="All 2 branches missed.">        if (hh &lt;= 0) {</span>
+<span class="nc" id="L351">            return Pixels.clamp01(y1);</span>
+        }
+<span class="nc" id="L353">        float t = (x - x0) / hh;</span>
+<span class="nc" id="L354">        float t2 = t * t;</span>
+<span class="nc" id="L355">        float t3 = t2 * t;</span>
+<span class="nc" id="L356">        float v = (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * hh * m[i]</span>
+                + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * hh * m[i + 1];
+<span class="nc" id="L358">        return Pixels.clamp01(v);</span>
+    }
+
+    static float[] toHsl(float r, float g, float b) {
+<span class="nc" id="L362">        float max = Math.max(r, Math.max(g, b));</span>
+<span class="nc" id="L363">        float min = Math.min(r, Math.min(g, b));</span>
+<span class="nc" id="L364">        float l = (max + min) / 2;</span>
+<span class="nc" id="L365">        float h = 0;</span>
+<span class="nc" id="L366">        float s = 0;</span>
+<span class="nc bnc" id="L367" title="All 2 branches missed.">        if (max != min) {</span>
+<span class="nc" id="L368">            float d = max - min;</span>
+<span class="nc bnc" id="L369" title="All 2 branches missed.">            s = l &gt; 0.5f ? d / (2 - max - min) : d / (max + min);</span>
+<span class="nc bnc" id="L370" title="All 2 branches missed.">            if (max == r) {</span>
+<span class="nc bnc" id="L371" title="All 2 branches missed.">                h = (g - b) / d + (g &lt; b ? 6 : 0);</span>
+<span class="nc bnc" id="L372" title="All 2 branches missed.">            } else if (max == g) {</span>
+<span class="nc" id="L373">                h = (b - r) / d + 2;</span>
+            } else {
+<span class="nc" id="L375">                h = (r - g) / d + 4;</span>
+            }
+<span class="nc" id="L377">            h /= 6;</span>
+        }
+<span class="nc" id="L379">        return new float[]{h, s, l};</span>
+    }
+
+    static void fromHsl(float h, float s, float l, float[] out) {
+<span class="nc bnc" id="L383" title="All 2 branches missed.">        if (s == 0) {</span>
+<span class="nc" id="L384">            out[0] = l;</span>
+<span class="nc" id="L385">            out[1] = l;</span>
+<span class="nc" id="L386">            out[2] = l;</span>
+<span class="nc" id="L387">            return;</span>
+        }
+<span class="nc bnc" id="L389" title="All 2 branches missed.">        float q = l &lt; 0.5f ? l * (1 + s) : l + s - l * s;</span>
+<span class="nc" id="L390">        float p = 2 * l - q;</span>
+<span class="nc" id="L391">        out[0] = hue(p, q, h + 1f / 3);</span>
+<span class="nc" id="L392">        out[1] = hue(p, q, h);</span>
+<span class="nc" id="L393">        out[2] = hue(p, q, h - 1f / 3);</span>
+<span class="nc" id="L394">    }</span>
+
+    private static float hue(float p, float q, float t) {
+<span class="nc bnc" id="L397" title="All 2 branches missed.">        if (t &lt; 0) {</span>
+<span class="nc" id="L398">            t += 1;</span>
+        }
+<span class="nc bnc" id="L400" title="All 2 branches missed.">        if (t &gt; 1) {</span>
+<span class="nc" id="L401">            t -= 1;</span>
+        }
+<span class="nc bnc" id="L403" title="All 2 branches missed.">        if (t &lt; 1f / 6) {</span>
+<span class="nc" id="L404">            return p + (q - p) * 6 * t;</span>
+        }
+<span class="nc bnc" id="L406" title="All 2 branches missed.">        if (t &lt; 0.5f) {</span>
+<span class="nc" id="L407">            return q;</span>
+        }
+<span class="nc bnc" id="L409" title="All 2 branches missed.">        if (t &lt; 2f / 3) {</span>
+<span class="nc" id="L410">            return p + (q - p) * (2f / 3 - t) * 6;</span>
+        }
+<span class="nc" id="L412">        return p;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

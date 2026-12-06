@@ -1,0 +1,1487 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MySql.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.db.sql</a> &gt; <span class="el_source">MySql.java</span></div><h1>MySql.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.db.sql;
+
+import com.codename1.security.Hash;
+
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+
+/// A MySQL client speaking the client/server protocol directly, for the same
+/// reason as [Postgres]: a translated server binary has no JDBC.
+///
+/// Everything goes through prepared statements (COM_STMT_PREPARE / EXECUTE) and
+/// therefore through MySQL's BINARY result format. That is more code than sending
+/// COM_QUERY text, and it is the only way to bind a parameter -- a text-protocol
+/// client has to build SQL by concatenation, and this API refuses to offer that.
+/// The exception is a statement the server refuses to prepare, which binds
+/// nothing and goes as text; see [#command].
+///
+/// Authentication covers what is actually deployed: caching_sha2_password (the
+/// MySQL 8 default) and mysql_native_password (5.7 and MariaDB). The caching_sha2
+/// FULL exchange -- which the server demands the first time a password is used,
+/// before its cache is warm -- sends the password to the server, so this client
+/// does it only on a TLS connection and says so rather than falling back to the
+/// RSA-wrapped variant, which would be a second cryptographic path to get wrong.
+@com.codename1.impl.SharedWithBackend
+public final class MySql extends ServerSession {
+    /// Opens MySql sessions; naming this constant is what puts the engine in an
+    /// application. See [ServerSession.Connector].
+<span class="nc" id="L55">    public static final ServerSession.Connector CONNECTOR = new ServerSession.Connector() {</span>
+        @Override
+        public String engine() {
+<span class="nc" id="L58">            return Engines.MYSQL;</span>
+        }
+
+        @Override
+        public ServerSession connect(String host, int port, String database, String user,
+                                     String password, String sslMode, String caFile,
+                                     int timeoutMillis, int socketTimeoutMillis)
+                throws IOException {
+<span class="nc" id="L66">            return MySql.connect(host, port, database, user, password, sslMode, caFile,</span>
+                    timeoutMillis, socketTimeoutMillis);
+        }
+    };
+
+    @Override
+    public Dialect dialect() {
+<span class="nc bnc" id="L73" title="All 2 branches missed.">        return isMariaDb() ? Dialect.MARIADB : Dialect.MYSQL;</span>
+    }
+
+    @Override
+    public boolean ownsTransactionControl() {
+<span class="nc" id="L78">        return true;</span>
+    }
+
+    /// Capability bits, from the protocol's CLIENT_* set.
+    private static final int CLIENT_LONG_PASSWORD = 0x00000001;
+    private static final int CLIENT_LONG_FLAG = 0x00000004;
+    private static final int CLIENT_FOUND_ROWS = 0x00000002;
+    private static final int CLIENT_CONNECT_WITH_DB = 0x00000008;
+    private static final int CLIENT_LOCAL_FILES = 0x00000080;
+    private static final int CLIENT_PROTOCOL_41 = 0x00000200;
+    private static final int CLIENT_SSL = 0x00000800;
+    private static final int CLIENT_TRANSACTIONS = 0x00002000;
+    private static final int CLIENT_SECURE_CONNECTION = 0x00008000;
+    private static final int CLIENT_PLUGIN_AUTH = 0x00080000;
+    private static final int CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA = 0x00200000;
+
+    private static final int OK_PACKET = 0x00;
+    private static final int EOF_PACKET = 0xfe;
+    private static final int ERROR_PACKET = 0xff;
+
+    private final Wire wire;
+    private int sequence;
+    private long lastInsertId;
+    /// VOLATILE: isClosed() is read by whoever is deciding whether to reuse this
+    /// session -- a pool, a health check -- and that caller does not hold the
+    /// monitor close() publishes under. See Database.sqliteClosed.
+    private volatile boolean closed; //NOPMD AvoidUsingVolatile - read by a pool's thread, see above
+
+    /// Whether the server that answered is MariaDB rather than MySQL.
+    ///
+    /// Read from the handshake banner, because the two do not offer the same
+    /// collations and the URL scheme cannot be trusted to say which is there --
+    /// a mysql:// URL points at a MariaDB server perfectly often. See
+    /// Dialect.MARIADB.
+    private boolean mariaDb;
+
+    /// Whether `haystack` holds `needle`, folding ASCII case by hand.
+    ///
+    /// String.toLowerCase is locale sensitive and this runtime has no Locale
+    /// to ask for the root one, so on a Turkish device the I of &quot;MariaDB&quot; folds
+    /// to a dotless i and the marker stops matching.
+    private static boolean containsIgnoreCaseAscii(String haystack, String needle) {
+<span class="nc" id="L120">        int limit = haystack.length() - needle.length();</span>
+<span class="nc bnc" id="L121" title="All 2 branches missed.">        for (int at = 0 ; at &lt;= limit ; at++) {</span>
+<span class="nc bnc" id="L122" title="All 2 branches missed.">            if (haystack.regionMatches(true, at, needle, 0, needle.length())) {</span>
+<span class="nc" id="L123">                return true;</span>
+            }
+        }
+<span class="nc" id="L126">        return false;</span>
+    }
+
+<span class="nc" id="L129">    private MySql(Wire wire) {</span>
+<span class="nc" id="L130">        this.wire = wire;</span>
+<span class="nc" id="L131">    }</span>
+
+    /// See [#mariaDb].
+    public boolean isMariaDb() {
+<span class="nc" id="L135">        return mariaDb;</span>
+    }
+
+    /// Connects, optionally upgrades to TLS, and authenticates.
+    ///
+    /// `sslMode` is &quot;require&quot;, &quot;prefer&quot; or &quot;disable&quot;, as in [Postgres].
+    public static MySql connect(String host, int port, String database, String user,
+            String password, String sslMode, String caFile, int timeoutMillis,
+            int socketTimeoutMillis) throws IOException {
+        // BEFORE THE SOCKET, for the reason Postgres gives one engine over.
+        // Kept as written for the errors, as Postgres does.
+<span class="nc" id="L146">        final String sslModeAsWritten = sslMode;</span>
+<span class="nc" id="L147">        sslMode = SqlLimits.canonicalSslMode(sslMode);</span>
+<span class="nc" id="L148">        SqlLimits.requireRootForVerifyCa(sslMode, caFile);</span>
+<span class="nc bnc" id="L149" title="All 2 branches missed.">        SqlSocket connection = SqlPlatform.get().connect(host, port &lt;= 0 ? 3306 : port, timeoutMillis);</span>
+        // AFTER THE CONNECT, and before anything is said on it: the deadline
+        // governs the conversation, which is where a peer can stall a worker.
+        // A TLS upgrade replaces the Java SE socket, and SqlSocket.rebind carries the
+        // deadline across, so this is set once and stays set.
+<span class="nc bnc" id="L154" title="All 2 branches missed.">        if (socketTimeoutMillis &gt; 0) {</span>
+<span class="nc" id="L155">            connection.setReadTimeout(socketTimeoutMillis);</span>
+        }
+        try {
+<span class="nc" id="L158">            MySql session = new MySql(new Wire(connection));</span>
+<span class="nc" id="L159">            session.handshake(host, database, user, password, sslMode, sslModeAsWritten, caFile);</span>
+            // UTC, whatever the server's default. A TIMESTAMP column is converted
+            // to and from the session zone on every read and write, and a
+            // @Temporal value is written as UTC text, so a session left in the
+            // server's zone stored a different instant than the one written. An
+            // offset rather than 'UTC', which needs the zone tables loaded.
+<span class="nc" id="L165">            session.command(&quot;SET time_zone = '+00:00'&quot;);</span>
+<span class="nc" id="L166">            return session;</span>
+<span class="nc" id="L167">        } catch (IOException err) {</span>
+<span class="nc" id="L168">            connection.close();</span>
+<span class="nc" id="L169">            throw err;</span>
+        }
+    }
+
+    private void handshake(String host, String database, String user, String password,
+            String sslMode, String sslModeAsWritten, String caFile) throws IOException {
+<span class="nc" id="L175">        Packet greeting = readPacket();</span>
+<span class="nc" id="L176">        Reader reader = new Reader(greeting.body);</span>
+<span class="nc" id="L177">        int protocol = reader.u8();</span>
+<span class="nc bnc" id="L178" title="All 2 branches missed.">        if (protocol == ERROR_PACKET) {</span>
+<span class="nc" id="L179">            throw errorFrom(greeting, null);</span>
+        }
+<span class="nc bnc" id="L181" title="All 2 branches missed.">        if (protocol != 10) {</span>
+<span class="nc" id="L182">            throw new IOException(&quot;Unsupported MySQL handshake protocol &quot; + protocol);</span>
+        }
+        // KEPT, not discarded: MariaDB and MySQL differ in which collations they
+        // have, and the URL scheme is not the answer -- mysql:// points at a
+        // MariaDB server perfectly often. The banner is the server's own word
+        // for what it is. MariaDB 10.x sends &quot;5.5.5-10.11.19-MariaDB&quot; for the
+        // benefit of old clients, so the marker is looked for anywhere in it.
+<span class="nc" id="L189">        String banner = reader.cString();</span>
+        // cString() never answers null: an unterminated string throws instead.
+<span class="nc" id="L191">        mariaDb = containsIgnoreCaseAscii(banner, &quot;mariadb&quot;);</span>
+<span class="nc" id="L192">        reader.skip(4);   // connection id</span>
+<span class="nc" id="L193">        byte[] scrambleFirst = reader.bytes(8);</span>
+<span class="nc" id="L194">        reader.skip(1);   // filler</span>
+<span class="nc" id="L195">        int serverCapabilities = reader.u16();</span>
+<span class="nc" id="L196">        byte[] scramble = scrambleFirst;</span>
+<span class="nc" id="L197">        String plugin = &quot;mysql_native_password&quot;;</span>
+<span class="nc bnc" id="L198" title="All 2 branches missed.">        if (reader.remaining() &gt; 0) {</span>
+<span class="nc" id="L199">            reader.skip(1); // character set</span>
+<span class="nc" id="L200">            reader.skip(2); // status flags</span>
+<span class="nc" id="L201">            serverCapabilities |= reader.u16() &lt;&lt; 16;</span>
+<span class="nc" id="L202">            int scrambleLength = reader.u8();</span>
+<span class="nc" id="L203">            reader.skip(10); // reserved</span>
+            // The documented length is the total including the first 8 bytes and a
+            // trailing NUL, and servers disagree about the NUL -- so take what is
+            // there rather than what is claimed.
+<span class="nc bnc" id="L207" title="All 2 branches missed.">            int secondLength = scrambleLength &gt; 8 ? scrambleLength - 8 : 12;</span>
+<span class="nc bnc" id="L208" title="All 2 branches missed.">            if (secondLength &gt; reader.remaining()) {</span>
+<span class="nc" id="L209">                secondLength = reader.remaining();</span>
+            }
+<span class="nc" id="L211">            byte[] scrambleSecond = reader.bytes(secondLength);</span>
+<span class="nc" id="L212">            scramble = trimTrailingNul(concat(scrambleFirst, scrambleSecond));</span>
+            // ONLY WHEN THE SERVER SAYS IT SENT ONE. A server that offers
+            // CLIENT_SECURE_CONNECTION without CLIENT_PLUGIN_AUTH -- the older
+            // MySQL-compatible ones do -- ends its scramble with a NUL and names
+            // no plugin after it. Reading whatever is left then found that
+            // terminator and took it for an EMPTY plugin name, which nothing
+            // implements, so the connection was refused as unsupported instead of
+            // using the mysql_native_password this variable already holds.
+<span class="nc bnc" id="L220" title="All 4 branches missed.">            if ((serverCapabilities &amp; CLIENT_PLUGIN_AUTH) != 0 &amp;&amp; reader.remaining() &gt; 0) {</span>
+<span class="nc" id="L221">                plugin = reader.cString();</span>
+            }
+        }
+
+<span class="nc bnc" id="L225" title="All 2 branches missed.">        boolean useTls = !&quot;disable&quot;.equals(sslMode);</span>
+<span class="nc bnc" id="L226" title="All 4 branches missed.">        if (useTls &amp;&amp; (serverCapabilities &amp; CLIENT_SSL) == 0) {</span>
+<span class="nc bnc" id="L227" title="All 2 branches missed.">            if (SqlLimits.demandsTls(sslMode)) {</span>
+<span class="nc" id="L228">                throw new IOException(&quot;The MySQL server at &quot; + host</span>
+                        + &quot; does not offer TLS and sslmode=&quot; + sslModeAsWritten);
+            }
+<span class="nc" id="L231">            useTls = false;</span>
+        }
+
+        // CLIENT_FOUND_ROWS, so that an UPDATE reports the rows it MATCHED.
+        //
+        // An earlier version left it off, on the stated grounds that SQLite and
+        // PostgreSQL answer 0 for an update that found its row and changed
+        // nothing. They do not. Measured against all three, &quot;UPDATE t SET a = 7
+        // WHERE id = 1&quot; on a row that already holds 7:
+        //
+        //     sqlite 1, postgresql 1, mysql 0   (without this bit)
+        //
+        // so MySQL was the one engine out of step, and it is the direction that
+        // does harm: Dao.update reads the count as &quot;did a row match&quot;, a handler
+        // turns false into a 404, and saving an entity nobody had edited
+        // answered &quot;no such row&quot;. A row that genuinely is not there still
+        // reports 0 on all three, which is the case that has to keep working.
+<span class="nc" id="L248">        int capabilities = CLIENT_LONG_PASSWORD | CLIENT_LONG_FLAG | CLIENT_FOUND_ROWS</span>
+                | CLIENT_PROTOCOL_41 | CLIENT_TRANSACTIONS | CLIENT_SECURE_CONNECTION
+                | CLIENT_PLUGIN_AUTH | CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA;
+<span class="nc bnc" id="L251" title="All 4 branches missed.">        if (database != null &amp;&amp; database.length() &gt; 0) {</span>
+<span class="nc" id="L252">            capabilities |= CLIENT_CONNECT_WITH_DB;</span>
+        }
+<span class="nc bnc" id="L254" title="All 2 branches missed.">        if (useTls) {</span>
+<span class="nc" id="L255">            capabilities |= CLIENT_SSL;</span>
+            // The SSLRequest packet is the first 32 bytes of the login packet and
+            // nothing else: the credentials must not cross in the clear, which is
+            // the entire point of sending it separately.
+<span class="nc" id="L259">            ByteArrayOutputStream request = new ByteArrayOutputStream();</span>
+<span class="nc" id="L260">            writeIntLE(request, capabilities);</span>
+<span class="nc" id="L261">            writeIntLE(request, 0x01000000); // max packet size</span>
+<span class="nc" id="L262">            request.write(45);               // utf8mb4_general_ci</span>
+<span class="nc bnc" id="L263" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; 23 ; iter++) {</span>
+<span class="nc" id="L264">                request.write(0);</span>
+            }
+<span class="nc" id="L266">            sendPacket(request.toByteArray());</span>
+            try {
+<span class="nc" id="L268">                wire.getConnection().startTls(host, caFile, SqlLimits.verifiesHost(sslMode));</span>
+<span class="nc" id="L269">            } catch (IOException err) {</span>
+                // The SSLRequest packet has already gone out, so this connection
+                // cannot go back to plaintext -- the server is waiting for a
+                // handshake. Saying what to do beats a bare PKIX stack trace,
+                // which is what a self-signed development server produces.
+<span class="nc" id="L274">                throw new IOException(&quot;TLS to &quot; + host + &quot; could not be verified (&quot;</span>
+<span class="nc" id="L275">                        + err.getMessage() + &quot;). Point sslrootcert at the server's &quot;</span>
+                        + &quot;CA, or set sslmode=disable to connect in the clear &quot;
+                        + &quot;deliberately.&quot;, err);
+<span class="nc" id="L278">            }</span>
+        }
+        // LOCAL INFILE lets a server ask the client for a file by path. Nothing
+        // here needs it, and leaving it enabled turns a compromised or hostile
+        // server into a file read on this host.
+<span class="nc" id="L283">        capabilities &amp;= ~CLIENT_LOCAL_FILES;</span>
+
+<span class="nc" id="L285">        byte[] authResponse = authResponse(plugin, password, scramble);</span>
+<span class="nc" id="L286">        ByteArrayOutputStream login = new ByteArrayOutputStream();</span>
+<span class="nc" id="L287">        writeIntLE(login, capabilities);</span>
+<span class="nc" id="L288">        writeIntLE(login, 0x01000000);</span>
+<span class="nc" id="L289">        login.write(45);</span>
+<span class="nc bnc" id="L290" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; 23 ; iter++) {</span>
+<span class="nc" id="L291">            login.write(0);</span>
+        }
+        // Every one of these refuses a NUL, inside writeCString itself rather
+        // than here: the protocol ends each field with one, so a NUL in a value
+        // does not truncate it but ENDS it and makes the rest the next field. Two
+        // reviews have now read this line and asked for the check at the call
+        // site instead -- one place that covers user, database, plugin and
+        // whatever is added later beats three that cover what someone remembered.
+<span class="nc" id="L299">        writeCString(login, user);</span>
+<span class="nc" id="L300">        writeLengthEncoded(login, authResponse);</span>
+<span class="nc bnc" id="L301" title="All 2 branches missed.">        if ((capabilities &amp; CLIENT_CONNECT_WITH_DB) != 0) {</span>
+<span class="nc" id="L302">            writeCString(login, database);</span>
+        }
+<span class="nc" id="L304">        writeCString(login, plugin);</span>
+<span class="nc" id="L305">        sendPacket(login.toByteArray());</span>
+
+<span class="nc" id="L307">        finishAuthentication(password, useTls);</span>
+<span class="nc" id="L308">    }</span>
+
+    /// Drives the post-login exchange: an OK ends it, an AuthSwitchRequest changes
+    /// plugin, and caching_sha2_password may ask for the full exchange.
+    ///
+    /// No scramble is carried past the login packet. The only later step that
+    /// would need one is the RSA-encrypted full exchange (the password XORed with
+    /// the scramble), and that is refused below in favour of requiring TLS; an
+    /// AuthSwitchRequest brings a fresh scramble of its own.
+    private void finishAuthentication(String password, boolean secure)
+            throws IOException {
+        while (true) {
+<span class="nc" id="L320">            Packet packet = readPacket();</span>
+<span class="nc" id="L321">            int head = packet.body[0] &amp; 0xff;</span>
+<span class="nc bnc" id="L322" title="All 2 branches missed.">            if (head == OK_PACKET) {</span>
+<span class="nc" id="L323">                return;</span>
+            }
+<span class="nc bnc" id="L325" title="All 2 branches missed.">            if (head == ERROR_PACKET) {</span>
+<span class="nc" id="L326">                throw errorFrom(packet, null);</span>
+            }
+<span class="nc bnc" id="L328" title="All 2 branches missed.">            if (head == EOF_PACKET) {</span>
+                // AuthSwitchRequest: plugin name, then a fresh scramble.
+<span class="nc" id="L330">                Reader reader = new Reader(packet.body);</span>
+<span class="nc" id="L331">                reader.skip(1);</span>
+<span class="nc" id="L332">                String plugin = reader.cString();</span>
+<span class="nc" id="L333">                byte[] fresh = trimTrailingNul(reader.rest());</span>
+<span class="nc" id="L334">                sendPacket(authResponse(plugin, password, fresh));</span>
+<span class="nc" id="L335">                continue;</span>
+            }
+<span class="nc bnc" id="L337" title="All 2 branches missed.">            if (head == 0x01) {</span>
+                // AuthMoreData. For caching_sha2_password 0x03 means the server's
+                // cache already had this password and 0x04 means it did not.
+<span class="nc bnc" id="L340" title="All 2 branches missed.">                int status = packet.body.length &gt; 1 ? packet.body[1] &amp; 0xff : 0;</span>
+<span class="nc bnc" id="L341" title="All 2 branches missed.">                if (status == 3) {</span>
+<span class="nc" id="L342">                    continue; // fast path accepted; an OK follows</span>
+                }
+<span class="nc bnc" id="L344" title="All 2 branches missed.">                if (status == 4) {</span>
+<span class="nc bnc" id="L345" title="All 2 branches missed.">                    if (!secure) {</span>
+<span class="nc" id="L346">                        throw new IOException(&quot;This MySQL server needs the full &quot;</span>
+                                + &quot;caching_sha2_password exchange, which sends the &quot;
+                                + &quot;password; connect with sslmode=require (or run &quot;
+                                + &quot;ALTER USER ... IDENTIFIED WITH mysql_native_password)&quot;);
+                    }
+<span class="nc bnc" id="L351" title="All 2 branches missed.">                    byte[] clear = Wire.utf8(password == null ? &quot;&quot; : password);</span>
+<span class="nc" id="L352">                    byte[] terminated = new byte[clear.length + 1];</span>
+<span class="nc" id="L353">                    System.arraycopy(clear, 0, terminated, 0, clear.length);</span>
+<span class="nc" id="L354">                    sendPacket(terminated);</span>
+<span class="nc" id="L355">                    continue;</span>
+                }
+<span class="nc" id="L357">                throw new IOException(&quot;Unexpected MySQL auth continuation &quot; + status);</span>
+            }
+<span class="nc" id="L359">            throw new IOException(&quot;Unexpected MySQL authentication packet 0x&quot;</span>
+<span class="nc" id="L360">                    + Integer.toHexString(head));</span>
+        }
+    }
+
+    private static byte[] authResponse(String plugin, String password, byte[] scramble)
+            throws IOException {
+<span class="nc bnc" id="L366" title="All 2 branches missed.">        byte[] secret = Wire.utf8(password == null ? &quot;&quot; : password);</span>
+<span class="nc bnc" id="L367" title="All 2 branches missed.">        if (secret.length == 0) {</span>
+<span class="nc" id="L368">            return new byte[0];</span>
+        }
+<span class="nc bnc" id="L370" title="All 2 branches missed.">        if (&quot;caching_sha2_password&quot;.equals(plugin)) {</span>
+            // XOR(SHA256(password), SHA256(SHA256(SHA256(password)) + scramble))
+<span class="nc" id="L372">            byte[] first = Hash.sha256(secret);</span>
+<span class="nc" id="L373">            byte[] second = Hash.sha256(first);</span>
+<span class="nc" id="L374">            byte[] third = Hash.sha256(concat(second, scramble));</span>
+<span class="nc" id="L375">            return xor(first, third);</span>
+        }
+        // NOT mysql_old_password. It was accepted here and answered with the
+        // mysql_native_password scramble, which is a different algorithm entirely --
+        // the pre-4.1 one -- so such an account was always rejected by the server
+        // while the message below already said this client does not speak it. The
+        // plugin is removed in MySQL 8.0 and its hash is broken by design, so it
+        // falls through to that message rather than being implemented.
+<span class="nc bnc" id="L383" title="All 2 branches missed.">        if (&quot;mysql_native_password&quot;.equals(plugin)) {</span>
+            // XOR(SHA1(password), SHA1(scramble + SHA1(SHA1(password))))
+<span class="nc" id="L385">            byte[] first = Hash.sha1(secret);</span>
+<span class="nc" id="L386">            byte[] second = Hash.sha1(first);</span>
+<span class="nc" id="L387">            byte[] third = Hash.sha1(concat(scramble, second));</span>
+<span class="nc" id="L388">            return xor(first, third);</span>
+        }
+<span class="nc" id="L390">        throw new IOException(&quot;Unsupported MySQL authentication plugin '&quot; + plugin</span>
+                + &quot;'; this client speaks caching_sha2_password and mysql_native_password&quot;);
+    }
+
+    // ---------------- queries ----------------
+
+    @Override
+    public int execute(String sql, Object[] params) throws IOException {
+<span class="nc" id="L398">        return (int) runPrepared(sql, params, null);</span>
+    }
+
+    @Override
+    public List query(String sql, Object[] params) throws IOException {
+<span class="nc" id="L403">        QueryRows rows = new QueryRows(0);</span>
+<span class="nc" id="L404">        runPrepared(sql, params, rows);</span>
+<span class="nc" id="L405">        return rows;</span>
+    }
+
+    /// Runs a statement through COM_QUERY rather than the prepared-statement
+    /// protocol, and takes no parameters.
+    ///
+    /// This exists because MySQL refuses to prepare some statements (&quot;This
+    /// command is not supported in the prepared statement protocol yet&quot;):
+    /// BEGIN, COMMIT and ROLLBACK, which the callers below pass as constants, and
+    /// DDL such as ALTER DATABASE, which [#runPrepared] sends here only once the
+    /// server has refused to prepare it and only when it binds no parameter. It
+    /// is private: a text-protocol entry point taking a caller's values is the
+    /// concatenation hole this client exists to avoid. Returns the affected-row
+    /// count of an OK answer, and 0 for a result set.
+    private long command(String sql) throws IOException {
+<span class="nc" id="L420">        checkOpen();</span>
+<span class="nc" id="L421">        sequence = 0;</span>
+<span class="nc" id="L422">        ByteArrayOutputStream out = new ByteArrayOutputStream();</span>
+<span class="nc" id="L423">        out.write(0x03); // COM_QUERY</span>
+<span class="nc" id="L424">        byte[] text = Wire.utf8(sql);</span>
+<span class="nc" id="L425">        out.write(text, 0, text.length);</span>
+<span class="nc" id="L426">        sendPacket(out.toByteArray());</span>
+
+<span class="nc" id="L428">        Packet packet = readPacket();</span>
+<span class="nc" id="L429">        int head = packet.body[0] &amp; 0xff;</span>
+<span class="nc bnc" id="L430" title="All 2 branches missed.">        if (head == ERROR_PACKET) {</span>
+<span class="nc" id="L431">            throw errorFrom(packet, sql);</span>
+        }
+<span class="nc bnc" id="L433" title="All 2 branches missed.">        if (head == OK_PACKET) {</span>
+<span class="nc" id="L434">            Reader reader = new Reader(packet.body);</span>
+<span class="nc" id="L435">            reader.skip(1);</span>
+<span class="nc" id="L436">            long affected = reader.lengthEncoded();</span>
+<span class="nc" id="L437">            long generated = reader.lengthEncoded();</span>
+            // Kept as runPrepared keeps it: an SQL-level EXECUTE of an INSERT
+            // arrives here, and lastInsertId() is the most recent insert's.
+<span class="nc bnc" id="L440" title="All 2 branches missed.">            if (generated != 0) {</span>
+<span class="nc" id="L441">                lastInsertId = generated;</span>
+            }
+<span class="nc" id="L443">            return affected;</span>
+        }
+<span class="nc bnc" id="L445" title="All 2 branches missed.">        if (head == EOF_PACKET) {</span>
+<span class="nc" id="L446">            return 0;</span>
+        }
+        // A result set. Nothing here wants the rows, but they have to be drained
+        // or the next statement reads them as its own answer.
+<span class="nc" id="L450">        Reader header = new Reader(packet.body);</span>
+<span class="nc" id="L451">        int columns = columnCount(header.lengthEncoded());</span>
+<span class="nc bnc" id="L452" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; columns ; iter++) {</span>
+<span class="nc" id="L453">            readPacket();</span>
+        }
+<span class="nc" id="L455">        readPacket(); // EOF closing the definitions</span>
+        while (true) {
+<span class="nc" id="L457">            Packet row = readPacket();</span>
+<span class="nc" id="L458">            int marker = row.body[0] &amp; 0xff;</span>
+<span class="nc bnc" id="L459" title="All 2 branches missed.">            if (marker == ERROR_PACKET) {</span>
+<span class="nc" id="L460">                throw errorFrom(row, sql);</span>
+            }
+<span class="nc bnc" id="L462" title="All 4 branches missed.">            if (marker == EOF_PACKET &amp;&amp; row.body.length &lt; 9) {</span>
+<span class="nc" id="L463">                return 0;</span>
+            }
+<span class="nc" id="L465">        }</span>
+    }
+
+    /// Opens a transaction. See [#command] for why this is not `execute`.
+    @Override
+    public void begin() throws IOException {
+<span class="nc" id="L471">        command(&quot;BEGIN&quot;);</span>
+<span class="nc" id="L472">    }</span>
+
+    @Override
+    public void commit() throws IOException {
+<span class="nc" id="L476">        command(&quot;COMMIT&quot;);</span>
+<span class="nc" id="L477">    }</span>
+
+    @Override
+    public void rollback() throws IOException {
+<span class="nc" id="L481">        command(&quot;ROLLBACK&quot;);</span>
+<span class="nc" id="L482">    }</span>
+
+    /// Opens a transaction that refuses writes.
+    @Override
+    public void beginReadOnly() throws IOException {
+<span class="nc" id="L487">        command(&quot;START TRANSACTION READ ONLY&quot;);</span>
+<span class="nc" id="L488">    }</span>
+
+    /// Uses a next-transaction setting, never a session default. The enum keeps
+    /// arbitrary SQL out of the text-protocol transaction control path.
+    @Override
+    public void begin(boolean readOnly, TransactionIsolation isolation) throws IOException {
+<span class="nc bnc" id="L494" title="All 2 branches missed.">        if (isolation != TransactionIsolation.DEFAULT) {</span>
+<span class="nc" id="L495">            command(&quot;SET TRANSACTION ISOLATION LEVEL &quot; + isolation.name().replace('_', ' '));</span>
+        }
+<span class="nc bnc" id="L497" title="All 2 branches missed.">        command(readOnly ? &quot;START TRANSACTION READ ONLY&quot; : &quot;START TRANSACTION READ WRITE&quot;);</span>
+<span class="nc" id="L498">    }</span>
+
+    /// Savepoint control, through the text protocol for the same reason as
+    /// [#begin]. The name is checked to be a plain identifier here as well
+    /// as by the caller, because this is the one text-protocol entry point that
+    /// takes a value at all.
+    @Override
+    public void savepoint(String verb, String name) throws IOException {
+<span class="nc bnc" id="L506" title="All 4 branches missed.">        if (!&quot;SAVEPOINT&quot;.equals(verb) &amp;&amp; !&quot;ROLLBACK TO SAVEPOINT&quot;.equals(verb)</span>
+<span class="nc bnc" id="L507" title="All 2 branches missed.">                &amp;&amp; !&quot;RELEASE SAVEPOINT&quot;.equals(verb)) {</span>
+<span class="nc" id="L508">            throw new IOException(&quot;Not a savepoint statement: &quot; + verb);</span>
+        }
+<span class="nc" id="L510">        command(verb + &quot; &quot; + Dialect.checkIdentifier(name));</span>
+<span class="nc" id="L511">    }</span>
+
+    @Override
+    public long lastInsertId() {
+<span class="nc" id="L515">        return lastInsertId;</span>
+    }
+
+    /// Prepares, executes and closes one statement. Returns the affected-row count
+    /// and, when `rows` is not null, appends the decoded result set to it.
+    ///
+    /// The statement is closed rather than cached: a cache keyed by SQL text is
+    /// where a pooled connection starts leaking server-side handles, and preparing
+    /// costs one round trip.
+    private long runPrepared(String sql, Object[] params, QueryRows rows) throws IOException {
+<span class="nc" id="L525">        checkOpen();</span>
+<span class="nc" id="L526">        sequence = 0;</span>
+<span class="nc" id="L527">        ByteArrayOutputStream prepare = new ByteArrayOutputStream();</span>
+<span class="nc" id="L528">        prepare.write(0x16); // COM_STMT_PREPARE</span>
+<span class="nc" id="L529">        byte[] text = Wire.utf8(sql);</span>
+<span class="nc" id="L530">        prepare.write(text, 0, text.length);</span>
+<span class="nc" id="L531">        sendPacket(prepare.toByteArray());</span>
+
+<span class="nc" id="L533">        Packet response = readPacket();</span>
+<span class="nc bnc" id="L534" title="All 2 branches missed.">        if ((response.body[0] &amp; 0xff) == ERROR_PACKET) {</span>
+<span class="nc bnc" id="L535" title="All 6 branches missed.">            if (rows == null &amp;&amp; (params == null || params.length == 0)</span>
+<span class="nc bnc" id="L536" title="All 2 branches missed.">                    &amp;&amp; errorCode(response) == UNSUPPORTED_IN_PREPARED_STATEMENT) {</span>
+                // Some statements -- ALTER DATABASE, and the rest of the list
+                // MySQL keeps of what it will not prepare -- run only as text.
+                // A migration script is where they are written, and Flyway,
+                // whose scripts these are, runs them that way. Refused at
+                // PREPARE, so nothing ran, and with no parameters there is
+                // nothing to splice into the text: it goes as the caller wrote
+                // it, which is exactly what the prepared path would have sent.
+                // The text answer's affected-row count is returned as the
+                // prepared one would be (LOAD DATA is on that list and writes).
+<span class="nc" id="L546">                return command(sql);</span>
+            }
+<span class="nc" id="L548">            throw errorFrom(response, sql);</span>
+        }
+<span class="nc" id="L550">        Reader reader = new Reader(response.body);</span>
+<span class="nc" id="L551">        reader.skip(1);</span>
+<span class="nc" id="L552">        int statementId = reader.i32();</span>
+<span class="nc" id="L553">        int columnCount = reader.u16();</span>
+<span class="nc" id="L554">        int parameterCount = reader.u16();</span>
+        // Definitions for the parameters and then the columns, each list closed by
+        // an EOF packet. They are read and discarded for parameters -- the values
+        // are typed by this client, not by the server's guess.
+<span class="nc bnc" id="L558" title="All 2 branches missed.">        if (parameterCount &gt; 0) {</span>
+<span class="nc bnc" id="L559" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; parameterCount ; iter++) {</span>
+<span class="nc" id="L560">                readPacket();</span>
+            }
+<span class="nc" id="L562">            readPacket(); // EOF</span>
+        }
+<span class="nc" id="L564">        Column[] columns = new Column[columnCount];</span>
+<span class="nc bnc" id="L565" title="All 2 branches missed.">        if (columnCount &gt; 0) {</span>
+<span class="nc bnc" id="L566" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; columnCount ; iter++) {</span>
+<span class="nc" id="L567">                Packet definition = readPacket();</span>
+                try {
+<span class="nc" id="L569">                    columns[iter] = parseColumn(definition.body);</span>
+<span class="nc" id="L570">                } catch (IOException malformed) {</span>
+<span class="nc" id="L571">                    throw desynchronised(malformed);</span>
+<span class="nc" id="L572">                }</span>
+            }
+<span class="nc" id="L574">            readPacket(); // EOF</span>
+        }
+
+        try {
+            // THE COUNT HAS TO MATCH, and it is checked HERE rather than left to the
+            // server. COM_STMT_EXECUTE carries a null bitmap and a type table sized
+            // by this client, while the server decodes them using the statement's
+            // own parameter count -- so a mismatch does not reliably produce an
+            // error, it produces a different reading of the same bytes.
+            //
+            // Measured against a real server: with one or more placeholders MySQL
+            // does catch a wrong count, but a statement with NO placeholders and a
+            // value supplied simply EXECUTED -- an insert the caller half wrote,
+            // committed, with nothing said. Inside the try so the COM_STMT_CLOSE
+            // below still runs; a refused statement must not also leak one.
+<span class="nc bnc" id="L589" title="All 2 branches missed.">            int supplied = params == null ? 0 : params.length;</span>
+<span class="nc bnc" id="L590" title="All 2 branches missed.">            if (supplied != parameterCount) {</span>
+<span class="nc bnc" id="L591" title="All 2 branches missed.">                throw new IOException(&quot;the statement has &quot; + parameterCount + &quot; parameter&quot;</span>
+                        + (parameterCount == 1 ? &quot;&quot; : &quot;s&quot;) + &quot; and &quot; + supplied
+                        + &quot; were supplied [&quot; + sql + &quot;]&quot;);
+            }
+<span class="nc" id="L595">            return executePrepared(statementId, params, columns, rows, sql);</span>
+        } finally {
+<span class="nc" id="L597">            sequence = 0;</span>
+<span class="nc" id="L598">            ByteArrayOutputStream close = new ByteArrayOutputStream();</span>
+<span class="nc" id="L599">            close.write(0x19); // COM_STMT_CLOSE, which the server does not answer</span>
+<span class="nc" id="L600">            writeIntLE(close, statementId);</span>
+            try {
+<span class="nc" id="L602">                sendPacket(close.toByteArray());</span>
+<span class="nc" id="L603">            } catch (IOException ignored) {</span>
+                // the connection is already broken; the caller sees the real error
+<span class="nc" id="L605">            }</span>
+        }
+    }
+
+    private long executePrepared(int statementId, Object[] params, Column[] columns,
+            QueryRows rows, String sql) throws IOException {
+<span class="nc" id="L611">        sequence = 0;</span>
+<span class="nc bnc" id="L612" title="All 2 branches missed.">        int count = params == null ? 0 : params.length;</span>
+<span class="nc" id="L613">        ByteArrayOutputStream execute = new ByteArrayOutputStream();</span>
+<span class="nc" id="L614">        execute.write(0x17); // COM_STMT_EXECUTE</span>
+<span class="nc" id="L615">        writeIntLE(execute, statementId);</span>
+<span class="nc" id="L616">        execute.write(0);    // no cursor</span>
+<span class="nc" id="L617">        writeIntLE(execute, 1); // iteration count, always 1</span>
+<span class="nc bnc" id="L618" title="All 2 branches missed.">        if (count &gt; 0) {</span>
+<span class="nc" id="L619">            byte[] nulls = new byte[(count + 7) / 8];</span>
+<span class="nc bnc" id="L620" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; count ; iter++) {</span>
+<span class="nc bnc" id="L621" title="All 2 branches missed.">                if (params[iter] == null) {</span>
+<span class="nc" id="L622">                    nulls[iter / 8] |= (byte) (1 &lt;&lt; (iter % 8));</span>
+                }
+            }
+<span class="nc" id="L625">            execute.write(nulls, 0, nulls.length);</span>
+<span class="nc" id="L626">            execute.write(1); // the types that follow are new</span>
+<span class="nc bnc" id="L627" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; count ; iter++) {</span>
+<span class="nc" id="L628">                int type = typeOf(params[iter]);</span>
+<span class="nc" id="L629">                execute.write(type);</span>
+<span class="nc" id="L630">                execute.write(0); // unsigned flag</span>
+            }
+<span class="nc bnc" id="L632" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; count ; iter++) {</span>
+<span class="nc" id="L633">                writeBinaryValue(execute, params[iter]);</span>
+            }
+        }
+<span class="nc" id="L636">        sendPacket(execute.toByteArray());</span>
+
+<span class="nc" id="L638">        Packet first = readPacket();</span>
+<span class="nc" id="L639">        int head = first.body[0] &amp; 0xff;</span>
+<span class="nc bnc" id="L640" title="All 2 branches missed.">        if (head == ERROR_PACKET) {</span>
+<span class="nc" id="L641">            throw errorFrom(first, sql);</span>
+        }
+<span class="nc bnc" id="L643" title="All 4 branches missed.">        if (head == OK_PACKET &amp;&amp; columns.length == 0) {</span>
+<span class="nc" id="L644">            Reader reader = new Reader(first.body);</span>
+<span class="nc" id="L645">            reader.skip(1);</span>
+<span class="nc" id="L646">            long affected = reader.lengthEncoded();</span>
+<span class="nc" id="L647">            long generated = reader.lengthEncoded();</span>
+            // Only when the statement actually generated one. Every successful
+            // command answers with an OK packet, and an UPDATE or a DDL reports
+            // zero here -- so assigning unconditionally let the next statement
+            // after an insert wipe the id, and lastInsertId() is documented as
+            // the MOST RECENT INSERT's. The SQLite and Java SE arms both keep
+            // the last generated key, and the arms must not disagree.
+<span class="nc bnc" id="L654" title="All 2 branches missed.">            if (generated != 0) {</span>
+<span class="nc" id="L655">                lastInsertId = generated;</span>
+            }
+<span class="nc" id="L657">            return affected;</span>
+        }
+        // A result set: a column count, the definitions again, then binary rows.
+<span class="nc" id="L660">        Reader header = new Reader(first.body);</span>
+<span class="nc" id="L661">        int resultColumns = columnCount(header.lengthEncoded());</span>
+<span class="nc bnc" id="L662" title="All 2 branches missed.">        if (rows != null) {</span>
+<span class="nc" id="L663">            rows.setColumnCount(resultColumns);</span>
+        }
+<span class="nc" id="L665">        Column[] resultDefinitions = new Column[resultColumns];</span>
+<span class="nc bnc" id="L666" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; resultColumns ; iter++) {</span>
+<span class="nc" id="L667">            Packet definition = readPacket();</span>
+            try {
+<span class="nc" id="L669">                resultDefinitions[iter] = parseColumn(definition.body);</span>
+<span class="nc" id="L670">            } catch (IOException malformed) {</span>
+<span class="nc" id="L671">                throw desynchronised(malformed);</span>
+<span class="nc" id="L672">            }</span>
+        }
+<span class="nc" id="L674">        readPacket(); // EOF ending the definitions</span>
+<span class="nc bnc" id="L675" title="All 2 branches missed.">        if (rows != null) {</span>
+<span class="nc" id="L676">            String[] kinds = new String[resultColumns];</span>
+<span class="nc" id="L677">            String[] names = new String[resultColumns];</span>
+<span class="nc bnc" id="L678" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; resultColumns ; iter++) {</span>
+<span class="nc" id="L679">                kinds[iter] = kind(resultDefinitions[iter].type);</span>
+<span class="nc" id="L680">                names[iter] = resultDefinitions[iter].name;</span>
+            }
+<span class="nc" id="L682">            rows.setColumnTypes(kinds);</span>
+<span class="nc" id="L683">            rows.setColumnNames(names);</span>
+        }
+        while (true) {
+<span class="nc" id="L686">            Packet packet = readPacket();</span>
+<span class="nc" id="L687">            int marker = packet.body[0] &amp; 0xff;</span>
+<span class="nc bnc" id="L688" title="All 2 branches missed.">            if (marker == ERROR_PACKET) {</span>
+<span class="nc" id="L689">                throw errorFrom(packet, sql);</span>
+            }
+            // An EOF packet is under 9 bytes; a row whose first byte is 0xfe is
+            // longer, which is how the two are told apart.
+<span class="nc bnc" id="L693" title="All 4 branches missed.">            if (marker == EOF_PACKET &amp;&amp; packet.body.length &lt; 9) {</span>
+<span class="nc" id="L694">                return 0;</span>
+            }
+<span class="nc bnc" id="L696" title="All 2 branches missed.">            if (rows != null) {</span>
+                try {
+<span class="nc" id="L698">                    rows.add(decodeBinaryRow(packet.body, resultDefinitions));</span>
+<span class="nc" id="L699">                } catch (IOException malformed) {</span>
+<span class="nc" id="L700">                    throw desynchronised(malformed);</span>
+<span class="nc" id="L701">                }</span>
+            }
+<span class="nc" id="L703">        }</span>
+    }
+
+    /// The portable column kind (`Database.columnTypes(List)`) of a binary
+    /// protocol type: only the kinds whose values arrive as text a caller must
+    /// parse.
+    static String kind(int type) {
+<span class="nc bnc" id="L710" title="All 5 branches missed.">        switch (type) {</span>
+            case 0x00: // DECIMAL
+            case 0xf6: // NEWDECIMAL
+<span class="nc" id="L713">                return &quot;decimal&quot;;</span>
+            case 0x0a: // DATE
+<span class="nc" id="L715">                return &quot;date&quot;;</span>
+            case 0x0c: // DATETIME
+            case 0x07: // TIMESTAMP
+<span class="nc" id="L718">                return &quot;datetime&quot;;</span>
+            case 0x0b: // TIME
+<span class="nc" id="L720">                return &quot;time&quot;;</span>
+            default:
+<span class="nc" id="L722">                return null;</span>
+        }
+    }
+
+        /// A binary row: a 0x00 marker, a null bitmap offset by two bits, then each
+    /// non-null value in its column's binary form.
+    private static Map decodeBinaryRow(byte[] body, Column[] columns) throws IOException {
+<span class="nc" id="L729">        Reader reader = new Reader(body);</span>
+<span class="nc" id="L730">        reader.skip(1);</span>
+<span class="nc" id="L731">        byte[] nulls = reader.bytes((columns.length + 9) / 8);</span>
+<span class="nc" id="L732">        Map row = new LinkedHashMap();</span>
+<span class="nc bnc" id="L733" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; columns.length ; iter++) {</span>
+<span class="nc" id="L734">            int bit = iter + 2;</span>
+<span class="nc bnc" id="L735" title="All 2 branches missed.">            boolean isNull = (nulls[bit / 8] &amp; (1 &lt;&lt; (bit % 8))) != 0;</span>
+<span class="nc bnc" id="L736" title="All 2 branches missed.">            row.put(columns[iter].name, isNull ? null : readBinaryValue(reader, columns[iter]));</span>
+        }
+<span class="nc" id="L738">        return row;</span>
+    }
+
+    /// Decoded to the same Java types the SQLite and PostgreSQL paths produce.
+    /// Everything textual is a String unless its column is binary (character set
+    /// 63), which is what separates a BLOB from a TEXT on this wire.
+    private static Object readBinaryValue(Reader reader, Column column) throws IOException {
+<span class="nc bnc" id="L745" title="All 10 branches missed.">        switch (column.type) {</span>
+            case 0x01: // TINY
+<span class="nc bnc" id="L747" title="All 2 branches missed.">                return Long.valueOf(column.unsigned ? reader.u8() : (byte) reader.u8());</span>
+            case 0x02: // SHORT
+            case 0x0d: // YEAR
+<span class="nc bnc" id="L750" title="All 2 branches missed.">                return Long.valueOf(column.unsigned ? reader.u16() : (short) reader.u16());</span>
+            case 0x03: // LONG
+            case 0x09: // INT24
+<span class="nc bnc" id="L753" title="All 2 branches missed.">                return Long.valueOf(column.unsigned ? (reader.i32() &amp; 0xffffffffL) : reader.i32());</span>
+            case 0x08: { // LONGLONG
+                // BIGINT UNSIGNED above Long.MAX_VALUE has no long that holds it:
+                // the high bit is a sign bit to Java, so the value comes back
+                // NEGATIVE -- an id or a counter arriving as a different number
+                // than the row holds, in the query result and in the JSON built
+                // from it. Such a value keeps its exact unsigned decimal as text,
+                // the same answer DECIMAL gets above and numeric gets on the
+                // PostgreSQL side: a type the API cannot hold is not rounded or
+                // wrapped into one that fits. Everything that DOES fit stays a
+                // Long, which is every signed BIGINT and every unsigned one below
+                // the boundary.
+<span class="nc" id="L765">                long value = reader.i64();</span>
+<span class="nc bnc" id="L766" title="All 4 branches missed.">                if (column.unsigned &amp;&amp; value &lt; 0) {</span>
+<span class="nc" id="L767">                    return unsignedText(value);</span>
+                }
+<span class="nc" id="L769">                return Long.valueOf(value);</span>
+            }
+            case 0x04: // FLOAT
+<span class="nc" id="L772">                return Double.valueOf(Float.intBitsToFloat(reader.i32()));</span>
+            case 0x05: // DOUBLE
+<span class="nc" id="L774">                return Double.valueOf(Double.longBitsToDouble(reader.i64()));</span>
+            case 0x0a: // DATE
+            case 0x0c: // DATETIME
+            case 0x07: // TIMESTAMP
+<span class="nc" id="L778">                return reader.temporal();</span>
+            case 0x0b: // TIME
+<span class="nc" id="L780">                return reader.time();</span>
+            case 0x00: // DECIMAL
+            case 0xf6: { // NEWDECIMAL
+                // Sent as its decimal TEXT even in the binary protocol, and
+                // flagged character set 63 like every other numeric column --
+                // so the binary fallback below would hand a money column back
+                // as a byte[], which JSON then base64s. Kept as the exact text
+                // rather than parsed to a double: DECIMAL(65,30) is why the
+                // column type was chosen, and a double cannot hold it.
+<span class="nc" id="L789">                byte[] digits = reader.lengthEncodedBytes();</span>
+<span class="nc bnc" id="L790" title="All 2 branches missed.">                return digits == null ? null : Wire.fromUtf8(digits);</span>
+            }
+            default: {
+<span class="nc" id="L793">                byte[] data = reader.lengthEncodedBytes();</span>
+<span class="nc bnc" id="L794" title="All 2 branches missed.">                if (data == null) {</span>
+<span class="nc" id="L795">                    return null;</span>
+                }
+<span class="nc bnc" id="L797" title="All 2 branches missed.">                return column.binary ? (Object) data : (Object) Wire.fromUtf8(data);</span>
+            }
+        }
+    }
+
+    /// The exact decimal for a 64-bit value read as unsigned. Long.toString would
+    /// print the negative wrap, and there is no unsigned formatter to call here,
+    /// so it is divided out by hand: the top bit is worth 2^63, and the rest is
+    /// an ordinary positive long.
+    private static String unsignedText(long value) {
+<span class="nc" id="L807">        long quotient = (value &gt;&gt;&gt; 1) / 5;          // value / 10, unsigned</span>
+<span class="nc" id="L808">        long remainder = value - quotient * 10;</span>
+<span class="nc bnc" id="L809" title="All 2 branches missed.">        if (remainder &gt; 9) {                          // the halving can be one low</span>
+<span class="nc" id="L810">            quotient += remainder / 10;</span>
+<span class="nc" id="L811">            remainder %= 10;</span>
+        }
+<span class="nc" id="L813">        return Long.toString(quotient) + (char) ('0' + remainder);</span>
+    }
+
+    private static int typeOf(Object value) {
+<span class="nc bnc" id="L817" title="All 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L818">            return 0x06; // NULL</span>
+        }
+<span class="nc bnc" id="L820" title="All 10 branches missed.">        if (value instanceof Integer || value instanceof Long || value instanceof Short</span>
+                || value instanceof Byte || value instanceof Boolean) {
+<span class="nc" id="L822">            return 0x08; // LONGLONG, so one encoder covers every integer width</span>
+        }
+<span class="nc bnc" id="L824" title="All 4 branches missed.">        if (value instanceof Double || value instanceof Float) {</span>
+<span class="nc" id="L825">            return 0x05; // DOUBLE</span>
+        }
+<span class="nc bnc" id="L827" title="All 2 branches missed.">        if (value instanceof byte[]) {</span>
+<span class="nc" id="L828">            return 0xfc; // BLOB</span>
+        }
+<span class="nc" id="L830">        return 0xfd; // VAR_STRING</span>
+    }
+
+    private static void writeBinaryValue(ByteArrayOutputStream out, Object value) {
+<span class="nc bnc" id="L834" title="All 2 branches missed.">        if (value == null) {</span>
+<span class="nc" id="L835">            return; // carried by the null bitmap, with no bytes on the wire</span>
+        }
+<span class="nc bnc" id="L837" title="All 2 branches missed.">        if (value instanceof Boolean) {</span>
+<span class="nc bnc" id="L838" title="All 2 branches missed.">            writeLongLE(out, ((Boolean) value).booleanValue() ? 1 : 0);</span>
+<span class="nc" id="L839">            return;</span>
+        }
+<span class="nc bnc" id="L841" title="All 8 branches missed.">        if (value instanceof Integer || value instanceof Long || value instanceof Short</span>
+                || value instanceof Byte) {
+<span class="nc" id="L843">            writeLongLE(out, ((Number) value).longValue());</span>
+<span class="nc" id="L844">            return;</span>
+        }
+<span class="nc bnc" id="L846" title="All 4 branches missed.">        if (value instanceof Double || value instanceof Float) {</span>
+<span class="nc" id="L847">            writeLongLE(out, Double.doubleToLongBits(((Number) value).doubleValue()));</span>
+<span class="nc" id="L848">            return;</span>
+        }
+<span class="nc bnc" id="L850" title="All 2 branches missed.">        if (value instanceof byte[]) {</span>
+<span class="nc" id="L851">            writeLengthEncoded(out, (byte[]) value);</span>
+<span class="nc" id="L852">            return;</span>
+        }
+<span class="nc" id="L854">        writeLengthEncoded(out, Wire.utf8(String.valueOf(value)));</span>
+<span class="nc" id="L855">    }</span>
+
+    private static Column parseColumn(byte[] body) throws IOException {
+<span class="nc" id="L858">        Reader reader = new Reader(body);</span>
+<span class="nc" id="L859">        reader.lengthEncodedBytes(); // catalog</span>
+<span class="nc" id="L860">        reader.lengthEncodedBytes(); // schema</span>
+<span class="nc" id="L861">        reader.lengthEncodedBytes(); // table</span>
+<span class="nc" id="L862">        reader.lengthEncodedBytes(); // original table</span>
+<span class="nc" id="L863">        byte[] name = reader.lengthEncodedBytes();</span>
+<span class="nc" id="L864">        reader.lengthEncodedBytes(); // original name</span>
+<span class="nc" id="L865">        reader.lengthEncoded();      // length of the fixed fields</span>
+<span class="nc" id="L866">        Column column = new Column();</span>
+<span class="nc" id="L867">        column.name = Wire.fromUtf8(name);</span>
+<span class="nc bnc" id="L868" title="All 2 branches missed.">        column.binary = reader.u16() == 63; // character set 63 is &quot;binary&quot;</span>
+<span class="nc" id="L869">        reader.skip(4);                     // column length</span>
+<span class="nc" id="L870">        column.type = reader.u8();</span>
+        // The flags follow the type, and 0x0020 is UNSIGNED. Skipping them meant every
+        // integer was decoded at one fixed signedness, so a signed TINYINT of -1 came
+        // back as 255 and a SMALLINT UNSIGNED of 65535 came back as -1. Nothing fails;
+        // the row is simply wrong, which is the worst way for this to be wrong.
+<span class="nc bnc" id="L875" title="All 2 branches missed.">        column.unsigned = (reader.u16() &amp; 0x0020) != 0;</span>
+<span class="nc" id="L876">        return column;</span>
+    }
+
+    private static final class Column {
+        String name;
+        int type;
+        boolean binary;
+        boolean unsigned;
+    }
+
+    // ---------------- packets ----------------
+
+    @Override
+    public void close() {
+<span class="nc bnc" id="L890" title="All 2 branches missed.">        if (closed) {</span>
+<span class="nc" id="L891">            return;</span>
+        }
+<span class="nc" id="L893">        closed = true;</span>
+        try {
+<span class="nc" id="L895">            sequence = 0;</span>
+<span class="nc" id="L896">            sendPacket(new byte[]{0x01}); // COM_QUIT</span>
+<span class="nc" id="L897">        } catch (IOException ignored) {</span>
+            // the connection is going away regardless
+<span class="nc" id="L899">        }</span>
+<span class="nc" id="L900">        wire.getConnection().close();</span>
+<span class="nc" id="L901">    }</span>
+
+    @Override
+    public boolean isClosed() {
+<span class="nc" id="L905">        return closed;</span>
+    }
+
+    private void checkOpen() throws IOException {
+<span class="nc bnc" id="L909" title="All 2 branches missed.">        if (closed) {</span>
+<span class="nc" id="L910">            throw new IOException(&quot;The MySQL connection is closed&quot;);</span>
+        }
+<span class="nc" id="L912">    }</span>
+
+    /// The most one MySQL packet can carry: the length field is 24 bits.
+    private static final int MAX_PACKET_BODY = 0xffffff;
+
+    /// See columnCount: the width the protocol's own prepare response can state.
+    private static final int MAX_RESULT_COLUMNS = 65535;
+
+    /// Sends a body, split across packets when it does not fit in one.
+    ///
+    /// A body of 16MB or more -- an ordinary large byte\[\] parameter -- has to go out
+    /// as consecutive full-length packets with running sequence numbers. Writing the
+    /// low 24 bits of the length and then the whole body left the server reading the
+    /// remainder as the next packet's header, which does not fail: the connection is
+    /// simply desynchronised from that point on, and every answer after it is
+    /// nonsense.
+    ///
+    /// A body whose length is an exact multiple of the maximum ends with an empty
+    /// packet, which is how the protocol says the sequence is over.
+    private void sendPacket(byte[] body) throws IOException {
+        try {
+<span class="nc" id="L933">            sendPacketFrames(body);</span>
+<span class="nc" id="L934">        } catch (IOException failed) {</span>
+            // The read side closes on any failure; the write side needs the same
+            // rule. A peer that resets mid-write leaves a connection carrying part
+            // of a packet and no record of the rest, and `closed` stayed false --
+            // so isOpen() called it reusable and the pool handed it out. close()
+            // sends COM_QUIT through here, and arriving in this catch from there is
+            // harmless: close() has already set the flag and returns at once.
+<span class="nc" id="L941">            close();</span>
+<span class="nc" id="L942">            throw failed;</span>
+<span class="nc" id="L943">        }</span>
+<span class="nc" id="L944">    }</span>
+
+    private void sendPacketFrames(byte[] body) throws IOException {
+<span class="nc" id="L947">        int offset = 0;</span>
+        while (true) {
+<span class="nc" id="L949">            int chunk = body.length - offset;</span>
+<span class="nc bnc" id="L950" title="All 2 branches missed.">            if (chunk &gt; MAX_PACKET_BODY) {</span>
+<span class="nc" id="L951">                chunk = MAX_PACKET_BODY;</span>
+            }
+<span class="nc" id="L953">            wire.writeByte(chunk &amp; 0xff);</span>
+<span class="nc" id="L954">            wire.writeByte((chunk &gt;&gt; 8) &amp; 0xff);</span>
+<span class="nc" id="L955">            wire.writeByte((chunk &gt;&gt; 16) &amp; 0xff);</span>
+<span class="nc" id="L956">            wire.writeByte(sequence++ &amp; 0xff);</span>
+<span class="nc bnc" id="L957" title="All 2 branches missed.">            if (chunk &gt; 0) {</span>
+<span class="nc" id="L958">                wire.writeBytes(body, offset, chunk);</span>
+            }
+<span class="nc" id="L960">            offset += chunk;</span>
+<span class="nc bnc" id="L961" title="All 2 branches missed.">            if (chunk &lt; MAX_PACKET_BODY) {</span>
+<span class="nc" id="L962">                break;</span>
+            }
+<span class="nc" id="L964">        }</span>
+<span class="nc" id="L965">        wire.flush();</span>
+<span class="nc" id="L966">    }</span>
+
+    /// The four header bytes, EVERY ONE of them checked.
+    ///
+    /// wire.read() answers -1 at end of stream, and only the first byte used to be
+    /// tested. A peer that hung up after one or two bytes therefore had its -1 shifted
+    /// into the length: &quot;-1 &lt;&lt; 8&quot; makes the result negative, which slips under the
+    /// ceiling below -- a bound only rejects values that are too LARGE -- and arrives
+    /// at readFully as a negative size. What came back was NegativeArraySizeException,
+    /// which is not an IOException, so it went straight past connect()'s cleanup and
+    /// left the socket open; retries against a flaky endpoint leaked one descriptor
+    /// each. The greeting is read through here before TLS, so the peer doing it need
+    /// not be the server.
+    ///
+    /// Returns a length that is always 0..MAX_PACKET_BODY, which is what lets the
+    /// ceiling below be the only check the body size needs.
+    private int readPacketHeader(boolean continuation) throws IOException {
+<span class="nc" id="L983">        int b0 = wire.read();</span>
+<span class="nc bnc" id="L984" title="All 2 branches missed.">        if (b0 &lt; 0) {</span>
+            // Nothing at all: the peer hung up BETWEEN packets, which is a different
+            // thing from tearing one in half and is worth saying differently.
+<span class="nc bnc" id="L987" title="All 2 branches missed.">            throw new IOException(continuation</span>
+                    ? &quot;The MySQL connection closed mid-packet&quot;
+                    : &quot;The MySQL connection closed unexpectedly&quot;);
+        }
+<span class="nc" id="L991">        int b1 = wire.read();</span>
+<span class="nc" id="L992">        int b2 = wire.read();</span>
+<span class="nc" id="L993">        int b3 = wire.read();</span>
+<span class="nc bnc" id="L994" title="All 6 branches missed.">        if (b1 &lt; 0 || b2 &lt; 0 || b3 &lt; 0) {</span>
+<span class="nc" id="L995">            throw new IOException(&quot;The MySQL connection closed mid-header&quot;);</span>
+        }
+        // CHECKED, not adopted. Trusting the peer's byte meant a stale packet --
+        // one left over from an exchange this side thinks is finished -- was
+        // parsed as the current response and the session stayed reusable, which
+        // is how desynchronisation becomes wrong data rather than an error. The
+        // counter is ours: the writer advances it packet by packet, and a read
+        // advances it the same way.
+        //
+        // Compared masked, because the counter is not: the writer emits
+        // `sequence++ &amp; 0xff`, so after 256 packets of one exchange -- an
+        // ordinary large result set -- the value here is past a byte while the
+        // wire has wrapped.
+<span class="nc bnc" id="L1008" title="All 2 branches missed.">        if (b3 != (sequence &amp; 0xff)) {</span>
+<span class="nc" id="L1009">            close();</span>
+<span class="nc" id="L1010">            throw new IOException(&quot;A MySQL packet arrived with sequence &quot; + b3</span>
+                    + &quot; where &quot; + (sequence &amp; 0xff) + &quot; was due, so this &quot;
+                    + &quot;connection is no longer in step with the server&quot;);
+        }
+<span class="nc" id="L1014">        sequence++;</span>
+<span class="nc" id="L1015">        return b0 | (b1 &lt;&lt; 8) | (b2 &lt;&lt; 16);</span>
+    }
+
+    /// Marks a session whose stream position is no longer known.
+    ///
+    /// columnCount already does this for a count it will not read; these are the
+    /// other half of the same rule. A DECODE failure -- a row whose inner lengths
+    /// or temporal fields are malformed, a column definition that does not parse --
+    /// is thrown after readPacket has already taken a whole packet off the wire,
+    /// so the rest of the result set is still unread. Nothing else closes there:
+    /// readPacket closes when the READ fails, and a server ERROR packet is a clean
+    /// state that must NOT close, or an ordinary duplicate-key error would destroy
+    /// the connection it was reported on.
+    ///
+    /// Left open, the statement's finally sends COM_STMT_CLOSE over the unread
+    /// rows and isClosed() goes on advertising the session as reusable, so the pool
+    /// hands it out and the next statement reads a previous one's row as its own
+    /// answer -- or fails on a sequence number, several operations away from the
+    /// request that broke it.
+    private IOException desynchronised(IOException err) {
+<span class="nc" id="L1035">        close();</span>
+<span class="nc" id="L1036">        return err;</span>
+    }
+
+    /// A column count the peer chose, checked before it sizes anything.
+    ///
+    /// It arrives length-encoded, which reaches 2^64, and casting that to an int
+    /// gave either an enormous positive -- new Column\[\] then asked for it in one go
+    /// and the OutOfMemoryError is not an IOException, so it took the process --
+    /// or a negative, which is a NegativeArraySizeException instead. A few bytes of
+    /// result-set header was enough, before any column definition arrived, and the
+    /// default sslmode=prefer lets whoever answers the connection send them.
+    ///
+    /// 65535 because that is how the server itself describes this quantity in a
+    /// prepare response: sixteen bits. A result set with more columns than the
+    /// protocol can describe in its other half is not one this client needs to read.
+    private int columnCount(long declared) throws IOException {
+<span class="nc bnc" id="L1052" title="All 4 branches missed.">        if (declared &lt; 0 || declared &gt; MAX_RESULT_COLUMNS) {</span>
+<span class="nc" id="L1053">            close();                    // desynchronised; see readPacketHeader</span>
+<span class="nc" id="L1054">            throw new IOException(&quot;A MySQL result set claims &quot; + declared</span>
+                    + &quot; columns, past the &quot; + MAX_RESULT_COLUMNS + &quot; this reads&quot;);
+        }
+<span class="nc" id="L1057">        return (int) declared;</span>
+    }
+
+    private Packet readPacket() throws IOException {
+        try {
+<span class="nc" id="L1062">            return readPacketFrame();</span>
+<span class="nc" id="L1063">        } catch (IOException failed) {</span>
+            // The same rule as the PostgreSQL reader: a session whose read failed
+            // is finished either way. EOF between packets left `closed` false, so
+            // isOpen() kept describing a dead connection as usable and the pool
+            // kept handing it out, one descriptor per disconnect; a failure part
+            // way through leaves an unknown number of bytes on the wire. close()
+            // is idempotent, so the bounds below that already close are unaffected.
+<span class="nc" id="L1070">            close();</span>
+<span class="nc" id="L1071">            throw failed;</span>
+        }
+    }
+
+    private Packet readPacketFrame() throws IOException {
+<span class="nc" id="L1076">        int length = readPacketHeader(false);</span>
+<span class="nc" id="L1077">        Packet packet = new Packet();</span>
+<span class="nc" id="L1078">        long allowed = SqlLimits.maxMessageBytes();</span>
+<span class="nc bnc" id="L1079" title="All 2 branches missed.">        if (length &gt; allowed) {</span>
+            // BEFORE THE ALLOCATION, and before the continuation branch below --
+            // which is where this bound used to live, and where it could not reach
+            // the packet that matters. One packet carries up to MAX_PACKET_BODY, so
+            // a ceiling set under 16MB was enforced nowhere: a peer sending a single
+            // packet just short of the maximum was never full-length, so the loop
+            // that checks never ran, and a 1MB ceiling still allocated almost 16MB.
+            // The greeting arrives through this same path before TLS is negotiated,
+            // so the peer need not be authenticated, or even be the server.
+<span class="nc" id="L1088">            close();                    // desynchronised; see the branch below</span>
+<span class="nc" id="L1089">            throw new IOException(&quot;A MySQL packet claims &quot; + length + &quot; bytes, past the &quot;</span>
+                    + allowed + &quot; CN1_DB_MAX_MESSAGE_MB allows&quot;);
+        }
+<span class="nc" id="L1092">        packet.body = wire.readFully(length);</span>
+<span class="nc bnc" id="L1093" title="All 2 branches missed.">        if (length == MAX_PACKET_BODY) {</span>
+            // A full-length packet is continued by the next one, and the value only
+            // ends at a packet shorter than the maximum. Stopping at the first would
+            // hand the caller a truncated value and leave the following header to be
+            // read as data.
+<span class="nc" id="L1098">            ByteArrayOutputStream all = new ByteArrayOutputStream();</span>
+<span class="nc" id="L1099">            all.write(packet.body, 0, packet.body.length);</span>
+            // BOUNDED WHILE IT ACCUMULATES. A logical packet is assembled from
+            // 16MB continuations and the protocol puts no limit on how many, so a
+            // peer can send them without end and grow this until the process dies.
+            // The greeting is read through this same path BEFORE TLS is
+            // negotiated, so sslmode=require is no protection: whoever answers the
+            // connection can do it, authenticated or not.
+<span class="nc" id="L1106">            long accumulated = all.size();</span>
+<span class="nc bnc" id="L1107" title="All 2 branches missed.">            while (length == MAX_PACKET_BODY) {</span>
+<span class="nc" id="L1108">                length = readPacketHeader(true);</span>
+<span class="nc" id="L1109">                accumulated += length;</span>
+<span class="nc bnc" id="L1110" title="All 2 branches missed.">                if (accumulated &gt; allowed) {</span>
+                    // Closed for the same reason the PostgreSQL bound closes: the
+                    // rest of this logical packet is still on the wire and there
+                    // is no resync, so a connection left open would hand its tail
+                    // to whoever borrows it next.
+<span class="nc" id="L1115">                    close();</span>
+<span class="nc" id="L1116">                    throw new IOException(&quot;A MySQL packet grew past the &quot; + allowed</span>
+                            + &quot; bytes CN1_DB_MAX_MESSAGE_MB allows&quot;);
+                }
+<span class="nc" id="L1119">                byte[] more = wire.readFully(length);</span>
+<span class="nc" id="L1120">                all.write(more, 0, more.length);</span>
+<span class="nc" id="L1121">            }</span>
+<span class="nc" id="L1122">            packet.body = all.toByteArray();</span>
+        }
+<span class="nc bnc" id="L1124" title="All 2 branches missed.">        if (packet.body.length == 0) {</span>
+<span class="nc" id="L1125">            throw new IOException(&quot;An empty MySQL packet&quot;);</span>
+        }
+<span class="nc" id="L1127">        return packet;</span>
+    }
+
+    private static final class Packet {
+        byte[] body;
+    }
+
+    /// Whether an error is the server ending this transaction's statement in
+    /// favour of another transaction, which the caller may answer by running its
+    /// own again.
+    ///
+    /// By number where the SQLSTATE says nothing: a lock wait that timed out
+    /// (1205), a lock refused under NOWAIT (3572) and a record that changed since
+    /// the transaction read it (1020) all carry the general HY000. The last is
+    /// MariaDB's, raised where the server holds a REPEATABLE READ transaction to
+    /// its snapshot: an UPDATE of a row another transaction changed and committed
+    /// after the snapshot was taken is refused, where it would otherwise have
+    /// read the row as it now is. Class 40 is the standard's &quot;transaction
+    /// rollback&quot;, which is where the deadlock (1213, 40001) is.
+    static boolean isConcurrencyFailure(int code, String state) {
+<span class="nc bnc" id="L1147" title="All 10 branches missed.">        return code == 1213 || code == 1205 || code == 3572 || code == 1020</span>
+<span class="nc bnc" id="L1148" title="All 2 branches missed.">                || (state != null &amp;&amp; state.startsWith(&quot;40&quot;));</span>
+    }
+
+    /// Whether an error is a broken schema constraint: SQLSTATE class 23, or a
+    /// code that carries it -- duplicate entry (1062), a foreign key (1451,
+    /// 1452) or a NULL in a NOT NULL column (1048).
+    static boolean isIntegrityViolation(int code, String state) {
+<span class="nc bnc" id="L1155" title="All 10 branches missed.">        return code == 1062 || code == 1451 || code == 1452 || code == 1048</span>
+<span class="nc bnc" id="L1156" title="All 2 branches missed.">                || (state != null &amp;&amp; state.startsWith(&quot;23&quot;));</span>
+    }
+
+    /// ER_UNSUPPORTED_PS: &quot;This command is not supported in the prepared
+    /// statement protocol yet&quot;.
+    private static final int UNSUPPORTED_IN_PREPARED_STATEMENT = 1295;
+
+    /// The error code of an error packet, or -1 when it is too short to carry one.
+    private static int errorCode(Packet packet) {
+<span class="nc bnc" id="L1165" title="All 2 branches missed.">        if (packet.body.length &lt; 3) {</span>
+<span class="nc" id="L1166">            return -1;</span>
+        }
+<span class="nc" id="L1168">        return (packet.body[1] &amp; 0xff) | (packet.body[2] &amp; 0xff) &lt;&lt; 8;</span>
+    }
+
+    private static IOException errorFrom(Packet packet, String sql) {
+        try {
+<span class="nc" id="L1173">            Reader reader = new Reader(packet.body);</span>
+<span class="nc" id="L1174">            reader.skip(1);</span>
+<span class="nc" id="L1175">            int code = reader.u16();</span>
+<span class="nc" id="L1176">            String state = &quot;&quot;;</span>
+            // body.length &gt; 3 as well: the marker is read at a fixed offset, and an
+            // error packet shorter than that is exactly what a hostile peer sends.
+<span class="nc bnc" id="L1179" title="All 6 branches missed.">            if (reader.remaining() &gt; 0 &amp;&amp; packet.body.length &gt; 3 &amp;&amp; packet.body[3] == '#') {</span>
+<span class="nc" id="L1180">                reader.skip(1);</span>
+<span class="nc" id="L1181">                state = Wire.fromUtf8(reader.bytes(5));</span>
+            }
+<span class="nc" id="L1183">            String message = Wire.fromUtf8(reader.rest());</span>
+<span class="nc" id="L1184">            String text = &quot;MySQL error &quot; + code</span>
+<span class="nc bnc" id="L1185" title="All 4 branches missed.">                    + (state.length() == 0 ? &quot;&quot; : &quot; &quot; + state) + &quot;: &quot; + message</span>
+                    + (sql == null ? &quot;&quot; : &quot; [&quot; + sql + &quot;]&quot;);
+<span class="nc bnc" id="L1187" title="All 2 branches missed.">            return isConcurrencyFailure(code, state) ? SqlPlatform.get().concurrencyFailure(text)</span>
+<span class="nc bnc" id="L1188" title="All 2 branches missed.">                    : isIntegrityViolation(code, state) ? SqlPlatform.get().integrityViolation(text)</span>
+                    : new IOException(text);
+<span class="nc" id="L1190">        } catch (IOException malformed) {</span>
+            // This method BUILDS the exception rather than throwing one, so a
+            // malformed error packet cannot be reported by failing here -- and the
+            // detail is a courtesy anyway. What the caller needs to know is that
+            // the statement failed, which is still true.
+<span class="nc bnc" id="L1195" title="All 2 branches missed.">            return new IOException(&quot;MySQL reported an error in a packet too short to&quot;</span>
+                    + &quot; read&quot; + (sql == null ? &quot;&quot; : &quot; [&quot; + sql + &quot;]&quot;));
+        }
+    }
+
+    /// A cursor over one packet body. MySQL is little endian throughout.
+    private static final class Reader {
+        private final byte[] data;
+        private int at;
+
+<span class="nc" id="L1205">        Reader(byte[] data) {</span>
+<span class="nc" id="L1206">            this.data = data;</span>
+<span class="nc" id="L1207">        }</span>
+
+        int remaining() {
+<span class="nc" id="L1210">            return data.length - at;</span>
+        }
+
+        /// The span about to be read is INSIDE the packet, checked before it is.
+        ///
+        /// Every accessor below indexes the peer's bytes at an offset the peer's
+        /// own fields moved, so a packet whose header is complete and whose body is
+        /// short -- a one-byte greeting will do, before TLS and before anything is
+        /// authenticated -- ran off the end. What came back was
+        /// ArrayIndexOutOfBoundsException, or NegativeArraySizeException from a
+        /// length-encoded count, and neither is an IOException: during setup that
+        /// escaped connect()'s cleanup and leaked the socket, and afterwards it left
+        /// the session desynchronised for whoever borrowed it next.
+        ///
+        /// Checked here rather than at each call site because there are dozens of
+        /// those and one missed is the same bug; a reader that cannot read past its
+        /// own buffer is the property worth having.
+        private void need(int count) throws IOException {
+<span class="nc bnc" id="L1228" title="All 6 branches missed.">            if (count &lt; 0 || at &lt; 0 || count &gt; data.length - at) {</span>
+<span class="nc" id="L1229">                throw new IOException(&quot;A MySQL packet is shorter than its fields claim&quot;);</span>
+            }
+<span class="nc" id="L1231">        }</span>
+
+        void skip(int count) throws IOException {
+<span class="nc" id="L1234">            need(count);</span>
+<span class="nc" id="L1235">            at += count;</span>
+<span class="nc" id="L1236">        }</span>
+
+        int u8() throws IOException {
+<span class="nc" id="L1239">            need(1);</span>
+<span class="nc" id="L1240">            return data[at++] &amp; 0xff;</span>
+        }
+
+        int u16() throws IOException {
+<span class="nc" id="L1244">            need(2);</span>
+<span class="nc" id="L1245">            int value = (data[at] &amp; 0xff) | ((data[at + 1] &amp; 0xff) &lt;&lt; 8);</span>
+<span class="nc" id="L1246">            at += 2;</span>
+<span class="nc" id="L1247">            return value;</span>
+        }
+
+        int i32() throws IOException {
+<span class="nc" id="L1251">            need(4);</span>
+<span class="nc" id="L1252">            int value = (data[at] &amp; 0xff) | ((data[at + 1] &amp; 0xff) &lt;&lt; 8)</span>
+                    | ((data[at + 2] &amp; 0xff) &lt;&lt; 16) | ((data[at + 3] &amp; 0xff) &lt;&lt; 24);
+<span class="nc" id="L1254">            at += 4;</span>
+<span class="nc" id="L1255">            return value;</span>
+        }
+
+        long i64() throws IOException {
+<span class="nc" id="L1259">            need(8);</span>
+<span class="nc" id="L1260">            long value = 0;</span>
+<span class="nc bnc" id="L1261" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; 8 ; iter++) {</span>
+<span class="nc" id="L1262">                value |= ((long) (data[at + iter] &amp; 0xff)) &lt;&lt; (iter * 8);</span>
+            }
+<span class="nc" id="L1264">            at += 8;</span>
+<span class="nc" id="L1265">            return value;</span>
+        }
+
+        byte[] bytes(int count) throws IOException {
+<span class="nc" id="L1269">            need(count);</span>
+<span class="nc" id="L1270">            byte[] out = new byte[count];</span>
+<span class="nc" id="L1271">            System.arraycopy(data, at, out, 0, count);</span>
+<span class="nc" id="L1272">            at += count;</span>
+<span class="nc" id="L1273">            return out;</span>
+        }
+
+        byte[] rest() throws IOException {
+<span class="nc" id="L1277">            return bytes(remaining());</span>
+        }
+
+        String cString() throws IOException {
+<span class="nc" id="L1281">            int end = at;</span>
+<span class="nc bnc" id="L1282" title="All 4 branches missed.">            while (end &lt; data.length &amp;&amp; data[end] != 0) {</span>
+<span class="nc" id="L1283">                end++;</span>
+            }
+            // TERMINATED, not merely run to the end of the packet: a string with no
+            // NUL after it leaves &quot;end&quot; at the length, and the next field would
+            // start past it.
+<span class="nc bnc" id="L1288" title="All 2 branches missed.">            if (end &gt;= data.length) {</span>
+<span class="nc" id="L1289">                throw new IOException(&quot;A MySQL string runs past the end of its packet&quot;);</span>
+            }
+<span class="nc" id="L1291">            String out = Wire.fromUtf8(data, at, end - at);</span>
+<span class="nc" id="L1292">            at = end + 1;</span>
+<span class="nc" id="L1293">            return out;</span>
+        }
+
+        /// A length-encoded integer; 0xfb is the NULL marker, returned as -1.
+        long lengthEncoded() throws IOException {
+<span class="nc" id="L1298">            int first = u8();</span>
+<span class="nc bnc" id="L1299" title="All 2 branches missed.">            if (first &lt; 0xfb) {</span>
+<span class="nc" id="L1300">                return first;</span>
+            }
+<span class="nc bnc" id="L1302" title="All 2 branches missed.">            if (first == 0xfb) {</span>
+<span class="nc" id="L1303">                return -1;</span>
+            }
+<span class="nc bnc" id="L1305" title="All 2 branches missed.">            if (first == 0xfc) {</span>
+<span class="nc" id="L1306">                return u16();</span>
+            }
+<span class="nc bnc" id="L1308" title="All 2 branches missed.">            if (first == 0xfd) {</span>
+<span class="nc" id="L1309">                need(3);</span>
+<span class="nc" id="L1310">                int value = (data[at] &amp; 0xff) | ((data[at + 1] &amp; 0xff) &lt;&lt; 8)</span>
+                        | ((data[at + 2] &amp; 0xff) &lt;&lt; 16);
+<span class="nc" id="L1312">                at += 3;</span>
+<span class="nc" id="L1313">                return value;</span>
+            }
+<span class="nc" id="L1315">            return i64();</span>
+        }
+
+        byte[] lengthEncodedBytes() throws IOException {
+<span class="nc" id="L1319">            long length = lengthEncoded();</span>
+<span class="nc bnc" id="L1320" title="All 2 branches missed.">            if (length &gt; data.length - at) {</span>
+                // Checked as a LONG, before the cast. A count near 2^32 narrows to
+                // a negative int, which bytes() would then hand to new byte[].
+<span class="nc" id="L1323">                throw new IOException(&quot;A MySQL value claims &quot; + length</span>
+                        + &quot; bytes in a packet holding &quot; + (data.length - at));
+            }
+<span class="nc bnc" id="L1326" title="All 2 branches missed.">            return length &lt; 0 ? null : bytes((int) length);</span>
+        }
+
+        /// DATE / DATETIME / TIMESTAMP, returned as an ISO string. A Java date type
+        /// would have to be one the translated runtime also has, and every consumer
+        /// of this data writes it into JSON anyway.
+        String temporal() throws IOException {
+<span class="nc" id="L1333">            int length = u8();</span>
+<span class="nc bnc" id="L1334" title="All 2 branches missed.">            if (length == 0) {</span>
+<span class="nc" id="L1335">                return null;</span>
+            }
+<span class="nc" id="L1337">            int year = u16();</span>
+<span class="nc" id="L1338">            int month = u8();</span>
+<span class="nc" id="L1339">            int day = u8();</span>
+<span class="nc" id="L1340">            StringBuilder out = new StringBuilder();</span>
+<span class="nc" id="L1341">            pad(out, year, 4).append('-');</span>
+<span class="nc" id="L1342">            pad(out, month, 2).append('-');</span>
+<span class="nc" id="L1343">            pad(out, day, 2);</span>
+<span class="nc bnc" id="L1344" title="All 2 branches missed.">            if (length &gt; 4) {</span>
+<span class="nc" id="L1345">                int hour = u8();</span>
+<span class="nc" id="L1346">                int minute = u8();</span>
+<span class="nc" id="L1347">                int second = u8();</span>
+<span class="nc" id="L1348">                out.append(' ');</span>
+<span class="nc" id="L1349">                pad(out, hour, 2).append(':');</span>
+<span class="nc" id="L1350">                pad(out, minute, 2).append(':');</span>
+<span class="nc" id="L1351">                pad(out, second, 2);</span>
+<span class="nc bnc" id="L1352" title="All 2 branches missed.">                if (length &gt; 7) {</span>
+<span class="nc" id="L1353">                    int micros = i32();</span>
+<span class="nc" id="L1354">                    out.append('.');</span>
+<span class="nc" id="L1355">                    pad(out, micros, 6);</span>
+                }
+            }
+<span class="nc" id="L1358">            return out.toString();</span>
+        }
+
+        String time() throws IOException {
+<span class="nc" id="L1362">            int length = u8();</span>
+<span class="nc bnc" id="L1363" title="All 2 branches missed.">            if (length == 0) {</span>
+<span class="nc" id="L1364">                return &quot;00:00:00&quot;;</span>
+            }
+<span class="nc bnc" id="L1366" title="All 2 branches missed.">            boolean negative = u8() != 0;</span>
+<span class="nc" id="L1367">            int days = i32();</span>
+<span class="nc" id="L1368">            int hour = u8();</span>
+<span class="nc" id="L1369">            int minute = u8();</span>
+<span class="nc" id="L1370">            int second = u8();</span>
+<span class="nc" id="L1371">            StringBuilder out = new StringBuilder();</span>
+<span class="nc bnc" id="L1372" title="All 2 branches missed.">            if (negative) {</span>
+<span class="nc" id="L1373">                out.append('-');</span>
+            }
+<span class="nc" id="L1375">            pad(out, days * 24 + hour, 2).append(':');</span>
+<span class="nc" id="L1376">            pad(out, minute, 2).append(':');</span>
+<span class="nc" id="L1377">            pad(out, second, 2);</span>
+<span class="nc bnc" id="L1378" title="All 2 branches missed.">            if (length &gt; 8) {</span>
+<span class="nc" id="L1379">                int micros = i32();</span>
+<span class="nc" id="L1380">                out.append('.');</span>
+<span class="nc" id="L1381">                pad(out, micros, 6);</span>
+            }
+<span class="nc" id="L1383">            return out.toString();</span>
+        }
+
+        private static StringBuilder pad(StringBuilder out, int value, int width) {
+<span class="nc" id="L1387">            String text = String.valueOf(value);</span>
+<span class="nc bnc" id="L1388" title="All 2 branches missed.">            for (int iter = text.length() ; iter &lt; width ; iter++) {</span>
+<span class="nc" id="L1389">                out.append('0');</span>
+            }
+<span class="nc" id="L1391">            return out.append(text);</span>
+        }
+    }
+
+    private static void writeIntLE(ByteArrayOutputStream out, int value) {
+<span class="nc" id="L1396">        out.write(value &amp; 0xff);</span>
+<span class="nc" id="L1397">        out.write((value &gt;&gt; 8) &amp; 0xff);</span>
+<span class="nc" id="L1398">        out.write((value &gt;&gt; 16) &amp; 0xff);</span>
+<span class="nc" id="L1399">        out.write((value &gt;&gt; 24) &amp; 0xff);</span>
+<span class="nc" id="L1400">    }</span>
+
+    private static void writeLongLE(ByteArrayOutputStream out, long value) {
+<span class="nc bnc" id="L1403" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; 8 ; iter++) {</span>
+<span class="nc" id="L1404">            out.write((int) ((value &gt;&gt; (iter * 8)) &amp; 0xff));</span>
+        }
+<span class="nc" id="L1406">    }</span>
+
+    /// A field the protocol ends with a NUL, so the value cannot contain one.
+    ///
+    /// the login packet ends each of its fields with a NUL, which means a NUL inside a value does not truncate
+    /// it -- it ENDS that field and what follows becomes the NEXT one. A database
+    /// name of &quot;admin&quot;, a NUL, &quot;application_name&quot;, a NUL and &quot;allowed.tenant&quot;
+    /// selects the admin database and sets a startup parameter nobody asked for,
+    /// while the string as a whole still passes an application's suffix check on
+    /// the name it thought it was connecting to. A URL carrying %00 decodes to
+    /// exactly that.
+    ///
+    /// Checked HERE rather than at the two fields a review named: this is the
+    /// one place every such field is written, so a field added later is covered
+    /// without anyone remembering to.
+    private static void writeCString(ByteArrayOutputStream out, String value)
+            throws IOException {
+<span class="nc bnc" id="L1423" title="All 4 branches missed.">        if (value != null &amp;&amp; value.indexOf(0) &gt;= 0) {</span>
+<span class="nc" id="L1424">            throw new IOException(&quot;A connection field cannot hold a NUL: the &quot;</span>
+                    + &quot;protocol ends the field there and reads the rest as &quot;
+                    + &quot;another one&quot;);
+        }
+<span class="nc" id="L1428">        byte[] data = Wire.utf8(value);</span>
+<span class="nc" id="L1429">        out.write(data, 0, data.length);</span>
+<span class="nc" id="L1430">        out.write(0);</span>
+<span class="nc" id="L1431">    }</span>
+
+    private static void writeLengthEncoded(ByteArrayOutputStream out, byte[] data) {
+<span class="nc bnc" id="L1434" title="All 2 branches missed.">        int length = data == null ? 0 : data.length;</span>
+<span class="nc bnc" id="L1435" title="All 2 branches missed.">        if (length &lt; 251) {</span>
+<span class="nc" id="L1436">            out.write(length);</span>
+<span class="nc bnc" id="L1437" title="All 2 branches missed.">        } else if (length &lt; 65536) {</span>
+<span class="nc" id="L1438">            out.write(0xfc);</span>
+<span class="nc" id="L1439">            out.write(length &amp; 0xff);</span>
+<span class="nc" id="L1440">            out.write((length &gt;&gt; 8) &amp; 0xff);</span>
+<span class="nc bnc" id="L1441" title="All 2 branches missed.">        } else if (length &lt;= MAX_PACKET_BODY) {</span>
+<span class="nc" id="L1442">            out.write(0xfd);</span>
+<span class="nc" id="L1443">            out.write(length &amp; 0xff);</span>
+<span class="nc" id="L1444">            out.write((length &gt;&gt; 8) &amp; 0xff);</span>
+<span class="nc" id="L1445">            out.write((length &gt;&gt; 16) &amp; 0xff);</span>
+        } else {
+            // 0xfd carries three bytes of length and stops at 0xffffff. A larger
+            // value needs 0xfe and eight, and writing the small form for it sends a
+            // truncated length: the server then reads the rest of the value as the
+            // next thing in the packet. Fragmenting the packet does not help, because
+            // this prefix is inside it.
+<span class="nc" id="L1452">            out.write(0xfe);</span>
+<span class="nc bnc" id="L1453" title="All 2 branches missed.">            for (int iter = 0 ; iter &lt; 8 ; iter++) {</span>
+<span class="nc" id="L1454">                out.write((int) ((long) length &gt;&gt; (8 * iter)) &amp; 0xff);</span>
+            }
+        }
+<span class="nc bnc" id="L1457" title="All 2 branches missed.">        if (length &gt; 0) {</span>
+<span class="nc" id="L1458">            out.write(data, 0, length);</span>
+        }
+<span class="nc" id="L1460">    }</span>
+
+    private static byte[] concat(byte[] a, byte[] b) {
+<span class="nc" id="L1463">        byte[] out = new byte[a.length + b.length];</span>
+<span class="nc" id="L1464">        System.arraycopy(a, 0, out, 0, a.length);</span>
+<span class="nc" id="L1465">        System.arraycopy(b, 0, out, a.length, b.length);</span>
+<span class="nc" id="L1466">        return out;</span>
+    }
+
+    private static byte[] xor(byte[] a, byte[] b) {
+<span class="nc" id="L1470">        byte[] out = new byte[a.length];</span>
+<span class="nc bnc" id="L1471" title="All 2 branches missed.">        for (int iter = 0 ; iter &lt; a.length ; iter++) {</span>
+<span class="nc" id="L1472">            out[iter] = (byte) (a[iter] ^ b[iter % b.length]);</span>
+        }
+<span class="nc" id="L1474">        return out;</span>
+    }
+
+    private static byte[] trimTrailingNul(byte[] data) {
+<span class="nc" id="L1478">        int length = data.length;</span>
+<span class="nc bnc" id="L1479" title="All 4 branches missed.">        while (length &gt; 0 &amp;&amp; data[length - 1] == 0) {</span>
+<span class="nc" id="L1480">            length--;</span>
+        }
+<span class="nc" id="L1482">        byte[] out = new byte[length];</span>
+<span class="nc" id="L1483">        System.arraycopy(data, 0, out, 0, length);</span>
+<span class="nc" id="L1484">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PptxChart.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">PptxChart.java</span></div><h1>PptxChart.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.impl.xml.XmlOut;
+import java.io.IOException;
+
+/// A DrawingML chart part (`ppt/charts/chartN.xml`) for the PPTX writer. Categories and
+/// values are written as literal caches (`c:strLit`, `c:numLit`), so the part needs no
+/// embedded workbook.
+final class PptxChart {
+    private PptxChart() {
+    }
+
+    static void write(XmlOut x, ChartElement c) throws IOException {
+<span class="fc" id="L36">        x.raw(&quot;&lt;?xml version=\&quot;1.0\&quot; encoding=\&quot;UTF-8\&quot; standalone=\&quot;yes\&quot;?&gt;&quot;</span>
+                + &quot;&lt;c:chartSpace xmlns:c=\&quot;http://schemas.openxmlformats.org/drawingml/2006/chart\&quot;&quot;
+                + &quot; xmlns:a=\&quot;http://schemas.openxmlformats.org/drawingml/2006/main\&quot;&quot;
+                + &quot; xmlns:r=\&quot;&quot; + PptxWriter.NS_R + &quot;\&quot;&gt;&quot;
+                + &quot;&lt;c:roundedCorners val=\&quot;0\&quot;/&gt;&lt;c:chart&gt;&quot;);
+<span class="pc bpc" id="L41" title="2 of 4 branches missed.">        boolean titled = c.title != null &amp;&amp; c.title.length() &gt; 0;</span>
+<span class="pc bpc" id="L42" title="1 of 2 branches missed.">        if (titled) {</span>
+<span class="fc" id="L43">            x.raw(&quot;&lt;c:title&gt;&lt;c:tx&gt;&lt;c:rich&gt;&lt;a:bodyPr/&gt;&lt;a:lstStyle/&gt;&lt;a:p&gt;&lt;a:r&gt;&lt;a:t&gt;&quot;)</span>
+<span class="fc" id="L44">                    .text(c.title, false)</span>
+<span class="fc" id="L45">                    .raw(&quot;&lt;/a:t&gt;&lt;/a:r&gt;&lt;/a:p&gt;&lt;/c:rich&gt;&lt;/c:tx&gt;&lt;c:overlay val=\&quot;0\&quot;/&gt;&lt;/c:title&gt;&quot;);</span>
+        }
+<span class="pc bpc" id="L47" title="1 of 2 branches missed.">        x.raw(&quot;&lt;c:autoTitleDeleted&quot;).attr(&quot;val&quot;, titled ? &quot;0&quot; : &quot;1&quot;).raw(&quot;/&gt;&quot;);</span>
+<span class="fc" id="L48">        x.raw(&quot;&lt;c:plotArea&gt;&lt;c:layout/&gt;&quot;);</span>
+<span class="fc" id="L49">        String k = c.kind;</span>
+<span class="fc" id="L50">        boolean axes = true;</span>
+<span class="fc bfc" id="L51" title="All 4 branches covered.">        if (ChartElement.PIE.equals(k) || ChartElement.DOUGHNUT.equals(k)) {</span>
+<span class="fc" id="L52">            axes = false;</span>
+<span class="fc bfc" id="L53" title="All 2 branches covered.">            x.raw(ChartElement.PIE.equals(k) ? &quot;&lt;c:pieChart&gt;&quot; : &quot;&lt;c:doughnutChart&gt;&quot;);</span>
+<span class="fc" id="L54">            x.raw(&quot;&lt;c:varyColors val=\&quot;1\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L55">            series(x, c, false, false, false);</span>
+<span class="fc" id="L56">            x.raw(&quot;&lt;c:firstSliceAng val=\&quot;0\&quot;/&gt;&quot;);</span>
+<span class="fc bfc" id="L57" title="All 2 branches covered.">            x.raw(ChartElement.PIE.equals(k) ? &quot;&lt;/c:pieChart&gt;&quot;</span>
+                    : &quot;&lt;c:holeSize val=\&quot;50\&quot;/&gt;&lt;/c:doughnutChart&gt;&quot;);
+<span class="fc bfc" id="L59" title="All 2 branches covered.">        } else if (ChartElement.LINE.equals(k)) {</span>
+<span class="fc" id="L60">            x.raw(&quot;&lt;c:lineChart&gt;&quot;).raw(grouping(c, &quot;standard&quot;)).raw(&quot;&lt;c:varyColors val=\&quot;0\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L61">            series(x, c, true, true, false);</span>
+<span class="fc" id="L62">            x.raw(&quot;&lt;c:marker val=\&quot;1\&quot;/&gt;&quot;).raw(axisIds()).raw(&quot;&lt;/c:lineChart&gt;&quot;);</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">        } else if (ChartElement.AREA.equals(k)) {</span>
+<span class="fc" id="L64">            x.raw(&quot;&lt;c:areaChart&gt;&quot;).raw(grouping(c, &quot;standard&quot;)).raw(&quot;&lt;c:varyColors val=\&quot;0\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L65">            series(x, c, false, false, false);</span>
+<span class="fc" id="L66">            x.raw(axisIds()).raw(&quot;&lt;/c:areaChart&gt;&quot;);</span>
+<span class="fc bfc" id="L67" title="All 2 branches covered.">        } else if (ChartElement.SCATTER.equals(k)) {</span>
+<span class="fc" id="L68">            x.raw(&quot;&lt;c:scatterChart&gt;&lt;c:scatterStyle val=\&quot;lineMarker\&quot;/&gt;&lt;c:varyColors val=\&quot;0\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L69">            series(x, c, true, true, true);</span>
+<span class="fc" id="L70">            x.raw(axisIds()).raw(&quot;&lt;/c:scatterChart&gt;&quot;);</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">        } else if (ChartElement.RADAR.equals(k)) {</span>
+<span class="fc" id="L72">            x.raw(&quot;&lt;c:radarChart&gt;&lt;c:radarStyle val=\&quot;marker\&quot;/&gt;&lt;c:varyColors val=\&quot;0\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L73">            series(x, c, true, false, false);</span>
+<span class="fc" id="L74">            x.raw(axisIds()).raw(&quot;&lt;/c:radarChart&gt;&quot;);</span>
+        } else {
+<span class="fc" id="L76">            boolean bar = ChartElement.BAR.equals(k);</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">            x.raw(&quot;&lt;c:barChart&gt;&lt;c:barDir&quot;).attr(&quot;val&quot;, bar ? &quot;bar&quot; : &quot;col&quot;).raw(&quot;/&gt;&quot;)</span>
+<span class="fc" id="L78">                    .raw(grouping(c, &quot;clustered&quot;)).raw(&quot;&lt;c:varyColors val=\&quot;0\&quot;/&gt;&quot;);</span>
+<span class="fc" id="L79">            series(x, c, false, false, false);</span>
+<span class="fc" id="L80">            x.raw(&quot;&lt;c:gapWidth val=\&quot;150\&quot;/&gt;&quot;);</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">            if (c.stacked) {</span>
+<span class="fc" id="L82">                x.raw(&quot;&lt;c:overlap val=\&quot;100\&quot;/&gt;&quot;);</span>
+            }
+<span class="fc" id="L84">            x.raw(axisIds()).raw(&quot;&lt;/c:barChart&gt;&quot;);</span>
+        }
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        if (axes) {</span>
+<span class="fc" id="L87">            boolean bar = ChartElement.BAR.equals(k);</span>
+<span class="fc bfc" id="L88" title="All 2 branches covered.">            if (ChartElement.SCATTER.equals(k)) {</span>
+<span class="fc" id="L89">                axis(x, &quot;c:valAx&quot;, 1, 2, &quot;b&quot;, false);</span>
+            } else {
+<span class="fc bfc" id="L91" title="All 2 branches covered.">                axis(x, &quot;c:catAx&quot;, 1, 2, bar ? &quot;l&quot; : &quot;b&quot;, false);</span>
+            }
+<span class="fc bfc" id="L93" title="All 2 branches covered.">            axis(x, &quot;c:valAx&quot;, 2, 1, bar ? &quot;b&quot; : &quot;l&quot;, true);</span>
+        }
+<span class="fc" id="L95">        x.raw(&quot;&lt;/c:plotArea&gt;&quot;);</span>
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">        if (c.legend) {</span>
+<span class="fc" id="L97">            x.raw(&quot;&lt;c:legend&gt;&lt;c:legendPos val=\&quot;r\&quot;/&gt;&lt;c:overlay val=\&quot;0\&quot;/&gt;&lt;/c:legend&gt;&quot;);</span>
+        }
+<span class="fc" id="L99">        x.raw(&quot;&lt;c:plotVisOnly val=\&quot;1\&quot;/&gt;&lt;c:dispBlanksAs val=\&quot;gap\&quot;/&gt;&lt;/c:chart&gt;&lt;/c:chartSpace&gt;&quot;);</span>
+<span class="fc" id="L100">    }</span>
+
+    private static String grouping(ChartElement c, String plain) {
+<span class="fc bfc" id="L103" title="All 2 branches covered.">        return &quot;&lt;c:grouping val=\&quot;&quot; + (c.stacked ? &quot;stacked&quot; : plain) + &quot;\&quot;/&gt;&quot;;</span>
+    }
+
+    private static String axisIds() {
+<span class="fc" id="L107">        return &quot;&lt;c:axId val=\&quot;1\&quot;/&gt;&lt;c:axId val=\&quot;2\&quot;/&gt;&quot;;</span>
+    }
+
+    private static void axis(XmlOut x, String tag, int id, int cross, String pos, boolean grid)
+            throws IOException {
+<span class="fc" id="L112">        x.raw(&quot;&lt;&quot;).raw(tag).raw(&quot;&gt;&lt;c:axId&quot;).attr(&quot;val&quot;, id).raw(&quot;/&gt;&quot;)</span>
+<span class="fc" id="L113">                .raw(&quot;&lt;c:scaling&gt;&lt;c:orientation val=\&quot;minMax\&quot;/&gt;&lt;/c:scaling&gt;&lt;c:delete val=\&quot;0\&quot;/&gt;&quot;)</span>
+<span class="fc" id="L114">                .raw(&quot;&lt;c:axPos&quot;).attr(&quot;val&quot;, pos).raw(&quot;/&gt;&quot;);</span>
+<span class="fc bfc" id="L115" title="All 2 branches covered.">        if (grid) {</span>
+<span class="fc" id="L116">            x.raw(&quot;&lt;c:majorGridlines/&gt;&quot;);</span>
+        }
+<span class="fc" id="L118">        x.raw(&quot;&lt;c:crossAx&quot;).attr(&quot;val&quot;, cross).raw(&quot;/&gt;&lt;/&quot;).raw(tag).raw(&quot;&gt;&quot;);</span>
+<span class="fc" id="L119">    }</span>
+
+    private static void series(XmlOut x, ChartElement c, boolean lineColor, boolean smooth,
+            boolean scatter) throws IOException {
+<span class="pc bpc" id="L123" title="1 of 6 branches missed.">        boolean bar = ChartElement.COLUMN.equals(c.kind) || ChartElement.BAR.equals(c.kind)</span>
+                || c.kind == null;
+<span class="fc bfc" id="L125" title="All 2 branches covered.">        for (int i = 0; i &lt; c.seriesCount(); i++) {</span>
+<span class="fc" id="L126">            x.raw(&quot;&lt;c:ser&gt;&lt;c:idx&quot;).attr(&quot;val&quot;, i).raw(&quot;/&gt;&lt;c:order&quot;).attr(&quot;val&quot;, i)</span>
+<span class="fc" id="L127">                    .raw(&quot;/&gt;&lt;c:tx&gt;&lt;c:v&gt;&quot;).text(name(c.seriesName(i), i), false)</span>
+<span class="fc" id="L128">                    .raw(&quot;&lt;/c:v&gt;&lt;/c:tx&gt;&quot;);</span>
+<span class="fc" id="L129">            int col = c.seriesColor(i);</span>
+<span class="pc bpc" id="L130" title="1 of 2 branches missed.">            if (col &gt;= 0) {</span>
+<span class="nc" id="L131">                String clr = &quot;&lt;a:solidFill&gt;&lt;a:srgbClr val=\&quot;&quot; + PptxWriter.hex(col)</span>
+                        + &quot;\&quot;/&gt;&lt;/a:solidFill&gt;&quot;;
+<span class="nc" id="L133">                x.raw(&quot;&lt;c:spPr&gt;&quot;);</span>
+<span class="nc bnc" id="L134" title="All 2 branches missed.">                if (lineColor) {</span>
+<span class="nc" id="L135">                    x.raw(&quot;&lt;a:ln w=\&quot;28575\&quot;&gt;&quot;).raw(clr).raw(&quot;&lt;/a:ln&gt;&quot;);</span>
+                } else {
+<span class="nc" id="L137">                    x.raw(clr);</span>
+                }
+<span class="nc" id="L139">                x.raw(&quot;&lt;/c:spPr&gt;&quot;);</span>
+            }
+<span class="fc bfc" id="L141" title="All 2 branches covered.">            if (bar) {</span>
+<span class="fc" id="L142">                x.raw(&quot;&lt;c:invertIfNegative val=\&quot;0\&quot;/&gt;&quot;);</span>
+            }
+<span class="fc" id="L144">            double[] v = c.values(i);</span>
+<span class="fc bfc" id="L145" title="All 2 branches covered.">            x.raw(scatter ? &quot;&lt;c:xVal&gt;&quot; : &quot;&lt;c:cat&gt;&quot;);</span>
+<span class="fc" id="L146">            categories(x, c, scatter);</span>
+<span class="fc bfc" id="L147" title="All 2 branches covered.">            x.raw(scatter ? &quot;&lt;/c:xVal&gt;&lt;c:yVal&gt;&quot; : &quot;&lt;/c:cat&gt;&lt;c:val&gt;&quot;);</span>
+<span class="fc" id="L148">            x.raw(&quot;&lt;c:numLit&gt;&lt;c:formatCode&gt;General&lt;/c:formatCode&gt;&lt;c:ptCount&quot;)</span>
+<span class="fc" id="L149">                    .attr(&quot;val&quot;, v.length).raw(&quot;/&gt;&quot;);</span>
+<span class="fc bfc" id="L150" title="All 2 branches covered.">            for (int j = 0; j &lt; v.length; j++) {</span>
+<span class="pc bpc" id="L151" title="2 of 4 branches missed.">                if (!Double.isNaN(v[j]) &amp;&amp; !Double.isInfinite(v[j])) {</span>
+<span class="fc" id="L152">                    x.raw(&quot;&lt;c:pt&quot;).attr(&quot;idx&quot;, j).raw(&quot;&gt;&lt;c:v&gt;&quot;).raw(String.valueOf(v[j]))</span>
+<span class="fc" id="L153">                            .raw(&quot;&lt;/c:v&gt;&lt;/c:pt&gt;&quot;);</span>
+                }
+            }
+<span class="fc bfc" id="L156" title="All 2 branches covered.">            x.raw(&quot;&lt;/c:numLit&gt;&quot;).raw(scatter ? &quot;&lt;/c:yVal&gt;&quot; : &quot;&lt;/c:val&gt;&quot;);</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">            if (smooth) {</span>
+<span class="fc" id="L158">                x.raw(&quot;&lt;c:smooth val=\&quot;0\&quot;/&gt;&quot;);</span>
+            }
+<span class="fc" id="L160">            x.raw(&quot;&lt;/c:ser&gt;&quot;);</span>
+        }
+<span class="fc" id="L162">    }</span>
+
+    private static String name(String n, int i) {
+<span class="pc bpc" id="L165" title="1 of 2 branches missed.">        return n == null ? &quot;Series &quot; + (i + 1) : n;</span>
+    }
+
+    private static void categories(XmlOut x, ChartElement c, boolean numeric) throws IOException {
+<span class="fc" id="L169">        int n = c.categoryCount();</span>
+<span class="fc bfc" id="L170" title="All 2 branches covered.">        double[] nums = numeric ? numbers(c) : null;</span>
+<span class="pc bpc" id="L171" title="1 of 2 branches missed.">        if (nums != null) {</span>
+<span class="nc" id="L172">            x.raw(&quot;&lt;c:numLit&gt;&lt;c:formatCode&gt;General&lt;/c:formatCode&gt;&lt;c:ptCount&quot;).attr(&quot;val&quot;, n)</span>
+<span class="nc" id="L173">                    .raw(&quot;/&gt;&quot;);</span>
+<span class="nc bnc" id="L174" title="All 2 branches missed.">            for (int j = 0; j &lt; n; j++) {</span>
+<span class="nc" id="L175">                x.raw(&quot;&lt;c:pt&quot;).attr(&quot;idx&quot;, j).raw(&quot;&gt;&lt;c:v&gt;&quot;).raw(String.valueOf(nums[j]))</span>
+<span class="nc" id="L176">                        .raw(&quot;&lt;/c:v&gt;&lt;/c:pt&gt;&quot;);</span>
+            }
+<span class="nc" id="L178">            x.raw(&quot;&lt;/c:numLit&gt;&quot;);</span>
+<span class="nc" id="L179">            return;</span>
+        }
+<span class="fc" id="L181">        x.raw(&quot;&lt;c:strLit&gt;&lt;c:ptCount&quot;).attr(&quot;val&quot;, n).raw(&quot;/&gt;&quot;);</span>
+<span class="fc bfc" id="L182" title="All 2 branches covered.">        for (int j = 0; j &lt; n; j++) {</span>
+<span class="fc" id="L183">            String s = c.category(j);</span>
+<span class="pc bpc" id="L184" title="1 of 2 branches missed.">            x.raw(&quot;&lt;c:pt&quot;).attr(&quot;idx&quot;, j).raw(&quot;&gt;&lt;c:v&gt;&quot;).text(s == null ? &quot;&quot; : s, false)</span>
+<span class="fc" id="L185">                    .raw(&quot;&lt;/c:v&gt;&lt;/c:pt&gt;&quot;);</span>
+        }
+<span class="fc" id="L187">        x.raw(&quot;&lt;/c:strLit&gt;&quot;);</span>
+<span class="fc" id="L188">    }</span>
+
+    private static double[] numbers(ChartElement c) {
+<span class="fc" id="L191">        int n = c.categoryCount();</span>
+<span class="fc" id="L192">        double[] d = new double[n];</span>
+<span class="pc bpc" id="L193" title="1 of 2 branches missed.">        for (int j = 0; j &lt; n; j++) {</span>
+<span class="fc" id="L194">            String s = c.category(j);</span>
+<span class="pc bpc" id="L195" title="3 of 6 branches missed.">            if (s == null || s.length() == 0 || !isNumber(s)) {</span>
+<span class="fc" id="L196">                return null;</span>
+            }
+<span class="nc" id="L198">            d[j] = Double.parseDouble(s.trim());</span>
+        }
+<span class="nc" id="L200">        return d;</span>
+    }
+
+    private static boolean isNumber(String s) {
+<span class="fc" id="L204">        String t = s.trim();</span>
+<span class="fc" id="L205">        int digits = 0;</span>
+<span class="pc bpc" id="L206" title="1 of 2 branches missed.">        for (int i = 0; i &lt; t.length(); i++) {</span>
+<span class="fc" id="L207">            char ch = t.charAt(i);</span>
+<span class="pc bpc" id="L208" title="2 of 4 branches missed.">            if (ch &gt;= '0' &amp;&amp; ch &lt;= '9') {</span>
+<span class="nc" id="L209">                digits++;</span>
+<span class="pc bpc" id="L210" title="3 of 6 branches missed.">            } else if (ch != '.' &amp;&amp; !(i == 0 &amp;&amp; ch == '-')) {</span>
+<span class="fc" id="L211">                return false;</span>
+            }
+        }
+<span class="nc bnc" id="L214" title="All 4 branches missed.">        return digits &gt; 0 &amp;&amp; t.indexOf('.') == t.lastIndexOf('.');</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

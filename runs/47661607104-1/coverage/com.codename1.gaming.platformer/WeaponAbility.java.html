@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WeaponAbility.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.gaming.platformer</a> &gt; <span class="el_source">WeaponAbility.java</span></div><h1>WeaponAbility.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+/// Firing on `Input#FIRE`: projectiles (a blaster, a bow) or a melee swing, with a
+/// cooldown, optional ammunition and eight-way aiming from the held directions.
+///
+/// A melee weapon (`speed` 0) is a short-lived projectile that does not move,
+/// placed in front of the actor, so one mechanism covers both.
+@com.codename1.impl.SharedWithBackend
+<span class="fc" id="L32">public class WeaponAbility extends Ability {</span>
+    /// The projectile's art type.
+<span class="fc" id="L34">    public String projectileType = &quot;bullet&quot;;</span>
+    /// Projectile speed, fixed point per tick; 0 makes a melee weapon.
+<span class="fc" id="L36">    public int speed = Fx.of(5);</span>
+    /// Projectile size, fixed point.
+<span class="fc" id="L38">    public int size = Fx.of(4);</span>
+    /// Gravity on the projectile, 0 for straight shots.
+    public int gravity;
+    /// Damage per hit.
+<span class="fc" id="L42">    public int damage = 1;</span>
+    /// Ticks between shots.
+<span class="fc" id="L44">    public int cooldownTicks = 14;</span>
+    /// Ticks a projectile lives (its range).
+<span class="fc" id="L46">    public int lifeTicks = 50;</span>
+    /// Rounds left; negative is unlimited.
+<span class="fc" id="L48">    public int ammo = -1;</span>
+    /// Whether up/down aim the shot diagonally or vertically.
+<span class="fc" id="L50">    public boolean eightWay = true;</span>
+    /// Whether the trigger can be held for automatic fire.
+    public boolean automatic;
+    /// Whether the shot is instant (a laser, a rifle): it travels `range` in
+    /// the tick it is fired, stops at the first solid tile and hits the first
+    /// actor of another team on the way. No projectile is made.
+    public boolean hitscan;
+    /// How far a hitscan shot reaches, fixed point.
+<span class="fc" id="L58">    public int range = Fx.of(160);</span>
+
+    private int cooldown;
+    private int shots;
+
+    @Override
+    public void process(Actor c, PlatformWorld world) {
+<span class="fc bfc" id="L65" title="All 2 branches covered.">        if (cooldown &gt; 0) {</span>
+<span class="fc" id="L66">            cooldown--;</span>
+        }
+<span class="pc bpc" id="L68" title="1 of 2 branches missed.">        boolean trigger = automatic ? c.held(Input.FIRE) : c.pressed(Input.FIRE);</span>
+<span class="pc bpc" id="L69" title="3 of 8 branches missed.">        if (!trigger || cooldown &gt; 0 || ammo == 0 || !c.isAlive()</span>
+<span class="pc bpc" id="L70" title="1 of 2 branches missed.">                || c.getState() == MovementState.CLIMBING) {</span>
+<span class="fc" id="L71">            return;</span>
+        }
+<span class="fc" id="L73">        cooldown = cooldownTicks;</span>
+<span class="pc bpc" id="L74" title="1 of 2 branches missed.">        if (ammo &gt; 0) {</span>
+<span class="nc" id="L75">            ammo--;</span>
+        }
+<span class="fc" id="L77">        Body b = c.getBody();</span>
+<span class="fc" id="L78">        int dx = c.getFacing();</span>
+<span class="fc" id="L79">        int dy = 0;</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        if (eightWay) {</span>
+<span class="fc" id="L81">            int v = Input.vertical(c.getInput());</span>
+<span class="fc" id="L82">            int hdir = Input.horizontal(c.getInput());</span>
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">            if (v != 0) {</span>
+<span class="nc" id="L84">                dy = v;</span>
+<span class="nc" id="L85">                dx = hdir;</span>
+<span class="nc bnc" id="L86" title="All 4 branches missed.">                if (v &gt; 0 &amp;&amp; b.isGrounded()) {</span>
+<span class="nc" id="L87">                    dy = 0;</span>
+<span class="nc" id="L88">                    dx = c.getFacing();</span>
+                }
+            }
+        }
+        int vx;
+        int vy;
+<span class="pc bpc" id="L94" title="2 of 4 branches missed.">        if (dx != 0 &amp;&amp; dy != 0) {</span>
+<span class="nc" id="L95">            int diag = Fx.mul(speed, 46341);</span>
+<span class="nc" id="L96">            vx = dx * diag;</span>
+<span class="nc" id="L97">            vy = dy * diag;</span>
+<span class="nc" id="L98">        } else {</span>
+<span class="fc" id="L99">            vx = dx * speed;</span>
+<span class="fc" id="L100">            vy = dy * speed;</span>
+        }
+        int px;
+<span class="fc" id="L103">        int py = b.y + b.h / 2 - size / 2;</span>
+<span class="pc bpc" id="L104" title="1 of 2 branches missed.">        if (speed == 0) {</span>
+<span class="nc bnc" id="L105" title="All 2 branches missed.">            px = dx &gt;= 0 ? b.x + b.w : b.x - size;</span>
+<span class="nc" id="L106">            py = b.y + (b.h - size) / 2;</span>
+        } else {
+<span class="fc" id="L108">            px = b.x + b.w / 2 - size / 2 + dx * (b.w / 2);</span>
+        }
+<span class="fc" id="L110">        shots++;</span>
+<span class="fc bfc" id="L111" title="All 2 branches covered.">        if (hitscan) {</span>
+<span class="fc" id="L112">            fireHitscan(c, world, b, dx, dy);</span>
+<span class="fc" id="L113">            return;</span>
+        }
+<span class="fc" id="L115">        Projectile p = new Projectile(c.getId() + &quot;#&quot; + shots, projectileType, px, py, size, vx, vy,</span>
+<span class="fc" id="L116">                gravity, c.getTeam(), damage, lifeTicks);</span>
+<span class="fc" id="L117">        world.addEntity(p);</span>
+<span class="fc" id="L118">        world.emit(WorldEvent.FIRE, px, py, c.getId(), projectileType);</span>
+<span class="fc" id="L119">    }</span>
+
+    private void fireHitscan(Actor c, PlatformWorld world, Body b, int dx, int dy) {
+<span class="fc" id="L122">        int ox = b.x + b.w / 2;</span>
+<span class="fc" id="L123">        int oy = b.y + b.h / 2;</span>
+<span class="fc" id="L124">        int stepLen = Math.max(Fx.ONE, world.getGrid().getTileSize() / 4);</span>
+<span class="fc" id="L125">        int sx = dx * stepLen;</span>
+<span class="fc" id="L126">        int sy = dy * stepLen;</span>
+<span class="pc bpc" id="L127" title="2 of 4 branches missed.">        if (dx != 0 &amp;&amp; dy != 0) {</span>
+<span class="nc" id="L128">            sx = Fx.mul(sx, 46341);</span>
+<span class="nc" id="L129">            sy = Fx.mul(sy, 46341);</span>
+        }
+<span class="fc" id="L131">        int x = ox;</span>
+<span class="fc" id="L132">        int y = oy;</span>
+<span class="fc" id="L133">        int steps = Math.max(1, range / stepLen);</span>
+<span class="fc" id="L134">        java.util.List&lt;Actor&gt; actors = world.getActors();</span>
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">        for (int i = 0; i &lt; steps; i++) {</span>
+<span class="fc" id="L136">            x += sx;</span>
+<span class="fc" id="L137">            y += sy;</span>
+<span class="fc bfc" id="L138" title="All 2 branches covered.">            if (world.getGrid().blocked(x - Fx.ONE, y - Fx.ONE, 2 * Fx.ONE, 2 * Fx.ONE)) {</span>
+<span class="fc" id="L139">                break;</span>
+            }
+<span class="fc bfc" id="L141" title="All 2 branches covered.">            for (int k = 0; k &lt; actors.size(); k++) {</span>
+<span class="fc" id="L142">                Actor a = actors.get(k);</span>
+<span class="pc bpc" id="L143" title="2 of 6 branches missed.">                if (a != c &amp;&amp; a.isAlive() &amp;&amp; a.getTeam() != c.getTeam() // NOPMD CompareObjectsWithEquals - identity</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">                        &amp;&amp; a.getBody().overlaps(x - Fx.ONE, y - Fx.ONE, 2 * Fx.ONE, 2 * Fx.ONE)) {</span>
+<span class="fc" id="L145">                    world.damage(a, damage, ox);</span>
+<span class="fc" id="L146">                    world.emit(WorldEvent.FIRE, ox, oy, c.getId(), projectileType + &quot;:&quot; + (x &gt;&gt; 16) + &quot;,&quot; + (y &gt;&gt; 16));</span>
+<span class="fc" id="L147">                    return;</span>
+                }
+            }
+        }
+<span class="fc" id="L151">        world.emit(WorldEvent.FIRE, ox, oy, c.getId(), projectileType + &quot;:&quot; + (x &gt;&gt; 16) + &quot;,&quot; + (y &gt;&gt; 16));</span>
+<span class="fc" id="L152">    }</span>
+
+    @Override
+    public long hashState(long h) {
+<span class="fc" id="L156">        return mix(mix(mix(h, cooldown), ammo), shots);</span>
+    }
+
+    @Override
+    public void reset() {
+        // Ammo carries over a death; only the trigger cools.
+<span class="fc" id="L162">        cooldown = 0;</span>
+<span class="fc" id="L163">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

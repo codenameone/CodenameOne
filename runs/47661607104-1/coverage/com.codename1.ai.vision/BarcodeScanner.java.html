@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>BarcodeScanner.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ai.vision</a> &gt; <span class="el_source">BarcodeScanner.java</span></div><h1>BarcodeScanner.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ai.vision;
+
+import java.util.Arrays;
+
+/// Decodes barcodes and QR codes out of a still image or a camera frame.
+///
+/// Scanning a picture the user already has:
+///
+/// ```java
+/// BarcodeScanner scanner = new BarcodeScanner();
+/// if (!scanner.isSupported()) {
+///     ToastBar.showErrorMessage(&quot;This device cannot decode barcodes&quot;);
+///     scanner.close();
+///     return;
+/// }
+/// scanner.process(VisionImage.fromFile(photoPath)).ready(codes -&gt; {
+///     for (Barcode code : codes) {
+///         Log.p(code.getFormat() + &quot;: &quot; + code.getValue());
+///     }
+///     scanner.close();
+/// }).except(error -&gt; {
+///     Log.e(error);
+///     scanner.close();
+/// });
+/// ```
+///
+/// For scanning with the camera there is usually no reason to wire this up
+/// yourself. {@link CodeScanner#scan()} is a whole scanner screen in one call,
+/// and {@link VisionCameraView} embeds the live preview in a form of your own:
+///
+/// ```java
+/// VisionCameraView&lt;Barcode[]&gt; view =
+///         new VisionCameraView&lt;Barcode[]&gt;(new BarcodeScanner());
+/// view.setListener(new VisionPipelineListener&lt;Barcode[]&gt;() {
+///     public void result(Barcode[] codes, VisionImage source) {
+///         if (codes.length &gt; 0) {
+///             found(codes[0]);
+///         }
+///     }
+///     public void error(Throwable error) {
+///         Log.e(error);
+///     }
+/// });
+/// ```
+///
+/// Create one analyzer and reuse it for a sequence of images; it keeps the
+/// native detector alive between calls. Close it when you are finished.
+///
+/// A PDF417 is reported only once two frames have read it identically, since
+/// one printed with little error correction (level 0, as on many payment
+/// slips) misreads into plausible wrong payloads; see
+/// {@link VisionOptions#strictBarcodes(boolean)} to change that. This default
+/// applies to camera frames ({@link VisionImage#fromCameraFrame}, and every
+/// frame a {@link VisionCameraView} or {@link VisionPipeline} analyzes); a still
+/// image is reported as decoded.
+public final class BarcodeScanner extends AbstractVisionAnalyzer&lt;Barcode[]&gt; {
+    /// In strict mode, the codes of the last frame that had any, waiting for a
+    /// later frame to confirm them.
+    private Barcode[] pending;
+    /// Frames since {@link #pending} was last refreshed by a frame holding a
+    /// code that needs confirming.
+    private int pendingAge;
+    /// How many frames without such a code a pending read survives: enough
+    /// for a few blurred frames, few enough that a code read once and then
+    /// brought back much later still needs two fresh reads.
+    private static final int PENDING_FRAMES = 15;
+
+    /// Creates an analyzer using the platform default backend and options.
+    /// @see VisionOptions
+    public BarcodeScanner() {
+<span class="fc" id="L93">        this(null);</span>
+<span class="fc" id="L94">    }</span>
+
+    /// Creates a reusable analyzer with explicit backend and result options.
+    /// @param options configuration captured by this analyzer; {@code null}
+    ///        uses defaults
+    public BarcodeScanner(VisionOptions options) {
+<span class="fc" id="L100">        super(VisionFeature.BARCODE_SCANNING, options);</span>
+<span class="fc" id="L101">    }</span>
+
+    @Override
+    Object filter(Object value, VisionImage image) {
+<span class="fc bfc" id="L105" title="All 2 branches covered.">        if (!(value instanceof Barcode[])) {</span>
+<span class="fc" id="L106">            return value;</span>
+        }
+<span class="fc" id="L108">        Barcode[] codes = (Barcode[]) value;</span>
+<span class="fc" id="L109">        VisionOptions o = options();</span>
+        // The PDF417 default is for a camera stream, where the next frame is
+        // a moment away. A still image is one read: it is reported as decoded
+        // and leaves the pending read alone. An explicit strictBarcodes(true)
+        // holds stills too, as documented there.
+<span class="pc bpc" id="L114" title="1 of 4 branches missed.">        boolean stream = image != null &amp;&amp; image.isCameraFrame();</span>
+<span class="fc bfc" id="L115" title="All 4 branches covered.">        if (!stream &amp;&amp; !o.isStrictBarcodes()) {</span>
+<span class="fc" id="L116">            return codes;</span>
+        }
+<span class="fc" id="L118">        int kept = 0;</span>
+<span class="fc" id="L119">        int strictCount = 0;</span>
+<span class="fc" id="L120">        boolean[] keep = new boolean[codes.length];</span>
+<span class="fc bfc" id="L121" title="All 2 branches covered.">        for (int i = 0; i &lt; codes.length; i++) {</span>
+<span class="fc" id="L122">            Barcode c = codes[i];</span>
+<span class="pc bpc" id="L123" title="1 of 2 branches missed.">            if (c == null) {</span>
+<span class="nc" id="L124">                continue;</span>
+            }
+<span class="fc bfc" id="L126" title="All 2 branches covered.">            if (!o.isStrictBarcode(c.getFormat())) {</span>
+<span class="fc" id="L127">                keep[i] = true;</span>
+            } else {
+<span class="fc" id="L129">                strictCount++;</span>
+<span class="pc bpc" id="L130" title="1 of 4 branches missed.">                keep[i] = c.getValue() != null &amp;&amp; pending != null</span>
+<span class="fc bfc" id="L131" title="All 2 branches covered.">                        &amp;&amp; confirmedBy(pending, c);</span>
+            }
+<span class="fc bfc" id="L133" title="All 2 branches covered.">            if (keep[i]) {</span>
+<span class="fc" id="L134">                kept++;</span>
+            }
+        }
+        // Only codes that need confirming are remembered, and only a frame
+        // that has one replaces them: a QR code decoding alone in between
+        // must not push out the PDF417 waiting for its second read. A frame
+        // with no such code keeps the pending read for the same reason, for
+        // PENDING_FRAMES frames. This runs on the EDT, where the analysis
+        // result is delivered, so it needs no lock.
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        if (strictCount == 0) {</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">            if (pending != null) {</span>
+<span class="fc" id="L145">                pendingAge++;</span>
+<span class="fc bfc" id="L146" title="All 2 branches covered.">                if (pendingAge &gt; PENDING_FRAMES) {</span>
+<span class="fc" id="L147">                    pending = null;</span>
+                }
+            }
+        } else {
+<span class="fc" id="L151">            pendingAge = 0;</span>
+<span class="fc" id="L152">            Barcode[] next = new Barcode[strictCount];</span>
+<span class="fc" id="L153">            int n = 0;</span>
+<span class="fc bfc" id="L154" title="All 2 branches covered.">            for (Barcode c : codes) {</span>
+<span class="pc bpc" id="L155" title="1 of 4 branches missed.">                if (c != null &amp;&amp; o.isStrictBarcode(c.getFormat())) {</span>
+<span class="fc" id="L156">                    next[n++] = c;</span>
+                }
+            }
+<span class="fc" id="L159">            pending = next;</span>
+        }
+<span class="fc bfc" id="L161" title="All 2 branches covered.">        if (kept == codes.length) {</span>
+<span class="fc" id="L162">            return codes;</span>
+        }
+<span class="fc" id="L164">        Barcode[] out = new Barcode[kept];</span>
+<span class="fc" id="L165">        int n = 0;</span>
+<span class="fc bfc" id="L166" title="All 2 branches covered.">        for (int i = 0; i &lt; codes.length; i++) {</span>
+<span class="pc bpc" id="L167" title="1 of 2 branches missed.">            if (keep[i]) {</span>
+<span class="nc" id="L168">                out[n++] = codes[i];</span>
+            }
+        }
+<span class="fc" id="L171">        return out;</span>
+    }
+
+    private static boolean confirmedBy(Barcode[] previous, Barcode code) {
+<span class="fc bfc" id="L175" title="All 2 branches covered.">        for (Barcode p : previous) {</span>
+<span class="pc bpc" id="L176" title="1 of 4 branches missed.">            if (p != null &amp;&amp; sameRead(p, code)) {</span>
+<span class="fc" id="L177">                return true;</span>
+            }
+        }
+<span class="fc" id="L180">        return false;</span>
+    }
+
+    /// Whether two reads carry the same payload. The raw bytes are compared
+    /// when both have them, since two different byte sequences can decode to
+    /// one string in a lossy charset.
+    static boolean sameRead(Barcode a, Barcode b) {
+<span class="pc bpc" id="L187" title="1 of 4 branches missed.">        if (a.getValue() == null || !a.getValue().equals(b.getValue())</span>
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">                || !String.valueOf(a.getFormat()).equals(String.valueOf(b.getFormat()))) {</span>
+<span class="fc" id="L189">            return false;</span>
+        }
+<span class="fc" id="L191">        byte[] ra = a.getRawBytes();</span>
+<span class="fc" id="L192">        byte[] rb = b.getRawBytes();</span>
+<span class="pc bpc" id="L193" title="1 of 6 branches missed.">        return ra == null || rb == null || Arrays.equals(ra, rb);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,322 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Indicators.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.indicator</a> &gt; <span class="el_source">Indicators.java</span></div><h1>Indicators.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.indicator;
+
+import com.codename1.ui.chart.series.CandlestickSeries;
+import com.codename1.ui.chart.series.LineSeries;
+import com.codename1.ui.chart.series.XYSeries;
+
+/// Technical indicators computed from price arrays.
+///
+/// Every method returns arrays as long as its input. Values before the indicator has enough
+/// history are `NaN`, which line series draw as a gap, so an indicator lines up with its prices
+/// index for index.
+///
+/// ```java
+/// double[] open = {10, 11, 12, 11, 13}, high = {12, 13, 14, 13, 15};
+/// double[] low = {9, 10, 11, 10, 12}, close = {11, 12, 11, 13, 14};
+/// CandlestickSeries prices = new CandlestickSeries(&quot;ACME&quot;).setOhlc(null, open, high, low, close);
+/// Chart chart = new Chart();
+/// chart.addSeries(prices);
+/// chart.addSeries(Indicators.line(&quot;SMA 3&quot;, prices, Indicators.sma(close, 3)));
+/// double[][] bb = Indicators.bollinger(close, 3, 2);
+/// ```
+public final class Indicators {
+    private Indicators() {
+    }
+
+    /// The simple moving average.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the values
+    ///
+    /// - `period`: the window length
+    ///
+    /// #### Returns
+    ///
+    /// the average of each window, `NaN` for the first `period - 1` values
+    public static double[] sma(double[] v, int period) {
+<span class="fc" id="L60">        checkPeriod(period);</span>
+<span class="fc" id="L61">        double[] out = new double[v.length];</span>
+        // a running sum with Neumaier compensation: a huge value entering and leaving the window
+        // must not take the small values summed beside it along, so the bits each addition
+        // rounds away are kept in comp and added back
+<span class="fc" id="L65">        double sum = 0;</span>
+<span class="fc" id="L66">        double comp = 0;</span>
+        // gap (non-finite) values in the window; while there is one the average is NaN, and it recovers once the
+        // gap leaves the window because the gap was never added to the sum
+<span class="fc" id="L69">        int gaps = 0;</span>
+<span class="fc bfc" id="L70" title="All 2 branches covered.">        for (int i = 0; i &lt; v.length; i++) {</span>
+<span class="fc" id="L71">            double x = v[i];</span>
+<span class="fc bfc" id="L72" title="All 2 branches covered.">            if (!gap(x)) {</span>
+<span class="fc" id="L73">                double t = sum + x;</span>
+<span class="fc bfc" id="L74" title="All 2 branches covered.">                comp += Math.abs(sum) &gt;= Math.abs(x) ? (sum - t) + x : (x - t) + sum;</span>
+<span class="fc" id="L75">                sum = t;</span>
+<span class="fc" id="L76">            } else {</span>
+<span class="fc" id="L77">                gaps++;</span>
+            }
+<span class="fc bfc" id="L79" title="All 2 branches covered.">            if (i &gt;= period) {</span>
+<span class="fc" id="L80">                double old = v[i - period];</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">                if (!gap(old)) {</span>
+<span class="fc" id="L82">                    double t = sum - old;</span>
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">                    comp += Math.abs(sum) &gt;= Math.abs(old) ? (sum - t) - old : (-old - t) + sum;</span>
+<span class="fc" id="L84">                    sum = t;</span>
+<span class="fc" id="L85">                } else {</span>
+<span class="fc" id="L86">                    gaps--;</span>
+                }
+            }
+<span class="fc bfc" id="L89" title="All 4 branches covered.">            out[i] = i &gt;= period - 1 &amp;&amp; gaps == 0 ? (sum + comp) / period : Double.NaN;</span>
+        }
+<span class="fc" id="L91">        return out;</span>
+    }
+
+    /// The exponential moving average, seeded with the simple average of the first window.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the values
+    ///
+    /// - `period`: the window length
+    ///
+    /// #### Returns
+    ///
+    /// the average, `NaN` for the first `period - 1` values
+    public static double[] ema(double[] v, int period) {
+<span class="fc" id="L106">        checkPeriod(period);</span>
+<span class="fc" id="L107">        double[] out = new double[v.length];</span>
+<span class="fc" id="L108">        double k = 2.0 / (period + 1);</span>
+<span class="fc" id="L109">        double prev = Double.NaN;</span>
+<span class="fc" id="L110">        double seed = 0;</span>
+<span class="fc" id="L111">        int seen = 0;</span>
+<span class="fc bfc" id="L112" title="All 2 branches covered.">        for (int i = 0; i &lt; v.length; i++) {</span>
+<span class="fc" id="L113">            double x = v[i];</span>
+<span class="fc bfc" id="L114" title="All 2 branches covered.">            if (gap(x)) {</span>
+                // a gap (NaN or infinite) is NaN like every other indicator's; the average resumes from where it was
+<span class="fc" id="L116">                out[i] = Double.NaN;</span>
+<span class="fc" id="L117">                continue;</span>
+            }
+<span class="fc bfc" id="L119" title="All 2 branches covered.">            if (seen &lt; period) {</span>
+<span class="fc" id="L120">                seed += x;</span>
+<span class="fc" id="L121">                seen++;</span>
+<span class="fc bfc" id="L122" title="All 2 branches covered.">                if (seen == period) {</span>
+<span class="fc" id="L123">                    prev = seed / period;</span>
+                }
+<span class="fc" id="L125">                out[i] = prev;</span>
+<span class="fc" id="L126">                continue;</span>
+            }
+<span class="fc" id="L128">            prev = x * k + prev * (1 - k);</span>
+<span class="fc" id="L129">            out[i] = prev;</span>
+        }
+<span class="fc" id="L131">        return out;</span>
+    }
+
+    /// Bollinger bands: a simple moving average with bands a number of standard deviations away.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the values
+    ///
+    /// - `period`: the window length, 20 is customary
+    ///
+    /// - `deviations`: the band width in standard deviations, 2 is customary
+    ///
+    /// #### Returns
+    ///
+    /// `{middle, upper, lower}`
+    public static double[][] bollinger(double[] v, int period, double deviations) {
+<span class="fc" id="L148">        checkPeriod(period);</span>
+<span class="fc" id="L149">        double[] mid = sma(v, period);</span>
+<span class="fc" id="L150">        double[] up = new double[v.length];</span>
+<span class="fc" id="L151">        double[] lo = new double[v.length];</span>
+<span class="fc bfc" id="L152" title="All 2 branches covered.">        for (int i = 0; i &lt; v.length; i++) {</span>
+<span class="fc bfc" id="L153" title="All 2 branches covered.">            if (gap(mid[i])) {</span>
+<span class="fc" id="L154">                up[i] = Double.NaN;</span>
+<span class="fc" id="L155">                lo[i] = Double.NaN;</span>
+<span class="fc" id="L156">                continue;</span>
+            }
+<span class="fc" id="L158">            double ss = 0;</span>
+<span class="fc bfc" id="L159" title="All 2 branches covered.">            for (int j = i - period + 1; j &lt;= i; j++) {</span>
+<span class="fc" id="L160">                double d = v[j] - mid[i];</span>
+<span class="fc" id="L161">                ss += d * d;</span>
+            }
+<span class="fc" id="L163">            double sd = Math.sqrt(ss / period);</span>
+<span class="fc" id="L164">            up[i] = mid[i] + deviations * sd;</span>
+<span class="fc" id="L165">            lo[i] = mid[i] - deviations * sd;</span>
+        }
+<span class="fc" id="L167">        return new double[][]{mid, up, lo};</span>
+    }
+
+    /// The relative strength index with Wilder smoothing, between 0 and 100.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the closing prices
+    ///
+    /// - `period`: the window length, 14 is customary
+    ///
+    /// #### Returns
+    ///
+    /// the index, `NaN` for the first `period` values
+    public static double[] rsi(double[] v, int period) {
+<span class="fc" id="L182">        checkPeriod(period);</span>
+<span class="fc" id="L183">        double[] out = new double[v.length];</span>
+<span class="fc" id="L184">        double gain = 0;</span>
+<span class="fc" id="L185">        double loss = 0;</span>
+        // consecutive valid changes since the start or the last gap; a gap restarts the seeding, so
+        // the output is NaN until `period` changes past it are known, never a blend across it
+<span class="fc" id="L188">        int valid = 0;</span>
+<span class="fc bfc" id="L189" title="All 2 branches covered.">        for (int i = 0; i &lt; v.length; i++) {</span>
+<span class="fc bfc" id="L190" title="All 2 branches covered.">            double ch = i == 0 ? Double.NaN : v[i] - v[i - 1];</span>
+<span class="fc bfc" id="L191" title="All 2 branches covered.">            if (gap(ch)) {</span>
+<span class="fc" id="L192">                out[i] = Double.NaN;</span>
+<span class="fc" id="L193">                valid = 0;</span>
+<span class="fc" id="L194">                gain = 0;</span>
+<span class="fc" id="L195">                loss = 0;</span>
+<span class="fc" id="L196">                continue;</span>
+            }
+<span class="fc bfc" id="L198" title="All 2 branches covered.">            double g = ch &gt; 0 ? ch : 0;</span>
+<span class="fc bfc" id="L199" title="All 2 branches covered.">            double l = ch &lt; 0 ? -ch : 0;</span>
+<span class="fc" id="L200">            valid++;</span>
+<span class="fc bfc" id="L201" title="All 2 branches covered.">            if (valid &lt;= period) {</span>
+<span class="fc" id="L202">                gain += g;</span>
+<span class="fc" id="L203">                loss += l;</span>
+<span class="fc bfc" id="L204" title="All 2 branches covered.">                if (valid &lt; period) {</span>
+<span class="fc" id="L205">                    out[i] = Double.NaN;</span>
+<span class="fc" id="L206">                    continue;</span>
+                }
+<span class="fc" id="L208">                gain /= period;</span>
+<span class="fc" id="L209">                loss /= period;</span>
+            } else {
+<span class="fc" id="L211">                gain = (gain * (period - 1) + g) / period;</span>
+<span class="fc" id="L212">                loss = (loss * (period - 1) + l) / period;</span>
+            }
+<span class="fc bfc" id="L214" title="All 2 branches covered.">            if (loss == 0) {</span>
+                // a flat market has neither strength nor weakness: the neutral midpoint, not 100
+<span class="fc bfc" id="L216" title="All 2 branches covered.">                out[i] = gain == 0 ? 50 : 100;</span>
+            } else {
+<span class="fc" id="L218">                out[i] = 100 - 100 / (1 + gain / loss);</span>
+            }
+        }
+<span class="fc" id="L221">        return out;</span>
+    }
+
+    /// Moving average convergence divergence.
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the closing prices
+    ///
+    /// - `fast`: the fast EMA period, 12 is customary
+    ///
+    /// - `slow`: the slow EMA period, 26 is customary
+    ///
+    /// - `signal`: the signal EMA period, 9 is customary
+    ///
+    /// #### Returns
+    ///
+    /// `{macd, signal, histogram}`
+    public static double[][] macd(double[] v, int fast, int slow, int signal) {
+<span class="fc" id="L240">        checkPeriod(fast);</span>
+<span class="fc" id="L241">        checkPeriod(slow);</span>
+<span class="fc" id="L242">        checkPeriod(signal);</span>
+<span class="fc" id="L243">        double[] f = ema(v, fast);</span>
+<span class="fc" id="L244">        double[] s = ema(v, slow);</span>
+<span class="fc" id="L245">        double[] m = new double[v.length];</span>
+<span class="fc" id="L246">        int first = -1;</span>
+<span class="fc bfc" id="L247" title="All 2 branches covered.">        for (int i = 0; i &lt; v.length; i++) {</span>
+<span class="fc" id="L248">            m[i] = f[i] - s[i];</span>
+<span class="fc bfc" id="L249" title="All 4 branches covered.">            if (first &lt; 0 &amp;&amp; !gap(m[i])) {</span>
+<span class="fc" id="L250">                first = i;</span>
+            }
+        }
+<span class="fc" id="L253">        double[] sig = new double[v.length];</span>
+<span class="fc bfc" id="L254" title="All 2 branches covered.">        for (int i = 0; i &lt; v.length; i++) {</span>
+<span class="fc" id="L255">            sig[i] = Double.NaN;</span>
+        }
+<span class="pc bpc" id="L257" title="1 of 2 branches missed.">        if (first &gt;= 0) {</span>
+<span class="fc" id="L258">            double[] tail = new double[v.length - first];</span>
+<span class="fc" id="L259">            System.arraycopy(m, first, tail, 0, tail.length);</span>
+<span class="fc" id="L260">            double[] e = ema(tail, signal);</span>
+<span class="fc" id="L261">            System.arraycopy(e, 0, sig, first, e.length);</span>
+        }
+<span class="fc" id="L263">        double[] hist = new double[v.length];</span>
+<span class="fc bfc" id="L264" title="All 2 branches covered.">        for (int i = 0; i &lt; v.length; i++) {</span>
+<span class="fc" id="L265">            hist[i] = m[i] - sig[i];</span>
+        }
+<span class="fc" id="L267">        return new double[][]{m, sig, hist};</span>
+    }
+
+    /// The closing prices of a candlestick series.
+    ///
+    /// #### Parameters
+    ///
+    /// - `prices`: the series
+    ///
+    /// #### Returns
+    ///
+    /// a new array of closes
+    public static double[] closes(CandlestickSeries prices) {
+<span class="nc" id="L280">        double[] out = new double[prices.size()];</span>
+<span class="nc bnc" id="L281" title="All 2 branches missed.">        for (int i = 0; i &lt; out.length; i++) {</span>
+<span class="nc" id="L282">            out[i] = prices.getClose(i);</span>
+        }
+<span class="nc" id="L284">        return out;</span>
+    }
+
+    /// A line series of indicator values that shares the x values of `source`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the series name
+    ///
+    /// - `source`: the series whose x values to reuse
+    ///
+    /// - `values`: the indicator values, parallel to the source
+    ///
+    /// #### Returns
+    ///
+    /// a new line series
+    public static LineSeries line(String name, XYSeries source, double[] values) {
+<span class="nc" id="L301">        double[] x = new double[values.length];</span>
+<span class="nc bnc" id="L302" title="All 2 branches missed.">        for (int i = 0; i &lt; x.length; i++) {</span>
+<span class="nc bnc" id="L303" title="All 2 branches missed.">            x[i] = i &lt; source.size() ? source.getX(i) : i;</span>
+        }
+<span class="nc" id="L305">        LineSeries s = new LineSeries(name);</span>
+<span class="nc" id="L306">        s.setData(x, values);</span>
+<span class="nc" id="L307">        return s;</span>
+    }
+
+    /// True for a value that is a gap: NaN or infinite. An infinity added to a running sum would
+    /// poison every later output, so it is skipped exactly as NaN is.
+    private static boolean gap(double v) {
+<span class="fc bfc" id="L313" title="All 4 branches covered.">        return v != v || Double.isInfinite(v);</span>
+    }
+
+    private static void checkPeriod(int period) {
+<span class="fc bfc" id="L317" title="All 2 branches covered.">        if (period &lt; 1) {</span>
+<span class="fc" id="L318">            throw new IllegalArgumentException(&quot;An indicator period must be at least 1, got &quot; + period);</span>
+        }
+<span class="fc" id="L320">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

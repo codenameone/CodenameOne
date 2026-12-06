@@ -1,0 +1,268 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TouchSelection.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.editor</a> &gt; <span class="el_source">TouchSelection.java</span></div><h1>TouchSelection.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.ui.editor;
+
+import com.codename1.ui.Component;
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+
+/// The touch selection chrome a text editor shows after a long press: a draggable handle at
+/// each end of the selection and a context toolbar with Copy, Cut, Paste and Select All.
+///
+/// The editor keeps the selection; this class only paints the chrome and says what a press
+/// landed on. `EditorView` and the word processing `DocumentView` share it, so both editors
+/// look and behave the same under a finger.
+///
+/// The host shows the chrome with `setShown(true)` after a long press selects a word, calls
+/// `paint` after painting its content while a selection exists, and hands every press to
+/// `press` before handling it itself.
+public final class TouchSelection {
+    /// `press` hit nothing; the chrome was dismissed.
+    public static final int MISSED = 0;
+
+    /// `press` hit a toolbar button, whose action the host has already run.
+    public static final int TOOLBAR = 1;
+
+    /// `press` grabbed the handle at the start of the selection.
+    public static final int START_HANDLE = 2;
+
+    /// `press` grabbed the handle at the end of the selection.
+    public static final int END_HANDLE = 3;
+
+    /// Toolbar action: copy the selection.
+    public static final int COPY = 0;
+
+    /// Toolbar action: cut the selection.
+    public static final int CUT = 1;
+
+    /// Toolbar action: paste over the selection.
+    public static final int PASTE = 2;
+
+    /// Toolbar action: select everything.
+    public static final int SELECT_ALL = 3;
+
+<span class="fc" id="L65">    private static final String[] LABELS = {&quot;Copy&quot;, &quot;Cut&quot;, &quot;Paste&quot;, &quot;Select All&quot;};</span>
+    private static final int COLOR = 0x1a73e8;
+
+    /// What the chrome needs from the editor it decorates.
+    public interface Host {
+        /// Where an end of the selection is, in coordinates relative to the editor's own
+        /// origin.
+        ///
+        /// #### Parameters
+        ///
+        /// - `start`: true for the start of the selection, false for its end
+        ///
+        /// #### Returns
+        ///
+        /// `{x, top, height}` of the caret at that end
+        int[] edgeRect(boolean start);
+
+        /// Whether Cut and Paste are offered.
+        ///
+        /// #### Returns
+        ///
+        /// true when the content can be changed
+        boolean canEdit();
+
+        /// Runs a toolbar action.
+        ///
+        /// #### Parameters
+        ///
+        /// - `action`: `COPY`, `CUT`, `PASTE` or `SELECT_ALL`
+        void toolbarAction(int action);
+
+        /// The font the toolbar labels are drawn in and the handles are sized from.
+        ///
+        /// #### Returns
+        ///
+        /// the font
+        Font chromeFont();
+    }
+
+    private final Host host;
+    private boolean shown;
+    private int[] startHandle;
+    private int[] endHandle;
+    private int[][] buttons;
+    private int[] actions;
+
+    /// Creates the chrome for an editor.
+    ///
+    /// #### Parameters
+    ///
+    /// - `host`: the editor
+<span class="fc" id="L116">    public TouchSelection(Host host) {</span>
+<span class="fc" id="L117">        this.host = host;</span>
+<span class="fc" id="L118">    }</span>
+
+    /// Whether the chrome is showing.
+    ///
+    /// #### Returns
+    ///
+    /// true while shown
+    public boolean isShown() {
+<span class="fc" id="L126">        return shown;</span>
+    }
+
+    /// Shows or dismisses the chrome.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to show it
+    public void setShown(boolean value) {
+<span class="fc" id="L135">        shown = value;</span>
+<span class="fc bfc" id="L136" title="All 2 branches covered.">        if (!value) {</span>
+<span class="fc" id="L137">            startHandle = null;</span>
+<span class="fc" id="L138">            endHandle = null;</span>
+<span class="fc" id="L139">            buttons = null;</span>
+        }
+<span class="fc" id="L141">    }</span>
+
+    private int radius() {
+<span class="fc" id="L144">        return Math.max(6, host.chromeFont().getHeight() / 3);</span>
+    }
+
+    /// Paints the handles and the toolbar when shown. Call after painting the content, and only
+    /// while there is a selection.
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: the graphics
+    ///
+    /// - `owner`: the editor, whose position the coordinates are relative to
+    public void paint(Graphics g, Component owner) {
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        if (!shown) {</span>
+<span class="fc" id="L157">            return;</span>
+        }
+<span class="fc" id="L159">        int r = radius();</span>
+<span class="fc" id="L160">        int[] s = host.edgeRect(true);</span>
+<span class="fc" id="L161">        int[] e = host.edgeRect(false);</span>
+<span class="fc" id="L162">        int x = owner.getX();</span>
+<span class="fc" id="L163">        int y = owner.getY();</span>
+<span class="fc" id="L164">        g.setColor(COLOR);</span>
+<span class="fc" id="L165">        g.fillRect(x + s[0] - 1, y + s[1], 2, s[2]);</span>
+<span class="fc" id="L166">        g.fillArc(x + s[0] - r, y + s[1] - r * 2, r * 2, r * 2, 0, 360);</span>
+<span class="fc" id="L167">        startHandle = new int[] {s[0], s[1] - r};</span>
+<span class="fc" id="L168">        g.fillRect(x + e[0] - 1, y + e[1], 2, e[2]);</span>
+<span class="fc" id="L169">        g.fillArc(x + e[0] - r, y + e[1] + e[2], r * 2, r * 2, 0, 360);</span>
+<span class="fc" id="L170">        endHandle = new int[] {e[0], e[1] + e[2] + r};</span>
+<span class="fc" id="L171">        paintToolbar(g, owner, s, r);</span>
+<span class="fc" id="L172">    }</span>
+
+    private void paintToolbar(Graphics g, Component owner, int[] anchor, int r) {
+<span class="fc" id="L175">        Font f = host.chromeFont();</span>
+<span class="fc" id="L176">        boolean edit = host.canEdit();</span>
+<span class="fc bfc" id="L177" title="All 2 branches covered.">        int count = edit ? 4 : 2;</span>
+<span class="fc bfc" id="L178" title="All 2 branches covered.">        actions = edit ? new int[] {COPY, CUT, PASTE, SELECT_ALL} : new int[] {COPY, SELECT_ALL};</span>
+<span class="fc" id="L179">        int pad = f.charWidth('m');</span>
+<span class="fc" id="L180">        int bh = f.getHeight() + pad;</span>
+<span class="fc" id="L181">        int[] w = new int[count];</span>
+<span class="fc" id="L182">        int total = 0;</span>
+<span class="fc bfc" id="L183" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L184">            w[i] = f.stringWidth(LABELS[actions[i]]) + pad * 2;</span>
+<span class="fc" id="L185">            total += w[i];</span>
+        }
+<span class="fc" id="L187">        int tx = Math.max(0, Math.min(anchor[0] - total / 2, owner.getWidth() - total));</span>
+<span class="fc" id="L188">        int ty = anchor[1] - bh - r * 2;</span>
+<span class="pc bpc" id="L189" title="1 of 2 branches missed.">        if (ty &lt; 0) {</span>
+<span class="nc" id="L190">            ty = anchor[1] + anchor[2] + r * 2;</span>
+        }
+<span class="fc" id="L192">        int x = owner.getX();</span>
+<span class="fc" id="L193">        int y = owner.getY();</span>
+<span class="fc" id="L194">        g.setColor(0x222222);</span>
+<span class="fc" id="L195">        g.fillRect(x + tx, y + ty, total, bh);</span>
+<span class="fc" id="L196">        buttons = new int[count][];</span>
+<span class="fc" id="L197">        int cx = tx;</span>
+<span class="fc" id="L198">        g.setFont(f);</span>
+<span class="fc bfc" id="L199" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L200">            buttons[i] = new int[] {cx, ty, w[i], bh};</span>
+<span class="fc" id="L201">            g.setColor(0xf0f0f0);</span>
+<span class="fc" id="L202">            g.drawString(LABELS[actions[i]], x + cx + pad, y + ty + pad / 2);</span>
+<span class="fc" id="L203">            cx += w[i];</span>
+<span class="fc bfc" id="L204" title="All 2 branches covered.">            if (i &lt; count - 1) {</span>
+<span class="fc" id="L205">                g.setColor(0x555555);</span>
+<span class="fc" id="L206">                g.drawLine(x + cx, y + ty + 4, x + cx, y + ty + bh - 4);</span>
+            }
+        }
+<span class="fc" id="L209">    }</span>
+
+    /// Hit tests a press. A toolbar press runs its action; a press on neither handle nor
+    /// toolbar dismisses the chrome.
+    ///
+    /// #### Parameters
+    ///
+    /// - `owner`: the editor
+    ///
+    /// - `x`: the absolute x
+    ///
+    /// - `y`: the absolute y
+    ///
+    /// #### Returns
+    ///
+    /// `MISSED`, `TOOLBAR`, `START_HANDLE` or `END_HANDLE`
+    public int press(Component owner, int x, int y) {
+<span class="fc bfc" id="L226" title="All 2 branches covered.">        if (!shown) {</span>
+<span class="fc" id="L227">            return MISSED;</span>
+        }
+<span class="fc" id="L229">        int lx = x - owner.getAbsoluteX();</span>
+<span class="fc" id="L230">        int ly = y - owner.getAbsoluteY();</span>
+<span class="pc bpc" id="L231" title="1 of 2 branches missed.">        if (buttons != null) {</span>
+<span class="fc bfc" id="L232" title="All 2 branches covered.">            for (int i = 0; i &lt; buttons.length; i++) {</span>
+<span class="fc" id="L233">                int[] b = buttons[i];</span>
+<span class="pc bpc" id="L234" title="1 of 8 branches missed.">                if (lx &gt;= b[0] &amp;&amp; lx &lt;= b[0] + b[2] &amp;&amp; ly &gt;= b[1] &amp;&amp; ly &lt;= b[1] + b[3]) {</span>
+<span class="fc" id="L235">                    int action = actions[i];</span>
+<span class="fc" id="L236">                    host.toolbarAction(action);</span>
+<span class="fc bfc" id="L237" title="All 2 branches covered.">                    setShown(action == SELECT_ALL);</span>
+<span class="fc" id="L238">                    owner.repaint();</span>
+<span class="fc" id="L239">                    return TOOLBAR;</span>
+                }
+            }
+        }
+<span class="fc bfc" id="L243" title="All 2 branches covered.">        if (near(startHandle, lx, ly)) {</span>
+<span class="fc" id="L244">            return START_HANDLE;</span>
+        }
+<span class="fc bfc" id="L246" title="All 2 branches covered.">        if (near(endHandle, lx, ly)) {</span>
+<span class="fc" id="L247">            return END_HANDLE;</span>
+        }
+<span class="fc" id="L249">        setShown(false);</span>
+<span class="fc" id="L250">        return MISSED;</span>
+    }
+
+    /// The last painted bounds of a toolbar button, relative to the editor; for tests.
+    int[] buttonBounds(int index) {
+<span class="pc bpc" id="L255" title="1 of 4 branches missed.">        return buttons == null || index &gt;= buttons.length ? null : buttons[index];</span>
+    }
+
+    private boolean near(int[] handle, int lx, int ly) {
+<span class="pc bpc" id="L259" title="1 of 2 branches missed.">        if (handle == null) {</span>
+<span class="nc" id="L260">            return false;</span>
+        }
+<span class="fc" id="L262">        int r = radius() * 3;</span>
+<span class="fc" id="L263">        int dx = lx - handle[0];</span>
+<span class="fc" id="L264">        int dy = ly - handle[1];</span>
+<span class="fc bfc" id="L265" title="All 2 branches covered.">        return dx * dx + dy * dy &lt;= r * r;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

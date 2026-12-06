@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TextNode.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">TextNode.java</span></div><h1>TextNode.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// Styled text. The first line's baseline starts at `x, y`; with a box width set, lines wrap
+/// at that width and align within it.
+public class TextNode extends ArtNode {
+    /// Lines start at `x`.
+    public static final int ALIGN_LEFT = 0;
+    /// Lines are centered on the box (or on `x` with no box).
+    public static final int ALIGN_CENTER = 1;
+    /// Lines end at the box's right edge (or at `x` with no box).
+    public static final int ALIGN_RIGHT = 2;
+
+<span class="pc" id="L38">    private final List&lt;TextRun&gt; runs = new ArrayList&lt;TextRun&gt;();</span>
+    private double x;
+    private double y;
+    private double boxWidth;
+<span class="pc" id="L42">    private int align = ALIGN_LEFT;</span>
+<span class="pc" id="L43">    private float lineHeight = 1.2f;</span>
+
+    /// Creates an empty text node at the origin.
+<span class="fc" id="L46">    public TextNode() {</span>
+<span class="fc" id="L47">    }</span>
+
+    /// Creates a text node with one run.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the characters
+    /// - `size`: the font size
+    /// - `color`: the color as `0xAARRGGBB`
+<span class="nc" id="L56">    public TextNode(String text, float size, int color) {</span>
+<span class="nc" id="L57">        runs.add(new TextRun(text, null, size, new SolidPaint(color)));</span>
+<span class="nc" id="L58">    }</span>
+
+    /// The runs. The list is live.
+    public List&lt;TextRun&gt; getRuns() {
+<span class="fc" id="L62">        return runs;</span>
+    }
+
+    /// All the characters of every run.
+    public String getText() {
+<span class="fc" id="L67">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">        for (int i = 0; i &lt; runs.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="fc" id="L69">            sb.append(runs.get(i).getText());</span>
+        }
+<span class="fc" id="L71">        return sb.toString();</span>
+    }
+
+    /// Baseline origin x.
+    public double getX() {
+<span class="fc" id="L76">        return x;</span>
+    }
+
+    /// Baseline origin y.
+    public double getY() {
+<span class="fc" id="L81">        return y;</span>
+    }
+
+    /// Sets the baseline origin.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: x
+    /// - `y`: y of the first baseline
+    public void setPosition(double x, double y) {
+<span class="fc" id="L91">        this.x = x;</span>
+<span class="fc" id="L92">        this.y = y;</span>
+<span class="fc" id="L93">    }</span>
+
+    /// The wrapping width, or 0 for none.
+    public double getBoxWidth() {
+<span class="fc" id="L97">        return boxWidth;</span>
+    }
+
+    /// Sets the wrapping width.
+    ///
+    /// #### Parameters
+    ///
+    /// - `boxWidth`: the width; 0 for no wrapping
+    public void setBoxWidth(double boxWidth) {
+<span class="fc" id="L106">        this.boxWidth = boxWidth;</span>
+<span class="fc" id="L107">    }</span>
+
+    /// One of the `ALIGN_` constants.
+    public int getAlign() {
+<span class="fc" id="L111">        return align;</span>
+    }
+
+    /// Sets the alignment.
+    ///
+    /// #### Parameters
+    ///
+    /// - `align`: one of the `ALIGN_` constants
+    public void setAlign(int align) {
+<span class="fc" id="L120">        this.align = align;</span>
+<span class="fc" id="L121">    }</span>
+
+    /// Line height as a multiple of the font size.
+    public float getLineHeight() {
+<span class="fc" id="L125">        return lineHeight;</span>
+    }
+
+    /// Sets the line height.
+    ///
+    /// #### Parameters
+    ///
+    /// - `lineHeight`: a multiple of the font size
+    public void setLineHeight(float lineHeight) {
+<span class="nc" id="L134">        this.lineHeight = lineHeight;</span>
+<span class="nc" id="L135">    }</span>
+
+    /// The largest run size, or 12.
+    float maxSize() {
+<span class="nc" id="L139">        float m = 0;</span>
+<span class="nc bnc" id="L140" title="All 2 branches missed.">        for (int i = 0; i &lt; runs.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L141">            m = Math.max(m, runs.get(i).getSize());</span>
+        }
+<span class="nc bnc" id="L143" title="All 2 branches missed.">        return m &lt;= 0 ? 12 : m;</span>
+    }
+
+    @Override
+    public double[] getLocalBounds() {
+<span class="fc" id="L148">        return TextLayout.bounds(this);</span>
+    }
+
+    @Override
+    public ArtNode copy() {
+<span class="nc" id="L153">        TextNode t = new TextNode();</span>
+<span class="nc bnc" id="L154" title="All 2 branches missed.">        for (int i = 0; i &lt; runs.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L155">            t.runs.add(runs.get(i).copy());</span>
+        }
+<span class="nc" id="L157">        t.x = x;</span>
+<span class="nc" id="L158">        t.y = y;</span>
+<span class="nc" id="L159">        t.boxWidth = boxWidth;</span>
+<span class="nc" id="L160">        t.align = align;</span>
+<span class="nc" id="L161">        t.lineHeight = lineHeight;</span>
+<span class="nc" id="L162">        return copyBase(t);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

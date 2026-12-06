@@ -1,0 +1,229 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SlideToConfirm.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">SlideToConfirm.java</span></div><h1>SlideToConfirm.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.util.EventDispatcher;
+
+/// A track with a knob the user drags to the end to confirm an action, so a
+/// stray tap cannot trigger it.
+///
+/// ```java
+/// SlideToConfirm pay = new SlideToConfirm(&quot;Slide to pay&quot;);
+/// pay.addActionListener(e -&gt; Log.p(&quot;Paid&quot;));
+/// ```
+///
+/// Letting go before the end slides the knob back. Once confirmed it stays at
+/// the end, and further drags do nothing, until `reset()`. The track uses the
+/// UIID `SlideToConfirm`: its accent colour fills the part passed and the
+/// knob.
+public class SlideToConfirm extends Component {
+    private String text;
+    private float position;
+    private boolean dragging;
+    private boolean confirmed;
+    private int grabOffset;
+<span class="fc" id="L52">    private final EventDispatcher listeners = new EventDispatcher();</span>
+
+    /// A slider with the given hint text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the hint shown on the track
+<span class="fc" id="L59">    public SlideToConfirm(String text) {</span>
+<span class="pc bpc" id="L60" title="1 of 2 branches missed.">        this.text = text == null ? &quot;&quot; : text;</span>
+<span class="fc" id="L61">        setUIID(Palette.uiid(this, &quot;SlideToConfirm&quot;, &quot;Container&quot;));</span>
+<span class="fc" id="L62">        setFocusable(false);</span>
+<span class="fc" id="L63">    }</span>
+
+    /// The hint text.
+    public String getText() {
+<span class="nc" id="L67">        return text;</span>
+    }
+
+    /// Sets the hint text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text
+    public void setText(String text) {
+<span class="nc bnc" id="L76" title="All 2 branches missed.">        this.text = text == null ? &quot;&quot; : text;</span>
+<span class="nc" id="L77">        setShouldCalcPreferredSize(true);</span>
+<span class="nc" id="L78">        repaint();</span>
+<span class="nc" id="L79">    }</span>
+
+    /// True once the knob reached the end.
+    public boolean isConfirmed() {
+<span class="fc" id="L83">        return confirmed;</span>
+    }
+
+    /// How far the knob is, from 0 at the start to 1 at the end.
+    public float getPosition() {
+<span class="fc" id="L88">        return position;</span>
+    }
+
+    /// Moves the knob back to the start and allows another confirmation.
+    public void reset() {
+<span class="fc" id="L93">        confirmed = false;</span>
+<span class="fc" id="L94">        dragging = false;</span>
+<span class="fc" id="L95">        position = 0;</span>
+<span class="fc" id="L96">        repaint();</span>
+<span class="fc" id="L97">    }</span>
+
+    /// Adds a listener told when the user confirms.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addActionListener(ActionListener l) {
+<span class="fc" id="L105">        listeners.addListener(l);</span>
+<span class="fc" id="L106">    }</span>
+
+    /// Removes a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeActionListener(ActionListener l) {
+<span class="nc" id="L114">        listeners.removeListener(l);</span>
+<span class="nc" id="L115">    }</span>
+
+    private int knobSize() {
+<span class="nc" id="L118">        return Math.max(1, getHeight() - getStyle().getVerticalPadding());</span>
+    }
+
+    private int travel() {
+<span class="nc" id="L122">        return Math.max(1, getWidth() - getStyle().getHorizontalPadding() - knobSize());</span>
+    }
+
+    private int knobX() {
+<span class="nc" id="L126">        return getX() + getStyle().getPaddingLeftNoRTL() + (int) (travel() * position);</span>
+    }
+
+    @Override
+    public void pointerPressed(int x, int y) {
+<span class="nc" id="L131">        super.pointerPressed(x, y);</span>
+<span class="nc bnc" id="L132" title="All 2 branches missed.">        if (confirmed) {</span>
+<span class="nc" id="L133">            return;</span>
+        }
+<span class="nc" id="L135">        int localX = x - getAbsoluteX() + getX();</span>
+<span class="nc" id="L136">        int k = knobX();</span>
+<span class="nc bnc" id="L137" title="All 4 branches missed.">        if (localX &gt;= k - knobSize() / 2 &amp;&amp; localX &lt;= k + knobSize() * 3 / 2) {</span>
+<span class="nc" id="L138">            dragging = true;</span>
+<span class="nc" id="L139">            grabOffset = localX - k;</span>
+        }
+<span class="nc" id="L141">    }</span>
+
+    @Override
+    public void pointerDragged(int x, int y) {
+<span class="nc" id="L145">        super.pointerDragged(x, y);</span>
+<span class="nc bnc" id="L146" title="All 4 branches missed.">        if (!dragging || confirmed) {</span>
+<span class="nc" id="L147">            return;</span>
+        }
+<span class="nc" id="L149">        int localX = x - getAbsoluteX() + getX();</span>
+<span class="nc" id="L150">        int offset = localX - grabOffset - getX() - getStyle().getPaddingLeftNoRTL();</span>
+<span class="nc" id="L151">        position = Math.max(0f, Math.min(1f, offset / (float) travel()));</span>
+<span class="nc" id="L152">        repaint();</span>
+<span class="nc" id="L153">    }</span>
+
+    @Override
+    public void pointerReleased(int x, int y) {
+<span class="nc" id="L157">        super.pointerReleased(x, y);</span>
+<span class="nc bnc" id="L158" title="All 2 branches missed.">        if (!dragging) {</span>
+<span class="nc" id="L159">            return;</span>
+        }
+<span class="nc" id="L161">        dragging = false;</span>
+<span class="nc" id="L162">        release();</span>
+<span class="nc" id="L163">    }</span>
+
+    // Settles the knob where the drag ended: confirmed past nine tenths of
+    // the way, back at the start otherwise.
+    void release() {
+<span class="fc bfc" id="L168" title="All 2 branches covered.">        if (position &gt;= 0.9f) {</span>
+<span class="fc" id="L169">            confirm();</span>
+        } else {
+<span class="fc" id="L171">            position = 0;</span>
+<span class="fc" id="L172">            repaint();</span>
+        }
+<span class="fc" id="L174">    }</span>
+
+    // Puts the knob at a position as a drag would, for tests.
+    void dragTo(float p) {
+<span class="fc bfc" id="L178" title="All 2 branches covered.">        if (!confirmed) {</span>
+<span class="fc" id="L179">            position = Math.max(0f, Math.min(1f, p));</span>
+        }
+<span class="fc" id="L181">    }</span>
+
+    private void confirm() {
+<span class="pc bpc" id="L184" title="1 of 2 branches missed.">        if (confirmed) {</span>
+<span class="nc" id="L185">            return;</span>
+        }
+<span class="fc" id="L187">        confirmed = true;</span>
+<span class="fc" id="L188">        position = 1f;</span>
+<span class="fc" id="L189">        repaint();</span>
+<span class="fc" id="L190">        listeners.fireActionEvent(new ActionEvent(this));</span>
+<span class="fc" id="L191">    }</span>
+
+    @Override
+    protected boolean isStickyDrag() {
+<span class="nc" id="L195">        return true;</span>
+    }
+
+    @Override
+    protected Dimension calcPreferredSize() {
+<span class="nc" id="L200">        Font f = getStyle().getFont();</span>
+<span class="nc" id="L201">        int h = Math.max(f.getHeight() * 2, CN.convertToPixels(10f));</span>
+<span class="nc" id="L202">        int w = f.stringWidth(text) + h * 3;</span>
+<span class="nc" id="L203">        return new Dimension(w + getStyle().getHorizontalPadding(), h + getStyle().getVerticalPadding());</span>
+    }
+
+    @Override
+    public void paint(Graphics g) {
+<span class="nc" id="L208">        int px = getX() + getStyle().getPaddingLeftNoRTL();</span>
+<span class="nc" id="L209">        int py = getY() + getStyle().getPaddingTop();</span>
+<span class="nc" id="L210">        int w = getWidth() - getStyle().getHorizontalPadding();</span>
+<span class="nc" id="L211">        int h = knobSize();</span>
+<span class="nc" id="L212">        int accent = Palette.accent(this, &quot;SlideToConfirm&quot;);</span>
+<span class="nc" id="L213">        g.setColor(Palette.track(this, &quot;SlideToConfirm&quot;));</span>
+<span class="nc" id="L214">        g.fillRoundRect(px, py, w, h, h, h);</span>
+<span class="nc" id="L215">        int k = knobX();</span>
+<span class="nc" id="L216">        g.setColor(Palette.blend(Palette.track(this, &quot;SlideToConfirm&quot;), accent, 0.35f));</span>
+<span class="nc" id="L217">        g.fillRoundRect(px, py, k - px + h, h, h, h);</span>
+<span class="nc" id="L218">        Font f = getStyle().getFont();</span>
+<span class="nc" id="L219">        g.setFont(f);</span>
+<span class="nc" id="L220">        g.setColor(Palette.text(this));</span>
+<span class="nc" id="L221">        int alpha = g.getAlpha();</span>
+<span class="nc" id="L222">        g.setAlpha((int) (alpha * (1f - position)));</span>
+<span class="nc" id="L223">        g.drawString(text, px + (w - f.stringWidth(text)) / 2, py + (h - f.getHeight()) / 2);</span>
+<span class="nc" id="L224">        g.setAlpha(alpha);</span>
+<span class="nc" id="L225">        g.setColor(accent);</span>
+<span class="nc" id="L226">        g.fillArc(k, py, h, h, 0, 360);</span>
+<span class="nc" id="L227">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

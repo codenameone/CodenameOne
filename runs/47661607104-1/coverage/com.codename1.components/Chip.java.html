@@ -1,0 +1,331 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Chip.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">Chip.java</span></div><h1>Chip.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.Button;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.plaf.RoundRectBorder;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.util.EventDispatcher;
+
+/// A small rounded label for a tag, a filter or a choice: Material's input,
+/// filter and choice chips.
+///
+/// ![Selectable, removable and plain chips](https://www.codenameone.com/developer-guide/img/generated/components-chip.png)
+///
+/// ```java
+/// // filter chips: tap to toggle
+/// Container filters = FlowLayout.encloseIn(
+///         new Chip(&quot;Vegan&quot;).setSelectable(true),
+///         new Chip(&quot;Gluten free&quot;).setSelectable(true),
+///         new Chip(&quot;Under 30 min&quot;).setSelectable(true).setSelected(true));
+///
+/// // an input chip that can be removed
+/// Chip tag = new Chip(&quot;design&quot;).setRemovable(true);
+/// tag.addRemoveListener(e -&gt; tag.remove());
+/// ```
+///
+/// A selectable chip toggles on tap and shows a check mark while selected. A
+/// removable chip shows a close button, which fires the remove listeners and
+/// leaves removing the chip to them. Every tap fires the action listeners.
+/// `ChipInput` is a text field that turns what the user types into chips.
+///
+/// UIIDs: `Chip` and `ChipSelected` for the pill, `ChipText` for its text and
+/// `ChipRemove` for the close button. Unstyled, a chip is a rounded pill in the
+/// theme's `Slider` track colour, and a selected one in the accent colour.
+public class Chip extends Container {
+<span class="fc" id="L62">    private final Button text = new Button();</span>
+<span class="fc" id="L63">    private final Button removeButton = new Button();</span>
+<span class="fc" id="L64">    private final EventDispatcher actionListeners = new EventDispatcher();</span>
+<span class="fc" id="L65">    private final EventDispatcher removeListeners = new EventDispatcher();</span>
+    private boolean selectable;
+    private boolean selected;
+    private boolean removable;
+
+    /// A chip showing `text`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the chip's text
+    public Chip(String text) {
+<span class="fc" id="L76">        super(new BorderLayout());</span>
+<span class="fc" id="L77">        setUIID(&quot;Chip&quot;);</span>
+<span class="fc" id="L78">        this.text.setText(text);</span>
+<span class="fc" id="L79">        this.text.setUIID(themed(&quot;ChipText&quot;, &quot;Label&quot;));</span>
+<span class="fc" id="L80">        unpadded(this.text);</span>
+<span class="fc" id="L81">        removeButton.setUIID(themed(&quot;ChipRemove&quot;, &quot;Label&quot;));</span>
+<span class="fc" id="L82">        unpadded(removeButton);</span>
+<span class="fc" id="L83">        removeButton.setHidden(true);</span>
+        // The text is the lead component, so a tap anywhere on the pill reaches
+        // it; one that lands on the close icon removes instead of selecting.
+<span class="fc" id="L86">        this.text.addActionListener(new ActionListener() {</span>
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+<span class="pc bpc" id="L89" title="2 of 6 branches missed.">                if (removable &amp;&amp; evt.getX() &gt;= 0 &amp;&amp; removeButton.contains(evt.getX(), evt.getY())) {</span>
+<span class="fc" id="L90">                    remove(evt);</span>
+                } else {
+<span class="fc" id="L92">                    pressed();</span>
+                }
+<span class="fc" id="L94">            }</span>
+        });
+<span class="fc" id="L96">        add(BorderLayout.CENTER, this.text).add(BorderLayout.EAST, removeButton);</span>
+<span class="fc" id="L97">        setLeadComponent(this.text);</span>
+<span class="fc" id="L98">        applyLook();</span>
+<span class="fc" id="L99">    }</span>
+
+    private String themed(String uiid, String fallback) {
+<span class="pc bpc" id="L102" title="1 of 2 branches missed.">        return getUIManager().isThemeStyleDefined(uiid) ? uiid : fallback;</span>
+    }
+
+    private void unpadded(Component c) {
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">        if (!getUIManager().isThemeStyleDefined(c.getUIID())) {</span>
+<span class="fc" id="L107">            c.getAllStyles().setPadding(0, 0, 0, 0);</span>
+<span class="fc" id="L108">            c.getAllStyles().setMargin(0, 0, 0, 0);</span>
+<span class="fc" id="L109">            c.getAllStyles().setBgTransparency(0);</span>
+        }
+<span class="fc" id="L111">    }</span>
+
+    /// The chip's text.
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    public String getText() {
+<span class="nc" id="L119">        return text.getText();</span>
+    }
+
+    /// Sets the chip's text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `t`: the text
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public Chip setText(String t) {
+<span class="nc" id="L132">        text.setText(t);</span>
+<span class="nc" id="L133">        return this;</span>
+    }
+
+    /// The button holding the text, for an icon or a custom look. It is the
+    /// chip's lead component, so it receives every tap on the chip.
+    ///
+    /// #### Returns
+    ///
+    /// the text button
+    public Button getTextLabel() {
+<span class="fc" id="L143">        return text;</span>
+    }
+
+    /// Whether a tap toggles the chip.
+    ///
+    /// #### Returns
+    ///
+    /// true for a filter or choice chip
+    public boolean isSelectable() {
+<span class="nc" id="L152">        return selectable;</span>
+    }
+
+    /// Makes a tap toggle the chip.
+    ///
+    /// #### Parameters
+    ///
+    /// - `selectable`: true for a filter or choice chip
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public Chip setSelectable(boolean selectable) {
+<span class="fc" id="L165">        this.selectable = selectable;</span>
+<span class="fc" id="L166">        return this;</span>
+    }
+
+    /// Whether the chip is selected.
+    ///
+    /// #### Returns
+    ///
+    /// the selection state
+    public boolean isSelected() {
+<span class="fc" id="L175">        return selected;</span>
+    }
+
+    /// Selects or deselects the chip.
+    ///
+    /// #### Parameters
+    ///
+    /// - `selected`: the selection state
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public Chip setSelected(boolean selected) {
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">        if (this.selected != selected) {</span>
+<span class="fc" id="L189">            this.selected = selected;</span>
+<span class="fc" id="L190">            applyLook();</span>
+<span class="fc" id="L191">            repaint();</span>
+        }
+<span class="fc" id="L193">        return this;</span>
+    }
+
+    /// Whether the chip shows a close button.
+    ///
+    /// #### Returns
+    ///
+    /// true for an input chip
+    public boolean isRemovable() {
+<span class="nc" id="L202">        return removable;</span>
+    }
+
+    /// Shows or hides the close button.
+    ///
+    /// #### Parameters
+    ///
+    /// - `removable`: true for an input chip
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public Chip setRemovable(boolean removable) {
+<span class="fc" id="L215">        this.removable = removable;</span>
+<span class="pc bpc" id="L216" title="1 of 2 branches missed.">        removeButton.setHidden(!removable);</span>
+<span class="fc" id="L217">        applyLook();</span>
+<span class="fc" id="L218">        return this;</span>
+    }
+
+    /// The close icon. It shows the icon only: taps reach the chip's text
+    /// button, which removes when the tap lands on this.
+    ///
+    /// #### Returns
+    ///
+    /// the close icon
+    public Button getRemoveButton() {
+<span class="fc" id="L228">        return removeButton;</span>
+    }
+
+    /// Adds a listener called on every tap.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addActionListener(ActionListener l) {
+<span class="nc" id="L237">        actionListeners.addListener(l);</span>
+<span class="nc" id="L238">    }</span>
+
+    /// Removes a tap listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeActionListener(ActionListener l) {
+<span class="nc" id="L246">        actionListeners.removeListener(l);</span>
+<span class="nc" id="L247">    }</span>
+
+    /// Adds a listener called when the close button is tapped.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener, which usually removes the chip
+    public void addRemoveListener(ActionListener l) {
+<span class="fc" id="L255">        removeListeners.addListener(l);</span>
+<span class="fc" id="L256">    }</span>
+
+    /// Removes a close listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeRemoveListener(ActionListener l) {
+<span class="nc" id="L264">        removeListeners.removeListener(l);</span>
+<span class="nc" id="L265">    }</span>
+
+    /// Taps the chip as a user would: toggles it when selectable, then fires
+    /// the action listeners.
+    public void pressed() {
+<span class="pc bpc" id="L270" title="1 of 2 branches missed.">        if (selectable) {</span>
+<span class="fc bfc" id="L271" title="All 2 branches covered.">            setSelected(!selected);</span>
+        }
+<span class="fc" id="L273">        actionListeners.fireActionEvent(new ActionEvent(this, ActionEvent.Type.PointerPressed));</span>
+<span class="fc" id="L274">    }</span>
+
+    /// Fires the remove listeners as the close button would.
+    public void requestRemove() {
+<span class="fc" id="L278">        remove(null);</span>
+<span class="fc" id="L279">    }</span>
+
+    private void remove(ActionEvent cause) {
+<span class="fc bfc" id="L282" title="All 2 branches covered.">        if (cause != null) {</span>
+<span class="fc" id="L283">            cause.consume();</span>
+        }
+<span class="fc" id="L285">        removeListeners.fireActionEvent(new ActionEvent(this, ActionEvent.Type.Other));</span>
+<span class="fc" id="L286">    }</span>
+
+    private void applyLook() {
+<span class="fc bfc" id="L289" title="All 2 branches covered.">        String uiid = selected ? &quot;ChipSelected&quot; : &quot;Chip&quot;;</span>
+<span class="pc bpc" id="L290" title="1 of 2 branches missed.">        if (getUIManager().isThemeStyleDefined(uiid)) {</span>
+<span class="nc" id="L291">            setUIID(uiid);</span>
+<span class="nc bnc" id="L292" title="All 2 branches missed.">            if (!getUIManager().isThemeStyleDefined(&quot;ChipText&quot;)) {</span>
+<span class="nc" id="L293">                text.getAllStyles().setFgColor(getStyle().getFgColor());</span>
+            }
+<span class="nc" id="L295">            updateRemoveIcon(getStyle().getFgColor());</span>
+<span class="nc" id="L296">            return;</span>
+        }
+<span class="fc bfc" id="L298" title="All 2 branches covered.">        int bg = selected ? Palette.accent(this, null) : Palette.track(this, null);</span>
+<span class="pc bpc" id="L299" title="1 of 4 branches missed.">        int fg = selected ? (Palette.isDark(bg) ? 0xffffff : 0x000000) : Palette.text(this);</span>
+<span class="fc" id="L300">        Style s = getAllStyles();</span>
+<span class="fc" id="L301">        s.setBgColor(bg);</span>
+<span class="fc" id="L302">        s.setBgTransparency(255);</span>
+<span class="fc" id="L303">        s.setBorder(RoundRectBorder.create().cornerRadius(3f));</span>
+<span class="fc" id="L304">        s.setPaddingUnit(Style.UNIT_TYPE_DIPS);</span>
+<span class="fc bfc" id="L305" title="All 2 branches covered.">        s.setPadding(1.2f, 1.2f, 3f, removable ? 1.5f : 3f);</span>
+<span class="fc" id="L306">        s.setMarginUnit(Style.UNIT_TYPE_DIPS);</span>
+<span class="fc" id="L307">        s.setMargin(0.8f, 0.8f, 0.8f, 0.8f);</span>
+<span class="pc bpc" id="L308" title="1 of 2 branches missed.">        if (!getUIManager().isThemeStyleDefined(&quot;ChipText&quot;)) {</span>
+<span class="fc" id="L309">            text.getAllStyles().setFgColor(fg);</span>
+        }
+<span class="fc bfc" id="L311" title="All 2 branches covered.">        if (selected) {</span>
+<span class="fc" id="L312">            FontImage.setMaterialIcon(text, FontImage.MATERIAL_CHECK, 3f);</span>
+        } else {
+<span class="fc" id="L314">            text.setIcon(null);</span>
+        }
+<span class="fc" id="L316">        updateRemoveIcon(fg);</span>
+<span class="fc" id="L317">    }</span>
+
+    private void updateRemoveIcon(int fg) {
+<span class="fc bfc" id="L320" title="All 2 branches covered.">        if (!removable) {</span>
+<span class="fc" id="L321">            return;</span>
+        }
+<span class="pc bpc" id="L323" title="1 of 2 branches missed.">        if (!getUIManager().isThemeStyleDefined(&quot;ChipRemove&quot;)) {</span>
+<span class="fc" id="L324">            removeButton.getAllStyles().setFgColor(fg);</span>
+<span class="fc" id="L325">            removeButton.getAllStyles().setPaddingUnit(Style.UNIT_TYPE_DIPS);</span>
+<span class="fc" id="L326">            removeButton.getAllStyles().setPadding(0, 0, 1f, 0);</span>
+        }
+<span class="fc" id="L328">        FontImage.setMaterialIcon(removeButton, FontImage.MATERIAL_CLOSE, 3f);</span>
+<span class="fc" id="L329">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

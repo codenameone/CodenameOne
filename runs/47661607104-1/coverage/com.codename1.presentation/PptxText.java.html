@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PptxText.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.presentation</a> &gt; <span class="el_source">PptxText.java</span></div><h1>PptxText.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.impl.xml.XmlOut;
+import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Paragraph;
+import com.codename1.wordprocessing.RichText;
+import com.codename1.wordprocessing.TextStyle;
+import java.io.IOException;
+import java.util.List;
+
+/// DrawingML text for the PPTX writer: `a:p`, `a:pPr`, `a:r` and `a:rPr` from the
+/// word-processing paragraphs a text frame holds. Every run carries its complete formatting,
+/// so nothing depends on what a master or layout would otherwise supply.
+final class PptxText {
+    private PptxText() {
+    }
+
+    /// The `p:txBody` (or `a:txBody`, by `tag`) of a text frame.
+    static void body(XmlOut x, String tag, TextFrame t, PptxWriter.Rels rels) throws IOException {
+<span class="fc" id="L42">        x.raw(&quot;&lt;&quot;).raw(tag).raw(&quot;&gt;&lt;a:bodyPr&quot;);</span>
+<span class="pc bpc" id="L43" title="1 of 2 branches missed.">        x.attr(&quot;wrap&quot;, t.wrap ? &quot;square&quot; : &quot;none&quot;)</span>
+<span class="fc" id="L44">                .attr(&quot;lIns&quot;, PptxWriter.emu(t.left)).attr(&quot;tIns&quot;, PptxWriter.emu(t.top))</span>
+<span class="fc" id="L45">                .attr(&quot;rIns&quot;, PptxWriter.emu(t.right)).attr(&quot;bIns&quot;, PptxWriter.emu(t.bottom))</span>
+<span class="fc" id="L46">                .attr(&quot;rtlCol&quot;, &quot;0&quot;).attr(&quot;anchor&quot;, anchor(t.anchor)).raw(&quot;&gt;&quot;);</span>
+<span class="fc bfc" id="L47" title="All 2 branches covered.">        if (TextFrame.FIT_SHRINK.equals(t.autofit)) {</span>
+<span class="fc" id="L48">            x.raw(&quot;&lt;a:normAutofit/&gt;&quot;);</span>
+<span class="pc bpc" id="L49" title="1 of 2 branches missed.">        } else if (TextFrame.FIT_RESIZE.equals(t.autofit)) {</span>
+<span class="nc" id="L50">            x.raw(&quot;&lt;a:spAutoFit/&gt;&quot;);</span>
+        } else {
+<span class="fc" id="L52">            x.raw(&quot;&lt;a:noAutofit/&gt;&quot;);</span>
+        }
+<span class="fc" id="L54">        x.raw(&quot;&lt;/a:bodyPr&gt;&lt;a:lstStyle/&gt;&quot;);</span>
+<span class="fc" id="L55">        paragraphs(x, t.blocks, rels);</span>
+<span class="fc" id="L56">        x.raw(&quot;&lt;/&quot;).raw(tag).raw(&quot;&gt;&quot;);</span>
+<span class="fc" id="L57">    }</span>
+
+    /// The paragraphs of a block list; at least one, since a text body needs one.
+    static void paragraphs(XmlOut x, List&lt;Block&gt; blocks, PptxWriter.Rels rels) throws IOException {
+<span class="fc" id="L61">        int n = 0;</span>
+<span class="pc bpc" id="L62" title="1 of 2 branches missed.">        if (blocks != null) {</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">            for (Block b : blocks) {</span>
+<span class="pc bpc" id="L64" title="1 of 2 branches missed.">                if (b instanceof Paragraph) {</span>
+<span class="fc" id="L65">                    paragraph(x, (Paragraph) b, rels);</span>
+<span class="fc" id="L66">                    n++;</span>
+                }
+<span class="fc" id="L68">            }</span>
+        }
+<span class="pc bpc" id="L70" title="1 of 2 branches missed.">        if (n == 0) {</span>
+<span class="nc" id="L71">            x.raw(&quot;&lt;a:p&gt;&lt;a:endParaRPr lang=\&quot;en-US\&quot;/&gt;&lt;/a:p&gt;&quot;);</span>
+        }
+<span class="fc" id="L73">    }</span>
+
+    private static String anchor(String a) {
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        if (TextFrame.MIDDLE.equals(a)) {</span>
+<span class="fc" id="L77">            return &quot;ctr&quot;;</span>
+        }
+<span class="pc bpc" id="L79" title="1 of 2 branches missed.">        return TextFrame.BOTTOM.equals(a) ? &quot;b&quot; : &quot;t&quot;;</span>
+    }
+
+    private static String align(String a) {
+<span class="fc bfc" id="L83" title="All 2 branches covered.">        if (Paragraph.CENTER.equals(a)) {</span>
+<span class="fc" id="L84">            return &quot;ctr&quot;;</span>
+        }
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">        if (Paragraph.RIGHT.equals(a)) {</span>
+<span class="nc" id="L87">            return &quot;r&quot;;</span>
+        }
+<span class="pc bpc" id="L89" title="1 of 2 branches missed.">        return Paragraph.JUSTIFY.equals(a) ? &quot;just&quot; : &quot;l&quot;;</span>
+    }
+
+    private static void paragraph(XmlOut x, Paragraph p, PptxWriter.Rels rels) throws IOException {
+<span class="fc" id="L93">        boolean bullet = Paragraph.BULLET.equals(p.list);</span>
+<span class="fc" id="L94">        boolean numbered = Paragraph.NUMBERED.equals(p.list);</span>
+<span class="fc" id="L95">        float left = p.indent;</span>
+<span class="fc" id="L96">        float first = p.firstLine;</span>
+<span class="pc bpc" id="L97" title="2 of 4 branches missed.">        if (bullet || numbered) {</span>
+<span class="nc" id="L98">            left += 18 * (p.listLevel + 1);</span>
+<span class="nc" id="L99">            first = -18;</span>
+        }
+<span class="pc bpc" id="L101" title="2 of 4 branches missed.">        x.raw(&quot;&lt;a:p&gt;&lt;a:pPr&quot;).attr(&quot;marL&quot;, left == 0 ? null : PptxWriter.emu(left))</span>
+<span class="pc bpc" id="L102" title="1 of 2 branches missed.">                .attr(&quot;marR&quot;, p.rightIndent == 0 ? null : PptxWriter.emu(p.rightIndent))</span>
+<span class="pc bpc" id="L103" title="1 of 2 branches missed.">                .attr(&quot;lvl&quot;, p.listLevel &gt; 0 ? String.valueOf(Math.min(8, p.listLevel)) : null)</span>
+<span class="pc" id="L104">                .attr(&quot;indent&quot;, first == 0 ? null : PptxWriter.emu(first))</span>
+<span class="fc" id="L105">                .attr(&quot;algn&quot;, align(p.align)).raw(&quot;&gt;&quot;);</span>
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">        if (p.lineSpacing &gt; 0) {</span>
+<span class="fc" id="L107">            x.raw(&quot;&lt;a:lnSpc&gt;&lt;a:spcPct&quot;)</span>
+<span class="fc" id="L108">                    .attr(&quot;val&quot;, String.valueOf(Math.round(p.lineSpacing * 100000)))</span>
+<span class="fc" id="L109">                    .raw(&quot;/&gt;&lt;/a:lnSpc&gt;&quot;);</span>
+        }
+<span class="fc" id="L111">        x.raw(&quot;&lt;a:spcBef&gt;&lt;a:spcPts&quot;).attr(&quot;val&quot;, String.valueOf(Math.round(p.before * 100)))</span>
+<span class="fc" id="L112">                .raw(&quot;/&gt;&lt;/a:spcBef&gt;&lt;a:spcAft&gt;&lt;a:spcPts&quot;)</span>
+<span class="fc" id="L113">                .attr(&quot;val&quot;, String.valueOf(Math.round(p.after * 100))).raw(&quot;/&gt;&lt;/a:spcAft&gt;&quot;);</span>
+<span class="pc bpc" id="L114" title="1 of 2 branches missed.">        if (bullet) {</span>
+<span class="nc" id="L115">            x.raw(&quot;&lt;a:buFont typeface=\&quot;Arial\&quot;/&gt;&lt;a:buChar char=\&quot;&amp;#8226;\&quot;/&gt;&quot;);</span>
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">        } else if (numbered) {</span>
+<span class="nc bnc" id="L117" title="All 2 branches missed.">            x.raw(&quot;&lt;a:buFont typeface=\&quot;+mj-lt\&quot;/&gt;&lt;a:buAutoNum type=\&quot;arabicPeriod\&quot;&quot;)</span>
+<span class="nc" id="L118">                    .attr(&quot;startAt&quot;, p.listStart &gt; 1 ? String.valueOf(p.listStart) : null)</span>
+<span class="nc" id="L119">                    .raw(&quot;/&gt;&quot;);</span>
+        } else {
+<span class="fc" id="L121">            x.raw(&quot;&lt;a:buNone/&gt;&quot;);</span>
+        }
+<span class="fc" id="L123">        x.raw(&quot;&lt;/a:pPr&gt;&quot;);</span>
+<span class="fc" id="L124">        RichText t = p.text;</span>
+<span class="fc" id="L125">        TextStyle last = TextStyle.DEFAULT;</span>
+<span class="pc bpc" id="L126" title="1 of 2 branches missed.">        int runs = t == null ? 0 : t.runCount();</span>
+<span class="fc bfc" id="L127" title="All 2 branches covered.">        for (int i = 0; i &lt; runs; i++) {</span>
+<span class="fc" id="L128">            TextStyle s = t.runStyle(i);</span>
+<span class="pc bpc" id="L129" title="1 of 2 branches missed.">            if (s == null) {</span>
+<span class="nc" id="L130">                s = TextStyle.DEFAULT;</span>
+            }
+<span class="fc" id="L132">            last = s;</span>
+<span class="pc bpc" id="L133" title="1 of 2 branches missed.">            if (t.runObject(i) == null) {</span>
+<span class="fc" id="L134">                run(x, t.runText(i), s, rels);</span>
+            }
+        }
+<span class="fc" id="L137">        runProperties(x, &quot;a:endParaRPr&quot;, last, null);</span>
+<span class="fc" id="L138">        x.raw(&quot;&lt;/a:p&gt;&quot;);</span>
+<span class="fc" id="L139">    }</span>
+
+    private static void run(XmlOut x, String text, TextStyle s, PptxWriter.Rels rels)
+            throws IOException {
+<span class="fc" id="L143">        int start = 0;</span>
+<span class="fc" id="L144">        int n = text.length();</span>
+<span class="fc bfc" id="L145" title="All 2 branches covered.">        for (int k = 0; k &lt;= n; k++) {</span>
+<span class="pc bpc" id="L146" title="1 of 4 branches missed.">            if (k == n || text.charAt(k) == '\n') {</span>
+<span class="pc bpc" id="L147" title="1 of 2 branches missed.">                if (k &gt; start) {</span>
+<span class="fc" id="L148">                    x.raw(&quot;&lt;a:r&gt;&quot;);</span>
+<span class="fc" id="L149">                    runProperties(x, &quot;a:rPr&quot;, s, rels);</span>
+<span class="fc" id="L150">                    x.raw(&quot;&lt;a:t&gt;&quot;).text(text.substring(start, k), false).raw(&quot;&lt;/a:t&gt;&lt;/a:r&gt;&quot;);</span>
+                }
+<span class="pc bpc" id="L152" title="1 of 2 branches missed.">                if (k &lt; n) {</span>
+<span class="nc" id="L153">                    x.raw(&quot;&lt;a:br&gt;&quot;);</span>
+<span class="nc" id="L154">                    runProperties(x, &quot;a:rPr&quot;, s, rels);</span>
+<span class="nc" id="L155">                    x.raw(&quot;&lt;/a:br&gt;&quot;);</span>
+                }
+<span class="fc" id="L157">                start = k + 1;</span>
+            }
+        }
+<span class="fc" id="L160">    }</span>
+
+    /// Fully resolved run formatting.
+    static void runProperties(XmlOut x, String tag, TextStyle s, PptxWriter.Rels rels)
+            throws IOException {
+<span class="fc" id="L165">        int size = Math.max(100, Math.min(400000, Math.round(s.size * 100)));</span>
+<span class="fc bfc" id="L166" title="All 2 branches covered.">        x.raw(&quot;&lt;&quot;).raw(tag).attr(&quot;lang&quot;, &quot;en-US&quot;).attr(&quot;sz&quot;, String.valueOf(size))</span>
+<span class="pc bpc" id="L167" title="2 of 4 branches missed.">                .attr(&quot;b&quot;, s.bold ? &quot;1&quot; : &quot;0&quot;).attr(&quot;i&quot;, s.italic ? &quot;1&quot; : &quot;0&quot;)</span>
+<span class="pc bpc" id="L168" title="1 of 2 branches missed.">                .attr(&quot;u&quot;, s.underline ? &quot;sng&quot; : &quot;none&quot;)</span>
+<span class="fc" id="L169">                .attr(&quot;strike&quot;, s.strike ? &quot;sngStrike&quot; : &quot;noStrike&quot;);</span>
+<span class="pc bpc" id="L170" title="1 of 2 branches missed.">        if (TextStyle.SUPERSCRIPT.equals(s.script)) {</span>
+<span class="nc" id="L171">            x.attr(&quot;baseline&quot;, &quot;30000&quot;);</span>
+<span class="pc bpc" id="L172" title="1 of 2 branches missed.">        } else if (TextStyle.SUBSCRIPT.equals(s.script)) {</span>
+<span class="nc" id="L173">            x.attr(&quot;baseline&quot;, &quot;-25000&quot;);</span>
+        }
+<span class="fc" id="L175">        x.attr(&quot;dirty&quot;, &quot;0&quot;).raw(&quot;&gt;&quot;);</span>
+<span class="fc" id="L176">        x.raw(&quot;&lt;a:solidFill&gt;&lt;a:srgbClr&quot;).attr(&quot;val&quot;, PptxWriter.hex(s.color))</span>
+<span class="fc" id="L177">                .raw(&quot;/&gt;&lt;/a:solidFill&gt;&quot;);</span>
+<span class="pc bpc" id="L178" title="1 of 2 branches missed.">        if (s.background != TextStyle.NO_BACKGROUND) {</span>
+<span class="nc" id="L179">            x.raw(&quot;&lt;a:highlight&gt;&lt;a:srgbClr&quot;).attr(&quot;val&quot;, PptxWriter.hex(s.background))</span>
+<span class="nc" id="L180">                    .raw(&quot;/&gt;&lt;/a:highlight&gt;&quot;);</span>
+        }
+<span class="fc" id="L182">        String font = font(s.font);</span>
+<span class="fc" id="L183">        x.raw(&quot;&lt;a:latin&quot;).attr(&quot;typeface&quot;, font).raw(&quot;/&gt;&lt;a:cs&quot;).attr(&quot;typeface&quot;, font)</span>
+<span class="fc" id="L184">                .raw(&quot;/&gt;&quot;);</span>
+<span class="pc bpc" id="L185" title="2 of 6 branches missed.">        if (rels != null &amp;&amp; s.link != null &amp;&amp; s.link.length() &gt; 0) {</span>
+<span class="nc" id="L186">            x.raw(&quot;&lt;a:hlinkClick&quot;)</span>
+<span class="nc" id="L187">                    .attr(&quot;r:id&quot;, rels.add(PptxWriter.REL_HYPERLINK, s.link, true)).raw(&quot;/&gt;&quot;);</span>
+        }
+<span class="fc" id="L189">        x.raw(&quot;&lt;/&quot;).raw(tag).raw(&quot;&gt;&quot;);</span>
+<span class="fc" id="L190">    }</span>
+
+    private static String font(String f) {
+<span class="pc bpc" id="L193" title="2 of 6 branches missed.">        if (f == null || f.length() == 0 || &quot;Serif&quot;.equals(f)) {</span>
+<span class="fc" id="L194">            return &quot;Times New Roman&quot;;</span>
+        }
+<span class="pc bpc" id="L196" title="2 of 4 branches missed.">        if (&quot;SansSerif&quot;.equals(f) || &quot;Sans&quot;.equals(f)) {</span>
+<span class="fc" id="L197">            return &quot;Arial&quot;;</span>
+        }
+<span class="nc bnc" id="L199" title="All 4 branches missed.">        return &quot;Monospaced&quot;.equals(f) || &quot;Monospace&quot;.equals(f) ? &quot;Courier New&quot; : f;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,1051 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Placeholders.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.db.sql</a> &gt; <span class="el_source">Placeholders.java</span></div><h1>Placeholders.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.db.sql;
+
+import java.io.IOException;
+
+/// Rewrites the portable placeholder form into one engine's.
+///
+/// The whole job is to find the question marks that are PARAMETERS, which means
+/// knowing where a question mark is something else: inside a string literal, a
+/// quoted identifier, a dollar-quoted body or a comment. A search-and-replace that
+/// skips that step corrupts the first statement whose text contains a question
+/// mark -- a LIKE pattern, a stored JSON document, an explanatory comment -- and
+/// does it silently, because the result is usually still valid SQL.
+///
+/// Nothing is allocated until something actually has to change. A SQLite or
+/// MySQL statement in the portable form is already in its engine's form, so the
+/// scan reaches the end having found nothing to do and the caller gets the string
+/// it passed in.
+@com.codename1.impl.SharedWithBackend
+final class Placeholders {
+    private Placeholders() {
+    }
+
+    /// `sql` with each parameter placeholder rendered for the target engine
+    /// and each `??` escape collapsed to a single question mark.
+    ///
+    /// @param marker    what a numbered parameter opens with -- &quot;$&quot; for $1, $2
+    /// (PostgreSQL), &quot;@p&quot; (SQL Server), &quot;:&quot; (Oracle) -- or null to leave them as ?
+    /// @param nestedComments true where a block comment can contain another one
+    /// @param backslashEscapes true where a backslash escapes the next character
+    /// inside an ordinary string literal, which is MySQL in its
+    /// default SQL mode
+    /// @param hashComments true where # begins a line comment, which is MySQL
+    /// @param dollarQuotedStrings true where $tag$...$tag$ is a string literal,
+    /// which is PostgreSQL. MySQL allows $ inside an unquoted
+    /// identifier, so scanning for one there read a valid
+    /// statement as an unterminated literal and refused it
+    /// @throws IOException when the statement carries placeholders and their count
+    /// is not `paramCount`, or when a literal, comment or
+    /// dollar-quoted body is left unterminated
+    static String render(String sql, int paramCount, String marker, boolean nestedComments,
+                         boolean backslashEscapes, boolean hashComments,
+                         boolean dollarQuotedStrings, boolean dashCommentNeedsSpace,
+                         boolean bracketIdentifiers, int executableComments)
+            throws IOException {
+<span class="fc" id="L67">        StringBuilder out = null;</span>
+<span class="fc" id="L68">        int found = 0;</span>
+<span class="fc" id="L69">        int at = 0;</span>
+<span class="fc" id="L70">        int length = sql.length();</span>
+        // Whether the scan is INSIDE a version-gated executable comment. What is
+        // in one runs only on a server new enough, so a placeholder there is a
+        // parameter on some servers and not on others -- and the count is a claim
+        // this method checks against the values supplied. See the refusal below.
+<span class="fc" id="L75">        boolean gated = false;</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        while (at &lt; length) {</span>
+<span class="fc" id="L77">            char c = sql.charAt(at);</span>
+<span class="pc bpc" id="L78" title="5 of 6 branches missed.">            if (c == '/' &amp;&amp; at + 1 &lt; length &amp;&amp; sql.charAt(at + 1) == '*') {</span>
+                // The opener is three characters for &quot;/*!&quot; and four for MariaDB's
+                // &quot;/*M!&quot;, and a GATE is digits immediately after it. Asking
+                // executableCommentOpener rather than spelling &quot;/*!&quot; here is what
+                // makes &quot;/*M!100400 ... ? ... */&quot; refused on MariaDB, where it
+                // really is version gated, and left alone on MySQL, where it is an
+                // ordinary comment.
+<span class="nc" id="L85">                int opener = executableCommentOpener(sql, at, length, executableComments);</span>
+<span class="nc bnc" id="L86" title="All 6 branches missed.">                if (opener &gt; 0 &amp;&amp; at + opener &lt; length &amp;&amp; sql.charAt(at + opener) &gt;= '0'</span>
+<span class="nc bnc" id="L87" title="All 2 branches missed.">                        &amp;&amp; sql.charAt(at + opener) &lt;= '9') {</span>
+<span class="nc" id="L88">                    gated = true;</span>
+                }
+<span class="pc bpc" id="L90" title="7 of 8 branches missed.">            } else if (executableComments != NO_EXECUTABLE_COMMENTS &amp;&amp; gated &amp;&amp; c == '*' &amp;&amp; at + 1 &lt; length</span>
+<span class="nc bnc" id="L91" title="All 2 branches missed.">                    &amp;&amp; sql.charAt(at + 1) == '/') {</span>
+<span class="nc" id="L92">                gated = false;</span>
+            }
+<span class="fc bfc" id="L94" title="All 2 branches covered.">            if (c == '?') {</span>
+<span class="pc bpc" id="L95" title="1 of 4 branches missed.">                if (at + 1 &lt; length &amp;&amp; sql.charAt(at + 1) == '?') {</span>
+                    // The escape for a literal question mark. It collapses to one
+                    // on EVERY engine rather than only where it was needed, so a
+                    // statement means the same thing wherever it runs. PostgreSQL
+                    // is where it is needed: its jsonb containment operators are
+                    // spelled ?, ?| and ?&amp;.
+<span class="nc" id="L101">                    out = pending(out, sql, at);</span>
+<span class="nc" id="L102">                    out.append('?');</span>
+<span class="nc" id="L103">                    at += 2;</span>
+<span class="nc" id="L104">                    continue;</span>
+                }
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">                if (gated) {</span>
+                    // UNKNOWABLE, and it has to be refused here rather than
+                    // counted: MySQL prepares &quot;SELECT 1 /*!99999 + ? */&quot; with no
+                    // parameters at all on a server the gate excludes, so the one
+                    // value counted here reaches runPrepared as a parameter the
+                    // statement does not have and the query fails on a count
+                    // mismatch. An UNGATED &quot;/*! ... ? ... */&quot; always runs, so its
+                    // placeholder is a placeholder and is counted.
+<span class="nc" id="L114">                    throw new IOException(&quot;A parameter placeholder sits inside a MySQL &quot;</span>
+                            + &quot;version-gated comment, so whether it is a parameter depends &quot;
+                            + &quot;on the server and this client cannot ask. Put the placeholder &quot;
+                            + &quot;outside the gate, or spell the statement for one server with &quot;
+                            + &quot;execute(): [&quot; + sql + &quot;]&quot;);
+                }
+<span class="fc" id="L120">                found++;</span>
+<span class="pc bpc" id="L121" title="1 of 2 branches missed.">                if (marker != null) {</span>
+<span class="fc" id="L122">                    out = pending(out, sql, at);</span>
+<span class="fc" id="L123">                    out.append(marker).append(found);</span>
+                }
+<span class="fc" id="L125">                at++;</span>
+<span class="fc" id="L126">                continue;</span>
+            }
+<span class="fc" id="L128">            int next = skip(sql, at, nestedComments, backslashEscapes, hashComments,</span>
+                    dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers, executableComments);
+<span class="pc bpc" id="L130" title="1 of 2 branches missed.">            if (next &gt; at) {</span>
+<span class="nc bnc" id="L131" title="All 2 branches missed.">                if (out != null) {</span>
+<span class="nc" id="L132">                    out.append(sql, at, next);</span>
+                }
+<span class="nc" id="L134">                at = next;</span>
+<span class="nc" id="L135">                continue;</span>
+            }
+<span class="fc bfc" id="L137" title="All 2 branches covered.">            if (out != null) {</span>
+<span class="fc" id="L138">                out.append(c);</span>
+            }
+<span class="fc" id="L140">            at++;</span>
+<span class="fc" id="L141">        }</span>
+        // A statement with no placeholder in it is not in the portable form and
+        // is not this method's business: engine-native SQL that spells its own
+        // parameters, or a statement with no parameters at all. Only once one has
+        // been found does the count become a claim worth checking -- and it is
+        // worth checking, because the engines answer a mismatch three different
+        // ways and SQLite's answer is to bind NULL and commit the row.
+<span class="pc bpc" id="L148" title="2 of 4 branches missed.">        if (found &gt; 0 &amp;&amp; found != paramCount) {</span>
+<span class="nc bnc" id="L149" title="All 4 branches missed.">            throw new IOException(&quot;The statement has &quot; + found + &quot; parameter placeholder&quot;</span>
+                    + (found == 1 ? &quot;&quot; : &quot;s&quot;) + &quot; and &quot; + paramCount + &quot; value&quot;
+                    + (paramCount == 1 ? &quot;&quot; : &quot;s&quot;) + &quot; were supplied: [&quot; + sql + &quot;]&quot;);
+        }
+<span class="pc bpc" id="L153" title="1 of 2 branches missed.">        return out == null ? sql : out.toString();</span>
+    }
+
+    /// Starts the output buffer at the first character that has to change, copying
+    /// everything before it. Returns the existing buffer when there is one.
+    private static StringBuilder pending(StringBuilder out, String sql, int upTo) {
+<span class="fc bfc" id="L159" title="All 2 branches covered.">        if (out != null) {</span>
+<span class="fc" id="L160">            return out;</span>
+        }
+<span class="fc" id="L162">        StringBuilder started = new StringBuilder(sql.length() + 8);</span>
+<span class="fc" id="L163">        started.append(sql, 0, upTo);</span>
+<span class="fc" id="L164">        return started;</span>
+    }
+
+    /// The index just past the last character that is part of the statement
+    /// ITSELF: not trailing whitespace, not a trailing terminator, and not a
+    /// trailing comment.
+    ///
+    /// Where a clause has to be appended INSIDE the statement -- PostgreSQL's
+    /// RETURNING is the one -- this is where it goes. Appending at the end put it
+    /// after a semicolon, which makes it a second statement, or inside a trailing
+    /// &quot;-- explanation&quot;, which comments it out; the insert then reported a key of
+    /// zero for a row it had written. Through the same scanner as everything else
+    /// here, so a semicolon or a double dash inside a literal is not mistaken for
+    /// either.
+    static int endOfStatement(String sql, boolean nestedComments, boolean backslashEscapes,
+                              boolean hashComments, boolean dollarQuotedStrings,
+                              boolean dashCommentNeedsSpace, boolean bracketIdentifiers,
+                              int executableComments) throws IOException {
+<span class="nc" id="L182">        int at = 0;</span>
+<span class="nc" id="L183">        int end = 0;</span>
+<span class="nc" id="L184">        int length = sql.length();</span>
+<span class="nc bnc" id="L185" title="All 2 branches missed.">        while (at &lt; length) {</span>
+<span class="nc" id="L186">            char c = sql.charAt(at);</span>
+<span class="nc" id="L187">            int next = skip(sql, at, nestedComments, backslashEscapes, hashComments,</span>
+                    dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L189" title="All 2 branches missed.">            if (next &gt; at) {</span>
+                // A literal or a quoted identifier is part of the statement; a
+                // comment is not. skip() answers for both, so which one this was
+                // is decided by what it started with.
+<span class="nc bnc" id="L193" title="All 6 branches missed.">                if (c != '-' &amp;&amp; c != '/' &amp;&amp; c != '#') {</span>
+<span class="nc" id="L194">                    end = next;</span>
+                }
+<span class="nc" id="L196">                at = next;</span>
+<span class="nc" id="L197">                continue;</span>
+            }
+<span class="nc bnc" id="L199" title="All 4 branches missed.">            if (c != ';' &amp;&amp; c &gt; ' ') {</span>
+<span class="nc" id="L200">                end = at + 1;</span>
+            }
+<span class="nc" id="L202">            at++;</span>
+<span class="nc" id="L203">        }</span>
+<span class="nc" id="L204">        return end;</span>
+    }
+
+    /// The number of tuples in an INSERT's VALUES clause, or -1 when there is no
+    /// VALUES clause to count.
+    ///
+    /// Through the same scanner as everything else here, so a literal
+    /// containing the word VALUES or a stray parenthesis counts for nothing. The
+    /// keyword is recognised at nesting depth zero only, which keeps a subquery's
+    /// own VALUES out of the answer, and what is counted after it is the
+    /// top-level groups: &quot;VALUES (?, ?), (?, ?)&quot; is two rows of two columns, not
+    /// four of anything.
+    static int countInsertRows(String sql, boolean nestedComments, boolean backslashEscapes,
+                               boolean hashComments, boolean dollarQuotedStrings,
+                               boolean dashCommentNeedsSpace, boolean bracketIdentifiers,
+                               int executableComments) throws IOException {
+<span class="nc bnc" id="L220" title="All 4 branches missed.">        if (executableComments != NO_EXECUTABLE_COMMENTS &amp;&amp; hasVersionGate(sql, nestedComments,</span>
+                backslashEscapes, hashComments, dollarQuotedStrings, dashCommentNeedsSpace,
+                bracketIdentifiers, executableComments)) {
+            // UNKNOWABLE, which is not the same as &quot;no tuples to count&quot;.
+            // &quot;/*!50100 , (2) */&quot; adds a row on a server past 5.1 and nothing on
+            // an older one; &quot;/*!99999 ...&quot; adds nothing anywhere today. This
+            // scanner has no connection to ask, and both wrong answers are bad:
+            // counting the contents refuses a statement that inserts one row,
+            // ignoring them runs a multi-row insert through a method that
+            // promises one key. So it says it cannot tell, and Database.insert
+            // refuses with a message naming the reason.
+<span class="nc" id="L231">            return VERSION_GATED;</span>
+        }
+<span class="nc" id="L233">        int at = 0;</span>
+<span class="nc" id="L234">        int depth = 0;</span>
+<span class="nc" id="L235">        int length = sql.length();</span>
+<span class="nc" id="L236">        int valuesAt = -1;</span>
+<span class="nc bnc" id="L237" title="All 2 branches missed.">        while (at &lt; length) {</span>
+<span class="nc" id="L238">            int next = skip(sql, at, nestedComments, backslashEscapes, hashComments,</span>
+                    dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L240" title="All 2 branches missed.">            if (next &gt; at) {</span>
+<span class="nc" id="L241">                at = next;</span>
+<span class="nc" id="L242">                continue;</span>
+            }
+<span class="nc" id="L244">            char c = sql.charAt(at);</span>
+<span class="nc bnc" id="L245" title="All 2 branches missed.">            if (c == '(') {</span>
+<span class="nc" id="L246">                depth++;</span>
+<span class="nc bnc" id="L247" title="All 2 branches missed.">            } else if (c == ')') {</span>
+<span class="nc" id="L248">                depth--;</span>
+<span class="nc bnc" id="L249" title="All 8 branches missed.">            } else if (depth == 0 &amp;&amp; valuesAt &lt; 0 &amp;&amp; (c == 'v' || c == 'V')</span>
+<span class="nc bnc" id="L250" title="All 4 branches missed.">                    &amp;&amp; (isWord(sql, at, &quot;values&quot;) || isWord(sql, at, &quot;value&quot;))) {</span>
+                // The FIRST one at the top level, and nothing replaces it.
+                //
+                // MySQL has a VALUES(column) EXPRESSION, used in ON DUPLICATE KEY
+                // UPDATE, and it sits at the top level too: taking the last match
+                // made &quot;INSERT INTO t (a) VALUES (?), (?) ON DUPLICATE KEY UPDATE
+                // a = VALUES(a)&quot; count from that function call, find one group,
+                // and report a single row. The multi-row insert then ran.
+                //
+                // VALUE is MySQL's accepted singular spelling of the same clause,
+                // and &quot;VALUE (?), (?)&quot; is as multi-row as VALUES is. Recognised
+                // on every dialect: the other two reject the word outright, so
+                // counting the tuples of a statement they will refuse anyway
+                // changes nothing.
+<span class="nc bnc" id="L264" title="All 2 branches missed.">                int afterWord = at + (isWord(sql, at, &quot;values&quot;) ? 6 : 5);</span>
+<span class="nc" id="L265">                int tuple = skipBlanks(sql, afterWord, nestedComments, backslashEscapes,</span>
+                        hashComments, dollarQuotedStrings, dashCommentNeedsSpace,
+                        bracketIdentifiers, executableComments);
+                // A TUPLE HAS TO FOLLOW, or this is not the row clause.
+                //
+                // PostgreSQL's &quot;OVERRIDING USER VALUE&quot; and &quot;OVERRIDING SYSTEM
+                // VALUE&quot; put the singular keyword in front of the real VALUES,
+                // and latching the first match made
+                // &quot;INSERT INTO t(id, a) OVERRIDING USER VALUE VALUES (?,?), (?,?)&quot;
+                // count one row for a statement that writes two -- so the
+                // multi-row check passed and PostgreSQL only objected after both
+                // rows had committed, from the number of RETURNING rows.
+                //
+                // &quot;DEFAULT VALUES&quot; has nothing after it and still reaches
+                // withoutATupleList, which answers one for it.
+<span class="nc bnc" id="L280" title="All 4 branches missed.">                if (tuple &lt; length &amp;&amp; (sql.charAt(tuple) == '('</span>
+<span class="nc bnc" id="L281" title="All 4 branches missed.">                        || ((sql.charAt(tuple) == 'r' || sql.charAt(tuple) == 'R')</span>
+<span class="nc bnc" id="L282" title="All 2 branches missed.">                                &amp;&amp; isWord(sql, tuple, &quot;row&quot;)))) {</span>
+<span class="nc" id="L283">                    valuesAt = afterWord;</span>
+                }
+            }
+<span class="nc" id="L286">            at++;</span>
+<span class="nc" id="L287">        }</span>
+<span class="nc bnc" id="L288" title="All 2 branches missed.">        if (valuesAt &lt; 0) {</span>
+<span class="nc" id="L289">            return withoutATupleList(sql, nestedComments, backslashEscapes, hashComments,</span>
+                    dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers,
+                    executableComments);
+        }
+        // The tuple list, and NOTHING AFTER IT. Counting every top-level group
+        // to the end of the statement swept up whatever followed the tuples --
+        // MySQL's &quot;ON DUPLICATE KEY UPDATE a = VALUES(a)&quot; made a two-row insert
+        // count as three. A tuple list is groups separated by commas, and it
+        // ends at the first top-level token that is neither.
+<span class="nc" id="L298">        int rows = 0;</span>
+<span class="nc" id="L299">        at = valuesAt;</span>
+        while (true) {
+<span class="nc" id="L301">            at = skipBlanks(sql, at, nestedComments, backslashEscapes, hashComments,</span>
+                    dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers, executableComments);
+            // MySQL writes its tuples as ROW(...) since 8.0.19, and the keyword
+            // is optional: &quot;VALUES ROW(?), ROW(?)&quot; is two rows exactly as
+            // &quot;VALUES (?), (?)&quot; is. Requiring the parenthesis immediately made
+            // the count -1, which means &quot;cannot tell&quot; -- and the multi-row insert
+            // then ran. Recognised on every dialect: the other two reject the
+            // word, so counting a statement they will refuse costs nothing.
+<span class="nc bnc" id="L309" title="All 6 branches missed.">            if (at &lt; length &amp;&amp; (sql.charAt(at) == 'r' || sql.charAt(at) == 'R')</span>
+<span class="nc bnc" id="L310" title="All 2 branches missed.">                    &amp;&amp; isWord(sql, at, &quot;row&quot;)) {</span>
+<span class="nc" id="L311">                at = skipBlanks(sql, at + 3, nestedComments, backslashEscapes, hashComments,</span>
+                        dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers,
+                        executableComments);
+            }
+<span class="nc bnc" id="L315" title="All 4 branches missed.">            if (at &gt;= length || sql.charAt(at) != '(') {</span>
+<span class="nc" id="L316">                break;</span>
+            }
+<span class="nc" id="L318">            rows++;</span>
+<span class="nc" id="L319">            int depthHere = 0;</span>
+<span class="nc bnc" id="L320" title="All 2 branches missed.">            while (at &lt; length) {</span>
+<span class="nc" id="L321">                int next = skip(sql, at, nestedComments, backslashEscapes, hashComments,</span>
+                        dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L323" title="All 2 branches missed.">                if (next &gt; at) {</span>
+<span class="nc" id="L324">                    at = next;</span>
+<span class="nc" id="L325">                    continue;</span>
+                }
+<span class="nc" id="L327">                char c = sql.charAt(at);</span>
+<span class="nc" id="L328">                at++;</span>
+<span class="nc bnc" id="L329" title="All 2 branches missed.">                if (c == '(') {</span>
+<span class="nc" id="L330">                    depthHere++;</span>
+<span class="nc bnc" id="L331" title="All 2 branches missed.">                } else if (c == ')') {</span>
+<span class="nc" id="L332">                    depthHere--;</span>
+<span class="nc bnc" id="L333" title="All 2 branches missed.">                    if (depthHere == 0) {</span>
+<span class="nc" id="L334">                        break;</span>
+                    }
+                }
+<span class="nc" id="L337">            }</span>
+<span class="nc" id="L338">            at = skipBlanks(sql, at, nestedComments, backslashEscapes, hashComments,</span>
+                    dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L340" title="All 4 branches missed.">            if (at &gt;= length || sql.charAt(at) != ',') {</span>
+<span class="nc" id="L341">                break;</span>
+            }
+<span class="nc" id="L343">            at++;</span>
+<span class="nc" id="L344">        }</span>
+<span class="nc bnc" id="L345" title="All 2 branches missed.">        if (rows == 0) {</span>
+            // The word VALUES with no tuple after it, which is &quot;DEFAULT VALUES&quot;.
+<span class="nc" id="L347">            return withoutATupleList(sql, nestedComments, backslashEscapes, hashComments,</span>
+                    dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers,
+                    executableComments);
+        }
+<span class="nc" id="L351">        return rows;</span>
+    }
+
+    /// How many rows an INSERT with no tuple list writes: one, or an unknown
+    /// number.
+    ///
+    /// Three shapes reach here and only one of them is unbounded. &quot;INSERT INTO
+    /// t DEFAULT VALUES&quot; and MySQL's &quot;INSERT INTO t SET a = ?&quot; write exactly one
+    /// row, and refusing them would refuse an ordinary single-row insert. An
+    /// insert whose rows come from a QUERY -- INSERT ... SELECT, or MySQL's
+    /// INSERT ... TABLE -- writes a number of rows only the server knows, which
+    /// is what `-1` means here and what Database.insert refuses.
+    ///
+    /// The keyword has to be at the TOP LEVEL to count: &quot;INSERT INTO t SET a =
+    /// (SELECT max(x) FROM u)&quot; is a single row whose value happens to come from a
+    /// subquery, and the parentheses are what say so.
+    private static int withoutATupleList(String sql, boolean nestedComments,
+                                         boolean backslashEscapes, boolean hashComments,
+                                         boolean dollarQuotedStrings,
+                                         boolean dashCommentNeedsSpace,
+                                         boolean bracketIdentifiers,
+                                         int executableComments) throws IOException {
+<span class="nc" id="L373">        int at = 0;</span>
+<span class="nc" id="L374">        int depth = 0;</span>
+<span class="nc" id="L375">        int length = sql.length();</span>
+<span class="nc bnc" id="L376" title="All 2 branches missed.">        while (at &lt; length) {</span>
+<span class="nc" id="L377">            int next = skip(sql, at, nestedComments, backslashEscapes, hashComments,</span>
+                    dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L379" title="All 2 branches missed.">            if (next &gt; at) {</span>
+<span class="nc" id="L380">                at = next;</span>
+<span class="nc" id="L381">                continue;</span>
+            }
+<span class="nc" id="L383">            char c = sql.charAt(at);</span>
+<span class="nc bnc" id="L384" title="All 2 branches missed.">            if (c == '(') {</span>
+<span class="nc" id="L385">                depth++;</span>
+<span class="nc bnc" id="L386" title="All 2 branches missed.">            } else if (c == ')') {</span>
+<span class="nc" id="L387">                depth--;</span>
+<span class="nc bnc" id="L388" title="All 6 branches missed.">            } else if (depth == 0 &amp;&amp; (isWord(sql, at, &quot;select&quot;) || isWord(sql, at, &quot;table&quot;))) {</span>
+<span class="nc" id="L389">                return -1;</span>
+            }
+<span class="nc" id="L391">            at++;</span>
+<span class="nc" id="L392">        }</span>
+<span class="nc" id="L393">        return 1;</span>
+    }
+
+    /// The index of the next character that is neither whitespace nor a comment.
+    private static int skipBlanks(String sql, int at, boolean nestedComments,
+                                  boolean backslashEscapes, boolean hashComments,
+                                  boolean dollarQuotedStrings, boolean dashCommentNeedsSpace,
+                                  boolean bracketIdentifiers, int executableComments)
+            throws IOException {
+<span class="nc bnc" id="L402" title="All 2 branches missed.">        while (at &lt; sql.length()) {</span>
+<span class="nc" id="L403">            char c = sql.charAt(at);</span>
+<span class="nc bnc" id="L404" title="All 2 branches missed.">            if (c &lt;= ' ') {</span>
+<span class="nc" id="L405">                at++;</span>
+<span class="nc" id="L406">                continue;</span>
+            }
+            // Only a COMMENT is skipped here: skip() also steps over literals,
+            // and a literal where a tuple was expected ends the list rather than
+            // being passed over.
+<span class="nc bnc" id="L411" title="All 10 branches missed.">            if (c != '-' &amp;&amp; c != '/' &amp;&amp; c != '*' &amp;&amp; !(hashComments &amp;&amp; c == '#')) {</span>
+<span class="nc" id="L412">                return at;</span>
+            }
+<span class="nc" id="L414">            int next = skip(sql, at, nestedComments, backslashEscapes, hashComments,</span>
+                    dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L416" title="All 2 branches missed.">            if (next &lt;= at) {</span>
+<span class="nc" id="L417">                return at;</span>
+            }
+<span class="nc" id="L419">            at = next;</span>
+<span class="nc" id="L420">        }</span>
+<span class="nc" id="L421">        return at;</span>
+    }
+
+    /// countInsertRows: the statement's row count depends on the server version.
+    static final int VERSION_GATED = -2;
+
+    /// No executable comments: every `/* ... */` is an ordinary comment.
+    static final int NO_EXECUTABLE_COMMENTS = 0;
+
+    /// MySQL's `/*!` only.
+    static final int MYSQL_EXECUTABLE_COMMENTS = 1;
+
+    /// MySQL's `/*!` AND MariaDB's `/*M!`, which only MariaDB runs.
+    ///
+    /// The two are not interchangeable and the difference matters in both
+    /// directions. Measured, `INSERT INTO t (v) VALUES (1) /*M! , (2) */`
+    /// inserts one row on SQLite, PostgreSQL and MySQL -- where it is a comment
+    /// -- and TWO on MariaDB, so a scanner blind to it counted one tuple for a
+    /// statement that writes two and insert() returned a single key after
+    /// committing both. Treating `/*M!` as executable on MySQL would be the
+    /// mirror mistake: it is a comment there, so a valid single-row insert would
+    /// be refused as multi-row.
+    static final int MARIADB_EXECUTABLE_COMMENTS = 2;
+
+    /// The length of the executable-comment opener at `at`, or 0 when what
+    /// begins there is an ordinary comment for this engine.
+    ///
+    /// `/*!` is three characters and `/*M!` is four, which is why the caller
+    /// steps over a measured length rather than a constant.
+    private static int executableCommentOpener(String sql, int at, int length, int mode) {
+<span class="nc bnc" id="L451" title="All 2 branches missed.">        if (mode == NO_EXECUTABLE_COMMENTS) {</span>
+<span class="nc" id="L452">            return 0;</span>
+        }
+<span class="nc bnc" id="L454" title="All 4 branches missed.">        if (at + 2 &lt; length &amp;&amp; sql.charAt(at + 2) == '!') {</span>
+<span class="nc" id="L455">            return 3;</span>
+        }
+<span class="nc bnc" id="L457" title="All 4 branches missed.">        if (mode == MARIADB_EXECUTABLE_COMMENTS &amp;&amp; at + 3 &lt; length</span>
+<span class="nc bnc" id="L458" title="All 4 branches missed.">                &amp;&amp; (sql.charAt(at + 2) == 'M' || sql.charAt(at + 2) == 'm')</span>
+<span class="nc bnc" id="L459" title="All 2 branches missed.">                &amp;&amp; sql.charAt(at + 3) == '!') {</span>
+<span class="nc" id="L460">            return 4;</span>
+        }
+<span class="nc" id="L462">        return 0;</span>
+    }
+
+    /// Whether the statement carries a MySQL version-gated executable comment --
+    /// `/*!` followed by digits.
+    ///
+    /// Scanned AS SQL, not searched for as text. An earlier version used
+    /// indexOf and said in this comment that a false positive was cheap, on the
+    /// grounds that it costs a clear refusal rather than a wrong count. That was
+    /// the wrong trade: the refusal falls on a VALID statement, so
+    /// `INSERT INTO t(a) VALUES ('/*!99999 not a comment')` -- ordinary text that
+    /// happens to start this way -- could not be inserted at all. A gate inside a
+    /// string literal is not a gate, and the scanner that skips literals already
+    /// exists.
+    private static boolean hasVersionGate(String sql, boolean nestedComments,
+                                          boolean backslashEscapes, boolean hashComments,
+                                          boolean dollarQuotedStrings,
+                                          boolean dashCommentNeedsSpace,
+                                          boolean bracketIdentifiers,
+                                          int executableComments) throws IOException {
+<span class="nc" id="L482">        int at = 0;</span>
+<span class="nc" id="L483">        int length = sql.length();</span>
+<span class="nc bnc" id="L484" title="All 2 branches missed.">        while (at &lt; length) {</span>
+<span class="nc bnc" id="L485" title="All 6 branches missed.">            if (sql.charAt(at) == '/' &amp;&amp; at + 1 &lt; length &amp;&amp; sql.charAt(at + 1) == '*') {</span>
+                // A gate is digits straight after the opener, and the opener is
+                // three characters for &quot;/*!&quot; and four for MariaDB's &quot;/*M!&quot;.
+<span class="nc" id="L488">                int opener = executableCommentOpener(sql, at, length, executableComments);</span>
+<span class="nc bnc" id="L489" title="All 6 branches missed.">                if (opener &gt; 0 &amp;&amp; at + opener &lt; length &amp;&amp; sql.charAt(at + opener) &gt;= '0'</span>
+<span class="nc bnc" id="L490" title="All 2 branches missed.">                        &amp;&amp; sql.charAt(at + opener) &lt;= '9') {</span>
+<span class="nc" id="L491">                    return true;</span>
+                }
+            }
+            // The MODE travels rather than a constant: only the MySQL family
+            // asks this question, but MariaDB within it recognises one more
+            // opener, and passing it keeps skip stepping over the opener of an
+            // UNGATED executable comment rather than reading it as an ordinary
+            // one, so what is inside stays scannable.
+<span class="nc" id="L499">            int next = skip(sql, at, nestedComments, backslashEscapes, hashComments,</span>
+                    dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers,
+                    executableComments);
+<span class="nc bnc" id="L502" title="All 2 branches missed.">            at = next &gt; at ? next : at + 1;</span>
+<span class="nc" id="L503">        }</span>
+<span class="nc" id="L504">        return false;</span>
+    }
+
+    /// Whether anything follows the first statement.
+    ///
+    /// SQLite compiles ONE statement and drops the rest: the native arm calls
+    /// sqlite3_prepare_v2 with a null tail pointer, so
+    /// &quot;INSERT INTO audit(v) VALUES (?); DELETE FROM jobs&quot; inserts the row,
+    /// reports success, and never runs the DELETE. PostgreSQL and MySQL refuse
+    /// the same string outright -- &quot;cannot insert multiple commands into a
+    /// prepared statement&quot; and a syntax error. Measured on all three. A silent
+    /// partial execution is the worst of the three answers, so the statement is
+    /// refused everywhere instead.
+    ///
+    /// A trailing terminator is not a second statement, nor is a comment after
+    /// it, nor a run of empty ones -- those already worked and must keep working.
+    ///
+    /// BEGIN ... END is counted, because the semicolons inside a trigger body
+    /// belong to the one statement that contains them and SQLite compiles the
+    /// whole of it. A TRANSACTION BEGIN is not one of those: &quot;BEGIN;&quot; and
+    /// &quot;BEGIN TRANSACTION;&quot; are statements in their own right, and counting them
+    /// as blocks let &quot;BEGIN; INSERT INTO t ...&quot; through -- SQLite ran the BEGIN,
+    /// reported success, dropped the insert and returned the connection to the
+    /// pool inside an open transaction. The two are told apart by what follows
+    /// the word: a terminator or a transaction keyword, against the statement a
+    /// trigger body starts with.
+    static boolean hasTrailingStatement(String sql, boolean nestedComments,
+                                        boolean backslashEscapes, boolean hashComments,
+                                        boolean dollarQuotedStrings,
+                                        boolean dashCommentNeedsSpace,
+                                        boolean bracketIdentifiers,
+                                        int executableComments) throws IOException {
+<span class="nc" id="L536">        int at = terminator(sql, 0, nestedComments, backslashEscapes, hashComments,</span>
+                dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L538" title="All 2 branches missed.">        if (at &lt; 0) {</span>
+<span class="nc" id="L539">            return false;</span>
+        }
+<span class="nc" id="L541">        int length = sql.length();</span>
+<span class="nc" id="L542">        int after = skipBlanks(sql, at + 1, nestedComments, backslashEscapes,</span>
+                hashComments, dollarQuotedStrings, dashCommentNeedsSpace,
+                bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L545" title="All 4 branches missed.">        while (after &lt; length &amp;&amp; sql.charAt(after) == ';') {</span>
+<span class="nc" id="L546">            after = skipBlanks(sql, after + 1, nestedComments, backslashEscapes,</span>
+                    hashComments, dollarQuotedStrings, dashCommentNeedsSpace,
+                    bracketIdentifiers, executableComments);
+        }
+<span class="nc bnc" id="L550" title="All 2 branches missed.">        return after &lt; length;</span>
+    }
+
+    /// The statements of a script, in order, each without its terminator.
+    ///
+    /// A migration file is the one place a script is legitimate, and
+    /// the backend `Database` still runs one statement per call, so
+    /// the script is cut here -- by the scanner that decides everything else in
+    /// this class, which is what keeps a semicolon inside a literal, a comment, a
+    /// dollar-quoted function body or a trigger's BEGIN ... END from being read
+    /// as a boundary. A piece holding nothing but blanks and comments is dropped.
+    static String[] split(String sql, boolean nestedComments, boolean backslashEscapes,
+                          boolean hashComments, boolean dollarQuotedStrings,
+                          boolean dashCommentNeedsSpace, boolean bracketIdentifiers,
+                          int executableComments) throws IOException {
+<span class="nc" id="L565">        java.util.List&lt;String&gt; statements = new java.util.ArrayList&lt;String&gt;();</span>
+<span class="nc" id="L566">        int start = 0;</span>
+<span class="nc" id="L567">        int length = sql.length();</span>
+<span class="nc bnc" id="L568" title="All 2 branches missed.">        while (start &lt; length) {</span>
+<span class="nc" id="L569">            int at = terminator(sql, start, nestedComments, backslashEscapes, hashComments,</span>
+                    dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L571" title="All 2 branches missed.">            String piece = sql.substring(start, at &lt; 0 ? length : at);</span>
+            // Comments on either side belong to the file, not to the statement: one
+            // left in front would hide the statement's first word from anything
+            // that asks what kind of statement this is.
+<span class="nc" id="L575">            int from = skipBlanks(piece, 0, nestedComments, backslashEscapes, hashComments,</span>
+                    dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers, executableComments);
+<span class="nc" id="L577">            int end = endOfStatement(piece, nestedComments, backslashEscapes, hashComments,</span>
+                    dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L579" title="All 2 branches missed.">            if (end &gt; from) {</span>
+<span class="nc" id="L580">                statements.add(piece.substring(from, end));</span>
+            }
+<span class="nc bnc" id="L582" title="All 2 branches missed.">            if (at &lt; 0) {</span>
+<span class="nc" id="L583">                break;</span>
+            }
+<span class="nc" id="L585">            start = at + 1;</span>
+<span class="nc" id="L586">        }</span>
+<span class="nc" id="L587">        return statements.toArray(new String[statements.size()]);</span>
+    }
+
+    /// The index of the semicolon that ends the statement beginning at `from`,
+    /// or -1 when the statement runs to the end of the text.
+    private static int terminator(String sql, int from, boolean nestedComments,
+                                  boolean backslashEscapes, boolean hashComments,
+                                  boolean dollarQuotedStrings,
+                                  boolean dashCommentNeedsSpace,
+                                  boolean bracketIdentifiers,
+                                  int executableComments) throws IOException {
+<span class="nc" id="L598">        int at = from;</span>
+<span class="nc" id="L599">        int blocks = 0;</span>
+<span class="nc" id="L600">        int cases = 0;</span>
+<span class="nc" id="L601">        int length = sql.length();</span>
+<span class="nc" id="L602">        int start = skipBlanks(sql, from, nestedComments, backslashEscapes, hashComments,</span>
+                dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers, executableComments);
+        // A PL/SQL block that opens with DECLARE: its declarations end in
+        // semicolons before the BEGIN, so the DECLARE opens the block and that
+        // BEGIN does not open another. T-SQL's DECLARE names an @variable and is
+        // a statement of its own.
+<span class="nc" id="L608">        boolean declared = false;</span>
+<span class="nc bnc" id="L609" title="All 2 branches missed.">        if (isWord(sql, start, &quot;declare&quot;)) {</span>
+<span class="nc" id="L610">            int name = skipBlanks(sql, start + 7, nestedComments, backslashEscapes, hashComments,</span>
+                    dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L612" title="All 4 branches missed.">            if (name &lt; length &amp;&amp; sql.charAt(name) != '@') {</span>
+<span class="nc" id="L613">                declared = true;</span>
+<span class="nc" id="L614">                blocks++;</span>
+            }
+        }
+<span class="nc bnc" id="L617" title="All 2 branches missed.">        while (at &lt; length) {</span>
+<span class="nc" id="L618">            int next = skip(sql, at, nestedComments, backslashEscapes, hashComments,</span>
+                    dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L620" title="All 2 branches missed.">            if (next &gt; at) {</span>
+<span class="nc" id="L621">                at = next;</span>
+<span class="nc" id="L622">                continue;</span>
+            }
+<span class="nc" id="L624">            char c = sql.charAt(at);</span>
+<span class="nc bnc" id="L625" title="All 4 branches missed.">            if (c == ';' &amp;&amp; blocks == 0) {</span>
+<span class="nc" id="L626">                return at;</span>
+            }
+<span class="nc bnc" id="L628" title="All 4 branches missed.">            if (declared &amp;&amp; isWord(sql, at, &quot;begin&quot;)) {</span>
+<span class="nc" id="L629">                declared = false;</span>
+<span class="nc" id="L630">                at += 5;</span>
+<span class="nc" id="L631">                continue;</span>
+            }
+<span class="nc bnc" id="L633" title="All 2 branches missed.">            if (isWordChar(c)) {</span>
+                // ONE STEP PER WORD, not per character. This runs on every
+                // statement a backend executes, and asking for three keywords at
+                // every character was most of what a short INSERT cost to send.
+                // Stepping over the whole word is exact: every character inside
+                // a word is a word character whose predecessor is one too, so no
+                // keyword can match there and skip() acts on none of them (its
+                // only word-character case, a dollar quote, needs a non-word
+                // character before it).
+<span class="nc" id="L642">                int end = at + 1;</span>
+<span class="nc bnc" id="L643" title="All 4 branches missed.">                while (end &lt; length &amp;&amp; isWordChar(sql.charAt(end))) {</span>
+<span class="nc" id="L644">                    end++;</span>
+                }
+<span class="nc" id="L646">                char first = (char) (c | 0x20);</span>
+<span class="nc bnc" id="L647" title="All 6 branches missed.">                if (first != 'b' &amp;&amp; first != 'c' &amp;&amp; first != 'e') {</span>
+<span class="nc" id="L648">                    at = end;</span>
+<span class="nc" id="L649">                    continue;</span>
+                }
+            }
+<span class="nc bnc" id="L652" title="All 2 branches missed.">            if (isWord(sql, at, &quot;begin&quot;)) {</span>
+                // ONLY A BLOCK BEGIN COUNTS. &quot;BEGIN;&quot; and &quot;BEGIN TRANSACTION;&quot;
+                // open a TRANSACTION and are a whole statement on their own, so
+                // counting them left the block unclosed through end of input and
+                // made &quot;BEGIN; INSERT INTO t ...&quot; answer false -- SQLite then ran
+                // the BEGIN alone, reported success, dropped the insert, and
+                // handed the connection back to the pool still inside a
+                // transaction. An earlier version of this method said a bare
+                // BEGIN &quot;errs toward allowing&quot;, which was the wrong trade: the
+                // cost is not a missed refusal, it is a poisoned pooled session.
+                //
+                // A trigger body's BEGIN is followed by the statement it
+                // contains -- or by ATOMIC -- and never by a terminator.
+<span class="nc" id="L665">                int after = skipBlanks(sql, at + 5, nestedComments, backslashEscapes,</span>
+                        hashComments, dollarQuotedStrings, dashCommentNeedsSpace,
+                        bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L668" title="All 4 branches missed.">                boolean transaction = after &gt;= length || sql.charAt(after) == ';'</span>
+<span class="nc bnc" id="L669" title="All 4 branches missed.">                        || isWord(sql, after, &quot;transaction&quot;) || isWord(sql, after, &quot;work&quot;)</span>
+<span class="nc bnc" id="L670" title="All 4 branches missed.">                        || isWord(sql, after, &quot;deferred&quot;) || isWord(sql, after, &quot;immediate&quot;)</span>
+<span class="nc bnc" id="L671" title="All 2 branches missed.">                        || isWord(sql, after, &quot;exclusive&quot;);</span>
+<span class="nc bnc" id="L672" title="All 2 branches missed.">                if (!transaction) {</span>
+<span class="nc" id="L673">                    blocks++;</span>
+                }
+<span class="nc" id="L675">                at += 5;</span>
+<span class="nc" id="L676">                continue;</span>
+            }
+<span class="nc bnc" id="L678" title="All 2 branches missed.">            if (isWord(sql, at, &quot;case&quot;)) {</span>
+                // A CASE EXPRESSION ENDS WITH &quot;END&quot; TOO, and counting that END
+                // against the trigger body closed the body early: the semicolon
+                // after it then read as a statement boundary and
+                // &quot;CREATE TRIGGER ... BEGIN UPDATE t SET v = CASE ... END; END&quot;
+                // -- one statement -- was refused as two.
+<span class="nc" id="L684">                cases++;</span>
+<span class="nc" id="L685">                at += 4;</span>
+<span class="nc" id="L686">                continue;</span>
+            }
+<span class="nc bnc" id="L688" title="All 2 branches missed.">            if (isWord(sql, at, &quot;end&quot;)) {</span>
+                // WHAT FOLLOWS THE END SAYS WHAT IT CLOSES. &quot;END IF&quot;, &quot;END WHILE&quot;,
+                // &quot;END LOOP&quot; and &quot;END REPEAT&quot; finish a procedural construct
+                // inside the body, not the body -- so counting them against the
+                // BEGIN closed a trigger early and
+                // &quot;BEGIN IF NEW.v IS NULL THEN SET NEW.v = 0; END IF; END&quot; was
+                // refused as two statements when it is one.
+                //
+                // &quot;END CASE&quot; closes a CASE statement, so it spends the CASE and
+                // the word with it -- otherwise the trailing CASE would be
+                // counted as a new one opening.
+<span class="nc" id="L699">                int after = skipBlanks(sql, at + 3, nestedComments, backslashEscapes,</span>
+                        hashComments, dollarQuotedStrings, dashCommentNeedsSpace,
+                        bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L702" title="All 6 branches missed.">                if (after &lt; length &amp;&amp; (isWord(sql, after, &quot;if&quot;) || isWord(sql, after, &quot;while&quot;)</span>
+<span class="nc bnc" id="L703" title="All 4 branches missed.">                        || isWord(sql, after, &quot;loop&quot;) || isWord(sql, after, &quot;repeat&quot;))) {</span>
+<span class="nc" id="L704">                    at = after;</span>
+<span class="nc" id="L705">                    continue;</span>
+                }
+<span class="nc bnc" id="L707" title="All 4 branches missed.">                if (after &lt; length &amp;&amp; isWord(sql, after, &quot;case&quot;)) {</span>
+<span class="nc bnc" id="L708" title="All 2 branches missed.">                    if (cases &gt; 0) {</span>
+<span class="nc" id="L709">                        cases--;</span>
+                    }
+<span class="nc" id="L711">                    at = after + 4;</span>
+<span class="nc" id="L712">                    continue;</span>
+                }
+                // Innermost first: a bare END closes the CASE expression it
+                // belongs to before it can close the block around it.
+<span class="nc bnc" id="L716" title="All 2 branches missed.">                if (cases &gt; 0) {</span>
+<span class="nc" id="L717">                    cases--;</span>
+<span class="nc bnc" id="L718" title="All 2 branches missed.">                } else if (blocks &gt; 0) {</span>
+<span class="nc" id="L719">                    blocks--;</span>
+                }
+<span class="nc" id="L721">                at += 3;</span>
+<span class="nc" id="L722">                continue;</span>
+            }
+<span class="nc" id="L724">            at++;</span>
+<span class="nc" id="L725">        }</span>
+<span class="nc" id="L726">        return -1;</span>
+    }
+
+    /// Whether the statement updates an existing row when it conflicts --
+    /// &quot;ON CONFLICT ... DO UPDATE&quot; or MySQL's &quot;ON DUPLICATE KEY UPDATE&quot;.
+    ///
+    /// Scanned as SQL rather than searched for as text, so a DO UPDATE inside
+    /// a string literal or a comment is not one. The question is asked of the
+    /// statement's SHAPE and not of a particular execution on purpose: which
+    /// branch an upsert takes depends on the rows that happen to be there, so a
+    /// statement that CAN update is one whose generated key is undefined on an
+    /// engine that reads the key from connection state.
+    static boolean updatesOnConflict(String sql, boolean nestedComments,
+                                     boolean backslashEscapes, boolean hashComments,
+                                     boolean dollarQuotedStrings, boolean dashCommentNeedsSpace,
+                                     boolean bracketIdentifiers, int executableComments)
+            throws IOException {
+<span class="nc" id="L743">        int at = 0;</span>
+<span class="nc" id="L744">        int length = sql.length();</span>
+<span class="nc bnc" id="L745" title="All 2 branches missed.">        while (at &lt; length) {</span>
+<span class="nc" id="L746">            int next = skip(sql, at, nestedComments, backslashEscapes, hashComments,</span>
+                    dollarQuotedStrings, dashCommentNeedsSpace, bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L748" title="All 2 branches missed.">            if (next &gt; at) {</span>
+<span class="nc" id="L749">                at = next;</span>
+<span class="nc" id="L750">                continue;</span>
+            }
+<span class="nc bnc" id="L752" title="All 2 branches missed.">            if (isWord(sql, at, &quot;DO&quot;)) {</span>
+<span class="nc" id="L753">                int after = skipBlanks(sql, at + 2, nestedComments, backslashEscapes,</span>
+                        hashComments, dollarQuotedStrings, dashCommentNeedsSpace,
+                        bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L756" title="All 4 branches missed.">                if (after &lt; length &amp;&amp; isWord(sql, after, &quot;UPDATE&quot;)) {</span>
+<span class="nc" id="L757">                    return true;</span>
+                }
+            }
+<span class="nc bnc" id="L760" title="All 2 branches missed.">            if (isWord(sql, at, &quot;DUPLICATE&quot;)) {</span>
+<span class="nc" id="L761">                int key = skipBlanks(sql, at + 9, nestedComments, backslashEscapes,</span>
+                        hashComments, dollarQuotedStrings, dashCommentNeedsSpace,
+                        bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L764" title="All 4 branches missed.">                if (key &lt; length &amp;&amp; isWord(sql, key, &quot;KEY&quot;)) {</span>
+<span class="nc" id="L765">                    int update = skipBlanks(sql, key + 3, nestedComments, backslashEscapes,</span>
+                            hashComments, dollarQuotedStrings, dashCommentNeedsSpace,
+                            bracketIdentifiers, executableComments);
+<span class="nc bnc" id="L768" title="All 4 branches missed.">                    if (update &lt; length &amp;&amp; isWord(sql, update, &quot;UPDATE&quot;)) {</span>
+<span class="nc" id="L769">                        return true;</span>
+                    }
+                }
+            }
+<span class="nc" id="L773">            at++;</span>
+<span class="nc" id="L774">        }</span>
+<span class="nc" id="L775">        return false;</span>
+    }
+
+    /// Whether `word` sits at `at` as a whole word, ignoring case --
+    /// so the VALUES in &quot;revalues&quot; or &quot;values_of&quot; is not the keyword.
+    private static boolean isWord(String sql, int at, String word) {
+<span class="nc bnc" id="L781" title="All 2 branches missed.">        if (!sql.regionMatches(true, at, word, 0, word.length())) {</span>
+<span class="nc" id="L782">            return false;</span>
+        }
+<span class="nc bnc" id="L784" title="All 4 branches missed.">        if (at &gt; 0 &amp;&amp; isWordChar(sql.charAt(at - 1))) {</span>
+<span class="nc" id="L785">            return false;</span>
+        }
+<span class="nc" id="L787">        int after = at + word.length();</span>
+<span class="nc bnc" id="L788" title="All 4 branches missed.">        return after &gt;= sql.length() || !isWordChar(sql.charAt(after));</span>
+    }
+
+    /// The character before `at`, or a space when there is none -- which is
+    /// a boundary, and is what the start of a statement is.
+    private static char charBefore(String sql, int at) {
+<span class="nc bnc" id="L794" title="All 2 branches missed.">        return at == 0 ? ' ' : sql.charAt(at - 1);</span>
+    }
+
+    /// Whether `at` is whitespace, a control character, or the end of the
+    /// statement.
+    ///
+    /// MySQL asks this of the character after a double dash before it will
+    /// call one a comment, which is why &quot;VALUES (5--1), (2)&quot; is two rows of
+    /// arithmetic there and one row plus a comment everywhere else. Reading it as
+    /// a comment hid the second tuple from the multi-row insert check.
+    private static boolean isBlankOrEnd(String sql, int at) {
+<span class="nc bnc" id="L805" title="All 4 branches missed.">        return at &gt;= sql.length() || sql.charAt(at) &lt;= ' ';</span>
+    }
+
+    private static boolean isWordChar(char c) {
+        // ANYTHING ABOVE ASCII COUNTS. PostgreSQL's unquoted identifiers admit
+        // the letters of the server encoding, not just a-z, and this predicate
+        // decides where a token begins: with ASCII alone, the $ in &quot;cafe$usd$&quot;
+        // -- e-acute in place of that e -- looked like the start of a
+        // dollar-quoted string rather than part of the identifier, and a
+        // perfectly good statement was refused as unterminated.
+        //
+        // A superset of PostgreSQL's rule, deliberately. The question asked here
+        // is only whether a character joins the token before it, and a $ or a
+        // keyword sitting immediately after a non-ASCII character is part of an
+        // identifier under every reading -- a dollar-quote opener follows
+        // whitespace, an operator or a bracket.
+<span class="nc bnc" id="L821" title="All 18 branches missed.">        return c == '_' || c == '$' || c &gt;= 0x80 || (c &gt;= '0' &amp;&amp; c &lt;= '9')</span>
+                || (c &gt;= 'a' &amp;&amp; c &lt;= 'z') || (c &gt;= 'A' &amp;&amp; c &lt;= 'Z');
+    }
+
+    /// The index just past the literal, identifier, comment or dollar-quoted body
+    /// beginning at `at`, or `at` itself when nothing begins there.
+    private static int skip(String sql, int at, boolean nestedComments,
+                            boolean backslashEscapes, boolean hashComments,
+                            boolean dollarQuotedStrings, boolean dashCommentNeedsSpace,
+                            boolean bracketIdentifiers, int executableComments)
+            throws IOException {
+<span class="fc" id="L832">        char c = sql.charAt(at);</span>
+<span class="fc" id="L833">        int length = sql.length();</span>
+<span class="pc bpc" id="L834" title="1 of 2 branches missed.">        if (c == '\'') {</span>
+            // MySQL escapes with a backslash in EVERY literal; PostgreSQL only in
+            // an E'' one; SQLite not at all, where a backslash is an ordinary
+            // character. Reading them all one way breaks the other two: with the
+            // escape assumed, &quot;SELECT 'a\\'&quot; swallows the rest of the statement
+            // on SQLite, and without it &quot;SELECT 'it\\'s ?'&quot; ends the literal at
+            // the escaped quote on MySQL and counts the ? that follows.
+<span class="nc bnc" id="L841" title="All 2 branches missed.">            return skipQuoted(sql, at, '\'',</span>
+<span class="nc bnc" id="L842" title="All 2 branches missed.">                    backslashEscapes || eStringBackslash(sql, at));</span>
+        }
+<span class="pc bpc" id="L844" title="3 of 4 branches missed.">        if (hashComments &amp;&amp; c == '#') {</span>
+            // MySQL's other line comment. Missing it counted every ? in a
+            // commented-out line as a parameter.
+<span class="nc" id="L847">            int end = sql.indexOf('\n', at + 1);</span>
+<span class="nc bnc" id="L848" title="All 2 branches missed.">            return end &lt; 0 ? length : end + 1;</span>
+        }
+<span class="pc bpc" id="L850" title="1 of 2 branches missed.">        if (c == '&quot;') {</span>
+            // A QUOTED IDENTIFIER on SQLite and PostgreSQL; on MySQL, in its
+            // default SQL mode, a STRING LITERAL with the same backslash escapes
+            // its single-quoted strings have. Scanned without them, SELECT
+            // &quot;it\&quot;s ?&quot; ended at the escaped quote and the ? after it was
+            // counted as a parameter. The flag is only ever set for MySQL, so
+            // passing it here is right for all three.
+<span class="nc" id="L857">            return skipQuoted(sql, at, '&quot;', backslashEscapes);</span>
+        }
+<span class="pc bpc" id="L859" title="1 of 2 branches missed.">        if (c == '`') {</span>
+<span class="nc" id="L860">            return skipQuoted(sql, at, '`', false);</span>
+        }
+<span class="pc bpc" id="L862" title="3 of 4 branches missed.">        if (bracketIdentifiers &amp;&amp; c == '[') {</span>
+            // SQLite accepts [identifier] as well, and a ? inside one was being
+            // counted as a parameter. SQLITE ONLY: PostgreSQL spells an ARRAY
+            // SUBSCRIPT with brackets, so skipping them there would swallow a[1]
+            // and everything after it.
+<span class="nc" id="L867">            int end = sql.indexOf(']', at + 1);</span>
+<span class="nc bnc" id="L868" title="All 2 branches missed.">            if (end &lt; 0) {</span>
+<span class="nc" id="L869">                throw unterminated(sql, &quot;bracket-quoted identifier&quot;);</span>
+            }
+<span class="nc" id="L871">            return end + 1;</span>
+        }
+<span class="pc bpc" id="L873" title="7 of 8 branches missed.">        if (c == '-' &amp;&amp; at + 1 &lt; length &amp;&amp; sql.charAt(at + 1) == '-'</span>
+<span class="nc bnc" id="L874" title="All 2 branches missed.">                &amp;&amp; (!dashCommentNeedsSpace || isBlankOrEnd(sql, at + 2))) {</span>
+<span class="nc" id="L875">            int end = sql.indexOf('\n', at + 2);</span>
+            // A line comment with no newline after it runs to the end of the
+            // statement, which is not an error -- unlike the cases below, there
+            // is nothing left unterminated.
+<span class="nc bnc" id="L879" title="All 2 branches missed.">            return end &lt; 0 ? length : end + 1;</span>
+        }
+<span class="pc bpc" id="L881" title="5 of 6 branches missed.">        if (c == '/' &amp;&amp; at + 1 &lt; length &amp;&amp; sql.charAt(at + 1) == '*') {</span>
+<span class="nc" id="L882">            int openerLength = executableCommentOpener(sql, at, length, executableComments);</span>
+<span class="nc bnc" id="L883" title="All 2 branches missed.">            if (openerLength &gt; 0) {</span>
+                // MySQL's EXECUTABLE comment. &quot;/*! ... */&quot; and &quot;/*!50100 ... */&quot;
+                // are not comments there at all: the delimiters are stripped and
+                // what is between them RUNS. Skipped as a comment,
+                // &quot;VALUES (1) /*! , (2) */&quot; counted one tuple for an insert that
+                // writes two, which walked straight past the multi-row check.
+                //
+                // The opener is stepped over as though it were whitespace, so the
+                // contents are scanned as the SQL they are; the closer below does
+                // the same.
+<span class="nc" id="L893">                int after = at + openerLength;</span>
+<span class="nc bnc" id="L894" title="All 6 branches missed.">                while (after &lt; length &amp;&amp; sql.charAt(after) &gt;= '0' &amp;&amp; sql.charAt(after) &lt;= '9') {</span>
+<span class="nc" id="L895">                    after++;</span>
+                }
+<span class="nc" id="L897">                return after;</span>
+                // The VERSION GATE those digits carry is deliberately not read
+                // here; see countInsertRows, which refuses to answer for a
+                // statement carrying one. &quot;/*!50100 ...&quot; runs on any server past
+                // 5.1 and &quot;/*!99999 ...&quot; runs on none, so what the statement
+                // MEANS depends on a version this scanner has no connection to
+                // ask for.
+            }
+<span class="nc" id="L905">            return skipBlockComment(sql, at, nestedComments);</span>
+        }
+<span class="pc bpc" id="L907" title="7 of 8 branches missed.">        if (executableComments != NO_EXECUTABLE_COMMENTS &amp;&amp; c == '*' &amp;&amp; at + 1 &lt; length &amp;&amp; sql.charAt(at + 1) == '/') {</span>
+            // The other half of the executable comment above. Outside one, a
+            // bare &quot;*/&quot; cannot occur in valid SQL.
+<span class="nc" id="L910">            return at + 2;</span>
+        }
+<span class="pc bpc" id="L912" title="4 of 6 branches missed.">        if (dollarQuotedStrings &amp;&amp; c == '$' &amp;&amp; !isWordChar(charBefore(sql, at))) {</span>
+            // AT A TOKEN BOUNDARY ONLY. PostgreSQL allows a dollar after the
+            // first character of an unquoted identifier, and a dollar-quoted
+            // string may not adjoin one -- so price$usd$ is an identifier, and
+            // reading it as an opener left the body unterminated and refused a
+            // valid statement.
+<span class="nc" id="L918">            return skipDollarQuoted(sql, at);</span>
+        }
+<span class="fc" id="L920">        return at;</span>
+    }
+
+    /// Whether the literal starting at `at` is one where a backslash escapes
+    /// the following character.
+    ///
+    /// It is exactly PostgreSQL's E'' form, and this is asked only where the
+    /// dialect does not already escape with a backslash everywhere. In an ordinary literal a backslash
+    /// is an ordinary character -- that is what standard_conforming_strings means,
+    /// on by default for fifteen years -- so treating one as an escape would read
+    /// the closing quote of 'a\' as escaped and swallow the rest of the statement
+    /// into the literal. Reading the prefix is what keeps both forms right.
+    private static boolean eStringBackslash(String sql, int at) {
+<span class="nc bnc" id="L933" title="All 2 branches missed.">        if (at == 0) {</span>
+<span class="nc" id="L934">            return false;</span>
+        }
+<span class="nc" id="L936">        char prefix = sql.charAt(at - 1);</span>
+<span class="nc bnc" id="L937" title="All 4 branches missed.">        if (prefix != 'e' &amp;&amp; prefix != 'E') {</span>
+<span class="nc" id="L938">            return false;</span>
+        }
+        // And the E has to BE the prefix rather than the tail of an identifier:
+        // the literal in &quot;SELECT type'x'&quot; is an ordinary one.
+<span class="nc bnc" id="L942" title="All 2 branches missed.">        if (at &gt;= 2) {</span>
+<span class="nc" id="L943">            char before = sql.charAt(at - 2);</span>
+<span class="nc bnc" id="L944" title="All 14 branches missed.">            if (before == '_' || (before &gt;= '0' &amp;&amp; before &lt;= '9')</span>
+                    || (before &gt;= 'a' &amp;&amp; before &lt;= 'z') || (before &gt;= 'A' &amp;&amp; before &lt;= 'Z')) {
+<span class="nc" id="L946">                return false;</span>
+            }
+        }
+<span class="nc" id="L949">        return true;</span>
+    }
+
+    private static int skipQuoted(String sql, int at, char quote, boolean backslash)
+            throws IOException {
+<span class="nc" id="L954">        int length = sql.length();</span>
+<span class="nc" id="L955">        int iter = at + 1;</span>
+<span class="nc bnc" id="L956" title="All 2 branches missed.">        while (iter &lt; length) {</span>
+<span class="nc" id="L957">            char c = sql.charAt(iter);</span>
+<span class="nc bnc" id="L958" title="All 6 branches missed.">            if (backslash &amp;&amp; c == '\\' &amp;&amp; iter + 1 &lt; length) {</span>
+<span class="nc" id="L959">                iter += 2;</span>
+<span class="nc" id="L960">                continue;</span>
+            }
+<span class="nc bnc" id="L962" title="All 2 branches missed.">            if (c == quote) {</span>
+<span class="nc bnc" id="L963" title="All 4 branches missed.">                if (iter + 1 &lt; length &amp;&amp; sql.charAt(iter + 1) == quote) {</span>
+                    // A doubled quote is the quote character itself, in a literal
+                    // and in an identifier alike, and the literal does not end.
+<span class="nc" id="L966">                    iter += 2;</span>
+<span class="nc" id="L967">                    continue;</span>
+                }
+<span class="nc" id="L969">                return iter + 1;</span>
+            }
+<span class="nc" id="L971">            iter++;</span>
+<span class="nc" id="L972">        }</span>
+<span class="nc bnc" id="L973" title="All 2 branches missed.">        throw unterminated(sql, quote == '\'' ? &quot;string literal&quot; : &quot;quoted identifier&quot;);</span>
+    }
+
+    private static int skipBlockComment(String sql, int at, boolean nested) throws IOException {
+<span class="nc" id="L977">        int length = sql.length();</span>
+<span class="nc" id="L978">        int depth = 1;</span>
+<span class="nc" id="L979">        int iter = at + 2;</span>
+<span class="nc bnc" id="L980" title="All 2 branches missed.">        while (iter + 1 &lt; length) {</span>
+<span class="nc" id="L981">            char c = sql.charAt(iter);</span>
+<span class="nc" id="L982">            char next = sql.charAt(iter + 1);</span>
+<span class="nc bnc" id="L983" title="All 6 branches missed.">            if (nested &amp;&amp; c == '/' &amp;&amp; next == '*') {</span>
+<span class="nc" id="L984">                depth++;</span>
+<span class="nc" id="L985">                iter += 2;</span>
+<span class="nc" id="L986">                continue;</span>
+            }
+<span class="nc bnc" id="L988" title="All 4 branches missed.">            if (c == '*' &amp;&amp; next == '/') {</span>
+<span class="nc" id="L989">                depth--;</span>
+<span class="nc" id="L990">                iter += 2;</span>
+<span class="nc bnc" id="L991" title="All 2 branches missed.">                if (depth == 0) {</span>
+<span class="nc" id="L992">                    return iter;</span>
+                }
+                continue;
+            }
+<span class="nc" id="L996">            iter++;</span>
+<span class="nc" id="L997">        }</span>
+<span class="nc" id="L998">        throw unterminated(sql, &quot;block comment&quot;);</span>
+    }
+
+    /// A dollar-quoted body, $$like this$$ or $tag$like this$tag$, which is how a
+    /// function body gets into a statement without escaping anything inside it.
+    ///
+    /// A dollar that does not open one is an ordinary character and the scan
+    /// continues from it -- which is what leaves a hand-written PostgreSQL $1
+    /// alone. The tag rule is the engine's: letters, digits and underscores, not
+    /// starting with a digit.
+    private static int skipDollarQuoted(String sql, int at) throws IOException {
+<span class="nc" id="L1009">        int length = sql.length();</span>
+<span class="nc" id="L1010">        int iter = at + 1;</span>
+<span class="nc bnc" id="L1011" title="All 2 branches missed.">        while (iter &lt; length) {</span>
+<span class="nc" id="L1012">            char c = sql.charAt(iter);</span>
+<span class="nc bnc" id="L1013" title="All 2 branches missed.">            if (c == '$') {</span>
+<span class="nc" id="L1014">                break;</span>
+            }
+            // ANYTHING ABOVE ASCII IS A LETTER HERE, for the reason isWordChar
+            // gives: a dollar-quote tag follows PostgreSQL's unquoted-identifier
+            // rules, which admit the letters of the server encoding. isWordChar
+            // was widened for the boundary test and this one was left behind, so
+            // the OPENER was recognised and then the tag rejected -- and
+            // &quot;SELECT $&lt;e-acute&gt;$?$&lt;e-acute&gt;$&quot; counted the question mark inside
+            // the quoted body as a parameter and refused a zero-parameter call.
+            // The two tests are the same rule and have to move together.
+<span class="nc bnc" id="L1024" title="All 12 branches missed.">            boolean letter = c == '_' || c &gt;= 0x80</span>
+                    || (c &gt;= 'a' &amp;&amp; c &lt;= 'z') || (c &gt;= 'A' &amp;&amp; c &lt;= 'Z');
+            // A digit is a tag character everywhere except first, which is the
+            // rule that leaves a hand-written $1 alone: it is a parameter that
+            // PostgreSQL spells for itself, not the opening of a quoted body.
+<span class="nc bnc" id="L1029" title="All 6 branches missed.">            boolean digit = c &gt;= '0' &amp;&amp; c &lt;= '9' &amp;&amp; iter &gt; at + 1;</span>
+<span class="nc bnc" id="L1030" title="All 4 branches missed.">            if (!letter &amp;&amp; !digit) {</span>
+<span class="nc" id="L1031">                return at;</span>
+            }
+<span class="nc" id="L1033">            iter++;</span>
+<span class="nc" id="L1034">        }</span>
+<span class="nc bnc" id="L1035" title="All 2 branches missed.">        if (iter &gt;= length) {</span>
+<span class="nc" id="L1036">            return at;</span>
+        }
+<span class="nc" id="L1038">        String tag = sql.substring(at, iter + 1);</span>
+<span class="nc" id="L1039">        int end = sql.indexOf(tag, iter + 1);</span>
+<span class="nc bnc" id="L1040" title="All 2 branches missed.">        if (end &lt; 0) {</span>
+<span class="nc" id="L1041">            throw unterminated(sql, &quot;dollar-quoted string &quot; + tag);</span>
+        }
+<span class="nc" id="L1043">        return end + tag.length();</span>
+    }
+
+    private static IOException unterminated(String sql, String what) {
+<span class="nc" id="L1047">        return new IOException(&quot;The statement ends inside a &quot; + what</span>
+                + &quot;, so where its parameters are cannot be determined: [&quot; + sql + &quot;]&quot;);
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

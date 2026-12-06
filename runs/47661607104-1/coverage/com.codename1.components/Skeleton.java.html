@@ -1,0 +1,465 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Skeleton.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">Skeleton.java</span></div><h1>Skeleton.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.CommonProgressAnimations;
+import com.codename1.ui.Component;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.animations.Transition;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.plaf.Style;
+
+/// A skeleton screen placeholder (also called a shimmer loader, content
+/// placeholder or ghost element): the grey outline of content that is still
+/// loading, with a light band sweeping across it.
+///
+/// Show one where content will land, so the screen says &quot;loading&quot; without a
+/// spinner and does not jump when the content arrives:
+///
+/// ```java
+/// Form form = new Form(&quot;Orders&quot;, new BorderLayout());
+/// Container list = new Container(BoxLayout.y());
+/// list.add(Skeleton.rows(4));
+/// form.add(BorderLayout.CENTER, list);
+/// form.show();
+/// // Stands in for a network call that answers after 2 seconds.
+/// UITimer.timer(2000, false, form, () -&gt; {
+///     list.removeAll();
+///     for (String order : new String[] {&quot;Order #101&quot;, &quot;Order #102&quot;}) {
+///         list.add(new MultiButton(order));
+///     }
+///     list.animateLayout(200);
+/// });
+/// ```
+///
+/// Or mask a component that already exists until its data is ready:
+///
+/// ```java
+/// Form form = new Form(&quot;Profile&quot;, BoxLayout.y());
+/// SpanLabel bio = new SpanLabel();
+/// form.add(bio);
+/// form.show();
+/// Skeleton.show(bio, Skeleton.text(3));
+/// UITimer.timer(2000, false, form, () -&gt; {
+///     bio.setText(&quot;Builds mobile apps in Java.&quot;);
+///     Skeleton.hide(bio, CommonTransitions.createFade(200));
+/// });
+/// ```
+///
+/// The shapes are drawn in the foreground colour of the [Skeleton] UIID. A
+/// theme that does not style that UIID gets the theme's text colour at a low
+/// opacity, which suits light and dark themes alike. Restyle the UIID, or pass
+/// your own with `setUIID`, to change the colour, padding or margin. The shimmer runs only while
+/// the placeholder is on screen; turn it off with `#shimmer(boolean)`.
+///
+/// [Skeleton] is a `CommonProgressAnimations.ProgressAnimation`, so it also works
+/// with `CommonProgressAnimations.ProgressAnimation#markComponentLoading`.
+///
+/// See also [InfiniteProgress] for a blocking spinner and [EmptyState] for what
+/// to show when loading finished with nothing to show.
+public class Skeleton extends CommonProgressAnimations.ProgressAnimation {
+
+    @Override
+    protected void initUnselectedStyle(Style unselectedStyle) {
+<span class="fc" id="L85">        super.initUnselectedStyle(unselectedStyle);</span>
+        // A UIID the theme does not define gets a default style that is
+        // opaque white, which reads as a white box in dark mode. Unstyled,
+        // this component draws only what it paints itself.
+<span class="pc bpc" id="L89" title="2 of 4 branches missed.">        if (unselectedStyle != null &amp;&amp; !getUIManager().isThemeStyleDefined(getUIID())) {</span>
+<span class="fc" id="L90">            unselectedStyle.setBgTransparency(0);</span>
+        }
+<span class="fc" id="L92">    }</span>
+    private static final int BLOCK = 0;
+    private static final int ROWS = 1;
+    private static final int TEXT = 2;
+    private static final int CIRCLE = 3;
+    private static final int RECT = 4;
+    private static final int CARD = 5;
+
+    /// How tall one list row is drawn, in millimetres: a row of two lines.
+    private static final float ROW_MM = 9.6f;
+    /// How tall one line of text is, in millimetres, including its gap.
+    private static final float LINE_MM = 4.2f;
+    /// One sweep of the shimmer, in milliseconds.
+    private static final int PERIOD = 1400;
+    /// Opacity of the placeholder shapes, and of the band over them.
+    private static final int BASE_ALPHA = 0x26;
+    private static final int BAND_ALPHA = 0x40;
+    private static final int BAND_STEPS = 6;
+    /// Widths of a row's title and second line, in percent, cycled per row.
+<span class="fc" id="L111">    private static final int[] TITLE_WIDTHS = {48, 41, 34};</span>
+<span class="fc" id="L112">    private static final int[] SUBTITLE_WIDTHS = {30, 39};</span>
+    /// Widths of the full lines of a paragraph, in percent, cycled per line.
+<span class="fc" id="L114">    private static final int[] TEXT_WIDTHS = {100, 92};</span>
+
+    private final int shape;
+    private final int count;
+    private final float widthMM;
+    private final float heightMM;
+<span class="fc" id="L120">    private boolean shimmer = true;</span>
+    private long start;
+
+    /// A placeholder block that fills whatever size it is given. This is the
+    /// shape `#show(Component)` uses to mask a component.
+    public Skeleton() {
+<span class="fc" id="L126">        this(BLOCK, 1, 0, 0);</span>
+<span class="fc" id="L127">    }</span>
+
+<span class="fc" id="L129">    private Skeleton(int shape, int count, float widthMM, float heightMM) {</span>
+<span class="fc" id="L130">        this.shape = shape;</span>
+<span class="fc" id="L131">        this.count = Math.max(1, count);</span>
+<span class="fc" id="L132">        this.widthMM = widthMM;</span>
+<span class="fc" id="L133">        this.heightMM = heightMM;</span>
+<span class="fc" id="L134">        setUIID(&quot;Skeleton&quot;);</span>
+<span class="fc" id="L135">        setFocusable(false);</span>
+<span class="fc" id="L136">    }</span>
+
+    /// The outline of a list: per row, a round icon, a title, a shorter second
+    /// line and a value at the far end.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rows`: how many rows to outline
+    ///
+    /// #### Returns
+    ///
+    /// the placeholder
+    public static Skeleton rows(int rows) {
+<span class="fc" id="L149">        return new Skeleton(ROWS, rows, 0, 0);</span>
+    }
+
+    /// Lines of text, the last one shorter, as a paragraph would end.
+    ///
+    /// #### Parameters
+    ///
+    /// - `lines`: how many lines
+    ///
+    /// #### Returns
+    ///
+    /// the placeholder
+    public static Skeleton text(int lines) {
+<span class="fc" id="L162">        return new Skeleton(TEXT, lines, 0, 0);</span>
+    }
+
+    /// A circle, for an avatar or an icon.
+    ///
+    /// #### Parameters
+    ///
+    /// - `diameterMM`: the diameter in millimetres
+    ///
+    /// #### Returns
+    ///
+    /// the placeholder
+    public static Skeleton circle(float diameterMM) {
+<span class="fc" id="L175">        return new Skeleton(CIRCLE, 1, diameterMM, diameterMM);</span>
+    }
+
+    /// A rounded rectangle, for an image, a button or a chart.
+    ///
+    /// #### Parameters
+    ///
+    /// - `widthMM`: the width in millimetres; 0 or less takes the full width
+    ///
+    /// - `heightMM`: the height in millimetres
+    ///
+    /// #### Returns
+    ///
+    /// the placeholder
+    public static Skeleton rect(float widthMM, float heightMM) {
+<span class="fc" id="L190">        return new Skeleton(RECT, 1, widthMM, heightMM);</span>
+    }
+
+    /// A card: an image across the top, then a title and two lines of text.
+    ///
+    /// #### Returns
+    ///
+    /// the placeholder
+    public static Skeleton card() {
+<span class="fc" id="L199">        return new Skeleton(CARD, 1, 0, 0);</span>
+    }
+
+    /// Turns the moving shimmer band on or off. It is on by default; off, the
+    /// placeholder is a still outline.
+    ///
+    /// #### Parameters
+    ///
+    /// - `shimmer`: true for the moving band
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public Skeleton shimmer(boolean shimmer) {
+<span class="fc" id="L213">        this.shimmer = shimmer;</span>
+<span class="fc" id="L214">        repaint();</span>
+<span class="fc" id="L215">        return this;</span>
+    }
+
+    /// Sets the UIID, for chaining: `Skeleton.rows(5).uiid(&quot;MySkeleton&quot;)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `uiid`: the style whose foreground the shapes are drawn in
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public Skeleton uiid(String uiid) {
+<span class="nc" id="L228">        setUIID(uiid);</span>
+<span class="nc" id="L229">        return this;</span>
+    }
+
+    /// Whether the shimmer band is on.
+    ///
+    /// #### Returns
+    ///
+    /// true if the band moves across the placeholder
+    public boolean isShimmer() {
+<span class="fc" id="L238">        return shimmer;</span>
+    }
+
+    /// Replaces a component in its parent with a block placeholder of the same
+    /// preferred size until `#hide(Component)` is called. Calling it again while
+    /// the component is masked returns the placeholder already showing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cmp`: a component that has a parent
+    ///
+    /// #### Returns
+    ///
+    /// the placeholder that took its place
+    public static Skeleton show(Component cmp) {
+<span class="fc" id="L253">        return show(cmp, new Skeleton());</span>
+    }
+
+    /// Replaces a component in its parent with the given placeholder until
+    /// `#hide(Component)` is called, for instance `Skeleton.text(3)` in place of
+    /// a `SpanLabel`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cmp`: a component that has a parent
+    ///
+    /// - `placeholder`: what to show in its place
+    ///
+    /// #### Returns
+    ///
+    /// the placeholder showing; when the component was already masked by a
+    /// [Skeleton], that one; null when another kind of progress animation
+    /// already masks it
+    public static Skeleton show(Component cmp, Skeleton placeholder) {
+<span class="fc" id="L272">        CommonProgressAnimations.ProgressAnimation p =</span>
+<span class="fc" id="L273">                CommonProgressAnimations.ProgressAnimation.markComponentLoading(cmp, placeholder);</span>
+<span class="pc bpc" id="L274" title="1 of 2 branches missed.">        return p instanceof Skeleton ? (Skeleton) p : null;</span>
+    }
+
+    /// Puts a component masked by `#show(Component)` back in its place. Does
+    /// nothing if it is not masked.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cmp`: the component to restore
+    public static void hide(Component cmp) {
+<span class="fc" id="L284">        hide(cmp, null);</span>
+<span class="fc" id="L285">    }</span>
+
+    /// Puts a component masked by `#show(Component)` back in its place with a
+    /// transition, such as a fade. Does nothing if it is not masked.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cmp`: the component to restore
+    ///
+    /// - `t`: the transition, or null to swap at once
+    public static void hide(Component cmp, Transition t) {
+<span class="fc" id="L296">        CommonProgressAnimations.ProgressAnimation.markComponentReady(cmp, t);</span>
+<span class="fc" id="L297">    }</span>
+
+    @Override
+    protected void initComponent() {
+<span class="fc" id="L301">        super.initComponent();</span>
+<span class="fc" id="L302">        start = System.currentTimeMillis();</span>
+<span class="fc" id="L303">    }</span>
+
+    @Override
+    public boolean animate() {
+<span class="pc bpc" id="L307" title="1 of 4 branches missed.">        return shimmer &amp;&amp; isVisible();</span>
+    }
+
+    @Override
+    protected Dimension calcPreferredSize() {
+<span class="fc" id="L312">        Style style = getStyle();</span>
+        int w;
+        int h;
+<span class="fc bfc" id="L315" title="All 5 branches covered.">        switch (shape) {</span>
+            case ROWS:
+<span class="fc" id="L317">                w = CN.convertToPixels(40f);</span>
+<span class="fc" id="L318">                h = count * CN.convertToPixels(ROW_MM);</span>
+<span class="fc" id="L319">                break;</span>
+            case TEXT:
+<span class="fc" id="L321">                w = CN.convertToPixels(40f);</span>
+<span class="fc" id="L322">                h = count * CN.convertToPixels(LINE_MM);</span>
+<span class="fc" id="L323">                break;</span>
+            case CIRCLE:
+            case RECT:
+<span class="fc bfc" id="L326" title="All 2 branches covered.">                w = widthMM &gt; 0 ? CN.convertToPixels(widthMM) : CN.convertToPixels(40f);</span>
+<span class="fc" id="L327">                h = CN.convertToPixels(heightMM);</span>
+<span class="fc" id="L328">                break;</span>
+            case CARD:
+<span class="fc" id="L330">                w = CN.convertToPixels(50f);</span>
+<span class="fc" id="L331">                h = CN.convertToPixels(28f) + 3 * CN.convertToPixels(LINE_MM) + CN.convertToPixels(2f);</span>
+<span class="fc" id="L332">                break;</span>
+            default:
+<span class="fc" id="L334">                w = CN.convertToPixels(10f);</span>
+<span class="fc" id="L335">                h = CN.convertToPixels(5f);</span>
+                break;
+        }
+<span class="fc" id="L338">        return new Dimension(w + style.getHorizontalPadding(), h + style.getVerticalPadding());</span>
+    }
+
+    @Override
+    public void paint(Graphics g) {
+<span class="fc" id="L343">        Style style = getStyle();</span>
+<span class="fc" id="L344">        int x = getX() + style.getPaddingLeftNoRTL();</span>
+<span class="fc" id="L345">        int y = getY() + style.getPaddingTop();</span>
+<span class="fc" id="L346">        int w = getWidth() - style.getHorizontalPadding();</span>
+<span class="fc" id="L347">        int h = getHeight() - style.getVerticalPadding();</span>
+<span class="pc bpc" id="L348" title="2 of 4 branches missed.">        if (w &lt;= 0 || h &lt;= 0) {</span>
+<span class="nc" id="L349">            return;</span>
+        }
+<span class="fc" id="L351">        int alpha = g.getAlpha();</span>
+<span class="fc" id="L352">        int color = g.getColor();</span>
+<span class="fc" id="L353">        boolean aa = g.isAntiAliased();</span>
+<span class="fc" id="L354">        g.setAntiAliased(true);</span>
+<span class="fc" id="L355">        boolean themed = getUIManager().isThemeStyleDefined(getUIID());</span>
+<span class="pc bpc" id="L356" title="1 of 2 branches missed.">        g.setColor(themed ? style.getFgColor()</span>
+<span class="fc" id="L357">                : getUIManager().getComponentStyle(&quot;Label&quot;).getFgColor());</span>
+<span class="pc bpc" id="L358" title="1 of 2 branches missed.">        g.setAlpha(themed ? alpha : BASE_ALPHA * alpha / 255);</span>
+<span class="fc" id="L359">        shapes(g, x, y, w, h);</span>
+<span class="pc bpc" id="L360" title="1 of 2 branches missed.">        if (shimmer) {</span>
+<span class="fc" id="L361">            band(g, x, y, w, h, alpha);</span>
+        }
+<span class="fc" id="L363">        g.setAlpha(alpha);</span>
+<span class="fc" id="L364">        g.setColor(color);</span>
+<span class="fc" id="L365">        g.setAntiAliased(aa);</span>
+<span class="fc" id="L366">    }</span>
+
+    /// The shimmer: the shapes drawn again in white through a clip that sweeps
+    /// across them, which lightens a placeholder on a light theme and on a dark
+    /// one alike. The band is built from a few steps of rising
+    /// then falling opacity so it reads as a soft highlight, not a stripe.
+    private void band(Graphics g, int x, int y, int w, int h, int alpha) {
+<span class="fc" id="L373">        int bandW = Math.max(w / 3, CN.convertToPixels(12f));</span>
+<span class="fc" id="L374">        long elapsed = (System.currentTimeMillis() - start) % PERIOD;</span>
+<span class="fc" id="L375">        int travel = w + bandW;</span>
+<span class="fc" id="L376">        int offset = (int) (elapsed * travel / PERIOD) - bandW;</span>
+<span class="fc bfc" id="L377" title="All 2 branches covered.">        int bandX = isRTL() ? x + w - offset - bandW : x + offset;</span>
+<span class="fc" id="L378">        int[] clip = g.getClip();</span>
+<span class="fc" id="L379">        g.setColor(0xffffff);</span>
+<span class="fc" id="L380">        int step = Math.max(1, bandW / BAND_STEPS);</span>
+<span class="fc bfc" id="L381" title="All 2 branches covered.">        for (int iter = 0; iter &lt; BAND_STEPS; iter++) {</span>
+<span class="fc bfc" id="L382" title="All 2 branches covered.">            int peak = iter &lt; BAND_STEPS / 2 ? iter + 1 : BAND_STEPS - iter;</span>
+<span class="fc" id="L383">            g.setClip(clip);</span>
+<span class="fc" id="L384">            g.clipRect(bandX + iter * step, y, step, h);</span>
+<span class="fc" id="L385">            g.setAlpha(BAND_ALPHA * peak * 2 / BAND_STEPS * alpha / 255);</span>
+<span class="fc" id="L386">            shapes(g, x, y, w, h);</span>
+        }
+<span class="fc" id="L388">        g.setClip(clip);</span>
+<span class="fc" id="L389">    }</span>
+
+    private void shapes(Graphics g, int x, int y, int w, int h) {
+<span class="fc" id="L392">        int radius = CN.convertToPixels(1.2f);</span>
+<span class="fc bfc" id="L393" title="All 6 branches covered.">        switch (shape) {</span>
+            case ROWS:
+<span class="fc" id="L395">                rows(g, x, y, w);</span>
+<span class="fc" id="L396">                break;</span>
+            case TEXT:
+<span class="fc" id="L398">                lines(g, x, y, w, count);</span>
+<span class="fc" id="L399">                break;</span>
+            case CIRCLE: {
+<span class="fc" id="L401">                int d = Math.min(w, h);</span>
+<span class="fc bfc" id="L402" title="All 2 branches covered.">                int cx = isRTL() ? x + w - d : x;</span>
+<span class="fc" id="L403">                g.fillArc(cx, y, d, d, 0, 360);</span>
+<span class="fc" id="L404">                break;</span>
+            }
+            case RECT: {
+<span class="pc bpc" id="L407" title="1 of 2 branches missed.">                int rw = widthMM &gt; 0 ? Math.min(w, CN.convertToPixels(widthMM)) : w;</span>
+<span class="fc bfc" id="L408" title="All 2 branches covered.">                int rx = isRTL() ? x + w - rw : x;</span>
+<span class="fc" id="L409">                g.fillRoundRect(rx, y, rw, h, radius * 2, radius * 2);</span>
+<span class="fc" id="L410">                break;</span>
+            }
+            case CARD: {
+<span class="fc" id="L413">                int line = CN.convertToPixels(LINE_MM);</span>
+<span class="fc" id="L414">                int image = Math.max(0, h - 3 * line - CN.convertToPixels(2f));</span>
+<span class="fc" id="L415">                g.fillRoundRect(x, y, w, image, radius * 2, radius * 2);</span>
+<span class="fc" id="L416">                lines(g, x, y + image + CN.convertToPixels(2f), w, 3);</span>
+<span class="fc" id="L417">                break;</span>
+            }
+            default:
+<span class="fc" id="L420">                g.fillRoundRect(x, y, w, h, radius * 2, radius * 2);</span>
+                break;
+        }
+<span class="fc" id="L423">    }</span>
+
+    /// Lines of text: each a bar two thirds of a line tall, the last shorter.
+    private void lines(Graphics g, int x, int y, int w, int lines) {
+<span class="fc" id="L427">        int line = CN.convertToPixels(LINE_MM);</span>
+<span class="fc" id="L428">        int bar = line * 2 / 3;</span>
+<span class="fc bfc" id="L429" title="All 2 branches covered.">        for (int iter = 0; iter &lt; lines; iter++) {</span>
+<span class="pc bpc" id="L430" title="1 of 4 branches missed.">            int lw = iter == lines - 1 &amp;&amp; lines &gt; 1 ? w * 3 / 5 : w * TEXT_WIDTHS[iter % 2] / 100;</span>
+<span class="fc" id="L431">            bar(g, x, w, 0, y + iter * line + (line - bar) / 2, lw, bar);</span>
+        }
+<span class="fc" id="L433">    }</span>
+
+    private void rows(Graphics g, int x, int y, int w) {
+<span class="fc" id="L436">        int row = CN.convertToPixels(ROW_MM);</span>
+<span class="fc" id="L437">        int dot = CN.convertToPixels(4.4f);</span>
+<span class="fc" id="L438">        int tall = CN.convertToPixels(1.9f);</span>
+<span class="fc" id="L439">        int thin = CN.convertToPixels(1.5f);</span>
+<span class="fc" id="L440">        int gap = CN.convertToPixels(2.6f);</span>
+<span class="pc bpc" id="L441" title="1 of 2 branches missed.">        if (w &lt;= dot + gap) {</span>
+<span class="nc" id="L442">            return;</span>
+        }
+<span class="fc" id="L444">        int lines = w - dot - gap;</span>
+<span class="fc bfc" id="L445" title="All 2 branches covered.">        for (int iter = 0; iter &lt; count; iter++) {</span>
+<span class="fc" id="L446">            int middle = y + iter * row + row / 2;</span>
+            // Each row a little shorter than the one before: a list of
+            // identical bars reads as a pattern, not as a list.
+<span class="fc" id="L449">            int first = lines * TITLE_WIDTHS[iter % TITLE_WIDTHS.length] / 100;</span>
+<span class="fc" id="L450">            int second = lines * SUBTITLE_WIDTHS[iter % SUBTITLE_WIDTHS.length] / 100;</span>
+<span class="fc" id="L451">            int value = lines * 14 / 100;</span>
+<span class="fc" id="L452">            bar(g, x, w, 0, middle - dot / 2, dot, dot);</span>
+<span class="fc" id="L453">            bar(g, x, w, dot + gap, middle - tall - thin / 3, first, tall);</span>
+<span class="fc" id="L454">            bar(g, x, w, dot + gap, middle + thin * 2 / 3, second, thin);</span>
+<span class="fc" id="L455">            bar(g, x, w, w - value, middle - tall / 2, value, tall);</span>
+        }
+<span class="fc" id="L457">    }</span>
+
+    /// One bar, `from` pixels in from the side a line of text starts at.
+    private void bar(Graphics g, int left, int width, int from, int y, int w, int h) {
+<span class="fc bfc" id="L461" title="All 2 branches covered.">        int x = isRTL() ? left + width - from - w : left + from;</span>
+<span class="fc" id="L462">        g.fillRoundRect(x, y, w, h, h, h);</span>
+<span class="fc" id="L463">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

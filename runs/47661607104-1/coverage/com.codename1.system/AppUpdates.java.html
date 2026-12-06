@@ -1,0 +1,345 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AppUpdates.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.system</a> &gt; <span class="el_source">AppUpdates.java</span></div><h1>AppUpdates.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.system;
+
+import com.codename1.io.ConnectionRequest;
+import com.codename1.io.JSONParser;
+import com.codename1.io.NetworkManager;
+import com.codename1.io.Util;
+import com.codename1.ui.CN;
+import com.codename1.ui.Display;
+import com.codename1.util.SuccessCallback;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.util.List;
+import java.util.Map;
+
+/// Checks whether a newer version of the app is in the store and helps the
+/// user install it.
+///
+/// On Android the check uses Google Play in-app updates, which the build adds
+/// when this class is referenced. `#startUpdate(boolean)` then shows Play's
+/// own flexible or immediate update flow. Everywhere else the check asks the
+/// App Store lookup service for the version published under the bundle id,
+/// and `#startUpdate(boolean)` opens the store page.
+///
+/// ```java
+/// AppUpdates.check(new SuccessCallback&lt;AppUpdates.UpdateInfo&gt;() {
+///     public void onSucess(AppUpdates.UpdateInfo info) {
+///         if (info.isUpdateAvailable()) {
+///             AppUpdates.startUpdate(false);
+///         }
+///     }
+/// });
+/// ```
+public final class AppUpdates {
+<span class="fc" id="L58">    private static final ProviderHolder PROVIDER = new ProviderHolder();</span>
+
+    private AppUpdates() {
+    }
+
+    /// The result of `#check(SuccessCallback)`.
+    public static final class UpdateInfo {
+        private final boolean available;
+        private final String storeVersion;
+        private final String storeUrl;
+
+        /// Creates a result.
+        ///
+        /// #### Parameters
+        ///
+        /// - `available`: true when the store has a newer version
+        ///
+        /// - `storeVersion`: the store version, or null when unknown
+        ///
+        /// - `storeUrl`: the store page, or null when unknown
+<span class="fc" id="L78">        public UpdateInfo(boolean available, String storeVersion, String storeUrl) {</span>
+<span class="fc" id="L79">            this.available = available;</span>
+<span class="fc" id="L80">            this.storeVersion = storeVersion;</span>
+<span class="fc" id="L81">            this.storeUrl = storeUrl;</span>
+<span class="fc" id="L82">        }</span>
+
+        /// True when the store has a newer version.
+        ///
+        /// #### Returns
+        ///
+        /// true when an update is available
+        public boolean isUpdateAvailable() {
+<span class="fc" id="L90">            return available;</span>
+        }
+
+        /// The version in the store.
+        ///
+        /// #### Returns
+        ///
+        /// the version string, or null when the platform does not say
+        public String getStoreVersion() {
+<span class="fc" id="L99">            return storeVersion;</span>
+        }
+
+        /// The store page of the app.
+        ///
+        /// #### Returns
+        ///
+        /// the URL, or null
+        public String getStoreUrl() {
+<span class="fc" id="L108">            return storeUrl;</span>
+        }
+    }
+
+    /// A platform update service. The Android build registers the Google Play
+    /// one; applications do not normally implement this.
+    public interface Provider {
+        /// Checks for an update and answers on any thread.
+        ///
+        /// #### Parameters
+        ///
+        /// - `callback`: receives the result
+        void check(SuccessCallback&lt;UpdateInfo&gt; callback);
+
+        /// Starts the update flow.
+        ///
+        /// #### Parameters
+        ///
+        /// - `immediate`: true for a blocking update, false to download in
+        ///   the background
+        ///
+        /// #### Returns
+        ///
+        /// true when the flow started
+        boolean startUpdate(boolean immediate);
+    }
+
+    /// Registers the platform provider. Internal: for ports and generated code,
+    /// which inject the platform implementation here; applications do not call it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `provider`: the provider, or null for the store lookup
+    public static void setProvider(Provider provider) {
+<span class="fc" id="L142">        PROVIDER.provider = provider;</span>
+<span class="fc" id="L143">    }</span>
+
+    /// Checks for a newer version. The callback is called on the EDT; on a
+    /// failure it gets an `UpdateInfo` with no update and no version.
+    ///
+    /// #### Parameters
+    ///
+    /// - `callback`: receives the result
+    public static void check(SuccessCallback&lt;UpdateInfo&gt; callback) {
+<span class="pc bpc" id="L152" title="1 of 2 branches missed.">        if (callback == null) {</span>
+<span class="nc" id="L153">            throw new IllegalArgumentException(&quot;callback is required&quot;);</span>
+        }
+<span class="fc" id="L155">        SuccessCallback&lt;UpdateInfo&gt; edt = new EdtCallback(callback);</span>
+<span class="fc" id="L156">        Provider p = PROVIDER.provider;</span>
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">        if (p != null) {</span>
+<span class="fc" id="L158">            p.check(edt);</span>
+<span class="fc" id="L159">            return;</span>
+        }
+<span class="nc" id="L161">        String bundleId = Display.getInstance().getProperty(&quot;package_name&quot;, null);</span>
+<span class="nc" id="L162">        String current = Display.getInstance().getProperty(&quot;AppVersion&quot;, null);</span>
+<span class="nc bnc" id="L163" title="All 4 branches missed.">        if (bundleId == null || bundleId.length() == 0) {</span>
+<span class="nc" id="L164">            edt.onSucess(new UpdateInfo(false, null, null));</span>
+<span class="nc" id="L165">            return;</span>
+        }
+<span class="nc" id="L167">        LookupRequest r = new LookupRequest(current, edt);</span>
+<span class="nc" id="L168">        r.setUrl(&quot;https://itunes.apple.com/lookup&quot;);</span>
+<span class="nc" id="L169">        r.setPost(false);</span>
+<span class="nc" id="L170">        r.addArgument(&quot;bundleId&quot;, bundleId);</span>
+<span class="nc" id="L171">        r.setFailSilently(true);</span>
+<span class="nc" id="L172">        NetworkManager.getInstance().addToQueue(r);</span>
+<span class="nc" id="L173">    }</span>
+
+    /// Starts the update: Play's update flow on Android, or the store page
+    /// that an earlier `#check(SuccessCallback)` found.
+    ///
+    /// #### Parameters
+    ///
+    /// - `immediate`: on Android, true for Play's blocking flow; ignored
+    ///   elsewhere
+    ///
+    /// #### Returns
+    ///
+    /// true when a flow or store page was opened
+    public static boolean startUpdate(boolean immediate) {
+<span class="fc" id="L187">        Provider p = PROVIDER.provider;</span>
+<span class="pc bpc" id="L188" title="1 of 2 branches missed.">        if (p != null) {</span>
+<span class="fc" id="L189">            return p.startUpdate(immediate);</span>
+        }
+<span class="nc" id="L191">        String url = PROVIDER.storeUrl;</span>
+<span class="nc bnc" id="L192" title="All 2 branches missed.">        if (url == null) {</span>
+<span class="nc" id="L193">            String bundleId = Display.getInstance().getProperty(&quot;package_name&quot;, null);</span>
+<span class="nc bnc" id="L194" title="All 2 branches missed.">            if (bundleId == null) {</span>
+<span class="nc" id="L195">                return false;</span>
+            }
+<span class="nc bnc" id="L197" title="All 2 branches missed.">            if (&quot;and&quot;.equals(CN.getPlatformName())) {</span>
+<span class="nc" id="L198">                url = &quot;market://details?id=&quot; + bundleId;</span>
+            } else {
+<span class="nc" id="L200">                return false;</span>
+            }
+        }
+<span class="nc" id="L203">        CN.execute(url);</span>
+<span class="nc" id="L204">        return true;</span>
+    }
+
+    /// Compares two dotted version strings numerically.
+    ///
+    /// #### Parameters
+    ///
+    /// - `a`: a version such as `1.10.2`
+    ///
+    /// - `b`: another version
+    ///
+    /// #### Returns
+    ///
+    /// a negative number, zero or a positive number as `a` is older, equal or
+    /// newer than `b`
+    public static int compareVersions(String a, String b) {
+<span class="pc bpc" id="L220" title="1 of 2 branches missed.">        String[] pa = Util.split(a == null ? &quot;&quot; : a, &quot;.&quot;);</span>
+<span class="pc bpc" id="L221" title="1 of 2 branches missed.">        String[] pb = Util.split(b == null ? &quot;&quot; : b, &quot;.&quot;);</span>
+<span class="fc" id="L222">        int len = Math.max(pa.length, pb.length);</span>
+<span class="fc bfc" id="L223" title="All 2 branches covered.">        for (int i = 0; i &lt; len; i++) {</span>
+<span class="fc bfc" id="L224" title="All 2 branches covered.">            int va = i &lt; pa.length ? leadingNumber(pa[i]) : 0;</span>
+<span class="fc bfc" id="L225" title="All 2 branches covered.">            int vb = i &lt; pb.length ? leadingNumber(pb[i]) : 0;</span>
+<span class="fc bfc" id="L226" title="All 2 branches covered.">            if (va != vb) {</span>
+<span class="fc bfc" id="L227" title="All 2 branches covered.">                return va &lt; vb ? -1 : 1;</span>
+            }
+        }
+<span class="fc" id="L230">        return 0;</span>
+    }
+
+    private static int leadingNumber(String s) {
+<span class="fc" id="L234">        int v = 0;</span>
+<span class="fc bfc" id="L235" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L236">            char c = s.charAt(i);</span>
+<span class="pc bpc" id="L237" title="1 of 4 branches missed.">            if (c &lt; '0' || c &gt; '9') {</span>
+<span class="fc" id="L238">                break;</span>
+            }
+<span class="fc" id="L240">            v = v * 10 + (c - '0');</span>
+        }
+<span class="fc" id="L242">        return v;</span>
+    }
+
+    static UpdateInfo parseLookup(Map&lt;String, Object&gt; json, String currentVersion) {
+<span class="fc" id="L246">        Object results = json.get(&quot;results&quot;);</span>
+<span class="pc bpc" id="L247" title="1 of 4 branches missed.">        if (!(results instanceof List) || ((List) results).isEmpty()) {</span>
+<span class="fc" id="L248">            return new UpdateInfo(false, null, null);</span>
+        }
+<span class="fc" id="L250">        Object first = ((List) results).get(0);</span>
+<span class="pc bpc" id="L251" title="1 of 2 branches missed.">        if (!(first instanceof Map)) {</span>
+<span class="nc" id="L252">            return new UpdateInfo(false, null, null);</span>
+        }
+<span class="fc" id="L254">        Map m = (Map) first;</span>
+<span class="fc" id="L255">        Object v = m.get(&quot;version&quot;);</span>
+<span class="fc" id="L256">        Object u = m.get(&quot;trackViewUrl&quot;);</span>
+<span class="pc bpc" id="L257" title="1 of 2 branches missed.">        String version = v instanceof String ? (String) v : null;</span>
+<span class="pc bpc" id="L258" title="1 of 2 branches missed.">        String url = u instanceof String ? (String) u : null;</span>
+<span class="pc bpc" id="L259" title="2 of 4 branches missed.">        boolean newer = version != null &amp;&amp; currentVersion != null</span>
+<span class="fc bfc" id="L260" title="All 2 branches covered.">                &amp;&amp; compareVersions(version, currentVersion) &gt; 0;</span>
+<span class="fc" id="L261">        return new UpdateInfo(newer, version, url);</span>
+    }
+
+    private static final class ProviderHolder {
+        private Provider provider;
+        private String storeUrl;
+    }
+
+    private static final class LookupRequest extends ConnectionRequest {
+        private final String current;
+        private final SuccessCallback&lt;UpdateInfo&gt; callback;
+        private UpdateInfo result;
+
+<span class="nc" id="L274">        LookupRequest(String current, SuccessCallback&lt;UpdateInfo&gt; callback) {</span>
+<span class="nc" id="L275">            this.current = current;</span>
+<span class="nc" id="L276">            this.callback = callback;</span>
+<span class="nc" id="L277">        }</span>
+
+        // Identity: two transfers of the same URL are separate requests, and
+        // ConnectionRequest's value equality would let the queue merge them.
+        @Override
+        public boolean equals(Object o) {
+<span class="nc bnc" id="L283" title="All 2 branches missed.">            return o == this; //NOPMD CompareObjectsWithEquals</span>
+        }
+
+        @Override
+        public int hashCode() {
+<span class="nc" id="L288">            return System.identityHashCode(this);</span>
+        }
+
+        @Override
+        protected void readResponse(InputStream input) throws IOException {
+<span class="nc" id="L293">            Map&lt;String, Object&gt; json = new JSONParser().parseJSON(new InputStreamReader(input, &quot;UTF-8&quot;));</span>
+<span class="nc" id="L294">            result = parseLookup(json, current);</span>
+<span class="nc" id="L295">        }</span>
+
+        @Override
+        protected void postResponse() {
+<span class="nc bnc" id="L299" title="All 2 branches missed.">            UpdateInfo r = result == null ? new UpdateInfo(false, null, null) : result;</span>
+<span class="nc bnc" id="L300" title="All 2 branches missed.">            if (r.getStoreUrl() != null) {</span>
+<span class="nc" id="L301">                PROVIDER.storeUrl = r.getStoreUrl();</span>
+            }
+<span class="nc" id="L303">            callback.onSucess(r);</span>
+<span class="nc" id="L304">        }</span>
+
+        @Override
+        protected void handleErrorResponseCode(int code, String message) {
+<span class="nc" id="L308">            callback.onSucess(new UpdateInfo(false, null, null));</span>
+<span class="nc" id="L309">        }</span>
+
+        @Override
+        protected void handleIOException(IOException err) {
+<span class="nc" id="L313">            callback.onSucess(new UpdateInfo(false, null, null));</span>
+<span class="nc" id="L314">        }</span>
+    }
+
+    private static final class EdtCallback implements SuccessCallback&lt;UpdateInfo&gt; {
+        private final SuccessCallback&lt;UpdateInfo&gt; target;
+
+<span class="fc" id="L320">        EdtCallback(SuccessCallback&lt;UpdateInfo&gt; target) {</span>
+<span class="fc" id="L321">            this.target = target;</span>
+<span class="fc" id="L322">        }</span>
+
+        @Override
+        public void onSucess(UpdateInfo value) {
+<span class="fc" id="L326">            CN.callSerially(new Deliver(target, value));</span>
+<span class="fc" id="L327">        }</span>
+    }
+
+    private static final class Deliver implements Runnable {
+        private final SuccessCallback&lt;UpdateInfo&gt; target;
+        private final UpdateInfo value;
+
+<span class="fc" id="L334">        Deliver(SuccessCallback&lt;UpdateInfo&gt; target, UpdateInfo value) {</span>
+<span class="fc" id="L335">            this.target = target;</span>
+<span class="fc" id="L336">            this.value = value;</span>
+<span class="fc" id="L337">        }</span>
+
+        @Override
+        public void run() {
+<span class="fc" id="L341">            target.onSucess(value);</span>
+<span class="fc" id="L342">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

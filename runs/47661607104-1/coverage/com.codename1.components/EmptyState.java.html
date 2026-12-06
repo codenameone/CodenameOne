@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EmptyState.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">EmptyState.java</span></div><h1>EmptyState.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.Button;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Label;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.plaf.Style;
+
+/// An empty state (also called a zero state, blank slate or &quot;no results&quot;
+/// view): an icon, a title, a line of explanation and an optional action,
+/// centred where a list or a screen would otherwise be blank.
+///
+/// Show one when loading finished with nothing to show, or failed:
+///
+/// ```java
+/// Form form = new Form(&quot;Orders&quot;, new BorderLayout(BorderLayout.CENTER_BEHAVIOR_CENTER));
+/// form.add(BorderLayout.CENTER, new EmptyState(FontImage.MATERIAL_INBOX,
+///         &quot;No orders yet&quot;, &quot;Orders you place show up here.&quot;));
+/// form.show();
+///
+/// // or, after an error, offer a retry:
+/// // new EmptyState(FontImage.MATERIAL_CLOUD_OFF, &quot;Can't load orders&quot;,
+/// //         &quot;Check your connection and try again.&quot;)
+/// //         .setAction(&quot;Retry&quot;, e -&gt; reload());
+/// ```
+///
+/// It is the counterpart of [Skeleton], which fills the same place while the
+/// content is still loading.
+///
+/// UIIDs: [EmptyState] for the container, `EmptyStateIcon`, `EmptyStateTitle`,
+/// `EmptyStateText` and `EmptyStateButton`. Unstyled, they fall back to the
+/// theme's `Label`, `SpanLabel` and `Button` looks.
+public class EmptyState extends Container {
+
+    @Override
+    protected void initUnselectedStyle(Style unselectedStyle) {
+<span class="fc" id="L63">        super.initUnselectedStyle(unselectedStyle);</span>
+        // A UIID the theme does not define gets a default style that is
+        // opaque white, which reads as a white box in dark mode. Unstyled,
+        // this component draws only what it paints itself.
+<span class="pc bpc" id="L67" title="2 of 4 branches missed.">        if (unselectedStyle != null &amp;&amp; !getUIManager().isThemeStyleDefined(getUIID())) {</span>
+<span class="fc" id="L68">            unselectedStyle.setBgTransparency(0);</span>
+        }
+<span class="fc" id="L70">    }</span>
+<span class="fc" id="L71">    private final Label icon = new Label();</span>
+<span class="fc" id="L72">    private final SpanLabel title = new SpanLabel();</span>
+<span class="fc" id="L73">    private final SpanLabel text = new SpanLabel();</span>
+<span class="fc" id="L74">    private final Button action = new Button();</span>
+    private ActionListener actionListener;
+
+    /// An empty state with a material icon, a title and an explanation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `materialIcon`: a `FontImage` material icon constant, or 0 for none
+    ///
+    /// - `title`: the title, or null
+    ///
+    /// - `text`: the explanation, or null
+    public EmptyState(char materialIcon, String title, String text) {
+<span class="fc" id="L87">        super(BoxLayout.y());</span>
+<span class="fc" id="L88">        setUIID(&quot;EmptyState&quot;);</span>
+<span class="fc" id="L89">        icon.setUIID(themed(&quot;EmptyStateIcon&quot;, &quot;Label&quot;));</span>
+<span class="fc" id="L90">        this.title.setTextUIID(themed(&quot;EmptyStateTitle&quot;, &quot;Label&quot;));</span>
+<span class="fc" id="L91">        this.text.setTextUIID(themed(&quot;EmptyStateText&quot;, &quot;Label&quot;));</span>
+<span class="fc" id="L92">        this.title.setUIID(&quot;Container&quot;);</span>
+<span class="fc" id="L93">        this.text.setUIID(&quot;Container&quot;);</span>
+<span class="fc" id="L94">        this.title.getTextComponent().setAlignment(Component.CENTER);</span>
+<span class="fc" id="L95">        this.text.getTextComponent().setAlignment(Component.CENTER);</span>
+<span class="fc" id="L96">        action.setUIID(themed(&quot;EmptyStateButton&quot;, &quot;Button&quot;));</span>
+<span class="fc" id="L97">        setIcon(materialIcon);</span>
+<span class="fc" id="L98">        setTitle(title);</span>
+<span class="fc" id="L99">        setText(text);</span>
+<span class="fc" id="L100">        action.setHidden(true);</span>
+<span class="fc" id="L101">        add(FlowLayout.encloseCenter(icon)).add(this.title).add(this.text)</span>
+<span class="fc" id="L102">                .add(FlowLayout.encloseCenter(action));</span>
+<span class="fc" id="L103">    }</span>
+
+    private String themed(String uiid, String fallback) {
+<span class="pc bpc" id="L106" title="1 of 2 branches missed.">        return getUIManager().isThemeStyleDefined(uiid) ? uiid : fallback;</span>
+    }
+
+    /// Sets the icon.
+    ///
+    /// #### Parameters
+    ///
+    /// - `materialIcon`: a `FontImage` material icon constant, or 0 for none
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public final EmptyState setIcon(char materialIcon) {
+<span class="fc bfc" id="L119" title="All 2 branches covered.">        if (materialIcon == 0) {</span>
+<span class="fc" id="L120">            icon.setIcon(null);</span>
+<span class="fc" id="L121">            icon.setHidden(true);</span>
+        } else {
+<span class="fc" id="L123">            FontImage.setMaterialIcon(icon, materialIcon, 12f);</span>
+<span class="fc" id="L124">            icon.setHidden(false);</span>
+        }
+<span class="fc" id="L126">        return this;</span>
+    }
+
+    /// Sets the title.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the title, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public final EmptyState setTitle(String title) {
+<span class="fc bfc" id="L139" title="All 2 branches covered.">        this.title.setText(title == null ? &quot;&quot; : title);</span>
+<span class="fc bfc" id="L140" title="All 2 branches covered.">        this.title.setHidden(title == null);</span>
+<span class="fc" id="L141">        return this;</span>
+    }
+
+    /// Sets the explanation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the explanation, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public final EmptyState setText(String text) {
+<span class="fc bfc" id="L154" title="All 2 branches covered.">        this.text.setText(text == null ? &quot;&quot; : text);</span>
+<span class="fc bfc" id="L155" title="All 2 branches covered.">        this.text.setHidden(text == null);</span>
+<span class="fc" id="L156">        return this;</span>
+    }
+
+    /// Adds a button under the explanation, such as &quot;Retry&quot; or &quot;Add an item&quot;.
+    /// Calling it again replaces the label and the listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `label`: the button's text
+    ///
+    /// - `listener`: what the button does
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public EmptyState setAction(String label, ActionListener listener) {
+<span class="fc" id="L172">        action.setText(label);</span>
+<span class="fc bfc" id="L173" title="All 2 branches covered.">        if (actionListener != null) {</span>
+<span class="fc" id="L174">            action.removeActionListener(actionListener);</span>
+        }
+<span class="fc" id="L176">        actionListener = listener;</span>
+<span class="fc" id="L177">        action.addActionListener(listener);</span>
+<span class="fc" id="L178">        action.setHidden(false);</span>
+<span class="fc" id="L179">        return this;</span>
+    }
+
+    /// The action button, hidden until `#setAction(String, ActionListener)`.
+    ///
+    /// #### Returns
+    ///
+    /// the button
+    public Button getActionButton() {
+<span class="fc" id="L188">        return action;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

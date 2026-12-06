@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Battery.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.system</a> &gt; <span class="el_source">Battery.java</span></div><h1>Battery.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.system;
+
+import com.codename1.impl.CodenameOneImplementation;
+import com.codename1.ui.CN;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Timer;
+import java.util.TimerTask;
+
+/// Battery level, charging state and low power mode. None of it needs a
+/// permission on any platform.
+///
+/// Listeners are checked on a timer while at least one is registered, and
+/// are called on the EDT only when a value changed.
+///
+/// ```java
+/// Log.p(&quot;Battery at &quot; + Battery.getLevel() + &quot;%&quot;);
+/// Battery.addListener(new Battery.Listener() {
+///     public void batteryChanged(int level, int state, boolean lowPower) {
+///         Log.p(&quot;Battery now &quot; + level + &quot;%, low power &quot; + lowPower);
+///     }
+/// });
+/// ```
+public final class Battery {
+    private static CodenameOneImplementation implInstance;
+
+    /// Invoked internally from Display, this method is for internal use only
+    ///
+    /// #### Parameters
+    ///
+    /// - `impl`: implementation instance
+    public static void setImplementation(CodenameOneImplementation impl) {
+<span class="fc" id="L56">        implInstance = impl;</span>
+<span class="fc" id="L57">    }</span>
+
+    /// The platform cannot tell the battery state.
+    public static final int STATE_UNKNOWN = 0;
+    /// Running on battery.
+    public static final int STATE_UNPLUGGED = 1;
+    /// Plugged in and charging.
+    public static final int STATE_CHARGING = 2;
+    /// Plugged in and full.
+    public static final int STATE_FULL = 3;
+
+    /// How often, in milliseconds, registered listeners are checked.
+    public static final int POLL_INTERVAL = 30000;
+
+    /// Notified when the battery level, state or low power mode changes.
+    public interface Listener {
+        /// Called on the EDT after a change.
+        ///
+        /// #### Parameters
+        ///
+        /// - `level`: the charge from 0 to 100, or -1 when unknown
+        /// - `state`: one of the `STATE_` constants
+        /// - `lowPower`: true in low power mode
+        void batteryChanged(int level, int state, boolean lowPower);
+    }
+
+<span class="fc" id="L83">    private static final List&lt;Listener&gt; LISTENERS = new ArrayList&lt;Listener&gt;();</span>
+    // Instance field of a final holder: the timer is created and cancelled
+    // on the EDT only, so a lazily set static (SpotBugs LI_LAZY_INIT) is avoided.
+<span class="fc" id="L86">    private static final Poller POLLER = new Poller();</span>
+<span class="fc" id="L87">    private static int lastLevel = Integer.MIN_VALUE;</span>
+<span class="fc" id="L88">    private static int lastState = -1;</span>
+    private static boolean lastLowPower;
+
+    private Battery() {
+    }
+
+    /// True when the platform reports a battery level.
+    ///
+    /// #### Returns
+    ///
+    /// true when `#getLevel()` answers a real value
+    public static boolean isSupported() {
+<span class="pc bpc" id="L100" title="1 of 2 branches missed.">        return getLevel() &gt;= 0;</span>
+    }
+
+    /// The battery charge from 0 to 100, or -1 when unknown.
+    ///
+    /// #### Returns
+    ///
+    /// the charge percentage or -1
+    public static int getLevel() {
+<span class="fc" id="L109">        CodenameOneImplementation impl = implInstance;</span>
+<span class="pc bpc" id="L110" title="1 of 2 branches missed.">        return impl == null ? -1 : impl.getFeaturePlatforms().getDeviceServices().getBatteryLevel();</span>
+    }
+
+    /// The battery state.
+    ///
+    /// #### Returns
+    ///
+    /// one of the `STATE_` constants
+    public static int getState() {
+<span class="fc" id="L119">        CodenameOneImplementation impl = implInstance;</span>
+<span class="pc bpc" id="L120" title="1 of 2 branches missed.">        return impl == null ? STATE_UNKNOWN : impl.getFeaturePlatforms().getDeviceServices().getBatteryState();</span>
+    }
+
+    /// True when the device runs in low power mode (iOS) or battery saver
+    /// (Android).
+    ///
+    /// #### Returns
+    ///
+    /// true in low power mode
+    public static boolean isLowPowerMode() {
+<span class="fc" id="L130">        CodenameOneImplementation impl = implInstance;</span>
+<span class="pc bpc" id="L131" title="2 of 4 branches missed.">        return impl != null &amp;&amp; impl.getFeaturePlatforms().getDeviceServices().isLowPowerMode();</span>
+    }
+
+    /// Adds a listener and starts checking for changes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public static void addListener(Listener l) {
+<span class="pc bpc" id="L140" title="2 of 4 branches missed.">        if (l == null || LISTENERS.contains(l)) {</span>
+<span class="nc" id="L141">            return;</span>
+        }
+<span class="fc" id="L143">        LISTENERS.add(l);</span>
+<span class="pc bpc" id="L144" title="1 of 2 branches missed.">        if (POLLER.timer == null) {</span>
+<span class="fc" id="L145">            lastLevel = getLevel();</span>
+<span class="fc" id="L146">            lastState = getState();</span>
+<span class="fc" id="L147">            lastLowPower = isLowPowerMode();</span>
+<span class="fc" id="L148">            Timer t = new Timer();</span>
+<span class="fc" id="L149">            t.schedule(new PollTask(), POLL_INTERVAL, POLL_INTERVAL);</span>
+<span class="fc" id="L150">            POLLER.timer = t;</span>
+        }
+<span class="fc" id="L152">    }</span>
+
+    /// Removes a listener. Checking stops with the last one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public static void removeListener(Listener l) {
+<span class="fc" id="L160">        LISTENERS.remove(l);</span>
+<span class="pc bpc" id="L161" title="2 of 4 branches missed.">        if (LISTENERS.isEmpty() &amp;&amp; POLLER.timer != null) {</span>
+<span class="fc" id="L162">            POLLER.timer.cancel();</span>
+<span class="fc" id="L163">            POLLER.timer = null;</span>
+        }
+<span class="fc" id="L165">    }</span>
+
+    /// Compares the current values with the last ones and notifies the
+    /// listeners when one changed. Runs on the EDT; ports that receive
+    /// battery events may call it directly through `CN#callSerially`.
+    public static void checkForChanges() {
+<span class="fc" id="L171">        int level = getLevel();</span>
+<span class="fc" id="L172">        int state = getState();</span>
+<span class="fc" id="L173">        boolean lowPower = isLowPowerMode();</span>
+<span class="pc bpc" id="L174" title="3 of 6 branches missed.">        if (level == lastLevel &amp;&amp; state == lastState &amp;&amp; lowPower == lastLowPower) {</span>
+<span class="fc" id="L175">            return;</span>
+        }
+<span class="nc" id="L177">        lastLevel = level;</span>
+<span class="nc" id="L178">        lastState = state;</span>
+<span class="nc" id="L179">        lastLowPower = lowPower;</span>
+<span class="nc" id="L180">        Listener[] arr = LISTENERS.toArray(new Listener[LISTENERS.size()]);</span>
+<span class="nc bnc" id="L181" title="All 2 branches missed.">        for (Listener l : arr) {</span>
+<span class="nc" id="L182">            l.batteryChanged(level, state, lowPower);</span>
+        }
+<span class="nc" id="L184">    }</span>
+
+    private static final class Poller {
+        private Timer timer;
+    }
+
+    private static final class PollTask extends TimerTask {
+        @Override
+        public void run() {
+<span class="nc" id="L193">            CN.callSerially(new CheckRunnable());</span>
+<span class="nc" id="L194">        }</span>
+    }
+
+    private static final class CheckRunnable implements Runnable {
+        @Override
+        public void run() {
+<span class="nc" id="L200">            checkForChanges();</span>
+<span class="nc" id="L201">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

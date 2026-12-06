@@ -1,0 +1,340 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Effect.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art.effects</a> &gt; <span class="el_source">Effect.java</span></div><h1>Effect.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art.effects;
+
+import com.codename1.art.BlendMode;
+import com.codename1.art.Raster;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// An effect: a kind and its parameters.
+///
+/// Parameters are numbers (`Float`), colors (`Integer`, `0xAARRGGBB`), number arrays
+/// (`float[]`), color arrays (`int[]`), strings, `BlendMode`s, `Raster`s and, for SVG
+/// filters, lists of primitives (each a `Map`). Every kind is described in `Effects`.
+public final class Effect {
+    /// Shadow behind the layer.
+    public static final String DROP_SHADOW = &quot;dropShadow&quot;;
+    /// Shadow inside the layer's edges.
+    public static final String INNER_SHADOW = &quot;innerShadow&quot;;
+    /// Glow around the layer.
+    public static final String OUTER_GLOW = &quot;outerGlow&quot;;
+    /// Glow inside the layer's edges.
+    public static final String INNER_GLOW = &quot;innerGlow&quot;;
+    /// Gaussian blur of the layer.
+    public static final String GAUSSIAN_BLUR = &quot;gaussianBlur&quot;;
+    /// Blur of what is behind the layer, seen through it.
+    public static final String BACKGROUND_BLUR = &quot;backgroundBlur&quot;;
+    /// Blur along a direction.
+    public static final String MOTION_BLUR = &quot;motionBlur&quot;;
+    /// A blur radiating from a point, as a camera zooming during the exposure.
+    public static final String ZOOM_BLUR = &quot;zoomBlur&quot;;
+    /// Outline around the layer's edges.
+    public static final String STROKE = &quot;stroke&quot;;
+    /// Solid color over the layer.
+    public static final String COLOR_OVERLAY = &quot;colorOverlay&quot;;
+    /// Gradient over the layer.
+    public static final String GRADIENT_OVERLAY = &quot;gradientOverlay&quot;;
+    /// Pattern over the layer.
+    public static final String PATTERN_OVERLAY = &quot;patternOverlay&quot;;
+    /// Bevel and emboss.
+    public static final String BEVEL = &quot;bevel&quot;;
+    /// Satin shading.
+    public static final String SATIN = &quot;satin&quot;;
+    /// A 4x5 color matrix.
+    public static final String COLOR_MATRIX = &quot;colorMatrix&quot;;
+    /// Input and output levels with gamma.
+    public static final String LEVELS = &quot;levels&quot;;
+    /// Tone curves.
+    public static final String CURVES = &quot;curves&quot;;
+    /// Hue, saturation and lightness.
+    public static final String HUE_SATURATION = &quot;hueSaturation&quot;;
+    /// Brightness and contrast.
+    public static final String BRIGHTNESS_CONTRAST = &quot;brightnessContrast&quot;;
+    /// Inverted colors.
+    public static final String INVERT = &quot;invert&quot;;
+    /// Black and white at a threshold.
+    public static final String THRESHOLD = &quot;threshold&quot;;
+    /// Luminance mapped through a gradient.
+    public static final String GRADIENT_MAP = &quot;gradientMap&quot;;
+    /// Output channels mixed from the input channels.
+    public static final String CHANNEL_MIXER = &quot;channelMixer&quot;;
+    /// A colored filter over the image.
+    public static final String PHOTO_FILTER = &quot;photoFilter&quot;;
+    /// Fewer tones per channel.
+    public static final String POSTERIZE = &quot;posterize&quot;;
+    /// Exposure, offset and gamma.
+    public static final String EXPOSURE = &quot;exposure&quot;;
+    /// Saturation boost that spares saturated colors.
+    public static final String VIBRANCE = &quot;vibrance&quot;;
+    /// Grayscale with per-hue weights.
+    public static final String BLACK_AND_WHITE = &quot;blackAndWhite&quot;;
+    /// Shifts colors toward red, green or blue separately in shadows, midtones and highlights.
+    public static final String COLOR_BALANCE = &quot;colorBalance&quot;;
+    /// Changes the ink of chosen color ranges, as Photoshop's selective color does.
+    public static final String SELECTIVE_COLOR = &quot;selectiveColor&quot;;
+    /// An SVG filter graph.
+    public static final String SVG_FILTER = &quot;svgFilter&quot;;
+
+    private final String kind;
+<span class="fc" id="L104">    private final Map&lt;String, Object&gt; params = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L105">    private boolean enabled = true;</span>
+
+    /// Creates an effect with no parameters set; every parameter then has its default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: one of the kind constants
+<span class="fc" id="L112">    public Effect(String kind) {</span>
+<span class="fc" id="L113">        this.kind = kind;</span>
+<span class="fc" id="L114">    }</span>
+
+    /// The kind.
+    public String getKind() {
+<span class="fc" id="L118">        return kind;</span>
+    }
+
+    /// False keeps the effect but does not apply it.
+    public boolean isEnabled() {
+<span class="nc" id="L123">        return enabled;</span>
+    }
+
+    /// Turns the effect on or off.
+    ///
+    /// #### Parameters
+    ///
+    /// - `enabled`: true to apply it
+    public void setEnabled(boolean enabled) {
+<span class="nc" id="L132">        this.enabled = enabled;</span>
+<span class="nc" id="L133">    }</span>
+
+    /// The parameters that have been set. The map is live.
+    public Map&lt;String, Object&gt; getParameters() {
+<span class="nc" id="L137">        return params;</span>
+    }
+
+    /// Sets a parameter and returns this effect.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the parameter
+    /// - `value`: its value
+    public Effect set(String name, Object value) {
+<span class="fc" id="L147">        params.put(name, value);</span>
+<span class="fc" id="L148">        return this;</span>
+    }
+
+    /// Sets a number parameter and returns this effect.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the parameter
+    /// - `value`: its value
+    public Effect set(String name, float value) {
+<span class="fc" id="L158">        params.put(name, Float.valueOf(value));</span>
+<span class="fc" id="L159">        return this;</span>
+    }
+
+    /// Sets a color parameter and returns this effect.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the parameter
+    /// - `argb`: the color
+    public Effect setColor(String name, int argb) {
+<span class="fc" id="L169">        params.put(name, Integer.valueOf(argb));</span>
+<span class="fc" id="L170">        return this;</span>
+    }
+
+    /// A number parameter.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the parameter
+    /// - `def`: the value when it is not set
+    public float getFloat(String name, float def) {
+<span class="fc" id="L180">        Object o = params.get(name);</span>
+<span class="fc bfc" id="L181" title="All 2 branches covered.">        if (o instanceof Number) {</span>
+<span class="fc" id="L182">            return ((Number) o).floatValue();</span>
+        }
+<span class="fc" id="L184">        return def;</span>
+    }
+
+    /// A color parameter.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the parameter
+    /// - `def`: the value when it is not set
+    public int getColor(String name, int def) {
+<span class="fc" id="L194">        Object o = params.get(name);</span>
+<span class="fc bfc" id="L195" title="All 2 branches covered.">        if (o instanceof Number) {</span>
+<span class="fc" id="L196">            return ((Number) o).intValue();</span>
+        }
+<span class="fc" id="L198">        return def;</span>
+    }
+
+    /// A string parameter.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the parameter
+    /// - `def`: the value when it is not set
+    public String getString(String name, String def) {
+<span class="fc" id="L208">        Object o = params.get(name);</span>
+<span class="fc bfc" id="L209" title="All 2 branches covered.">        return o instanceof String ? (String) o : def;</span>
+    }
+
+    /// A number array parameter.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the parameter
+    /// - `def`: the value when it is not set
+    public float[] getFloats(String name, float[] def) {
+<span class="nc" id="L219">        Object o = params.get(name);</span>
+<span class="nc bnc" id="L220" title="All 2 branches missed.">        return o instanceof float[] ? (float[]) o : def;</span>
+    }
+
+    /// A color array parameter.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the parameter
+    /// - `def`: the value when it is not set
+    public int[] getColors(String name, int[] def) {
+<span class="nc" id="L230">        Object o = params.get(name);</span>
+<span class="nc bnc" id="L231" title="All 2 branches missed.">        return o instanceof int[] ? (int[]) o : def;</span>
+    }
+
+    /// The blend mode parameter `blend`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `def`: the value when it is not set
+    public BlendMode getBlend(BlendMode def) {
+<span class="fc" id="L240">        Object o = params.get(&quot;blend&quot;);</span>
+<span class="fc bfc" id="L241" title="All 2 branches covered.">        return o instanceof BlendMode ? (BlendMode) o : def;</span>
+    }
+
+    /// A raster parameter, or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the parameter
+    public Raster getRaster(String name) {
+<span class="fc" id="L250">        Object o = params.get(name);</span>
+<span class="pc bpc" id="L251" title="1 of 2 branches missed.">        return o instanceof Raster ? (Raster) o : null;</span>
+    }
+
+    /// The SVG filter primitives, or an empty list.
+    @SuppressWarnings(&quot;unchecked&quot;)
+    public List&lt;Map&lt;String, Object&gt;&gt; getPrimitives() {
+<span class="fc" id="L257">        Object o = params.get(&quot;primitives&quot;);</span>
+<span class="pc bpc" id="L258" title="1 of 2 branches missed.">        if (o instanceof List) {</span>
+<span class="fc" id="L259">            return (List&lt;Map&lt;String, Object&gt;&gt;) o;</span>
+        }
+<span class="nc" id="L261">        return new ArrayList&lt;Map&lt;String, Object&gt;&gt;();</span>
+    }
+
+    /// A deep copy.
+    public Effect copy() {
+<span class="nc" id="L266">        Effect e = new Effect(kind);</span>
+<span class="nc" id="L267">        e.enabled = enabled;</span>
+<span class="nc" id="L268">        Iterator&lt;Map.Entry&lt;String, Object&gt;&gt; it = params.entrySet().iterator();</span>
+<span class="nc bnc" id="L269" title="All 2 branches missed.">        while (it.hasNext()) {</span>
+<span class="nc" id="L270">            Map.Entry&lt;String, Object&gt; en = it.next();</span>
+<span class="nc" id="L271">            e.params.put(en.getKey(), copyValue(en.getValue()));</span>
+<span class="nc" id="L272">        }</span>
+<span class="nc" id="L273">        return e;</span>
+    }
+
+    @SuppressWarnings(&quot;unchecked&quot;)
+    static Object copyValue(Object v) {
+<span class="nc bnc" id="L278" title="All 2 branches missed.">        if (v instanceof float[]) {</span>
+<span class="nc" id="L279">            float[] a = (float[]) v;</span>
+<span class="nc" id="L280">            float[] c = new float[a.length];</span>
+<span class="nc" id="L281">            System.arraycopy(a, 0, c, 0, a.length);</span>
+<span class="nc" id="L282">            return c;</span>
+        }
+<span class="nc bnc" id="L284" title="All 2 branches missed.">        if (v instanceof int[]) {</span>
+<span class="nc" id="L285">            int[] a = (int[]) v;</span>
+<span class="nc" id="L286">            int[] c = new int[a.length];</span>
+<span class="nc" id="L287">            System.arraycopy(a, 0, c, 0, a.length);</span>
+<span class="nc" id="L288">            return c;</span>
+        }
+<span class="nc bnc" id="L290" title="All 2 branches missed.">        if (v instanceof List) {</span>
+<span class="nc" id="L291">            List&lt;Object&gt; src = (List&lt;Object&gt;) v;</span>
+<span class="nc" id="L292">            List&lt;Object&gt; out = new ArrayList&lt;Object&gt;();</span>
+<span class="nc bnc" id="L293" title="All 2 branches missed.">            for (int i = 0; i &lt; src.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L294">                out.add(copyValue(src.get(i)));</span>
+            }
+<span class="nc" id="L296">            return out;</span>
+        }
+<span class="nc bnc" id="L298" title="All 2 branches missed.">        if (v instanceof Map) {</span>
+<span class="nc" id="L299">            Map&lt;String, Object&gt; src = (Map&lt;String, Object&gt;) v;</span>
+<span class="nc" id="L300">            Map&lt;String, Object&gt; out = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="nc" id="L301">            Iterator&lt;Map.Entry&lt;String, Object&gt;&gt; it = src.entrySet().iterator();</span>
+<span class="nc bnc" id="L302" title="All 2 branches missed.">            while (it.hasNext()) {</span>
+<span class="nc" id="L303">                Map.Entry&lt;String, Object&gt; en = it.next();</span>
+<span class="nc" id="L304">                out.put(en.getKey(), copyValue(en.getValue()));</span>
+<span class="nc" id="L305">            }</span>
+<span class="nc" id="L306">            return out;</span>
+        }
+<span class="nc" id="L308">        return v;</span>
+    }
+
+    /// Applies the effect.
+    ///
+    /// #### Parameters
+    ///
+    /// - `layer`: the layer's pixels in device space
+    /// - `ctx`: the scale and backdrop
+    ///
+    /// #### Returns
+    ///
+    /// the new pixels, possibly a larger raster; `layer` is not changed
+    public Raster apply(Raster layer, EffectContext ctx) {
+<span class="pc bpc" id="L322" title="1 of 2 branches missed.">        if (!enabled) {</span>
+<span class="nc" id="L323">            return layer;</span>
+        }
+<span class="fc" id="L325">        return Effects.apply(this, layer, ctx);</span>
+    }
+
+    /// How far, in device pixels, the effect can paint outside the layer's content.
+    ///
+    /// #### Parameters
+    ///
+    /// - `scale`: device pixels per unit
+    public int padding(double scale) {
+<span class="pc bpc" id="L334" title="1 of 2 branches missed.">        if (!enabled) {</span>
+<span class="nc" id="L335">            return 0;</span>
+        }
+<span class="fc" id="L337">        return Effects.padding(this, scale);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

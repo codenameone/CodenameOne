@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>PdfSignatures.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.pdf</a> &gt; <span class="el_source">PdfSignatures.java</span></div><h1>PdfSignatures.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.pdf;
+
+import com.codename1.impl.pdf.PdfCms;
+import com.codename1.impl.pdf.PdfFormat;
+import com.codename1.impl.pdf.PdfWriter;
+import com.codename1.security.Hash;
+import java.io.IOException;
+
+/// Writes the signature field of a signed [PdfDocument] and, once the file
+/// is complete, fills in its byte range and CMS contents.
+///
+/// The signature dictionary is written with a fixed-width `/ByteRange`
+/// placeholder and a `/Contents` hex string of zeros. Both are patched in
+/// place after saving, so no offset in the file moves.
+@com.codename1.impl.SharedWithBackend
+final class PdfSignatures {
+    /// Width of each patched `/ByteRange` number; enough for a 9 GB file.
+    private static final int RANGE_WIDTH = 10;
+    private static final String RANGE_PLACEHOLDER = &quot;/ByteRange [0 0000000000 0000000000 0000000000]&quot;;
+
+    private PdfSignatures() {
+    }
+
+    static void writeField(PdfWriter w, PdfSignature sig, PdfPage page, int field) throws IOException {
+<span class="fc" id="L47">        int sigDict = w.reserve();</span>
+<span class="fc" id="L48">        StringBuilder sb = new StringBuilder(&quot;&lt;&lt;/Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached &quot;);</span>
+<span class="fc" id="L49">        sb.append(RANGE_PLACEHOLDER).append(&quot; /M &quot;);</span>
+<span class="fc" id="L50">        PdfFormat.literal(sb, PdfDocument.pdfDate(sig.getSigningTime()));</span>
+<span class="fc" id="L51">        entry(sb, &quot;Name&quot;, sig.getName());</span>
+<span class="fc" id="L52">        entry(sb, &quot;Reason&quot;, sig.getReason());</span>
+<span class="fc" id="L53">        entry(sb, &quot;Location&quot;, sig.getLocation());</span>
+<span class="fc" id="L54">        entry(sb, &quot;ContactInfo&quot;, sig.getContactInfo());</span>
+<span class="fc" id="L55">        sb.append(&quot; /Contents &lt;&quot;);</span>
+<span class="fc bfc" id="L56" title="All 2 branches covered.">        for (int i = 0; i &lt; sig.getReservedBytes() * 2; i++) {</span>
+<span class="fc" id="L57">            sb.append('0');</span>
+        }
+<span class="fc" id="L59">        sb.append(&quot;&gt;&gt;&gt;&quot;);</span>
+<span class="fc" id="L60">        w.object(sigDict, sb.toString());</span>
+
+<span class="fc" id="L62">        StringBuilder f = new StringBuilder(&quot;&lt;&lt;/Type /Annot /Subtype /Widget /FT /Sig /T (Signature1) /F 132 /P &quot;)</span>
+<span class="fc" id="L63">                .append(page.objectNumber).append(&quot; 0 R /V &quot;).append(sigDict).append(&quot; 0 R /Rect [&quot;);</span>
+<span class="fc bfc" id="L64" title="All 2 branches covered.">        if (sig.isVisible()) {</span>
+<span class="fc" id="L65">            float[] r = sig.getRect();</span>
+<span class="fc" id="L66">            float h = page.getHeight();</span>
+<span class="fc" id="L67">            PdfFormat.number(f, r[0]);</span>
+<span class="fc" id="L68">            f.append(' ');</span>
+<span class="fc" id="L69">            PdfFormat.number(f, h - r[1] - r[3]);</span>
+<span class="fc" id="L70">            f.append(' ');</span>
+<span class="fc" id="L71">            PdfFormat.number(f, r[0] + r[2]);</span>
+<span class="fc" id="L72">            f.append(' ');</span>
+<span class="fc" id="L73">            PdfFormat.number(f, h - r[1]);</span>
+<span class="fc" id="L74">            int ap = w.reserve();</span>
+<span class="fc" id="L75">            f.append(&quot;] /AP &lt;&lt;/N &quot;).append(ap).append(&quot; 0 R&gt;&gt;&gt;&gt;&quot;);</span>
+<span class="fc" id="L76">            w.object(field, f.toString());</span>
+<span class="fc" id="L77">            writeAppearance(w, sig, ap, r[2], r[3]);</span>
+<span class="fc" id="L78">        } else {</span>
+<span class="fc" id="L79">            f.append(&quot;0 0 0 0]&gt;&gt;&quot;);</span>
+<span class="fc" id="L80">            w.object(field, f.toString());</span>
+        }
+<span class="fc" id="L82">    }</span>
+
+    private static void writeAppearance(PdfWriter w, PdfSignature sig, int ap, float width, float height)
+            throws IOException {
+<span class="fc" id="L86">        String name = sig.getName();</span>
+<span class="pc bpc" id="L87" title="1 of 2 branches missed.">        if (name == null) {</span>
+<span class="fc" id="L88">            byte[][] chain = sig.getProvider().getCertificateChain();</span>
+<span class="pc bpc" id="L89" title="2 of 4 branches missed.">            name = chain != null &amp;&amp; chain.length &gt; 0 ? PdfCms.subjectCommonName(chain[0]) : null;</span>
+        }
+<span class="fc" id="L91">        String date = PdfDocument.pdfDate(sig.getSigningTime());</span>
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">        String[] lines = {</span>
+            &quot;Digitally signed by &quot; + (name == null ? &quot;unknown&quot; : name),
+<span class="fc" id="L94">            &quot;Date: &quot; + date.substring(2, 6) + &quot;-&quot; + date.substring(6, 8) + &quot;-&quot; + date.substring(8, 10),</span>
+<span class="fc" id="L95">            sig.getReason()</span>
+        };
+<span class="fc" id="L97">        float size = Math.max(5, Math.min(10, height / 4.5f));</span>
+<span class="fc" id="L98">        StringBuilder c = new StringBuilder(&quot;0.2 0.3 0.6 RG 1 w 0.5 0.5 &quot;);</span>
+<span class="fc" id="L99">        PdfFormat.number(c, width - 1);</span>
+<span class="fc" id="L100">        c.append(' ');</span>
+<span class="fc" id="L101">        PdfFormat.number(c, height - 1);</span>
+<span class="fc" id="L102">        c.append(&quot; re S BT 0.1 0.1 0.2 rg /Helv &quot;);</span>
+<span class="fc" id="L103">        PdfFormat.number(c, size);</span>
+<span class="fc" id="L104">        c.append(&quot; Tf &quot;);</span>
+<span class="fc" id="L105">        float y = height - size - 3;</span>
+<span class="fc bfc" id="L106" title="All 2 branches covered.">        for (String line : lines) {</span>
+<span class="pc bpc" id="L107" title="1 of 2 branches missed.">            if (line == null) {</span>
+<span class="nc" id="L108">                continue;</span>
+            }
+<span class="fc" id="L110">            c.append(&quot;1 0 0 1 4 &quot;);</span>
+<span class="fc" id="L111">            PdfFormat.number(c, y);</span>
+<span class="fc" id="L112">            c.append(&quot; Tm &quot;);</span>
+<span class="fc" id="L113">            PdfFormat.literal(c, latin1(line));</span>
+<span class="fc" id="L114">            c.append(&quot; Tj &quot;);</span>
+<span class="fc" id="L115">            y -= size * 1.3f;</span>
+        }
+<span class="fc" id="L117">        c.append(&quot;ET&quot;);</span>
+<span class="fc" id="L118">        StringBuilder dict = new StringBuilder(&quot;/Type /XObject /Subtype /Form /BBox [0 0 &quot;);</span>
+<span class="fc" id="L119">        PdfFormat.number(dict, width);</span>
+<span class="fc" id="L120">        dict.append(' ');</span>
+<span class="fc" id="L121">        PdfFormat.number(dict, height);</span>
+<span class="fc" id="L122">        dict.append(&quot;] /Resources &lt;&lt;/Font &lt;&lt;/Helv &lt;&lt;/Type /Font /Subtype /Type1 /BaseFont /Helvetica &quot;</span>
+                + &quot;/Encoding /WinAnsiEncoding&gt;&gt;&gt;&gt;&gt;&gt;&quot;);
+<span class="fc" id="L124">        w.stream(ap, dict.toString(), PdfFormat.ascii(c.toString()), false);</span>
+<span class="fc" id="L125">    }</span>
+
+    /// Patches the byte range and the CMS signature into a saved file.
+    static void complete(byte[] file, PdfSignature sig) throws IOException {
+<span class="fc" id="L129">        byte[] marker = PdfFormat.ascii(RANGE_PLACEHOLDER);</span>
+<span class="fc" id="L130">        int rangeAt = indexOf(file, marker, 0);</span>
+<span class="fc" id="L131">        byte[] contentsKey = PdfFormat.ascii(&quot;/Contents &lt;&quot;);</span>
+<span class="fc" id="L132">        int gapStart = indexOf(file, contentsKey, rangeAt) + contentsKey.length - 1;</span>
+<span class="fc" id="L133">        int gapEnd = gapStart + 2 + sig.getReservedBytes() * 2;</span>
+<span class="pc bpc" id="L134" title="3 of 6 branches missed.">        if (rangeAt &lt; 0 || gapStart &lt; rangeAt || file[gapEnd - 1] != '&gt;') {</span>
+<span class="nc" id="L135">            throw new IllegalStateException(&quot;The signature placeholder was not found&quot;);</span>
+        }
+<span class="fc" id="L137">        long[] br = {0, gapStart, gapEnd, file.length - gapEnd};</span>
+<span class="fc" id="L138">        StringBuilder range = new StringBuilder(&quot;/ByteRange [0&quot;);</span>
+<span class="fc bfc" id="L139" title="All 2 branches covered.">        for (int i = 1; i &lt; 4; i++) {</span>
+<span class="fc" id="L140">            String n = Long.toString(br[i]);</span>
+<span class="pc bpc" id="L141" title="1 of 2 branches missed.">            if (n.length() &gt; RANGE_WIDTH) {</span>
+<span class="nc" id="L142">                throw new IllegalStateException(&quot;The document is too large to sign&quot;);</span>
+            }
+<span class="fc" id="L144">            range.append(' ').append(n);</span>
+<span class="fc bfc" id="L145" title="All 2 branches covered.">            for (int p = n.length(); p &lt; RANGE_WIDTH; p++) {</span>
+<span class="fc" id="L146">                range.append(' ');</span>
+            }
+        }
+<span class="fc" id="L149">        range.append(']');</span>
+<span class="fc" id="L150">        byte[] patched = PdfFormat.ascii(range.toString());</span>
+<span class="fc" id="L151">        System.arraycopy(patched, 0, file, rangeAt, patched.length);</span>
+
+<span class="fc" id="L153">        Hash h = Hash.create(Hash.SHA256);</span>
+<span class="fc" id="L154">        h.update(file, 0, gapStart);</span>
+<span class="fc" id="L155">        h.update(file, gapEnd, file.length - gapEnd);</span>
+<span class="fc" id="L156">        PdfSignatureProvider provider = sig.getProvider();</span>
+<span class="fc" id="L157">        byte[][] chain = provider.getCertificateChain();</span>
+<span class="pc bpc" id="L158" title="2 of 4 branches missed.">        if (chain == null || chain.length == 0) {</span>
+<span class="nc" id="L159">            throw new IllegalStateException(&quot;The signature provider returned no certificate&quot;);</span>
+        }
+<span class="fc" id="L161">        byte[] attrs = PdfCms.signedAttributes(h.digest(), chain[0]);</span>
+<span class="fc" id="L162">        String algorithm = PdfCms.signatureAlgorithm(provider.getKeyAlgorithm());</span>
+<span class="fc" id="L163">        byte[] cms = PdfCms.signedData(attrs, provider.sign(attrs), algorithm, chain);</span>
+<span class="fc bfc" id="L164" title="All 2 branches covered.">        if (cms.length &gt; sig.getReservedBytes()) {</span>
+<span class="fc" id="L165">            throw new IllegalStateException(&quot;The signature needs &quot; + cms.length + &quot; bytes but only &quot;</span>
+<span class="fc" id="L166">                    + sig.getReservedBytes() + &quot; were reserved; raise PdfSignature.setReservedBytes&quot;);</span>
+        }
+<span class="fc" id="L168">        int p = gapStart + 1;</span>
+<span class="fc bfc" id="L169" title="All 2 branches covered.">        for (byte b : cms) {</span>
+<span class="fc" id="L170">            file[p++] = (byte) HEX.charAt((b &gt;&gt; 4) &amp; 0xf);</span>
+<span class="fc" id="L171">            file[p++] = (byte) HEX.charAt(b &amp; 0xf);</span>
+        }
+<span class="fc" id="L173">    }</span>
+
+    private static final String HEX = &quot;0123456789ABCDEF&quot;;
+
+    private static void entry(StringBuilder sb, String key, String value) {
+<span class="fc bfc" id="L178" title="All 2 branches covered.">        if (value != null) {</span>
+<span class="fc" id="L179">            sb.append(&quot; /&quot;).append(key).append(' ');</span>
+<span class="fc" id="L180">            PdfFormat.textString(sb, value);</span>
+        }
+<span class="fc" id="L182">    }</span>
+
+    /// Characters outside Latin-1 become `?`: the appearance uses a
+    /// standard font, which has no other glyphs.
+    private static String latin1(String s) {
+<span class="fc" id="L187">        StringBuilder sb = new StringBuilder(s.length());</span>
+<span class="fc bfc" id="L188" title="All 2 branches covered.">        for (int i = 0; i &lt; s.length(); i++) {</span>
+<span class="fc" id="L189">            char ch = s.charAt(i);</span>
+<span class="pc bpc" id="L190" title="1 of 2 branches missed.">            sb.append(ch &lt; 256 ? ch : '?');</span>
+        }
+<span class="fc" id="L192">        return sb.toString();</span>
+    }
+
+    private static int indexOf(byte[] data, byte[] key, int from) {
+<span class="pc bpc" id="L196" title="1 of 2 branches missed.">        if (from &lt; 0) {</span>
+<span class="nc" id="L197">            return -1;</span>
+        }
+<span class="pc bpc" id="L199" title="1 of 2 branches missed.">        for (int i = from; i &lt;= data.length - key.length; i++) {</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">            if (matchesAt(data, key, i)) {</span>
+<span class="fc" id="L201">                return i;</span>
+            }
+        }
+<span class="nc" id="L204">        return -1;</span>
+    }
+
+    private static boolean matchesAt(byte[] data, byte[] key, int at) {
+<span class="fc bfc" id="L208" title="All 2 branches covered.">        for (int j = 0; j &lt; key.length; j++) {</span>
+<span class="fc bfc" id="L209" title="All 2 branches covered.">            if (data[at + j] != key[j]) {</span>
+<span class="fc" id="L210">                return false;</span>
+            }
+        }
+<span class="fc" id="L213">        return true;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

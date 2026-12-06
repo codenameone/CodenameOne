@@ -1,0 +1,817 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ArtModel.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">ArtModel.java</span></div><h1>ArtModel.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import com.codename1.art.effects.Effect;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// An editable, undoable `ArtDocument` with a selection.
+///
+/// Every change goes through this class so it can be undone: the operations below cover the
+/// common edits, and `edit` wraps any other change to the nodes. Undo keeps whole snapshots
+/// of the tree, so any change can be undone, however it was made. Nodes are found by id: every
+/// node gets one when the model takes the document or a new node, and the selection is kept
+/// as ids so it survives undo.
+///
+/// Snapshots share pixel data with the document, so never draw into a `RasterNode`'s raster
+/// in place: give the node a copy (`setImage(getImage().copy())`) after the checkpoint and
+/// draw into that.
+///
+/// ```java
+/// ArtModel model = new ArtModel(new ArtDocument(200, 120));
+/// ShapeNode layer = ShapeNode.rect(10, 10, 80, 50, 6);
+/// layer.fill(new SolidPaint(0xff1e88e5));
+/// model.add(layer);
+/// model.setOpacity(layer, 0.5f);
+/// model.undo();   // back to fully opaque
+/// ```
+public class ArtModel {
+    private ArtDocument document;
+<span class="fc" id="L52">    private final List&lt;ArtListener&gt; listeners = new ArrayList&lt;ArtListener&gt;();</span>
+<span class="fc" id="L53">    private final List&lt;GroupNode&gt; undo = new ArrayList&lt;GroupNode&gt;();</span>
+<span class="fc" id="L54">    private final List&lt;GroupNode&gt; redo = new ArrayList&lt;GroupNode&gt;();</span>
+<span class="fc" id="L55">    private final List&lt;String&gt; selection = new ArrayList&lt;String&gt;();</span>
+<span class="fc" id="L56">    private int undoLimit = 50;</span>
+    private int groupDepth;
+    private boolean groupSaved;
+<span class="fc" id="L59">    private int nextId = 1;</span>
+
+    /// Creates a model over an empty 800 by 600 document.
+    public ArtModel() {
+<span class="nc" id="L63">        this(new ArtDocument(800, 600));</span>
+<span class="nc" id="L64">    }</span>
+
+    /// Creates a model over a document. The model edits that document in place.
+    ///
+    /// #### Parameters
+    ///
+    /// - `document`: the document
+<span class="fc" id="L71">    public ArtModel(ArtDocument document) {</span>
+<span class="fc" id="L72">        this.document = document;</span>
+<span class="fc" id="L73">        assignIds(document.getRoot());</span>
+<span class="fc" id="L74">    }</span>
+
+    /// The document.
+    public ArtDocument getDocument() {
+<span class="fc" id="L78">        return document;</span>
+    }
+
+    /// Replaces the document and clears the undo history and the selection.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the new document
+    public void setDocument(ArtDocument doc) {
+        // An open group would otherwise swallow every later change.
+<span class="nc" id="L88">        groupDepth = 0;</span>
+<span class="nc" id="L89">        groupSaved = false;</span>
+<span class="nc" id="L90">        document = doc;</span>
+<span class="nc" id="L91">        undo.clear();</span>
+<span class="nc" id="L92">        redo.clear();</span>
+<span class="nc" id="L93">        selection.clear();</span>
+<span class="nc" id="L94">        assignIds(doc.getRoot());</span>
+<span class="nc" id="L95">        fire(true);</span>
+<span class="nc" id="L96">    }</span>
+
+    /// Adds a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addArtListener(ArtListener l) {
+<span class="fc" id="L104">        listeners.add(l);</span>
+<span class="fc" id="L105">    }</span>
+
+    /// Removes a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeArtListener(ArtListener l) {
+<span class="fc" id="L113">        listeners.remove(l);</span>
+<span class="fc" id="L114">    }</span>
+
+    private void fire(boolean content) {
+<span class="fc" id="L117">        ArtListener[] ls = listeners.toArray(new ArtListener[listeners.size()]);</span>
+<span class="pc bpc" id="L118" title="1 of 2 branches missed.">        for (int i = 0; i &lt; ls.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L119">            ls[i].artChanged(this, content);</span>
+        }
+<span class="fc" id="L121">    }</span>
+
+    /// The node of the current tree that `n` stands for. Undo and redo install a saved copy of
+    /// the tree, so a reference taken before one of them names a node that is no longer shown;
+    /// it is resolved by id, which every node of the model has.
+    private ArtNode live(ArtNode n) {
+<span class="fc" id="L127">        ArtNode r = find(n);</span>
+<span class="pc bpc" id="L128" title="1 of 2 branches missed.">        if (r == null) {</span>
+<span class="nc bnc" id="L129" title="All 2 branches missed.">            throw new IllegalArgumentException(&quot;Node is not in the document: &quot; + (n == null ? null : n.getId()));</span>
+        }
+<span class="fc" id="L131">        return r;</span>
+    }
+
+    private ShapeNode liveShape(ShapeNode s) {
+<span class="fc" id="L135">        ArtNode r = live(s);</span>
+<span class="pc bpc" id="L136" title="1 of 2 branches missed.">        if (!(r instanceof ShapeNode)) {</span>
+<span class="nc" id="L137">            throw new IllegalArgumentException(&quot;Not a shape: &quot; + s.getId());</span>
+        }
+<span class="fc" id="L139">        return (ShapeNode) r;</span>
+    }
+
+    private ArtNode liveGroup(GroupNode g) {
+<span class="fc" id="L143">        ArtNode r = live(g);</span>
+<span class="pc bpc" id="L144" title="1 of 2 branches missed.">        if (!(r instanceof GroupNode)) {</span>
+<span class="nc" id="L145">            throw new IllegalArgumentException(&quot;Not a group: &quot; + g.getId());</span>
+        }
+<span class="fc" id="L147">        return r;</span>
+    }
+
+    private ArtNode find(ArtNode n) {
+<span class="pc bpc" id="L151" title="1 of 2 branches missed.">        if (n == null) {</span>
+<span class="nc" id="L152">            return null;</span>
+        }
+<span class="fc" id="L154">        GroupNode root = document.getRoot();</span>
+<span class="fc bfc" id="L155" title="All 4 branches covered.">        if (n == root || contains(root, n)) { // NOPMD CompareObjectsWithEquals - node identity</span>
+<span class="fc" id="L156">            return n;</span>
+        }
+<span class="pc bpc" id="L158" title="1 of 2 branches missed.">        return n.getId() == null ? null : document.findById(n.getId());</span>
+    }
+
+    private void assignIds(ArtNode n) {
+<span class="pc bpc" id="L162" title="2 of 8 branches missed.">        if (n.getId() == null || n.getId().length() == 0 || (n != document.getRoot() &amp;&amp; idTaken(n))) { // NOPMD CompareObjectsWithEquals - node identity</span>
+            String id;
+            do {
+<span class="fc" id="L165">                id = &quot;n&quot; + nextId++;</span>
+<span class="pc bpc" id="L166" title="1 of 2 branches missed.">            } while (document.findById(id) != null);</span>
+<span class="fc" id="L167">            n.setId(id);</span>
+        }
+<span class="pc bpc" id="L169" title="1 of 2 branches missed.">        if (n.getMask() != null) {</span>
+<span class="nc" id="L170">            assignIds(n.getMask());</span>
+        }
+<span class="fc bfc" id="L172" title="All 2 branches covered.">        if (n instanceof GroupNode) {</span>
+<span class="fc" id="L173">            List&lt;ArtNode&gt; ch = ((GroupNode) n).getChildren();</span>
+<span class="fc bfc" id="L174" title="All 2 branches covered.">            for (int i = 0; i &lt; ch.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="fc" id="L175">                assignIds(ch.get(i));</span>
+            }
+        }
+<span class="fc" id="L178">    }</span>
+
+    private boolean idTaken(ArtNode n) {
+<span class="fc" id="L181">        ArtNode f = document.findById(n.getId());</span>
+<span class="pc bpc" id="L182" title="2 of 4 branches missed.">        return f != null &amp;&amp; f != n; // NOPMD CompareObjectsWithEquals - node identity</span>
+    }
+
+    // ---- undo ----
+
+    /// Saves the current tree so the next change can be undone. Operations call this
+    /// themselves; call it before changing nodes directly, or use `edit`.
+    public void checkpoint() {
+<span class="fc bfc" id="L190" title="All 2 branches covered.">        if (groupDepth &gt; 0) {</span>
+<span class="fc bfc" id="L191" title="All 2 branches covered.">            if (groupSaved) {</span>
+<span class="fc" id="L192">                return;</span>
+            }
+<span class="fc" id="L194">            groupSaved = true;</span>
+        }
+<span class="fc" id="L196">        undo.add((GroupNode) document.getRoot().snapshot());</span>
+<span class="pc bpc" id="L197" title="1 of 2 branches missed.">        while (undo.size() &gt; undoLimit) {</span>
+<span class="nc" id="L198">            undo.remove(0);</span>
+        }
+<span class="fc" id="L200">        redo.clear();</span>
+<span class="fc" id="L201">    }</span>
+
+    /// Starts a group of changes that undo as one.
+    public void beginGroup() {
+<span class="pc bpc" id="L205" title="1 of 2 branches missed.">        if (groupDepth == 0) {</span>
+<span class="fc" id="L206">            groupSaved = false;</span>
+        }
+<span class="fc" id="L208">        groupDepth++;</span>
+<span class="fc" id="L209">    }</span>
+
+    /// Ends a group started by `beginGroup`.
+    public void endGroup() {
+<span class="pc bpc" id="L213" title="1 of 2 branches missed.">        if (groupDepth &gt; 0) {</span>
+<span class="fc" id="L214">            groupDepth--;</span>
+        }
+<span class="fc" id="L216">    }</span>
+
+    /// Makes an arbitrary change undoable: saves the tree, runs the change and notifies the
+    /// listeners.
+    ///
+    /// #### Parameters
+    ///
+    /// - `change`: changes nodes of the document
+    public void edit(Runnable change) {
+<span class="nc" id="L225">        checkpoint();</span>
+<span class="nc" id="L226">        change.run();</span>
+<span class="nc" id="L227">        assignIds(document.getRoot());</span>
+<span class="nc" id="L228">        fire(true);</span>
+<span class="nc" id="L229">    }</span>
+
+    /// Tells the listeners the nodes changed, after a change made between `checkpoint` and
+    /// now, such as each step of a drag.
+    public void changed() {
+<span class="fc" id="L234">        assignIds(document.getRoot());</span>
+<span class="fc" id="L235">        fire(true);</span>
+<span class="fc" id="L236">    }</span>
+
+    /// True when there is something to undo.
+    public boolean canUndo() {
+<span class="pc bpc" id="L240" title="1 of 2 branches missed.">        return !undo.isEmpty();</span>
+    }
+
+    /// True when there is something to redo.
+    public boolean canRedo() {
+<span class="nc bnc" id="L245" title="All 2 branches missed.">        return !redo.isEmpty();</span>
+    }
+
+    /// Undoes the last change; returns false when there is none.
+    public boolean undo() {
+<span class="pc bpc" id="L250" title="1 of 2 branches missed.">        if (undo.isEmpty()) {</span>
+<span class="nc" id="L251">            return false;</span>
+        }
+        // An open group would otherwise swallow every later change.
+<span class="fc" id="L254">        groupDepth = 0;</span>
+<span class="fc" id="L255">        groupSaved = false;</span>
+<span class="fc" id="L256">        redo.add(document.getRoot());</span>
+<span class="fc" id="L257">        document.setRoot(undo.remove(undo.size() - 1));</span>
+<span class="fc" id="L258">        pruneSelection();</span>
+<span class="fc" id="L259">        fire(true);</span>
+<span class="fc" id="L260">        return true;</span>
+    }
+
+    /// Redoes the last undone change; returns false when there is none.
+    public boolean redo() {
+<span class="pc bpc" id="L265" title="1 of 2 branches missed.">        if (redo.isEmpty()) {</span>
+<span class="nc" id="L266">            return false;</span>
+        }
+        // An open group would otherwise swallow every later change.
+<span class="fc" id="L269">        groupDepth = 0;</span>
+<span class="fc" id="L270">        groupSaved = false;</span>
+<span class="fc" id="L271">        undo.add(document.getRoot());</span>
+<span class="fc" id="L272">        document.setRoot(redo.remove(redo.size() - 1));</span>
+<span class="fc" id="L273">        pruneSelection();</span>
+<span class="fc" id="L274">        fire(true);</span>
+<span class="fc" id="L275">        return true;</span>
+    }
+
+    /// How many changes are kept for undo.
+    ///
+    /// #### Parameters
+    ///
+    /// - `limit`: at least 1
+    public void setUndoLimit(int limit) {
+<span class="nc" id="L284">        undoLimit = Math.max(1, limit);</span>
+<span class="nc" id="L285">    }</span>
+
+    // ---- selection ----
+
+    private void pruneSelection() {
+<span class="fc bfc" id="L290" title="All 2 branches covered.">        for (int i = selection.size() - 1; i &gt;= 0; i--) {</span>
+<span class="fc bfc" id="L291" title="All 2 branches covered.">            if (document.findById(selection.get(i)) == null) {</span>
+<span class="fc" id="L292">                selection.remove(i);</span>
+            }
+        }
+<span class="fc" id="L295">    }</span>
+
+    /// The selected nodes, in the order they were selected.
+    public List&lt;ArtNode&gt; getSelection() {
+<span class="fc" id="L299">        List&lt;ArtNode&gt; out = new ArrayList&lt;ArtNode&gt;();</span>
+<span class="fc bfc" id="L300" title="All 2 branches covered.">        for (int i = 0; i &lt; selection.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="fc" id="L301">            ArtNode n = document.findById(selection.get(i));</span>
+<span class="pc bpc" id="L302" title="1 of 2 branches missed.">            if (n != null) {</span>
+<span class="fc" id="L303">                out.add(n);</span>
+            }
+        }
+<span class="fc" id="L306">        return out;</span>
+    }
+
+    /// The first selected node, or null.
+    public ArtNode getSelected() {
+<span class="fc" id="L311">        List&lt;ArtNode&gt; s = getSelection();</span>
+<span class="fc bfc" id="L312" title="All 2 branches covered.">        return s.isEmpty() ? null : s.get(0);</span>
+    }
+
+    /// Selects a node.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node, or null to clear the selection
+    /// - `add`: true to add it to the selection, false to replace the selection
+    public void select(ArtNode n, boolean add) {
+<span class="pc bpc" id="L322" title="1 of 2 branches missed.">        if (n != null) {</span>
+<span class="fc" id="L323">            n = live(n);</span>
+        }
+<span class="pc bpc" id="L325" title="1 of 2 branches missed.">        if (!add) {</span>
+<span class="fc" id="L326">            selection.clear();</span>
+        }
+<span class="pc bpc" id="L328" title="1 of 2 branches missed.">        if (n != null) {</span>
+<span class="fc" id="L329">            assignIds(document.getRoot());</span>
+<span class="pc bpc" id="L330" title="1 of 2 branches missed.">            if (!selection.contains(n.getId())) {</span>
+<span class="fc" id="L331">                selection.add(n.getId());</span>
+            }
+        }
+<span class="fc" id="L334">        fire(false);</span>
+<span class="fc" id="L335">    }</span>
+
+    /// Clears the selection.
+    public void clearSelection() {
+<span class="nc" id="L339">        selection.clear();</span>
+<span class="nc" id="L340">        fire(false);</span>
+<span class="nc" id="L341">    }</span>
+
+    /// True when the node is selected.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    public boolean isSelected(ArtNode n) {
+<span class="fc" id="L349">        n = find(n);</span>
+<span class="pc bpc" id="L350" title="2 of 6 branches missed.">        return n != null &amp;&amp; n.getId() != null &amp;&amp; selection.contains(n.getId());</span>
+    }
+
+    // ---- lookup ----
+
+    /// The node with an id, or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    public ArtNode findById(String id) {
+<span class="fc" id="L361">        return document.findById(id);</span>
+    }
+
+    /// The group holding a node, or null for the root.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    public GroupNode parentOf(ArtNode n) {
+<span class="fc" id="L370">        n = live(n);</span>
+<span class="fc" id="L371">        return document.parentOf(n);</span>
+    }
+
+    /// The transform from a node's own space to the document, its parents' transforms
+    /// multiplied in.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    public Matrix toDocument(ArtNode n) {
+<span class="fc" id="L381">        n = live(n);</span>
+<span class="fc" id="L382">        Matrix m = n.getTransform();</span>
+<span class="fc" id="L383">        GroupNode p = document.parentOf(n);</span>
+<span class="fc bfc" id="L384" title="All 2 branches covered.">        while (p != null) {</span>
+<span class="fc" id="L385">            m = p.getTransform().multiply(m);</span>
+<span class="fc" id="L386">            p = document.parentOf(p);</span>
+        }
+<span class="fc" id="L388">        return m;</span>
+    }
+
+    // ---- operations ----
+
+    /// Inserts a node.
+    ///
+    /// #### Parameters
+    ///
+    /// - `parent`: the group, or null for the root
+    /// - `index`: the position among its children, or -1 for the top
+    /// - `n`: the node
+    public void insert(GroupNode parent, int index, ArtNode n) {
+<span class="fc bfc" id="L401" title="All 2 branches covered.">        parent = parent == null ? null : (GroupNode) liveGroup(parent);</span>
+<span class="fc" id="L402">        checkpoint();</span>
+<span class="fc bfc" id="L403" title="All 2 branches covered.">        GroupNode p = parent == null ? document.getRoot() : parent;</span>
+<span class="pc bpc" id="L404" title="1 of 4 branches missed.">        if (index &lt; 0 || index &gt; p.getChildren().size()) {</span>
+<span class="fc" id="L405">            p.getChildren().add(n);</span>
+        } else {
+<span class="fc" id="L407">            p.getChildren().add(index, n);</span>
+        }
+<span class="fc" id="L409">        assignIds(n);</span>
+<span class="fc" id="L410">        fire(true);</span>
+<span class="fc" id="L411">    }</span>
+
+    /// Adds a node on top of the document, or of the selected node's group, and selects it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    public void add(ArtNode n) {
+<span class="fc" id="L419">        GroupNode parent = null;</span>
+<span class="fc" id="L420">        ArtNode sel = getSelected();</span>
+<span class="pc bpc" id="L421" title="3 of 4 branches missed.">        if (sel instanceof GroupNode &amp;&amp; sel.getMask() == null) {</span>
+<span class="nc" id="L422">            parent = (GroupNode) sel;</span>
+<span class="fc bfc" id="L423" title="All 2 branches covered.">        } else if (sel != null) {</span>
+<span class="fc" id="L424">            parent = parentOf(sel);</span>
+        }
+<span class="fc" id="L426">        int index = -1;</span>
+<span class="pc bpc" id="L427" title="2 of 6 branches missed.">        if (parent != null &amp;&amp; sel != null &amp;&amp; sel != parent) { // NOPMD CompareObjectsWithEquals - node identity</span>
+<span class="fc" id="L428">            index = parent.getChildren().indexOf(sel) + 1;</span>
+        }
+<span class="fc" id="L430">        insert(parent, index, n);</span>
+<span class="fc" id="L431">        select(n, false);</span>
+<span class="fc" id="L432">    }</span>
+
+    /// Removes a node.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    public void remove(ArtNode n) {
+<span class="nc" id="L440">        n = live(n);</span>
+<span class="nc" id="L441">        GroupNode p = parentOf(n);</span>
+<span class="nc bnc" id="L442" title="All 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L443">            return;</span>
+        }
+<span class="nc" id="L445">        checkpoint();</span>
+<span class="nc" id="L446">        p.getChildren().remove(n);</span>
+<span class="nc" id="L447">        pruneSelection();</span>
+<span class="nc" id="L448">        fire(true);</span>
+<span class="nc" id="L449">    }</span>
+
+    /// Removes the selected nodes.
+    public void removeSelection() {
+<span class="nc" id="L453">        List&lt;ArtNode&gt; s = getSelection();</span>
+<span class="nc bnc" id="L454" title="All 2 branches missed.">        if (s.isEmpty()) {</span>
+<span class="nc" id="L455">            return;</span>
+        }
+<span class="nc" id="L457">        checkpoint();</span>
+<span class="nc bnc" id="L458" title="All 2 branches missed.">        for (int i = 0; i &lt; s.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L459">            GroupNode p = parentOf(s.get(i));</span>
+<span class="nc bnc" id="L460" title="All 2 branches missed.">            if (p != null) {</span>
+<span class="nc" id="L461">                p.getChildren().remove(s.get(i));</span>
+            }
+        }
+<span class="nc" id="L464">        pruneSelection();</span>
+<span class="nc" id="L465">        fire(true);</span>
+<span class="nc" id="L466">    }</span>
+
+    /// Moves a node to another group or position.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    /// - `parent`: the new group, or null for the root
+    /// - `index`: the position, or -1 for the top
+    public void move(ArtNode n, GroupNode parent, int index) {
+<span class="nc" id="L476">        n = live(n);</span>
+<span class="nc bnc" id="L477" title="All 2 branches missed.">        parent = parent == null ? null : (GroupNode) liveGroup(parent);</span>
+<span class="nc" id="L478">        GroupNode from = parentOf(n);</span>
+<span class="nc bnc" id="L479" title="All 2 branches missed.">        GroupNode to = parent == null ? document.getRoot() : parent;</span>
+<span class="nc bnc" id="L480" title="All 8 branches missed.">        if (from == null || n == to || n instanceof GroupNode &amp;&amp; contains((GroupNode) n, to)) { // NOPMD CompareObjectsWithEquals - node identity</span>
+<span class="nc" id="L481">            return;</span>
+        }
+<span class="nc" id="L483">        checkpoint();</span>
+<span class="nc" id="L484">        int old = from.getChildren().indexOf(n);</span>
+<span class="nc" id="L485">        from.getChildren().remove(n);</span>
+<span class="nc" id="L486">        int i = index;</span>
+<span class="nc bnc" id="L487" title="All 4 branches missed.">        if (from == to &amp;&amp; i &gt; old) { // NOPMD CompareObjectsWithEquals - node identity</span>
+<span class="nc" id="L488">            i--;</span>
+        }
+<span class="nc bnc" id="L490" title="All 4 branches missed.">        if (i &lt; 0 || i &gt; to.getChildren().size()) {</span>
+<span class="nc" id="L491">            to.getChildren().add(n);</span>
+        } else {
+<span class="nc" id="L493">            to.getChildren().add(i, n);</span>
+        }
+<span class="nc" id="L495">        fire(true);</span>
+<span class="nc" id="L496">    }</span>
+
+    private static boolean contains(GroupNode g, ArtNode n) {
+<span class="fc bfc" id="L499" title="All 2 branches covered.">        for (int i = 0; i &lt; g.getChildren().size(); i++) {</span>
+<span class="fc" id="L500">            ArtNode c = g.getChildren().get(i);</span>
+<span class="pc bpc" id="L501" title="3 of 6 branches missed.">            if (c == n || c instanceof GroupNode &amp;&amp; contains((GroupNode) c, n)) { // NOPMD CompareObjectsWithEquals - node identity</span>
+<span class="fc" id="L502">                return true;</span>
+            }
+<span class="pc bpc" id="L504" title="3 of 4 branches missed.">            if (c.getMask() != null &amp;&amp; (c.getMask() == n // NOPMD CompareObjectsWithEquals - node identity</span>
+<span class="nc bnc" id="L505" title="All 4 branches missed.">                    || c.getMask() instanceof GroupNode &amp;&amp; contains((GroupNode) c.getMask(), n))) {</span>
+<span class="nc" id="L506">                return true;</span>
+            }
+        }
+<span class="fc" id="L509">        return false;</span>
+    }
+
+    /// Moves a node one step up (toward the top) or down among its siblings.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    /// - `up`: true to bring it forward
+    public void reorder(ArtNode n, boolean up) {
+<span class="nc" id="L519">        n = live(n);</span>
+<span class="nc" id="L520">        GroupNode p = parentOf(n);</span>
+<span class="nc bnc" id="L521" title="All 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L522">            return;</span>
+        }
+<span class="nc" id="L524">        int i = p.getChildren().indexOf(n);</span>
+<span class="nc bnc" id="L525" title="All 2 branches missed.">        int j = up ? i + 1 : i - 1;</span>
+<span class="nc bnc" id="L526" title="All 4 branches missed.">        if (j &lt; 0 || j &gt;= p.getChildren().size()) {</span>
+<span class="nc" id="L527">            return;</span>
+        }
+<span class="nc" id="L529">        checkpoint();</span>
+<span class="nc" id="L530">        p.getChildren().remove(i);</span>
+<span class="nc" id="L531">        p.getChildren().add(j, n);</span>
+<span class="nc" id="L532">        fire(true);</span>
+<span class="nc" id="L533">    }</span>
+
+    /// Puts the nodes into a new group in place of the topmost of them, and selects it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `nodes`: siblings or not; each keeps its place in the document visually
+    public GroupNode group(List&lt;ArtNode&gt; nodes) {
+<span class="pc bpc" id="L541" title="1 of 2 branches missed.">        if (nodes.isEmpty()) {</span>
+<span class="nc" id="L542">            return null;</span>
+        }
+<span class="fc" id="L544">        List&lt;ArtNode&gt; resolved = new ArrayList&lt;ArtNode&gt;(nodes.size());</span>
+<span class="fc bfc" id="L545" title="All 2 branches covered.">        for (ArtNode n : nodes) {</span>
+<span class="fc" id="L546">            resolved.add(live(n));</span>
+<span class="fc" id="L547">        }</span>
+<span class="fc" id="L548">        nodes = resolved;</span>
+<span class="fc" id="L549">        checkpoint();</span>
+<span class="fc" id="L550">        ArtNode first = nodes.get(0);</span>
+<span class="fc" id="L551">        GroupNode parent = parentOf(first);</span>
+<span class="pc bpc" id="L552" title="1 of 2 branches missed.">        if (parent == null) {</span>
+<span class="nc" id="L553">            return null;</span>
+        }
+<span class="fc" id="L555">        Matrix parentToDoc = toDocument(parent);</span>
+<span class="fc" id="L556">        int at = parent.getChildren().indexOf(first);</span>
+<span class="fc" id="L557">        GroupNode g = new GroupNode();</span>
+<span class="fc" id="L558">        g.setName(&quot;Group&quot;);</span>
+<span class="fc" id="L559">        g.setPassThrough(true);</span>
+<span class="fc bfc" id="L560" title="All 2 branches covered.">        for (ArtNode n : nodes) {</span>
+<span class="fc" id="L561">            GroupNode p = parentOf(n);</span>
+<span class="pc bpc" id="L562" title="1 of 2 branches missed.">            if (p == null) {</span>
+<span class="nc" id="L563">                continue;</span>
+            }
+<span class="pc bpc" id="L565" title="2 of 4 branches missed.">            if (p == parent &amp;&amp; p.getChildren().indexOf(n) &lt; at) { // NOPMD CompareObjectsWithEquals - node identity</span>
+<span class="nc" id="L566">                at--;</span>
+            }
+<span class="fc" id="L568">            Matrix inv = parentToDoc.invert();</span>
+<span class="fc" id="L569">            Matrix toDoc = toDocument(p);</span>
+<span class="fc" id="L570">            p.getChildren().remove(n);</span>
+<span class="pc bpc" id="L571" title="3 of 4 branches missed.">            if (p != parent &amp;&amp; inv != null) { // NOPMD CompareObjectsWithEquals - node identity</span>
+<span class="nc" id="L572">                n.setTransform(inv.multiply(toDoc).multiply(n.getTransform()));</span>
+            }
+<span class="fc" id="L574">            g.add(n);</span>
+<span class="fc" id="L575">        }</span>
+<span class="fc" id="L576">        parent.getChildren().add(Math.max(0, Math.min(at, parent.getChildren().size())), g);</span>
+<span class="fc" id="L577">        assignIds(g);</span>
+<span class="fc" id="L578">        selection.clear();</span>
+<span class="fc" id="L579">        selection.add(g.getId());</span>
+<span class="fc" id="L580">        fire(true);</span>
+<span class="fc" id="L581">        return g;</span>
+    }
+
+    /// Replaces a group by its children, which keep their place visually, and selects them.
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: the group
+    public void ungroup(GroupNode g) {
+<span class="fc" id="L590">        g = (GroupNode) liveGroup(g);</span>
+<span class="fc" id="L591">        GroupNode p = parentOf(g);</span>
+<span class="pc bpc" id="L592" title="1 of 2 branches missed.">        if (p == null) {</span>
+<span class="nc" id="L593">            return;</span>
+        }
+<span class="fc" id="L595">        checkpoint();</span>
+<span class="fc" id="L596">        int at = p.getChildren().indexOf(g);</span>
+<span class="fc" id="L597">        p.getChildren().remove(at);</span>
+<span class="fc" id="L598">        selection.clear();</span>
+<span class="fc" id="L599">        List&lt;ArtNode&gt; ch = g.getChildren();</span>
+<span class="fc bfc" id="L600" title="All 2 branches covered.">        for (int i = 0; i &lt; ch.size(); i++) {</span>
+<span class="fc" id="L601">            ArtNode c = ch.get(i);</span>
+<span class="fc" id="L602">            c.setTransform(g.getTransform().multiply(c.getTransform()));</span>
+<span class="pc bpc" id="L603" title="1 of 2 branches missed.">            if (g.getOpacity() &lt; 1) {</span>
+<span class="nc" id="L604">                c.setOpacity(c.getOpacity() * g.getOpacity());</span>
+            }
+<span class="fc" id="L606">            p.getChildren().add(at + i, c);</span>
+<span class="fc" id="L607">            selection.add(c.getId());</span>
+        }
+<span class="fc" id="L609">        fire(true);</span>
+<span class="fc" id="L610">    }</span>
+
+    /// Sets a node's opacity.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    /// - `opacity`: 0 to 1
+    public void setOpacity(ArtNode n, float opacity) {
+<span class="fc" id="L619">        n = live(n);</span>
+<span class="fc" id="L620">        checkpoint();</span>
+<span class="fc" id="L621">        n.setOpacity(opacity);</span>
+<span class="fc" id="L622">        fire(true);</span>
+<span class="fc" id="L623">    }</span>
+
+    /// Shows or hides a node.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    /// - `visible`: true to show it
+    public void setVisible(ArtNode n, boolean visible) {
+<span class="nc" id="L632">        n = live(n);</span>
+<span class="nc" id="L633">        checkpoint();</span>
+<span class="nc" id="L634">        n.setVisible(visible);</span>
+<span class="nc" id="L635">        fire(true);</span>
+<span class="nc" id="L636">    }</span>
+
+    /// Locks or unlocks a node.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    /// - `locked`: true to lock it
+    public void setLocked(ArtNode n, boolean locked) {
+<span class="nc" id="L645">        n = live(n);</span>
+<span class="nc" id="L646">        checkpoint();</span>
+<span class="nc" id="L647">        n.setLocked(locked);</span>
+<span class="nc" id="L648">        fire(true);</span>
+<span class="nc" id="L649">    }</span>
+
+    /// Renames a node.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    /// - `name`: the name
+    public void setName(ArtNode n, String name) {
+<span class="nc" id="L658">        n = live(n);</span>
+<span class="nc" id="L659">        checkpoint();</span>
+<span class="nc" id="L660">        n.setName(name);</span>
+<span class="nc" id="L661">        fire(true);</span>
+<span class="nc" id="L662">    }</span>
+
+    /// Sets a node's blend mode.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    /// - `mode`: the mode
+    public void setBlendMode(ArtNode n, BlendMode mode) {
+<span class="nc" id="L671">        n = live(n);</span>
+<span class="nc" id="L672">        checkpoint();</span>
+<span class="nc" id="L673">        n.setBlendMode(mode);</span>
+<span class="nc" id="L674">        fire(true);</span>
+<span class="nc" id="L675">    }</span>
+
+    /// Sets a node's transform.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    /// - `t`: the transform, in its parent's space
+    public void setTransform(ArtNode n, Matrix t) {
+<span class="nc" id="L684">        n = live(n);</span>
+<span class="nc" id="L685">        checkpoint();</span>
+<span class="nc" id="L686">        n.setTransform(t);</span>
+<span class="nc" id="L687">        fire(true);</span>
+<span class="nc" id="L688">    }</span>
+
+    /// Moves the selected nodes by an offset in document units.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dx`: x offset
+    /// - `dy`: y offset
+    public void translateSelection(double dx, double dy) {
+<span class="fc" id="L697">        List&lt;ArtNode&gt; s = getSelection();</span>
+<span class="pc bpc" id="L698" title="1 of 2 branches missed.">        if (s.isEmpty()) {</span>
+<span class="nc" id="L699">            return;</span>
+        }
+<span class="fc" id="L701">        checkpoint();</span>
+<span class="fc bfc" id="L702" title="All 2 branches covered.">        for (ArtNode n : s) {</span>
+<span class="fc" id="L703">            GroupNode p = parentOf(n);</span>
+<span class="pc bpc" id="L704" title="1 of 2 branches missed.">            Matrix toDoc = p == null ? Matrix.IDENTITY : toDocument(p);</span>
+<span class="fc" id="L705">            Matrix inv = toDoc.invert();</span>
+<span class="pc bpc" id="L706" title="1 of 2 branches missed.">            if (inv == null) {</span>
+<span class="nc" id="L707">                continue;</span>
+            }
+            // An offset in the document is the same offset mapped into the parent's space.
+<span class="fc" id="L710">            double ox = inv.mapX(dx, dy) - inv.mapX(0, 0);</span>
+<span class="fc" id="L711">            double oy = inv.mapY(dx, dy) - inv.mapY(0, 0);</span>
+<span class="fc" id="L712">            n.setTransform(Matrix.translate(ox, oy).multiply(n.getTransform()));</span>
+<span class="fc" id="L713">        }</span>
+<span class="fc" id="L714">        fire(true);</span>
+<span class="fc" id="L715">    }</span>
+
+    /// Replaces a shape's fills with one paint.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the shape
+    /// - `paint`: the fill, or null for none
+    public void setFill(ShapeNode s, ArtPaint paint) {
+<span class="fc" id="L724">        s = liveShape(s);</span>
+<span class="fc" id="L725">        checkpoint();</span>
+<span class="fc" id="L726">        s.getFills().clear();</span>
+<span class="pc bpc" id="L727" title="1 of 2 branches missed.">        if (paint != null) {</span>
+<span class="fc" id="L728">            s.getFills().add(paint);</span>
+        }
+<span class="fc" id="L730">        fire(true);</span>
+<span class="fc" id="L731">    }</span>
+
+    /// Replaces a shape's strokes with one stroke.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the shape
+    /// - `stroke`: the stroke, or null for none
+    public void setStroke(ShapeNode s, StrokeStyle stroke) {
+<span class="nc" id="L740">        s = liveShape(s);</span>
+<span class="nc" id="L741">        checkpoint();</span>
+<span class="nc" id="L742">        s.getStrokes().clear();</span>
+<span class="nc bnc" id="L743" title="All 2 branches missed.">        if (stroke != null) {</span>
+<span class="nc" id="L744">            s.getStrokes().add(stroke);</span>
+        }
+<span class="nc" id="L746">        fire(true);</span>
+<span class="nc" id="L747">    }</span>
+
+    /// Adds an effect to a node.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    /// - `e`: the effect
+    public void addEffect(ArtNode n, Effect e) {
+<span class="nc" id="L756">        n = live(n);</span>
+<span class="nc" id="L757">        checkpoint();</span>
+<span class="nc" id="L758">        n.getEffects().add(e);</span>
+<span class="nc" id="L759">        fire(true);</span>
+<span class="nc" id="L760">    }</span>
+
+    /// Removes an effect from a node.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    /// - `index`: the effect's position
+    public void removeEffect(ArtNode n, int index) {
+<span class="nc" id="L769">        n = live(n);</span>
+<span class="nc bnc" id="L770" title="All 4 branches missed.">        if (index &lt; 0 || index &gt;= n.getEffects().size()) {</span>
+<span class="nc" id="L771">            return;</span>
+        }
+<span class="nc" id="L773">        checkpoint();</span>
+<span class="nc" id="L774">        n.getEffects().remove(index);</span>
+<span class="nc" id="L775">        fire(true);</span>
+<span class="nc" id="L776">    }</span>
+
+    /// Sets a parameter of one of a node's effects.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the node
+    /// - `index`: the effect's position
+    /// - `param`: the parameter
+    /// - `value`: its value
+    public void setEffectParameter(ArtNode n, int index, String param, Object value) {
+<span class="nc" id="L787">        n = live(n);</span>
+<span class="nc bnc" id="L788" title="All 4 branches missed.">        if (index &lt; 0 || index &gt;= n.getEffects().size()) {</span>
+<span class="nc" id="L789">            return;</span>
+        }
+<span class="nc" id="L791">        checkpoint();</span>
+<span class="nc" id="L792">        n.getEffects().get(index).set(param, value);</span>
+<span class="nc" id="L793">        fire(true);</span>
+<span class="nc" id="L794">    }</span>
+
+    /// Replaces a text node's characters, keeping the first run's style.
+    ///
+    /// #### Parameters
+    ///
+    /// - `t`: the text node
+    /// - `text`: the characters
+    public void setText(TextNode t, String text) {
+<span class="nc" id="L803">        ArtNode lt = live(t);</span>
+<span class="nc bnc" id="L804" title="All 2 branches missed.">        if (!(lt instanceof TextNode)) {</span>
+<span class="nc" id="L805">            throw new IllegalArgumentException(&quot;Not a text node: &quot; + t.getId());</span>
+        }
+<span class="nc" id="L807">        t = (TextNode) lt;</span>
+<span class="nc" id="L808">        checkpoint();</span>
+<span class="nc bnc" id="L809" title="All 2 branches missed.">        TextRun first = t.getRuns().isEmpty() ? new TextRun(&quot;&quot;, null, 24, new SolidPaint(0xff000000))</span>
+<span class="nc" id="L810">                : t.getRuns().get(0);</span>
+<span class="nc" id="L811">        first.setText(text);</span>
+<span class="nc" id="L812">        t.getRuns().clear();</span>
+<span class="nc" id="L813">        t.getRuns().add(first);</span>
+<span class="nc" id="L814">        fire(true);</span>
+<span class="nc" id="L815">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

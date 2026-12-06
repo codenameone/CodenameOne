@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GroupNode.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.art</a> &gt; <span class="el_source">GroupNode.java</span></div><h1>GroupNode.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.art;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A node that holds other nodes, painted first to last.
+///
+/// An artboard (a Sketch artboard, a Figma frame, a PSD document) is a group with a frame:
+/// `setFrame` gives it a rectangle it can fill with a background and clip its children to.
+<span class="fc" id="L32">public class GroupNode extends ArtNode {</span>
+<span class="fc" id="L33">    private final List&lt;ArtNode&gt; children = new ArrayList&lt;ArtNode&gt;();</span>
+<span class="fc" id="L34">    private boolean passThrough = true;</span>
+    private double[] frame;
+    private boolean clipToFrame;
+    private ArtPaint background;
+    private String symbolId;
+
+    /// The children, painted first to last. The list is live.
+    public List&lt;ArtNode&gt; getChildren() {
+<span class="fc" id="L42">        return children;</span>
+    }
+
+    /// Adds a child on top.
+    ///
+    /// #### Parameters
+    ///
+    /// - `child`: the node
+    public GroupNode add(ArtNode child) {
+<span class="fc" id="L51">        children.add(child);</span>
+<span class="fc" id="L52">        return this;</span>
+    }
+
+    /// True (the default) lets children blend with what is below the group, as PSD's pass
+    /// through mode does; false composites the group as one layer first. A group with
+    /// opacity, effects, a mask or a blend mode other than normal is always isolated.
+    public boolean isPassThrough() {
+<span class="fc" id="L59">        return passThrough;</span>
+    }
+
+    /// Sets pass-through.
+    ///
+    /// #### Parameters
+    ///
+    /// - `passThrough`: false to isolate the group
+    public void setPassThrough(boolean passThrough) {
+<span class="fc" id="L68">        this.passThrough = passThrough;</span>
+<span class="fc" id="L69">    }</span>
+
+    /// The frame as `x, y, w, h`, or null for a plain group.
+    public double[] getFrame() {
+<span class="fc" id="L73">        return frame;</span>
+    }
+
+    /// Makes this group an artboard.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: left
+    /// - `y`: top
+    /// - `w`: width
+    /// - `h`: height
+    /// - `clip`: true to clip children to the frame
+    public void setFrame(double x, double y, double w, double h, boolean clip) {
+<span class="fc" id="L86">        this.frame = new double[]{x, y, w, h};</span>
+<span class="fc" id="L87">        this.clipToFrame = clip;</span>
+<span class="fc" id="L88">    }</span>
+
+    /// Removes the frame.
+    public void clearFrame() {
+<span class="nc" id="L92">        frame = null;</span>
+<span class="nc" id="L93">        clipToFrame = false;</span>
+<span class="nc" id="L94">    }</span>
+
+    /// True when children are clipped to the frame.
+    public boolean isClipToFrame() {
+<span class="fc" id="L98">        return clipToFrame;</span>
+    }
+
+    /// The frame's background, or null.
+    public ArtPaint getBackground() {
+<span class="fc" id="L103">        return background;</span>
+    }
+
+    /// Sets the frame's background.
+    ///
+    /// #### Parameters
+    ///
+    /// - `background`: the paint; null for none
+    public void setBackground(ArtPaint background) {
+<span class="nc" id="L112">        this.background = background;</span>
+<span class="nc" id="L113">    }</span>
+
+    /// The symbol or component this group was expanded from, or null.
+    public String getSymbolId() {
+<span class="fc" id="L117">        return symbolId;</span>
+    }
+
+    /// Records the symbol this group was expanded from.
+    ///
+    /// #### Parameters
+    ///
+    /// - `symbolId`: the source symbol's id
+    public void setSymbolId(String symbolId) {
+<span class="fc" id="L126">        this.symbolId = symbolId;</span>
+<span class="fc" id="L127">    }</span>
+
+    @Override
+    public double[] getLocalBounds() {
+<span class="fc bfc" id="L131" title="All 4 branches covered.">        if (frame != null &amp;&amp; clipToFrame) {</span>
+<span class="fc" id="L132">            return new double[]{frame[0], frame[1], frame[2], frame[3]};</span>
+        }
+<span class="fc bfc" id="L134" title="All 2 branches covered.">        double[] b = frame == null ? null : new double[]{frame[0], frame[1], frame[2], frame[3]};</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">        for (ArtNode c : children) {</span>
+<span class="pc bpc" id="L136" title="1 of 2 branches missed.">            if (c.isVisible()) {</span>
+<span class="fc" id="L137">                b = union(b, c.getBounds());</span>
+            }
+<span class="fc" id="L139">        }</span>
+<span class="fc" id="L140">        return b;</span>
+    }
+
+    @Override
+    public ArtNode copy() {
+<span class="fc" id="L145">        GroupNode g = new GroupNode();</span>
+<span class="fc" id="L146">        copyGroup(g);</span>
+<span class="fc" id="L147">        return copyBase(g);</span>
+    }
+
+    @Override
+    ArtNode snapshot() {
+<span class="fc" id="L152">        GroupNode g = new GroupNode();</span>
+<span class="fc bfc" id="L153" title="All 2 branches covered.">        for (int i = 0; i &lt; children.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="fc" id="L154">            g.children.add(children.get(i).snapshot());</span>
+        }
+<span class="fc" id="L156">        g.passThrough = passThrough;</span>
+<span class="pc bpc" id="L157" title="1 of 2 branches missed.">        g.frame = frame == null ? null : new double[]{frame[0], frame[1], frame[2], frame[3]};</span>
+<span class="fc" id="L158">        g.clipToFrame = clipToFrame;</span>
+<span class="pc bpc" id="L159" title="1 of 2 branches missed.">        g.background = background == null ? null : background.copy();</span>
+<span class="fc" id="L160">        g.symbolId = symbolId;</span>
+<span class="fc" id="L161">        return copyBase(g);</span>
+    }
+
+    /// Copies the group's own state into `g`.
+    protected void copyGroup(GroupNode g) {
+<span class="pc bpc" id="L166" title="1 of 2 branches missed.">        for (int i = 0; i &lt; children.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation</span>
+<span class="nc" id="L167">            g.children.add(children.get(i).copy());</span>
+        }
+<span class="fc" id="L169">        g.passThrough = passThrough;</span>
+<span class="pc bpc" id="L170" title="1 of 2 branches missed.">        g.frame = frame == null ? null : new double[]{frame[0], frame[1], frame[2], frame[3]};</span>
+<span class="fc" id="L171">        g.clipToFrame = clipToFrame;</span>
+<span class="pc bpc" id="L172" title="1 of 2 branches missed.">        g.background = background == null ? null : background.copy();</span>
+<span class="fc" id="L173">        g.symbolId = symbolId;</span>
+<span class="fc" id="L174">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

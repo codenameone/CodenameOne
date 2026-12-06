@@ -1,0 +1,1245 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>XYSeries.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.series</a> &gt; <span class="el_source">XYSeries.java</span></div><h1>XYSeries.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.series;
+
+import com.codename1.ui.chart.Chart;
+import com.codename1.ui.chart.ChartContext;
+import com.codename1.ui.chart.axis.Axis;
+import com.codename1.ui.chart.ChartPoint;
+import com.codename1.ui.chart.Series;
+
+import java.util.Arrays;
+import java.util.List;
+
+/// A series of `(x, y)` points in primitive arrays. A `NaN` y is a gap: lines break there
+/// and bars are left out.
+///
+/// Series sharing a stack group are drawn on top of each other, each point resting on the
+/// sum of the earlier series at the same index.
+public abstract class XYSeries extends Series {
+<span class="fc" id="L40">    double[] xs = new double[16];</span>
+<span class="fc" id="L41">    double[] ys = new double[16];</span>
+    int count;
+    private double[] fromY;
+    // true while the series' entry runs: its values grow out of zero, and zero is moved onto
+    // the value axis when the axis does not reach it (a price axis from 90 to 120). Growing out
+    // of a zero below the plot drew nothing at all for the first part of the entry
+    private boolean entering;
+    // the x of each fromY slot, so a transition matches old values to new ones by x; null matches by index
+    private double[] fromX;
+    // each extra channel's offset from its point's value where the last transition started, per
+    // fromY slot; null on entry, so a first appearance grows out of the point's own value
+    private double[][] fromAux;
+    // the stacked base as painted where the last transition started, per fromY slot; null when
+    // there is no transition, so the base is the settled one
+    private double[] fromBase;
+    // for a series that rests on a stack base, its value as painted (visibility weighted) where
+    // the last transition started, per fromY slot, so the layer and the base above it tween alike
+    private double[] fromPainted;
+
+    // the fromY slot of each current index when points were removed or slid off after the
+    // transition was captured; null means index i is still slot i. Only read when the slots are
+    // matched by index (unsorted data), where a shift would otherwise mix neighbours' values.
+    private int[] fromMap;
+    private String stackGroup;
+    private int maxPoints;
+    // how many times the slot map has been rebuilt; read by tests to hold trimming to one rebuild
+    int slotMapRebuilds;
+    /// Extra values per point (open/high/low, a range start, quartiles), parallel to `ys`.
+    double[][] aux;
+    // per channel and point: true when the value was given explicitly, false when it came from
+    // auxDefault and so follows the point's value through set()
+    private boolean[][] explicit;
+
+    /// Creates an empty series.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the legend name
+    protected XYSeries(String name) {
+<span class="fc" id="L80">        super(name);</span>
+<span class="fc" id="L81">    }</span>
+
+    /// Creates a series that keeps `auxChannels` extra values beside each y.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the series name
+    ///
+    /// - `auxChannels`: number of extra values per point
+    protected XYSeries(String name, int auxChannels) {
+<span class="fc" id="L91">        super(name);</span>
+<span class="fc" id="L92">        aux = new double[auxChannels][16];</span>
+<span class="fc" id="L93">        explicit = new boolean[auxChannels][16];</span>
+<span class="fc" id="L94">    }</span>
+
+    /// Replaces all points, each with its extra values.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: x values, or null for 0, 1, 2...
+    ///
+    /// - `y`: the main values
+    ///
+    /// - `channels`: one array per extra channel, each as long as `y`
+    protected void setRows(double[] x, double[] y, double[][] channels) {
+        // validate before begin(), so a bad call leaves the series and its transition untouched
+<span class="fc bfc" id="L107" title="All 4 branches covered.">        if (x != null &amp;&amp; x.length &lt; y.length) {</span>
+<span class="fc" id="L108">            throw new IllegalArgumentException(&quot;x has &quot; + x.length + &quot; values for &quot; + y.length + &quot; y values&quot;);</span>
+        }
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        for (int k = 0; k &lt; aux.length; k++) {</span>
+<span class="pc bpc" id="L111" title="4 of 8 branches missed.">            if (channels == null || k &gt;= channels.length || channels[k] == null || channels[k].length &lt; y.length) {</span>
+<span class="nc" id="L112">                throw new IllegalArgumentException(&quot;channel &quot; + k + &quot; is shorter than y&quot;);</span>
+            }
+        }
+<span class="fc" id="L115">        begin();</span>
+<span class="fc" id="L116">        int off = keptFrom(y.length);</span>
+<span class="fc" id="L117">        count = y.length - off;</span>
+<span class="fc" id="L118">        int cap = Math.max(16, count);</span>
+<span class="fc" id="L119">        xs = new double[cap];</span>
+<span class="fc" id="L120">        ys = new double[cap];</span>
+<span class="fc bfc" id="L121" title="All 2 branches covered.">        for (int k = 0; k &lt; aux.length; k++) {</span>
+<span class="fc" id="L122">            aux[k] = new double[cap];</span>
+<span class="fc" id="L123">            explicit[k] = new boolean[cap];</span>
+        }
+<span class="fc bfc" id="L125" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L126">            int src = i + off;</span>
+<span class="fc bfc" id="L127" title="All 2 branches covered.">            xs[i] = x == null ? src : x[src];</span>
+<span class="fc" id="L128">            ys[i] = y[src];</span>
+<span class="fc bfc" id="L129" title="All 2 branches covered.">            for (int k = 0; k &lt; aux.length; k++) {</span>
+<span class="fc" id="L130">                aux[k][i] = channels[k][src];</span>
+<span class="fc" id="L131">                explicit[k][i] = true;</span>
+            }
+        }
+<span class="fc" id="L134">        dataChanged();</span>
+<span class="fc" id="L135">    }</span>
+
+    /// Appends one point with its extra values, sliding the window when a maximum is set.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: the x value
+    ///
+    /// - `y`: the main value
+    ///
+    /// - `values`: the extra values, one per channel
+    protected void addRow(double x, double y, double[] values) {
+<span class="fc" id="L147">        begin();</span>
+<span class="fc" id="L148">        slide();</span>
+<span class="fc" id="L149">        ensure(count + 1);</span>
+<span class="fc" id="L150">        xs[count] = x;</span>
+<span class="fc" id="L151">        ys[count] = y;</span>
+<span class="fc bfc" id="L152" title="All 2 branches covered.">        for (int k = 0; k &lt; aux.length; k++) {</span>
+<span class="fc" id="L153">            aux[k][count] = values[k];</span>
+<span class="fc" id="L154">            explicit[k][count] = true;</span>
+        }
+<span class="fc" id="L156">        count++;</span>
+<span class="fc" id="L157">        dataChanged();</span>
+<span class="fc" id="L158">    }</span>
+
+    /// An extra value of point `i`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `channel`: the channel index
+    ///
+    /// - `i`: the point index
+    ///
+    /// #### Returns
+    ///
+    /// the stored value
+    /// The value an extra channel takes for a point added without one, by `add(x, y)` or
+    /// `setData`. The default is the point's own value, which collapses an open/high/low, a box or an
+    /// error bar onto the point itself; a subclass whose channel means something else overrides it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `channel`: the extra channel
+    ///
+    /// - `y`: the point's value
+    ///
+    /// #### Returns
+    ///
+    /// the channel's value for that point
+    /// Replaces the value and extra channels of the point at `i` in place.
+    void replaceRow(int i, double y, double[] values) {
+<span class="fc" id="L186">        begin();</span>
+<span class="fc" id="L187">        ys[i] = y;</span>
+<span class="fc bfc" id="L188" title="All 2 branches covered.">        for (int k = 0; k &lt; aux.length; k++) {</span>
+<span class="fc" id="L189">            aux[k][i] = values[k];</span>
+<span class="fc" id="L190">            explicit[k][i] = true;</span>
+        }
+<span class="fc" id="L192">        dataChanged();</span>
+<span class="fc" id="L193">    }</span>
+
+    /// Removes the point at `i`, closing the gap it leaves.
+    void removeRow(int i) {
+<span class="fc" id="L197">        begin();</span>
+<span class="fc" id="L198">        dropFromSlot(i);</span>
+<span class="fc" id="L199">        int tail = count - i - 1;</span>
+<span class="fc" id="L200">        System.arraycopy(xs, i + 1, xs, i, tail);</span>
+<span class="fc" id="L201">        System.arraycopy(ys, i + 1, ys, i, tail);</span>
+<span class="pc bpc" id="L202" title="1 of 2 branches missed.">        if (aux != null) {</span>
+<span class="fc bfc" id="L203" title="All 2 branches covered.">            for (int k = 0; k &lt; aux.length; k++) {</span>
+<span class="fc" id="L204">                System.arraycopy(aux[k], i + 1, aux[k], i, tail);</span>
+<span class="fc" id="L205">                System.arraycopy(explicit[k], i + 1, explicit[k], i, tail);</span>
+            }
+        }
+<span class="fc" id="L208">        count--;</span>
+<span class="fc" id="L209">        dataChanged();</span>
+<span class="fc" id="L210">    }</span>
+
+    /// The index of the first point at exactly `x`, by a linear scan that does not assume the
+    /// series is sorted; -1 when there is none.
+    int scanIndexOfX(double x) {
+<span class="nc bnc" id="L215" title="All 2 branches missed.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="nc bnc" id="L216" title="All 2 branches missed.">            if (xs[i] == x) {</span>
+<span class="nc" id="L217">                return i;</span>
+            }
+        }
+<span class="nc" id="L220">        return -1;</span>
+    }
+
+    protected double auxDefault(int channel, double y) {
+<span class="fc" id="L224">        return y;</span>
+    }
+
+    protected double getAux(int channel, int i) {
+<span class="fc" id="L228">        return aux[channel][i];</span>
+    }
+
+    // marks every extra channel of point i as given explicitly, so set() leaves them alone
+    void markExplicit(int i) {
+<span class="pc bpc" id="L233" title="1 of 2 branches missed.">        if (explicit != null) {</span>
+<span class="fc bfc" id="L234" title="All 2 branches covered.">            for (boolean[] e : explicit) {</span>
+<span class="fc" id="L235">                e[i] = true;</span>
+            }
+        }
+<span class="fc" id="L238">    }</span>
+
+    // records that current index i is gone, so later indices map one slot further on
+    private void dropFromSlot(int i) {
+<span class="fc" id="L242">        dropFromSlots(i, 1);</span>
+<span class="fc" id="L243">    }</span>
+
+    // records that the n current indices from start on are gone, building the shifted map once
+    // so trimming many rows stays linear rather than copying the map once per row
+    private void dropFromSlots(int start, int n) {
+<span class="pc bpc" id="L248" title="1 of 4 branches missed.">        if (fromY == null || n &lt;= 0) {</span>
+<span class="fc" id="L249">            return;</span>
+        }
+<span class="fc" id="L251">        int[] m = fromMap;</span>
+<span class="pc bpc" id="L252" title="1 of 2 branches missed.">        if (m == null) {</span>
+<span class="fc" id="L253">            m = new int[count];</span>
+<span class="fc bfc" id="L254" title="All 2 branches covered.">            for (int k = 0; k &lt; count; k++) {</span>
+<span class="pc bpc" id="L255" title="1 of 2 branches missed.">                m[k] = k &lt; fromY.length ? k : -1;</span>
+            }
+        }
+<span class="fc" id="L258">        int len = Math.min(m.length, count);</span>
+<span class="fc" id="L259">        int s0 = Math.min(Math.max(0, start), len);</span>
+<span class="fc" id="L260">        int end = Math.min(len, s0 + n);</span>
+<span class="fc" id="L261">        int[] next = new int[len - (end - s0)];</span>
+<span class="fc" id="L262">        System.arraycopy(m, 0, next, 0, s0);</span>
+<span class="fc" id="L263">        System.arraycopy(m, end, next, s0, len - end);</span>
+<span class="fc" id="L264">        fromMap = next;</span>
+<span class="fc" id="L265">        slotMapRebuilds++;</span>
+<span class="fc" id="L266">    }</span>
+
+    // the first row of `n` that new data keeps: with setMaxPoints only the newest rows stay, as
+    // they would had the rows arrived one at a time through add()
+    int keptFrom(int n) {
+<span class="pc bpc" id="L271" title="1 of 4 branches missed.">        return maxPoints &gt; 0 &amp;&amp; n &gt; maxPoints ? n - maxPoints : 0;</span>
+    }
+
+    // called with the series still intact, before its first n rows drop off the front (a slide or
+    // a setMaxPoints trim), for a series whose values depend on the rows before them
+    void rowsDropping(int n) {
+<span class="fc" id="L277">    }</span>
+
+    private void slide() {
+<span class="fc bfc" id="L280" title="All 4 branches covered.">        if (maxPoints &gt; 0 &amp;&amp; count &gt;= maxPoints) {</span>
+<span class="fc" id="L281">            rowsDropping(1);</span>
+<span class="fc" id="L282">            dropFromSlot(0);</span>
+<span class="fc" id="L283">            System.arraycopy(xs, 1, xs, 0, count - 1);</span>
+<span class="fc" id="L284">            System.arraycopy(ys, 1, ys, 0, count - 1);</span>
+<span class="fc bfc" id="L285" title="All 2 branches covered.">            if (aux != null) {</span>
+<span class="fc bfc" id="L286" title="All 2 branches covered.">                for (int k = 0; k &lt; aux.length; k++) {</span>
+<span class="fc" id="L287">                    System.arraycopy(aux[k], 1, aux[k], 0, count - 1);</span>
+<span class="fc" id="L288">                    aux[k][count - 1] = 0;</span>
+<span class="fc" id="L289">                    System.arraycopy(explicit[k], 1, explicit[k], 0, count - 1);</span>
+<span class="fc" id="L290">                    explicit[k][count - 1] = false;</span>
+                }
+            }
+            // clear the vacated slot so nothing of the dropped point can leak into the next one
+<span class="fc" id="L294">            xs[count - 1] = 0;</span>
+<span class="fc" id="L295">            ys[count - 1] = 0;</span>
+<span class="fc" id="L296">            count--;</span>
+        }
+<span class="fc" id="L298">    }</span>
+
+    @Override
+    public boolean isCartesian() {
+<span class="fc" id="L302">        return true;</span>
+    }
+
+    /// Replaces all data. `x` may be null, in which case points are numbered 0, 1, 2 ...
+    /// (the positions of a category axis).
+    public XYSeries setData(double[] x, double[] y) {
+        // validate before begin(), so a bad call leaves the series and its transition untouched
+<span class="fc bfc" id="L309" title="All 4 branches covered.">        if (x != null &amp;&amp; x.length &lt; y.length) {</span>
+<span class="fc" id="L310">            throw new IllegalArgumentException(&quot;x has &quot; + x.length + &quot; values for &quot; + y.length + &quot; y values&quot;);</span>
+        }
+<span class="fc" id="L312">        begin();</span>
+<span class="fc" id="L313">        int off = keptFrom(y.length);</span>
+<span class="fc" id="L314">        count = y.length - off;</span>
+<span class="fc" id="L315">        xs = new double[Math.max(16, count)];</span>
+<span class="fc" id="L316">        ys = new double[Math.max(16, count)];</span>
+<span class="fc bfc" id="L317" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc bfc" id="L318" title="All 2 branches covered.">            xs[i] = x == null ? i + off : x[i + off];</span>
+<span class="fc" id="L319">            ys[i] = y[i + off];</span>
+        }
+<span class="fc bfc" id="L321" title="All 2 branches covered.">        if (aux != null) {</span>
+<span class="fc bfc" id="L322" title="All 2 branches covered.">            for (int k = 0; k &lt; aux.length; k++) {</span>
+<span class="fc" id="L323">                double[] na = new double[xs.length];</span>
+<span class="fc bfc" id="L324" title="All 2 branches covered.">                for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L325">                    na[i] = auxDefault(k, ys[i]);</span>
+                }
+<span class="fc" id="L327">                aux[k] = na;</span>
+<span class="fc" id="L328">                explicit[k] = new boolean[xs.length];</span>
+            }
+        }
+<span class="fc" id="L331">        dataChanged();</span>
+<span class="fc" id="L332">        return this;</span>
+    }
+
+    /// Replaces all data with values at x = 0, 1, 2 ...
+    public XYSeries setValues(double... y) {
+<span class="fc" id="L337">        return setData(null, y);</span>
+    }
+
+    /// Appends a point at the next index.
+    public XYSeries add(double y) {
+<span class="fc bfc" id="L342" title="All 2 branches covered.">        return add(count == 0 ? 0 : xs[count - 1] + 1, y);</span>
+    }
+
+    /// Appends a point. With `setMaxPoints` the oldest point drops off, for real time data.
+    public XYSeries add(double x, double y) {
+<span class="fc" id="L347">        begin();</span>
+<span class="fc" id="L348">        slide();</span>
+<span class="fc" id="L349">        ensure(count + 1);</span>
+<span class="fc" id="L350">        xs[count] = x;</span>
+<span class="fc" id="L351">        ys[count] = y;</span>
+<span class="fc bfc" id="L352" title="All 2 branches covered.">        if (aux != null) {</span>
+<span class="fc bfc" id="L353" title="All 2 branches covered.">            for (int k = 0; k &lt; aux.length; k++) {</span>
+<span class="fc" id="L354">                aux[k][count] = auxDefault(k, y);</span>
+<span class="fc" id="L355">                explicit[k][count] = false;</span>
+            }
+        }
+<span class="fc" id="L358">        count++;</span>
+<span class="fc" id="L359">        dataChanged();</span>
+<span class="fc" id="L360">        return this;</span>
+    }
+
+    /// Changes the value at `index`.
+    public XYSeries set(int index, double y) {
+<span class="pc bpc" id="L365" title="1 of 4 branches missed.">        if (index &lt; 0 || index &gt;= count) {</span>
+<span class="fc" id="L366">            throw new IndexOutOfBoundsException(&quot;Index &quot; + index + &quot; of a series of &quot; + count + &quot; points&quot;);</span>
+        }
+<span class="fc" id="L368">        begin();</span>
+<span class="fc" id="L369">        ys[index] = y;</span>
+<span class="fc bfc" id="L370" title="All 2 branches covered.">        if (aux != null) {</span>
+            // a channel derived from the value follows it; one given explicitly stays put
+<span class="fc bfc" id="L372" title="All 2 branches covered.">            for (int k = 0; k &lt; aux.length; k++) {</span>
+<span class="fc bfc" id="L373" title="All 2 branches covered.">                if (!explicit[k][index]) {</span>
+<span class="fc" id="L374">                    aux[k][index] = auxDefault(k, y);</span>
+                }
+            }
+        }
+<span class="fc" id="L378">        dataChanged();</span>
+<span class="fc" id="L379">        return this;</span>
+    }
+
+    /// Removes every point.
+    public XYSeries clear() {
+<span class="fc" id="L384">        begin();</span>
+<span class="fc" id="L385">        count = 0;</span>
+<span class="fc" id="L386">        dataChanged();</span>
+<span class="fc" id="L387">        return this;</span>
+    }
+
+    /// Keeps at most `n` points, dropping the oldest as new ones arrive; 0 keeps all.
+    public XYSeries setMaxPoints(int n) {
+<span class="fc" id="L392">        maxPoints = n;</span>
+<span class="pc bpc" id="L393" title="1 of 4 branches missed.">        if (n &gt; 0 &amp;&amp; count &gt; n) {</span>
+            // trim now rather than on the next add, so the limit holds from the moment it is set
+<span class="fc" id="L395">            begin();</span>
+<span class="fc" id="L396">            int drop = count - n;</span>
+            // the dropped rows leave their slots exactly as slide() does, so an unsorted series
+            // still tweens each remaining point from its own old value
+<span class="fc" id="L399">            rowsDropping(drop);</span>
+<span class="fc" id="L400">            dropFromSlots(0, drop);</span>
+<span class="fc" id="L401">            System.arraycopy(xs, drop, xs, 0, n);</span>
+<span class="fc" id="L402">            System.arraycopy(ys, drop, ys, 0, n);</span>
+<span class="fc bfc" id="L403" title="All 2 branches covered.">            if (aux != null) {</span>
+<span class="fc bfc" id="L404" title="All 2 branches covered.">                for (int k = 0; k &lt; aux.length; k++) {</span>
+<span class="fc" id="L405">                    System.arraycopy(aux[k], drop, aux[k], 0, n);</span>
+<span class="fc" id="L406">                    System.arraycopy(explicit[k], drop, explicit[k], 0, n);</span>
+                }
+            }
+<span class="fc" id="L409">            count = n;</span>
+<span class="fc" id="L410">            dataChanged();</span>
+        }
+<span class="fc" id="L412">        return this;</span>
+    }
+
+    /// Stacks this series on earlier ones sharing the same group name; null for none.
+    public XYSeries setStackGroup(String group) {
+        // snapshot first: the bases move, and they must move from what is on screen
+<span class="fc" id="L418">        begin();</span>
+<span class="fc" id="L419">        stackGroup = group;</span>
+<span class="fc" id="L420">        dataChanged();</span>
+<span class="fc" id="L421">        return this;</span>
+    }
+
+    /// The stack group, or null.
+    public String getStackGroup() {
+<span class="fc" id="L426">        return stackGroup;</span>
+    }
+
+    /// The number of points.
+    public int size() {
+<span class="fc" id="L431">        return count;</span>
+    }
+
+    /// The x value at `i`.
+    public double getX(int i) {
+<span class="fc" id="L436">        return xs[i];</span>
+    }
+
+    /// The y value at `i`.
+    public double getY(int i) {
+<span class="fc" id="L441">        return ys[i];</span>
+    }
+
+    private void ensure(int n) {
+<span class="fc bfc" id="L445" title="All 2 branches covered.">        if (n &gt; xs.length) {</span>
+<span class="fc" id="L446">            int cap = Math.max(n, xs.length * 2);</span>
+<span class="fc" id="L447">            double[] nx = new double[cap];</span>
+<span class="fc" id="L448">            double[] ny = new double[cap];</span>
+<span class="fc" id="L449">            System.arraycopy(xs, 0, nx, 0, count);</span>
+<span class="fc" id="L450">            System.arraycopy(ys, 0, ny, 0, count);</span>
+<span class="fc" id="L451">            xs = nx;</span>
+<span class="fc" id="L452">            ys = ny;</span>
+<span class="pc bpc" id="L453" title="1 of 2 branches missed.">            if (aux != null) {</span>
+<span class="fc bfc" id="L454" title="All 2 branches covered.">                for (int k = 0; k &lt; aux.length; k++) {</span>
+<span class="fc" id="L455">                    double[] na = new double[cap];</span>
+<span class="fc" id="L456">                    System.arraycopy(aux[k], 0, na, 0, count);</span>
+<span class="fc" id="L457">                    aux[k] = na;</span>
+<span class="fc" id="L458">                    boolean[] ne = new boolean[cap];</span>
+<span class="fc" id="L459">                    System.arraycopy(explicit[k], 0, ne, 0, count);</span>
+<span class="fc" id="L460">                    explicit[k] = ne;</span>
+                }
+            }
+        }
+<span class="fc" id="L464">    }</span>
+
+    private void begin() {
+<span class="fc" id="L467">        Chart c = getChart();</span>
+<span class="fc bfc" id="L468" title="All 2 branches covered.">        if (c != null) {</span>
+<span class="fc" id="L469">            c.beginChange();</span>
+        }
+<span class="fc" id="L471">    }</span>
+
+    /// The base this series' point `i` rests on: 0, or the stacked sum of the earlier series
+    /// in its group.
+    public double getBase(int i) {
+<span class="fc" id="L476">        return stackBase(false, i);</span>
+    }
+
+    // the sum of the earlier layers under point i: settled values weighted by the fraction each
+    // is shown now, or with `target` by the fraction it ends at (1 shown, 0 hidden)
+    private double stackBase(boolean target, int i) {
+<span class="pc bpc" id="L482" title="1 of 4 branches missed.">        if (stackGroup == null || getChart() == null) {</span>
+<span class="fc" id="L483">            return 0;</span>
+        }
+<span class="fc" id="L485">        double sum = 0;</span>
+<span class="fc" id="L486">        double x = xs[i];</span>
+<span class="pc bpc" id="L487" title="1 of 2 branches missed.">        if (isGap(x)) {</span>
+            // a point with no x has no column to stack on; its value is a gap anyway
+<span class="nc" id="L489">            return 0;</span>
+        }
+        // positives stack up from zero and negatives down from it, so mixed signs never overlap.
+        // The same index is checked first, so the usual aligned stack costs one look per series.
+<span class="fc bfc" id="L493" title="All 2 branches covered.">        boolean negative = ys[i] &lt; 0;</span>
+<span class="fc" id="L494">        List&lt;Series&gt; all = getChart().getSeries();</span>
+<span class="pc bpc" id="L495" title="1 of 2 branches missed.">        for (Series o : all) {</span>
+<span class="fc bfc" id="L496" title="All 2 branches covered.">            if (o == this) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="fc" id="L497">                break;</span>
+            }
+<span class="pc bpc" id="L499" title="1 of 4 branches missed.">            if (o instanceof XYSeries &amp;&amp; ((XYSeries) o).consumesStackBase()) {</span>
+                // a mark that keeps its own values (scatter) is not a layer and lifts nothing
+<span class="fc" id="L501">                XYSeries xo = (XYSeries) o;</span>
+                // a series fading in or out carries its layers by the fraction it is shown, so
+                // the stack above it slides with the fade instead of snapping at its start
+<span class="fc bfc" id="L504" title="All 4 branches covered.">                float frac = target ? (xo.isVisible() ? 1 : 0) : xo.getVisibilityFraction();</span>
+<span class="fc bfc" id="L505" title="All 2 branches covered.">                if (!(frac &gt; 0)) { //NOPMD LogicInversion - also skips a NaN fraction</span>
+<span class="fc" id="L506">                    continue;</span>
+                }
+<span class="pc bpc" id="L508" title="1 of 4 branches missed.">                if (stackGroup.equals(xo.stackGroup) &amp;&amp; xo.isSecondaryAxis() == isSecondaryAxis()) {</span>
+<span class="pc bpc" id="L509" title="1 of 4 branches missed.">                    int j = i &lt; xo.count &amp;&amp; xo.xs[i] == x ? i : xo.indexOfX(x);</span>
+<span class="fc bfc" id="L510" title="All 2 branches covered.">                    if (j &gt;= 0) {</span>
+<span class="fc" id="L511">                        double v = xo.ys[j];</span>
+<span class="pc bpc" id="L512" title="1 of 6 branches missed.">                        if (!isGap(v) &amp;&amp; (v &lt; 0) == negative) {</span>
+<span class="fc" id="L513">                            sum += v * frac;</span>
+                        }
+                    }
+                }
+            }
+<span class="fc" id="L518">        }</span>
+<span class="fc" id="L519">        return sum;</span>
+    }
+
+    // 0 unknown, 1 ascending, 2 not; reset by every change to the data
+    private int orderState;
+
+    @Override
+    protected void dataChanged() {
+<span class="fc" id="L527">        orderState = 0;</span>
+<span class="fc" id="L528">        minXSpacing = 0;</span>
+<span class="fc" id="L529">        super.dataChanged();</span>
+<span class="fc" id="L530">    }</span>
+
+    /// True when point `i` has no value to show: its x or its y is NaN or infinite.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the point index
+    ///
+    /// #### Returns
+    ///
+    /// true for a gap
+    public boolean isGapAt(int i) {
+<span class="fc bfc" id="L542" title="All 4 branches covered.">        return isGap(xs[i]) || isGap(ys[i]);</span>
+    }
+
+    /// True when the x values never decrease, as a time series' do; a scatter filled in any
+    /// order is not. Checked once per change to the data.
+    public boolean isAscending() {
+<span class="fc bfc" id="L548" title="All 2 branches covered.">        if (orderState == 0) {</span>
+<span class="pc bpc" id="L549" title="1 of 4 branches missed.">            orderState = count &gt; 0 &amp;&amp; isGap(xs[0]) ? 2 : 1;</span>
+<span class="fc bfc" id="L550" title="All 2 branches covered.">            for (int i = 1; i &lt; count; i++) {</span>
+                // a non-finite x cannot be ordered: binary searches over it would go astray, so
+                // such data takes the linear-scan paths that skip it as a gap
+<span class="pc bpc" id="L553" title="1 of 6 branches missed.">                if (xs[i] &lt; xs[i - 1] || isGap(xs[i]) || isGap(xs[i - 1])) {</span>
+<span class="fc" id="L554">                    orderState = 2;</span>
+<span class="fc" id="L555">                    break;</span>
+                }
+            }
+        }
+<span class="fc bfc" id="L559" title="All 2 branches covered.">        return orderState == 1;</span>
+    }
+
+    /// The index whose x is closest to `x` among the points that have a y value, by binary
+    /// search; only meaningful when `isAscending()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: a data value on the x axis
+    ///
+    /// #### Returns
+    ///
+    /// the nearest index, or -1 for an empty series
+    public int nearestIndexOfX(double x) {
+<span class="fc bfc" id="L573" title="All 2 branches covered.">        if (count == 0) {</span>
+<span class="fc" id="L574">            return -1;</span>
+        }
+<span class="fc" id="L576">        int lo = 0;</span>
+<span class="fc" id="L577">        int hi = count - 1;</span>
+<span class="fc bfc" id="L578" title="All 2 branches covered.">        while (hi - lo &gt; 1) {</span>
+<span class="fc" id="L579">            int mid = (lo + hi) &gt;&gt;&gt; 1;</span>
+<span class="fc bfc" id="L580" title="All 2 branches covered.">            if (xs[mid] &lt; x) {</span>
+<span class="fc" id="L581">                lo = mid;</span>
+            } else {
+<span class="fc" id="L583">                hi = mid;</span>
+            }
+<span class="fc" id="L585">        }</span>
+<span class="fc bfc" id="L586" title="All 2 branches covered.">        int best = Math.abs(xs[lo] - x) &lt;= Math.abs(xs[hi] - x) ? lo : hi;</span>
+<span class="fc bfc" id="L587" title="All 2 branches covered.">        if (!isGapAt(best)) {</span>
+<span class="fc" id="L588">            return best;</span>
+        }
+        // a gap: the nearest neighbour on either side that has a value
+<span class="pc bpc" id="L591" title="1 of 2 branches missed.">        for (int d = 1; d &lt; count; d++) {</span>
+<span class="fc" id="L592">            int a = best - d;</span>
+<span class="fc" id="L593">            int b = best + d;</span>
+<span class="pc bpc" id="L594" title="1 of 4 branches missed.">            boolean aok = a &gt;= 0 &amp;&amp; !isGapAt(a);</span>
+<span class="pc bpc" id="L595" title="1 of 4 branches missed.">            boolean bok = b &lt; count &amp;&amp; !isGapAt(b);</span>
+<span class="fc bfc" id="L596" title="All 4 branches covered.">            if (aok &amp;&amp; bok) {</span>
+<span class="pc bpc" id="L597" title="1 of 2 branches missed.">                return Math.abs(xs[a] - x) &lt;= Math.abs(xs[b] - x) ? a : b;</span>
+            }
+<span class="fc bfc" id="L599" title="All 2 branches covered.">            if (aok) {</span>
+<span class="fc" id="L600">                return a;</span>
+            }
+<span class="pc bpc" id="L602" title="1 of 2 branches missed.">            if (bok) {</span>
+<span class="fc" id="L603">                return b;</span>
+            }
+<span class="nc bnc" id="L605" title="All 4 branches missed.">            if (a &lt; 0 &amp;&amp; b &gt;= count) {</span>
+<span class="nc" id="L606">                break;</span>
+            }
+        }
+<span class="nc" id="L609">        return -1;</span>
+    }
+
+    // the index whose x equals `x`, or -1; never a gap slot. Binary search only over ascending
+    // data: an unordered series (or one with a non-finite x, which isAscending() rejects) would
+    // send the search astray, and a NaN x compares neither less nor greater than anything, so
+    // the search would answer that slot for every query
+    int indexOfX(double x) {
+<span class="pc bpc" id="L617" title="1 of 2 branches missed.">        if (isGap(x)) {</span>
+<span class="nc" id="L618">            return -1;</span>
+        }
+<span class="pc bpc" id="L620" title="1 of 2 branches missed.">        if (!isAscending()) {</span>
+<span class="fc bfc" id="L621" title="All 2 branches covered.">            for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc bfc" id="L622" title="All 2 branches covered.">                if (xs[i] == x) {</span>
+<span class="fc" id="L623">                    return i;</span>
+                }
+            }
+<span class="fc" id="L626">            return -1;</span>
+        }
+<span class="nc" id="L628">        int lo = 0;</span>
+<span class="nc" id="L629">        int hi = count - 1;</span>
+<span class="nc bnc" id="L630" title="All 2 branches missed.">        while (lo &lt;= hi) {</span>
+<span class="nc" id="L631">            int mid = (lo + hi) &gt;&gt;&gt; 1;</span>
+<span class="nc" id="L632">            double v = xs[mid];</span>
+<span class="nc bnc" id="L633" title="All 2 branches missed.">            if (v &lt; x) {</span>
+<span class="nc" id="L634">                lo = mid + 1;</span>
+<span class="nc bnc" id="L635" title="All 2 branches missed.">            } else if (v &gt; x) {</span>
+<span class="nc" id="L636">                hi = mid - 1;</span>
+            } else {
+<span class="nc" id="L638">                return mid;</span>
+            }
+<span class="nc" id="L640">        }</span>
+<span class="nc" id="L641">        return -1;</span>
+    }
+
+    /// The y shown at `i` in the current frame: the value interpolated from where the last
+    /// transition started.
+    public double animatedY(ChartContext ctx, int i) {
+<span class="fc" id="L647">        double v = rawAnimatedY(ctx, i);</span>
+<span class="fc bfc" id="L648" title="All 6 branches covered.">        if (ctx == null || stackGroup == null || !consumesStackBase()) {</span>
+<span class="fc" id="L649">            return v;</span>
+        }
+        // a stack layer fading in or out is drawn at the fraction it is shown. Mid transition it
+        // tweens from its painted value to its settled weighted one with the same progress the
+        // base above it tweens with (animatedBase), so the two meet and the stack never gaps
+<span class="fc" id="L654">        double t = ctx.getProgress();</span>
+<span class="fc" id="L655">        int j = fromSlot(i);</span>
+<span class="pc bpc" id="L656" title="2 of 8 branches missed.">        if (fromPainted != null &amp;&amp; t &lt; 1 &amp;&amp; j &gt;= 0 &amp;&amp; j &lt; fromPainted.length) {</span>
+<span class="fc bfc" id="L657" title="All 2 branches covered.">            return lerp(entryStart(ctx, fromPainted[j]), ys[i] * (isVisible() ? 1 : 0), t);</span>
+        }
+<span class="fc" id="L659">        float f = getVisibilityFraction();</span>
+<span class="pc bpc" id="L660" title="2 of 4 branches missed.">        if (f &gt;= 0 &amp;&amp; f &lt; 1) {</span>
+<span class="nc" id="L661">            v *= f;</span>
+        }
+<span class="fc" id="L663">        return v;</span>
+    }
+
+    /// True for a series drawn on its stack base (an area or a bar), which a stack group lifts
+    /// and whose layer shrinks with the fraction it is shown while it fades; false for marks
+    /// that keep their own values (scatter, error bars, candles, boxes).
+    ///
+    /// #### Returns
+    ///
+    /// false by default
+    protected boolean consumesStackBase() {
+<span class="fc" id="L674">        return false;</span>
+    }
+
+    // the interpolated value without the visibility weighting of a fading stack layer
+    private double rawAnimatedY(ChartContext ctx, int i) {
+<span class="fc bfc" id="L679" title="All 2 branches covered.">        double t = ctx == null ? 1 : ctx.getProgress();</span>
+<span class="fc" id="L680">        double target = ys[i];</span>
+<span class="fc bfc" id="L681" title="All 4 branches covered.">        if (fromY == null || t &gt;= 1) {</span>
+<span class="fc" id="L682">            return target;</span>
+        }
+<span class="fc" id="L684">        int j = fromSlot(i);</span>
+<span class="fc bfc" id="L685" title="All 2 branches covered.">        return j &lt; 0 ? target : lerp(entryStart(ctx, fromY[j]), target, t);</span>
+    }
+
+    // where an entering value starts: v, moved onto the visible range of the value axis
+    private double entryStart(ChartContext ctx, double v) {
+<span class="pc bpc" id="L690" title="1 of 4 branches missed.">        if (!entering || ctx == null) {</span>
+<span class="fc" id="L691">            return v;</span>
+        }
+<span class="fc" id="L693">        Axis a = ctx.getValueAxis(this);</span>
+<span class="pc bpc" id="L694" title="1 of 2 branches missed.">        if (a == null) {</span>
+<span class="nc" id="L695">            return v;</span>
+        }
+<span class="fc" id="L697">        double lo = Math.min(a.getVisibleMin(), a.getVisibleMax());</span>
+<span class="fc" id="L698">        double hi = Math.max(a.getVisibleMin(), a.getVisibleMax());</span>
+<span class="pc bpc" id="L699" title="1 of 2 branches missed.">        if (!(lo &lt;= hi)) { //NOPMD LogicInversion - also true for a NaN bound</span>
+<span class="nc" id="L700">            return v;</span>
+        }
+        // raised onto an axis that starts above it; lowered only from the zero an entry grows
+        // out of (an axis of negative values), never from a painted stack a layer is added onto,
+        // which the axis is still growing to show
+<span class="fc bfc" id="L705" title="All 2 branches covered.">        if (v &lt; lo) {</span>
+<span class="fc" id="L706">            return lo;</span>
+        }
+<span class="pc bpc" id="L708" title="1 of 4 branches missed.">        return v &gt; hi &amp;&amp; v == 0 ? hi : v; //NOPMD CompareDoubles - the exact zero of an entry</span>
+    }
+
+    // the slot of fromY that point i animates from, or -1 for none. Matched by x when the
+    // old and new data are both ascending, so a point that slid one place left (setMaxPoints) keeps
+    // its own old value instead of taking its neighbour's; a new x starts from the old point just
+    // before it, so an appended point grows out of the previous last point instead of snapping in.
+    private int fromSlot(int i) {
+<span class="fc bfc" id="L716" title="All 2 branches covered.">        if (fromY == null) {</span>
+<span class="fc" id="L717">            return -1;</span>
+        }
+<span class="pc bpc" id="L719" title="1 of 4 branches missed.">        if (fromX == null || !isAscending()) {</span>
+<span class="fc bfc" id="L720" title="All 2 branches covered.">            if (fromMap != null) {</span>
+<span class="fc bfc" id="L721" title="All 2 branches covered.">                return i &lt; fromMap.length ? fromMap[i] : -1;</span>
+            }
+<span class="fc bfc" id="L723" title="All 2 branches covered.">            return i &lt; fromY.length ? i : -1;</span>
+        }
+<span class="fc" id="L725">        int n = fromX.length;</span>
+<span class="pc bpc" id="L726" title="1 of 2 branches missed.">        if (n == 0) {</span>
+<span class="nc" id="L727">            return -1;</span>
+        }
+<span class="fc" id="L729">        double x = xs[i];</span>
+<span class="fc" id="L730">        int lo = 0;</span>
+<span class="fc" id="L731">        int hi = n;</span>
+<span class="fc bfc" id="L732" title="All 2 branches covered.">        while (lo &lt; hi) {</span>
+<span class="fc" id="L733">            int mid = (lo + hi) &gt;&gt;&gt; 1;</span>
+<span class="fc bfc" id="L734" title="All 2 branches covered.">            if (fromX[mid] &lt; x) {</span>
+<span class="fc" id="L735">                lo = mid + 1;</span>
+            } else {
+<span class="fc" id="L737">                hi = mid;</span>
+            }
+<span class="fc" id="L739">        }</span>
+<span class="pc bpc" id="L740" title="1 of 4 branches missed.">        if (lo &lt; n &amp;&amp; fromX[lo] == x) {</span>
+<span class="fc" id="L741">            return lo;</span>
+        }
+<span class="pc bpc" id="L743" title="1 of 2 branches missed.">        return lo &gt; 0 ? lo - 1 : 0;</span>
+    }
+
+    /// Extra channel `channel` of point `i` as shown in the current frame. It moves with the
+    /// point's animated value and, like it, from where the last transition started, matched by x;
+    /// so a change to one point leaves every other point still. A point with no earlier state
+    /// (the series' entry) grows out of its own value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ctx`: the drawing context, or null for the settled value
+    ///
+    /// - `channel`: the extra channel
+    ///
+    /// - `i`: the point index
+    ///
+    /// #### Returns
+    ///
+    /// the channel value for this frame
+    public double animatedAux(ChartContext ctx, int channel, int i) {
+<span class="fc bfc" id="L763" title="All 2 branches covered.">        double t = ctx == null ? 1 : ctx.getProgress();</span>
+<span class="fc" id="L764">        double target = aux[channel][i];</span>
+<span class="pc bpc" id="L765" title="1 of 6 branches missed.">        if (fromY == null || t &gt;= 1 || isGap(target)) {</span>
+<span class="fc" id="L766">            return target;</span>
+        }
+<span class="fc bfc" id="L768" title="All 2 branches covered.">        if (!isAuxRelative(channel)) {</span>
+            // an absolute channel (a bubble size) has no relation to y: a matched point tweens
+            // its own old value, a new point (and every point of a first appearance) grows from zero
+<span class="fc" id="L771">            int j = fromSlot(i);</span>
+<span class="fc bfc" id="L772" title="All 2 branches covered.">            if (fromAux == null) {</span>
+<span class="fc" id="L773">                return lerp(0, target, t);</span>
+            }
+<span class="pc bpc" id="L775" title="1 of 6 branches missed.">            if (j &lt; 0 || fromX != null &amp;&amp; fromX[j] != xs[i]) { //NOPMD CompareDoubles - exact x match intended</span>
+<span class="fc" id="L776">                return lerp(0, target, t);</span>
+            }
+<span class="pc bpc" id="L778" title="1 of 2 branches missed.">            double f = j &gt;= fromAux[channel].length ? Double.NaN : fromAux[channel][j];</span>
+<span class="pc bpc" id="L779" title="1 of 2 branches missed.">            return isGap(f) ? target : lerp(f, target, t);</span>
+        }
+<span class="fc" id="L781">        double y = ys[i];</span>
+<span class="fc" id="L782">        double off = target - y;</span>
+<span class="pc bpc" id="L783" title="1 of 2 branches missed.">        if (isGap(off)) {</span>
+<span class="nc" id="L784">            return target;</span>
+        }
+<span class="fc" id="L786">        double ay = rawAnimatedY(ctx, i);</span>
+<span class="fc" id="L787">        int j = fromSlot(i);</span>
+<span class="fc" id="L788">        double from = 0;</span>
+<span class="pc bpc" id="L789" title="2 of 6 branches missed.">        if (fromAux != null &amp;&amp; j &gt;= 0 &amp;&amp; j &lt; fromAux[channel].length) {</span>
+<span class="fc" id="L790">            double f = fromAux[channel][j];</span>
+<span class="pc bpc" id="L791" title="1 of 2 branches missed.">            if (!isGap(f)) {</span>
+<span class="fc" id="L792">                from = f;</span>
+            }
+        }
+<span class="fc" id="L795">        return ay + lerp(from, off, t);</span>
+    }
+
+    /// True when extra channel `channel` is a value on the y scale (a high, a low, a quartile)
+    /// and so animates as an offset from the point's value; false for a channel of its own
+    /// scale, such as a bubble size, which animates by itself.
+    ///
+    /// #### Parameters
+    ///
+    /// - `channel`: the extra channel
+    ///
+    /// #### Returns
+    ///
+    /// true by default
+    protected boolean isAuxRelative(int channel) {
+<span class="fc" id="L810">        return true;</span>
+    }
+
+    /// The stacked base shown at `i` in the current frame.
+    public double animatedBase(ChartContext ctx, int i) {
+<span class="pc bpc" id="L815" title="1 of 2 branches missed.">        double t = ctx == null ? 1 : ctx.getProgress();</span>
+<span class="pc bpc" id="L816" title="1 of 4 branches missed.">        if (t &gt;= 1 || fromBase == null) {</span>
+<span class="fc" id="L817">            return getBase(i);</span>
+        }
+        // tweened from the base as painted when the change began to the settled one, with the
+        // same progress as the layers below (animatedY), so a fade, a removed layer or a new
+        // group all slide instead of snapping
+<span class="fc" id="L822">        double target = targetBase(i);</span>
+<span class="fc" id="L823">        int j = fromSlot(i);</span>
+<span class="pc bpc" id="L824" title="2 of 4 branches missed.">        return j &lt; 0 || j &gt;= fromBase.length ? target : lerp(entryStart(ctx, fromBase[j]), target, t);</span>
+    }
+
+    /// The base point `i` settles on once the running transition ends: the stack of the earlier
+    /// layers weighted by the fraction each ends at, or [#getBase(int)] outside a stack group.
+    /// A series whose base is its own data (a range bar's start, a waterfall's running total)
+    /// overrides this to answer that, so the tween ends exactly where the settled value is.
+    ///
+    /// - `i`: the point index
+    ///
+    /// #### Returns
+    ///
+    /// the settled base
+    protected double targetBase(int i) {
+<span class="fc bfc" id="L838" title="All 2 branches covered.">        return stackGroup == null ? getBase(i) : stackBase(true, i);</span>
+    }
+
+    // the stack under point i as painted in the current frame: each earlier layer's drawn value
+    private double paintedStackBase(ChartContext ctx, int i) {
+<span class="fc" id="L843">        double x = xs[i];</span>
+<span class="pc bpc" id="L844" title="2 of 4 branches missed.">        if (stackGroup == null || isGap(x)) {</span>
+<span class="nc" id="L845">            return getBase(i);</span>
+        }
+<span class="pc bpc" id="L847" title="1 of 2 branches missed.">        boolean negative = ys[i] &lt; 0;</span>
+<span class="fc" id="L848">        double sum = 0;</span>
+<span class="pc bpc" id="L849" title="1 of 2 branches missed.">        for (Series o : getChart().getSeries()) {</span>
+<span class="fc bfc" id="L850" title="All 2 branches covered.">            if (o == this) { //NOPMD CompareObjectsWithEquals - identity of the same instance is intended</span>
+<span class="fc" id="L851">                break;</span>
+            }
+<span class="pc bpc" id="L853" title="2 of 4 branches missed.">            if (o instanceof XYSeries &amp;&amp; ((XYSeries) o).consumesStackBase()) {</span>
+<span class="fc" id="L854">                XYSeries xo = (XYSeries) o;</span>
+<span class="pc bpc" id="L855" title="2 of 4 branches missed.">                if (stackGroup.equals(xo.stackGroup) &amp;&amp; xo.isSecondaryAxis() == isSecondaryAxis()) {</span>
+<span class="pc bpc" id="L856" title="2 of 4 branches missed.">                    int j = i &lt; xo.count &amp;&amp; xo.xs[i] == x ? i : xo.indexOfX(x);</span>
+<span class="pc bpc" id="L857" title="4 of 8 branches missed.">                    if (j &gt;= 0 &amp;&amp; !isGap(xo.ys[j]) &amp;&amp; (xo.ys[j] &lt; 0) == negative) {</span>
+<span class="fc" id="L858">                        double v = xo.paintedAtStart(ctx, j);</span>
+<span class="pc bpc" id="L859" title="1 of 2 branches missed.">                        if (!isGap(v)) {</span>
+<span class="fc" id="L860">                            sum += v;</span>
+                        }
+                    }
+                }
+            }
+<span class="fc" id="L865">        }</span>
+<span class="fc" id="L866">        return sum;</span>
+    }
+
+    // what point i of this layer draws at the start of the transition about to run: the value
+    // snapshotted by the chart's beginChange when there is one. The last context still carries
+    // the previous transition's progress, which applied to the new snapshot answers neither the
+    // old frame nor the new one
+    private double paintedAtStart(ChartContext ctx, int i) {
+<span class="fc" id="L874">        int j = fromSlot(i);</span>
+<span class="pc bpc" id="L875" title="3 of 6 branches missed.">        if (fromPainted != null &amp;&amp; j &gt;= 0 &amp;&amp; j &lt; fromPainted.length) {</span>
+<span class="fc" id="L876">            return fromPainted[j];</span>
+        }
+<span class="nc" id="L878">        return animatedY(ctx, i);</span>
+    }
+
+    /// True for a series whose base is its own data (a range bar's start, a waterfall's running
+    /// total) rather than a stack: it is drawn from that base but is no layer of a stack.
+    ///
+    /// #### Returns
+    ///
+    /// false by default
+    protected boolean hasOwnBase() {
+<span class="fc" id="L888">        return false;</span>
+    }
+
+    @Override
+    protected void captureTransitionStart() {
+<span class="pc bpc" id="L893" title="1 of 2 branches missed.">        ChartContext ctx = getChart() == null ? null : getChart().getLastContext();</span>
+<span class="fc" id="L894">        double[] fy = new double[count];</span>
+<span class="fc" id="L895">        double[] fb = new double[count];</span>
+<span class="fc bfc" id="L896" title="All 2 branches covered.">        double[] fp = consumesStackBase() ? new double[count] : null;</span>
+<span class="fc bfc" id="L897" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L898">            fy[i] = rawAnimatedY(ctx, i);</span>
+<span class="fc" id="L899">            fb[i] = animatedBase(ctx, i);</span>
+<span class="fc bfc" id="L900" title="All 2 branches covered.">            if (fp != null) {</span>
+<span class="fc" id="L901">                fp[i] = animatedY(ctx, i);</span>
+            }
+        }
+<span class="fc" id="L904">        double[][] fa = null;</span>
+<span class="fc bfc" id="L905" title="All 2 branches covered.">        if (aux != null) {</span>
+<span class="fc" id="L906">            fa = new double[aux.length][count];</span>
+<span class="fc bfc" id="L907" title="All 2 branches covered.">            for (int k = 0; k &lt; aux.length; k++) {</span>
+<span class="fc bfc" id="L908" title="All 2 branches covered.">                for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L909">                    double a = animatedAux(ctx, k, i);</span>
+<span class="fc bfc" id="L910" title="All 2 branches covered.">                    fa[k][i] = isAuxRelative(k) ? a - fy[i] : a;</span>
+                }
+            }
+        }
+<span class="fc" id="L914">        double[] fx = null;</span>
+<span class="fc bfc" id="L915" title="All 2 branches covered.">        if (isAscending()) {</span>
+<span class="fc" id="L916">            fx = new double[count];</span>
+<span class="fc" id="L917">            System.arraycopy(xs, 0, fx, 0, count);</span>
+        }
+<span class="fc" id="L919">        fromY = fy;</span>
+<span class="fc" id="L920">        entering = false;</span>
+<span class="fc" id="L921">        fromX = fx;</span>
+<span class="fc" id="L922">        fromAux = fa;</span>
+<span class="fc" id="L923">        fromBase = fb;</span>
+<span class="fc" id="L924">        fromPainted = fp;</span>
+<span class="fc" id="L925">        fromMap = null;</span>
+<span class="fc" id="L926">    }</span>
+
+    @Override
+    protected void transitionEnded() {
+<span class="fc" id="L930">        entering = false;</span>
+<span class="fc" id="L931">        fromY = null;</span>
+<span class="fc" id="L932">        fromX = null;</span>
+<span class="fc" id="L933">        fromAux = null;</span>
+<span class="fc" id="L934">        fromBase = null;</span>
+<span class="fc" id="L935">        fromPainted = null;</span>
+<span class="fc" id="L936">        fromMap = null;</span>
+<span class="fc" id="L937">    }</span>
+
+    @Override
+    protected void captureEntryStart() {
+<span class="fc" id="L941">        fromY = new double[count];</span>
+<span class="fc" id="L942">        entering = true;</span>
+<span class="fc" id="L943">        fromX = null;</span>
+<span class="fc" id="L944">        fromAux = null;</span>
+<span class="fc" id="L945">        fromMap = null;</span>
+        // the chart's first entry grows the whole stack out of zero together; a series added
+        // to a chart already shown rests on the lower layers as painted and only its own value
+        // grows from zero, so it never dips into the stack below it
+<span class="fc" id="L949">        double[] fb = new double[count];</span>
+<span class="fc" id="L950">        Chart c = getChart();</span>
+<span class="pc bpc" id="L951" title="1 of 2 branches missed.">        ChartContext ctx = c == null ? null : c.getLastContext();</span>
+<span class="pc bpc" id="L952" title="1 of 6 branches missed.">        if (ctx != null &amp;&amp; stackGroup != null &amp;&amp; consumesStackBase()) {</span>
+<span class="fc bfc" id="L953" title="All 2 branches covered.">            for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L954">                fb[i] = paintedStackBase(ctx, i);</span>
+            }
+        }
+<span class="fc" id="L957">        fromBase = fb;</span>
+<span class="fc bfc" id="L958" title="All 2 branches covered.">        fromPainted = consumesStackBase() ? new double[count] : null;</span>
+<span class="fc" id="L959">    }</span>
+
+    @Override
+    public double[] getXBounds() {
+<span class="pc bpc" id="L963" title="1 of 2 branches missed.">        if (count == 0) {</span>
+<span class="nc" id="L964">            return null;</span>
+        }
+<span class="fc" id="L966">        double min = Double.MAX_VALUE;</span>
+<span class="fc" id="L967">        double max = -Double.MAX_VALUE;</span>
+<span class="fc bfc" id="L968" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L969">            double x = xs[i];</span>
+            // one NaN x would turn the whole min/max into NaN and drop the series from the axis
+<span class="fc bfc" id="L971" title="All 2 branches covered.">            if (isGap(x)) {</span>
+<span class="fc" id="L972">                continue;</span>
+            }
+<span class="fc" id="L974">            min = Math.min(min, x);</span>
+<span class="fc" id="L975">            max = Math.max(max, x);</span>
+        }
+<span class="pc bpc" id="L977" title="1 of 2 branches missed.">        return min &gt; max ? null : new double[]{min, max};</span>
+    }
+
+    @Override
+    public double[] getXBoundsWithin(double maxX) {
+<span class="fc" id="L982">        double min = Double.MAX_VALUE;</span>
+<span class="fc" id="L983">        double max = -Double.MAX_VALUE;</span>
+<span class="fc bfc" id="L984" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L985">            double x = xs[i];</span>
+<span class="pc bpc" id="L986" title="1 of 4 branches missed.">            if (isGap(x) || x &gt; maxX) {</span>
+<span class="fc" id="L987">                continue;</span>
+            }
+<span class="fc" id="L989">            min = Math.min(min, x);</span>
+<span class="fc" id="L990">            max = Math.max(max, x);</span>
+        }
+<span class="pc bpc" id="L992" title="1 of 2 branches missed.">        return min &gt; max ? null : new double[]{min, max};</span>
+    }
+
+    @Override
+    public double[] getYBounds() {
+<span class="fc" id="L997">        double min = Double.MAX_VALUE;</span>
+<span class="fc" id="L998">        double max = -Double.MAX_VALUE;</span>
+<span class="fc" id="L999">        boolean any = false;</span>
+<span class="fc bfc" id="L1000" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L1001">            double v = ys[i];</span>
+<span class="fc bfc" id="L1002" title="All 2 branches covered.">            if (isGap(v)) {</span>
+<span class="fc" id="L1003">                continue;</span>
+            }
+            // a mark that keeps its own values is drawn at them, never lifted by the stack
+<span class="pc bpc" id="L1006" title="1 of 4 branches missed.">            double b = consumesStackBase() || hasOwnBase() ? getBase(i) : 0;</span>
+<span class="pc bpc" id="L1007" title="1 of 2 branches missed.">            if (isGap(b)) {</span>
+<span class="nc" id="L1008">                continue;</span>
+            }
+<span class="fc" id="L1010">            min = Math.min(min, Math.min(b, b + v));</span>
+<span class="fc" id="L1011">            max = Math.max(max, Math.max(b, b + v));</span>
+<span class="fc" id="L1012">            any = true;</span>
+        }
+<span class="pc bpc" id="L1014" title="1 of 2 branches missed.">        if (!any) {</span>
+<span class="nc" id="L1015">            return null;</span>
+        }
+<span class="pc bpc" id="L1017" title="1 of 6 branches missed.">        if (stackGroup == null || (!consumesStackBase() &amp;&amp; !hasOwnBase())) {</span>
+            // a lone series should not drag the axis to 0 unless the chart asks for it, and a
+            // mark in a stack group that is no layer of it is drawn at its own values
+<span class="fc" id="L1020">            min = Double.MAX_VALUE;</span>
+<span class="fc" id="L1021">            max = -Double.MAX_VALUE;</span>
+<span class="fc bfc" id="L1022" title="All 2 branches covered.">            for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L1023">                double v = ys[i];</span>
+<span class="fc bfc" id="L1024" title="All 2 branches covered.">                if (!isGap(v)) {</span>
+<span class="fc" id="L1025">                    min = Math.min(min, v);</span>
+<span class="fc" id="L1026">                    max = Math.max(max, v);</span>
+                }
+            }
+        }
+<span class="fc" id="L1030">        return new double[]{min, max};</span>
+    }
+
+    /// The smallest gap between neighbouring x values, the width of one bar or candle slot;
+    /// 1 when there are fewer than two points, which is a category band.
+    public double getMinXSpacing() {
+        // computed once per change to the data: paint asks for it every frame
+<span class="fc bfc" id="L1037" title="All 2 branches covered.">        if (minXSpacing &gt; 0) {</span>
+<span class="fc" id="L1038">            return minXSpacing;</span>
+        }
+<span class="fc" id="L1040">        double[] v = xs;</span>
+<span class="fc" id="L1041">        int n = count;</span>
+<span class="fc bfc" id="L1042" title="All 2 branches covered.">        if (!isAscending()) {</span>
+            // descending or unsorted x (or one with gaps) still has slots as wide as the
+            // closest two distinct values; sort a copy of the finite ones to find them
+<span class="pc bpc" id="L1045" title="1 of 4 branches missed.">            if (spacingBuffer == null || spacingBuffer.length &lt; count) {</span>
+<span class="fc" id="L1046">                spacingBuffer = new double[count];</span>
+            }
+<span class="fc" id="L1048">            n = 0;</span>
+<span class="fc bfc" id="L1049" title="All 2 branches covered.">            for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc bfc" id="L1050" title="All 2 branches covered.">                if (!isGap(xs[i])) {</span>
+<span class="fc" id="L1051">                    spacingBuffer[n++] = xs[i];</span>
+                }
+            }
+<span class="fc bfc" id="L1054" title="All 2 branches covered.">            for (int i = n; i &lt; spacingBuffer.length; i++) {</span>
+<span class="fc" id="L1055">                spacingBuffer[i] = Double.MAX_VALUE;</span>
+            }
+<span class="fc" id="L1057">            Arrays.sort(spacingBuffer);</span>
+<span class="fc" id="L1058">            v = spacingBuffer;</span>
+        }
+<span class="fc" id="L1060">        double m = Double.MAX_VALUE;</span>
+<span class="fc bfc" id="L1061" title="All 2 branches covered.">        for (int i = 1; i &lt; n; i++) {</span>
+<span class="fc" id="L1062">            double d = v[i] - v[i - 1];</span>
+<span class="pc bpc" id="L1063" title="1 of 4 branches missed.">            if (d &gt; 0 &amp;&amp; d &lt; m) {</span>
+<span class="fc" id="L1064">                m = d;</span>
+            }
+        }
+<span class="fc bfc" id="L1067" title="All 2 branches covered.">        minXSpacing = m == Double.MAX_VALUE ? 1 : m;</span>
+<span class="fc" id="L1068">        return minXSpacing;</span>
+    }
+
+    // 0 until getMinXSpacing computes it; reset by every change to the data
+    private double minXSpacing;
+    private double[] spacingBuffer;
+
+    /// First index whose x is at or after `x`, for culling points outside the viewport.
+    protected int lowerBound(double x) {
+<span class="fc" id="L1077">        int lo = 0;</span>
+<span class="fc" id="L1078">        int hi = count;</span>
+<span class="fc bfc" id="L1079" title="All 2 branches covered.">        while (lo &lt; hi) {</span>
+<span class="fc" id="L1080">            int mid = (lo + hi) &gt;&gt;&gt; 1;</span>
+<span class="fc bfc" id="L1081" title="All 2 branches covered.">            if (xs[mid] &lt; x) {</span>
+<span class="fc" id="L1082">                lo = mid + 1;</span>
+            } else {
+<span class="fc" id="L1084">                hi = mid;</span>
+            }
+<span class="fc" id="L1086">        }</span>
+<span class="fc" id="L1087">        return lo;</span>
+    }
+
+    /// The index range `{from, to}` (inclusive) worth painting: the visible points plus one
+    /// neighbour each side so lines run to the plot edge. Data whose x values are not
+    /// ascending (a scatter filled in any order) cannot be binary searched, so every point is
+    /// in range then.
+    ///
+    /// The array is reused by the next call on this series, so read it before calling again.
+    protected int[] visibleRange(ChartContext ctx) {
+<span class="fc" id="L1097">        int[] out = rangeBuf;</span>
+<span class="pc bpc" id="L1098" title="1 of 2 branches missed.">        if (count == 0) {</span>
+<span class="nc" id="L1099">            out[0] = 0;</span>
+<span class="nc" id="L1100">            out[1] = -1;</span>
+<span class="nc" id="L1101">            return out;</span>
+        }
+<span class="fc bfc" id="L1103" title="All 2 branches covered.">        if (!isAscending()) {</span>
+<span class="fc" id="L1104">            out[0] = 0;</span>
+<span class="fc" id="L1105">            out[1] = count - 1;</span>
+<span class="fc" id="L1106">            return out;</span>
+        }
+<span class="fc" id="L1108">        double lo = ctx.getXAxis().getVisibleMin();</span>
+<span class="fc" id="L1109">        double hi = ctx.getXAxis().getVisibleMax();</span>
+<span class="fc" id="L1110">        out[0] = Math.max(0, lowerBound(lo) - 1);</span>
+<span class="fc" id="L1111">        out[1] = Math.min(count - 1, lowerBound(hi));</span>
+<span class="fc" id="L1112">        return out;</span>
+    }
+
+    // visibleRange's result, reused so painting a frame allocates nothing
+<span class="fc" id="L1116">    private final int[] rangeBuf = new int[2];</span>
+
+    /// The screen position of point `i` along one direction, relative to the chart like
+    /// `ChartPoint.getScreenX()`, without allocating a point.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ctx`: the frame
+    ///
+    /// - `i`: the point index
+    ///
+    /// - `vertical`: true for the y coordinate, false for x
+    ///
+    /// #### Returns
+    ///
+    /// the coordinate in pixels
+    public int screenPosition(ChartContext ctx, int i, boolean vertical) {
+<span class="fc" id="L1133">        double top = paintedTop(ctx, i);</span>
+<span class="fc bfc" id="L1134" title="All 2 branches covered.">        if (vertical) {</span>
+<span class="fc" id="L1135">            return (int) ctx.screenY(this, xs[i], top) - ctx.getOriginY();</span>
+        }
+<span class="fc" id="L1137">        return (int) ctx.screenX(this, xs[i], top) - ctx.getOriginX();</span>
+    }
+
+    /// The index of the point with a y value whose screen position along one direction is
+    /// nearest `pos`, scanning every point; for data that is not ascending. Allocates nothing,
+    /// as it runs on every pointer move.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ctx`: the frame
+    ///
+    /// - `pos`: the pointer coordinate, relative to the chart
+    ///
+    /// - `vertical`: true to compare y coordinates, false for x
+    ///
+    /// #### Returns
+    ///
+    /// the index, or -1 when no point has a value
+    public int nearestScreenIndex(ChartContext ctx, int pos, boolean vertical) {
+<span class="fc" id="L1156">        int best = -1;</span>
+<span class="fc" id="L1157">        int bestD = Integer.MAX_VALUE;</span>
+<span class="fc bfc" id="L1158" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc bfc" id="L1159" title="All 2 branches covered.">            if (isGapAt(i)) {</span>
+<span class="fc" id="L1160">                continue;</span>
+            }
+<span class="fc" id="L1162">            int d = Math.abs(screenPosition(ctx, i, vertical) - pos);</span>
+<span class="fc bfc" id="L1163" title="All 2 branches covered.">            if (d &lt; bestD) {</span>
+<span class="fc" id="L1164">                bestD = d;</span>
+<span class="fc" id="L1165">                best = i;</span>
+            }
+        }
+<span class="fc" id="L1168">        return best;</span>
+    }
+
+    // where point i is drawn in this frame, so a hover finds what is on screen mid transition
+    private double paintedTop(ChartContext ctx, int i) {
+<span class="pc bpc" id="L1173" title="1 of 4 branches missed.">        if (!consumesStackBase() &amp;&amp; !hasOwnBase()) {</span>
+<span class="fc" id="L1174">            return animatedY(ctx, i);</span>
+        }
+<span class="fc" id="L1176">        return animatedBase(ctx, i) + animatedY(ctx, i);</span>
+    }
+
+    @Override
+    public ChartPoint hitTest(ChartContext ctx, int x, int y, int radius) {
+<span class="fc" id="L1181">        int[] r = visibleRange(ctx);</span>
+<span class="fc" id="L1182">        int best = -1;</span>
+<span class="fc" id="L1183">        double bestD = (double) radius * radius;</span>
+<span class="fc" id="L1184">        int ox = ctx.getOriginX();</span>
+<span class="fc" id="L1185">        int oy = ctx.getOriginY();</span>
+<span class="fc bfc" id="L1186" title="All 2 branches covered.">        for (int i = r[0]; i &lt;= r[1]; i++) {</span>
+<span class="fc" id="L1187">            double v = ys[i];</span>
+<span class="pc bpc" id="L1188" title="1 of 4 branches missed.">            if (isGap(v) || isGap(xs[i])) {</span>
+<span class="fc" id="L1189">                continue;</span>
+            }
+<span class="fc" id="L1191">            double top = paintedTop(ctx, i);</span>
+<span class="fc" id="L1192">            double dx = ctx.screenX(this, xs[i], top) - ox - x;</span>
+<span class="fc" id="L1193">            double dy = ctx.screenY(this, xs[i], top) - oy - y;</span>
+<span class="fc" id="L1194">            double d = dx * dx + dy * dy;</span>
+<span class="fc bfc" id="L1195" title="All 2 branches covered.">            if (d &lt;= bestD) {</span>
+<span class="fc" id="L1196">                bestD = d;</span>
+<span class="fc" id="L1197">                best = i;</span>
+            }
+        }
+<span class="fc bfc" id="L1200" title="All 2 branches covered.">        return best &lt; 0 ? null : getPoint(ctx, best);</span>
+    }
+
+    @Override
+    public void collectTableRows(List&lt;String[]&gt; rows) {
+<span class="fc" id="L1205">        Chart c = getChart();</span>
+<span class="fc bfc" id="L1206" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc bfc" id="L1207" title="All 2 branches covered.">            if (isGapAt(i)) {</span>
+                // a gap has no value to read out; a row of NaN would be noise
+<span class="fc" id="L1209">                continue;</span>
+            }
+<span class="pc bpc" id="L1211" title="1 of 2 branches missed.">            String item = c == null ? Axis.formatNumber(xs[i], 2) : c.getXAxis().format(xs[i], 0);</span>
+<span class="fc" id="L1212">            rows.add(new String[]{getName(), item, tableValue(i)});</span>
+        }
+<span class="fc" id="L1214">    }</span>
+
+    /// The text of point `i` in the accessible data table.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the point index
+    ///
+    /// #### Returns
+    ///
+    /// the formatted value
+    protected String tableValue(int i) {
+<span class="fc" id="L1226">        return formatValue(null, ys[i]);</span>
+    }
+
+    @Override
+    public int getPointCount() {
+<span class="fc" id="L1231">        return count;</span>
+    }
+
+    @Override
+    public ChartPoint getPoint(ChartContext ctx, int index) {
+<span class="pc bpc" id="L1236" title="2 of 4 branches missed.">        if (index &lt; 0 || index &gt;= count) {</span>
+<span class="nc" id="L1237">            return null;</span>
+        }
+<span class="fc" id="L1239">        double top = paintedTop(ctx, index);</span>
+<span class="fc" id="L1240">        int sx = (int) ctx.screenX(this, xs[index], top) - ctx.getOriginX();</span>
+<span class="fc" id="L1241">        int sy = (int) ctx.screenY(this, xs[index], top) - ctx.getOriginY();</span>
+<span class="fc" id="L1242">        return new ChartPoint(this, index, xs[index], ys[index], sx, sy, null);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

@@ -1,0 +1,306 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DocumentEditor.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">DocumentEditor.java</span></div><h1>DocumentEditor.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.layouts.Layout;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// A `DocumentView` with its embedded components alive: each component box on screen holds a
+/// real Codename One component, made by the factory `EmbeddedComponents` has for its type,
+/// that the user can tap, drag and type into.
+///
+/// ```java
+/// DocumentModel model = new DocumentModel(new Document());
+/// model.insertBlock(0, new Paragraph(model.newId('p'), RichText.of(&quot;Quarterly review&quot;)));
+/// DocumentEditor editor = new DocumentEditor(model);
+/// Form form = new Form(&quot;Editor&quot;, new BorderLayout());
+/// form.add(BorderLayout.CENTER, editor);
+/// form.show();
+/// ```
+///
+/// Only the components in view exist. One that scrolls out of view, or is replaced by an edit,
+/// first gives its state back to the model through its factory, as an undoable edit; call
+/// `commitComponents` before saving to collect the state of those still showing.
+public class DocumentEditor extends Container {
+    private final DocumentView view;
+<span class="fc" id="L53">    private final Map&lt;String, Peer&gt; peers = new HashMap&lt;String, Peer&gt;();</span>
+    private boolean syncing;
+
+    /// A live component and the embedded component it shows.
+    private static final class Peer {
+        final Component component;
+        EmbeddedComponent embedded;
+        final String paragraphId;
+        final int offset;
+<span class="fc" id="L62">        final int[] bounds = new int[4];</span>
+
+<span class="fc" id="L64">        Peer(Component component, EmbeddedComponent embedded, String paragraphId, int offset) {</span>
+<span class="fc" id="L65">            this.component = component;</span>
+<span class="fc" id="L66">            this.embedded = embedded;</span>
+<span class="fc" id="L67">            this.paragraphId = paragraphId;</span>
+<span class="fc" id="L68">            this.offset = offset;</span>
+<span class="fc" id="L69">        }</span>
+    }
+
+    /// Places the view over the whole container and every peer over its box.
+<span class="fc" id="L73">    private final class EditorLayout extends Layout {</span>
+        @Override
+        public void layoutContainer(Container parent) {
+<span class="fc" id="L76">            view.setX(0);</span>
+<span class="fc" id="L77">            view.setY(0);</span>
+<span class="fc" id="L78">            view.setWidth(parent.getLayoutWidth());</span>
+<span class="fc" id="L79">            view.setHeight(parent.getLayoutHeight());</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">            for (Peer p : peers.values()) {</span>
+<span class="fc" id="L81">                p.component.setX(p.bounds[0]);</span>
+<span class="fc" id="L82">                p.component.setY(p.bounds[1]);</span>
+<span class="fc" id="L83">                p.component.setWidth(p.bounds[2]);</span>
+<span class="fc" id="L84">                p.component.setHeight(p.bounds[3]);</span>
+<span class="pc bpc" id="L85" title="1 of 2 branches missed.">                if (p.component instanceof Container) {</span>
+<span class="nc" id="L86">                    ((Container) p.component).layoutContainer();</span>
+                }
+<span class="fc" id="L88">            }</span>
+<span class="fc" id="L89">        }</span>
+
+        @Override
+        public Dimension getPreferredSize(Container parent) {
+<span class="nc" id="L93">            return view.getPreferredSize();</span>
+        }
+    }
+
+    /// An editor of an empty document.
+    public DocumentEditor() {
+<span class="nc" id="L99">        this(new DocumentModel());</span>
+<span class="nc" id="L100">    }</span>
+
+    /// An editor of a model.
+    ///
+    /// #### Parameters
+    ///
+    /// - `model`: the model
+    public DocumentEditor(DocumentModel model) {
+<span class="fc" id="L108">        this(new DocumentView(model));</span>
+<span class="fc" id="L109">    }</span>
+
+    /// An editor around a view, for a `DocumentView` subclass.
+    ///
+    /// #### Parameters
+    ///
+    /// - `view`: the view
+<span class="fc" id="L116">    public DocumentEditor(DocumentView view) {</span>
+<span class="fc" id="L117">        this.view = view;</span>
+<span class="fc" id="L118">        setLayout(new EditorLayout());</span>
+<span class="fc" id="L119">        setUIID(&quot;DocumentEditor&quot;);</span>
+<span class="fc" id="L120">        add(view);</span>
+<span class="fc" id="L121">        view.setViewportListener(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L124">                syncPeers();</span>
+<span class="fc" id="L125">            }</span>
+        });
+<span class="fc" id="L127">    }</span>
+
+    /// The view.
+    ///
+    /// #### Returns
+    ///
+    /// the document view
+    public DocumentView getView() {
+<span class="fc" id="L135">        return view;</span>
+    }
+
+    /// The model.
+    ///
+    /// #### Returns
+    ///
+    /// the view's model
+    public DocumentModel getModel() {
+<span class="nc" id="L144">        return view.getModel();</span>
+    }
+
+    /// The live component showing an embedded component, while it is in view.
+    ///
+    /// #### Parameters
+    ///
+    /// - `paragraphId`: the paragraph holding it
+    ///
+    /// - `offset`: its offset in the paragraph
+    ///
+    /// #### Returns
+    ///
+    /// the component, or null
+    public Component getLiveComponent(String paragraphId, int offset) {
+<span class="fc" id="L159">        Peer p = peers.get(paragraphId + &quot;@&quot; + offset);</span>
+<span class="pc bpc" id="L160" title="1 of 2 branches missed.">        return p == null ? null : p.component;</span>
+    }
+
+    /// The number of live components.
+    ///
+    /// #### Returns
+    ///
+    /// how many embedded components are alive now
+    public int getLiveComponentCount() {
+<span class="fc" id="L169">        return peers.size();</span>
+    }
+
+    @Override
+    protected void initComponent() {
+<span class="fc" id="L174">        super.initComponent();</span>
+<span class="fc" id="L175">        syncPeers();</span>
+<span class="fc" id="L176">    }</span>
+
+    @Override
+    protected void deinitialize() {
+<span class="nc" id="L180">        commitComponents();</span>
+<span class="nc" id="L181">        super.deinitialize();</span>
+<span class="nc" id="L182">    }</span>
+
+    /// Writes the state of every live component into the model.
+    public void commitComponents() {
+<span class="fc bfc" id="L186" title="All 2 branches covered.">        for (Peer p : new ArrayList&lt;Peer&gt;(peers.values())) {</span>
+<span class="fc" id="L187">            commit(p);</span>
+<span class="fc" id="L188">        }</span>
+<span class="fc" id="L189">    }</span>
+
+    private void commit(Peer p) {
+<span class="fc" id="L192">        EmbeddedComponents.Factory f = EmbeddedComponents.get(p.embedded.type);</span>
+<span class="pc bpc" id="L193" title="1 of 2 branches missed.">        if (f == null) {</span>
+<span class="nc" id="L194">            return;</span>
+        }
+<span class="fc" id="L196">        String state = f.state(p.component);</span>
+<span class="pc bpc" id="L197" title="2 of 4 branches missed.">        if (state == null || state.equals(p.embedded.state)) {</span>
+<span class="nc" id="L198">            return;</span>
+        }
+<span class="fc" id="L200">        DocumentModel m = view.getModel();</span>
+<span class="fc" id="L201">        Paragraph para = m.findParagraph(p.paragraphId);</span>
+<span class="pc bpc" id="L202" title="2 of 4 branches missed.">        if (para == null || p.offset &gt;= para.text.length()</span>
+<span class="pc bpc" id="L203" title="1 of 2 branches missed.">                || !p.embedded.equals(para.text.objectAt(p.offset))) {</span>
+<span class="nc" id="L204">            return;</span>
+        }
+<span class="fc" id="L206">        EmbeddedComponent next = p.embedded.withState(state);</span>
+        // the peer already shows the new state: it must not be taken for a stale one
+<span class="fc" id="L208">        p.embedded = next;</span>
+<span class="fc" id="L209">        boolean was = syncing;</span>
+<span class="fc" id="L210">        syncing = true;</span>
+        try {
+<span class="fc" id="L212">            m.replaceParagraph(para.withText(para.text.withObject(p.offset, next)));</span>
+        } finally {
+<span class="fc" id="L214">            syncing = was;</span>
+        }
+<span class="fc" id="L216">    }</span>
+
+    /// Creates, moves and drops live components to match what the view shows.
+    void syncPeers() {
+<span class="fc bfc" id="L220" title="All 2 branches covered.">        if (syncing) {</span>
+<span class="fc" id="L221">            return;</span>
+        }
+<span class="fc" id="L223">        syncing = true;</span>
+        try {
+<span class="fc" id="L225">            Map&lt;String, Object[]&gt; wanted = visibleComponents();</span>
+<span class="fc bfc" id="L226" title="All 2 branches covered.">            for (String key : new ArrayList&lt;String&gt;(peers.keySet())) {</span>
+<span class="fc" id="L227">                Peer p = peers.get(key);</span>
+<span class="fc" id="L228">                Object[] w = wanted.get(key);</span>
+<span class="pc bpc" id="L229" title="1 of 2 branches missed.">                if (w == null) {</span>
+                    // scrolled out of view: keep what the user did to it
+<span class="nc" id="L231">                    peers.remove(key);</span>
+<span class="nc" id="L232">                    commitLater(p);</span>
+<span class="nc" id="L233">                    removeComponent(p.component);</span>
+<span class="fc bfc" id="L234" title="All 2 branches covered.">                } else if (!p.embedded.equals(((LayoutItem) w[1]).component)) {</span>
+                    // an edit or an undo replaced it: the document wins
+<span class="fc" id="L236">                    peers.remove(key);</span>
+<span class="fc" id="L237">                    removeComponent(p.component);</span>
+                }
+<span class="fc" id="L239">            }</span>
+<span class="fc bfc" id="L240" title="All 2 branches covered.">            for (Map.Entry&lt;String, Object[]&gt; e : wanted.entrySet()) {</span>
+<span class="fc" id="L241">                LayoutItem it = (LayoutItem) e.getValue()[1];</span>
+<span class="fc" id="L242">                int page = ((Integer) e.getValue()[0]).intValue();</span>
+<span class="fc" id="L243">                Peer p = peers.get(e.getKey());</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">                if (p == null) {</span>
+<span class="fc" id="L245">                    Component c = EmbeddedComponents.create(it.component);</span>
+<span class="pc bpc" id="L246" title="1 of 2 branches missed.">                    if (c == null) {</span>
+<span class="nc" id="L247">                        continue;</span>
+                    }
+<span class="fc" id="L249">                    p = new Peer(c, it.component, it.paragraphId, it.start);</span>
+<span class="fc" id="L250">                    peers.put(e.getKey(), p);</span>
+<span class="fc" id="L251">                    addComponent(c);</span>
+                }
+<span class="fc" id="L253">                int[] b = view.itemBounds(page, it);</span>
+<span class="fc" id="L254">                System.arraycopy(b, 0, p.bounds, 0, 4);</span>
+<span class="fc" id="L255">            }</span>
+        } finally {
+<span class="fc" id="L257">            syncing = false;</span>
+        }
+<span class="fc" id="L259">        revalidateLater();</span>
+<span class="fc" id="L260">        repaint();</span>
+<span class="fc" id="L261">    }</span>
+
+<span class="fc" id="L263">    private final List&lt;Peer&gt; pending = new ArrayList&lt;Peer&gt;();</span>
+
+    private void commitLater(Peer p) {
+        // committing edits the model, which lays the view out again: not while walking peers
+<span class="nc" id="L267">        pending.add(p);</span>
+<span class="nc bnc" id="L268" title="All 2 branches missed.">        if (pending.size() == 1) {</span>
+<span class="nc" id="L269">            com.codename1.ui.Display.getInstance().callSerially(new Runnable() {</span>
+                @Override
+                public void run() {
+<span class="nc" id="L272">                    List&lt;Peer&gt; all = new ArrayList&lt;Peer&gt;(pending);</span>
+<span class="nc" id="L273">                    pending.clear();</span>
+<span class="nc bnc" id="L274" title="All 2 branches missed.">                    for (Peer q : all) {</span>
+<span class="nc" id="L275">                        commit(q);</span>
+<span class="nc" id="L276">                    }</span>
+<span class="nc" id="L277">                }</span>
+            });
+        }
+<span class="nc" id="L280">    }</span>
+
+    /// The component items on the pages in view, by key, as `{page, item}`.
+    private Map&lt;String, Object[]&gt; visibleComponents() {
+<span class="fc" id="L284">        Map&lt;String, Object[]&gt; out = new HashMap&lt;String, Object[]&gt;();</span>
+<span class="fc" id="L285">        DocumentLayout l = view.getLayout();</span>
+<span class="fc" id="L286">        int h = view.getHeight();</span>
+<span class="fc" id="L287">        int w = view.getWidth();</span>
+<span class="pc bpc" id="L288" title="2 of 4 branches missed.">        if (h &lt;= 0 || w &lt;= 0) {</span>
+<span class="nc" id="L289">            return out;</span>
+        }
+<span class="fc bfc" id="L291" title="All 2 branches covered.">        for (int page = 0; page &lt; l.getPageCount(); page++) {</span>
+<span class="fc bfc" id="L292" title="All 2 branches covered.">            for (LayoutItem it : l.getPage(page).getItems()) {</span>
+<span class="pc bpc" id="L293" title="1 of 4 branches missed.">                if (it.kind != LayoutItem.COMPONENT || it.paragraphId == null) {</span>
+<span class="nc" id="L294">                    continue;</span>
+                }
+<span class="fc" id="L296">                int[] b = view.itemBounds(page, it);</span>
+<span class="pc bpc" id="L297" title="4 of 8 branches missed.">                if (b[1] + b[3] &lt; 0 || b[1] &gt; h || b[0] + b[2] &lt; 0 || b[0] &gt; w) {</span>
+<span class="nc" id="L298">                    continue;</span>
+                }
+<span class="fc" id="L300">                out.put(it.paragraphId + &quot;@&quot; + it.start, new Object[] {Integer.valueOf(page), it});</span>
+<span class="fc" id="L301">            }</span>
+        }
+<span class="fc" id="L303">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

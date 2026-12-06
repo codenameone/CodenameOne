@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Ticks.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart.axis</a> &gt; <span class="el_source">Ticks.java</span></div><h1>Ticks.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart.axis;
+
+import com.codename1.util.MathUtil;
+
+/// &quot;Nice number&quot; tick generation: steps of 1, 2, 2.5 or 5 times a power of ten, so axis
+/// labels read as round values instead of whatever the data range happened to divide into.
+public final class Ticks {
+    private Ticks() {
+    }
+
+    /// Returns a round step close to `rough`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rough`: the unrounded step, `range / desiredTickCount`
+    ///
+    /// #### Returns
+    ///
+    /// the nice step, always positive; 1 for a degenerate input
+    public static double niceStep(double rough) {
+<span class="pc bpc" id="L43" title="2 of 4 branches missed.">        if (!(rough &gt; 0) || Double.isInfinite(rough)) { //NOPMD LogicInversion - the negated comparison is also true for NaN</span>
+<span class="nc" id="L44">            return 1;</span>
+        }
+<span class="fc" id="L46">        double exp = Math.floor(MathUtil.log10(rough));</span>
+<span class="fc" id="L47">        double base = MathUtil.pow(10, exp);</span>
+        // the tolerance keeps floating noise (0.20000000000000007) from rounding a step that is
+        // already nice up to the next one
+<span class="fc" id="L50">        double f = rough / base - 1e-9;</span>
+        double nf;
+<span class="fc bfc" id="L52" title="All 2 branches covered.">        if (f &lt;= 1) {</span>
+<span class="fc" id="L53">            nf = 1;</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        } else if (f &lt;= 2) {</span>
+<span class="fc" id="L55">            nf = 2;</span>
+<span class="fc bfc" id="L56" title="All 2 branches covered.">        } else if (f &lt;= 2.5) {</span>
+<span class="fc" id="L57">            nf = 2.5;</span>
+<span class="fc bfc" id="L58" title="All 2 branches covered.">        } else if (f &lt;= 5) {</span>
+<span class="fc" id="L59">            nf = 5;</span>
+        } else {
+<span class="fc" id="L61">            nf = 10;</span>
+        }
+<span class="fc" id="L63">        return nf * base;</span>
+    }
+
+    /// Generates ticks covering `[min, max]` with at most `maxCount` ticks.
+    ///
+    /// #### Parameters
+    ///
+    /// - `min`: the visible minimum
+    ///
+    /// - `max`: the visible maximum
+    ///
+    /// - `maxCount`: the largest number of ticks the space allows, at least 2
+    ///
+    /// #### Returns
+    ///
+    /// the tick values inside `[min, max]`, ascending
+    public static double[] linear(double min, double max, int maxCount) {
+<span class="pc bpc" id="L80" title="1 of 2 branches missed.">        if (maxCount &lt; 2) {</span>
+<span class="nc" id="L81">            maxCount = 2;</span>
+        }
+<span class="pc bpc" id="L83" title="1 of 2 branches missed.">        if (!(max &gt; min)) { //NOPMD LogicInversion - the negated comparison is also true for NaN</span>
+<span class="nc" id="L84">            return new double[]{min};</span>
+        }
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        if (Double.isInfinite(max - min)) {</span>
+            // a span past the double range has no round step; the ends are all that can be named
+<span class="fc" id="L88">            return new double[]{min, max};</span>
+        }
+<span class="fc" id="L90">        double step = niceStep((max - min) / (maxCount - 1));</span>
+        // a nice step can still yield maxCount + 1 ticks once aligned; widen until it fits
+<span class="fc" id="L92">        int guard = 0;</span>
+<span class="pc bpc" id="L93" title="3 of 4 branches missed.">        while (count(min, max, step) &gt; maxCount &amp;&amp; guard++ &lt; 8) {</span>
+<span class="nc" id="L94">            step = niceStep(step * 1.5);</span>
+        }
+<span class="pc bpc" id="L96" title="1 of 2 branches missed.">        if (count(min, max, step) &gt; maxCount) {</span>
+<span class="nc" id="L97">            return new double[]{min, max};</span>
+        }
+<span class="fc bfc" id="L99" title="All 2 branches covered.">        if (count(min, max, step) &lt; 2) {</span>
+            // a step as wide as the span can leave one round value inside it, or none
+            // (0.013..0.97 by 1). Take the next finer round step that puts two inside, and
+            // when it puts more than maxCount, the consecutive ones around the middle: still
+            // round, evenly spaced and inside, so an axis never has fewer than two labels
+<span class="fc" id="L104">            double[] finer = {step / 2, step / 4, step / 5, step / 10};</span>
+<span class="pc bpc" id="L105" title="1 of 2 branches missed.">            for (double f : finer) {</span>
+                // only a step that is itself nice: half of 2.5 is 1.25, which is not
+<span class="fc bfc" id="L107" title="All 2 branches covered.">                if (Math.abs(niceStep(f) - f) &gt; f * 1e-9) {</span>
+<span class="fc" id="L108">                    continue;</span>
+                }
+<span class="fc bfc" id="L110" title="All 2 branches covered.">                if (count(min, max, f) &gt;= 2) {</span>
+<span class="fc" id="L111">                    double[] all = fill(min, max, f);</span>
+<span class="fc bfc" id="L112" title="All 2 branches covered.">                    if (all.length &lt;= maxCount) {</span>
+<span class="fc" id="L113">                        return all;</span>
+                    }
+<span class="fc" id="L115">                    double[] out = new double[maxCount];</span>
+<span class="fc" id="L116">                    System.arraycopy(all, (all.length - maxCount) / 2, out, 0, maxCount);</span>
+<span class="fc" id="L117">                    return out;</span>
+                }
+            }
+<span class="nc" id="L120">            return new double[]{min, max};</span>
+        }
+<span class="fc" id="L122">        return fill(min, max, step);</span>
+    }
+
+    /// The decimal places needed to print every multiple of `step` exactly.
+    ///
+    /// #### Parameters
+    ///
+    /// - `step`: the tick step
+    ///
+    /// #### Returns
+    ///
+    /// 0 for integral steps, otherwise the number of significant decimals (capped at 10)
+    public static int decimalsFor(double step) {
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">        if (!(step &gt; 0)) { //NOPMD LogicInversion - the negated comparison is also true for NaN</span>
+<span class="nc" id="L136">            return 0;</span>
+        }
+<span class="fc" id="L138">        int d = 0;</span>
+<span class="fc" id="L139">        double s = step;</span>
+<span class="pc bpc" id="L140" title="1 of 4 branches missed.">        while (d &lt; 10 &amp;&amp; Math.abs(s - Math.rint(s)) &gt; 1e-9 * Math.max(1, Math.abs(s))) {</span>
+<span class="fc" id="L141">            s *= 10;</span>
+<span class="fc" id="L142">            d++;</span>
+        }
+<span class="fc" id="L144">        return d;</span>
+    }
+
+    static int count(double min, double max, double step) {
+<span class="fc" id="L148">        double first = Math.ceil(min / step - 1e-9) * step;</span>
+<span class="fc bfc" id="L149" title="All 2 branches covered.">        if (first &gt; max) {</span>
+<span class="fc" id="L150">            return 0;</span>
+        }
+<span class="fc" id="L152">        return (int) Math.floor((max - first) / step + 1e-9) + 1;</span>
+    }
+
+    static double[] fill(double min, double max, double step) {
+<span class="fc" id="L156">        int n = count(min, max, step);</span>
+<span class="fc" id="L157">        double first = Math.ceil(min / step - 1e-9) * step;</span>
+<span class="fc" id="L158">        double[] out = new double[n];</span>
+<span class="fc bfc" id="L159" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L160">            double v = first + i * step;</span>
+            // snap away floating noise such as 0.30000000000000004 and -0.0
+<span class="fc" id="L162">            v = Math.rint(v / step) * step;</span>
+<span class="fc bfc" id="L163" title="All 2 branches covered.">            if (v == 0) {</span>
+<span class="fc" id="L164">                v = 0;</span>
+            }
+<span class="fc" id="L166">            out[i] = v;</span>
+        }
+<span class="fc" id="L168">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

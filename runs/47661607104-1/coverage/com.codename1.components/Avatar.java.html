@@ -1,0 +1,320 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Avatar.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.components</a> &gt; <span class="el_source">Avatar.java</span></div><h1>Avatar.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Image;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.plaf.Style;
+
+/// A round picture of a person, or their initials on a coloured circle when there is
+/// no picture, with an optional presence dot.
+///
+/// ```java
+/// Avatar a = new Avatar(&quot;Ada Lovelace&quot;, null);   // &quot;AL&quot; on a colour from the name
+/// a.setImage(Image.createImage(200, 120, 0xff8899aa)); // a photo, cropped to a circle
+/// a.setStatusColor(0x2e7d32);                      // a green &quot;online&quot; dot
+/// ```
+///
+/// The colour of the initials circle is derived from the name, so a person keeps the
+/// same colour everywhere. The size is `setSize` millimetres (8 by default). The UIID
+/// is `Avatar`; its font, when themed, is used for the initials.
+public class Avatar extends Component {
+<span class="fc" id="L46">    private static final int[] COLORS = {</span>
+        0x5c6bc0, 0x26a69a, 0xef5350, 0xab47bc, 0xffa726, 0x42a5f5, 0x8d6e63, 0x66bb6a
+    };
+    private String personName;
+    private Image image;
+    private Image masked;
+<span class="fc" id="L52">    private int maskedFor = -1;</span>
+<span class="fc" id="L53">    private float sizeMM = 8f;</span>
+<span class="fc" id="L54">    private int statusColor = -1;</span>
+<span class="fc" id="L55">    private int ringColor = -1;</span>
+    /// Ring color that means &quot;whatever is painted behind me&quot;, resolved at paint time
+    /// from the nearest opaque ancestor. AvatarGroup uses it: a group sits on a card
+    /// or a list row far more often than on the bare form, and a ring in the form's
+    /// color vanished against such a row, letting the circles run into one another.
+    static final int RING_BEHIND = -2;
+    private String shownText;
+
+    /// An avatar with neither a name nor a picture.
+    public Avatar() {
+<span class="nc" id="L65">        this(null, null);</span>
+<span class="nc" id="L66">    }</span>
+
+    /// An avatar.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the person's name, for the initials and accessibility text
+    ///
+    /// - `image`: the picture, or null for initials
+<span class="fc" id="L75">    public Avatar(String name, Image image) {</span>
+<span class="fc" id="L76">        setUIID(Palette.uiid(this, &quot;Avatar&quot;, &quot;Container&quot;));</span>
+<span class="fc" id="L77">        this.personName = name;</span>
+<span class="fc" id="L78">        this.image = image;</span>
+<span class="fc" id="L79">    }</span>
+
+    /// The initials of a name: the first letters of its first and last words.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name
+    ///
+    /// #### Returns
+    ///
+    /// one or two upper-case letters, or an empty string
+    public static String initials(String name) {
+<span class="pc bpc" id="L91" title="1 of 2 branches missed.">        if (name == null) {</span>
+<span class="nc" id="L92">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L94">        String t = name.trim();</span>
+<span class="fc bfc" id="L95" title="All 2 branches covered.">        if (t.length() == 0) {</span>
+<span class="fc" id="L96">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L98">        int lastSpace = t.lastIndexOf(' ');</span>
+<span class="fc" id="L99">        StringBuilder b = new StringBuilder(2);</span>
+<span class="fc" id="L100">        b.append(Character.toUpperCase(t.charAt(0)));</span>
+<span class="pc bpc" id="L101" title="1 of 4 branches missed.">        if (lastSpace &gt; 0 &amp;&amp; lastSpace + 1 &lt; t.length()) {</span>
+<span class="fc" id="L102">            b.append(Character.toUpperCase(t.charAt(lastSpace + 1)));</span>
+        }
+<span class="fc" id="L104">        return b.toString();</span>
+    }
+
+    /// Sets the person's name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the person's name
+    public void setPersonName(String name) {
+<span class="nc" id="L113">        this.personName = name;</span>
+<span class="nc" id="L114">        repaint();</span>
+<span class="nc" id="L115">    }</span>
+
+    /// The person's name.
+    ///
+    /// #### Returns
+    ///
+    /// the name, or null
+    public String getPersonName() {
+<span class="nc" id="L123">        return personName;</span>
+    }
+
+    /// Replaces the initials with other short text, such as a count.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: up to three characters, or null for the initials of the name
+    public void setInitials(String text) {
+<span class="fc" id="L132">        shownText = text;</span>
+<span class="fc" id="L133">        repaint();</span>
+<span class="fc" id="L134">    }</span>
+
+    /// Sets the picture.
+    ///
+    /// #### Parameters
+    ///
+    /// - `image`: the picture, or null for initials
+    public void setImage(Image image) {
+<span class="nc" id="L142">        this.image = image;</span>
+<span class="nc" id="L143">        masked = null;</span>
+<span class="nc" id="L144">        maskedFor = -1;</span>
+<span class="nc" id="L145">        repaint();</span>
+<span class="nc" id="L146">    }</span>
+
+    /// The picture.
+    ///
+    /// #### Returns
+    ///
+    /// the picture, or null
+    public Image getImage() {
+<span class="nc" id="L154">        return image;</span>
+    }
+
+    /// Sets the diameter.
+    ///
+    /// #### Parameters
+    ///
+    /// - `millimeters`: the size in millimetres
+    public void setSize(float millimeters) {
+<span class="nc" id="L163">        sizeMM = millimeters;</span>
+<span class="nc" id="L164">        setShouldCalcPreferredSize(true);</span>
+<span class="nc" id="L165">    }</span>
+
+    /// Shows a presence dot at the bottom right.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rgb`: the dot colour, or -1 for none
+    public void setStatusColor(int rgb) {
+<span class="fc" id="L173">        statusColor = rgb;</span>
+<span class="fc" id="L174">        repaint();</span>
+<span class="fc" id="L175">    }</span>
+
+    /// Draws a ring around the avatar, as `AvatarGroup` does to separate overlapping ones.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rgb`: the ring colour, or -1 for none
+    public void setRingColor(int rgb) {
+<span class="fc" id="L183">        ringColor = rgb;</span>
+<span class="fc" id="L184">        repaint();</span>
+<span class="fc" id="L185">    }</span>
+
+    /// The colour a name's initials are drawn on.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name
+    ///
+    /// #### Returns
+    ///
+    /// an RGB colour, the same for the same name
+    public static int colorFor(String name) {
+<span class="pc bpc" id="L197" title="1 of 2 branches missed.">        if (name == null) {</span>
+<span class="nc" id="L198">            return COLORS[0];</span>
+        }
+<span class="fc" id="L200">        int h = 0;</span>
+<span class="fc bfc" id="L201" title="All 2 branches covered.">        for (int i = 0; i &lt; name.length(); i++) {</span>
+<span class="fc" id="L202">            h = h * 31 + name.charAt(i);</span>
+        }
+<span class="fc" id="L204">        return COLORS[(h &amp; 0x7fffffff) % COLORS.length];</span>
+    }
+
+    @Override
+    protected Dimension calcPreferredSize() {
+<span class="fc" id="L209">        int d = CN.convertToPixels(sizeMM);</span>
+<span class="fc" id="L210">        Style s = getStyle();</span>
+<span class="fc" id="L211">        return new Dimension(d + s.getHorizontalPadding(), d + s.getVerticalPadding());</span>
+    }
+
+    private Image maskedImage(int d) {
+<span class="pc bpc" id="L215" title="1 of 4 branches missed.">        if (masked != null &amp;&amp; maskedFor == d) {</span>
+<span class="fc" id="L216">            return masked;</span>
+        }
+<span class="fc" id="L218">        Image m = Image.createImage(d, d, 0);</span>
+<span class="fc" id="L219">        Graphics mg = m.getGraphics();</span>
+<span class="fc" id="L220">        mg.setAntiAliased(true);</span>
+<span class="fc" id="L221">        mg.setColor(0xffffff);</span>
+<span class="fc" id="L222">        mg.fillArc(0, 0, d, d, 0, 360);</span>
+<span class="fc" id="L223">        int iw = image.getWidth();</span>
+<span class="fc" id="L224">        int ih = image.getHeight();</span>
+        // cover: scale the short side to the circle and crop the long one
+<span class="fc" id="L226">        float scale = Math.max(d / (float) iw, d / (float) ih);</span>
+<span class="fc" id="L227">        int sw = Math.max(d, Math.round(iw * scale));</span>
+<span class="fc" id="L228">        int sh = Math.max(d, Math.round(ih * scale));</span>
+<span class="fc" id="L229">        Image cropped = image.scaled(sw, sh).subImage((sw - d) / 2, (sh - d) / 2, d, d, true);</span>
+<span class="fc" id="L230">        masked = cropped.applyMask(m.createMask());</span>
+<span class="fc" id="L231">        maskedFor = d;</span>
+<span class="fc" id="L232">        return masked;</span>
+    }
+
+    private int colorBehind() {
+<span class="fc" id="L236">        Component c = getParent();</span>
+<span class="pc bpc" id="L237" title="1 of 2 branches missed.">        while (c != null) {</span>
+<span class="fc" id="L238">            Style cs = c.getStyle();</span>
+<span class="fc bfc" id="L239" title="All 2 branches covered.">            if ((cs.getBgTransparency() &amp; 0xff) == 0xff) {</span>
+<span class="fc" id="L240">                return cs.getBgColor();</span>
+            }
+<span class="fc" id="L242">            c = c.getParent();</span>
+<span class="fc" id="L243">        }</span>
+<span class="nc" id="L244">        return Palette.background(this);</span>
+    }
+
+    @Override
+    public void paint(Graphics g) {
+<span class="fc" id="L249">        Style s = getStyle();</span>
+<span class="fc" id="L250">        int w = getWidth() - s.getHorizontalPadding();</span>
+<span class="fc" id="L251">        int h = getHeight() - s.getVerticalPadding();</span>
+<span class="fc" id="L252">        int d = Math.min(w, h);</span>
+<span class="pc bpc" id="L253" title="1 of 2 branches missed.">        if (d &lt;= 0) {</span>
+<span class="nc" id="L254">            return;</span>
+        }
+<span class="fc" id="L256">        int x = getX() + s.getPaddingLeftNoRTL() + (w - d) / 2;</span>
+<span class="fc" id="L257">        int y = getY() + s.getPaddingTop() + (h - d) / 2;</span>
+<span class="fc" id="L258">        int r = 0;</span>
+<span class="fc bfc" id="L259" title="All 2 branches covered.">        int ring = ringColor == RING_BEHIND ? colorBehind() : ringColor;</span>
+<span class="fc bfc" id="L260" title="All 2 branches covered.">        if (ring != -1) {</span>
+            // the ring is drawn inside the bounds, so shrink the face to make room
+<span class="fc" id="L262">            r = Math.max(2, d / 12);</span>
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">            if (d - 2 * r &lt;= 0) {</span>
+<span class="nc" id="L264">                r = 0;</span>
+            }
+<span class="fc" id="L266">            x += r;</span>
+<span class="fc" id="L267">            y += r;</span>
+<span class="fc" id="L268">            d -= 2 * r;</span>
+        }
+<span class="fc" id="L270">        boolean aa = g.isAntiAliased();</span>
+<span class="fc" id="L271">        g.setAntiAliased(true);</span>
+<span class="fc" id="L272">        int oldColor = g.getColor();</span>
+<span class="fc" id="L273">        int alpha = g.concatenateAlpha(s.getFgAlpha());</span>
+<span class="fc bfc" id="L274" title="All 2 branches covered.">        if (r &gt; 0) {</span>
+<span class="fc" id="L275">            g.setColor(ring);</span>
+<span class="fc" id="L276">            g.fillArc(x - r, y - r, d + 2 * r, d + 2 * r, 0, 360);</span>
+        }
+<span class="fc bfc" id="L278" title="All 2 branches covered.">        if (image != null) {</span>
+<span class="fc" id="L279">            g.drawImage(maskedImage(d), x, y);</span>
+        } else {
+<span class="fc" id="L281">            g.setColor(colorFor(personName));</span>
+<span class="fc" id="L282">            g.fillArc(x, y, d, d, 0, 360);</span>
+<span class="fc bfc" id="L283" title="All 2 branches covered.">            String text = shownText != null ? shownText : initials(personName);</span>
+<span class="pc bpc" id="L284" title="1 of 2 branches missed.">            if (text.length() &gt; 0) {</span>
+<span class="fc" id="L285">                Font f = s.getFont();</span>
+<span class="pc bpc" id="L286" title="2 of 4 branches missed.">                if (f == null || !f.isTTFNativeFont()) {</span>
+<span class="fc" id="L287">                    f = Font.createTrueTypeFont(Font.NATIVE_MAIN_BOLD, Font.NATIVE_MAIN_BOLD);</span>
+                }
+<span class="fc" id="L289">                f = f.derive(d * 0.4f, Font.STYLE_BOLD);</span>
+<span class="fc" id="L290">                Font oldFont = g.getFont();</span>
+<span class="fc" id="L291">                g.setFont(f);</span>
+<span class="fc" id="L292">                g.setColor(0xffffff);</span>
+<span class="fc" id="L293">                g.drawString(text, x + (d - f.stringWidth(text)) / 2, y + (d - f.getHeight()) / 2);</span>
+<span class="fc" id="L294">                g.setFont(oldFont);</span>
+            }
+        }
+<span class="fc bfc" id="L297" title="All 2 branches covered.">        if (statusColor != -1) {</span>
+<span class="fc" id="L298">            int dot = Math.max(4, d / 4);</span>
+<span class="pc bpc" id="L299" title="1 of 2 branches missed.">            int dx = isRTL() ? x : x + d - dot;</span>
+<span class="fc" id="L300">            int dy = y + d - dot;</span>
+<span class="fc" id="L301">            g.setColor(Palette.background(this));</span>
+<span class="fc" id="L302">            g.fillArc(dx - 1, dy - 1, dot + 2, dot + 2, 0, 360);</span>
+<span class="fc" id="L303">            g.setColor(statusColor);</span>
+<span class="fc" id="L304">            g.fillArc(dx, dy, dot, dot, 0, 360);</span>
+        }
+<span class="fc" id="L306">        g.setColor(oldColor);</span>
+<span class="fc" id="L307">        g.setAlpha(alpha);</span>
+<span class="fc" id="L308">        g.setAntiAliased(aa);</span>
+<span class="fc" id="L309">    }</span>
+
+    @Override
+    public String getAccessibilityText() {
+<span class="fc" id="L313">        String t = super.getAccessibilityText();</span>
+<span class="pc bpc" id="L314" title="3 of 4 branches missed.">        if (t != null &amp;&amp; t.length() &gt; 0) {</span>
+<span class="nc" id="L315">            return t;</span>
+        }
+<span class="fc" id="L317">        return personName;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

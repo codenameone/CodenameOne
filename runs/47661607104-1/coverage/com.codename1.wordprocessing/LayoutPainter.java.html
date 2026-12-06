@@ -1,0 +1,369 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LayoutPainter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.wordprocessing</a> &gt; <span class="el_source">LayoutPainter.java</span></div><h1>LayoutPainter.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import com.codename1.ui.EncodedImage;
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Image;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Paints laid out items on a `Graphics`, the way `DocumentView` paints its pages.
+///
+/// Anything that shows text laid out by `DocumentLayout` -- a slide's text box, a thumbnail,
+/// a print preview -- paints it with this class, so it looks exactly as it does in the word
+/// processor: each word is drawn where the layout measured it, underlines and strike lines
+/// follow the measured text, and pictures are decoded once and kept.
+///
+/// ```java
+/// void paintFirstPage(Graphics g, Document doc, int x, int y) {
+///     DocumentLayout layout = new DocumentLayout(doc, new ScreenMeasurer());
+///     LayoutPainter painter = new LayoutPainter(layout.getMeasurer());
+///     painter.paint(g, layout.getPage(0).getItems(), x, y, 2f);
+/// }
+/// ```
+public class LayoutPainter {
+    private static final int INSERT_COLOR = 0x1f6feb;
+    private static final int DELETE_COLOR = 0xc0392b;
+    private static final int FRAME = 0xc5cad1;
+    private final Measurer measurer;
+    private final ScreenMeasurer screenFonts;
+<span class="fc" id="L53">    private final Map&lt;String, Image&gt; images = new HashMap&lt;String, Image&gt;();</span>
+
+    /// A painter for items laid out with a measurer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `measurer`: the measurer the items were laid out with; word positions are computed
+    ///   with it
+<span class="fc" id="L61">    public LayoutPainter(Measurer measurer) {</span>
+<span class="pc bpc" id="L62" title="1 of 2 branches missed.">        if (measurer == null) {</span>
+<span class="nc" id="L63">            throw new IllegalArgumentException(&quot;A measurer is required&quot;);</span>
+        }
+<span class="fc" id="L65">        this.measurer = measurer;</span>
+<span class="pc bpc" id="L66" title="1 of 2 branches missed.">        this.screenFonts = measurer instanceof ScreenMeasurer ? (ScreenMeasurer) measurer</span>
+                : new ScreenMeasurer();
+<span class="fc" id="L68">    }</span>
+
+    /// The measurer items are positioned with.
+    ///
+    /// #### Returns
+    ///
+    /// the measurer
+    public Measurer getMeasurer() {
+<span class="fc" id="L76">        return measurer;</span>
+    }
+
+    /// The platform font text of a style is drawn in, at a pixel size.
+    ///
+    /// #### Parameters
+    ///
+    /// - `style`: the style
+    ///
+    /// - `px`: the size in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the font
+    public Font font(TextStyle style, int px) {
+<span class="fc" id="L91">        return screenFonts.font(style, px);</span>
+    }
+
+    /// Paints items.
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: the graphics
+    ///
+    /// - `items`: the items, in points relative to their page
+    ///
+    /// - `left`: where the page's left edge is, in pixels
+    ///
+    /// - `top`: where the page's top edge is, in pixels
+    ///
+    /// - `scale`: pixels per point
+    public void paint(Graphics g, List&lt;LayoutItem&gt; items, int left, int top, float scale) {
+<span class="fc bfc" id="L108" title="All 2 branches covered.">        for (int i = 0; i &lt; items.size(); i++) {</span>
+<span class="fc" id="L109">            LayoutItem it = items.get(i);</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">            LayoutItem next = i + 1 &lt; items.size() ? items.get(i + 1) : null;</span>
+<span class="fc bfc" id="L111" title="All 4 branches covered.">            boolean last = next == null || next.paragraphId == null</span>
+<span class="fc bfc" id="L112" title="All 2 branches covered.">                    || !next.paragraphId.equals(it.paragraphId)</span>
+<span class="pc bpc" id="L113" title="1 of 2 branches missed.">                    || Math.abs(next.baseline - it.baseline) &gt; 0.5f;</span>
+<span class="fc" id="L114">            paintItem(g, it, left, top, scale, last);</span>
+        }
+<span class="fc" id="L116">    }</span>
+
+    /// Paints one item.
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: the graphics
+    ///
+    /// - `it`: the item
+    ///
+    /// - `left`: the page's left edge in pixels
+    ///
+    /// - `top`: the page's top edge in pixels
+    ///
+    /// - `scale`: pixels per point
+    ///
+    /// - `lastOnLine`: true when it is the last item of its line, whose underline stops at its
+    ///   last glyph instead of running through its trailing spaces
+    public void paintItem(Graphics g, LayoutItem it, int left, int top, float scale,
+            boolean lastOnLine) {
+<span class="fc" id="L136">        int x = left + Math.round(it.x * scale);</span>
+<span class="fc" id="L137">        int y = top + Math.round(it.y * scale);</span>
+<span class="fc" id="L138">        int w = Math.max(1, Math.round(it.width * scale));</span>
+<span class="fc" id="L139">        int h = Math.max(1, Math.round(it.height * scale));</span>
+<span class="pc bpc" id="L140" title="4 of 6 branches missed.">        switch (it.kind) {</span>
+            case LayoutItem.FILL:
+<span class="nc" id="L142">                g.setColor(it.color);</span>
+<span class="nc" id="L143">                g.fillRect(x, y, w, h);</span>
+<span class="nc" id="L144">                break;</span>
+            case LayoutItem.LINE:
+<span class="fc" id="L146">                g.setColor(it.color);</span>
+<span class="fc" id="L147">                g.drawLine(x, y, left + Math.round((it.x + it.width) * scale),</span>
+<span class="fc" id="L148">                        top + Math.round((it.y + it.height) * scale));</span>
+<span class="fc" id="L149">                break;</span>
+            case LayoutItem.TEXT:
+<span class="fc" id="L151">                paintText(g, it, x, top + Math.round(it.baseline * scale), scale, lastOnLine);</span>
+<span class="fc" id="L152">                break;</span>
+            case LayoutItem.PICTURE:
+<span class="nc" id="L154">                paintPicture(g, it.picture, x, y, w, h);</span>
+<span class="nc" id="L155">                break;</span>
+            case LayoutItem.COMPONENT:
+<span class="nc" id="L157">                Picture snap = it.component.toPicture(&quot;snapshot:&quot; + it.component.type);</span>
+<span class="nc bnc" id="L158" title="All 2 branches missed.">                if (snap != null) {</span>
+<span class="nc" id="L159">                    paintPicture(g, snap, x, y, w, h);</span>
+                } else {
+<span class="nc" id="L161">                    g.setColor(FRAME);</span>
+<span class="nc" id="L162">                    g.drawRect(x, y, w - 1, h - 1);</span>
+                }
+<span class="nc" id="L164">                break;</span>
+            default:
+                break;
+        }
+<span class="fc" id="L168">    }</span>
+
+    /// Paints a text item: its words, underline, strike line and revision marks.
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: the graphics
+    ///
+    /// - `it`: a `LayoutItem.TEXT` item
+    ///
+    /// - `x`: its left edge in pixels
+    ///
+    /// - `baseline`: its baseline in pixels
+    ///
+    /// - `scale`: pixels per point
+    ///
+    /// - `lastOnLine`: true when it ends its line
+    public void paintText(Graphics g, LayoutItem it, int x, int baseline, float scale,
+            boolean lastOnLine) {
+<span class="fc" id="L187">        String s = it.text;</span>
+<span class="pc bpc" id="L188" title="2 of 4 branches missed.">        if (s == null || s.length() == 0) {</span>
+<span class="nc" id="L189">            return;</span>
+        }
+<span class="fc" id="L191">        TextStyle st = it.style;</span>
+        // rounded down: a font drawn a pixel larger than the size it was measured at spills
+        // each word into the space after it
+<span class="fc" id="L194">        int px = Math.max(1, (int) (PdfMeasurer.drawnSize(st) * scale + 0.001f));</span>
+<span class="fc" id="L195">        Font f = font(st, px);</span>
+<span class="fc" id="L196">        Revision r = st.revision;</span>
+<span class="pc bpc" id="L197" title="3 of 4 branches missed.">        int color = r == null ? st.color : r.isDeletion() ? DELETE_COLOR : INSERT_COLOR;</span>
+<span class="fc" id="L198">        g.setColor(color);</span>
+<span class="fc" id="L199">        g.setFont(f);</span>
+<span class="fc" id="L200">        drawWords(g, it, x, baseline - f.getAscent(), scale);</span>
+<span class="fc bfc" id="L201" title="All 2 branches covered.">        int textW = offset(it, lastOnLine ? rtrim(s).length() : s.length(), scale);</span>
+<span class="fc" id="L202">        int thick = Math.max(1, px / 14);</span>
+<span class="pc bpc" id="L203" title="5 of 8 branches missed.">        if (st.underline || r != null &amp;&amp; !r.isDeletion()</span>
+<span class="pc bpc" id="L204" title="1 of 2 branches missed.">                || st.link != null &amp;&amp; st.link.length() &gt; 0) {</span>
+<span class="nc" id="L205">            g.fillRect(x, baseline + Math.max(1, px / 8), textW, thick);</span>
+        }
+<span class="pc bpc" id="L207" title="4 of 6 branches missed.">        if (st.strike || r != null &amp;&amp; r.isDeletion()) {</span>
+<span class="nc" id="L208">            g.fillRect(x, baseline - px / 3, textW, thick);</span>
+        }
+<span class="fc" id="L210">    }</span>
+
+    /// Paints a picture scaled into a box, or a frame when it cannot be decoded.
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: the graphics
+    ///
+    /// - `p`: the picture
+    ///
+    /// - `x`: the box's left edge
+    ///
+    /// - `y`: its top edge
+    ///
+    /// - `w`: its width
+    ///
+    /// - `h`: its height
+    public void paintPicture(Graphics g, Picture p, int x, int y, int w, int h) {
+<span class="nc" id="L228">        Image img = image(p);</span>
+<span class="nc bnc" id="L229" title="All 2 branches missed.">        if (img != null) {</span>
+<span class="nc" id="L230">            g.drawImage(img, x, y, w, h);</span>
+        } else {
+<span class="nc" id="L232">            g.setColor(FRAME);</span>
+<span class="nc" id="L233">            g.drawRect(x, y, w - 1, h - 1);</span>
+        }
+<span class="nc" id="L235">    }</span>
+
+    /// The decoded image of a picture, decoded once; null when it is linked or not an image
+    /// the platform reads.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the picture
+    ///
+    /// #### Returns
+    ///
+    /// the image or null
+    public Image image(Picture p) {
+<span class="fc" id="L248">        String key = p.id + &quot;:&quot; + p.dataLength() + &quot;:&quot; + p.hashCode();</span>
+<span class="fc" id="L249">        Image img = images.get(key);</span>
+<span class="pc bpc" id="L250" title="2 of 6 branches missed.">        if (img == null &amp;&amp; !images.containsKey(key) &amp;&amp; !p.isLinked()) {</span>
+            try {
+<span class="fc" id="L252">                img = EncodedImage.create(p.data());</span>
+<span class="nc" id="L253">            } catch (RuntimeException e) {</span>
+<span class="nc" id="L254">                img = null;</span>
+<span class="fc" id="L255">            }</span>
+<span class="fc" id="L256">            images.put(key, img);</span>
+        }
+<span class="fc" id="L258">        return img;</span>
+    }
+
+    /// Where the first `chars` characters of an item end, in pixels from its left edge, by
+    /// the measurer the item was laid out with.
+    ///
+    /// #### Parameters
+    ///
+    /// - `it`: a text item
+    ///
+    /// - `chars`: the number of characters
+    ///
+    /// - `scale`: pixels per point
+    ///
+    /// #### Returns
+    ///
+    /// the offset in pixels
+    public int offset(LayoutItem it, int chars, float scale) {
+<span class="fc bfc" id="L276" title="All 2 branches covered.">        return chars &lt;= 0 ? 0 : Math.round(measurer.width(it.text.substring(0, chars),</span>
+                it.style) * scale);
+    }
+
+    /// Draws an item a word at a time, each where the layout put it, in the graphics' current
+    /// font and color. The font drawn at a whole pixel size is never exactly the one
+    /// measured, and drawn in one piece the difference would add up along the run; this way
+    /// it stays inside the space after each word.
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: the graphics
+    ///
+    /// - `it`: a text item
+    ///
+    /// - `x`: its left edge in pixels
+    ///
+    /// - `y`: the top of its glyphs in pixels
+    ///
+    /// - `scale`: pixels per point
+    public void drawWords(Graphics g, LayoutItem it, int x, int y, float scale) {
+<span class="fc" id="L297">        String s = it.text;</span>
+<span class="fc" id="L298">        int n = s.length();</span>
+<span class="fc" id="L299">        int start = 0;</span>
+<span class="fc bfc" id="L300" title="All 2 branches covered.">        while (start &lt; n) {</span>
+<span class="fc bfc" id="L301" title="All 4 branches covered.">            while (start &lt; n &amp;&amp; s.charAt(start) == ' ') {</span>
+<span class="fc" id="L302">                start++;</span>
+            }
+<span class="fc bfc" id="L304" title="All 2 branches covered.">            if (start &gt;= n) {</span>
+<span class="fc" id="L305">                break;</span>
+            }
+<span class="fc" id="L307">            int end = s.indexOf(' ', start);</span>
+<span class="fc bfc" id="L308" title="All 2 branches covered.">            if (end &lt; 0) {</span>
+<span class="fc" id="L309">                end = n;</span>
+            }
+<span class="fc" id="L311">            int at = x + offset(it, start, scale);</span>
+<span class="fc" id="L312">            int box = x + offset(it, end, scale) - at;</span>
+<span class="fc" id="L313">            String word = s.substring(start, end);</span>
+<span class="pc bpc" id="L314" title="2 of 4 branches missed.">            if (repeated(word) || ScreenMeasurer.isMonospace(it.style)) {</span>
+                // a tab leader, or monospaced text: every character at its own measured place,
+                // centred in its cell, so a run of them cannot drift into the text after it
+<span class="nc bnc" id="L317" title="All 2 branches missed.">                for (int k = start; k &lt; end; k++) {</span>
+<span class="nc" id="L318">                    String c = s.substring(k, k + 1);</span>
+<span class="nc" id="L319">                    int cx = x + offset(it, k, scale);</span>
+<span class="nc" id="L320">                    int cell = x + offset(it, k + 1, scale) - cx;</span>
+<span class="nc" id="L321">                    g.drawString(c, cx + (cell - g.getFont().stringWidth(c)) / 2, y);</span>
+                }
+            } else {
+<span class="fc" id="L324">                Font f = g.getFont();</span>
+<span class="fc" id="L325">                int ww = f.stringWidth(word);</span>
+<span class="pc bpc" id="L326" title="2 of 6 branches missed.">                if (ww &gt; box &amp;&amp; box &gt; 0 &amp;&amp; f.isTTFNativeFont()) {</span>
+                    // At a few pixels a glyph's advance rounds up, so a word drawn at the
+                    // scaled size comes out wider than the box it was measured into, and
+                    // centred there it covered its neighbours: a thumbnail's title read
+                    // &quot;Shapeandfills&quot;. Shrink just that word until it fits, on the same
+                    // baseline. At ordinary sizes no word overflows and nothing is derived.
+<span class="fc" id="L332">                    Font fit = f.derive(Math.max(1f, f.getPixelSize() * box / (float) ww),</span>
+<span class="fc" id="L333">                            f.getStyle());</span>
+<span class="fc" id="L334">                    g.setFont(fit);</span>
+<span class="fc" id="L335">                    g.drawString(word, at + (box - fit.stringWidth(word)) / 2,</span>
+<span class="fc" id="L336">                            y + f.getAscent() - fit.getAscent());</span>
+<span class="fc" id="L337">                    g.setFont(f);</span>
+<span class="fc" id="L338">                } else {</span>
+                    // centring the word splits the rounding difference between the gaps on
+                    // either side instead of piling it on one
+<span class="fc" id="L341">                    g.drawString(word, at + (box - ww) / 2, y);</span>
+                }
+            }
+<span class="fc" id="L344">            start = end;</span>
+<span class="fc" id="L345">        }</span>
+<span class="fc" id="L346">    }</span>
+
+    private static boolean repeated(String word) {
+<span class="fc bfc" id="L349" title="All 2 branches covered.">        if (word.length() &lt; 3) {</span>
+<span class="fc" id="L350">            return false;</span>
+        }
+<span class="fc" id="L352">        char c = word.charAt(0);</span>
+<span class="pc bpc" id="L353" title="1 of 2 branches missed.">        for (int i = 1; i &lt; word.length(); i++) {</span>
+<span class="pc bpc" id="L354" title="1 of 2 branches missed.">            if (word.charAt(i) != c) {</span>
+<span class="fc" id="L355">                return false;</span>
+            }
+        }
+<span class="nc" id="L358">        return true;</span>
+    }
+
+    static String rtrim(String s) {
+<span class="fc" id="L362">        int end = s.length();</span>
+<span class="pc bpc" id="L363" title="2 of 4 branches missed.">        while (end &gt; 0 &amp;&amp; s.charAt(end - 1) == ' ') {</span>
+<span class="nc" id="L364">            end--;</span>
+        }
+<span class="fc" id="L366">        return s.substring(0, end);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

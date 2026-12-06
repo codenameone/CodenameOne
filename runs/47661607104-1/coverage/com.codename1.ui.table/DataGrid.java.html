@@ -1,0 +1,2364 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DataGrid.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.table</a> &gt; <span class="el_source">DataGrid.java</span></div><h1>DataGrid.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.table;
+
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Display;
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.ScrollSurface;
+import com.codename1.ui.TopLevelContainer;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.DataChangedListener;
+import com.codename1.ui.events.SelectionListener;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.layouts.Layout;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.util.EventDispatcher;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A grid of data for large sets: a `TableModel` or a tree of rows, with
+/// sorting, filtering, grouping, frozen columns, resizable and movable
+/// columns, selection, keyboard navigation and editing in place.
+///
+/// The grid paints its cells itself, like the `com.codename1.ui.scheduler`
+/// views. There is no component per cell or per row: only the rows on screen
+/// are painted, sorting and filtering move row numbers in an array and never
+/// the data, and opening a node of a tree costs what it shows. A million rows
+/// scroll as one hundred do. `Table`, which lays out a component per cell,
+/// is the class for a small form laid out as a table.
+///
+/// ```java
+/// TableModel model = new DefaultTableModel(new String[]{&quot;Name&quot;, &quot;Team&quot;, &quot;Score&quot;}, new Object[][]{
+///         {&quot;dana&quot;, &quot;red&quot;, 7}, {&quot;Ann&quot;, &quot;blue&quot;, 3}, {&quot;carl&quot;, &quot;red&quot;, 9}}, true);
+/// Form form = new Form(&quot;Scores&quot;, new BorderLayout());
+/// DataGrid grid = new DataGrid(model);
+/// grid.getColumn(0).setFlex(1);
+/// grid.getColumn(2).setKind(GridColumn.Kind.NUMBER).setAggregate(GridAggregate.SUM);
+/// grid.setFrozenColumns(1);
+/// grid.sortBy(grid.getColumn(2), false);
+/// form.add(BorderLayout.CENTER, grid);
+/// form.show();
+/// ```
+///
+/// #### Rows
+///
+/// A row number of the grid is a *view row*: an index into what is shown
+/// after filtering, sorting, grouping and the opening of nodes. It is not a
+/// row of the model; `getModelRow(int)` and `getNode(int)` translate it.
+///
+/// #### Trees
+///
+/// Built over a `TreeTableModel`, the grid is a tree table: the tree column
+/// (`setTreeColumn`, the first visible one by default) shows each node
+/// indented under its parent with an arrow that opens it. Children are asked
+/// of the model when a node is first opened. Sorting orders siblings.
+///
+/// #### Editing
+///
+/// A cell is edited when its column and its model both allow it. A boolean
+/// toggles with a tap. Any other value is edited by its column's
+/// `GridCellEditor`, which supplies a component the grid lays over the cell
+/// while it is edited and removes afterwards: a text field, or a picker for
+/// a date or a choice.
+///
+/// #### Styles
+///
+/// `DataGrid` (the background), `DataGridHeader`, `DataGridRow` and its
+/// selected state, `DataGridRowAlt` (every other row), `DataGridGroupRow`,
+/// `DataGridLine` (the foreground is the colour of the grid lines),
+/// `DataGridCheck` and `DataGridEditor`. Only colours, fonts and paddings are
+/// read; nothing has a border.
+public class DataGrid extends ScrollSurface {
+
+    /// What a tap selects.
+<span class="fc" id="L99">    public enum SelectionMode {</span>
+        /// Nothing is selected; the keyboard still moves between cells.
+<span class="fc" id="L101">        NONE,</span>
+        /// One row.
+<span class="fc" id="L103">        SINGLE_ROW,</span>
+        /// Any rows: Shift extends from the last row chosen, Control or
+        /// Command adds and removes one, and a mouse drag selects a range.
+<span class="fc" id="L106">        MULTIPLE_ROWS,</span>
+        /// One cell, outlined, in a row that is shown selected.
+<span class="fc" id="L108">        SINGLE_CELL</span>
+    }
+
+    private static final int GESTURE_NONE = 0;
+    private static final int GESTURE_RESIZE = 1;
+    private static final int GESTURE_MOVE = 2;
+    private static final int GESTURE_SELECT = 3;
+
+    private GridRows rows;
+    private FlatRows flat;
+    private TreeRows tree;
+    private boolean listening;
+<span class="fc" id="L120">    private final DataChangedListener modelListener = new DataChangedListener() {</span>
+        @Override
+        public void dataChanged(int row, int column) {
+<span class="fc" id="L123">            modelChanged(row, column);</span>
+<span class="fc" id="L124">        }</span>
+    };
+
+<span class="fc" id="L127">    private final ArrayList&lt;GridColumn&gt; columns = new ArrayList&lt;GridColumn&gt;();</span>
+    private GridColumn treeColumn;
+    private int frozen;
+<span class="fc" id="L130">    private final ArrayList&lt;GridColumn&gt; sortColumns = new ArrayList&lt;GridColumn&gt;();</span>
+<span class="fc" id="L131">    private final ArrayList&lt;Boolean&gt; sortAscending = new ArrayList&lt;Boolean&gt;();</span>
+
+<span class="fc" id="L133">    private SelectionMode selectionMode = SelectionMode.MULTIPLE_ROWS;</span>
+<span class="fc" id="L134">    private final GridSelection selection = new GridSelection();</span>
+<span class="fc" id="L135">    private int lead = -1;</span>
+    private int leadColumn;
+<span class="fc" id="L137">    private int anchor = -1;</span>
+
+    private float rowHeightMM;
+<span class="fc" id="L140">    private boolean headerVisible = true;</span>
+<span class="fc" id="L141">    private boolean striped = true;</span>
+<span class="fc" id="L142">    private boolean horizontalLines = true;</span>
+<span class="fc" id="L143">    private boolean verticalLines = true;</span>
+<span class="fc" id="L144">    private String emptyText = &quot;&quot;;</span>
+<span class="fc" id="L145">    private GridCellRenderer defaultRenderer = new DefaultGridCellRenderer();</span>
+<span class="fc" id="L146">    private GridCellEditor defaultEditor = new DefaultGridCellEditor();</span>
+    private GridCellPicker cellPicker;
+    private boolean picking;
+    private com.codename1.ui.Painter overlayPainter;
+
+    // layout
+<span class="fc" id="L152">    private boolean dirty = true;</span>
+<span class="fc" id="L153">    private int laidW = -1;</span>
+<span class="fc" id="L154">    private int laidH = -1;</span>
+<span class="fc" id="L155">    private int laidGen = -1;</span>
+<span class="fc" id="L156">    private GridColumn[] vis = new GridColumn[0];</span>
+<span class="fc" id="L157">    private int[] colX = new int[0];</span>
+<span class="fc" id="L158">    private int[] colW = new int[0];</span>
+    private int frozenCount;
+    private int frozenW;
+    private int scrollW;
+<span class="fc" id="L162">    private int rowH = 1;</span>
+    private int headerH;
+    private int indentW;
+    private int arrowW;
+
+    // gestures
+    private int gesture;
+<span class="fc" id="L169">    private int dragColumn = -1;</span>
+    private int dragStartX;
+    private int dragStartW;
+    private int dragX;
+<span class="fc" id="L173">    private int moveTarget = -1;</span>
+
+    // editing
+<span class="fc" id="L176">    private int editRow = -1;</span>
+    private GridColumn editColumn;
+    private Component editor;
+    private GridCellEditor editorSource;
+    private Container editorHolder;
+    private Object editKey;
+    private boolean committing;
+    // True while the selection is what selectAll() made it: only then does a
+    // rebuild select every row again, however many there are now.
+    private boolean selectedAll;
+
+<span class="fc" id="L187">    private final GridCell cell = new GridCell();</span>
+<span class="fc" id="L188">    private final EventDispatcher selectionListeners = new EventDispatcher();</span>
+<span class="fc" id="L189">    private final EventDispatcher actionListeners = new EventDispatcher();</span>
+
+    /// A grid with no data.
+    public DataGrid() {
+<span class="nc" id="L193">        this(new DefaultTableModel(new String[0], new Object[0][]));</span>
+<span class="nc" id="L194">    }</span>
+
+    /// A grid over the rows of a table model, with a column for each of its
+    /// columns.
+<span class="fc" id="L198">    public DataGrid(TableModel model) {</span>
+<span class="fc" id="L199">        setUIID(&quot;DataGrid&quot;);</span>
+<span class="fc" id="L200">        setModel(model);</span>
+<span class="fc" id="L201">        initSemantics();</span>
+<span class="fc" id="L202">    }</span>
+
+    /// A tree grid over a tree table model, with a column for each of its
+    /// columns.
+<span class="fc" id="L206">    public DataGrid(TreeTableModel model) {</span>
+<span class="fc" id="L207">        setUIID(&quot;DataGrid&quot;);</span>
+<span class="fc" id="L208">        setModel(model);</span>
+<span class="fc" id="L209">        initSemantics();</span>
+<span class="fc" id="L210">    }</span>
+
+    // A screen reader cannot read painted cells, so the grid describes what
+    // is on screen as virtual nodes: a header row, then a row per visible row
+    // with a cell per column. Rows are keyed by model row (or tree node) so a
+    // sort moves a node without renaming it.
+    private void initSemantics() {
+<span class="fc" id="L217">        getSemantics().setRole(com.codename1.ui.accessibility.AccessibilityRole.GRID)</span>
+<span class="fc" id="L218">                .setChildProvider(new com.codename1.ui.accessibility.AccessibilityChildProvider() {</span>
+                    @Override
+                    public List&lt;com.codename1.ui.accessibility.AccessibilityNode&gt; getAccessibilityChildren(
+                            Component host) {
+<span class="fc" id="L222">                        return accessibilityRows();</span>
+                    }
+                });
+<span class="fc" id="L225">    }</span>
+
+    private List&lt;com.codename1.ui.accessibility.AccessibilityNode&gt; accessibilityRows() {
+<span class="fc" id="L228">        refreshLayout();</span>
+<span class="fc" id="L229">        List&lt;com.codename1.ui.accessibility.AccessibilityNode&gt; out =</span>
+                new ArrayList&lt;com.codename1.ui.accessibility.AccessibilityNode&gt;();
+<span class="fc" id="L231">        int n = rows.size();</span>
+<span class="pc bpc" id="L232" title="1 of 2 branches missed.">        getSemantics().setCollectionInfo(new com.codename1.ui.accessibility.AccessibilityCollectionInfo(</span>
+                n + (headerH &gt; 0 ? 1 : 0), vis.length));
+<span class="fc" id="L234">        int[] b = new int[4];</span>
+<span class="pc bpc" id="L235" title="1 of 2 branches missed.">        if (headerH &gt; 0) {</span>
+<span class="fc" id="L236">            com.codename1.ui.accessibility.AccessibilityNode head =</span>
+                    new com.codename1.ui.accessibility.AccessibilityNode(&quot;header&quot;);
+<span class="fc" id="L238">            head.setRole(com.codename1.ui.accessibility.AccessibilityRole.ROW);</span>
+<span class="fc bfc" id="L239" title="All 2 branches covered.">            for (int i = 0; i &lt; vis.length; i++) {</span>
+<span class="fc" id="L240">                getCellBounds(0, i, b);</span>
+<span class="fc" id="L241">                int dir = getSortDirection(vis[i]);</span>
+<span class="fc" id="L242">                head.addChild(new com.codename1.ui.accessibility.AccessibilityNode(&quot;h&quot; + vis[i].getModelColumn())</span>
+<span class="fc" id="L243">                        .setRole(com.codename1.ui.accessibility.AccessibilityRole.COLUMN_HEADER)</span>
+<span class="pc bpc" id="L244" title="1 of 4 branches missed.">                        .setLabel(vis[i].getTitle())</span>
+<span class="fc" id="L245">                        .setValue(dir &gt; 0 ? &quot;ascending&quot; : dir &lt; 0 ? &quot;descending&quot; : null)</span>
+<span class="fc" id="L246">                        .setCollectionItemInfo(new com.codename1.ui.accessibility.AccessibilityCollectionItemInfo(0, i))</span>
+<span class="fc" id="L247">                        .setBounds(new com.codename1.ui.geom.Rectangle(b[0], 0, b[2], headerH)));</span>
+            }
+<span class="fc" id="L249">            out.add(head);</span>
+        }
+<span class="pc bpc" id="L251" title="2 of 4 branches missed.">        if (n == 0 || rowH &lt;= 0) {</span>
+<span class="nc" id="L252">            return out;</span>
+        }
+<span class="fc" id="L254">        int first = Math.max(0, getOffsetY() / rowH);</span>
+<span class="fc" id="L255">        int last = Math.min(n - 1, (getOffsetY() + getBodyHeight()) / rowH);</span>
+<span class="fc bfc" id="L256" title="All 2 branches covered.">        for (int r = first; r &lt;= last; r++) {</span>
+<span class="fc" id="L257">            final int view = r;</span>
+<span class="fc" id="L258">            int model = getModelRow(r);</span>
+<span class="fc" id="L259">            Object node = getNode(r);</span>
+<span class="pc bpc" id="L260" title="3 of 4 branches missed.">            String key = model &gt;= 0 ? &quot;r&quot; + model : node != null ? &quot;n&quot; + System.identityHashCode(node) : &quot;v&quot; + r;</span>
+<span class="fc" id="L261">            com.codename1.ui.accessibility.AccessibilityNode row =</span>
+                    new com.codename1.ui.accessibility.AccessibilityNode(key);
+<span class="fc" id="L263">            row.setRole(com.codename1.ui.accessibility.AccessibilityRole.ROW)</span>
+<span class="pc bpc" id="L264" title="1 of 2 branches missed.">                    .setSelected(Boolean.valueOf(selection.contains(r)))</span>
+<span class="fc" id="L265">                    .setCollectionItemInfo(new com.codename1.ui.accessibility.AccessibilityCollectionItemInfo(</span>
+                            r + (headerH &gt; 0 ? 1 : 0), 0));
+<span class="pc bpc" id="L267" title="1 of 2 branches missed.">            if (rows.isExpandable(r)) {</span>
+<span class="nc" id="L268">                row.setExpanded(Boolean.valueOf(rows.isExpanded(r)));</span>
+            }
+<span class="fc" id="L270">            row.addAction(new com.codename1.ui.accessibility.AccessibilityAction(</span>
+                    com.codename1.ui.accessibility.AccessibilityAction.ACTIVATE, null,
+<span class="fc" id="L272">                    new com.codename1.ui.accessibility.AccessibilityAction.Handler() {</span>
+                        @Override
+                        public boolean perform(Component component, Object argument) {
+<span class="nc" id="L275">                            activateRow(view);</span>
+<span class="nc" id="L276">                            return true;</span>
+                        }
+                    }));
+<span class="fc" id="L279">            StringBuilder label = new StringBuilder();</span>
+<span class="fc bfc" id="L280" title="All 2 branches covered.">            for (int i = 0; i &lt; vis.length; i++) {</span>
+<span class="fc" id="L281">                getCellBounds(r, i, b);</span>
+<span class="pc bpc" id="L282" title="3 of 4 branches missed.">                String text = rows.isGroup(r) &amp;&amp; i == 0 ? rows.groupLabel(r)</span>
+<span class="fc" id="L283">                        : vis[i].format(rows.value(r, vis[i].getModelColumn()));</span>
+<span class="fc bfc" id="L284" title="All 2 branches covered.">                if (label.length() &gt; 0) {</span>
+<span class="fc" id="L285">                    label.append(&quot;, &quot;);</span>
+                }
+<span class="fc" id="L287">                label.append(text);</span>
+<span class="fc" id="L288">                row.addChild(new com.codename1.ui.accessibility.AccessibilityNode(key + &quot;c&quot; + vis[i].getModelColumn())</span>
+<span class="fc" id="L289">                        .setRole(com.codename1.ui.accessibility.AccessibilityRole.CELL)</span>
+<span class="pc bpc" id="L290" title="1 of 2 branches missed.">                        .setLabel(vis[i].getTitle() + &quot;: &quot; + text)</span>
+<span class="fc" id="L291">                        .setCollectionItemInfo(new com.codename1.ui.accessibility.AccessibilityCollectionItemInfo(</span>
+                                r + (headerH &gt; 0 ? 1 : 0), i))
+<span class="fc" id="L293">                        .setBounds(new com.codename1.ui.geom.Rectangle(b[0], b[1], b[2], b[3])));</span>
+            }
+<span class="fc" id="L295">            row.setLabel(label.toString());</span>
+<span class="fc" id="L296">            out.add(row);</span>
+        }
+<span class="fc" id="L298">        return out;</span>
+    }
+
+    // What a screen reader's activation of a row does: what a tap does.
+    private void activateRow(int r) {
+<span class="nc bnc" id="L303" title="All 4 branches missed.">        if (r &lt; 0 || r &gt;= rows.size()) {</span>
+<span class="nc" id="L304">            return;</span>
+        }
+<span class="nc bnc" id="L306" title="All 2 branches missed.">        if (rows.isExpandable(r)) {</span>
+<span class="nc bnc" id="L307" title="All 2 branches missed.">            setExpanded(r, !rows.isExpanded(r));</span>
+<span class="nc" id="L308">            return;</span>
+        }
+<span class="nc bnc" id="L310" title="All 2 branches missed.">        if (selectionMode != SelectionMode.NONE) {</span>
+<span class="nc" id="L311">            setSelectedRow(r);</span>
+        }
+<span class="nc" id="L313">        actionListeners.fireActionEvent(new ActionEvent(this, ActionEvent.Type.Other));</span>
+<span class="nc" id="L314">    }</span>
+
+    // ------------------------------------------------------------- models
+
+    /// Shows the rows of a table model, with a column for each of its
+    /// columns. Sorting, filtering and grouping are kept when their columns
+    /// still exist.
+    public final void setModel(TableModel model) {
+<span class="fc" id="L322">        cancelEdit();</span>
+<span class="fc" id="L323">        unlisten();</span>
+<span class="fc" id="L324">        flat = new FlatRows(model);</span>
+<span class="fc" id="L325">        tree = null;</span>
+<span class="fc" id="L326">        rows = flat;</span>
+<span class="fc" id="L327">        resetColumns(model.getColumnCount());</span>
+<span class="fc" id="L328">        listen();</span>
+<span class="fc" id="L329">        rebuildKeepingNothing();</span>
+<span class="fc" id="L330">    }</span>
+
+    /// Shows the nodes of a tree table model, with a column for each of its
+    /// columns. The roots are shown closed.
+    public final void setModel(TreeTableModel model) {
+<span class="fc" id="L335">        cancelEdit();</span>
+<span class="fc" id="L336">        unlisten();</span>
+<span class="fc" id="L337">        flat = null;</span>
+<span class="fc" id="L338">        tree = new TreeRows(model);</span>
+<span class="fc" id="L339">        rows = tree;</span>
+<span class="fc" id="L340">        resetColumns(model.getColumnCount());</span>
+<span class="fc" id="L341">        rebuildKeepingNothing();</span>
+<span class="fc" id="L342">    }</span>
+
+    /// The table model shown, or null for a tree grid.
+    public TableModel getTableModel() {
+<span class="pc bpc" id="L346" title="1 of 2 branches missed.">        return flat == null ? null : flat.model();</span>
+    }
+
+    /// The tree model shown, or null for a flat grid.
+    public TreeTableModel getTreeModel() {
+<span class="nc bnc" id="L351" title="All 2 branches missed.">        return tree == null ? null : tree.model();</span>
+    }
+
+    /// Whether this is a tree grid.
+    public boolean isTree() {
+<span class="fc bfc" id="L356" title="All 2 branches covered.">        return tree != null;</span>
+    }
+
+    private void resetColumns(int count) {
+<span class="fc" id="L360">        columns.clear();</span>
+<span class="fc" id="L361">        sortColumns.clear();</span>
+<span class="fc" id="L362">        sortAscending.clear();</span>
+<span class="fc" id="L363">        treeColumn = null;</span>
+<span class="fc bfc" id="L364" title="All 2 branches covered.">        for (int i = 0; i &lt; count; i++) {</span>
+<span class="fc" id="L365">            String name = rows.columnName(i);</span>
+<span class="pc bpc" id="L366" title="1 of 2 branches missed.">            columns.add(new GridColumn(i, name == null ? &quot;&quot; : name));</span>
+        }
+<span class="fc bfc" id="L368" title="All 2 branches covered.">        if (flat != null) {</span>
+<span class="fc" id="L369">            flat.setGroupColumn(null);</span>
+        }
+<span class="fc" id="L371">        pushColumns();</span>
+<span class="fc" id="L372">    }</span>
+
+    private void pushColumns() {
+<span class="fc" id="L375">        GridColumn[] all = new GridColumn[columns.size()];</span>
+<span class="fc" id="L376">        columns.toArray(all);</span>
+<span class="fc bfc" id="L377" title="All 2 branches covered.">        if (flat != null) {</span>
+<span class="fc" id="L378">            flat.setColumns(all);</span>
+        }
+<span class="fc" id="L380">        GridColumn[] sc = new GridColumn[sortColumns.size()];</span>
+<span class="fc" id="L381">        boolean[] sa = new boolean[sc.length];</span>
+<span class="fc bfc" id="L382" title="All 2 branches covered.">        for (int i = 0; i &lt; sc.length; i++) {</span>
+<span class="fc" id="L383">            sc[i] = sortColumns.get(i);</span>
+<span class="fc" id="L384">            sa[i] = sortAscending.get(i).booleanValue();</span>
+        }
+<span class="fc" id="L386">        rows.setSort(sc, sa);</span>
+<span class="fc" id="L387">        dirty = true;</span>
+<span class="fc" id="L388">    }</span>
+
+    private void listen() {
+<span class="pc bpc" id="L391" title="1 of 6 branches missed.">        if (!listening &amp;&amp; flat != null &amp;&amp; isInitialized()) {</span>
+<span class="fc" id="L392">            flat.model().addDataChangeListener(modelListener);</span>
+<span class="fc" id="L393">            listening = true;</span>
+        }
+<span class="fc" id="L395">    }</span>
+
+    private void unlisten() {
+<span class="pc bpc" id="L398" title="1 of 4 branches missed.">        if (listening &amp;&amp; flat != null) {</span>
+<span class="fc" id="L399">            flat.model().removeDataChangeListener(modelListener);</span>
+        }
+<span class="fc" id="L401">        listening = false;</span>
+<span class="fc" id="L402">    }</span>
+
+    @Override
+    protected void initComponent() {
+<span class="fc" id="L406">        super.initComponent();</span>
+<span class="fc" id="L407">        boolean was = listening;</span>
+<span class="fc" id="L408">        listen();</span>
+<span class="pc bpc" id="L409" title="1 of 4 branches missed.">        if (!was &amp;&amp; listening) {</span>
+            // It may have changed while nobody listened.
+<span class="fc" id="L411">            refresh();</span>
+        }
+<span class="fc" id="L413">    }</span>
+
+    @Override
+    protected void deinitialize() {
+<span class="fc" id="L417">        commitEdit();</span>
+<span class="fc" id="L418">        unlisten();</span>
+<span class="fc" id="L419">        super.deinitialize();</span>
+<span class="fc" id="L420">    }</span>
+
+    // A TableModel fires (row, column) for a changed cell. It has no event
+    // for an inserted or removed row: DefaultTableModel fires the cells of an
+    // inserted row, and Integer.MIN_VALUE for a removed one. Selection and
+    // edits remember rows by model index, so a change in the row count moves
+    // them: a cell event that comes with more rows is taken as rows inserted
+    // at that row, and a row count that shrank with no position drops the
+    // selection rather than leave it on whatever record slid into its rows.
+    private void modelChanged(int row, int column) {
+<span class="pc bpc" id="L430" title="1 of 2 branches missed.">        if (flat == null) {</span>
+<span class="nc" id="L431">            refresh();</span>
+<span class="nc" id="L432">            return;</span>
+        }
+<span class="fc bfc" id="L434" title="All 2 branches covered.">        if (row == Integer.MIN_VALUE) {</span>
+            // A removal, or &quot;everything changed&quot;: no position to follow.
+            // Events posted from another thread may also arrive after an
+            // insert has evened out the row count.
+<span class="fc" id="L438">            rebuildKeepingNothing();</span>
+<span class="fc" id="L439">            return;</span>
+        }
+<span class="fc" id="L441">        int delta = flat.model().getRowCount() - flat.modelRowsBuilt();</span>
+<span class="fc bfc" id="L442" title="All 2 branches covered.">        if (delta == 0) {</span>
+<span class="pc bpc" id="L443" title="1 of 4 branches missed.">            if (row &gt;= 0 &amp;&amp; !dependsOnValues(column)) {</span>
+                // A value changed where nothing depends on its order.
+<span class="fc" id="L445">                repaint();</span>
+<span class="fc" id="L446">                return;</span>
+            }
+<span class="fc" id="L448">            refresh();</span>
+<span class="fc" id="L449">            return;</span>
+        }
+<span class="fc" id="L451">        dropEdit();</span>
+<span class="pc bpc" id="L452" title="5 of 6 branches missed.">        if (delta &lt; 0 &amp;&amp; (row &lt; 0 || row &gt;= flat.modelRowsBuilt())) {</span>
+<span class="nc" id="L453">            rebuildKeepingNothing();</span>
+<span class="nc" id="L454">            return;</span>
+        }
+<span class="fc" id="L456">        Object[] keys = selectionKeys();</span>
+<span class="pc bpc" id="L457" title="1 of 4 branches missed.">        Object leadKey = lead &gt;= 0 &amp;&amp; lead &lt; rows.size() ? rows.key(lead) : null;</span>
+<span class="pc bpc" id="L458" title="5 of 6 branches missed.">        boolean all = selectedAll &amp;&amp; !selection.isEmpty() &amp;&amp; selection.size() == rows.size();</span>
+<span class="fc" id="L459">        int at = Math.max(0, row);</span>
+<span class="fc bfc" id="L460" title="All 2 branches covered.">        if (keys != null) {</span>
+<span class="fc bfc" id="L461" title="All 2 branches covered.">            for (int i = 0; i &lt; keys.length; i++) {</span>
+<span class="fc" id="L462">                keys[i] = shiftKey(keys[i], at, delta);</span>
+            }
+        }
+<span class="fc" id="L465">        leadKey = shiftKey(leadKey, at, delta);</span>
+<span class="pc bpc" id="L466" title="1 of 4 branches missed.">        Object anchorKey = shiftKey(anchor &gt;= 0 &amp;&amp; anchor &lt; rows.size() ? rows.key(anchor) : null, at, delta);</span>
+<span class="fc" id="L467">        rows.rebuild();</span>
+<span class="fc" id="L468">        restoreSelection(keys, leadKey, all);</span>
+<span class="fc bfc" id="L469" title="All 2 branches covered.">        anchor = anchorKey == null ? lead : rows.find(anchorKey);</span>
+<span class="fc" id="L470">    }</span>
+
+    // Whether a change to a value of the model column can move rows: it is
+    // sorted or grouped by, or a filter may read it.
+    private boolean dependsOnValues(int modelColumn) {
+<span class="pc bpc" id="L475" title="1 of 2 branches missed.">        if (rows.filter != null) {</span>
+<span class="nc" id="L476">            return true;</span>
+        }
+<span class="fc" id="L478">        GridColumn g = flat.getGroupColumn();</span>
+<span class="pc bpc" id="L479" title="3 of 4 branches missed.">        if (g != null &amp;&amp; g.getModelColumn() == modelColumn) {</span>
+<span class="nc" id="L480">            return true;</span>
+        }
+<span class="fc bfc" id="L482" title="All 2 branches covered.">        for (GridColumn c : sortColumns) {</span>
+<span class="fc bfc" id="L483" title="All 2 branches covered.">            if (c.getModelColumn() == modelColumn) {</span>
+<span class="fc" id="L484">                return true;</span>
+            }
+<span class="fc" id="L486">        }</span>
+<span class="fc" id="L487">        return false;</span>
+    }
+
+    // A model row index key after `delta` rows were inserted at `at`, or
+    // removed from `at` on when negative; null for a removed row. Group keys
+    // follow their values and are left alone.
+    private static Object shiftKey(Object key, int at, int delta) {
+<span class="fc bfc" id="L494" title="All 2 branches covered.">        if (!(key instanceof Integer)) {</span>
+<span class="fc" id="L495">            return key;</span>
+        }
+<span class="fc" id="L497">        int v = ((Integer) key).intValue();</span>
+<span class="fc bfc" id="L498" title="All 2 branches covered.">        if (v &lt; at) {</span>
+<span class="fc" id="L499">            return key;</span>
+        }
+<span class="pc bpc" id="L501" title="3 of 4 branches missed.">        if (delta &lt; 0 &amp;&amp; v &lt; at - delta) {</span>
+<span class="nc" id="L502">            return null;</span>
+        }
+<span class="fc" id="L504">        return Integer.valueOf(v + delta);</span>
+    }
+
+    // Closes an open editor without writing it: the row it edits may no
+    // longer be the row it is over, or exist at all.
+    private void dropEdit() {
+<span class="pc bpc" id="L510" title="1 of 4 branches missed.">        if (editor != null &amp;&amp; !committing) {</span>
+<span class="fc" id="L511">            committing = true;</span>
+            try {
+<span class="fc" id="L513">                closeEditor();</span>
+            } finally {
+<span class="fc" id="L515">                committing = false;</span>
+            }
+        }
+<span class="fc" id="L518">    }</span>
+
+    /// Reads the model again: filters, sorts and groups its rows anew and
+    /// keeps the selection on the same rows where they are still shown.
+    public void refresh() {
+<span class="fc" id="L523">        Object[] keys = selectionKeys();</span>
+<span class="pc bpc" id="L524" title="3 of 4 branches missed.">        Object leadKey = lead &gt;= 0 &amp;&amp; lead &lt; rows.size() ? rows.key(lead) : null;</span>
+<span class="pc bpc" id="L525" title="2 of 4 branches missed.">        if (flat != null &amp;&amp; flat.model().getRowCount() != flat.modelRowsBuilt()) {</span>
+            // Rows came or went while no one was listening: where is unknown.
+<span class="nc" id="L527">            rebuildKeepingNothing();</span>
+<span class="nc" id="L528">            return;</span>
+        }
+<span class="pc bpc" id="L530" title="5 of 6 branches missed.">        boolean all = selectedAll &amp;&amp; !selection.isEmpty() &amp;&amp; selection.size() == rows.size();</span>
+<span class="fc" id="L531">        dropEdit();</span>
+<span class="pc bpc" id="L532" title="1 of 2 branches missed.">        if (tree != null) {</span>
+<span class="nc" id="L533">            tree.forget(null);</span>
+        } else {
+<span class="fc" id="L535">            rows.rebuild();</span>
+        }
+<span class="fc" id="L537">        restoreSelection(keys, leadKey, all);</span>
+<span class="fc" id="L538">    }</span>
+
+    /// Asks the tree model again for the children of one node, and shows
+    /// them. Use it after the children of a node changed; `refresh()` reads
+    /// the whole tree again.
+    public void refreshNode(Object node) {
+<span class="nc bnc" id="L544" title="All 2 branches missed.">        if (tree == null) {</span>
+<span class="nc" id="L545">            return;</span>
+        }
+<span class="nc" id="L547">        Object[] keys = selectionKeys();</span>
+<span class="nc bnc" id="L548" title="All 4 branches missed.">        Object leadKey = lead &gt;= 0 &amp;&amp; lead &lt; rows.size() ? rows.key(lead) : null;</span>
+<span class="nc" id="L549">        dropEdit();</span>
+<span class="nc" id="L550">        tree.forget(node);</span>
+<span class="nc" id="L551">        restoreSelection(keys, leadKey, false);</span>
+<span class="nc" id="L552">    }</span>
+
+    private void rebuildKeepingNothing() {
+<span class="fc" id="L555">        dropEdit();</span>
+<span class="fc" id="L556">        selectedAll = false;</span>
+<span class="fc" id="L557">        selection.clear();</span>
+<span class="fc" id="L558">        lead = -1;</span>
+<span class="fc" id="L559">        anchor = -1;</span>
+<span class="fc" id="L560">        rows.rebuild();</span>
+<span class="fc" id="L561">        dirty = true;</span>
+<span class="fc" id="L562">        repaint();</span>
+<span class="fc" id="L563">    }</span>
+
+    // Keys of the selected rows, or null when there are too many to be worth
+    // remembering one by one.
+    private Object[] selectionKeys() {
+<span class="fc" id="L568">        int n = selection.size();</span>
+<span class="pc bpc" id="L569" title="2 of 8 branches missed.">        if (n == 0 || n &gt; 100000 || (selectedAll &amp;&amp; n == rows.size())) {</span>
+<span class="fc" id="L570">            return null;</span>
+        }
+<span class="fc" id="L572">        int[] sel = selection.toArray();</span>
+<span class="fc" id="L573">        Object[] keys = new Object[sel.length];</span>
+<span class="fc bfc" id="L574" title="All 2 branches covered.">        for (int i = 0; i &lt; sel.length; i++) {</span>
+<span class="pc bpc" id="L575" title="1 of 2 branches missed.">            keys[i] = sel[i] &lt; rows.size() ? rows.key(sel[i]) : null;</span>
+        }
+<span class="fc" id="L577">        return keys;</span>
+    }
+
+    private void restoreSelection(Object[] keys, Object leadKey, boolean all) {
+<span class="fc" id="L581">        int oldLead = lead;</span>
+<span class="fc" id="L582">        selection.clear();</span>
+<span class="fc" id="L583">        selectedAll = all;</span>
+<span class="pc bpc" id="L584" title="1 of 4 branches missed.">        if (all &amp;&amp; rows.size() &gt; 0) {</span>
+<span class="fc" id="L585">            selection.set(0, rows.size() - 1);</span>
+<span class="fc bfc" id="L586" title="All 2 branches covered.">        } else if (keys != null) {</span>
+<span class="fc bfc" id="L587" title="All 2 branches covered.">            for (Object key : keys) {</span>
+<span class="pc bpc" id="L588" title="1 of 2 branches missed.">                if (key != null) {</span>
+<span class="fc" id="L589">                    int r = rows.find(key);</span>
+<span class="pc bpc" id="L590" title="1 of 2 branches missed.">                    if (r &gt;= 0) {</span>
+<span class="fc" id="L591">                        selection.add(r, r);</span>
+                    }
+                }
+            }
+        }
+<span class="fc bfc" id="L596" title="All 2 branches covered.">        lead = leadKey == null ? -1 : rows.find(leadKey);</span>
+<span class="pc bpc" id="L597" title="1 of 2 branches missed.">        if (anchor &gt;= rows.size()) {</span>
+<span class="nc" id="L598">            anchor = lead;</span>
+        }
+<span class="fc" id="L600">        dirty = true;</span>
+<span class="fc" id="L601">        repaint();</span>
+<span class="fc bfc" id="L602" title="All 2 branches covered.">        if (oldLead != lead) {</span>
+<span class="fc" id="L603">            selectionListeners.fireSelectionEvent(oldLead, lead);</span>
+        }
+<span class="fc" id="L605">    }</span>
+
+    // ------------------------------------------------------------ columns
+
+    /// The columns, in the order they are shown, hidden ones included.
+    public List&lt;GridColumn&gt; getColumns() {
+<span class="nc" id="L611">        return new ArrayList&lt;GridColumn&gt;(columns);</span>
+    }
+
+    /// How many columns there are, hidden ones included.
+    public int getColumnCount() {
+<span class="nc" id="L616">        return columns.size();</span>
+    }
+
+    /// The column at a place in the order, hidden ones counted.
+    public GridColumn getColumn(int index) {
+<span class="fc" id="L621">        return columns.get(index);</span>
+    }
+
+    /// The column showing a column of the model, or null.
+    public GridColumn getColumnForModel(int modelColumn) {
+<span class="nc bnc" id="L626" title="All 2 branches missed.">        for (GridColumn col : columns) {</span>
+<span class="nc bnc" id="L627" title="All 2 branches missed.">            if (col.getModelColumn() == modelColumn) {</span>
+<span class="nc" id="L628">                return col;</span>
+            }
+<span class="nc" id="L630">        }</span>
+<span class="nc" id="L631">        return null;</span>
+    }
+
+    /// Replaces the columns. A model column with no `GridColumn` is not
+    /// shown, and one may be shown twice.
+    public void setColumns(GridColumn... cols) {
+<span class="fc" id="L637">        cancelEdit();</span>
+<span class="fc" id="L638">        columns.clear();</span>
+<span class="fc bfc" id="L639" title="All 2 branches covered.">        for (GridColumn gc : cols) {</span>
+<span class="fc" id="L640">            columns.add(gc);</span>
+        }
+<span class="fc" id="L642">        dropMissing();</span>
+<span class="fc" id="L643">        pushColumns();</span>
+<span class="fc" id="L644">        rows.rebuild();</span>
+<span class="fc" id="L645">        repaint();</span>
+<span class="fc" id="L646">    }</span>
+
+    /// Adds a column at the end.
+    public void addColumn(GridColumn c) {
+<span class="nc" id="L650">        columns.add(c);</span>
+<span class="nc" id="L651">        pushColumns();</span>
+<span class="nc" id="L652">        repaint();</span>
+<span class="nc" id="L653">    }</span>
+
+    /// Removes a column.
+    public void removeColumn(GridColumn c) {
+<span class="nc" id="L657">        cancelEdit();</span>
+<span class="nc" id="L658">        columns.remove(c);</span>
+<span class="nc" id="L659">        dropMissing();</span>
+<span class="nc" id="L660">        pushColumns();</span>
+<span class="nc" id="L661">        rows.rebuild();</span>
+<span class="nc" id="L662">        repaint();</span>
+<span class="nc" id="L663">    }</span>
+
+    /// Moves the column at `from` in the order to `to`, hidden ones counted.
+    public void moveColumn(int from, int to) {
+<span class="pc bpc" id="L667" title="5 of 10 branches missed.">        if (from == to || from &lt; 0 || to &lt; 0 || from &gt;= columns.size() || to &gt;= columns.size()) {</span>
+<span class="nc" id="L668">            return;</span>
+        }
+<span class="fc" id="L670">        cancelEdit();</span>
+<span class="fc" id="L671">        GridColumn c = columns.remove(from);</span>
+<span class="fc" id="L672">        columns.add(to, c);</span>
+<span class="fc" id="L673">        pushColumns();</span>
+<span class="fc" id="L674">        repaint();</span>
+<span class="fc" id="L675">    }</span>
+
+    private void dropMissing() {
+<span class="pc bpc" id="L678" title="1 of 2 branches missed.">        for (int i = sortColumns.size() - 1; i &gt;= 0; i--) {</span>
+<span class="nc bnc" id="L679" title="All 2 branches missed.">            if (!columns.contains(sortColumns.get(i))) {</span>
+<span class="nc" id="L680">                sortColumns.remove(i);</span>
+<span class="nc" id="L681">                sortAscending.remove(i);</span>
+            }
+        }
+<span class="pc bpc" id="L684" title="4 of 6 branches missed.">        if (flat != null &amp;&amp; flat.getGroupColumn() != null &amp;&amp; !columns.contains(flat.getGroupColumn())) {</span>
+<span class="nc" id="L685">            flat.setGroupColumn(null);</span>
+        }
+<span class="pc bpc" id="L687" title="3 of 4 branches missed.">        if (treeColumn != null &amp;&amp; !columns.contains(treeColumn)) {</span>
+<span class="nc" id="L688">            treeColumn = null;</span>
+        }
+<span class="fc" id="L690">    }</span>
+
+    /// Asks the grid to lay its columns out again, after a column's width,
+    /// title or visibility changed.
+    public void refreshColumns() {
+<span class="fc bfc" id="L695" title="All 2 branches covered.">        for (GridColumn col : columns) {</span>
+<span class="fc" id="L696">            col.width(-1);</span>
+<span class="fc" id="L697">        }</span>
+<span class="fc" id="L698">        pushColumns();</span>
+<span class="fc" id="L699">        repaint();</span>
+<span class="fc" id="L700">    }</span>
+
+    /// How many of the first visible columns stay in place while the rest
+    /// scroll sideways.
+    public int getFrozenColumns() {
+<span class="fc" id="L705">        return frozen;</span>
+    }
+
+    /// Sets how many of the first visible columns stay in place while the
+    /// rest scroll sideways; 0 by default.
+    public void setFrozenColumns(int count) {
+<span class="fc" id="L711">        frozen = Math.max(0, count);</span>
+<span class="fc" id="L712">        dirty = true;</span>
+<span class="fc" id="L713">        repaint();</span>
+<span class="fc" id="L714">    }</span>
+
+    /// The column a tree grid draws the tree in, or null for the first
+    /// visible one.
+    public GridColumn getTreeColumn() {
+<span class="nc" id="L719">        return treeColumn;</span>
+    }
+
+    /// Sets the column a tree grid draws the tree in; null, the default, is
+    /// the first visible one.
+    public void setTreeColumn(GridColumn c) {
+<span class="nc" id="L725">        GridColumn before = effectiveTreeColumn();</span>
+<span class="nc" id="L726">        treeColumn = c;</span>
+<span class="nc" id="L727">        remeasureIndented(before);</span>
+<span class="nc" id="L728">        dirty = true;</span>
+<span class="nc" id="L729">        repaint();</span>
+<span class="nc" id="L730">    }</span>
+
+    // ---------------------------------------------------- sort and filter
+
+    /// Sorts by one column alone.
+    public void sortBy(GridColumn c, boolean ascending) {
+<span class="fc" id="L736">        sortColumns.clear();</span>
+<span class="fc" id="L737">        sortAscending.clear();</span>
+<span class="pc bpc" id="L738" title="1 of 2 branches missed.">        if (c != null) {</span>
+<span class="fc" id="L739">            sortColumns.add(c);</span>
+<span class="fc" id="L740">            sortAscending.add(Boolean.valueOf(ascending));</span>
+        }
+<span class="fc" id="L742">        resort();</span>
+<span class="fc" id="L743">    }</span>
+
+    /// Adds a column to sort by after the ones already sorted by, or changes
+    /// its direction when it is one of them.
+    public void addSort(GridColumn c, boolean ascending) {
+<span class="fc" id="L748">        int i = sortColumns.indexOf(c);</span>
+<span class="pc bpc" id="L749" title="1 of 2 branches missed.">        if (i &gt;= 0) {</span>
+<span class="nc" id="L750">            sortAscending.set(i, Boolean.valueOf(ascending));</span>
+        } else {
+<span class="fc" id="L752">            sortColumns.add(c);</span>
+<span class="fc" id="L753">            sortAscending.add(Boolean.valueOf(ascending));</span>
+        }
+<span class="fc" id="L755">        resort();</span>
+<span class="fc" id="L756">    }</span>
+
+    /// Stops sorting: rows are shown in the model's order.
+    public void clearSort() {
+<span class="fc" id="L760">        sortColumns.clear();</span>
+<span class="fc" id="L761">        sortAscending.clear();</span>
+<span class="fc" id="L762">        resort();</span>
+<span class="fc" id="L763">    }</span>
+
+    /// The columns sorted by, most significant first.
+    public List&lt;GridColumn&gt; getSortColumns() {
+<span class="fc" id="L767">        return new ArrayList&lt;GridColumn&gt;(sortColumns);</span>
+    }
+
+    /// 1 when sorted by `c` ascending, -1 descending, 0 when not sorted by it.
+    public int getSortDirection(GridColumn c) {
+<span class="fc" id="L772">        int i = sortColumns.indexOf(c);</span>
+<span class="fc bfc" id="L773" title="All 2 branches covered.">        if (i &lt; 0) {</span>
+<span class="fc" id="L774">            return 0;</span>
+        }
+<span class="fc bfc" id="L776" title="All 2 branches covered.">        return sortAscending.get(i).booleanValue() ? 1 : -1;</span>
+    }
+
+    private void resort() {
+<span class="fc" id="L780">        pushColumns();</span>
+<span class="fc" id="L781">        refreshRows();</span>
+<span class="fc" id="L782">    }</span>
+
+    // Rebuilds the view rows from what is already loaded.
+    private void refreshRows() {
+<span class="fc" id="L786">        Object[] keys = selectionKeys();</span>
+<span class="pc bpc" id="L787" title="1 of 4 branches missed.">        Object leadKey = lead &gt;= 0 &amp;&amp; lead &lt; rows.size() ? rows.key(lead) : null;</span>
+<span class="pc bpc" id="L788" title="2 of 6 branches missed.">        boolean all = selectedAll &amp;&amp; !selection.isEmpty() &amp;&amp; selection.size() == rows.size();</span>
+<span class="fc" id="L789">        dropEdit();</span>
+<span class="fc" id="L790">        rows.rebuild();</span>
+<span class="fc" id="L791">        restoreSelection(keys, leadKey, all);</span>
+<span class="fc" id="L792">    }</span>
+
+    /// The filter of the rows, or null.
+    public GridFilter getFilter() {
+<span class="nc" id="L796">        return rows.filter;</span>
+    }
+
+    /// Shows only the rows a filter accepts; null shows them all.
+    public void setFilter(GridFilter filter) {
+<span class="fc" id="L801">        cancelEdit();</span>
+<span class="fc" id="L802">        rows.filter = filter;</span>
+<span class="fc" id="L803">        refreshRows();</span>
+<span class="fc" id="L804">    }</span>
+
+    /// The column the rows are grouped by, or null.
+    public GridColumn getGroupColumn() {
+<span class="nc bnc" id="L808" title="All 2 branches missed.">        return flat == null ? null : flat.getGroupColumn();</span>
+    }
+
+    /// Groups the rows by the values of a column, each group under a row of
+    /// its own that opens and closes it; null stops grouping. A tree grid is
+    /// never grouped.
+    ///
+    /// Groups are ordered by their value, in the column's sort direction
+    /// when it is sorted by, and the group rows show the column's
+    /// `GridAggregate`s.
+    public void setGroupColumn(GridColumn c) {
+<span class="pc bpc" id="L819" title="1 of 2 branches missed.">        if (flat == null) {</span>
+<span class="nc" id="L820">            return;</span>
+        }
+<span class="fc" id="L822">        cancelEdit();</span>
+<span class="fc" id="L823">        GridColumn before = effectiveTreeColumn();</span>
+<span class="fc" id="L824">        flat.setGroupColumn(c);</span>
+<span class="fc" id="L825">        remeasureIndented(before);</span>
+<span class="fc" id="L826">        refreshRows();</span>
+<span class="fc" id="L827">    }</span>
+
+    // The column that is indented and carries the arrows measures wider
+    // than it would otherwise; when another column takes that role, a width
+    // measured before would cut its text, so both are measured again. A
+    // width set in millimetres, or dragged to by the user, is kept.
+    private void remeasureIndented(GridColumn before) {
+<span class="fc" id="L834">        GridColumn after = effectiveTreeColumn();</span>
+<span class="pc bpc" id="L835" title="1 of 2 branches missed.">        if (before == after) { //NOPMD CompareObjectsWithEquals - a column is an identity</span>
+<span class="nc" id="L836">            return;</span>
+        }
+<span class="pc bpc" id="L838" title="3 of 4 branches missed.">        if (before != null &amp;&amp; before.measured()) {</span>
+<span class="nc" id="L839">            before.width(-1);</span>
+        }
+<span class="pc bpc" id="L841" title="2 of 4 branches missed.">        if (after != null &amp;&amp; after.measured()) {</span>
+<span class="fc" id="L842">            after.width(-1);</span>
+        }
+<span class="fc" id="L844">        dirty = true;</span>
+<span class="fc" id="L845">    }</span>
+
+    // --------------------------------------------------------------- rows
+
+    /// Shows the rows a page at a time: only the rows of the current page
+    /// are in the grid, after filtering, sorting and grouping. 0, the
+    /// default, shows every row. A tree grid is never paged.
+    ///
+    /// ```java
+    /// DataGrid grid = new DataGrid(new DefaultTableModel(new String[] {&quot;Name&quot;}, new Object[][] {{&quot;A&quot;}, {&quot;B&quot;}, {&quot;C&quot;}}));
+    /// grid.setPageSize(2);
+    /// Paginator pages = new Paginator(grid.getPageCount());
+    /// pages.addActionListener(e -&gt; grid.setPage(pages.getPage()));
+    /// ```
+    ///
+    /// #### Parameters
+    ///
+    /// - `rows`: the rows on a page, or 0 for no paging
+    public void setPageSize(int rows) {
+<span class="pc bpc" id="L864" title="1 of 2 branches missed.">        if (flat == null) {</span>
+<span class="nc" id="L865">            return;</span>
+        }
+<span class="fc" id="L867">        cancelEdit();</span>
+<span class="fc" id="L868">        rows = Math.max(0, rows);</span>
+<span class="pc bpc" id="L869" title="1 of 2 branches missed.">        if (rows != flat.pageSize) {</span>
+<span class="fc" id="L870">            flat.pageSize = rows;</span>
+<span class="fc" id="L871">            flat.page = 0;</span>
+<span class="fc" id="L872">            refreshRows();</span>
+        }
+<span class="fc" id="L874">    }</span>
+
+    /// The rows on a page, or 0 when the grid is not paged.
+    public int getPageSize() {
+<span class="pc bpc" id="L878" title="1 of 2 branches missed.">        return flat == null ? 0 : flat.pageSize;</span>
+    }
+
+    /// Shows a page of the rows, counted from 0. A page past the last shows
+    /// the last one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `page`: the page, from 0
+    public void setPage(int page) {
+<span class="pc bpc" id="L888" title="3 of 6 branches missed.">        if (flat == null || flat.pageSize &lt;= 0 || page == flat.page) {</span>
+<span class="nc" id="L889">            return;</span>
+        }
+<span class="fc" id="L891">        cancelEdit();</span>
+<span class="fc" id="L892">        flat.page = Math.max(0, page);</span>
+<span class="fc" id="L893">        refreshRows();</span>
+<span class="fc" id="L894">    }</span>
+
+    /// The page shown, counted from 0.
+    public int getPage() {
+<span class="pc bpc" id="L898" title="1 of 2 branches missed.">        return flat == null ? 0 : flat.page;</span>
+    }
+
+    /// How many pages the rows fill; 1 when the grid is not paged.
+    public int getPageCount() {
+<span class="fc" id="L903">        int size = getPageSize();</span>
+<span class="fc bfc" id="L904" title="All 2 branches covered.">        if (size &lt;= 0) {</span>
+<span class="fc" id="L905">            return 1;</span>
+        }
+<span class="fc" id="L907">        return Math.max(1, (rows.totalSize() + size - 1) / size);</span>
+    }
+
+    /// How many rows there are on all the pages together.
+    public int getTotalRowCount() {
+<span class="fc" id="L912">        return rows.totalSize();</span>
+    }
+
+    /// How many rows are shown, group rows included.
+    public int getRowCount() {
+<span class="fc" id="L917">        return rows.size();</span>
+    }
+
+    /// The value a view row shows in a column.
+    public Object getValueAt(int row, GridColumn c) {
+<span class="fc" id="L922">        return rows.value(row, c.getModelColumn());</span>
+    }
+
+    /// Sets the value of a view row in a column, through the model.
+    public void setValueAt(int row, GridColumn c, Object value) {
+<span class="nc" id="L927">        rows.setValue(row, c.getModelColumn(), value);</span>
+<span class="nc bnc" id="L928" title="All 2 branches missed.">        if (tree != null) {</span>
+<span class="nc" id="L929">            repaint();</span>
+        }
+<span class="nc" id="L931">    }</span>
+
+    /// The model row a view row shows, or -1 for a group row or in a tree
+    /// grid.
+    public int getModelRow(int row) {
+<span class="fc" id="L936">        return rows.modelRow(row);</span>
+    }
+
+    /// The view row showing a model row, or -1 when it is filtered out or in
+    /// a closed group.
+    public int getViewRow(int modelRow) {
+<span class="pc bpc" id="L942" title="1 of 2 branches missed.">        return flat == null ? -1 : flat.viewRowOf(modelRow);</span>
+    }
+
+    /// The node a view row of a tree grid shows, or null.
+    public Object getNode(int row) {
+<span class="fc" id="L947">        return rows.node(row);</span>
+    }
+
+    /// The view row showing a node, or -1 when it is not shown.
+    public int getRowOfNode(Object node) {
+<span class="nc bnc" id="L952" title="All 2 branches missed.">        return tree == null ? -1 : tree.find(node);</span>
+    }
+
+    /// Whether a view row is a group row.
+    public boolean isGroupRow(int row) {
+<span class="fc" id="L957">        return rows.isGroup(row);</span>
+    }
+
+    /// How deep a view row is in the tree: 0 for a root.
+    public int getDepth(int row) {
+<span class="pc bpc" id="L962" title="1 of 2 branches missed.">        return tree == null ? 0 : tree.depth(row);</span>
+    }
+
+    /// Whether a view row can be opened: a node that is not a leaf, or a
+    /// group.
+    public boolean isExpandable(int row) {
+<span class="nc" id="L968">        return rows.isExpandable(row);</span>
+    }
+
+    /// Whether a view row is open.
+    public boolean isExpanded(int row) {
+<span class="pc bpc" id="L973" title="1 of 4 branches missed.">        return rows.isExpandable(row) &amp;&amp; rows.isExpanded(row);</span>
+    }
+
+    /// Opens or closes a view row: a node of a tree, or a group.
+    public void setExpanded(int row, boolean open) {
+<span class="pc bpc" id="L978" title="2 of 4 branches missed.">        if (row &lt; 0 || row &gt;= rows.size()) {</span>
+<span class="nc" id="L979">            return;</span>
+        }
+<span class="fc" id="L981">        cancelEdit();</span>
+<span class="fc" id="L982">        int delta = rows.setExpanded(row, open);</span>
+<span class="pc bpc" id="L983" title="1 of 2 branches missed.">        if (delta != 0) {</span>
+<span class="fc" id="L984">            int oldLead = lead;</span>
+<span class="fc" id="L985">            selection.shift(row + 1, delta);</span>
+<span class="fc bfc" id="L986" title="All 2 branches covered.">            if (lead &gt; row) {</span>
+<span class="pc bpc" id="L987" title="2 of 4 branches missed.">                lead = delta &lt; 0 &amp;&amp; lead &lt;= row - delta ? row : lead + delta;</span>
+            }
+<span class="fc bfc" id="L989" title="All 2 branches covered.">            if (anchor &gt; row) {</span>
+<span class="pc bpc" id="L990" title="2 of 4 branches missed.">                anchor = delta &lt; 0 &amp;&amp; anchor &lt;= row - delta ? row : anchor + delta;</span>
+            }
+<span class="fc bfc" id="L992" title="All 2 branches covered.">            if (oldLead != lead) {</span>
+<span class="fc" id="L993">                selectionListeners.fireSelectionEvent(oldLead, lead);</span>
+            }
+<span class="pc bnc" id="L995" title="All 2 branches missed.">        } else if (tree != null) {</span>
+            // Opened under a filter, where every path is shown open, or a
+            // leaf: nothing moved.
+<span class="nc" id="L998">            refreshRows();</span>
+        }
+<span class="fc" id="L1000">        dirty = true;</span>
+<span class="fc" id="L1001">        repaint();</span>
+<span class="fc" id="L1002">    }</span>
+
+    /// Opens or closes a node of a tree grid, whether it is shown or not; a
+    /// node that is not shown opens the next time it is.
+    public void setNodeExpanded(Object node, boolean open) {
+<span class="nc bnc" id="L1007" title="All 2 branches missed.">        if (tree == null) {</span>
+<span class="nc" id="L1008">            return;</span>
+        }
+<span class="nc" id="L1010">        int row = tree.find(node);</span>
+<span class="nc bnc" id="L1011" title="All 2 branches missed.">        if (row &gt;= 0) {</span>
+<span class="nc" id="L1012">            setExpanded(row, open);</span>
+        } else {
+<span class="nc" id="L1014">            tree.setNodeExpanded(node, open);</span>
+        }
+<span class="nc" id="L1016">    }</span>
+
+    /// Whether a node of a tree grid is open.
+    public boolean isNodeExpanded(Object node) {
+<span class="nc bnc" id="L1020" title="All 4 branches missed.">        return tree != null &amp;&amp; tree.isExpandedNode(node);</span>
+    }
+
+    /// Opens every row. In a tree grid this loads the whole tree.
+    public void expandAll() {
+<span class="fc bfc" id="L1025" title="All 2 branches covered.">        for (int r = 0; r &lt; rows.size(); r++) {</span>
+<span class="fc bfc" id="L1026" title="All 4 branches covered.">            if (rows.isExpandable(r) &amp;&amp; !rows.isExpanded(r)) {</span>
+<span class="fc" id="L1027">                setExpanded(r, true);</span>
+            }
+        }
+<span class="fc" id="L1030">    }</span>
+
+    /// Closes every row.
+    public void collapseAll() {
+<span class="nc bnc" id="L1034" title="All 2 branches missed.">        for (int r = rows.size() - 1; r &gt;= 0; r--) {</span>
+<span class="nc bnc" id="L1035" title="All 4 branches missed.">            if (rows.isExpandable(r) &amp;&amp; rows.isExpanded(r)) {</span>
+<span class="nc" id="L1036">                setExpanded(r, false);</span>
+            }
+        }
+<span class="nc" id="L1039">    }</span>
+
+    // ---------------------------------------------------------- selection
+
+    /// What a tap selects.
+    public SelectionMode getSelectionMode() {
+<span class="nc" id="L1045">        return selectionMode;</span>
+    }
+
+    /// Sets what a tap selects; `MULTIPLE_ROWS` by default.
+    public void setSelectionMode(SelectionMode mode) {
+<span class="pc bpc" id="L1050" title="1 of 2 branches missed.">        selectionMode = mode == null ? SelectionMode.NONE : mode;</span>
+<span class="pc bpc" id="L1051" title="1 of 2 branches missed.">        if (selectionMode == SelectionMode.NONE) {</span>
+<span class="nc" id="L1052">            selectedAll = false;</span>
+<span class="nc" id="L1053">            selection.clear();</span>
+<span class="pc bpc" id="L1054" title="1 of 4 branches missed.">        } else if (selectionMode != SelectionMode.MULTIPLE_ROWS &amp;&amp; selection.size() &gt; 1) {</span>
+<span class="fc" id="L1055">            selectedAll = false;</span>
+<span class="fc" id="L1056">            selection.set(lead, lead);</span>
+        }
+<span class="fc" id="L1058">        repaint();</span>
+<span class="fc" id="L1059">    }</span>
+
+    /// The row the keyboard is on, the last one chosen, or -1.
+    public int getSelectedRow() {
+<span class="fc" id="L1063">        return lead;</span>
+    }
+
+    /// The visible column index of the cell the keyboard is on.
+    public int getSelectedColumn() {
+<span class="fc" id="L1068">        return leadColumn;</span>
+    }
+
+    /// The selected view rows, in order.
+    public int[] getSelectedRows() {
+<span class="fc" id="L1073">        return selection.toArray();</span>
+    }
+
+    /// How many rows are selected.
+    public int getSelectedRowCount() {
+<span class="fc" id="L1078">        return selection.size();</span>
+    }
+
+    /// Whether a view row is selected.
+    public boolean isRowSelected(int row) {
+<span class="fc" id="L1083">        return selection.contains(row);</span>
+    }
+
+    /// Selects one view row and moves the keyboard to it; -1 clears the
+    /// selection.
+    public void setSelectedRow(int row) {
+<span class="fc" id="L1089">        int old = lead;</span>
+<span class="pc bpc" id="L1090" title="2 of 4 branches missed.">        if (row &lt; 0 || row &gt;= rows.size()) {</span>
+<span class="nc" id="L1091">            selectedAll = false;</span>
+<span class="nc" id="L1092">            selection.clear();</span>
+<span class="nc" id="L1093">            lead = -1;</span>
+<span class="nc" id="L1094">            anchor = -1;</span>
+        } else {
+<span class="pc bpc" id="L1096" title="1 of 2 branches missed.">            if (selectionMode != SelectionMode.NONE) {</span>
+<span class="fc" id="L1097">                selectedAll = false;</span>
+<span class="fc" id="L1098">                selection.set(row, row);</span>
+            }
+<span class="fc" id="L1100">            lead = row;</span>
+<span class="fc" id="L1101">            anchor = row;</span>
+        }
+<span class="fc" id="L1103">        repaint();</span>
+<span class="fc" id="L1104">        selectionListeners.fireSelectionEvent(old, lead);</span>
+<span class="fc" id="L1105">    }</span>
+
+    /// Selects a range of view rows, adding to the selection when `add`.
+    public void selectRows(int from, int to, boolean add) {
+<span class="pc bpc" id="L1109" title="1 of 2 branches missed.">        if (selectionMode != SelectionMode.MULTIPLE_ROWS) {</span>
+<span class="nc" id="L1110">            setSelectedRow(to);</span>
+<span class="nc" id="L1111">            return;</span>
+        }
+<span class="fc" id="L1113">        int n = rows.size();</span>
+<span class="pc bpc" id="L1114" title="1 of 2 branches missed.">        if (n == 0) {</span>
+<span class="nc" id="L1115">            return;</span>
+        }
+<span class="fc" id="L1117">        from = Math.max(0, Math.min(n - 1, from));</span>
+<span class="fc" id="L1118">        to = Math.max(0, Math.min(n - 1, to));</span>
+<span class="pc bpc" id="L1119" title="1 of 2 branches missed.">        if (add) {</span>
+<span class="nc" id="L1120">            selection.add(from, to);</span>
+        } else {
+<span class="fc" id="L1122">            selection.set(from, to);</span>
+<span class="fc" id="L1123">            anchor = from;</span>
+        }
+<span class="pc bpc" id="L1125" title="3 of 6 branches missed.">        selectedAll = selection.size() == n &amp;&amp; from == 0 &amp;&amp; to == n - 1;</span>
+<span class="fc" id="L1126">        int old = lead;</span>
+<span class="fc" id="L1127">        lead = to;</span>
+<span class="fc" id="L1128">        repaint();</span>
+<span class="fc" id="L1129">        selectionListeners.fireSelectionEvent(old, lead);</span>
+<span class="fc" id="L1130">    }</span>
+
+    /// Selects every row.
+    public void selectAll() {
+<span class="pc bpc" id="L1134" title="1 of 2 branches missed.">        if (rows.size() &gt; 0) {</span>
+<span class="fc" id="L1135">            selectRows(0, rows.size() - 1, false);</span>
+        }
+<span class="fc" id="L1137">    }</span>
+
+    /// Selects nothing.
+    public void clearSelection() {
+<span class="nc" id="L1141">        int old = lead;</span>
+<span class="nc" id="L1142">        selectedAll = false;</span>
+<span class="nc" id="L1143">        selection.clear();</span>
+<span class="nc" id="L1144">        repaint();</span>
+<span class="nc" id="L1145">        selectionListeners.fireSelectionEvent(old, lead);</span>
+<span class="nc" id="L1146">    }</span>
+
+    /// Listens to changes of the selection. The values given are the row the
+    /// keyboard was on and is on now; read the rest from the grid.
+    public void addSelectionListener(SelectionListener l) {
+<span class="fc" id="L1151">        selectionListeners.addListener(l);</span>
+<span class="fc" id="L1152">    }</span>
+
+    /// Stops listening to changes of the selection.
+    public void removeSelectionListener(SelectionListener l) {
+<span class="fc" id="L1156">        selectionListeners.removeListener(l);</span>
+<span class="fc" id="L1157">    }</span>
+
+    /// Listens to rows being opened: a double tap, or Enter on a cell that is
+    /// not edited. The selected row is the one opened.
+    public void addActionListener(ActionListener l) {
+<span class="nc" id="L1162">        actionListeners.addListener(l);</span>
+<span class="nc" id="L1163">    }</span>
+
+    /// Stops listening to rows being opened.
+    public void removeActionListener(ActionListener l) {
+<span class="nc" id="L1167">        actionListeners.removeListener(l);</span>
+<span class="nc" id="L1168">    }</span>
+
+    // ---------------------------------------------------------- appearance
+
+    /// The height of a row in millimetres, 0 for the height of the font.
+    public float getRowHeightMM() {
+<span class="nc" id="L1174">        return rowHeightMM;</span>
+    }
+
+    /// Sets the height of a row in millimetres; 0, the default, fits the
+    /// row style's font and padding.
+    public void setRowHeightMM(float mm) {
+<span class="nc" id="L1180">        rowHeightMM = Math.max(0, mm);</span>
+<span class="nc" id="L1181">        dirty = true;</span>
+<span class="nc" id="L1182">        repaint();</span>
+<span class="nc" id="L1183">    }</span>
+
+    /// The height of a row, in pixels, as last laid out.
+    public int getRowHeight() {
+<span class="fc" id="L1187">        refreshLayout();</span>
+<span class="fc" id="L1188">        return rowH;</span>
+    }
+
+    /// Whether the header row is shown.
+    public boolean isHeaderVisible() {
+<span class="nc" id="L1193">        return headerVisible;</span>
+    }
+
+    /// Shows or hides the header row.
+    public void setHeaderVisible(boolean v) {
+<span class="nc" id="L1198">        headerVisible = v;</span>
+<span class="nc" id="L1199">        dirty = true;</span>
+<span class="nc" id="L1200">        repaint();</span>
+<span class="nc" id="L1201">    }</span>
+
+    /// Whether every other row is painted in `DataGridRowAlt`.
+    public boolean isStriped() {
+<span class="nc" id="L1205">        return striped;</span>
+    }
+
+    /// Sets whether every other row is painted in `DataGridRowAlt`.
+    public void setStriped(boolean striped) {
+<span class="nc" id="L1210">        this.striped = striped;</span>
+<span class="nc" id="L1211">        repaint();</span>
+<span class="nc" id="L1212">    }</span>
+
+    /// Sets which grid lines are drawn.
+    public void setGridLines(boolean horizontal, boolean vertical) {
+<span class="nc" id="L1216">        horizontalLines = horizontal;</span>
+<span class="nc" id="L1217">        verticalLines = vertical;</span>
+<span class="nc" id="L1218">        repaint();</span>
+<span class="nc" id="L1219">    }</span>
+
+    /// The text shown when there are no rows.
+    public String getEmptyText() {
+<span class="nc" id="L1223">        return emptyText;</span>
+    }
+
+    /// Sets the text shown when there are no rows; empty by default.
+    public void setEmptyText(String text) {
+<span class="nc bnc" id="L1228" title="All 2 branches missed.">        emptyText = text == null ? &quot;&quot; : text;</span>
+<span class="nc" id="L1229">        repaint();</span>
+<span class="nc" id="L1230">    }</span>
+
+    /// The renderer of a column that has none.
+    public GridCellRenderer getDefaultRenderer() {
+<span class="nc" id="L1234">        return defaultRenderer;</span>
+    }
+
+    /// Sets the renderer of a column that has none.
+    public void setDefaultRenderer(GridCellRenderer r) {
+<span class="nc bnc" id="L1239" title="All 2 branches missed.">        defaultRenderer = r == null ? new DefaultGridCellRenderer() : r;</span>
+<span class="nc" id="L1240">        refreshColumns();</span>
+<span class="nc" id="L1241">    }</span>
+
+    /// The editor of a column that has none.
+    public GridCellEditor getDefaultEditor() {
+<span class="nc" id="L1245">        return defaultEditor;</span>
+    }
+
+    /// Sets the editor of a column that has none.
+    public void setDefaultEditor(GridCellEditor e) {
+<span class="nc bnc" id="L1250" title="All 2 branches missed.">        defaultEditor = e == null ? new DefaultGridCellEditor() : e;</span>
+<span class="nc" id="L1251">    }</span>
+
+    // ------------------------------------------------------------- layout
+
+    @Override
+    protected void layoutSurface(int width, int height) {
+<span class="fc" id="L1257">        int gen = GridLook.generation();</span>
+<span class="fc bfc" id="L1258" title="All 8 branches covered.">        if (!dirty &amp;&amp; width == laidW &amp;&amp; height == laidH &amp;&amp; gen == laidGen) {</span>
+<span class="fc" id="L1259">            return;</span>
+        }
+<span class="fc" id="L1261">        laidW = width;</span>
+<span class="fc" id="L1262">        laidH = height;</span>
+<span class="fc" id="L1263">        laidGen = gen;</span>
+<span class="fc" id="L1264">        dirty = false;</span>
+<span class="fc" id="L1265">        ArrayList&lt;GridColumn&gt; v = new ArrayList&lt;GridColumn&gt;();</span>
+<span class="fc bfc" id="L1266" title="All 2 branches covered.">        for (GridColumn col : columns) {</span>
+<span class="fc" id="L1267">            GridColumn c = col;</span>
+<span class="pc bpc" id="L1268" title="3 of 6 branches missed.">            if (c.isVisible() &amp;&amp; c.getModelColumn() &gt;= 0 &amp;&amp; c.getModelColumn() &lt; rows.columnCount()) {</span>
+<span class="fc" id="L1269">                v.add(c);</span>
+            }
+<span class="fc" id="L1271">        }</span>
+<span class="fc" id="L1272">        vis = new GridColumn[v.size()];</span>
+<span class="fc" id="L1273">        v.toArray(vis);</span>
+<span class="fc" id="L1274">        Style rowSt = GridLook.style(&quot;DataGridRow&quot;);</span>
+<span class="fc" id="L1275">        Style headSt = GridLook.style(&quot;DataGridHeader&quot;);</span>
+<span class="fc" id="L1276">        int fontH = rowSt.getFont().getHeight();</span>
+<span class="pc bpc" id="L1277" title="1 of 2 branches missed.">        if (rowHeightMM &gt; 0) {</span>
+<span class="nc" id="L1278">            rowH = GridLook.mm(rowHeightMM);</span>
+        } else {
+<span class="fc" id="L1280">            rowH = Math.max(GridLook.mm(6), fontH + Math.max(GridLook.mm(2.4f),</span>
+<span class="fc" id="L1281">                    rowSt.getPaddingTop() + rowSt.getPaddingBottom()));</span>
+        }
+<span class="pc bpc" id="L1283" title="1 of 2 branches missed.">        headerH = headerVisible ? Math.max(GridLook.mm(6.5f), headSt.getFont().getHeight()</span>
+<span class="fc" id="L1284">                + Math.max(GridLook.mm(2.8f), headSt.getPaddingTop() + headSt.getPaddingBottom())) : 0;</span>
+<span class="fc" id="L1285">        indentW = GridLook.mm(4);</span>
+<span class="fc bfc" id="L1286" title="All 2 branches covered.">        arrowW = hasArrows() ? GridLook.mm(4) : 0;</span>
+<span class="fc" id="L1287">        int n = vis.length;</span>
+<span class="fc" id="L1288">        colW = new int[n];</span>
+<span class="fc" id="L1289">        colX = new int[n];</span>
+<span class="fc" id="L1290">        int total = 0;</span>
+<span class="fc" id="L1291">        int flexSum = 0;</span>
+<span class="fc" id="L1292">        GridColumn tc = effectiveTreeColumn();</span>
+<span class="fc bfc" id="L1293" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L1294">            GridColumn c = vis[i];</span>
+<span class="fc" id="L1295">            int w = c.width();</span>
+<span class="fc bfc" id="L1296" title="All 2 branches covered.">            if (w &lt; 0) {</span>
+<span class="fc bfc" id="L1297" title="All 4 branches covered.">                w = c.getWidthMM() &gt; 0 ? GridLook.mm(c.getWidthMM()) : measure(c, c == tc); //NOPMD CompareObjectsWithEquals - a column is an identity</span>
+<span class="fc" id="L1298">                c.width(w);</span>
+            }
+<span class="fc" id="L1300">            colW[i] = w;</span>
+<span class="fc" id="L1301">            total += w;</span>
+<span class="fc" id="L1302">            flexSum += c.getFlex();</span>
+        }
+<span class="pc bpc" id="L1304" title="3 of 4 branches missed.">        if (flexSum &gt; 0 &amp;&amp; total &lt; width) {</span>
+<span class="nc" id="L1305">            int extra = width - total;</span>
+<span class="nc" id="L1306">            int given = 0;</span>
+<span class="nc" id="L1307">            int last = -1;</span>
+<span class="nc bnc" id="L1308" title="All 2 branches missed.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="nc" id="L1309">                int f = vis[i].getFlex();</span>
+<span class="nc bnc" id="L1310" title="All 2 branches missed.">                if (f &gt; 0) {</span>
+<span class="nc" id="L1311">                    int add = extra * f / flexSum;</span>
+<span class="nc" id="L1312">                    colW[i] += add;</span>
+<span class="nc" id="L1313">                    given += add;</span>
+<span class="nc" id="L1314">                    last = i;</span>
+                }
+            }
+<span class="nc bnc" id="L1317" title="All 2 branches missed.">            if (last &gt;= 0) {</span>
+<span class="nc" id="L1318">                colW[last] += extra - given;</span>
+            }
+        }
+<span class="fc" id="L1321">        frozenCount = Math.min(frozen, n);</span>
+<span class="fc" id="L1322">        int x = 0;</span>
+<span class="fc bfc" id="L1323" title="All 2 branches covered.">        for (int i = 0; i &lt; frozenCount; i++) {</span>
+<span class="fc" id="L1324">            colX[i] = x;</span>
+<span class="fc" id="L1325">            x += colW[i];</span>
+        }
+<span class="fc" id="L1327">        frozenW = x;</span>
+<span class="fc" id="L1328">        x = 0;</span>
+<span class="fc bfc" id="L1329" title="All 2 branches covered.">        for (int i = frozenCount; i &lt; n; i++) {</span>
+<span class="fc" id="L1330">            colX[i] = x;</span>
+<span class="fc" id="L1331">            x += colW[i];</span>
+        }
+<span class="fc" id="L1333">        scrollW = x;</span>
+<span class="fc bfc" id="L1334" title="All 2 branches covered.">        if (isRTL()) {</span>
+            // Right to left the first column is at the right of each region:
+            // the positions are mirrored once here, so painting and hit
+            // testing read them as they are.
+<span class="fc bfc" id="L1338" title="All 2 branches covered.">            for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc bfc" id="L1339" title="All 2 branches covered.">                int region = i &lt; frozenCount ? frozenW : scrollW;</span>
+<span class="fc" id="L1340">                colX[i] = region - colX[i] - colW[i];</span>
+            }
+        }
+<span class="fc" id="L1343">        setHeaderSize(frozenW, headerH);</span>
+<span class="fc" id="L1344">    }</span>
+
+    /// Right to left the grid is mirrored: the first column, and the frozen
+    /// ones, are at the right, and it scrolls toward the left.
+    @Override
+    protected boolean isMirrored() {
+<span class="fc" id="L1350">        return isRTL();</span>
+    }
+
+    // Where a visible column's position is measured from, in the component's
+    // coordinates.
+    private int originX(int i) {
+<span class="fc bfc" id="L1356" title="All 2 branches covered.">        return i &lt; frozenCount ? getHeaderX() : getContentOriginX();</span>
+    }
+
+    private boolean hasArrows() {
+<span class="pc bpc" id="L1360" title="1 of 6 branches missed.">        return tree != null || (flat != null &amp;&amp; flat.getGroupColumn() != null);</span>
+    }
+
+    private GridColumn effectiveTreeColumn() {
+<span class="fc bfc" id="L1364" title="All 2 branches covered.">        if (!hasArrows()) {</span>
+<span class="fc" id="L1365">            return null;</span>
+        }
+<span class="pc bpc" id="L1367" title="5 of 6 branches missed.">        if (treeColumn != null &amp;&amp; treeColumn.isVisible() &amp;&amp; columns.contains(treeColumn)) {</span>
+<span class="nc" id="L1368">            return treeColumn;</span>
+        }
+<span class="pc bpc" id="L1370" title="1 of 2 branches missed.">        for (GridColumn col : columns) {</span>
+<span class="pc bpc" id="L1371" title="1 of 2 branches missed.">            if (col.isVisible()) {</span>
+<span class="fc" id="L1372">                return col;</span>
+            }
+<span class="nc" id="L1374">        }</span>
+<span class="nc" id="L1375">        return null;</span>
+    }
+
+    // The width a column needs for its title and the first rows.
+    private int measure(GridColumn c, boolean isTree) {
+<span class="fc" id="L1380">        Style head = GridLook.style(&quot;DataGridHeader&quot;);</span>
+<span class="fc" id="L1381">        int w = head.getFont().stringWidth(c.getTitle()) + GridLook.mm(3) + GridLook.mm(4);</span>
+<span class="fc" id="L1382">        Style rowSt = GridLook.style(&quot;DataGridRow&quot;);</span>
+<span class="fc bfc" id="L1383" title="All 2 branches covered.">        GridCellRenderer r = c.getRenderer() != null ? c.getRenderer() : defaultRenderer;</span>
+<span class="fc" id="L1384">        int n = Math.min(rows.size(), 60);</span>
+<span class="fc bfc" id="L1385" title="All 2 branches covered.">        for (int i = 0; i &lt; n; i++) {</span>
+<span class="fc" id="L1386">            fillCell(i, c, rowSt);</span>
+<span class="fc" id="L1387">            int cw = r.getPreferredWidth(cell);</span>
+<span class="fc bfc" id="L1388" title="All 2 branches covered.">            if (isTree) {</span>
+<span class="fc" id="L1389">                cw += rows.depth(i) * GridLook.mm(4) + GridLook.mm(4);</span>
+            }
+<span class="fc" id="L1391">            w = Math.max(w, cw);</span>
+        }
+<span class="fc" id="L1393">        int min = GridLook.mm(c.getMinWidthMM());</span>
+<span class="fc" id="L1394">        int max = GridLook.mm(c.getMaxWidthMM());</span>
+<span class="fc" id="L1395">        return Math.max(min, Math.min(max, w));</span>
+    }
+
+    @Override
+    protected int getContentWidth() {
+<span class="fc" id="L1400">        return scrollW;</span>
+    }
+
+    @Override
+    protected int getContentHeight() {
+        // Clamped: 17 million rows of a tall row would pass an int.
+<span class="fc" id="L1406">        return (int) Math.min(Integer.MAX_VALUE, (long) rows.size() * rowH);</span>
+    }
+
+    @Override
+    protected Dimension calcPreferredSize() {
+<span class="fc" id="L1411">        layoutSurface(Math.max(1, getWidth()), Math.max(1, getHeight()));</span>
+<span class="fc" id="L1412">        Style s = getStyle();</span>
+<span class="fc" id="L1413">        int w = frozenW + scrollW + s.getHorizontalPadding();</span>
+<span class="fc" id="L1414">        int h = headerH + Math.min(Math.max(rows.size(), 3), 12) * rowH + s.getVerticalPadding();</span>
+<span class="fc" id="L1415">        return new Dimension(Math.min(w, Display.getInstance().getDisplayWidth()), h);</span>
+    }
+
+    @Override
+    protected int getPageStep(int bodyHeight) {
+<span class="nc" id="L1420">        return Math.max(rowH, bodyHeight / rowH * rowH);</span>
+    }
+
+    // -------------------------------------------------------------- paint
+
+    @Override
+    protected void paintContent(Graphics g, int x, int y) {
+<span class="fc" id="L1427">        Style bg = GridLook.style(&quot;DataGrid&quot;);</span>
+<span class="fc" id="L1428">        GridLook.fill(g, bg, g.getClipX(), g.getClipY(), g.getClipWidth(), g.getClipHeight());</span>
+<span class="fc" id="L1429">        paintRows(g, x, y, frozenCount, vis.length);</span>
+<span class="pc bpc" id="L1430" title="3 of 4 branches missed.">        if (rows.size() == 0 &amp;&amp; emptyText.length() &gt; 0) {</span>
+<span class="nc" id="L1431">            Style st = GridLook.style(&quot;DataGridRow&quot;);</span>
+<span class="nc" id="L1432">            Font f = st.getFont();</span>
+<span class="nc" id="L1433">            g.setFont(f);</span>
+<span class="nc" id="L1434">            g.setColor(GridLook.mix(GridLook.under(st), st.getFgColor(), 140));</span>
+<span class="nc" id="L1435">            int bw = getBodyWidth();</span>
+<span class="nc" id="L1436">            String t = GridLook.fit(emptyText, f, bw - GridLook.mm(4));</span>
+<span class="nc" id="L1437">            g.drawString(t, getX() + getBodyX() + (bw - f.stringWidth(t)) / 2, y + GridLook.mm(4));</span>
+        }
+<span class="fc" id="L1439">    }</span>
+
+    @Override
+    protected void paintLeftHeader(Graphics g, int x, int y) {
+<span class="fc" id="L1443">        Style bg = GridLook.style(&quot;DataGrid&quot;);</span>
+<span class="fc" id="L1444">        GridLook.fill(g, bg, g.getClipX(), g.getClipY(), g.getClipWidth(), g.getClipHeight());</span>
+<span class="fc" id="L1445">        paintRows(g, x, y, 0, frozenCount);</span>
+<span class="fc" id="L1446">        g.setColor(lineColor(150));</span>
+<span class="fc bfc" id="L1447" title="All 2 branches covered.">        int sep = isRTL() ? x : x + frozenW - 1;</span>
+<span class="fc" id="L1448">        g.drawLine(sep, g.getClipY(), sep, g.getClipY() + g.getClipHeight());</span>
+<span class="fc" id="L1449">    }</span>
+
+    @Override
+    protected void paintTopHeader(Graphics g, int x, int y) {
+<span class="fc" id="L1453">        paintHeaders(g, x, y, frozenCount, vis.length);</span>
+<span class="fc" id="L1454">    }</span>
+
+    @Override
+    protected void paintCorner(Graphics g, int x, int y) {
+<span class="fc" id="L1458">        paintHeaders(g, x, y, 0, frozenCount);</span>
+<span class="fc" id="L1459">        g.setColor(lineColor(150));</span>
+<span class="fc bfc" id="L1460" title="All 2 branches covered.">        int sep = isRTL() ? x : x + frozenW - 1;</span>
+<span class="fc" id="L1461">        g.drawLine(sep, y, sep, y + headerH);</span>
+<span class="fc" id="L1462">    }</span>
+
+    private int lineColor(int amount) {
+<span class="fc" id="L1465">        Style line = GridLook.style(&quot;DataGridLine&quot;);</span>
+<span class="fc" id="L1466">        return GridLook.mix(GridLook.under(GridLook.style(&quot;DataGridRow&quot;)), line.getFgColor(), amount);</span>
+    }
+
+    private void paintRows(Graphics g, int x, int y, int from, int to) {
+<span class="fc" id="L1470">        int n = rows.size();</span>
+<span class="pc bpc" id="L1471" title="2 of 4 branches missed.">        if (n == 0 || from &gt;= to) {</span>
+<span class="nc" id="L1472">            return;</span>
+        }
+<span class="fc" id="L1474">        int cx = g.getClipX();</span>
+<span class="fc" id="L1475">        int cy = g.getClipY();</span>
+<span class="fc" id="L1476">        int cw = g.getClipWidth();</span>
+<span class="fc" id="L1477">        int ch = g.getClipHeight();</span>
+<span class="fc" id="L1478">        int first = Math.max(0, (cy - y) / rowH);</span>
+<span class="fc" id="L1479">        int last = Math.min(n - 1, (cy + ch - 1 - y) / rowH);</span>
+<span class="fc" id="L1480">        Style rowSt = GridLook.style(&quot;DataGridRow&quot;);</span>
+<span class="fc" id="L1481">        Style rowSel = GridLook.selected(&quot;DataGridRow&quot;);</span>
+<span class="fc" id="L1482">        Style alt = GridLook.style(&quot;DataGridRowAlt&quot;);</span>
+<span class="fc" id="L1483">        Style groupSt = GridLook.style(&quot;DataGridGroupRow&quot;);</span>
+<span class="fc" id="L1484">        int hline = lineColor(60);</span>
+<span class="fc" id="L1485">        int left = x + colX[from];</span>
+<span class="fc" id="L1486">        int right = x + colX[to - 1] + colW[to - 1];</span>
+<span class="fc" id="L1487">        boolean focused = hasFocus();</span>
+<span class="fc bfc" id="L1488" title="All 2 branches covered.">        for (int r = first; r &lt;= last; r++) {</span>
+<span class="fc" id="L1489">            int ry = (int) (y + (long) r * rowH);</span>
+<span class="pc bpc" id="L1490" title="1 of 4 branches missed.">            boolean sel = selectionMode != SelectionMode.NONE &amp;&amp; selection.contains(r);</span>
+<span class="fc" id="L1491">            boolean group = rows.isGroup(r);</span>
+            Style st;
+<span class="fc bfc" id="L1493" title="All 2 branches covered.">            if (sel) {</span>
+<span class="fc" id="L1494">                st = rowSel;</span>
+<span class="fc bfc" id="L1495" title="All 2 branches covered.">            } else if (group) {</span>
+<span class="fc" id="L1496">                st = groupSt;</span>
+<span class="pc bpc" id="L1497" title="1 of 4 branches missed.">            } else if (striped &amp;&amp; (r &amp; 1) == 1) {</span>
+<span class="fc" id="L1498">                st = alt;</span>
+            } else {
+<span class="fc" id="L1500">                st = rowSt;</span>
+            }
+<span class="fc" id="L1502">            GridLook.fill(g, st, Math.max(cx, left), ry, Math.min(cx + cw, right) - Math.max(cx, left), rowH);</span>
+<span class="fc bfc" id="L1503" title="All 2 branches covered.">            for (int i = from; i &lt; to; i++) {</span>
+<span class="fc" id="L1504">                int x0 = x + colX[i];</span>
+<span class="pc bpc" id="L1505" title="1 of 4 branches missed.">                if (x0 + colW[i] &lt; cx || x0 &gt; cx + cw) {</span>
+<span class="fc" id="L1506">                    continue;</span>
+                }
+<span class="fc" id="L1508">                paintCell(g, r, i, x0, ry, colW[i], st, sel);</span>
+<span class="pc bpc" id="L1509" title="1 of 4 branches missed.">                if (verticalLines &amp;&amp; !group) {</span>
+<span class="fc" id="L1510">                    g.setColor(hline);</span>
+<span class="fc" id="L1511">                    g.drawLine(x0 + colW[i] - 1, ry, x0 + colW[i] - 1, ry + rowH - 1);</span>
+                }
+            }
+<span class="pc bpc" id="L1514" title="3 of 4 branches missed.">            if (horizontalLines || group) {</span>
+<span class="fc" id="L1515">                g.setColor(hline);</span>
+<span class="fc" id="L1516">                g.drawLine(Math.max(cx, left), ry + rowH - 1, Math.min(cx + cw, right), ry + rowH - 1);</span>
+            }
+<span class="pc bpc" id="L1518" title="4 of 14 branches missed.">            if (r == lead &amp;&amp; focused &amp;&amp; leadColumn &gt;= from &amp;&amp; leadColumn &lt; to</span>
+                    &amp;&amp; (selectionMode == SelectionMode.SINGLE_CELL || selectionMode == SelectionMode.NONE
+                    || editRow &lt; 0)) {
+<span class="pc bpc" id="L1521" title="2 of 4 branches missed.">                if (selectionMode == SelectionMode.SINGLE_CELL || selectionMode == SelectionMode.NONE) {</span>
+<span class="nc" id="L1522">                    g.setColor(GridLook.style(&quot;DataGridCheck&quot;).getBgColor());</span>
+<span class="nc" id="L1523">                    int lx = x + colX[leadColumn];</span>
+<span class="nc" id="L1524">                    g.drawRect(lx, ry, colW[leadColumn] - 1, rowH - 1);</span>
+<span class="nc" id="L1525">                    g.drawRect(lx + 1, ry + 1, colW[leadColumn] - 3, rowH - 3);</span>
+                }
+            }
+        }
+<span class="fc" id="L1529">    }</span>
+
+    private void fillCell(int r, GridColumn c, Style st) {
+<span class="fc" id="L1532">        cell.grid = this;</span>
+<span class="fc" id="L1533">        cell.row = r;</span>
+<span class="fc" id="L1534">        cell.column = c;</span>
+<span class="fc" id="L1535">        cell.value = rows.value(r, c.getModelColumn());</span>
+<span class="fc" id="L1536">        cell.group = rows.isGroup(r);</span>
+<span class="fc" id="L1537">        cell.rowSelected = selection.contains(r);</span>
+<span class="pc bpc" id="L1538" title="1 of 6 branches missed.">        cell.lead = r == lead &amp;&amp; c == (leadColumn &lt; vis.length ? vis[leadColumn] : null); //NOPMD CompareObjectsWithEquals - a column is an identity</span>
+<span class="fc bfc" id="L1539" title="All 6 branches covered.">        cell.editable = !cell.group &amp;&amp; c.isEditable() &amp;&amp; rows.isEditable(r, c.getModelColumn());</span>
+<span class="fc" id="L1540">        cell.depth = rows.depth(r);</span>
+<span class="fc" id="L1541">        cell.style = st;</span>
+<span class="fc" id="L1542">    }</span>
+
+    private void paintCell(Graphics g, int r, int i, int x0, int ry, int w, Style st, boolean sel) {
+<span class="fc" id="L1545">        GridColumn c = vis[i];</span>
+<span class="fc" id="L1546">        int ox = g.getClipX();</span>
+<span class="fc" id="L1547">        int oy = g.getClipY();</span>
+<span class="fc" id="L1548">        int ow = g.getClipWidth();</span>
+<span class="fc" id="L1549">        int oh = g.getClipHeight();</span>
+<span class="fc" id="L1550">        g.clipRect(x0, ry, w, rowH);</span>
+<span class="fc" id="L1551">        fillCell(r, c, st);</span>
+        // The cell's contents run from cx for cw: right to left the indent
+        // and the arrow of a tree take the right end, and the rest is left.
+<span class="fc" id="L1554">        boolean rtl = isRTL();</span>
+<span class="fc" id="L1555">        int cx = x0;</span>
+<span class="fc" id="L1556">        int cw = w;</span>
+<span class="fc bfc" id="L1557" title="All 4 branches covered.">        if (arrowW &gt; 0 &amp;&amp; c == effectiveTreeColumn()) { //NOPMD CompareObjectsWithEquals - a column is an identity</span>
+<span class="fc" id="L1558">            int lead = rows.depth(r) * indentW;</span>
+<span class="pc bpc" id="L1559" title="1 of 2 branches missed.">            int ax = rtl ? x0 + w - lead - arrowW : x0 + lead;</span>
+<span class="fc bfc" id="L1560" title="All 2 branches covered.">            if (rows.isExpandable(r)) {</span>
+<span class="pc bpc" id="L1561" title="1 of 2 branches missed.">                g.setColor(GridLook.mix(GridLook.under(st), st.getFgColor(), sel ? 230 : 170));</span>
+<span class="fc" id="L1562">                GridLook.arrow(g, ax, ry + (rowH - arrowW) / 2, arrowW, rows.isExpanded(r), rtl);</span>
+            }
+<span class="fc" id="L1564">            cw = w - lead - arrowW;</span>
+<span class="pc bpc" id="L1565" title="1 of 2 branches missed.">            if (!rtl) {</span>
+<span class="fc" id="L1566">                cx = x0 + lead + arrowW;</span>
+            }
+        }
+<span class="fc bfc" id="L1569" title="All 4 branches covered.">        if (cell.group &amp;&amp; c == effectiveTreeColumn()) { //NOPMD CompareObjectsWithEquals - a column is an identity</span>
+<span class="fc" id="L1570">            Font f = st.getFont();</span>
+<span class="fc" id="L1571">            g.setFont(f);</span>
+<span class="fc" id="L1572">            g.setColor(st.getFgColor());</span>
+<span class="fc" id="L1573">            String label = rows.groupLabel(r) + &quot;  (&quot; + rows.groupCount(r) + &quot;)&quot;;</span>
+            // A group's label may run over the columns after it that show
+            // nothing for the group.
+<span class="fc" id="L1576">            int span = cw;</span>
+<span class="pc bpc" id="L1577" title="3 of 6 branches missed.">            for (int k = i + 1; k &lt; vis.length &amp;&amp; vis[k].getAggregate() == null</span>
+<span class="fc bfc" id="L1578" title="All 2 branches covered.">                    &amp;&amp; (i &gt;= frozenCount || k &lt; frozenCount); k++) {</span>
+<span class="fc" id="L1579">                span += colW[k];</span>
+            }
+            // Right to left the label runs over the columns to its left.
+<span class="pc bpc" id="L1582" title="1 of 2 branches missed.">            int sx = rtl ? cx + cw - span : cx;</span>
+<span class="fc" id="L1583">            g.setClip(ox, oy, ow, oh);</span>
+<span class="fc" id="L1584">            g.clipRect(sx, ry, span, rowH);</span>
+<span class="fc" id="L1585">            String shown = GridLook.fit(label, f, span - GridLook.mm(1.5f));</span>
+<span class="pc bpc" id="L1586" title="1 of 2 branches missed.">            int lx = rtl ? sx + span - GridLook.mm(1) - f.stringWidth(shown) : sx + GridLook.mm(1);</span>
+<span class="fc" id="L1587">            g.drawString(shown, lx, ry + (rowH - f.getHeight()) / 2);</span>
+<span class="fc bfc" id="L1588" title="All 4 branches covered.">        } else if (!cell.group || c.getAggregate() != null) {</span>
+<span class="fc bfc" id="L1589" title="All 2 branches covered.">            GridCellRenderer rend = c.getRenderer() != null ? c.getRenderer() : defaultRenderer;</span>
+<span class="pc bpc" id="L1590" title="1 of 6 branches missed.">            if (!(editRow == r &amp;&amp; editColumn == c &amp;&amp; editor != null)) { //NOPMD CompareObjectsWithEquals - a column is an identity</span>
+<span class="fc" id="L1591">                rend.paint(g, cell, cx, ry, cw, rowH);</span>
+            }
+        }
+<span class="fc" id="L1594">        g.setClip(ox, oy, ow, oh);</span>
+<span class="fc" id="L1595">    }</span>
+
+    private void paintHeaders(Graphics g, int x, int y, int from, int to) {
+<span class="pc bpc" id="L1598" title="2 of 4 branches missed.">        if (headerH == 0 || from &gt;= to) {</span>
+<span class="nc" id="L1599">            return;</span>
+        }
+<span class="fc" id="L1601">        Style head = GridLook.style(&quot;DataGridHeader&quot;);</span>
+<span class="fc" id="L1602">        int cx = g.getClipX();</span>
+<span class="fc" id="L1603">        int cw = g.getClipWidth();</span>
+<span class="fc" id="L1604">        GridLook.fill(g, head, cx, y, cw, headerH);</span>
+<span class="fc" id="L1605">        Font f = head.getFont();</span>
+<span class="fc" id="L1606">        g.setFont(f);</span>
+<span class="fc" id="L1607">        int pad = Math.max(GridLook.mm(1.5f), head.getPaddingLeftNoRTL());</span>
+<span class="fc" id="L1608">        int arrow = GridLook.mm(2.6f);</span>
+<span class="fc" id="L1609">        int line = lineColor(110);</span>
+<span class="fc bfc" id="L1610" title="All 2 branches covered.">        for (int i = from; i &lt; to; i++) {</span>
+<span class="fc" id="L1611">            int x0 = x + colX[i];</span>
+<span class="fc" id="L1612">            int w = colW[i];</span>
+<span class="pc bpc" id="L1613" title="1 of 4 branches missed.">            if (x0 + w &lt; cx || x0 &gt; cx + cw) {</span>
+<span class="fc" id="L1614">                continue;</span>
+            }
+<span class="fc" id="L1616">            GridColumn c = vis[i];</span>
+<span class="pc bpc" id="L1617" title="3 of 4 branches missed.">            if (gesture == GESTURE_MOVE &amp;&amp; i == dragColumn) {</span>
+<span class="nc" id="L1618">                GridLook.fill(g, GridLook.selected(&quot;DataGridRow&quot;), x0, y, w, headerH);</span>
+            }
+<span class="fc" id="L1620">            int dir = getSortDirection(c);</span>
+<span class="fc bfc" id="L1621" title="All 2 branches covered.">            int textW = w - pad * 2 - (dir != 0 ? arrow + GridLook.mm(1) : 0);</span>
+<span class="fc" id="L1622">            String t = GridLook.fit(c.getTitle(), f, textW);</span>
+<span class="fc" id="L1623">            g.setColor(head.getFgColor());</span>
+<span class="fc" id="L1624">            int align = c.resolveAlignment(null);</span>
+<span class="fc bfc" id="L1625" title="All 2 branches covered.">            if (c.getKind() == GridColumn.Kind.NUMBER) {</span>
+<span class="fc" id="L1626">                align = Component.RIGHT;</span>
+            }
+<span class="fc" id="L1628">            boolean rtl = isRTL();</span>
+<span class="fc" id="L1629">            align = DefaultGridCellRenderer.mirror(align, rtl);</span>
+<span class="fc" id="L1630">            int tw = f.stringWidth(t);</span>
+            // The sort arrow is at the column's end: its right, or its left
+            // right to left, where the title then starts after it.
+<span class="fc bfc" id="L1633" title="All 4 branches covered.">            int textX = rtl &amp;&amp; dir != 0 ? x0 + pad + arrow + GridLook.mm(1) : x0 + pad;</span>
+<span class="fc" id="L1634">            int tx = DefaultGridCellRenderer.place(align, textX, textW, tw);</span>
+<span class="fc" id="L1635">            g.drawString(t, tx, y + (headerH - f.getHeight()) / 2);</span>
+<span class="fc bfc" id="L1636" title="All 2 branches covered.">            if (dir != 0) {</span>
+<span class="fc bfc" id="L1637" title="All 2 branches covered.">                int ax = rtl ? x0 + pad : x0 + w - pad - arrow;</span>
+<span class="fc" id="L1638">                int ay = y + (headerH - arrow) / 2;</span>
+<span class="fc bfc" id="L1639" title="All 2 branches covered.">                if (dir &gt; 0) {</span>
+<span class="fc" id="L1640">                    g.fillTriangle(ax, ay + arrow * 3 / 4, ax + arrow, ay + arrow * 3 / 4, ax + arrow / 2, ay + arrow / 4);</span>
+                } else {
+<span class="fc" id="L1642">                    g.fillTriangle(ax, ay + arrow / 4, ax + arrow, ay + arrow / 4, ax + arrow / 2, ay + arrow * 3 / 4);</span>
+                }
+<span class="fc bfc" id="L1644" title="All 2 branches covered.">                if (sortColumns.size() &gt; 1) {</span>
+<span class="fc" id="L1645">                    Font small = f;</span>
+<span class="fc" id="L1646">                    String num = String.valueOf(sortColumns.indexOf(c) + 1);</span>
+<span class="pc bpc" id="L1647" title="1 of 2 branches missed.">                    int nx = rtl ? ax + arrow + 1 : ax - small.stringWidth(num) - 1;</span>
+<span class="fc" id="L1648">                    g.drawString(num, nx, y + (headerH - small.getHeight()) / 2);</span>
+                }
+            }
+<span class="fc" id="L1651">            g.setColor(line);</span>
+<span class="fc bfc" id="L1652" title="All 2 branches covered.">            int ex = rtl ? x0 : x0 + w - 1;</span>
+<span class="fc" id="L1653">            g.drawLine(ex, y + headerH / 4, ex, y + headerH * 3 / 4);</span>
+        }
+<span class="fc" id="L1655">        g.setColor(line);</span>
+<span class="fc" id="L1656">        g.drawLine(cx, y + headerH - 1, cx + cw, y + headerH - 1);</span>
+<span class="fc" id="L1657">    }</span>
+
+    @Override
+    protected void paintOverlay(Graphics g, int x, int y) {
+<span class="pc bpc" id="L1661" title="5 of 6 branches missed.">        if (gesture == GESTURE_MOVE &amp;&amp; moveTarget &gt;= 0 &amp;&amp; dragColumn &gt;= 0) {</span>
+<span class="nc bnc" id="L1662" title="All 2 branches missed.">            int tx = columnScreenX(moveTarget, moveTarget &gt; dragColumn);</span>
+<span class="nc" id="L1663">            g.setColor(GridLook.style(&quot;DataGridCheck&quot;).getBgColor());</span>
+<span class="nc" id="L1664">            g.fillRect(x + tx - 1, y, 3, headerH);</span>
+<span class="nc" id="L1665">            Style head = GridLook.selected(&quot;DataGridRow&quot;);</span>
+<span class="nc" id="L1666">            int w = colW[dragColumn];</span>
+<span class="nc" id="L1667">            int a = g.getAlpha();</span>
+<span class="nc" id="L1668">            g.setAlpha(a * 3 / 4);</span>
+<span class="nc" id="L1669">            GridLook.fill(g, head, x + dragX - w / 2, y, w, headerH);</span>
+<span class="nc" id="L1670">            g.setAlpha(a);</span>
+<span class="nc" id="L1671">            g.setColor(head.getFgColor());</span>
+<span class="nc" id="L1672">            Font f = GridLook.style(&quot;DataGridHeader&quot;).getFont();</span>
+<span class="nc" id="L1673">            g.setFont(f);</span>
+<span class="nc" id="L1674">            g.drawString(GridLook.fit(vis[dragColumn].getTitle(), f, w - GridLook.mm(3)),</span>
+<span class="nc" id="L1675">                    x + dragX - w / 2 + GridLook.mm(1.5f), y + (headerH - f.getHeight()) / 2);</span>
+        }
+<span class="pc bpc" id="L1677" title="3 of 4 branches missed.">        if (gesture == GESTURE_RESIZE &amp;&amp; dragColumn &gt;= 0) {</span>
+<span class="nc" id="L1678">            int ex = columnScreenX(dragColumn, true);</span>
+<span class="nc" id="L1679">            g.setColor(GridLook.style(&quot;DataGridCheck&quot;).getBgColor());</span>
+<span class="nc" id="L1680">            g.drawLine(x + ex - 1, y, x + ex - 1, y + getHeight());</span>
+        }
+<span class="fc bfc" id="L1682" title="All 2 branches covered.">        if (overlayPainter != null) {</span>
+<span class="fc" id="L1683">            overlayPainter.paint(g, new com.codename1.ui.geom.Rectangle(x, y, getWidth(), getHeight()));</span>
+        }
+<span class="fc" id="L1685">    }</span>
+
+    // Where a visible column's left edge, or its right edge, is in the
+    // component's coordinates.
+    // Right to left the edges trade places: `rightEdge` is the column's end,
+    // which is then its left edge.
+    private int columnScreenX(int i, boolean rightEdge) {
+<span class="fc bfc" id="L1692" title="All 2 branches covered.">        return originX(i) + colX[i] + (rightEdge != isRTL() ? colW[i] : 0);</span>
+    }
+
+    /// Sets what takes the taps on cells while it asks for them, as the formula editor of a
+    /// spreadsheet does to put the tapped cell's reference into a formula. Null, the default,
+    /// leaves every tap to the grid.
+    ///
+    /// #### Parameters
+    ///
+    /// - `picker`: the picker, or null
+    public void setCellPicker(GridCellPicker picker) {
+<span class="fc" id="L1703">        cellPicker = picker;</span>
+<span class="fc" id="L1704">        picking = false;</span>
+<span class="fc" id="L1705">    }</span>
+
+    /// The picker set with `#setCellPicker(GridCellPicker)`.
+    ///
+    /// #### Returns
+    ///
+    /// the picker, or null
+    public GridCellPicker getCellPicker() {
+<span class="fc" id="L1713">        return cellPicker;</span>
+    }
+
+    /// Sets a painter that draws over the cells and the headers, after everything else, as the
+    /// outlines a spreadsheet draws around the cells a formula being edited refers to. The
+    /// rectangle it is given is the grid's, in the coordinates it paints in, so a cell is at
+    /// the rectangle's corner plus what `#getCellBounds(int, int, int[])` answers. Null, the
+    /// default, draws nothing; `repaint()` after what it draws changes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `painter`: the painter, or null
+    public void setOverlayPainter(com.codename1.ui.Painter painter) {
+<span class="fc" id="L1726">        overlayPainter = painter;</span>
+<span class="fc" id="L1727">        repaint();</span>
+<span class="fc" id="L1728">    }</span>
+
+    /// The painter set with `#setOverlayPainter(com.codename1.ui.Painter)`.
+    ///
+    /// #### Returns
+    ///
+    /// the painter, or null
+    public com.codename1.ui.Painter getOverlayPainter() {
+<span class="fc" id="L1736">        return overlayPainter;</span>
+    }
+
+    /// The bounds of a cell in the grid's own coordinates: x, y, width,
+    /// height. `column` is an index among the visible columns.
+    public void getCellBounds(int row, int column, int[] out) {
+<span class="fc" id="L1742">        refreshLayout();</span>
+<span class="pc bpc" id="L1743" title="2 of 4 branches missed.">        if (column &lt; 0 || column &gt;= vis.length) {</span>
+<span class="nc" id="L1744">            out[0] = 0;</span>
+<span class="nc" id="L1745">            out[1] = 0;</span>
+<span class="nc" id="L1746">            out[2] = 0;</span>
+<span class="nc" id="L1747">            out[3] = 0;</span>
+<span class="nc" id="L1748">            return;</span>
+        }
+<span class="fc" id="L1750">        out[0] = originX(column) + colX[column];</span>
+<span class="fc" id="L1751">        out[1] = (int) (headerH + (long) row * rowH - getOffsetY());</span>
+<span class="fc" id="L1752">        out[2] = colW[column];</span>
+<span class="fc" id="L1753">        out[3] = rowH;</span>
+<span class="fc" id="L1754">    }</span>
+
+    /// The columns shown, in order: the ones `getSelectedColumn()` and
+    /// `getCellBounds` count.
+    public GridColumn[] getVisibleColumns() {
+<span class="fc" id="L1759">        refreshLayout();</span>
+<span class="fc" id="L1760">        GridColumn[] out = new GridColumn[vis.length];</span>
+<span class="fc" id="L1761">        System.arraycopy(vis, 0, out, 0, vis.length);</span>
+<span class="fc" id="L1762">        return out;</span>
+    }
+
+    /// Scrolls so a view row is shown, and a visible column too when it is
+    /// 0 or more.
+    public void scrollToCell(int row, int column) {
+<span class="fc" id="L1768">        refreshLayout();</span>
+<span class="fc" id="L1769">        int ox = getOffsetX();</span>
+<span class="fc" id="L1770">        int oy = getOffsetY();</span>
+<span class="fc" id="L1771">        int bh = getBodyHeight();</span>
+<span class="pc bpc" id="L1772" title="1 of 2 branches missed.">        if (row &gt;= 0) {</span>
+<span class="fc" id="L1773">            int top = (int) Math.min(Integer.MAX_VALUE - rowH, (long) row * rowH);</span>
+<span class="pc bpc" id="L1774" title="1 of 2 branches missed.">            if (top &lt; oy) {</span>
+<span class="nc" id="L1775">                oy = top;</span>
+<span class="pc bpc" id="L1776" title="1 of 2 branches missed.">            } else if (top + rowH &gt; oy + bh) {</span>
+<span class="nc" id="L1777">                oy = top + rowH - bh;</span>
+            }
+        }
+<span class="pc bpc" id="L1780" title="2 of 4 branches missed.">        if (column &gt;= frozenCount &amp;&amp; column &lt; vis.length) {</span>
+<span class="fc" id="L1781">            int bw = getBodyWidth();</span>
+            // The offset counts from the start of the content, which right to
+            // left is its right end.
+<span class="pc bpc" id="L1784" title="1 of 2 branches missed.">            int l = isRTL() ? scrollW - colX[column] - colW[column] : colX[column];</span>
+<span class="fc" id="L1785">            int r = l + colW[column];</span>
+<span class="pc bpc" id="L1786" title="1 of 2 branches missed.">            if (l &lt; ox) {</span>
+<span class="nc" id="L1787">                ox = l;</span>
+<span class="pc bpc" id="L1788" title="1 of 2 branches missed.">            } else if (r &gt; ox + bw) {</span>
+<span class="nc" id="L1789">                ox = Math.min(l, r - bw);</span>
+            }
+        }
+<span class="fc" id="L1792">        scrollTo(ox, oy);</span>
+<span class="fc" id="L1793">    }</span>
+
+    // ---------------------------------------------------------- hit test
+
+    // The visible column at a point of the component, or -1.
+    private int columnAt(int x) {
+<span class="fc" id="L1799">        int hx = getHeaderX();</span>
+<span class="pc bpc" id="L1800" title="3 of 6 branches missed.">        boolean inFrozen = getHeaderWidth() &gt; 0 &amp;&amp; x &gt;= hx &amp;&amp; x &lt; hx + getHeaderWidth();</span>
+<span class="pc bpc" id="L1801" title="1 of 2 branches missed.">        int cx = x - (inFrozen ? hx : getContentOriginX());</span>
+<span class="pc bpc" id="L1802" title="1 of 2 branches missed.">        int from = inFrozen ? 0 : frozenCount;</span>
+<span class="pc bpc" id="L1803" title="1 of 2 branches missed.">        int to = inFrozen ? frozenCount : vis.length;</span>
+<span class="fc bfc" id="L1804" title="All 2 branches covered.">        for (int i = from; i &lt; to; i++) {</span>
+<span class="fc bfc" id="L1805" title="All 4 branches covered.">            if (cx &gt;= colX[i] &amp;&amp; cx &lt; colX[i] + colW[i]) {</span>
+<span class="fc" id="L1806">                return i;</span>
+            }
+        }
+<span class="fc" id="L1809">        return -1;</span>
+    }
+
+    private int rowAt(int y) {
+<span class="pc bpc" id="L1813" title="1 of 2 branches missed.">        if (y &lt; headerH) {</span>
+<span class="nc" id="L1814">            return -1;</span>
+        }
+<span class="fc" id="L1816">        int r = (y - headerH + getOffsetY()) / rowH;</span>
+<span class="pc bpc" id="L1817" title="2 of 4 branches missed.">        return r &gt;= 0 &amp;&amp; r &lt; rows.size() ? r : -1;</span>
+    }
+
+    // The column whose right edge is near a point of the header, or -1.
+    private int edgeAt(int x, int y) {
+<span class="pc bpc" id="L1822" title="1 of 2 branches missed.">        if (y &gt;= headerH) {</span>
+<span class="nc" id="L1823">            return -1;</span>
+        }
+<span class="fc" id="L1825">        int slop = GridLook.mm(1.2f);</span>
+<span class="fc bfc" id="L1826" title="All 2 branches covered.">        for (int i = 0; i &lt; vis.length; i++) {</span>
+<span class="fc" id="L1827">            int e = columnScreenX(i, true);</span>
+<span class="pc bpc" id="L1828" title="2 of 6 branches missed.">            if (Math.abs(x - e) &lt;= slop &amp;&amp; vis[i].isResizable()</span>
+<span class="pc bpc" id="L1829" title="2 of 4 branches missed.">                    &amp;&amp; (i &lt; frozenCount || (e &gt;= getBodyX() &amp;&amp; e &lt;= getBodyX() + getBodyWidth()))) {</span>
+<span class="fc" id="L1830">                return i;</span>
+            }
+        }
+<span class="fc" id="L1833">        return -1;</span>
+    }
+
+    private boolean overArrow(int row, int col, int x) {
+<span class="pc bpc" id="L1837" title="2 of 8 branches missed.">        if (arrowW == 0 || col &lt; 0 || vis[col] != effectiveTreeColumn() || !rows.isExpandable(row)) { //NOPMD CompareObjectsWithEquals - a column is an identity</span>
+<span class="fc" id="L1838">            return false;</span>
+        }
+<span class="pc bpc" id="L1840" title="1 of 2 branches missed.">        int left = isRTL() ? columnScreenX(col, false) - rows.depth(row) * indentW - arrowW</span>
+<span class="fc" id="L1841">                : columnScreenX(col, false) + rows.depth(row) * indentW;</span>
+<span class="pc bpc" id="L1842" title="2 of 4 branches missed.">        return x &gt;= left - GridLook.mm(1) &amp;&amp; x &lt; left + arrowW + GridLook.mm(1);</span>
+    }
+
+    // ------------------------------------------------------------- input
+
+    @Override
+    protected void pressStarted(int x, int y) {
+<span class="fc" id="L1849">        picking = false;</span>
+<span class="fc bfc" id="L1850" title="All 6 branches covered.">        if (cellPicker != null &amp;&amp; y &gt;= headerH &amp;&amp; cellPicker.isPicking(this)) {</span>
+<span class="fc" id="L1851">            refreshLayout();</span>
+<span class="pc bpc" id="L1852" title="2 of 4 branches missed.">            if (rowAt(y) &gt;= 0 &amp;&amp; columnAt(x) &gt;= 0) {</span>
+                // the tap goes to the picker, and the edit stays open
+<span class="fc" id="L1854">                picking = true;</span>
+<span class="fc" id="L1855">                return;</span>
+            }
+        }
+<span class="pc bpc" id="L1858" title="1 of 2 branches missed.">        if (editor != null) {</span>
+<span class="nc" id="L1859">            commitEdit();</span>
+        }
+<span class="fc" id="L1861">    }</span>
+
+    @Override
+    protected void tapped(int x, int y, boolean doubleTap) {
+<span class="fc" id="L1865">        refreshLayout();</span>
+<span class="fc bfc" id="L1866" title="All 2 branches covered.">        if (picking) {</span>
+<span class="fc" id="L1867">            picking = false;</span>
+<span class="fc" id="L1868">            int pickedRow = rowAt(y);</span>
+<span class="fc" id="L1869">            int pickedColumn = columnAt(x);</span>
+<span class="pc bpc" id="L1870" title="3 of 6 branches missed.">            if (cellPicker != null &amp;&amp; pickedRow &gt;= 0 &amp;&amp; pickedColumn &gt;= 0) {</span>
+<span class="fc" id="L1871">                cellPicker.cellPicked(this, pickedRow, pickedColumn, Display.getInstance().isShiftKeyDown());</span>
+            }
+<span class="fc" id="L1873">            return;</span>
+        }
+<span class="fc" id="L1875">        requestFocus();</span>
+<span class="fc" id="L1876">        int col = columnAt(x);</span>
+<span class="fc bfc" id="L1877" title="All 2 branches covered.">        if (y &lt; headerH) {</span>
+<span class="pc bpc" id="L1878" title="1 of 4 branches missed.">            if (col &gt;= 0 &amp;&amp; vis[col].isSortable()) {</span>
+<span class="fc" id="L1879">                headerTapped(vis[col]);</span>
+            }
+<span class="fc" id="L1881">            return;</span>
+        }
+<span class="fc" id="L1883">        int row = rowAt(y);</span>
+<span class="pc bpc" id="L1884" title="1 of 2 branches missed.">        if (row &lt; 0) {</span>
+<span class="nc" id="L1885">            return;</span>
+        }
+<span class="pc bpc" id="L1887" title="1 of 6 branches missed.">        if (overArrow(row, col, x) || (rows.isGroup(row) &amp;&amp; !doubleTap)) {</span>
+<span class="fc bfc" id="L1888" title="All 2 branches covered.">            setExpanded(row, !rows.isExpanded(row));</span>
+<span class="fc" id="L1889">            return;</span>
+        }
+<span class="fc" id="L1891">        Display d = Display.getInstance();</span>
+<span class="pc bpc" id="L1892" title="2 of 4 branches missed.">        boolean toggle = d.isControlKeyDown() || d.isMetaKeyDown();</span>
+<span class="fc" id="L1893">        boolean extend = d.isShiftKeyDown();</span>
+<span class="fc" id="L1894">        int old = lead;</span>
+<span class="fc" id="L1895">        choose(row, toggle, extend);</span>
+<span class="pc bpc" id="L1896" title="1 of 2 branches missed.">        if (col &gt;= 0) {</span>
+<span class="fc" id="L1897">            leadColumn = col;</span>
+        }
+<span class="fc" id="L1899">        selectionListeners.fireSelectionEvent(old, lead);</span>
+<span class="pc bpc" id="L1900" title="2 of 4 branches missed.">        if (col &gt;= 0 &amp;&amp; isCellEditable(row, col)) {</span>
+<span class="fc" id="L1901">            GridColumn c = vis[col];</span>
+<span class="fc bfc" id="L1902" title="All 2 branches covered.">            if (c.resolveKind(rows.value(row, c.getModelColumn())) == GridColumn.Kind.BOOLEAN) {</span>
+<span class="fc" id="L1903">                toggleBoolean(row, c);</span>
+<span class="fc" id="L1904">                return;</span>
+            }
+<span class="pc bpc" id="L1906" title="1 of 2 branches missed.">            if (doubleTap) {</span>
+<span class="nc" id="L1907">                editCellAt(row, col);</span>
+<span class="nc" id="L1908">                return;</span>
+            }
+<span class="pc bnc" id="L1910" title="All 2 branches missed.">        } else if (doubleTap) {</span>
+<span class="nc bnc" id="L1911" title="All 2 branches missed.">            if (rows.isExpandable(row)) {</span>
+<span class="nc bnc" id="L1912" title="All 2 branches missed.">                setExpanded(row, !rows.isExpanded(row));</span>
+            }
+<span class="nc" id="L1914">            actionListeners.fireActionEvent(new ActionEvent(this, ActionEvent.Type.PointerPressed, x, y));</span>
+        }
+<span class="fc" id="L1916">        repaint();</span>
+<span class="fc" id="L1917">    }</span>
+
+    private void headerTapped(GridColumn c) {
+<span class="fc" id="L1920">        int dir = getSortDirection(c);</span>
+<span class="pc bpc" id="L1921" title="1 of 4 branches missed.">        if (Display.getInstance().isShiftKeyDown() &amp;&amp; !sortColumns.isEmpty()) {</span>
+<span class="pc bpc" id="L1922" title="1 of 2 branches missed.">            if (dir == 0) {</span>
+<span class="fc" id="L1923">                addSort(c, true);</span>
+<span class="nc bnc" id="L1924" title="All 2 branches missed.">            } else if (dir &gt; 0) {</span>
+<span class="nc" id="L1925">                addSort(c, false);</span>
+            } else {
+<span class="nc" id="L1927">                int i = sortColumns.indexOf(c);</span>
+<span class="nc" id="L1928">                sortColumns.remove(i);</span>
+<span class="nc" id="L1929">                sortAscending.remove(i);</span>
+<span class="nc" id="L1930">                resort();</span>
+            }
+<span class="fc" id="L1932">            return;</span>
+        }
+<span class="fc bfc" id="L1934" title="All 2 branches covered.">        if (dir == 0) {</span>
+<span class="fc" id="L1935">            sortBy(c, true);</span>
+<span class="fc bfc" id="L1936" title="All 2 branches covered.">        } else if (dir &gt; 0) {</span>
+<span class="fc" id="L1937">            sortBy(c, false);</span>
+        } else {
+<span class="fc" id="L1939">            clearSort();</span>
+        }
+<span class="fc" id="L1941">    }</span>
+
+    private void choose(int row, boolean toggle, boolean extend) {
+<span class="pc bpc" id="L1944" title="1 of 2 branches missed.">        if (selectionMode == SelectionMode.MULTIPLE_ROWS) {</span>
+<span class="pc bpc" id="L1945" title="1 of 4 branches missed.">            if (extend &amp;&amp; anchor &gt;= 0) {</span>
+<span class="pc bpc" id="L1946" title="1 of 2 branches missed.">                if (toggle) {</span>
+<span class="nc" id="L1947">                    selectedAll = false;</span>
+<span class="nc" id="L1948">                    selection.add(anchor, row);</span>
+                } else {
+<span class="fc" id="L1950">                    selectedAll = false;</span>
+<span class="fc" id="L1951">                    selection.set(anchor, row);</span>
+                }
+<span class="pc bpc" id="L1953" title="1 of 2 branches missed.">            } else if (toggle) {</span>
+<span class="nc" id="L1954">                selectedAll = false;</span>
+<span class="nc" id="L1955">                selection.toggle(row);</span>
+<span class="nc" id="L1956">                anchor = row;</span>
+            } else {
+<span class="fc" id="L1958">                selectedAll = false;</span>
+<span class="fc" id="L1959">                selection.set(row, row);</span>
+<span class="fc" id="L1960">                anchor = row;</span>
+            }
+<span class="nc bnc" id="L1962" title="All 2 branches missed.">        } else if (selectionMode != SelectionMode.NONE) {</span>
+<span class="nc" id="L1963">            selectedAll = false;</span>
+<span class="nc" id="L1964">            selection.set(row, row);</span>
+<span class="nc" id="L1965">            anchor = row;</span>
+        }
+<span class="fc" id="L1967">        lead = row;</span>
+<span class="fc" id="L1968">    }</span>
+
+    private boolean isCellEditable(int row, int col) {
+<span class="pc bpc" id="L1971" title="4 of 10 branches missed.">        if (row &lt; 0 || row &gt;= rows.size() || col &lt; 0 || col &gt;= vis.length || rows.isGroup(row)) {</span>
+<span class="fc" id="L1972">            return false;</span>
+        }
+<span class="fc" id="L1974">        GridColumn c = vis[col];</span>
+<span class="fc bfc" id="L1975" title="All 4 branches covered.">        return c.isEditable() &amp;&amp; rows.isEditable(row, c.getModelColumn());</span>
+    }
+
+    private void toggleBoolean(int row, GridColumn c) {
+<span class="fc" id="L1979">        Object v = rows.value(row, c.getModelColumn());</span>
+<span class="pc bpc" id="L1980" title="1 of 4 branches missed.">        boolean on = v instanceof Boolean &amp;&amp; ((Boolean) v).booleanValue();</span>
+<span class="fc bfc" id="L1981" title="All 2 branches covered.">        rows.setValue(row, c.getModelColumn(), Boolean.valueOf(!on));</span>
+<span class="fc" id="L1982">        repaint();</span>
+<span class="fc" id="L1983">    }</span>
+
+    @Override
+    protected boolean editStarted(int x, int y, EditTrigger trigger) {
+<span class="fc" id="L1987">        refreshLayout();</span>
+<span class="pc bpc" id="L1988" title="1 of 2 branches missed.">        if (editor != null) {</span>
+<span class="nc" id="L1989">            commitEdit();</span>
+        }
+<span class="fc" id="L1991">        int edge = edgeAt(x, y);</span>
+<span class="fc bfc" id="L1992" title="All 2 branches covered.">        if (edge &gt;= 0) {</span>
+<span class="fc" id="L1993">            gesture = GESTURE_RESIZE;</span>
+<span class="fc" id="L1994">            dragColumn = edge;</span>
+<span class="fc" id="L1995">            dragStartX = x;</span>
+<span class="fc" id="L1996">            dragStartW = colW[edge];</span>
+<span class="fc" id="L1997">            return true;</span>
+        }
+<span class="pc bpc" id="L1999" title="1 of 2 branches missed.">        if (y &lt; headerH) {</span>
+<span class="fc" id="L2000">            int col = columnAt(x);</span>
+<span class="pc bpc" id="L2001" title="3 of 6 branches missed.">            if (col &gt;= 0 &amp;&amp; vis[col].isMovable() &amp;&amp; trigger != EditTrigger.HANDLE_DRAG) {</span>
+<span class="fc" id="L2002">                gesture = GESTURE_MOVE;</span>
+<span class="fc" id="L2003">                dragColumn = col;</span>
+<span class="fc" id="L2004">                dragX = x;</span>
+<span class="fc" id="L2005">                moveTarget = col;</span>
+<span class="fc" id="L2006">                return true;</span>
+            }
+<span class="nc" id="L2008">            return false;</span>
+        }
+<span class="nc bnc" id="L2010" title="All 4 branches missed.">        if (trigger == EditTrigger.DRAG &amp;&amp; selectionMode == SelectionMode.MULTIPLE_ROWS) {</span>
+<span class="nc" id="L2011">            int row = rowAt(y);</span>
+<span class="nc bnc" id="L2012" title="All 2 branches missed.">            if (row &gt;= 0) {</span>
+<span class="nc" id="L2013">                gesture = GESTURE_SELECT;</span>
+<span class="nc" id="L2014">                int old = lead;</span>
+<span class="nc bnc" id="L2015" title="All 4 branches missed.">                if (!Display.getInstance().isShiftKeyDown() || anchor &lt; 0) {</span>
+<span class="nc" id="L2016">                    anchor = row;</span>
+                }
+<span class="nc" id="L2018">                selectedAll = false;</span>
+<span class="nc" id="L2019">                selection.set(anchor, row);</span>
+<span class="nc" id="L2020">                lead = row;</span>
+<span class="nc" id="L2021">                selectionListeners.fireSelectionEvent(old, lead);</span>
+<span class="nc" id="L2022">                return true;</span>
+            }
+        }
+<span class="nc" id="L2025">        return false;</span>
+    }
+
+    @Override
+    protected void editMoved(int x, int y) {
+<span class="fc bfc" id="L2030" title="All 2 branches covered.">        if (gesture == GESTURE_RESIZE) {</span>
+<span class="fc" id="L2031">            GridColumn c = vis[dragColumn];</span>
+<span class="pc bpc" id="L2032" title="1 of 2 branches missed.">            int w = Math.max(GridLook.mm(c.getMinWidthMM()), dragStartW + (isRTL() ? dragStartX - x : x - dragStartX));</span>
+<span class="fc" id="L2033">            c.resizedTo(w);</span>
+<span class="fc" id="L2034">            dirty = true;</span>
+<span class="pc bpc" id="L2035" title="1 of 2 branches missed.">        } else if (gesture == GESTURE_MOVE) {</span>
+<span class="fc" id="L2036">            dragX = x;</span>
+<span class="fc" id="L2037">            int over = columnAt(Math.max(0, Math.min(getWidth() - 1, x)));</span>
+<span class="pc bpc" id="L2038" title="1 of 2 branches missed.">            if (over &gt;= 0) {</span>
+                // Columns move within their own region: the frozen ones
+                // among themselves, the others among themselves.
+<span class="pc bpc" id="L2041" title="3 of 6 branches missed.">                boolean same = (over &lt; frozenCount) == (dragColumn &lt; frozenCount);</span>
+<span class="pc bpc" id="L2042" title="1 of 2 branches missed.">                if (same) {</span>
+<span class="fc" id="L2043">                    moveTarget = over;</span>
+                }
+            }
+<span class="pc bnc" id="L2046" title="All 2 branches missed.">        } else if (gesture == GESTURE_SELECT) {</span>
+<span class="nc" id="L2047">            int row = rowAt(Math.max(headerH, Math.min(getHeight() - 1, y)));</span>
+<span class="nc bnc" id="L2048" title="All 4 branches missed.">            if (row &lt; 0 &amp;&amp; y &gt;= headerH) {</span>
+<span class="nc" id="L2049">                row = rows.size() - 1;</span>
+            }
+<span class="nc bnc" id="L2051" title="All 4 branches missed.">            if (row &gt;= 0 &amp;&amp; row != lead) {</span>
+<span class="nc" id="L2052">                int old = lead;</span>
+<span class="nc" id="L2053">                selectedAll = false;</span>
+<span class="nc" id="L2054">                selection.set(anchor, row);</span>
+<span class="nc" id="L2055">                lead = row;</span>
+<span class="nc" id="L2056">                selectionListeners.fireSelectionEvent(old, lead);</span>
+            }
+        }
+<span class="fc" id="L2059">        repaint();</span>
+<span class="fc" id="L2060">    }</span>
+
+    @Override
+    protected void editEnded(boolean committed) {
+<span class="pc bpc" id="L2064" title="3 of 8 branches missed.">        if (gesture == GESTURE_MOVE &amp;&amp; committed &amp;&amp; moveTarget &gt;= 0 &amp;&amp; moveTarget != dragColumn) {</span>
+<span class="fc" id="L2065">            GridColumn moving = vis[dragColumn];</span>
+<span class="fc" id="L2066">            GridColumn target = vis[moveTarget];</span>
+<span class="fc" id="L2067">            moveColumn(columns.indexOf(moving), columns.indexOf(target));</span>
+<span class="pc bpc" id="L2068" title="1 of 2 branches missed.">            if (leadColumn == dragColumn) {</span>
+<span class="fc" id="L2069">                leadColumn = moveTarget;</span>
+            }
+<span class="pc bpc" id="L2071" title="3 of 6 branches missed.">        } else if (gesture == GESTURE_RESIZE &amp;&amp; committed &amp;&amp; dragColumn &gt;= 0) {</span>
+            // The width is kept in millimetres, like one that was set, and the
+            // exact pixels are kept for this density.
+<span class="fc" id="L2074">            GridColumn c = vis[dragColumn];</span>
+<span class="fc" id="L2075">            int px = c.width();</span>
+<span class="fc" id="L2076">            float ppmm = Math.max(0.01f, Display.getInstance().convertToPixels(100f) / 100f);</span>
+<span class="fc" id="L2077">            c.setWidthMM(px / ppmm);</span>
+<span class="fc" id="L2078">            c.width(px);</span>
+<span class="fc" id="L2079">            dirty = true;</span>
+        }
+<span class="fc" id="L2081">        gesture = GESTURE_NONE;</span>
+<span class="fc" id="L2082">        dragColumn = -1;</span>
+<span class="fc" id="L2083">        moveTarget = -1;</span>
+<span class="fc" id="L2084">        repaint();</span>
+<span class="fc" id="L2085">    }</span>
+
+    @Override
+    protected boolean isEditAutoScroll(int x, int y) {
+<span class="pc bpc" id="L2089" title="1 of 4 branches missed.">        return gesture == GESTURE_SELECT || gesture == GESTURE_MOVE;</span>
+    }
+
+    @Override
+    protected void hoverAt(int x, int y) {
+<span class="nc" id="L2094">        refreshLayout();</span>
+<span class="nc" id="L2095">        int edge = edgeAt(x, y);</span>
+<span class="nc bnc" id="L2096" title="All 2 branches missed.">        if (edge &gt;= 0) {</span>
+<span class="nc" id="L2097">            setHoverTarget(vis[edge], Component.E_RESIZE_CURSOR);</span>
+        } else {
+<span class="nc" id="L2099">            setHoverTarget(null, Component.DEFAULT_CURSOR);</span>
+        }
+<span class="nc" id="L2101">    }</span>
+
+    @Override
+    protected void scrollChanged() {
+<span class="pc bpc" id="L2105" title="1 of 4 branches missed.">        if (editor != null &amp;&amp; !committing) {</span>
+<span class="fc" id="L2106">            commitEdit();</span>
+        }
+<span class="fc" id="L2108">    }</span>
+
+    @Override
+    public boolean handlesInput() {
+        // The arrows move between cells, not to the next component.
+<span class="nc bnc" id="L2113" title="All 2 branches missed.">        return rows.size() &gt; 0;</span>
+    }
+
+    @Override
+    public void keyPressed(int keyCode) {
+<span class="pc bpc" id="L2118" title="2 of 4 branches missed.">        if (editor != null || rows.size() == 0) {</span>
+<span class="nc" id="L2119">            super.keyPressed(keyCode);</span>
+<span class="nc" id="L2120">            return;</span>
+        }
+<span class="fc" id="L2122">        refreshLayout();</span>
+<span class="fc" id="L2123">        int ga = Display.getInstance().getGameAction(keyCode);</span>
+<span class="pc bpc" id="L2124" title="3 of 4 branches missed.">        boolean extend = Display.getInstance().isShiftKeyDown() &amp;&amp; selectionMode == SelectionMode.MULTIPLE_ROWS;</span>
+<span class="pc bpc" id="L2125" title="1 of 2 branches missed.">        int row = lead &lt; 0 ? 0 : lead;</span>
+<span class="fc" id="L2126">        int col = leadColumn;</span>
+        // The arrows go back and forward in the reading direction: right to
+        // left, the left arrow moves to the next column and opens a node.
+<span class="pc bpc" id="L2129" title="5 of 6 branches missed.">        if (isRTL() &amp;&amp; (ga == Display.GAME_LEFT || ga == Display.GAME_RIGHT)) {</span>
+<span class="nc bnc" id="L2130" title="All 2 branches missed.">            ga = ga == Display.GAME_LEFT ? Display.GAME_RIGHT : Display.GAME_LEFT;</span>
+        }
+<span class="pc bpc" id="L2132" title="3 of 6 branches missed.">        switch (ga) {</span>
+            case Display.GAME_UP:
+<span class="nc bnc" id="L2134" title="All 2 branches missed.">                moveLead(Math.max(0, row - (lead &lt; 0 ? 0 : 1)), col, extend);</span>
+<span class="nc" id="L2135">                return;</span>
+            case Display.GAME_DOWN:
+<span class="pc bpc" id="L2137" title="1 of 2 branches missed.">                moveLead(Math.min(rows.size() - 1, row + (lead &lt; 0 ? 0 : 1)), col, extend);</span>
+<span class="fc" id="L2138">                return;</span>
+            case Display.GAME_LEFT:
+<span class="pc bpc" id="L2140" title="3 of 8 branches missed.">                if (lead &gt;= 0 &amp;&amp; rows.isExpandable(lead) &amp;&amp; rows.isExpanded(lead) &amp;&amp; arrowW &gt; 0) {</span>
+<span class="fc" id="L2141">                    setExpanded(lead, false);</span>
+<span class="pc bpc" id="L2142" title="4 of 8 branches missed.">                } else if (lead &gt;= 0 &amp;&amp; tree != null &amp;&amp; tree.depth(lead) &gt; 0 &amp;&amp; col &lt;= 0) {</span>
+<span class="fc" id="L2143">                    int d = tree.depth(lead);</span>
+<span class="fc" id="L2144">                    int p = lead - 1;</span>
+<span class="pc bpc" id="L2145" title="1 of 4 branches missed.">                    while (p &gt; 0 &amp;&amp; tree.depth(p) &gt;= d) {</span>
+<span class="fc" id="L2146">                        p--;</span>
+                    }
+<span class="fc" id="L2148">                    moveLead(p, col, false);</span>
+<span class="fc" id="L2149">                } else {</span>
+<span class="nc" id="L2150">                    moveLead(row, Math.max(0, col - 1), false);</span>
+                }
+<span class="fc" id="L2152">                return;</span>
+            case Display.GAME_RIGHT:
+<span class="pc bpc" id="L2154" title="4 of 8 branches missed.">                if (lead &gt;= 0 &amp;&amp; rows.isExpandable(lead) &amp;&amp; !rows.isExpanded(lead) &amp;&amp; arrowW &gt; 0) {</span>
+<span class="fc" id="L2155">                    setExpanded(lead, true);</span>
+                } else {
+<span class="nc" id="L2157">                    moveLead(row, Math.min(vis.length - 1, col + 1), false);</span>
+                }
+<span class="fc" id="L2159">                return;</span>
+            case Display.GAME_FIRE:
+<span class="nc bnc" id="L2161" title="All 2 branches missed.">                if (lead &lt; 0) {</span>
+<span class="nc" id="L2162">                    return;</span>
+                }
+<span class="nc bnc" id="L2164" title="All 2 branches missed.">                if (isCellEditable(lead, col)) {</span>
+<span class="nc" id="L2165">                    GridColumn c = vis[col];</span>
+<span class="nc bnc" id="L2166" title="All 2 branches missed.">                    if (c.resolveKind(rows.value(lead, c.getModelColumn())) == GridColumn.Kind.BOOLEAN) {</span>
+<span class="nc" id="L2167">                        toggleBoolean(lead, c);</span>
+                    } else {
+<span class="nc" id="L2169">                        editCellAt(lead, col);</span>
+                    }
+<span class="nc bnc" id="L2171" title="All 2 branches missed.">                } else if (rows.isExpandable(lead)) {</span>
+<span class="nc bnc" id="L2172" title="All 2 branches missed.">                    setExpanded(lead, !rows.isExpanded(lead));</span>
+                } else {
+<span class="nc" id="L2174">                    actionListeners.fireActionEvent(new ActionEvent(this, ActionEvent.Type.KeyPress, keyCode));</span>
+                }
+<span class="nc" id="L2176">                return;</span>
+            default:
+<span class="nc" id="L2178">                super.keyPressed(keyCode);</span>
+        }
+<span class="nc" id="L2180">    }</span>
+
+    private void moveLead(int row, int col, boolean extend) {
+<span class="fc" id="L2183">        int old = lead;</span>
+<span class="pc bpc" id="L2184" title="3 of 4 branches missed.">        if (extend &amp;&amp; anchor &gt;= 0) {</span>
+<span class="nc" id="L2185">            selectedAll = false;</span>
+<span class="nc" id="L2186">            selection.set(anchor, row);</span>
+<span class="nc" id="L2187">            lead = row;</span>
+        } else {
+<span class="fc" id="L2189">            choose(row, false, false);</span>
+        }
+<span class="fc" id="L2191">        leadColumn = Math.max(0, col);</span>
+<span class="fc" id="L2192">        scrollToCell(row, leadColumn);</span>
+<span class="fc" id="L2193">        repaint();</span>
+<span class="fc" id="L2194">        selectionListeners.fireSelectionEvent(old, lead);</span>
+<span class="fc" id="L2195">    }</span>
+
+    // ------------------------------------------------------------ editing
+
+    /// Whether a cell is being edited.
+    @Override
+    public boolean isEditing() {
+<span class="fc bfc" id="L2202" title="All 2 branches covered.">        return editor != null;</span>
+    }
+
+    /// The view row being edited, or -1.
+    public int getEditingRow() {
+<span class="nc bnc" id="L2207" title="All 2 branches missed.">        return editor == null ? -1 : editRow;</span>
+    }
+
+    /// The column being edited, or null.
+    public GridColumn getEditingColumn() {
+<span class="nc bnc" id="L2212" title="All 2 branches missed.">        return editor == null ? null : editColumn;</span>
+    }
+
+    /// Edits a cell, when it may be edited. `column` is an index among the
+    /// visible columns. A boolean is toggled at once; anything else gets its
+    /// column's editor over the cell.
+    ///
+    /// #### Returns
+    ///
+    /// true when the cell is being edited, or was toggled
+    public boolean editCellAt(int row, int column) {
+<span class="fc" id="L2223">        refreshLayout();</span>
+<span class="fc bfc" id="L2224" title="All 2 branches covered.">        if (!isCellEditable(row, column)) {</span>
+<span class="fc" id="L2225">            return false;</span>
+        }
+<span class="fc" id="L2227">        commitEdit();</span>
+<span class="fc" id="L2228">        GridColumn c = vis[column];</span>
+<span class="pc bpc" id="L2229" title="1 of 2 branches missed.">        if (c.resolveKind(rows.value(row, c.getModelColumn())) == GridColumn.Kind.BOOLEAN) {</span>
+<span class="nc" id="L2230">            toggleBoolean(row, c);</span>
+<span class="nc" id="L2231">            return true;</span>
+        }
+<span class="fc" id="L2233">        TopLevelContainer top = getTopLevelContainer();</span>
+<span class="pc bpc" id="L2234" title="1 of 2 branches missed.">        if (top == null) {</span>
+<span class="nc" id="L2235">            return false;</span>
+        }
+<span class="fc" id="L2237">        scrollToCell(row, column);</span>
+<span class="fc" id="L2238">        stopFling();</span>
+<span class="fc" id="L2239">        fillCell(row, c, GridLook.selected(&quot;DataGridRow&quot;));</span>
+<span class="fc bfc" id="L2240" title="All 2 branches covered.">        GridCellEditor source = c.getEditor() != null ? c.getEditor() : defaultEditor;</span>
+<span class="fc" id="L2241">        Component cmp = source.createEditor(this, cell);</span>
+<span class="pc bpc" id="L2242" title="1 of 2 branches missed.">        if (cmp == null) {</span>
+<span class="nc" id="L2243">            return false;</span>
+        }
+<span class="fc" id="L2245">        editRow = row;</span>
+<span class="fc" id="L2246">        editColumn = c;</span>
+<span class="fc" id="L2247">        editKey = rows.key(row);</span>
+<span class="fc" id="L2248">        editorSource = source;</span>
+<span class="fc" id="L2249">        editor = cmp;</span>
+<span class="fc" id="L2250">        leadColumn = column;</span>
+<span class="fc" id="L2251">        final int col = column;</span>
+<span class="fc" id="L2252">        final Component ed = cmp;</span>
+<span class="fc" id="L2253">        Container layer = top.getFormLayeredPane(DataGrid.class, true);</span>
+<span class="fc" id="L2254">        editorHolder = new EditorLayer(new Layout() {</span>
+            @Override
+            public void layoutContainer(Container parent) {
+<span class="fc" id="L2257">                int[] b = new int[4];</span>
+<span class="fc" id="L2258">                getCellBounds(editRow, col, b);</span>
+<span class="fc" id="L2259">                ed.setX(getAbsoluteX() + b[0] - parent.getAbsoluteX());</span>
+<span class="fc" id="L2260">                ed.setY(getAbsoluteY() + b[1] - parent.getAbsoluteY());</span>
+<span class="fc" id="L2261">                ed.setWidth(b[2]);</span>
+<span class="fc" id="L2262">                ed.setHeight(b[3]);</span>
+<span class="fc" id="L2263">            }</span>
+
+            @Override
+            public Dimension getPreferredSize(Container parent) {
+                // as big as the pane it is in: a container paints its children clipped to
+                // itself, and the pane lays this out at its preferred size, so at 0 by 0 an
+                // editor that Codename One paints was never seen
+<span class="fc" id="L2270">                Container pane = parent.getParent();</span>
+<span class="pc bpc" id="L2271" title="1 of 2 branches missed.">                return pane == null ? new Dimension(0, 0) : new Dimension(pane.getWidth(), pane.getHeight());</span>
+            }
+        }, ed);
+<span class="fc" id="L2274">        editorHolder.add(cmp);</span>
+<span class="fc" id="L2275">        layer.add(editorHolder);</span>
+<span class="fc" id="L2276">        layer.revalidate();</span>
+<span class="fc" id="L2277">        repaint();</span>
+<span class="pc bpc" id="L2278" title="1 of 2 branches missed.">        if (cmp.isEditable()) {</span>
+<span class="fc" id="L2279">            cmp.startEditingAsync();</span>
+        } else {
+<span class="nc" id="L2281">            cmp.requestFocus();</span>
+        }
+<span class="fc" id="L2283">        return true;</span>
+    }
+
+    /// Ends the edit, writing the editor's value to the model.
+    public void commitEdit() {
+<span class="pc bpc" id="L2288" title="1 of 4 branches missed.">        if (editor == null || committing) {</span>
+<span class="fc" id="L2289">            return;</span>
+        }
+<span class="fc" id="L2291">        committing = true;</span>
+        try {
+<span class="fc" id="L2293">            int row = rows.find(editKey);</span>
+<span class="pc bpc" id="L2294" title="1 of 2 branches missed.">            if (row &gt;= 0) {</span>
+<span class="fc" id="L2295">                fillCell(row, editColumn, GridLook.style(&quot;DataGridRow&quot;));</span>
+<span class="fc" id="L2296">                Object v = editorSource.getEditorValue(editor, cell);</span>
+<span class="fc" id="L2297">                Object before = cell.getValue();</span>
+<span class="pc bpc" id="L2298" title="3 of 6 branches missed.">                if (v == null ? before != null : !v.equals(before)) {</span>
+<span class="fc" id="L2299">                    rows.setValue(row, editColumn.getModelColumn(), v);</span>
+                }
+            }
+        } finally {
+<span class="fc" id="L2303">            closeEditor();</span>
+<span class="fc" id="L2304">            committing = false;</span>
+        }
+<span class="fc" id="L2306">    }</span>
+
+    /// Ends the edit without changing the model, and any drag in progress.
+    @Override
+    public final void cancelEdit() {
+<span class="fc" id="L2311">        super.cancelEdit();</span>
+<span class="pc bpc" id="L2312" title="1 of 4 branches missed.">        if (editor != null &amp;&amp; !committing) {</span>
+<span class="fc" id="L2313">            committing = true;</span>
+            try {
+<span class="fc" id="L2315">                closeEditor();</span>
+            } finally {
+<span class="fc" id="L2317">                committing = false;</span>
+            }
+        }
+<span class="fc" id="L2320">    }</span>
+
+    private void closeEditor() {
+<span class="fc" id="L2323">        Component ed = editor;</span>
+<span class="fc" id="L2324">        Container holder = editorHolder;</span>
+<span class="fc" id="L2325">        editor = null;</span>
+<span class="fc" id="L2326">        editorHolder = null;</span>
+<span class="fc" id="L2327">        editorSource = null;</span>
+<span class="fc" id="L2328">        editKey = null;</span>
+<span class="fc" id="L2329">        editRow = -1;</span>
+<span class="fc" id="L2330">        editColumn = null;</span>
+<span class="pc bpc" id="L2331" title="2 of 4 branches missed.">        if (ed != null &amp;&amp; ed.isEditing()) {</span>
+<span class="nc" id="L2332">            ed.stopEditing(null);</span>
+        }
+<span class="pc bpc" id="L2334" title="1 of 2 branches missed.">        if (holder != null) {</span>
+<span class="fc" id="L2335">            Container layer = holder.getParent();</span>
+<span class="fc" id="L2336">            holder.remove();</span>
+<span class="pc bpc" id="L2337" title="1 of 2 branches missed.">            if (layer != null) {</span>
+<span class="fc" id="L2338">                layer.revalidate();</span>
+            }
+        }
+<span class="fc bfc" id="L2341" title="All 2 branches covered.">        if (isInitialized()) {</span>
+<span class="fc" id="L2342">            requestFocus();</span>
+        }
+<span class="fc" id="L2344">        repaint();</span>
+<span class="fc" id="L2345">    }</span>
+
+    // The layer the editor is laid in. It covers the form, so only the
+    // editor itself takes the pointer: a tap anywhere else reaches what is
+    // under it.
+    private static final class EditorLayer extends Container {
+        private final Component editor;
+
+        EditorLayer(Layout layout, Component editor) {
+<span class="fc" id="L2354">            super(layout);</span>
+<span class="fc" id="L2355">            this.editor = editor;</span>
+<span class="fc" id="L2356">        }</span>
+
+        @Override
+        public boolean contains(int x, int y) {
+<span class="nc" id="L2360">            return editor.contains(x, y);</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

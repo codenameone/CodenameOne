@@ -1,0 +1,390 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Series.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.ui.chart</a> &gt; <span class="el_source">Series.java</span></div><h1>Series.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart;
+
+import com.codename1.ui.Graphics;
+
+/// One data series. A series owns its data, its colour and how it paints itself; there is
+/// no separate renderer object to keep in step with it.
+///
+/// Changing data through a series' own methods animates the chart from the old values to
+/// the new ones. Batch several changes inside `Chart.update(Runnable)` to animate them as
+/// one transition.
+public abstract class Series {
+    private String name;
+    private Integer color;
+<span class="fc" id="L36">    private boolean visible = true;</span>
+    private boolean secondaryAxis;
+    private boolean showValues;
+    private ValueFormatter valueFormatter;
+    Chart chart;
+    /// 0 while hidden, 1 while shown; animated when the user toggles the series in the legend.
+<span class="fc" id="L42">    float visibility = 1;</span>
+    /// visibility when the current transition started
+<span class="fc" id="L44">    float visFrom = 1;</span>
+
+    /// Creates a named series.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: shown in the legend and the tooltip
+<span class="fc" id="L51">    protected Series(String name) {</span>
+<span class="fc" id="L52">        this.name = name;</span>
+<span class="fc" id="L53">    }</span>
+
+    /// The legend name.
+    public String getName() {
+<span class="fc" id="L57">        return name;</span>
+    }
+
+    /// Renames the series.
+    public Series setName(String name) {
+<span class="nc" id="L62">        this.name = name;</span>
+<span class="nc" id="L63">        repaintChart();</span>
+<span class="nc" id="L64">        return this;</span>
+    }
+
+    /// The explicit colour, or the theme colour for this series' position.
+    public int getColor() {
+<span class="pc bpc" id="L69" title="1 of 2 branches missed.">        if (color != null) {</span>
+<span class="nc" id="L70">            return color.intValue();</span>
+        }
+<span class="pc bpc" id="L72" title="1 of 2 branches missed.">        if (chart != null) {</span>
+<span class="fc" id="L73">            return chart.getTheme().getSeriesColor(chart.indexOf(this));</span>
+        }
+<span class="nc" id="L75">        return 0x0072B2;</span>
+    }
+
+    /// Fixes the series colour instead of taking it from the theme palette.
+    public Series setColor(int rgb) {
+<span class="nc" id="L80">        color = Integer.valueOf(rgb);</span>
+<span class="nc" id="L81">        repaintChart();</span>
+<span class="nc" id="L82">        return this;</span>
+    }
+
+    /// False while the user has hidden it from the legend or the app hid it.
+    public boolean isVisible() {
+<span class="fc" id="L87">        return visible;</span>
+    }
+
+    /// Shows or hides the series with an animated transition.
+    public Series setVisible(boolean visible) {
+<span class="pc bpc" id="L92" title="1 of 2 branches missed.">        if (this.visible != visible) {</span>
+<span class="fc bfc" id="L93" title="All 2 branches covered.">            if (chart != null) {</span>
+<span class="fc" id="L94">                chart.beginChange();</span>
+            }
+<span class="fc" id="L96">            this.visible = visible;</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">            if (chart != null) {</span>
+<span class="fc" id="L98">                chart.visibilityChanged(this);</span>
+            } else {
+<span class="pc bpc" id="L100" title="1 of 2 branches missed.">                visibility = visible ? 1 : 0;</span>
+<span class="fc" id="L101">                visFrom = visibility;</span>
+            }
+        }
+<span class="fc" id="L104">        return this;</span>
+    }
+
+    /// True when the series is measured against the right hand value axis.
+    public boolean isSecondaryAxis() {
+<span class="fc" id="L109">        return secondaryAxis;</span>
+    }
+
+    /// Plots the series against the secondary (right) value axis.
+    public Series setSecondaryAxis(boolean secondaryAxis) {
+<span class="fc bfc" id="L114" title="All 2 branches covered.">        if (chart != null) {</span>
+            // snapshot first, or the transition replays whatever an earlier one captured
+<span class="fc" id="L116">            chart.beginChange();</span>
+        }
+<span class="fc" id="L118">        this.secondaryAxis = secondaryAxis;</span>
+<span class="fc" id="L119">        dataChanged();</span>
+<span class="fc" id="L120">        return this;</span>
+    }
+
+    /// True when value labels are drawn next to the data. Labels that would collide are
+    /// left out rather than drawn over each other.
+    public boolean isShowValues() {
+<span class="fc" id="L126">        return showValues;</span>
+    }
+
+    /// Draws value labels on the data.
+    public Series setShowValues(boolean showValues) {
+<span class="fc" id="L131">        this.showValues = showValues;</span>
+<span class="fc" id="L132">        repaintChart();</span>
+<span class="fc" id="L133">        return this;</span>
+    }
+
+    /// Formatter for value labels and the tooltip, or null to use the value axis'.
+    public ValueFormatter getValueFormatter() {
+<span class="fc" id="L138">        return valueFormatter;</span>
+    }
+
+    /// Sets how values print in labels and tooltips.
+    public Series setValueFormatter(ValueFormatter valueFormatter) {
+<span class="fc" id="L143">        this.valueFormatter = valueFormatter;</span>
+<span class="fc" id="L144">        repaintChart();</span>
+<span class="fc" id="L145">        return this;</span>
+    }
+
+    /// The chart this series is in, or null.
+    public Chart getChart() {
+<span class="fc" id="L150">        return chart;</span>
+    }
+
+    /// True for series drawn against x and y axes; false for pies, treemaps and other
+    /// series that fill the plot themselves.
+    public abstract boolean isCartesian();
+
+    /// The extent of the data along x, `{min, max}`, or null when empty or not cartesian.
+    public double[] getXBounds() {
+<span class="fc" id="L159">        return null;</span>
+    }
+
+    /// The extent along x of the data at or below `maxX`, `{min, max}`, or null when none is.
+    /// A category axis with no labels asks for this to leave a far outlier out of its bands.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxX`: the largest x that counts
+    ///
+    /// #### Returns
+    ///
+    /// the bounds of the points that count, or null
+    public double[] getXBoundsWithin(double maxX) {
+<span class="nc" id="L173">        double[] b = getXBounds();</span>
+<span class="nc bnc" id="L174" title="All 4 branches missed.">        return b != null &amp;&amp; b[1] &lt;= maxX ? b : null;</span>
+    }
+
+    /// The extent of the data along y, `{min, max}`, or null when empty or not cartesian.
+    public double[] getYBounds() {
+<span class="fc" id="L179">        return null;</span>
+    }
+
+    /// Paints the series.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ctx`: the current frame: graphics, plot area, axes and animation progress
+    public abstract void paint(ChartContext ctx);
+
+    /// Finds the data point nearest a screen position.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ctx`: the frame the series was last painted in
+    ///
+    /// - `x`: chart relative x
+    ///
+    /// - `y`: chart relative y
+    ///
+    /// - `radius`: how far from the point a touch may land and still hit it
+    ///
+    /// #### Returns
+    ///
+    /// the point, or null
+    public ChartPoint hitTest(ChartContext ctx, int x, int y, int radius) {
+<span class="nc" id="L205">        return null;</span>
+    }
+
+    /// The number of points along x, for a shared tooltip; -1 when not index aligned.
+    public int getPointCount() {
+<span class="nc" id="L210">        return -1;</span>
+    }
+
+    /// The number of points `Chart.setSelection` and arrow-key stepping can reach by index.
+    /// The same as `getPointCount()`, except for a series whose points are not index aligned
+    /// with other series (scatter), which still has its own points to select.
+    public int getSelectablePointCount() {
+<span class="fc" id="L217">        return getPointCount();</span>
+    }
+
+    /// True when `getPointCount()` counts points a paint laid out (treemap, sunburst, Sankey)
+    /// rather than the model's points, so an index past it may exist after the next paint.
+    protected boolean isPointCountFromLayout() {
+<span class="fc" id="L223">        return false;</span>
+    }
+
+    /// The point at `index` for a shared tooltip, or null.
+    public ChartPoint getPoint(ChartContext ctx, int index) {
+<span class="nc" id="L228">        return null;</span>
+    }
+
+    /// Paints the legend swatch.
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: graphics
+    ///
+    /// - `x`: swatch left
+    ///
+    /// - `y`: swatch top
+    ///
+    /// - `size`: swatch size
+    public void paintLegendSymbol(Graphics g, int x, int y, int size) {
+<span class="fc" id="L243">        g.setColor(getColor());</span>
+<span class="fc" id="L244">        g.fillRoundRect(x, y, size, size, size / 3, size / 3);</span>
+<span class="fc" id="L245">    }</span>
+
+    /// Entries this series contributes to the legend; a single series by default, one per
+    /// slice for a pie.
+    public int getLegendEntryCount() {
+<span class="fc" id="L250">        return 1;</span>
+    }
+
+    /// The name of legend entry `i`.
+    public String getLegendEntryName(int i) {
+<span class="fc" id="L255">        return name;</span>
+    }
+
+    /// Paints the swatch of legend entry `i`.
+    public void paintLegendEntrySymbol(Graphics g, int i, int x, int y, int size) {
+<span class="fc" id="L260">        paintLegendSymbol(g, x, y, size);</span>
+<span class="fc" id="L261">    }</span>
+
+    /// True if entry `i` is visible; a pie slice can be hidden on its own.
+    public boolean isLegendEntryVisible(int i) {
+<span class="fc" id="L265">        return visible;</span>
+    }
+
+    /// Toggles legend entry `i`.
+    public void toggleLegendEntry(int i) {
+<span class="pc bpc" id="L270" title="1 of 2 branches missed.">        setVisible(!visible);</span>
+<span class="fc" id="L271">    }</span>
+
+    /// Records the values currently on screen as the start of the next transition. Called
+    /// by the chart before data changes; a subclass with animated data overrides it.
+    protected void captureTransitionStart() {
+<span class="nc" id="L276">    }</span>
+
+    /// Records a zero baseline as the start of the entry animation.
+    protected void captureEntryStart() {
+<span class="nc" id="L280">    }</span>
+
+    /// Called by the chart when a transition has finished, so a subclass can drop the start
+    /// values it captured; a later change that forgot to snapshot then shows its new values
+    /// instead of replaying a transition from long gone data.
+    protected void transitionEnded() {
+<span class="fc" id="L286">    }</span>
+
+    /// Formats a value for a label or tooltip.
+    public String formatValue(ChartContext ctx, double value) {
+<span class="fc bfc" id="L290" title="All 2 branches covered.">        if (valueFormatter != null) {</span>
+<span class="fc" id="L291">            return valueFormatter.format(value, 0);</span>
+        }
+<span class="fc bfc" id="L293" title="All 4 branches covered.">        if (ctx != null &amp;&amp; isCartesian()) {</span>
+<span class="fc" id="L294">            return ctx.getValueAxis(this).format(value, 0);</span>
+        }
+<span class="pc bpc" id="L296" title="1 of 2 branches missed.">        return com.codename1.ui.chart.axis.Axis.formatNumber(value, value == Math.rint(value) ? 0 : 2);</span>
+    }
+
+    /// The tooltip row for a point: the series or point name and its formatted value. Series with
+    /// several values per point (open/high/low/close, ranges, box plots) override this.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ctx`: the last paint context
+    ///
+    /// - `p`: the point
+    ///
+    /// #### Returns
+    ///
+    /// one line of text
+    public String formatTooltip(ChartContext ctx, ChartPoint p) {
+<span class="pc bpc" id="L312" title="1 of 2 branches missed.">        String n = p.getLabel() != null ? p.getLabel() : getName();</span>
+<span class="pc bpc" id="L313" title="2 of 4 branches missed.">        return (n == null || n.length() == 0 ? &quot;&quot; : n + &quot;: &quot;) + formatValue(ctx, p.getY());</span>
+    }
+
+    /// Adds this series' data to an accessible table, one `{series, item, value}` row per point.
+    /// Used by `Chart.toTable()` and the chart's accessibility text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rows`: the list to append rows to
+    public void collectTableRows(java.util.List&lt;String[]&gt; rows) {
+<span class="nc" id="L323">    }</span>
+
+    /// Called when a point of this series is tapped, before the chart selects it. A series that
+    /// navigates on tap (drilling into a treemap node) returns true to stop the selection.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the tapped point
+    ///
+    /// #### Returns
+    ///
+    /// true if the tap was consumed
+    public boolean handleTap(ChartPoint p) {
+<span class="fc" id="L336">        return false;</span>
+    }
+
+    /// Called by the chart when this series is added to it, and again when the chart comes
+    /// back on screen (its `initComponent`); a series may be told more than once. A series
+    /// that listens to a model outliving it (a `TreeNode` tree) registers here, so the model
+    /// does not keep a discarded chart reachable: a chart taken off screen, or a series
+    /// removed from its chart, stops listening.
+    protected void attached() {
+<span class="fc" id="L345">    }</span>
+
+    /// Called by the chart when this series is removed from it, or the chart leaves the screen
+    /// (its `deinitialize`); a series may be told more than once. Undoes `attached()`.
+    protected void detached() {
+<span class="fc" id="L350">    }</span>
+
+    /// Tells the chart this series' data changed, which animates the new values in.
+    protected void dataChanged() {
+<span class="fc bfc" id="L354" title="All 2 branches covered.">        if (chart != null) {</span>
+<span class="fc" id="L355">            chart.seriesDataChanged(this);</span>
+        }
+<span class="fc" id="L357">    }</span>
+
+    /// Repaints without a transition.
+    protected void repaintChart() {
+<span class="fc bfc" id="L361" title="All 2 branches covered.">        if (chart != null) {</span>
+<span class="fc" id="L362">            chart.repaint();</span>
+        }
+<span class="fc" id="L364">    }</span>
+
+    /// The current shown fraction, 0 hidden to 1 shown, animated while the user toggles it.
+    protected float getVisibilityFraction() {
+<span class="fc" id="L368">        return visibility;</span>
+    }
+
+    /// True for a value that cannot be plotted: NaN or either infinity. Such a point is a gap,
+    /// drawn as nothing and kept out of every axis bound.
+    protected static boolean isGap(double v) {
+<span class="fc bfc" id="L374" title="All 4 branches covered.">        return v != v || Double.isInfinite(v);</span>
+    }
+
+    /// Interpolates for transitions; a start that is a gap (NaN or infinite) means the value
+    /// appears without a tween, since every in-between value of an infinite start is NaN or
+    /// infinite and the point would vanish for the whole transition.
+    protected static double lerp(double a, double b, double t) {
+<span class="fc bfc" id="L381" title="All 2 branches covered.">        if (isGap(a)) {</span>
+<span class="fc" id="L382">            return b;</span>
+        }
+<span class="fc bfc" id="L384" title="All 2 branches covered.">        if (isGap(b)) {</span>
+<span class="fc" id="L385">            return b;</span>
+        }
+<span class="fc" id="L387">        return a + (b - a) * t;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>

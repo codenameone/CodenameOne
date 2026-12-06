@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>McpClock.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">codenameone-core-unittests</a> &gt; <a href="index.source.html" class="el_package">com.codename1.mcp</a> &gt; <span class="el_source">McpClock.java</span></div><h1>McpClock.java</h1><pre class="source lang-java linenums">/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the &quot;Classpath&quot; exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.mcp;
+
+import com.codename1.ui.Display;
+import com.codename1.ui.animations.AnimationTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/// The agent's clock: lets an MCP client freeze animation time and move it itself.
+///
+/// Motions, transitions, timers, tickers and caret blinks read
+/// [AnimationTime][com.codename1.ui.animations.AnimationTime]. While the clock is
+/// frozen that time only moves when a client advances it, so a screenshot taken after
+/// `ui_clock_settle` always shows the finished state instead of whatever frame a
+/// sleep happened to land on, and the same script gives the same pictures on a fast
+/// machine and a slow one. Input timing (long press, double tap, fling velocity) keeps
+/// reading the wall clock, so taps and drags behave exactly as they do unfrozen.
+///
+/// Every method here runs on the server's own thread, never the EDT: stepping waits for
+/// the EDT to paint, which it could not do while blocked on itself.
+final class McpClock {
+    /// One frame at 60 fps, the step `advance` and `settle` move time by.
+    static final int FRAME_MS = 16;
+
+    /// How long one EDT round trip may take before it is read as &quot;a transition is
+    /// running&quot;. A form transition is painted by a loop that runs no serial calls until
+    /// it ends, so a call that is not picked up in this time is waiting behind one --
+    /// and that loop repaints without sleeping, so this much real time has covered a
+    /// frame of it. Reading a merely slow loop as a transition costs nothing: the time
+    /// was already set, and the next step paints whatever the loop did not.
+    private static final int EDT_ROUND_TRIP_MS = 25;
+
+    /// Virtual time between two pixel comparisons while settling.
+    private static final int SETTLE_CHECK_MS = 96;
+
+    private McpClock() {
+    }
+
+    static Map&lt;String, Object&gt; freeze() {
+<span class="fc" id="L62">        requireOffEdt();</span>
+<span class="pc bpc" id="L63" title="1 of 2 branches missed.">        if (!AnimationTime.isOverridden()) {</span>
+<span class="fc" id="L64">            AnimationTime.setTime(AnimationTime.now());</span>
+        }
+<span class="fc" id="L66">        pump();</span>
+<span class="fc" id="L67">        return state(&quot;frozen&quot;);</span>
+    }
+
+    static Map&lt;String, Object&gt; release() {
+<span class="fc" id="L71">        requireOffEdt();</span>
+<span class="fc" id="L72">        AnimationTime.resume();</span>
+<span class="fc" id="L73">        pump();</span>
+<span class="fc" id="L74">        return state(&quot;released&quot;);</span>
+    }
+
+    static Map&lt;String, Object&gt; advance(long ms) {
+<span class="fc" id="L78">        requireFrozen();</span>
+<span class="fc" id="L79">        long target = AnimationTime.now() + Math.max(0L, ms);</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        while (AnimationTime.now() &lt; target) {</span>
+<span class="fc" id="L81">            AnimationTime.setTime(Math.min(target, AnimationTime.now() + FRAME_MS));</span>
+<span class="fc" id="L82">            pump();</span>
+        }
+<span class="fc" id="L84">        return state(&quot;advanced&quot;);</span>
+    }
+
+    /// Steps frame by frame until no transition is running and the screen has not
+    /// changed across two checks, or until `maxMs` of virtual time has gone by.
+    ///
+    /// &quot;Settled&quot; is judged by pixels rather than by asking whether anything is still
+    /// registered as animated: a repeating timer or a ticker stays registered for good
+    /// while drawing nothing new, and would keep an &quot;until idle&quot; wait going forever.
+    static Map&lt;String, Object&gt; settle(long maxMs) {
+<span class="fc" id="L94">        requireFrozen();</span>
+<span class="fc" id="L95">        long start = AnimationTime.now();</span>
+<span class="fc" id="L96">        long limit = start + Math.max(FRAME_MS, maxMs);</span>
+<span class="fc" id="L97">        long nextCheck = start + SETTLE_CHECK_MS;</span>
+<span class="fc" id="L98">        int[] last = null;</span>
+<span class="fc" id="L99">        int stableChecks = 0;</span>
+<span class="fc" id="L100">        boolean settled = false;</span>
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">        while (AnimationTime.now() &lt; limit) {</span>
+<span class="fc" id="L102">            AnimationTime.setTime(Math.min(limit, AnimationTime.now() + FRAME_MS));</span>
+            // A miss outside a transition is only a slow EDT (a first layout, an image
+            // decode): wait for it to draw this frame, then judge it like any other.
+            // Inside a transition the frames are changing by definition.
+<span class="pc bpc" id="L106" title="3 of 6 branches missed.">            if (!pump() &amp;&amp; (inTransition() || !waitForEdt())) {</span>
+<span class="fc" id="L107">                stableChecks = 0;</span>
+<span class="fc" id="L108">                last = null;</span>
+<span class="fc" id="L109">                continue;</span>
+            }
+<span class="fc bfc" id="L111" title="All 2 branches covered.">            if (AnimationTime.now() &lt; nextCheck) {</span>
+<span class="fc" id="L112">                continue;</span>
+            }
+<span class="fc" id="L114">            nextCheck = AnimationTime.now() + SETTLE_CHECK_MS;</span>
+            int[] pixels;
+            try {
+<span class="fc" id="L117">                pixels = McpUiTools.currentFramePixels();</span>
+<span class="nc" id="L118">            } catch (IllegalStateException held) {</span>
+                // The frame just stepped started a transition, which holds the read
+                // back: keep stepping rather than tell the agent to settle from settle.
+<span class="nc" id="L121">                stableChecks = 0;</span>
+<span class="nc" id="L122">                last = null;</span>
+<span class="nc" id="L123">                continue;</span>
+<span class="fc" id="L124">            }</span>
+<span class="pc bpc" id="L125" title="2 of 6 branches missed.">            if (pixels != null &amp;&amp; last != null &amp;&amp; samePixels(pixels, last)) {</span>
+<span class="fc" id="L126">                stableChecks++;</span>
+<span class="fc bfc" id="L127" title="All 2 branches covered.">                if (stableChecks &gt;= 2) {</span>
+<span class="fc" id="L128">                    settled = true;</span>
+<span class="fc" id="L129">                    break;</span>
+                }
+            } else {
+<span class="fc" id="L132">                stableChecks = 0;</span>
+            }
+<span class="fc" id="L134">            last = pixels;</span>
+<span class="fc" id="L135">        }</span>
+<span class="pc bpc" id="L136" title="1 of 2 branches missed.">        Map&lt;String, Object&gt; out = state(settled ? &quot;settled&quot; : &quot;limit&quot;);</span>
+<span class="fc" id="L137">        out.put(&quot;settled&quot;, Boolean.valueOf(settled));</span>
+<span class="fc" id="L138">        out.put(&quot;elapsedMs&quot;, Long.valueOf(AnimationTime.now() - start));</span>
+<span class="fc" id="L139">        return out;</span>
+    }
+
+    /// Lets the EDT run one full loop at the current time. Two consecutive serial calls
+    /// have a whole loop between them -- input, revalidation, painting and the
+    /// animation pass -- so when the second returns the frame for this time is on the
+    /// screen. Returns false when the EDT did not pick a call up because a form
+    /// transition is being painted; that loop repaints on every pass, so the time spent
+    /// waiting has already covered at least one frame of it.
+    /// Waits, without moving time, for an EDT that is busy rather than held back by a
+    /// transition, so a slow frame is not skipped. False if it stays busy.
+    private static boolean waitForEdt() {
+<span class="nc" id="L151">        long deadline = System.currentTimeMillis() + SLOW_EDT_WAIT_MS;</span>
+<span class="nc bnc" id="L152" title="All 2 branches missed.">        while (System.currentTimeMillis() &lt; deadline) {</span>
+<span class="nc bnc" id="L153" title="All 2 branches missed.">            if (pump()) {</span>
+<span class="nc" id="L154">                return true;</span>
+            }
+<span class="nc bnc" id="L156" title="All 2 branches missed.">            if (inTransition()) {</span>
+<span class="nc" id="L157">                return false;</span>
+            }
+        }
+<span class="nc" id="L160">        return false;</span>
+    }
+
+    private static final long SLOW_EDT_WAIT_MS = 5000;
+
+    /// Read off the EDT, so the queue may change under it; a read that races a change
+    /// counts as a transition, which only means one more frame is stepped.
+    private static boolean inTransition() {
+        try {
+<span class="fc" id="L169">            return Display.getInstance().isInTransition();</span>
+<span class="nc" id="L170">        } catch (RuntimeException ex) {</span>
+<span class="nc" id="L171">            return true;</span>
+        }
+    }
+
+    private static boolean pump() {
+<span class="pc bpc" id="L176" title="1 of 4 branches missed.">        return roundTrip() &amp;&amp; roundTrip();</span>
+    }
+
+    private static boolean roundTrip() {
+<span class="fc" id="L180">        final AtomicInteger state = new AtomicInteger(0);</span>
+<span class="fc" id="L181">        Display.getInstance().callSerially(new Runnable() {</span>
+            @Override
+            public void run() {
+<span class="fc" id="L184">                state.compareAndSet(0, 1);</span>
+<span class="fc" id="L185">            }</span>
+        });
+<span class="fc" id="L187">        long deadline = System.currentTimeMillis() + EDT_ROUND_TRIP_MS;</span>
+<span class="fc bfc" id="L188" title="All 4 branches covered.">        while (state.get() == 0 &amp;&amp; System.currentTimeMillis() &lt; deadline) {</span>
+<span class="pc bpc" id="L189" title="1 of 2 branches missed.">            if (!sleep(2)) {</span>
+<span class="nc" id="L190">                break;</span>
+            }
+        }
+        // A call left queued behind the transition runs later and does nothing.
+<span class="fc bfc" id="L194" title="All 2 branches covered.">        return state.get() == 1;</span>
+    }
+
+    static boolean sleep(long ms) {
+        try {
+<span class="fc" id="L199">            Thread.sleep(ms);</span>
+<span class="fc" id="L200">            return true;</span>
+<span class="nc" id="L201">        } catch (InterruptedException ex) {</span>
+<span class="nc" id="L202">            Thread.currentThread().interrupt();</span>
+<span class="nc" id="L203">            return false;</span>
+        }
+    }
+
+    private static boolean samePixels(int[] a, int[] b) {
+<span class="pc bpc" id="L208" title="1 of 2 branches missed.">        if (a.length != b.length) {</span>
+<span class="nc" id="L209">            return false;</span>
+        }
+<span class="fc bfc" id="L211" title="All 2 branches covered.">        for (int i = 0; i &lt; a.length; i++) {</span>
+<span class="pc bpc" id="L212" title="1 of 2 branches missed.">            if (a[i] != b[i]) {</span>
+<span class="nc" id="L213">                return false;</span>
+            }
+        }
+<span class="fc" id="L216">        return true;</span>
+    }
+
+    private static void requireOffEdt() {
+<span class="pc bpc" id="L220" title="1 of 2 branches missed.">        if (Display.getInstance().isEdt()) {</span>
+<span class="nc" id="L221">            throw new IllegalStateException(&quot;The agent clock is driven from the MCP server thread, never the EDT&quot;);</span>
+        }
+<span class="fc" id="L223">    }</span>
+
+    private static void requireFrozen() {
+<span class="fc" id="L226">        requireOffEdt();</span>
+<span class="fc bfc" id="L227" title="All 2 branches covered.">        if (!AnimationTime.isOverridden()) {</span>
+<span class="fc" id="L228">            throw new IllegalStateException(&quot;The clock is not frozen; call ui_clock_freeze first&quot;);</span>
+        }
+<span class="fc" id="L230">    }</span>
+
+    private static Map&lt;String, Object&gt; state(String status) {
+<span class="fc" id="L233">        Map&lt;String, Object&gt; out = new LinkedHashMap&lt;String, Object&gt;();</span>
+<span class="fc" id="L234">        out.put(&quot;status&quot;, status);</span>
+<span class="fc" id="L235">        out.put(&quot;frozen&quot;, Boolean.valueOf(AnimationTime.isOverridden()));</span>
+<span class="fc" id="L236">        out.put(&quot;timeMs&quot;, Long.valueOf(AnimationTime.now()));</span>
+<span class="fc" id="L237">        return out;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.7.202105040129</span></div></body></html>
