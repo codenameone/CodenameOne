@@ -273,4 +273,313 @@ public final class GoogleServices {
             result.error(t);
         }
     }
+
+    /// The application meta-data key carrying the Google Cloud project number the
+    /// Standard flow needs. The builder writes it from the
+    /// `android.playIntegrity.cloudProjectNumber` hint, prefixed with
+    /// [#CLOUD_PROJECT_PREFIX]: a bare twelve digit value would be parsed by the
+    /// manifest as a number and overflow the int Android stores it in.
+    static final String CLOUD_PROJECT_META = "codename1.playIntegrity.cloudProjectNumber";
+
+    /// See [#CLOUD_PROJECT_META].
+    static final String CLOUD_PROJECT_PREFIX = "p";
+
+    /// The error for a build whose Play Integrity SDK lacks the Standard API: either
+    /// the SDK is not bundled, or `android.playIntegrityVersion` pins one too old.
+    private static final String STANDARD_NOT_BUNDLED = "Standard Play Integrity requests are not available "
+            + "in this build. Enable the android.playIntegrity build hint, and if android.playIntegrityVersion "
+            + "is set, remove it or raise it to a version with StandardIntegrityManager.";
+
+    /// Play Core's `StandardIntegrityErrorCode.INTEGRITY_TOKEN_PROVIDER_INVALID`:
+    /// the prepared provider expired and must be prepared again.
+    private static final int PROVIDER_INVALID = -19;
+
+    /// The prepared `StandardIntegrityTokenProvider`, null until a prepare succeeds.
+    /// Touched only from Play Core's callbacks, which run on the main thread, and
+    /// from `requestStandardIntegrityToken`, which the port also posts there.
+    private static Object standardProvider;
+
+    /// Requests waiting for the prepare in flight.
+    private static final java.util.ArrayList<Runnable> PENDING_PREPARE = new java.util.ArrayList<Runnable>();
+
+    /// Whether a prepare is in flight.
+    private static boolean preparing;
+
+    /// Reads the configured Cloud project number, or 0 when the hint is not set.
+    ///
+    /// #### Parameters
+    ///
+    /// - `context`: any context of the application
+    ///
+    /// #### Returns
+    ///
+    /// the project number, or 0
+    static long cloudProjectNumber(Context context) {
+        if (cachedCloudProject >= 0) {
+            return cachedCloudProject;
+        }
+        return readCloudProjectNumber(context);
+    }
+
+    /// The project number once read, -1 before. It comes from the APK's manifest,
+    /// so it cannot change while the process lives. Only a successful read is
+    /// cached: a PackageManager failure is retried on the next call.
+    private static long cachedCloudProject = -1;
+
+    private static long readCloudProjectNumber(Context context) {
+        try {
+            ApplicationInfo info = context.getPackageManager().getApplicationInfo(
+                    context.getPackageName(), PackageManager.GET_META_DATA);
+            if (info.metaData == null) {
+                cachedCloudProject = 0;
+                return 0;
+            }
+            Object v = info.metaData.get(CLOUD_PROJECT_META);
+            if (v instanceof String) {
+                String str = (String) v;
+                if (str.startsWith(CLOUD_PROJECT_PREFIX)) {
+                    str = str.substring(CLOUD_PROJECT_PREFIX.length());
+                }
+                cachedCloudProject = Long.parseLong(str.trim());
+                return cachedCloudProject;
+            }
+            cachedCloudProject = 0;
+        } catch(Throwable t) {
+            // Missing package info or a malformed number: the flow is not configured.
+        }
+        return 0;
+    }
+
+    /// Prepares the Standard token provider in the background, so the first
+    /// request does not pay for the warm-up. Does nothing when the flow is not
+    /// configured, not bundled, or the Play Store is absent.
+    ///
+    /// #### Parameters
+    ///
+    /// - `context`: any context of the application
+    static void prewarmStandardIntegrity(final Context context) {
+        if (context == null || cloudProjectNumber(context) == 0 || !isPlayStoreInstalled(context)) {
+            return;
+        }
+        runOnMain(new Runnable() {
+            public void run() {
+                if (standardProvider == null) {
+                    prepareStandard(context, null);
+                }
+            }
+        });
+    }
+
+    /// Requests a Play Integrity token through the Standard flow, bound to
+    /// `requestHash`, completing `result`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `context`: any context of the application
+    /// - `requestHash`: the request hash bound into the verdict
+    /// - `result`: completed with the token or an error
+    static void requestStandardIntegrityToken(final Context context, final String requestHash,
+            final AsyncResource<String> result) {
+        if (requestHash == null || requestHash.length() == 0 || requestHash.length() > 500) {
+            result.error(new IllegalArgumentException(
+                    "requestHash must be between 1 and 500 characters"));
+            return;
+        }
+        if (context == null || cloudProjectNumber(context) == 0) {
+            result.error(new UnsupportedOperationException(
+                    "Standard Play Integrity requests need the android.playIntegrity.cloudProjectNumber build hint"));
+            return;
+        }
+        if (!isPlayStoreInstalled(context)) {
+            result.error(new UnsupportedOperationException(
+                    "Google Play Integrity needs the Google Play Store, which is not installed"));
+            return;
+        }
+        runOnMain(new Runnable() {
+            public void run() {
+                requestStandard(context, requestHash, result, true);
+            }
+        });
+    }
+
+    private static void runOnMain(Runnable r) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(r);
+    }
+
+    /// Requests with the prepared provider, preparing it first when needed. On
+    /// `PROVIDER_INVALID` the provider is dropped and, once, prepared again.
+    private static void requestStandard(final Context context, final String requestHash,
+            final AsyncResource<String> result, final boolean retryOnInvalid) {
+        if (standardProvider == null) {
+            prepareStandard(context, new Runnable() {
+                public void run() {
+                    if (standardProvider == null) {
+                        result.error(lastPrepareError != null ? lastPrepareError
+                                : new IllegalStateException("Play Integrity provider could not be prepared"));
+                    } else {
+                        requestStandard(context, requestHash, result, false);
+                    }
+                }
+            });
+            return;
+        }
+        try {
+            Class requestClass = Class.forName(
+                    "com.google.android.play.core.integrity.StandardIntegrityManager$StandardIntegrityTokenRequest");
+            Object builder = requestClass.getMethod("builder").invoke(null);
+            builder = builder.getClass().getMethod("setRequestHash", String.class).invoke(builder, requestHash);
+            Object request = builder.getClass().getMethod("build").invoke(builder);
+            Class providerClass = Class.forName(
+                    "com.google.android.play.core.integrity.StandardIntegrityManager$StandardIntegrityTokenProvider");
+            Object task = providerClass.getMethod("request", requestClass).invoke(standardProvider, request);
+            final Class tokenClass = Class.forName(
+                    "com.google.android.play.core.integrity.StandardIntegrityManager$StandardIntegrityToken");
+            listen(task, new Callback() {
+                public void success(Object response) {
+                    try {
+                        Object token = tokenClass.getMethod("token").invoke(response);
+                        if (token instanceof String) {
+                            result.complete((String) token);
+                        } else {
+                            result.error(new IllegalStateException("integrity token was not a string"));
+                        }
+                    } catch(Throwable t) {
+                        result.error(t);
+                    }
+                }
+
+                public void failure(Throwable err) {
+                    if (retryOnInvalid && errorCode(err) == PROVIDER_INVALID) {
+                        standardProvider = null;
+                        requestStandard(context, requestHash, result, false);
+                    } else {
+                        result.error(err);
+                    }
+                }
+            });
+        } catch(ClassNotFoundException notBundled) {
+            result.error(new UnsupportedOperationException(
+                    STANDARD_NOT_BUNDLED));
+        } catch(Throwable t) {
+            result.error(t);
+        }
+    }
+
+    private static Throwable lastPrepareError;
+
+    /// Starts preparing the provider, or joins a prepare in flight. `then` runs
+    /// on the main thread when the prepare ends, whatever its outcome.
+    private static void prepareStandard(Context context, Runnable then) {
+        if (then != null) {
+            PENDING_PREPARE.add(then);
+        }
+        if (preparing) {
+            return;
+        }
+        preparing = true;
+        try {
+            Class factory = Class.forName(INTEGRITY_FACTORY);
+            Object manager = factory.getMethod("createStandard", Context.class).invoke(null, context);
+            Class prepareClass = Class.forName(
+                    "com.google.android.play.core.integrity.StandardIntegrityManager$PrepareIntegrityTokenRequest");
+            Object builder = prepareClass.getMethod("builder").invoke(null);
+            builder = builder.getClass().getMethod("setCloudProjectNumber", long.class)
+                    .invoke(builder, Long.valueOf(cloudProjectNumber(context)));
+            Object request = builder.getClass().getMethod("build").invoke(builder);
+            Class managerClass = Class.forName("com.google.android.play.core.integrity.StandardIntegrityManager");
+            Object task = managerClass.getMethod("prepareIntegrityToken", prepareClass).invoke(manager, request);
+            listen(task, new Callback() {
+                public void success(Object provider) {
+                    standardProvider = provider;
+                    lastPrepareError = null;
+                    finishPrepare();
+                }
+
+                public void failure(Throwable err) {
+                    lastPrepareError = err;
+                    finishPrepare();
+                }
+            });
+        } catch(ClassNotFoundException notBundled) {
+            lastPrepareError = new UnsupportedOperationException(
+                    STANDARD_NOT_BUNDLED);
+            finishPrepare();
+        } catch(Throwable t) {
+            lastPrepareError = t;
+            finishPrepare();
+        }
+    }
+
+    private static void finishPrepare() {
+        preparing = false;
+        Runnable[] waiting = PENDING_PREPARE.toArray(new Runnable[PENDING_PREPARE.size()]);
+        PENDING_PREPARE.clear();
+        for (int i = 0; i < waiting.length; i++) {
+            waiting[i].run();
+        }
+    }
+
+    /// Play Core's `IntegrityServiceException.getErrorCode()`, or 0 for any other error.
+    private static int errorCode(Throwable err) {
+        try {
+            Object code = err.getClass().getMethod("getErrorCode").invoke(err);
+            if (code instanceof Integer) {
+                return ((Integer) code).intValue();
+            }
+        } catch(Throwable t) {
+            // Not a Play Core exception.
+        }
+        return 0;
+    }
+
+    private interface Callback {
+        void success(Object value);
+
+        void failure(Throwable err);
+    }
+
+    /// Answers `equals`, `hashCode` and `toString` on a listener proxy, which
+    /// must never be mistaken for the task completing.
+    private static Object objectMethod(Object proxy, java.lang.reflect.Method method, Object[] args) {
+        String name = method.getName();
+        if ("equals".equals(name)) {
+            return Boolean.valueOf(args != null && args.length == 1 && args[0] == proxy);
+        }
+        if ("hashCode".equals(name)) {
+            return Integer.valueOf(System.identityHashCode(proxy));
+        }
+        return "PlayIntegrityListener@" + Integer.toHexString(System.identityHashCode(proxy));
+    }
+
+    /// Attaches success and failure listeners to a Play services `Task` by name.
+    private static void listen(Object task, final Callback cb) throws Exception {
+        Class taskClass = Class.forName("com.google.android.gms.tasks.Task");
+        Class onSuccessClass = Class.forName("com.google.android.gms.tasks.OnSuccessListener");
+        Class onFailureClass = Class.forName("com.google.android.gms.tasks.OnFailureListener");
+        Object successListener = java.lang.reflect.Proxy.newProxyInstance(
+                onSuccessClass.getClassLoader(), new Class[] { onSuccessClass },
+                new java.lang.reflect.InvocationHandler() {
+                    public Object invoke(Object proxy, java.lang.reflect.Method method, Object[] args) {
+                        if (method.getDeclaringClass() == Object.class) {
+                            return objectMethod(proxy, method, args);
+                        }
+                        cb.success(args != null && args.length > 0 ? args[0] : null);
+                        return null;
+                    }
+                });
+        Object failureListener = java.lang.reflect.Proxy.newProxyInstance(
+                onFailureClass.getClassLoader(), new Class[] { onFailureClass },
+                new java.lang.reflect.InvocationHandler() {
+                    public Object invoke(Object proxy, java.lang.reflect.Method method, Object[] args) {
+                        if (method.getDeclaringClass() == Object.class) {
+                            return objectMethod(proxy, method, args);
+                        }
+                        cb.failure(args != null && args.length > 0 && args[0] instanceof Throwable
+                                ? (Throwable) args[0] : new RuntimeException("Play Integrity request failed"));
+                        return null;
+                    }
+                });
+        taskClass.getMethod("addOnSuccessListener", onSuccessClass).invoke(task, successListener);
+        taskClass.getMethod("addOnFailureListener", onFailureClass).invoke(task, failureListener);
+    }
 }

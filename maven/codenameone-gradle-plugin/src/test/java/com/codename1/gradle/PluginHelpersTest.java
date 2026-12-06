@@ -284,4 +284,13 @@ class PluginHelpersTest {
         org.junit.jupiter.api.Assertions.assertThrows(org.gradle.api.GradleException.class,
                 () -> AppSupport.VerifyReport.summarize("{\"failed\": \"no form\"}", html, false));
     }
+
+    @Test
+    void eachToolReadsItsOwnMcpPortProperty() {
+        assertEquals("guibuilder.mcp.port", ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.GUI_BUILDER));
+        assertEquals("codevisualizer.mcp.port",
+                ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.CODE_VISUALIZER));
+        assertNull(ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.SETTINGS));
+        assertNull(ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.GAME_BUILDER));
+    }
 }

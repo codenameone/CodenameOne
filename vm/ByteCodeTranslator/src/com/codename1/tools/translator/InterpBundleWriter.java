@@ -566,8 +566,57 @@ public class InterpBundleWriter {
         mainClass = internalName;
     }
 
+    /// The callbacks a port looks for on the application's main class with
+    /// `main instanceof ...`: purchases, restores, push, local notifications
+    /// and background fetch.
+    private static final String[] MAIN_CLASS_CALLBACKS = {
+        "com/codename1/payment/PurchaseCallback",
+        "com/codename1/payment/PendingPurchaseCallback",
+        "com/codename1/payment/RestoreCallback",
+        "com/codename1/push/PushCallback",
+        "com/codename1/notifications/LocalNotificationCallback",
+        "com/codename1/background/BackgroundFetch",
+    };
+
+    /**
+     * Drops the main-class callbacks from a pushed Lifecycle subclass.
+     *
+     * <p>On the device the main class is Codename One Instant's own, never the
+     * pushed program, so no port ever asks the program whether it implements
+     * one of these, and the store, push and notification identities are the
+     * app's anyway. Kept, they make the class extend a host class and implement
+     * a host interface at once, which the runtime cannot give a peer, and
+     * every store-enabled application (a Lifecycle that implements
+     * PurchaseCallback) was refused outright. The methods stay as ordinary
+     * methods; only the declaration goes, with a note saying so.</p>
+     */
+    private void dropMainClassCallbacks() {
+        java.util.Map<String, ClassNode> byName = new java.util.HashMap<String, ClassNode>();
+        for (ClassNode cn : interpreted) {
+            byName.put(cn.name, cn);
+        }
+        for (ClassNode cn : interpreted) {
+            String sup = cn.superName;
+            int guard = 0;
+            while (sup != null && byName.containsKey(sup) && guard++ < 64) {
+                sup = byName.get(sup).superName;
+            }
+            if (!"com/codename1/system/Lifecycle".equals(sup) || cn.interfaces == null) {
+                continue;
+            }
+            for (String callback : MAIN_CLASS_CALLBACKS) {
+                if (cn.interfaces.remove(callback)) {
+                    System.out.println("note: " + cn.name.replace('/', '.') + " implements "
+                            + callback.substring(callback.lastIndexOf('/') + 1)
+                            + ", which Codename One Instant does not deliver to a pushed program");
+                }
+            }
+        }
+    }
+
     /** Writes the bundle. */
     public void write(OutputStream rawOut) throws IOException {
+        dropMainClassCallbacks();
         // Lambdas become real classes before anything is encoded. Neither
         // target can spin one at run time, and the ahead-of-time pass that
         // handles this for a compiled application never sees a pushed bundle.
