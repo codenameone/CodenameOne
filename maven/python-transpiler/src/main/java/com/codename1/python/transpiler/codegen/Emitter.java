@@ -3015,8 +3015,20 @@ public final class Emitter {
             // carrying that entry.
             Infer.Fn ef = typedEmit != null && direct && !generator ? typedEmit.fnFor(fs) : null;
             String ec = ef == null ? null : typedEmit.entryBodyClass(ef);
-            r.append("new ").append(ec != null ? ec : "PyFunction.Body" + (direct ? String.valueOf(names.size()) : ""))
-                    .append("() { public Object run(").append(plist).append(") {\n").append(pro).append(b);
+            // A fixed-arity closure is its own body (PyFunction.FnN): the
+            // constructor arguments go to the class, and no PyFunction wraps
+            // a separate body object.
+            boolean self = direct && !bodyOnly;
+            if (self) {
+                r.setLength(0);
+                r.append(sig.toString().replaceFirst("^new PyFunction\\(", "new " + java.util.regex.Matcher.quoteReplacement(
+                        ec != null ? ec : "PyFunction.Fn" + names.size()) + "("));
+                r.setLength(r.length() - 2);
+                r.append(") { public Object run(").append(plist).append(") {\n").append(pro).append(b);
+            } else {
+                r.append("new ").append(ec != null ? ec : "PyFunction.Body" + (direct ? String.valueOf(names.size()) : ""))
+                        .append("() { public Object run(").append(plist).append(") {\n").append(pro).append(b);
+            }
             indent(r, ind - 1);
             r.append("}");
             if (ec != null) {
@@ -3027,7 +3039,7 @@ public final class Emitter {
                 }
                 indent(r, ind - 1);
             }
-            r.append("})");
+            r.append(self ? "}" : "})");
         }
         if (bodyOnly) {
             // Without the PyFunction( this opened, its closing parenthesis goes too.

@@ -10901,8 +10901,11 @@ final class TypedEmit {
             }
             o.append("    interface TI_").append(e.getValue()).append(" {\n        ").append(sig.substring(0, p))
                     .append(" t(").append(ps).append(");\n    }\n");
-            o.append("    abstract static class TB_").append(e.getValue()).append(" implements PyFunction.Body").append(arity)
-                    .append(", TI_").append(e.getValue()).append(" {\n    }\n");
+            // The closure is its own body (PyFunction.FnN): one object per evaluation.
+            o.append("    abstract static class TB_").append(e.getValue()).append(" extends PyFunction.Fn").append(arity)
+                    .append(" implements TI_").append(e.getValue()).append(" {\n        TB_").append(e.getValue())
+                    .append("(String n, String[] p, int ps, boolean va, int ko, boolean vk, Object[] d, Object[] kd) {\n")
+                    .append("            super(n, p, ps, va, ko, vk, d, kd);\n        }\n    }\n");
         }
         return o.toString();
     }

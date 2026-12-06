@@ -32,7 +32,7 @@ import java.util.List;
 /// parameters already bound into a flat array, in declaration order:
 /// positional parameters, then `*args` (a tuple), keyword-only parameters,
 /// then `**kwargs` (a dict). Binding follows CPython's rules and messages.
-public final class PyFunction extends PyObject {
+public class PyFunction extends PyObject {
 
     /// The compiled body of a function.
     public interface Body {
@@ -231,6 +231,146 @@ public final class PyFunction extends PyObject {
         meta = m;
         metaShared = true;
         return this;
+    }
+
+    /// A closure that is its own fixed-arity body: generated code extends
+    /// `FnN` with the `run` the `def` compiles to, so a nested `def` or
+    /// `lambda` evaluated per call is one object, not a function wrapping a
+    /// separate body. Only for functions without keyword-only parameters,
+    /// whose typed entry every fast path takes.
+    public abstract static class Fn0 extends PyFunction implements Body0 {
+        protected Fn0(String name, String[] params, int positional, boolean varArgs, int kwOnly,
+                boolean varKw, Object[] defaults, Object[] kwDefaults) {
+            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            arity = 0;
+            entry = this;
+        }
+    }
+
+    public abstract static class Fn1 extends PyFunction implements Body1 {
+        protected Fn1(String name, String[] params, int positional, boolean varArgs, int kwOnly,
+                boolean varKw, Object[] defaults, Object[] kwDefaults) {
+            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            arity = 1;
+            entry = this;
+        }
+    }
+
+    public abstract static class Fn2 extends PyFunction implements Body2 {
+        protected Fn2(String name, String[] params, int positional, boolean varArgs, int kwOnly,
+                boolean varKw, Object[] defaults, Object[] kwDefaults) {
+            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            arity = 2;
+            entry = this;
+        }
+    }
+
+    public abstract static class Fn3 extends PyFunction implements Body3 {
+        protected Fn3(String name, String[] params, int positional, boolean varArgs, int kwOnly,
+                boolean varKw, Object[] defaults, Object[] kwDefaults) {
+            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            arity = 3;
+            entry = this;
+        }
+    }
+
+    public abstract static class Fn4 extends PyFunction implements Body4 {
+        protected Fn4(String name, String[] params, int positional, boolean varArgs, int kwOnly,
+                boolean varKw, Object[] defaults, Object[] kwDefaults) {
+            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            arity = 4;
+            entry = this;
+        }
+    }
+
+    public abstract static class Fn5 extends PyFunction implements Body5 {
+        protected Fn5(String name, String[] params, int positional, boolean varArgs, int kwOnly,
+                boolean varKw, Object[] defaults, Object[] kwDefaults) {
+            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            arity = 5;
+            entry = this;
+        }
+    }
+
+    public abstract static class Fn6 extends PyFunction implements Body6 {
+        protected Fn6(String name, String[] params, int positional, boolean varArgs, int kwOnly,
+                boolean varKw, Object[] defaults, Object[] kwDefaults) {
+            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            arity = 6;
+            entry = this;
+        }
+    }
+
+    public abstract static class Fn7 extends PyFunction implements Body7 {
+        protected Fn7(String name, String[] params, int positional, boolean varArgs, int kwOnly,
+                boolean varKw, Object[] defaults, Object[] kwDefaults) {
+            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            arity = 7;
+            entry = this;
+        }
+    }
+
+    public abstract static class Fn8 extends PyFunction implements Body8 {
+        protected Fn8(String name, String[] params, int positional, boolean varArgs, int kwOnly,
+                boolean varKw, Object[] defaults, Object[] kwDefaults) {
+            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            arity = 8;
+            entry = this;
+        }
+    }
+
+    public abstract static class Fn9 extends PyFunction implements Body9 {
+        protected Fn9(String name, String[] params, int positional, boolean varArgs, int kwOnly,
+                boolean varKw, Object[] defaults, Object[] kwDefaults) {
+            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            arity = 9;
+            entry = this;
+        }
+    }
+
+    public abstract static class Fn10 extends PyFunction implements Body10 {
+        protected Fn10(String name, String[] params, int positional, boolean varArgs, int kwOnly,
+                boolean varKw, Object[] defaults, Object[] kwDefaults) {
+            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            arity = 10;
+            entry = this;
+        }
+    }
+
+    public abstract static class Fn11 extends PyFunction implements Body11 {
+        protected Fn11(String name, String[] params, int positional, boolean varArgs, int kwOnly,
+                boolean varKw, Object[] defaults, Object[] kwDefaults) {
+            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            arity = 11;
+            entry = this;
+        }
+    }
+
+    public abstract static class Fn12 extends PyFunction implements Body12 {
+        protected Fn12(String name, String[] params, int positional, boolean varArgs, int kwOnly,
+                boolean varKw, Object[] defaults, Object[] kwDefaults) {
+            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            arity = 12;
+            entry = this;
+        }
+    }
+
+    public abstract static class Fn13 extends PyFunction implements Body13 {
+        protected Fn13(String name, String[] params, int positional, boolean varArgs, int kwOnly,
+                boolean varKw, Object[] defaults, Object[] kwDefaults) {
+            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            arity = 13;
+            entry = this;
+        }
+    }
+
+    public abstract static class Fn14 extends PyFunction implements Body14 {
+        protected Fn14(String name, String[] params, int positional, boolean varArgs, int kwOnly,
+                boolean varKw, Object[] defaults, Object[] kwDefaults) {
+            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            arity = 14;
+            entry = this;
+        }
     }
 
     /// [#body], adapting the typed entry the first time it is asked for.
