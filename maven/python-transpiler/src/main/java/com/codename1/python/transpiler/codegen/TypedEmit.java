@@ -6540,6 +6540,12 @@ final class TypedEmit {
         return new E("(" + rv.c + ".cls.patched ? " + patched + " : " + conv(body0, call.t) + ")", call.t);
     }
 
+    /// Whether an argument list is only locals and literals, so that
+    /// writing it in two branches evaluates nothing twice.
+    private static boolean plainArgs(String al) {
+        return al.isEmpty() || al.matches("[\\w$.\"', -]*") && !al.contains("(");
+    }
+
     /// Whether `e` reads only attributes of `self`, constants and the
     /// logic and comparison operators over them.
     private static boolean selfExpr(Expr e, String self) {
@@ -8705,7 +8711,18 @@ final class TypedEmit {
                 String pt = gb == null ? "pt_" + typed.get(f) : bridgeGivingBack(f, gb[0], c, args);
                 E call = result(f, pt + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
                 E inl = gb == null && args.isEmpty() ? inlineReturn(f, new E(recv, r.t.nonNone()), call) : null;
-                return inl != null ? inl : call;
+                if (inl != null) {
+                    return inl;
+                }
+                if (gb == null && plain(recv) && plainArgs(al)) {
+                    // The bridge's patched test here, so the common path
+                    // is one call, not two (ParparVM inlines neither).
+                    E direct = result(f, typed.get(f) + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
+                    if (direct.t.equals(call.t)) {
+                        return new E("(" + recv + ".cls.patched ? " + call.c + " : " + direct.c + ")", call.t);
+                    }
+                }
+                return call;
             }
             String key = groupKey(a.attr, args.size(), r.t.cls);
             List<Infer.Fn> g = groups.get(key);
