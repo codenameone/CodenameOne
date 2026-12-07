@@ -67,7 +67,7 @@ public final class PostView extends Container {
     private final PostDto post;
     private final Mode mode;
     private final Host host;
-    private final Container bar = new Container(new FlowLayout());
+    private final Container bar = new Container(new FlowLayout(Component.LEFT, Component.CENTER));
     private final NetworkDto settings;
 
     /// @param width the width, in pixels, a picture may have

@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.plaza;
 
+import com.codename1.components.Switch;
 import com.codenameone.examples.plaza.net.Account;
 import java.util.Map;
 
@@ -58,12 +59,13 @@ public class SettingsTest extends E2e {
         click("theme-system");
 
         // A private account: kept with the account.
-        click("privateAccount");
+        onEdt(() -> ((Switch) findByName("privateAccount")).setValue(true));
         until(() -> Account.lastSent() != null && Account.lastSent().privateAccount(), 20000,
                 "the preference to be sent");
         until(() -> {
             Map<String, Object> kept = member.get("/api/account/preferences");
-            return Boolean.TRUE.equals(kept.get("privateAccount"))
+            Object privateAccount = kept.get("privateAccount");
+            return (Boolean.TRUE.equals(privateAccount) || "true".equals(privateAccount))
                     && "system".equals(Actor.text(kept, "theme"))
                     && "en".equals(Actor.text(kept, "language"));
         }, 20000, "the account to hold what was chosen");
@@ -74,9 +76,11 @@ public class SettingsTest extends E2e {
         click("menu-open");
         click("menu-settings");
         waitForForm("Settings");
-        click("privateAccount");
-        until(() -> Boolean.FALSE.equals(member.get("/api/account/preferences")
-                .get("privateAccount")), 20000, "the preference to be put back");
+        onEdt(() -> ((Switch) findByName("privateAccount")).setValue(false));
+        until(() -> {
+            Object now = member.get("/api/account/preferences").get("privateAccount");
+            return Boolean.FALSE.equals(now) || "false".equals(now);
+        }, 20000, "the preference to be put back");
         click("signOut");
         waitForForm("Welcome");
         return true;

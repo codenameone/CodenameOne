@@ -78,13 +78,19 @@ public class ModerationQueueTest extends E2e {
         for (Object each : (List<?>) types) {
             if (each instanceof Map) {
                 Map<?, ?> type = (Map<?, ?>) each;
-                if (Boolean.TRUE.equals(type.get("text")) && !Boolean.TRUE.equals(type.get("requireMedia"))
-                        && !Boolean.TRUE.equals(type.get("staffOnly")) && type.get("id") instanceof String) {
+                if (yes(type.get("text")) && !yes(type.get("requireMedia"))
+                        && !yes(type.get("staffOnly")) && type.get("id") instanceof String) {
                     return (String) type.get("id");
                 }
             }
         }
         return "";
+    }
+
+    /// The JSON parser hands a boolean back as the string `true` unless asked
+    /// otherwise.
+    private static boolean yes(Object value) {
+        return Boolean.TRUE.equals(value) || "true".equals(value);
     }
 
     private static String firstReason(Map<String, Object> network) {
