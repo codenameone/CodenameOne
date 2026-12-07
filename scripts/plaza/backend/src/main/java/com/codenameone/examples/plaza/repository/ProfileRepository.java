@@ -20,6 +20,7 @@ package com.codenameone.examples.plaza.repository;
 
 import com.codename1.orm.repository.CrudRepository;
 import com.codename1.orm.repository.Modifying;
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.orm.repository.Param;
 import com.codename1.orm.repository.Query;
 import com.codename1.orm.repository.Repository;
@@ -69,4 +70,11 @@ public interface ProfileRepository extends CrudRepository<Profile, String> {
     /// When each account made since `since` was made.
     @Query("select p.createdAt from Profile p where p.createdAt >= :since")
     List<Instant> signUps(@Param("since") Instant since);
+
+    /// The accounts whose folded display name or user name starts with the
+    /// prefix (`text%`, without other wildcards): a range scan on each index,
+    /// and the page bounds the read.
+    @Query("select p from Profile p where p.searchName like :prefix or p.username like :prefix "
+            + "order by p.username asc")
+    List<Profile> search(@Param("prefix") String prefix, PageRequest page);
 }

@@ -48,9 +48,11 @@ public class Views {
     private final ProfileRepository profiles;
     private final MediaRepository media;
     private final ReactionCountRepository counts;
+    private final Counters pending;
 
     public Views(ProfileRepository profiles, MediaRepository media,
-            ReactionCountRepository counts) {
+            ReactionCountRepository counts, Counters pending) {
+        this.pending = pending;
         this.profiles = profiles;
         this.media = media;
         this.counts = counts;
@@ -159,15 +161,32 @@ public class Views {
                 kinds.put(c.getKind(), Integer.valueOf(c.getTotal()));
             }
         }
+        // What a reader sees is what is stored plus what is not written yet.
+        Map<String, Counters.Delta> waiting = pending.pendingFor(ids);
         List<CountsDto> out = new ArrayList<CountsDto>();
         for (int iter = 0; iter < rows.size(); iter++) {
-            out.add(counts(rows.get(iter), byPost.get(rows.get(iter).getId()), config));
+            String id = rows.get(iter).getId();
+            out.add(counts(rows.get(iter), byPost.get(id), waiting.get(id), config));
         }
         return out;
     }
 
-    /// The numbers of one post, `kinds` being its `ReactionCount`s by kind.
-    public static CountsDto counts(Post p, Map<String, Integer> kinds, NetworkDto config) {
+    /// The numbers of one post, `kinds` being its `ReactionCount`s by kind and
+    /// `waiting` (null for none) the change not yet written.
+    public static CountsDto counts(Post p, Map<String, Integer> stored, Counters.Delta waiting,
+            NetworkDto config) {
+        Map<String, Integer> kinds = stored;
+        if (waiting != null && !waiting.kinds().isEmpty()) {
+            kinds = new HashMap<String, Integer>();
+            if (stored != null) {
+                kinds.putAll(stored);
+            }
+            for (Map.Entry<String, Integer> e : waiting.kinds().entrySet()) {
+                Integer now = kinds.get(e.getKey());
+                kinds.put(e.getKey(), Integer.valueOf(
+                        (now == null ? 0 : now.intValue()) + e.getValue().intValue()));
+            }
+        }
         List<NameCountDto> named = new ArrayList<NameCountDto>();
         for (int iter = 0; kinds != null && iter < config.reactions().size(); iter++) {
             Integer total = kinds.get(config.reactions().get(iter));
@@ -175,6 +194,9 @@ public class Views {
                 named.add(new NameCountDto(config.reactions().get(iter), total.intValue()));
             }
         }
-        return new CountsDto(p.getId(), named, p.getScore(), p.getComments(), p.getReposts());
+        return new CountsDto(p.getId(), named,
+                p.getScore() + (waiting == null ? 0 : waiting.score()),
+                p.getComments() + (waiting == null ? 0 : waiting.comments()),
+                p.getReposts() + (waiting == null ? 0 : waiting.reposts()));
     }
 }

@@ -21,6 +21,7 @@ package com.codenameone.examples.plaza.social;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.orm.repository.PageRequest;
 import com.codenameone.examples.plaza.Ids;
 import com.codenameone.examples.plaza.account.Accounts;
 import com.codenameone.examples.plaza.api.CountDto;
@@ -280,33 +281,37 @@ public class Social {
         return cards(names, viewer);
     }
 
-    /// Accounts whose name or display name starts with `q` (a word of the
-    /// display name will do), A-Z folded by hand, at most 20, never a
-    /// suspended one. Reads every account: a sample's network is small.
+    /// Accounts whose user name or display name starts with `q`, A-Z folded by
+    /// hand, at most 20, never a suspended one. Two index range scans
+    /// (`profile.search_name`, `profile.username`) and a limit, so it costs
+    /// the same on a network of millions as on a sample's.
     @Transactional(readOnly = true)
     public List<ProfileCardDto> search(String viewer, String q) throws IOException {
-        String needle = Text.fold(q == null ? "" : q.trim());
+        String needle = wildcardFree(Text.fold(q == null ? "" : q.trim()));
         List<ProfileCardDto> out = new ArrayList<ProfileCardDto>();
         if (needle.length() == 0) {
             return out;
         }
-        List<UserDto> everyone = accounts.all();
-        for (int iter = 0; iter < everyone.size() && out.size() < MAX_SEARCH; iter++) {
-            UserDto user = everyone.get(iter);
-            if (user.suspended()) {
-                continue;
-            }
-            String name = Text.fold(user.username());
-            String shown = Text.fold(user.displayName() == null ? "" : user.displayName());
-            if (name.startsWith(needle) || shown.startsWith(needle)
-                    || shown.indexOf(" " + needle) >= 0) {
-                Profile profile = profiles.findById(user.username());
-                if (profile != null) {
-                    out.add(card(profile, viewer));
-                }
+        List<Profile> found = profiles.search(needle + "%", new PageRequest(0, 40));
+        for (int iter = 0; iter < found.size() && out.size() < MAX_SEARCH; iter++) {
+            Profile profile = found.get(iter);
+            if (!suspended(profile.getUsername())) {
+                out.add(card(profile, viewer));
             }
         }
         return out;
+    }
+
+    /// `q` without the characters a LIKE pattern gives a meaning.
+    private static String wildcardFree(String q) {
+        StringBuilder out = new StringBuilder(q.length());
+        for (int iter = 0; iter < q.length(); iter++) {
+            char c = q.charAt(iter);
+            if (c != '%' && c != '_' && c != '!' && c != '[') {
+                out.append(c);
+            }
+        }
+        return out.toString();
     }
 
     private boolean mayList(String viewer, boolean staff, String username) throws IOException {

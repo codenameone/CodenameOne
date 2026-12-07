@@ -22,7 +22,13 @@ import java.util.List;
 
 /// Told when a cached body stops being true, so a CDN in front of the API can
 /// drop it. The default only logs.
+///
+/// A purge names keys, never URLs: a post's body is cached under the
+/// `Surrogate-Key` and `Cache-Tag` `post-<id>` (see `FeedCaching#key`) whatever
+/// query string asked for it, which is what Fastly and Cloudflare purge by.
 public interface CdnPurger {
-    /// Paths (with query) whose cached answers are stale.
-    void purge(List<String> paths);
+    /// Keys (`FeedCaching.key(postId)`) whose cached answers are stale. Never
+    /// throws: a CDN that cannot be reached costs a stale body for its
+    /// lifetime, not a failed request.
+    void purge(List<String> keys);
 }

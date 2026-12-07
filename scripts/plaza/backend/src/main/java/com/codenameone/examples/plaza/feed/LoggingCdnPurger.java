@@ -18,17 +18,22 @@
  */
 package com.codenameone.examples.plaza.feed;
 
-import com.codename1.backend.annotations.Component;
-import com.codename1.backend.annotations.ConditionalOnMissingBean;
-
+import java.util.ArrayList;
 import java.util.List;
 
-/// The purger when no CDN is configured: says what would be purged.
-@Component
-@ConditionalOnMissingBean(CdnPurger.class)
+/// The purger when no CDN is configured: says what would be purged, and keeps
+/// the last keys for the tests. Chosen by `Services#cdnPurger`.
 public class LoggingCdnPurger implements CdnPurger {
+    private List<String> last = new ArrayList<String>();
+
     @Override
-    public void purge(List<String> paths) {
-        System.out.println("cdn purge " + paths); // NOPMD SystemPrintln - the default has no CDN
+    public void purge(List<String> keys) {
+        last = new ArrayList<String>(keys);
+        System.out.println("cdn purge " + keys); // NOPMD SystemPrintln - the default has no CDN
+    }
+
+    /// The keys of the latest purge.
+    public List<String> last() {
+        return last;
     }
 }

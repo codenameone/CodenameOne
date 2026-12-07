@@ -48,11 +48,11 @@ import com.codenameone.examples.plaza.domain.Post;
 import com.codenameone.examples.plaza.domain.PostComment;
 import com.codenameone.examples.plaza.domain.PostTag;
 import com.codenameone.examples.plaza.domain.Reaction;
-import com.codenameone.examples.plaza.domain.ReactionCount;
 import com.codenameone.examples.plaza.domain.SavedPost;
 import com.codenameone.examples.plaza.live.LiveHub;
 import com.codenameone.examples.plaza.media.BlobStore;
 import com.codenameone.examples.plaza.network.Network;
+import com.codenameone.examples.plaza.web.FeedCaching;
 import com.codenameone.examples.plaza.repository.ContentReportRepository;
 import com.codenameone.examples.plaza.repository.FollowRepository;
 import com.codenameone.examples.plaza.repository.GroupMemberRepository;
@@ -61,7 +61,6 @@ import com.codenameone.examples.plaza.repository.MediaRepository;
 import com.codenameone.examples.plaza.repository.PostCommentRepository;
 import com.codenameone.examples.plaza.repository.PostRepository;
 import com.codenameone.examples.plaza.repository.PostTagRepository;
-import com.codenameone.examples.plaza.repository.ReactionCountRepository;
 import com.codenameone.examples.plaza.repository.ReactionRepository;
 import com.codenameone.examples.plaza.repository.SavedPostRepository;
 import com.codenameone.examples.plaza.repository.SocialGroupRepository;
@@ -93,6 +92,7 @@ public class Posts {
     private final Access access;
     private final Notices notices;
     private final CdnPurger purger;
+    private final Counters counters;
     private final Views views;
     private final Moderation moderation;
     private final LiveHub live;
@@ -105,23 +105,23 @@ public class Posts {
     private final SocialGroupRepository groups;
     private final MediaRepository media;
     private final ReactionRepository reactions;
-    private final ReactionCountRepository counts;
     private final SavedPostRepository saved;
     private final PostCommentRepository comments;
     private final ContentReportRepository reports;
 
     public Posts(Network network, Accounts accounts, Access access, Notices notices,
-            CdnPurger purger, Views views, Moderation moderation, LiveHub live, BlobStore blobs,
+            CdnPurger purger, Counters counters, Views views, Moderation moderation, LiveHub live, BlobStore blobs,
             PostRepository posts, PostTagRepository tags, InboxEntryRepository inbox,
             FollowRepository follows, GroupMemberRepository members,
             SocialGroupRepository groups, MediaRepository media, ReactionRepository reactions,
-            ReactionCountRepository counts, SavedPostRepository saved,
+            SavedPostRepository saved,
             PostCommentRepository comments, ContentReportRepository reports) {
         this.network = network;
         this.accounts = accounts;
         this.access = access;
         this.notices = notices;
         this.purger = purger;
+        this.counters = counters;
         this.views = views;
         this.moderation = moderation;
         this.live = live;
@@ -134,7 +134,6 @@ public class Posts {
         this.groups = groups;
         this.media = media;
         this.reactions = reactions;
-        this.counts = counts;
         this.saved = saved;
         this.comments = comments;
         this.reports = reports;
@@ -290,7 +289,7 @@ public class Posts {
             tags.insert(row);
         }
         if (original != null) {
-            posts.addReposts(original.getId(), 1);
+            counters.reposted(original.getId(), 1);
             notices.add(original.getAuthor(), "reply", author, original.getId(), "reposted your post");
         }
         fanOut(cfg, post);
@@ -427,13 +426,13 @@ public class Posts {
         post.setState(state);
         posts.save(post);
         if (wasLive && post.getRepostOf().length() > 0) {
-            posts.addReposts(post.getRepostOf(), -1);
+            counters.reposted(post.getRepostOf(), -1);
         } else if (Access.LIVE.equals(state) && post.getRepostOf().length() > 0) {
-            posts.addReposts(post.getRepostOf(), 1);
+            counters.reposted(post.getRepostOf(), 1);
         }
-        List<String> paths = new ArrayList<String>();
-        paths.add("/api/posts?ids=" + post.getId());
-        purger.purge(paths);
+        List<String> keys = new ArrayList<String>();
+        keys.add(FeedCaching.key(post.getId()));
+        purger.purge(keys);
     }
 
     // ---- reactions ----
@@ -487,8 +486,7 @@ public class Posts {
             row.setKind(kind);
             row.setCreatedAt(Instant.now());
             reactions.insert(row);
-            bump(id, kind, 1);
-            adjust(post, 1, "down".equals(kind) && "VOTE".equals(cfg.reactionStyle()) ? -1 : 1);
+            adjust(post, kind, 1, "down".equals(kind) && "VOTE".equals(cfg.reactionStyle()) ? -1 : 1);
             notices.add(post.getAuthor(), "reaction", username, id, kind);
         } else if (!wanted.on() && has) {
             unreact(post, cfg, reactions.findById(key));
@@ -496,34 +494,16 @@ public class Posts {
         return numbers(post, cfg);
     }
 
-    /// Counts a reaction on or off. The post in hand is updated too: the
-    /// counters change in the database by a query, which the loaded row does
-    /// not see, and the answer is read from it.
-    private void adjust(Post post, int reactionsDelta, int scoreDelta) {
-        posts.addReactions(post.getId(), reactionsDelta);
-        posts.addScore(post.getId(), scoreDelta);
-        post.setReactions(post.getReactions() + reactionsDelta);
-        post.setScore(post.getScore() + scoreDelta);
+    /// Counts a reaction on or off. Only in memory: [Counters] writes it, and
+    /// the answer is read through [Views], which adds what is pending.
+    private void adjust(Post post, String kind, int delta, int scoreDelta) {
+        counters.reacted(post.getId(), kind, delta, scoreDelta);
     }
 
     private void unreact(Post post, NetworkDto cfg, Reaction row) {
         reactions.deleteById(row.getId());
-        bump(post.getId(), row.getKind(), -1);
-        adjust(post, -1, "down".equals(row.getKind()) && "VOTE".equals(cfg.reactionStyle()) ? 1 : -1);
-    }
-
-    private void bump(String postId, String kind, int delta) {
-        String key = ReactionCount.key(postId, kind);
-        if (counts.findById(key) == null) {
-            ReactionCount row = new ReactionCount();
-            row.setId(key);
-            row.setPostId(postId);
-            row.setKind(kind);
-            row.setTotal(Math.max(delta, 0));
-            counts.insert(row);
-        } else {
-            counts.add(key, delta);
-        }
+        adjust(post, row.getKind(), -1,
+                "down".equals(row.getKind()) && "VOTE".equals(cfg.reactionStyle()) ? 1 : -1);
     }
 
     private CountsDto numbers(Post post, NetworkDto cfg) {
@@ -578,7 +558,7 @@ public class Posts {
         row.setDepth(depth);
         row.setState(Access.LIVE);
         comments.insert(row);
-        posts.addComments(postId, 1);
+        counters.commented(postId, 1);
         Set<String> told = new HashSet<String>();
         told.add(username);
         told.add(post.getAuthor());
@@ -630,7 +610,7 @@ public class Posts {
         if (Access.LIVE.equals(row.getState())) {
             row.setState(Access.DELETED);
             comments.save(row);
-            posts.addComments(row.getPostId(), -1);
+            counters.commented(row.getPostId(), -1);
         }
         List<PostComment> one = new ArrayList<PostComment>();
         one.add(row);

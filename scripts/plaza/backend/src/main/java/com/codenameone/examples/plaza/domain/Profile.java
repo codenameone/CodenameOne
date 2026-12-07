@@ -59,6 +59,11 @@ public class Profile {
     @Column(nullable = false, type = "VARCHAR(255)")
     private String website = "";
 
+    /// The display name folded A-Z to a-z, what a search by prefix reads
+    /// (indexed). Kept by [#setDisplayName].
+    @Column(nullable = false, type = "VARCHAR(320)")
+    private String searchName = "";
+
     public Profile() {
     }
 
@@ -76,6 +81,20 @@ public class Profile {
 
     public void setDisplayName(String displayName) {
         this.displayName = displayName;
+        StringBuilder folded = new StringBuilder(displayName.length());
+        for (int iter = 0; iter < displayName.length(); iter++) {
+            char c = displayName.charAt(iter);
+            folded.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
+        }
+        this.searchName = folded.toString();
+    }
+
+    public String getSearchName() {
+        return searchName;
+    }
+
+    public void setSearchName(String searchName) {
+        this.searchName = searchName;
     }
 
     public String getPhone() {

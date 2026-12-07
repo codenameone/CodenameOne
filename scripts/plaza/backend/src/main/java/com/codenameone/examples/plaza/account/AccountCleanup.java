@@ -25,6 +25,7 @@ import com.codenameone.examples.plaza.domain.PostComment;
 import com.codenameone.examples.plaza.domain.Reaction;
 import com.codenameone.examples.plaza.domain.ReactionCount;
 import com.codenameone.examples.plaza.feed.CdnPurger;
+import com.codenameone.examples.plaza.web.FeedCaching;
 import com.codenameone.examples.plaza.repository.ContentReportRepository;
 import com.codenameone.examples.plaza.repository.FollowRepository;
 import com.codenameone.examples.plaza.repository.GroupMemberRepository;
@@ -109,7 +110,7 @@ public class AccountCleanup {
             if (!"deleted".equals(post.getState())) {
                 post.setState("deleted");
                 posts.save(post);
-                purge.add("/api/posts?ids=" + post.getId());
+                purge.add(FeedCaching.key(post.getId()));
             }
         }
         List<PostComment> answers = comments.findByAuthor(username);

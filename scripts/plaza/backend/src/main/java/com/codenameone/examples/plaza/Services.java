@@ -28,6 +28,9 @@ import com.codename1.appkit.server.push.ConsolePushSender;
 import com.codename1.appkit.server.push.MisconfiguredPushSender;
 import com.codename1.appkit.server.push.PushSender;
 import com.codename1.appkit.server.push.RecordingPushSender;
+import com.codenameone.examples.plaza.feed.CdnPurger;
+import com.codenameone.examples.plaza.feed.CloudflareCdnPurger;
+import com.codenameone.examples.plaza.feed.LoggingCdnPurger;
 import com.codenameone.examples.plaza.sms.ConsoleSmsSender;
 import com.codenameone.examples.plaza.sms.MessageBirdSmsSender;
 import com.codenameone.examples.plaza.sms.MisconfiguredSmsSender;
@@ -159,6 +162,22 @@ public class Services {
 
     /// The names, after `prefix`, of the settings in `namesAndValues` whose
     /// value is empty, separated by commas.
+    /// The CDN purger: Cloudflare when `plaza.cdn.cloudflare.zone` and
+    /// `plaza.cdn.cloudflare.token` are both set, otherwise one that only logs.
+    /// A purge failing never fails the request that caused it.
+    @Bean
+    public CdnPurger cdnPurger(@Value("${plaza.cdn.cloudflare.zone:}") String zone,
+            @Value("${plaza.cdn.cloudflare.token:}") String token) {
+        if (zone.trim().length() > 0 && token.trim().length() > 0) {
+            return new CloudflareCdnPurger(zone.trim(), token.trim());
+        }
+        if (zone.trim().length() > 0 || token.trim().length() > 0) {
+            System.err.println("cdn: set both plaza.cdn.cloudflare.zone and .token; "  // NOPMD SystemPrintln - startup warning
+                    + "purges are only logged");
+        }
+        return new LoggingCdnPurger();
+    }
+
     private static String missing(String prefix, String[] namesAndValues) {
         StringBuilder out = new StringBuilder();
         for (int iter = 0; iter + 1 < namesAndValues.length; iter += 2) {
