@@ -1,0 +1,116 @@
+[[plaza-implementors-guide]]
+== Plaza: Building on the sample
+
+This chapter is for the developer who takes Plaza as the start of a product: how the project is laid out, how the network's settings travel from the designer to every screen, and the rules that let it serve a large audience from a small server behind a CDN.
+
+=== Running it
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/plaza.sh[tag=plaza-sh-server,indent=0]
+----
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/plaza.sh[tag=plaza-sh-simulator,indent=0]
+----
+
+=== The modules
+
+Like the other full-stack samples, Plaza is one Maven project with three modules:
+
+* `shared` holds the contract: the records both sides exchange and the API interfaces, annotated `@RestClient`. The client calls them; the server implements them.
+* `common` is the app: the feed, the composer, people, groups, notifications, settings and the administrator's console.
+* `backend` is the server: entities and repositories over SQLite in development and PostgreSQL, MySQL, Oracle or SQL Server in production, the services, and the endpoints that implement the shared interfaces.
+
+=== The network is data
+
+Everything that makes Plaza one kind of network or another is one record, `NetworkDto`: its post types and their parts, how people connect, the reactions, comments, ordering, layout, visibility choices, moderation rules and look. The server keeps every published version in the database and the current one in memory. `Presets` builds the four starting points.
+
+Publishing a version stores it and sends a frame on the live channel. Every app fetches `/api/network` again and redraws, so nothing about the network is compiled into either side. The client renders from the record alone: `PostView` draws the parts a post's type declares, `FeedView` lays posts out as the record says, and `ComposeForm` builds its fields from the chosen type. A new kind of network is therefore a new preset, or an administrator's afternoon, never a release.
+
+=== Who sees a post
+
+A post is public, for followers or for friends, and may belong to a group. `Access` answers whether a reader may see it, with the reader's relationships looked up once per request:
+
+[source,java]
+----
+include::../../scripts/plaza/backend/src/main/java/com/codenameone/examples/plaza/feed/Access.java[tag=plaza-can-see,indent=0]
+----
+
+[[plaza-scaling]]
+=== Serving millions from small hardware
+
+The design goal is that the server's work grows with how often things *change*, not with how often they're *read*. A feed is read far more often than it's written, so the trick is to make almost every read a response the CDN already holds, and to make the few that aren't cheap.
+
+==== Pages of ids, bodies apart
+
+A feed page carries only post ids and a cursor, never the posts. Ids are time ordered (`Ids.next()`: milliseconds, a sequence and random bits), so a page is "the next 20 ids older than this one". Once the cursor is older than a settle window of a minute -- long enough for clocks on two servers and late fan-out to have landed -- nothing can ever join that page, and the CDN may keep it for a year.
+
+The posts are fetched in batches by id from `/api/posts?ids=...`, with the ids sorted so that every reader of a page asks for the same URL. A body is kept for minutes, not a year, because a body *can* change: its author deletes it, a moderator hides it. When that happens the post stays in every page it was in, so no page's bytes change, and its body answers a tombstone that the app drops. The server purges that one body from the CDN by its cache key.
+
+Counts -- reactions, comments, reposts -- are a third, separate resource with a short lifetime, so a like doesn't invalidate a post's body. What the current reader did (liked it, saved it) comes from a small private request per page, so the shared pages never depend on who's asking.
+
+==== The cache policies
+
+One `HandlerInterceptor`, `FeedCaching`, sets `Cache-Control` on every response by path, so the endpoints stay ordinary implementations of the shared interfaces:
+
+[source,java]
+----
+include::../../scripts/plaza/backend/src/main/java/com/codenameone/examples/plaza/web/FeedCaching.java[tag=plaza-cache-policies,indent=0]
+----
+
+* `NEVER_CHANGES`: a feed page whose cursor is past the settle window, and media, which is stored under its SHA-256.
+* `HEAD`: the first page of a feed, which the CDN serves for five seconds and then revalidates in the background.
+* `RANKED`: hot and top, recomputed at most every half minute for everyone, never per reader.
+* `BODIES` and `COUNTS`: post bodies and counters.
+* `MINE` and `PERSONAL`: anything that depends on the caller -- the home feed, notifications, viewer state. These are never shared.
+
+Only public content is shared-cacheable. A post for followers or friends is fetched with the reader's token and answered `private`. Every shared response also carries `Surrogate-Key` and `Cache-Tag` headers naming its posts (`post-<id>`), which is what lets a purge reach exactly the responses that held a post.
+
+==== The home feed
+
+Following people means each reader's home feed is different, so it can't be shared. Plaza fans posts out on write into a per-reader inbox table, and reading a home feed is then one indexed query. An account with more followers than the network's `celebrityThreshold` is not fanned out -- one post would mean a million inserts -- and its posts are merged in when a follower reads instead:
+
+[source,java]
+----
+include::../../scripts/plaza/backend/src/main/java/com/codenameone/examples/plaza/feed/Posts.java[tag=plaza-fan-out,indent=0]
+----
+
+==== Counters off the hot path
+
+A reaction doesn't write the post's row. `Counters` adds it to a batch in memory and writes the batch every two seconds, so a post going viral costs one update per post per flush, not one per tap. A crash loses at most two seconds of counts, which a social network can afford.
+
+==== Keyset paging, no offsets
+
+Every list pages by cursor (`before=<id>`), never by `OFFSET`, so the hundredth page costs the same as the first. Search for people uses an indexed prefix column rather than scanning names.
+
+==== Putting a CDN in front
+
+Set the Cloudflare zone and a token with cache purge permission and `Services` uses `CloudflareCdnPurger` instead of the purger that only logs. Media goes to `plaza.media.dir` through the `BlobStore` interface; an S3-compatible store is a second implementation of it.
+
+[source,properties]
+----
+include::../demos/common/src/main/snippets/developer-guide/plaza.sh[tag=plaza-sh-cdn,indent=0]
+----
+
+The server holds no session state apart from the database, so more than one copy can run behind a load balancer.
+
+=== Tests
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/plaza.sh[tag=plaza-sh-tests,indent=0]
+----
+
+The backend tests cover the feed, social and moderation flows, the cache headers of every endpoint, that a full page's bytes never change as new posts arrive, batched counters and search. The end-to-end tests drive the real screens in the simulator against a running server: the feed, the network designer and the moderation queue among them.
+
+=== Before it's a product
+
+Plaza is a sample. Before real people rely on it:
+
+* Run the database migrations against your production database; continuous integration runs them on every supported one, but your data and indexes are yours to watch.
+* Put media in an object store and serve it from the CDN, and transcode uploaded video to the sizes you serve; the sample keeps video as uploaded.
+* Load test the home feed with your real follower distribution and tune `celebrityThreshold` from what you measure.
+* Add the moderation your audience needs: image classification, appeals, legal takedown records.
+* Decide what deleting an account does to its posts, comments and media, and to the copies the CDN holds.

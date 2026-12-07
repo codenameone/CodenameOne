@@ -1,0 +1,80 @@
+[[plaza-users-guide]]
+== Plaza: A social network you configure without code
+
+Plaza is a social network whose shape is a setting. The same application can be a microblog, where people follow each other one way and like and repost short posts; a friends feed, where both sides agree to a connection and posts reach only friends; a pin board of images in a masonry grid; or a forum of titled threads voted up and down. An administrator picks one of those as a starting point and changes any part of it from the app, and every client follows within seconds. Nobody writes code or deploys anything to change what kind of network it is.
+
+It's also a study in serving a large audience from small hardware. Almost every response Plaza gives is one a content delivery network (CDN) can keep, so a busy network costs the server roughly the same as a quiet one. <<plaza-implementors-guide>> explains how.
+
+Plaza is a template in the Initializr, and an ordinary Codename One project with a Codename One Backend in the same Maven build: an app for Android, iOS, the desktop and the web, and a server compiled to a native binary.
+
+=== Trying it
+
+Start the server from the project directory with the development profile. It creates a SQLite database with demonstration accounts and posts:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/plaza.sh[tag=plaza-sh-server,indent=0]
+----
+
+Then run the app in the simulator:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/plaza.sh[tag=plaza-sh-simulator,indent=0]
+----
+
+The development data signs in as `admin@plaza.example` (the administrator), `moderator@plaza.example` and the members `member@plaza.example` and `member2@plaza.example`, each with the password `plaza-demo`, and fills the feed with posts by a dozen more.
+
+=== Getting in
+
+image::img/plaza-welcome.png["The Plaza welcome screen with buttons to sign in, to create an account and to set the server address",scaledwidth=40%]
+
+A new account gives a name, an e-mail address, a mobile number and a password, and confirms the number with a code. A development server sends no text message and shows the code on screen instead.
+
+image::img/plaza-register.png["The form for a new account with fields for name, e-mail, mobile number and password",scaledwidth=40%]
+
+When the network requires approval for new accounts, a moderator lets each one in before it can post.
+
+=== The feed
+
+image::img/plaza-feed-latest.png["The feed with tabs for latest and hot posts, a bell with six unread notifications, and three posts, each with an avatar, its text, a tag and buttons to vote, comment and save",scaledwidth=40%]
+
+What the feed shows depends on the network's settings:
+
+* *Ordering.* Latest is newest first. Hot ranks posts by their score, decayed by age. Top ranks the best posts of a recent window.
+* *Layout.* A list, cards, a grid of images or a masonry board.
+* *Reactions.* A single like, a set of reactions to choose from, or up and down votes with a score.
+* *Comments.* Off, flat, or threaded to a set depth.
+* *Reposts and saves*, each on or off.
+
+The pencil button writes a post. The composer offers the network's post types: a short text, a photo with a caption, a short video, a link, a titled thread. Each type declares which parts it has and which are required, and a type can be limited to staff, which is what an announcement is. A post can be public, for followers only or for friends only, when the network lets its author choose.
+
+The bell lists notifications: a reaction, a comment, a new follower, a request to connect. The menu leads to people, groups, saved posts and settings.
+
+==== People and groups
+
+How people connect is also a setting. In a network of followers, following is one way and needs no answer. In a network of friends, a request waits until the other side accepts, and posts marked for friends reach only those who did. In an open network everyone sees everything and nobody follows anyone. An account can be private, which hides its posts from people who don't follow it.
+
+Groups, when the network has them, gather posts by topic. The network names them: boards on a pin board, spaces in a forum.
+
+=== Moderation
+
+Any member can report a post, choosing one of the network's reasons. Enough reports hide a post until a moderator decides; the network sets how many. Moderators see the open reports in the menu, and hide or restore each post, or dismiss the report, giving a reason that's kept with the account's history. A list of banned words keeps posts that contain them from being published, and a rate limit caps how many posts an account makes in an hour.
+
+=== The administrator
+
+image::img/plaza-admin-dashboard.png["The administrator's dashboard with counts of accounts and activity",scaledwidth=40%]
+
+The administrator's console has the dashboard, accounts, moderation history and the network designer.
+
+==== Designing the network
+
+image::img/plaza-admin-network.png["The network designer's moderation section: report reasons, the number of reports that hide a post, banned words, a switch to approve new accounts, posts per hour, and buttons to preview and publish",scaledwidth=40%]
+
+The network designer starts from a preset -- Microblog, Friends, Pin board or Forum -- and edits every part of it: the name and colors, the post types and their parts, how people connect, the reactions, comments, ordering and layout, the visibility choices and moderation. Preview shows sample posts the way the draft would draw them; on a wide screen the preview stays beside the editor. Nothing changes for anybody until Publish, which makes the draft the network's next version. Every running app hears about the new version on its live channel and redraws.
+
+=== Settings
+
+image::img/plaza-settings-dark.png["The settings screen in the dark theme with choices of language and theme and a switch for a private account",scaledwidth=40%]
+
+Each account chooses its language (English, Spanish, French, German or Hebrew, which lays the app out right to left), a light, dark or system theme, and whether the account is private. The choices are kept with the account, so they follow it to another device.
