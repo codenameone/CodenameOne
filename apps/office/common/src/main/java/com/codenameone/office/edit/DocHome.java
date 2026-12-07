@@ -575,6 +575,12 @@ final class DocHome {
         align(set, "para.alignCenter", "Center", FontImage.MATERIAL_FORMAT_ALIGN_CENTER, Paragraph.CENTER);
         align(set, "para.alignRight", "Align right", FontImage.MATERIAL_FORMAT_ALIGN_RIGHT, Paragraph.RIGHT);
         align(set, "para.justify", "Justify", FontImage.MATERIAL_FORMAT_ALIGN_JUSTIFY, Paragraph.JUSTIFY);
+        // the reading direction of the paragraph at the caret, shown checked when it reads
+        // right to left; body paragraphs and table cells alike, kept in Word as w:bidi
+        set.add(new OfficeCommand("para.rightToLeft", HOME, "Paragraph", "Right to left",
+                FontImage.MATERIAL_FORMAT_TEXTDIRECTION_R_TO_L,
+                x -> view.setParagraphDirection(!view.isRightToLeftAtCaret()))
+                .on(view::isRightToLeftAtCaret).keywords("rtl ltr bidi direction hebrew arabic"));
         gate(set.add(new OfficeCommand("para.lineSpacing", HOME, "Paragraph", "Line spacing",
                 FontImage.MATERIAL_FORMAT_LINE_SPACING, a -> {
                     final float[] values = {1, 1.15f, 1.5f, 2, 2.5f, 3};

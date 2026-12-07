@@ -1595,7 +1595,18 @@ public final class DocumentLayout {
             // within the line's box, the alignment with it
             for (int k = 0; k < s.items.size(); k++) {
                 LayoutItem it = s.items.get(k);
-                s.items.set(k, it.moved(2 * x0 + avail - 2 * it.x - it.width, 0));
+                float dx = 2 * x0 + avail - 2 * it.x - it.width;
+                if (it.kind == LayoutItem.TEXT && it.paragraphId != null && it.text != null
+                        && it.text.length() > 0 && it.text.charAt(it.text.length() - 1) == ' ') {
+                    // a word carries the spaces after it, and the painter draws a text from
+                    // its left edge. Mirrored, those spaces belong on the word's left, between
+                    // it and the word read after it; drawn from the box's left they ended up
+                    // on the right, and two words of a right-to-left line ran together. The
+                    // glyphs are moved to end at the right edge of the word's mirrored box.
+                    float glyphs = measurer.width(LayoutPainter.rtrim(it.text), it.style);
+                    dx += Math.max(0, it.width - glyphs);
+                }
+                s.items.set(k, it.moved(dx, 0));
             }
         }
         return s;
@@ -2481,6 +2492,18 @@ public final class DocumentLayout {
                     + (x > best.x + best.width / 2 ? 1 : 0));
         }
         String t = best.text;
+        if (isRtlWord(best)) {
+            // a right-to-left word: its caret places run leftwards from its right end
+            float prevX = along(best, 0);
+            for (int i = 1; i <= t.length(); i++) {
+                float cx = along(best, i);
+                if (x > (prevX + cx) / 2) {
+                    return new TextPosition(best.paragraphId, best.start + i - 1);
+                }
+                prevX = cx;
+            }
+            return new TextPosition(best.paragraphId, best.start + t.length());
+        }
         float prev = 0;
         for (int i = 1; i <= t.length(); i++) {
             float w = measurer.width(t.substring(0, i), best.style);
@@ -2565,13 +2588,14 @@ public final class DocumentLayout {
                         : it.text.length() : 1;
                 if (position.offset >= it.start && position.offset < it.start + len) {
                     float dx = it.kind == LayoutItem.TEXT && it.field == null
-                            ? measurer.width(it.text.substring(0, position.offset - it.start),
-                            it.style) : 0;
+                            ? along(it, position.offset - it.start) - it.x : 0;
                     return caretAt(p, dx, it);
                 }
                 if (position.offset == it.start + len) {
                     float end = it.turn != 0 ? it.height : it.width;
-                    if (it.kind == LayoutItem.TEXT && it.text.endsWith(" ")) {
+                    if (it.kind == LayoutItem.TEXT && it.field == null && isRtlWord(it)) {
+                        end = along(it, len) - it.x;
+                    } else if (it.kind == LayoutItem.TEXT && it.text.endsWith(" ")) {
                         end = measurer.width(it.text, it.style);
                     }
                     fallback = caretAt(p, end, it);
@@ -2581,6 +2605,27 @@ public final class DocumentLayout {
             }
         }
         return fallback != null ? fallback : floating;
+    }
+
+    // whether a text item is a right-to-left word: the platform draws its letters from the
+    // right, so the caret after its first letter stands at its right end, not its left
+    private static boolean isRtlWord(LayoutItem it) {
+        return it.kind == LayoutItem.TEXT && it.turn == 0 && it.text != null
+                && LayoutPainter.startsRtl(it.text);
+    }
+
+    // the x of the caret after the first k characters of a text item. A right-to-left word
+    // is measured from the right end of its letters, leftwards, its trailing spaces after
+    // them on the left; anything else from its left edge. Measured from the left, the caret
+    // and every click in a Hebrew word stood at the mirror image of its place.
+    private float along(LayoutItem it, int k) {
+        String t = it.text;
+        int n = Math.max(0, Math.min(t.length(), k));
+        if (!isRtlWord(it)) {
+            return it.x + measurer.width(t.substring(0, n), it.style);
+        }
+        float glyphs = measurer.width(LayoutPainter.rtrim(t), it.style);
+        return it.x + glyphs - measurer.width(t.substring(0, n), it.style);
     }
 
     /// The caret beside `it`: as tall as the item for text, one line of text standing

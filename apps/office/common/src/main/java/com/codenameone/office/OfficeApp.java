@@ -1339,6 +1339,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             });
         }
         m.end()
+                .item("Right to Left Paragraph", () -> {
+                    v.setParagraphDirection(!v.isRightToLeftAtCaret());
+                    tools.refresh();
+                })
                 .separator()
                 .item("Bulleted List", '8', AppMenus.CMD | AppMenus.SHIFT, () -> {
                     DocFormat.toggleList(v, com.codename1.wordprocessing.Paragraph.BULLET);

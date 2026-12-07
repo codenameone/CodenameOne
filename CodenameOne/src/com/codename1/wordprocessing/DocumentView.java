@@ -2223,10 +2223,18 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             inkFinish(true);
             return;
         }
+        boolean tripleTap = !doubleTap && isThirdTap(x, y);
+        if (doubleTap) {
+            lastDoubleTapTime = System.currentTimeMillis();
+            lastDoubleTapX = x;
+            lastDoubleTapY = y;
+        } else {
+            lastDoubleTapTime = 0;
+        }
         if (hfTap(x, y, doubleTap)) {
             return;
         }
-        if (shapeTap(x, y, doubleTap)) {
+        if (shapeTap(x, y, doubleTap, tripleTap)) {
             return;
         }
         if (getSelection() != null
@@ -2264,7 +2272,14 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             setCaret(p);
             return;
         }
-        if (doubleTap) {
+        if (tripleTap) {
+            // the third tap of a triple tap selects the whole paragraph
+            Paragraph para = model.findParagraph(p.paragraphId);
+            if (para != null) {
+                setSelection(new TextPosition(p.paragraphId, 0),
+                        new TextPosition(p.paragraphId, para.text.length()));
+            }
+        } else if (doubleTap) {
             selectWord(p);
         } else if (Display.getInstance().isShiftKeyDown() && anchor != null) {
             setSelection(anchor, p);
@@ -2301,6 +2316,20 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             return true;
         }
         touchEdit = trigger != EditTrigger.DRAG;
+        shapeDrag = false;
+        if (shapeEditId != null && trigger != EditTrigger.HANDLE_DRAG) {
+            // a drag in the edited drawing's text selects within that text
+            int at = shapeTextOffsetAt(x, y);
+            if (at >= 0) {
+                if (trigger == EditTrigger.LONG_PRESS) {
+                    shapeSelectWord(at);
+                } else {
+                    setShapeTextCaret(at);
+                }
+                shapeDrag = true;
+                return true;
+            }
+        }
         if (hfMode != 0) {
             // a drag in the mode selects within the story; a finger drag elsewhere pans
             if (trigger == EditTrigger.HANDLE_DRAG || headerFooterAreaAt(x, y) == 0) {
@@ -2358,6 +2387,13 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             }
             return;
         }
+        if (shapeDrag) {
+            int at = shapeTextOffsetAt(x, y);
+            if (at >= 0) {
+                setShapeTextSelection(shapeAnchor, at);
+            }
+            return;
+        }
         if (blockDrag && block != null) {
             block[2] = x + getOffsetX();
             block[3] = y + getOffsetY();
@@ -2381,6 +2417,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     @Override
     protected void editEnded(boolean committed) {
         blockDrag = false;
+        shapeDrag = false;
         if (inkListener != null) {
             inkFinish(committed);
             return;
@@ -2493,6 +2530,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     @Override
     public void paint(Graphics g) {
         super.paint(g);
+        paintShapeSelection(g);
         float[] sc = getShapeCaretLine();
         if (sc != null) {
             int oldColor = g.getColor();
@@ -3091,6 +3129,15 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     // the floating drawing whose text is edited in place, and the caret in that text
     private String shapeEditId;
     private int shapeCaret;
+    // the other end of a selection in the edited drawing's text; equal to the caret when
+    // nothing is selected
+    private int shapeAnchor;
+    // a drag selecting in the edited drawing's text is under way
+    private boolean shapeDrag;
+    // when and where the last double tap was, so the tap after it selects a paragraph
+    private long lastDoubleTapTime;
+    private int lastDoubleTapX;
+    private int lastDoubleTapY;
 
     /// Edits the text of a floating drawing (a text box or a shape with text) in place, as a
     /// double tap on it does: typing, Backspace and Delete then change that text, at a caret
@@ -3110,6 +3157,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
         shapeEditId = pictureId;
         shapeCaret = it.picture.shape.text.length();
+        shapeAnchor = shapeCaret;
         pushInputState();
         repaint();
         return true;
@@ -3149,9 +3197,87 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         LayoutItem it = shapeEditId == null ? null : objectItem(shapeEditId);
         if (it != null) {
             shapeCaret = Math.max(0, Math.min(it.picture.shape.text.length(), offset));
+            shapeAnchor = shapeCaret;
             pushInputState();
             repaint();
         }
+    }
+
+    /// Selects a range of the edited drawing's text, as a double tap, a drag or Select All
+    /// does there.
+    ///
+    /// #### Parameters
+    ///
+    /// - `anchor`: the end that stays put, clamped to the text
+    /// - `caretOffset`: the end the caret stands at, clamped to the text
+    public void setShapeTextSelection(int anchor, int caretOffset) {
+        LayoutItem it = shapeEditId == null ? null : objectItem(shapeEditId);
+        if (it != null) {
+            int n = it.picture.shape.text.length();
+            shapeAnchor = Math.max(0, Math.min(n, anchor));
+            shapeCaret = Math.max(0, Math.min(n, caretOffset));
+            pushInputState();
+            repaint();
+        }
+    }
+
+    /// The selected range of the edited drawing's text.
+    ///
+    /// #### Returns
+    ///
+    /// `{start, end}` with start before end, or null when nothing is selected there
+    public int[] getShapeTextSelection() {
+        String t = shapeText();
+        if (t == null || shapeAnchor == shapeCaret) {
+            return null;
+        }
+        int a = Math.max(0, Math.min(t.length(), Math.min(shapeAnchor, shapeCaret)));
+        int b = Math.max(0, Math.min(t.length(), Math.max(shapeAnchor, shapeCaret)));
+        return a == b ? null : new int[] {a, b};
+    }
+
+    // selects the word of the edited drawing's text around an offset
+    private void shapeSelectWord(int at) {
+        String t = shapeText();
+        if (t == null) {
+            return;
+        }
+        int a = Math.max(0, Math.min(t.length(), at));
+        int b = a;
+        while (a > 0 && WordCharacters.isWordCharacter(t.charAt(a - 1))) {
+            a--;
+        }
+        while (b < t.length() && WordCharacters.isWordCharacter(t.charAt(b))) {
+            b++;
+        }
+        setShapeTextSelection(a, b);
+    }
+
+    // selects the paragraph of the edited drawing's text around an offset: the text between
+    // two line breaks
+    private void shapeSelectParagraph(int at) {
+        String t = shapeText();
+        if (t == null) {
+            return;
+        }
+        int a = Math.max(0, Math.min(t.length(), at));
+        int b = a;
+        while (a > 0 && t.charAt(a - 1) != '\n') {
+            a--;
+        }
+        while (b < t.length() && t.charAt(b) != '\n') {
+            b++;
+        }
+        setShapeTextSelection(a, b);
+    }
+
+    // whether a single tap is the third of a triple tap: it follows a double tap at about
+    // the same place within the double tap interval
+    private boolean isThirdTap(int x, int y) {
+        long now = System.currentTimeMillis();
+        int near = Math.max(4, Display.getInstance().convertToPixels(4));
+        return lastDoubleTapTime != 0 && now - lastDoubleTapTime < 500
+                && Math.abs(x - lastDoubleTapX) < near && Math.abs(y - lastDoubleTapY) < near;
     }
 
     /// The caret line in the edited drawing, turned with vertical text, in the component's
@@ -3209,14 +3335,42 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     // drawing that holds text starts editing it, and so does a single tap on a text box, as
     // in Word: a text box is there to be typed in, and a title in one could not be clicked into
     boolean shapeTap(int x, int y, boolean doubleTap) {
+        return shapeTap(x, y, doubleTap, false);
+    }
+
+    // as above; a triple tap selects the paragraph of the text the tap is in. A double tap
+    // inside the text selects a word, the way it does in body text: it used to place the
+    // caret, and a word in a text box could only be selected by dragging over it
+    private boolean shapeTap(int x, int y, boolean doubleTap, boolean tripleTap) {
+        if (shapeEditId == null && doubleTap && editable) {
+            // the first tap of a double tap on a text box already started editing it, so
+            // this is only reached for a shape whose text the first tap did not open
+            if (shapeTapOpen(x, y, true)) {
+                shapeSelectWord(shapeCaret);
+                return true;
+            }
+        }
         if (shapeEditId != null) {
             int at = shapeTextOffsetAt(x, y);
             if (at >= 0) {
-                setShapeTextCaret(at);
+                if (tripleTap) {
+                    shapeSelectParagraph(at);
+                } else if (doubleTap) {
+                    shapeSelectWord(at);
+                } else if (Display.getInstance().isShiftKeyDown()) {
+                    setShapeTextSelection(shapeAnchor, at);
+                } else {
+                    setShapeTextCaret(at);
+                }
                 return true;
             }
             closeShapeText();
         }
+        return shapeTapOpen(x, y, doubleTap);
+    }
+
+    // starts editing the drawing under a point, the caret at the point
+    private boolean shapeTapOpen(int x, int y, boolean doubleTap) {
         if (editable) {
             DocumentLayout l = getLayout();
             for (int p = 0; p < l.getPageCount(); p++) {
@@ -3238,6 +3392,38 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         return false;
     }
 
+    // shades the selected range of the edited drawing's text, a character at a time between
+    // the caret places on either side of it, so a right-to-left line and a turned one are
+    // shaded where their characters are drawn
+    private void paintShapeSelection(Graphics g) {
+        int[] sel = getShapeTextSelection();
+        LayoutItem it = sel == null ? null : objectItem(shapeEditId);
+        if (it == null) {
+            return;
+        }
+        int[] b = itemBounds(pageOf(it), it);
+        float scale = getScale();
+        int oldColor = g.getColor();
+        int oldAlpha = g.getAlpha();
+        g.setColor(0x3070d0);
+        g.setAlpha(80);
+        for (int k = sel[0]; k < sel[1]; k++) {
+            float[] c0 = painter().shapeCaret(it.picture.shape, b[0], b[1], b[2], b[3], scale, k);
+            float[] c1 = painter().shapeCaret(it.picture.shape, b[0], b[1], b[2], b[3], scale, k + 1);
+            if (Math.abs(c0[1] - c1[1]) > 0.5f || Math.abs(c0[3] - c1[3]) > 0.5f) {
+                // the next character starts another line
+                continue;
+            }
+            int x0 = Math.round(Math.min(Math.min(c0[0], c0[2]), Math.min(c1[0], c1[2])));
+            int x1 = Math.round(Math.max(Math.max(c0[0], c0[2]), Math.max(c1[0], c1[2])));
+            int y0 = Math.round(Math.min(Math.min(c0[1], c0[3]), Math.min(c1[1], c1[3])));
+            int y1 = Math.round(Math.max(Math.max(c0[1], c0[3]), Math.max(c1[1], c1[3])));
+            g.fillRect(getX() + x0, getY() + y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
+        }
+        g.setAlpha(oldAlpha);
+        g.setColor(oldColor);
+    }
+
     // types into, or deletes from, the edited drawing's text as one undoable edit
     private void shapeEdit(String text, int direction) {
         LayoutItem it = objectItem(shapeEditId);
@@ -3247,6 +3433,12 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             return;
         }
         String t = p.shape.text;
+        int[] sel = getShapeTextSelection();
+        if (sel != null) {
+            // typing replaces the selection, and Backspace or Delete removes it
+            shapeReplace(sel[0], sel[1], text == null ? "" : text);
+            return;
+        }
         int c = Math.max(0, Math.min(t.length(), shapeCaret));
         String next;
         if (text != null) {
@@ -3262,6 +3454,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
         replaceObject(it, p.withShape(p.shape.withText(next)));
         shapeCaret = c;
+        shapeAnchor = c;
         pushInputState();
         repaint();
     }
@@ -3282,6 +3475,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         int b = Math.max(a, Math.min(t.length(), Math.max(start, end)));
         if (a == b) {
             shapeCaret = a;
+            shapeAnchor = a;
             if (text != null && text.length() > 0) {
                 shapeEdit(text, 0);
             }
@@ -3295,6 +3489,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         String put = text == null ? "" : text;
         replaceObject(it, p.withShape(p.shape.withText(t.substring(0, a) + put + t.substring(b))));
         shapeCaret = a + put.length();
+        shapeAnchor = shapeCaret;
         pushInputState();
         repaint();
     }
@@ -3508,6 +3703,12 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// Copies the selection to the clipboard as plain text, HTML, RTF and Markdown, so it
     /// pastes with its formatting into a word processor, a browser or a text editor alike.
     public void copySelection() {
+        int[] shapeSel = getShapeTextSelection();
+        if (shapeSel != null) {
+            Display.getInstance().copyToClipboard(new ClipboardContent().setData(
+                    ClipboardContent.MIME_TEXT, shapeText().substring(shapeSel[0], shapeSel[1])));
+            return;
+        }
         if (block != null) {
             Display.getInstance().copyToClipboard(new ClipboardContent()
                     .setData(ClipboardContent.MIME_TEXT, getBlockSelectionText()));
@@ -3527,6 +3728,14 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     /// Copies the selection to the clipboard and deletes it.
     public void cutSelection() {
+        if (shapeEditId != null) {
+            int[] shapeSel = getShapeTextSelection();
+            if (editable && shapeSel != null) {
+                copySelection();
+                shapeReplace(shapeSel[0], shapeSel[1], "");
+            }
+            return;
+        }
         if (editable && hfMode != 0) {
             if (getHeaderFooterSelection() != null) {
                 copySelection();
@@ -3548,6 +3757,24 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// Pastes the clipboard over the selection, keeping formatting when the clipboard holds
     /// HTML, RTF or Markdown.
     public void pasteClipboard() {
+        if (editable && shapeText() != null) {
+            // a drawing's text is plain: the clipboard goes in as text over the selection
+            Display sd = Display.getInstance();
+            ClipboardContent sc = sd.getClipboardContent();
+            String put = sc == null ? null : sc.getText(ClipboardContent.MIME_TEXT);
+            if (put == null && sc == null && sd.getPasteDataFromClipboard() instanceof String) {
+                put = (String) sd.getPasteDataFromClipboard();
+            }
+            if (put != null && put.length() > 0) {
+                int[] sel = getShapeTextSelection();
+                if (sel != null) {
+                    shapeReplace(sel[0], sel[1], put);
+                } else {
+                    shapeEdit(put, 0);
+                }
+            }
+            return;
+        }
         if (!editable || caret == null && block == null && hfMode == 0) {
             return;
         }
@@ -3595,6 +3822,11 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     /// Selects the whole document.
     public void selectAll() {
+        String shapeAll = shapeText();
+        if (shapeAll != null) {
+            setShapeTextSelection(0, shapeAll.length());
+            return;
+        }
         if (hfMode != 0) {
             List<Block> story = hfStory();
             Paragraph a = story.isEmpty() || !(story.get(0) instanceof Paragraph) ? null : (Paragraph) story.get(0);
@@ -3867,6 +4099,55 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// the paragraph, or null
     public Paragraph getParagraphAtCaret() {
         return caret == null ? null : model.findParagraph(caret.paragraphId);
+    }
+
+    /// Whether the text the caret is in reads right to left: the paragraph at the caret, in
+    /// the body or a table cell, or the text of a drawing being edited, whose direction
+    /// follows its first strong character.
+    ///
+    /// #### Returns
+    ///
+    /// true for right to left
+    public boolean isRightToLeftAtCaret() {
+        String st = shapeText();
+        if (st != null) {
+            return LayoutPainter.startsRtl(st);
+        }
+        Paragraph p = getParagraphAtCaret();
+        return p != null && p.isRtlIn(false);
+    }
+
+    /// Sets the reading direction of the selected paragraphs, in the body or a table cell,
+    /// as one undo step. A Word document keeps it as the paragraph's `w:bidi`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rightToLeft`: true for right to left, false for left to right
+    ///
+    /// #### Returns
+    ///
+    /// false when the caret is in text that has no paragraph direction of its own, the
+    /// text of a drawing, whose direction follows the characters it holds
+    public boolean setParagraphDirection(boolean rightToLeft) {
+        if (shapeText() != null) {
+            return false;
+        }
+        formatParagraphs(new DirectionMapper(rightToLeft ? Paragraph.DIRECTION_RTL : Paragraph.DIRECTION_LTR));
+        return true;
+    }
+
+    // gives every paragraph it maps one reading direction
+    private static final class DirectionMapper implements ParagraphMapper {
+        private final int direction;
+
+        DirectionMapper(int direction) {
+            this.direction = direction;
+        }
+
+        @Override
+        public Paragraph map(Paragraph p) {
+            return p.withDirection(direction);
+        }
     }
 
     /// Changes the style of the selected text, across every paragraph it spans, as one
@@ -4362,7 +4643,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             // the drawing's text is what typing changes, so it is what the platform edits:
             // reporting the anchor paragraph sent the platform's ranges into the wrong text
             int c = Math.max(0, Math.min(st.length(), shapeCaret));
-            return new TextInputState(st, c, c);
+            int[] sel = getShapeTextSelection();
+            // the selection is reported too: the platform enables Copy and Cut from it
+            return sel == null ? new TextInputState(st, c, c) : new TextInputState(st, sel[0], sel[1]);
         }
         Paragraph p = caretParagraph();
         if (p == null) {
@@ -4590,8 +4873,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     @Override
     public void setSelectionRange(int start, int end) {
         if (shapeText() != null) {
-            // the drawing's text has a caret and no selection
-            setShapeTextCaret(end);
+            setShapeTextSelection(start, end);
             return;
         }
         Paragraph p = caretParagraph();

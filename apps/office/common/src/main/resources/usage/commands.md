@@ -152,6 +152,9 @@ Lines up the selected paragraphs against the right margin with a ragged left edg
 ## para.justify
 Stretches each line of the selected paragraphs so both margins are straight, adjusting the spaces between words. The last line of a paragraph stays left aligned.
 
+## para.rightToLeft
+Switches the selected paragraphs between right-to-left and left-to-right reading, for Hebrew or Arabic text. It works in body text and table cells, and the button shows checked when the paragraph at the caret reads right to left.
+
 ## para.lineSpacing
 Sets the spacing between lines in the selected paragraphs. It asks for a multiple of a line, such as 1.5 for one and a half lines or 2 for double spacing.
 
