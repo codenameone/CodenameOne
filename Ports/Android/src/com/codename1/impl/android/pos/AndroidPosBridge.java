@@ -48,8 +48,11 @@ public class AndroidPosBridge implements PosBridge {
     static final String SUNMI_DESCRIPTOR = "woyou.aidlservice.jiuiv5.IWoyouService";
 
     // sendRAWData(in byte[] data, ICallback callback) is the eleventh method of the
-    // IWoyouService.aidl Sunmi publishes in its printer developer documentation, so the
-    // AIDL compiler assigns it FIRST_CALL_TRANSACTION + 10. The callback is optional; we
+    // current IWoyouService.aidl (updateFirmware, getFirmwareStatus, getServiceVersion,
+    // printerInit, printerSelfChecking, getPrinterSerialNo, getPrinterVersion,
+    // getPrinterModal, getPrintedLength, lineWrap, sendRAWData), so the AIDL compiler
+    // assigns it FIRST_CALL_TRANSACTION + 10. Early copies of the file that lack
+    // updateFirmware number it one lower; the service shipped on devices is the current one. The callback is optional; we
     // pass null and read success from the reply's exception header instead.
     static final int TRANSACTION_SEND_RAW_DATA = IBinder.FIRST_CALL_TRANSACTION + 10;
 
