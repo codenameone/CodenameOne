@@ -76,8 +76,8 @@ shows the merchant side, with one slide on a foldable:
 
 image::img/store-assets-tablet-set.png["Four landscape tablet screenshots of the Bazaar sample including an orders screen on a foldable bent along its hinge",scaledwidth=90%]
 
-The `fold-pair` layout puts a foldable's open screen and its cover screen side
-by side.
+The `fold-pair` layout puts the open screen of a foldable phone beside its
+cover screen.
 
 image::img/store-assets-fold-pair.png["A foldable open on the Bazaar orders screen beside its cover screen showing an order being tracked",scaledwidth=70%]
 
