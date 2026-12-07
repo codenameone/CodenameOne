@@ -4378,6 +4378,27 @@ final class TypedEmit {
             overStore(o, v.bg, b);
             return;
         }
+        if (v.gview != null && v.go == null && v.gview.t.k == Ty.K.INT && v.gview.lc != null && v.gview.pk == null) {
+            // A guarded view ([#split]; Bounce's `self._x_vel = -abs(...)`):
+            // the long under its test, the object version only past it.
+            // Boxed whole, the view allocated a Long per store for every
+            // value outside the small cache, to unbox it on the next line.
+            b.append("if (").append(v.gg).append(") {\n");
+            indent(b, ind + 1);
+            b.append(l).append(" = ").append(v.gview.lc).append(";\n");
+            if (!(" && " + v.gg + " && ").contains(" && " + o + " == null && ")) {
+                // Unless the test just read the object half null.
+                indent(b, ind + 1);
+                overStore(o, "null", b);
+            }
+            indent(b, ind);
+            b.append("} else {\n");
+            indent(b, ind + 1);
+            storePair(l, o, new E(v.ga, Ty.OBJECT), b, ind + 1);
+            indent(b, ind);
+            b.append("}\n");
+            return;
+        }
         String t = fresh();
         b.append("Object ").append(t).append(" = ").append(box(v)).append(";\n");
         indent(b, ind);
