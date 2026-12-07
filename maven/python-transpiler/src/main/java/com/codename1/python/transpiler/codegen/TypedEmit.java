@@ -4320,13 +4320,28 @@ final class TypedEmit {
         return true;
     }
 
+    /// `o = v` for the object half of a pair: a field's store only when it
+    /// changes. Every store of a reference field goes through the
+    /// collector's barrier (cn1SetRefFieldSlow), and the object half is
+    /// null before and after nearly every store -- Bounce's
+    /// `self._x += self._x_vel` paid it twice per ball per step. `v` is a
+    /// plain name or null, so reading it twice is free.
+    private static void overStore(String o, String v, StringBuilder b) {
+        if (o.indexOf('.') >= 0 && ("null".equals(v) || v.matches("[A-Za-z_$][A-Za-z0-9_$]*"))) {
+            b.append("if (").append(o).append(" != ").append(v).append(") ").append(o).append(" = ").append(v)
+                    .append(";\n");
+        } else {
+            b.append(o).append(" = ").append(v).append(";\n");
+        }
+    }
+
     /// `l`/`o = v` for an int pair, the line already indented: the object
     /// half holds no `Long`.
     private void storePair(String l, String o, E v, StringBuilder b, int ind) {
         if (v.lc != null) {
             b.append(l).append(" = ").append(v.lc).append(";\n");
             indent(b, ind);
-            b.append(o).append(" = null;\n");
+            overStore(o, "null", b);
             return;
         }
         if (v.ll != null) {
@@ -4334,7 +4349,7 @@ final class TypedEmit {
                 b.append(l).append(" = ").append(v.ll).append(";\n");
                 indent(b, ind);
             }
-            b.append(o).append(" = ").append(v.bg).append(";\n");
+            overStore(o, v.bg, b);
             return;
         }
         String t = fresh();
@@ -4344,7 +4359,7 @@ final class TypedEmit {
         indent(b, ind + 1);
         b.append(l).append(" = ((Long) ").append(t).append(").longValue();\n");
         indent(b, ind + 1);
-        b.append(o).append(" = null;\n");
+        overStore(o, "null", b);
         indent(b, ind);
         b.append("} else {\n");
         indent(b, ind + 1);
@@ -11440,7 +11455,7 @@ final class TypedEmit {
         indent(b, ind + 1);
         b.append(slot).append(" = ").append(unbox(v, t)).append(";\n");
         indent(b, ind + 1);
-        b.append(over).append(" = null;\n");
+        overStore(over, "null", b);
         indent(b, ind);
         b.append("} else {\n");
         indent(b, ind + 1);
