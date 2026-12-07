@@ -25,7 +25,7 @@ class StampTest(unittest.TestCase):
         self.assertEqual("k=p\\1$&\n", out)
 
     def test_committed_settings_carry_every_release_key(self):
-        values = rt.release_settings("7.0.290", "/c.p12", "pw", "/p.mobileprovision")
+        values = rt.release_settings("7.0.290", 2, "/c.p12", "pw", "/p.mobileprovision")
         out = rt.stamp(rt.SETTINGS.read_text(encoding="utf-8"), values)
         for key, value in values.items():
             self.assertEqual(1, out.count("\n" + key + "="), key)

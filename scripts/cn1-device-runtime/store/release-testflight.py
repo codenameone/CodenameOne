@@ -4,10 +4,12 @@
 Run by the release workflow once a Codename One release is on the repository,
 so every release ships an Instant build of the same version:
 
-* CFBundleShortVersionString (codename1.version) is the release version, and
-  so is CFBundleVersion (ios.bundleVersion). A release version is never reused,
-  so TestFlight never sees a build number twice -- which is what hand-bumping
-  the build number per upload was for.
+* CFBundleShortVersionString (codename1.version) is the release version.
+  CFBundleVersion (ios.bundleVersion) is the workflow run attempt: App Store
+  Connect needs a build number unique only within one version, and a re-run of
+  the same tag (after an upload that timed out, or an expired profile) must
+  still be accepted -- reusing the version as the build number made every
+  re-run a refused duplicate. This replaces hand-bumping it per upload.
 * The app is built against that release (-Dcn1.version / -Dcn1.plugin.version
   override the pom's pin), never a snapshot.
 * The cloud build uploads it because the settings carry ios.testFlight=true.
@@ -54,8 +56,10 @@ SETTINGS = APP / "common" / "codenameone_settings.properties"
 APP_NAME = "Codename One Instant"
 UPLOAD_PREFIX = "App Store upload:"
 VERSION = re.compile(r"^\d+\.\d+\.\d+$")
+# With LAUNCH_TIMEOUT for the submit these stay inside the job's 200 minutes,
+# so a slow build fails here with a message rather than by GitHub killing it.
 BUILD_TIMEOUT = 90 * 60
-UPLOAD_TIMEOUT = 45 * 60
+UPLOAD_TIMEOUT = 40 * 60
 
 
 class ReleaseFailure(RuntimeError):
@@ -82,10 +86,10 @@ def stamp(text, values):
     return text
 
 
-def release_settings(version, p12, p12_password, provision):
+def release_settings(version, build, p12, p12_password, provision):
     return {
         "codename1.version": version,
-        "codename1.arg.ios.bundleVersion": version,
+        "codename1.arg.ios.bundleVersion": str(build),
         "codename1.arg.ios.testFlight": "true",
         "codename1.ios.release.certificate": str(p12),
         "codename1.ios.release.certificatePassword": p12_password,
@@ -108,7 +112,13 @@ def is_upload(build):
 
 
 def await_build(opener, base, known, want_upload, timeout, interval=30):
-    """The newest build this run caused, of the requested kind, once terminal."""
+    """The newest build this run caused, of the requested kind, once terminal.
+
+    The console list carries no app version, so "this run's" means "an Instant
+    build that did not exist before we submitted". Releases are serialized by
+    the workflow's concurrency group; a hand-made Instant build on the same
+    account during the release window could still be mistaken for ours.
+    """
     deadline = time.time() + timeout
     seen = None
     while time.time() < deadline:
@@ -131,6 +141,9 @@ def await_build(opener, base, known, want_upload, timeout, interval=30):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("version", help="the Codename One release, e.g. 7.0.290")
+    parser.add_argument("--build-number", type=int,
+                        default=int(os.environ.get("GITHUB_RUN_ATTEMPT", "1") or "1"),
+                        help="CFBundleVersion; the run attempt by default")
     parser.add_argument("--base", default="https://cloud.codenameone.com")
     args = parser.parse_args()
     version = args.version.strip()
@@ -155,7 +168,7 @@ def main():
         os.chmod(p12, 0o600)
         try:
             SETTINGS.write_text(stamp(original, release_settings(
-                version, p12, p12_password, provision)), encoding="utf-8")
+                version, args.build_number, p12, p12_password, provision)), encoding="utf-8")
 
             opener, _ = cloud.build_opener()
             log(f"signing in to {base}")

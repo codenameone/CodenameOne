@@ -641,11 +641,14 @@ jobs:
   # or the store stays a human decision in App Store Connect.
   instant-testflight:
     needs: build
-    if: needs.build.outputs.published == 'success'
+    # always(): the build job ends red when ANY component failed (an editor, say)
+    # even though the core release is published; without it this job would be
+    # skipped silently. What gates it is that the release is discoverable.
+    if: always() && needs.build.outputs.published == 'success'
     runs-on: ubuntu-24.04
     # The iOS archive takes about twenty minutes on the build cloud and the
-    # upload a few more; the script bounds both waits itself.
-    timeout-minutes: 150
+    # upload a few more; the script bounds its waits inside this.
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v6
         with:
