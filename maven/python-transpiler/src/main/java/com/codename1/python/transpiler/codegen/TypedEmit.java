@@ -1176,6 +1176,17 @@ final class TypedEmit {
                 if (g.def.scope == o) { //NOPMD CompareObjectsWithEquals - identity is meant
                     int i = g.names.indexOf(n);
                     Ty t = i < 0 || i >= g.params.length ? null : g.params[i];
+                    if (t == null && Emitter.onceCell(o, n)) {
+                        // A local bound once, before any closure exists to
+                        // read it: what that one store put there, checked
+                        // where the call is made as a parameter's is.
+                        // CD's `result = Vector()` read by `each`, whose
+                        // appends went generic and widened every element.
+                        t = in.cellStores(o, n);
+                        if (t != null && t.sites != null && in.guessedSite(t)) {
+                            t = null;
+                        }
+                    }
                     if (t != null && t.k == Ty.K.INST && !t.opt && t.cls != null) {
                         r.put(n, t);
                     }
@@ -6542,6 +6553,14 @@ final class TypedEmit {
 
     /// Whether an argument list is only locals and literals, so that
     /// writing it in two branches evaluates nothing twice.
+    private static String joinC(List<E> args) {
+        StringBuilder b = new StringBuilder();
+        for (E e : args) {
+            b.append(b.length() == 0 ? "" : ", ").append(e.c);
+        }
+        return b.toString();
+    }
+
     private static boolean plainArgs(String al) {
         return al.isEmpty() || al.matches("[\\w$.\"', -]*") && !al.contains("(");
     }
@@ -9363,6 +9382,21 @@ final class TypedEmit {
     }
 
     private E foreignCall(E r, String attr, FunctionDef m, List<E> args, boolean readRecv, Call call) {
+        if (r.t.opt && r.t.k == Ty.K.INST && (plain(r.c) || readRecv && r.c.matches("[\\w$.]+")) && plainArgs(joinC(args))) {
+            // None or an instance: None goes the generic way, which raises
+            // the AttributeError, the instance the typed one. Refused, a
+            // field read off a tree node (`e.value.size()`, CD) called
+            // every method of what it held through the attribute site.
+            E in1 = foreignCall(new E(r.c, r.t.nonNone()), attr, m, args, readRecv, call);
+            if (in1 == null) {
+                return null;
+            }
+            String gn = siteCall(new E("Py.NONE", Ty.OBJECT), attr, args).c;
+            Ty rt = in1.t;
+            // An int result is carried as its boxed form (Typed.unret).
+            String none = rt.k == Ty.K.INT || "Object".equals(jt(rt)) ? gn : unbox(gn, rt);
+            return new E("(" + r.c + " == null ? " + none + " : " + in1.c + ")", rt);
+        }
         Layouts.Cls res = Layouts.resolver(r.t.cls, attr);
         Infer.Fn f = in.anyFn(m);
         if (res == null || res.home == in.layouts || res.typed == null || f == null || f.guessRet != null //NOPMD CompareObjectsWithEquals - identity is meant

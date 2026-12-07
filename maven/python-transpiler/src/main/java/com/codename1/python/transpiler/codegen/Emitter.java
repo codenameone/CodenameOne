@@ -5854,7 +5854,11 @@ public final class Emitter {
             t = temp();
             first = "(" + t + " = " + recv + ")";
         } else {
-            first = raw;
+            // A captured cell may be declared as one class copy
+            // (SiteCloneLowering); a test against a sibling copy would not
+            // compile on that static type.
+            t = "((Object) " + raw + ")";
+            first = t;
         }
         int branches = 0;
         // Subclasses were planned after their bases: test them first.

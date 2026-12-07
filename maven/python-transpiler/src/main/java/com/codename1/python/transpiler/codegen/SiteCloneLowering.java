@@ -27,17 +27,20 @@ import com.codename1.python.transpiler.ast.Node;
 import com.codename1.python.transpiler.ast.Node.Alias;
 import com.codename1.python.transpiler.ast.Node.Arg;
 import com.codename1.python.transpiler.ast.Node.Attribute;
+import com.codename1.python.transpiler.ast.Node.Await;
 import com.codename1.python.transpiler.ast.Node.Call;
 import com.codename1.python.transpiler.ast.Node.ClassDef;
 import com.codename1.python.transpiler.ast.Node.Constant;
 import com.codename1.python.transpiler.ast.Node.ExprStmt;
 import com.codename1.python.transpiler.ast.Node.FunctionDef;
+import com.codename1.python.transpiler.ast.Node.Global;
 import com.codename1.python.transpiler.ast.Node.Import;
 import com.codename1.python.transpiler.ast.Node.ImportFrom;
 import com.codename1.python.transpiler.ast.Node.Lambda;
 import com.codename1.python.transpiler.ast.Node.Name;
 import com.codename1.python.transpiler.ast.Node.Pass;
 import com.codename1.python.transpiler.ast.Node.Stmt;
+import com.codename1.python.transpiler.ast.Node.Yield;
 import com.codename1.python.transpiler.parser.Parser;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -102,6 +105,8 @@ public final class SiteCloneLowering {
         Node.Module tree;
         String[] lines;
         boolean introspects;
+        /// The top-level function being scanned, null outside one.
+        String curFn;
         /// The innermost statement being scanned.
         Stmt stmt;
         final Map<String, ClassDef> classes = new LinkedHashMap<String, ClassDef>();
@@ -123,6 +128,8 @@ public final class SiteCloneLowering {
         /// The class whose method holds the call, null outside a class.
         ClassDef owner;
         boolean inDef;
+        /// The top-level function holding the call, null outside one.
+        String fn;
         /// The innermost statement holding the call: the copies go one per
         /// statement.
         Object def;
@@ -215,7 +222,7 @@ public final class SiteCloneLowering {
                 if (cn.contains("__cn1") || !done.add(m.name + "." + cn)) {
                     continue;
                 }
-                if (cloneClass(m, cn, eligible, pathOf, sources)) {
+                if (cloneClass(m, cn, eligible, pathOf, sources, spelled, attrs)) {
                     return true;
                 }
             }
@@ -463,6 +470,7 @@ public final class SiteCloneLowering {
             s.col = c.func.col - 1;
             s.owner = owner;
             s.inDef = inDef != null;
+            s.fn = m.curFn;
             s.def = m.stmt;
             m.calls.add(s);
             if (INTROSPECTION.contains(s.callee)) {
@@ -521,11 +529,14 @@ public final class SiteCloneLowering {
             return;
         } else if (o instanceof FunctionDef) {
             otherDefs.add(((FunctionDef) o).name);
+            String was = m.curFn;
             if (owner == null && inDef == null) {
                 m.functions.put(((FunctionDef) o).name, (FunctionDef) o);
+                m.curFn = ((FunctionDef) o).name;
             }
             final ClassDef ow = owner;
             Infer.children(o, x -> scan(m, x, ow, o, bases, spelled, attrs, otherDefs));
+            m.curFn = was;
             return;
         } else if (o instanceof Lambda) {
             final ClassDef ow = owner;
@@ -574,16 +585,32 @@ public final class SiteCloneLowering {
     }
 
     private static boolean cloneClass(Module m, String cn, List<String> eligible, Map<String, Module> modules,
-            Map<String, String> sources) {
+            Map<String, String> sources, Set<String> spelled, Set<String> attrs) {
         // The classes copied along with it: eligible classes of the module
-        // its methods (and theirs) construct.
+        // its methods (and theirs) construct. And the module's functions
+        // they call (a tree's `_tree_minimum`), copied too: one function
+        // walking the nodes of every copy would hand each copy back the
+        // union of them all, and every field read through it generically.
         List<String> group = new ArrayList<String>();
+        List<String> fns = new ArrayList<String>();
         group.add(cn);
-        for (int i = 0; i < group.size(); i++) {
-            ClassDef g = m.classes.get(group.get(i));
+        for (boolean grew = true; grew;) {
+            grew = false;
             for (Site s : m.calls) {
-                if (s.owner == g && eligible.contains(s.callee) && !group.contains(s.callee)) { //NOPMD CompareObjectsWithEquals - identity is meant
+                boolean inGroup = s.owner != null && group.contains(s.owner.name) && m.classes.get(s.owner.name) == s.owner //NOPMD CompareObjectsWithEquals - identity is meant
+                        || s.owner == null && s.fn != null && fns.contains(s.fn);
+                if (!inGroup || group.contains(s.callee) || fns.contains(s.callee)) {
+                    continue;
+                }
+                if (eligible.contains(s.callee)) {
                     group.add(s.callee);
+                    grew = true;
+                } else if (m.functions.containsKey(s.callee) && !s.callee.contains("__cn1")
+                        && !spelled.contains(s.callee) && !attrs.contains(s.callee)
+                        && !m.readNames.contains(s.callee) && !m.classes.containsKey(s.callee)
+                        && defCount(modules, s.callee) == 1 && copyableFn(m, m.functions.get(s.callee))) {
+                    fns.add(s.callee);
+                    grew = true;
                 }
             }
         }
@@ -595,7 +622,11 @@ public final class SiteCloneLowering {
         // its nodes per site kept CD's voxel trees apart, which raised its
         // GC survival and with it the heap the collector paces to -- 2.6x the
         // peak RSS for no time a list copy did not already win.
-        if (group.size() > 1 || !fillsOwnList(m.classes.get(cn))) {
+        // ...unless it is a container of what its callers hand it: the
+        // root stores its own method's parameters into the nodes it builds
+        // (`_Node(key, value)`), so each copy's nodes hold one site's keys
+        // and values, typed, where the shared tree held a join of all.
+        if (group.size() == 1 ? !fillsOwnList(m.classes.get(cn)) : !storesParams(m.classes.get(cn), group)) {
             return false;
         }
         // Where it is constructed: in its module inside a function (not in
@@ -629,7 +660,8 @@ public final class SiteCloneLowering {
                 // Not at the top of its own module (run while the module is
                 // still loading), nor in the methods of the classes copied
                 // with it, whose copies construct their own.
-                if (!cn.equals(s.callee) || x == m && (!s.inDef || s.owner != null && group.contains(s.owner.name))) {
+                if (!cn.equals(s.callee) || x == m && (!s.inDef || s.owner != null && group.contains(s.owner.name)
+                        || s.owner == null && s.fn != null && fns.contains(s.fn))) {
                     continue;
                 }
                 if (s.line < 1 || s.line > x.lines.length || !x.lines[s.line - 1].startsWith(cn, s.col)
@@ -692,7 +724,11 @@ public final class SiteCloneLowering {
             String suffix = "__cn1" + cn + "_" + k;
             if (made.add(k)) {
                 for (String g : group) {
-                    copies.get(g).append("\n\n").append(copyText(m, m.classes.get(g), suffix, group));
+                    copies.get(g).append("\n\n").append(copyText(m, m.classes.get(g), suffix, group, fns));
+                }
+                for (String g : fns) {
+                    copies.computeIfAbsent(g, z -> new StringBuilder()).append("\n\n")
+                            .append(copyText(m, m.functions.get(g), suffix, group, fns));
                 }
             }
             String line = s.in.lines[s.line - 1];
@@ -713,10 +749,13 @@ public final class SiteCloneLowering {
         // moment on: module code below the class may already construct it.
         // Bottom first, so the lines above stay where the tree says.
         List<String> order = new ArrayList<String>(group);
-        order.sort((a, b) -> end(m, m.classes.get(b)) - end(m, m.classes.get(a)));
+        order.addAll(fns);
+        java.util.function.Function<String, Stmt> def = g -> m.classes.containsKey(g) && group.contains(g)
+                ? m.classes.get(g) : m.functions.get(g);
+        order.sort((a, b) -> end(m, def.apply(b)) - end(m, def.apply(a)));
         List<String> lines = new ArrayList<String>(java.util.Arrays.asList(m.lines));
         for (String g : order) {
-            int at = Math.min(end(m, m.classes.get(g)), lines.size());
+            int at = Math.min(end(m, def.apply(g)), lines.size());
             lines.addAll(at, java.util.Arrays.asList(copies.get(g).toString().split("\n", -1)));
         }
         m.lines = lines.toArray(new String[0]);
@@ -794,6 +833,56 @@ public final class SiteCloneLowering {
     }
 
     /// A `from m import a, b` on one line, holding the whole statement.
+    /// A top-level function whose copy is its text renamed: a one-line
+    /// header, no decorator, nothing in it that names it or binds names
+    /// outside it.
+    private static boolean copyableFn(Module m, FunctionDef f) {
+        if (!f.decorators.isEmpty() || f.line < 1 || f.line > m.lines.length
+                || !Pattern.compile("^def\\s+" + Pattern.quote(f.name) + "\\s*\\(.*\\)\\s*(->.*)?:\\s*(#.*)?\\r?$")
+                        .matcher(m.lines[f.line - 1]).matches()) {
+            return false;
+        }
+        boolean[] bad = {false};
+        Infer.children(f, x -> badInFn(x, bad));
+        return !bad[0];
+    }
+
+    private static void badInFn(Object o, boolean[] bad) {
+        if (o instanceof FunctionDef || o instanceof ClassDef || o instanceof Lambda || o instanceof Global
+                || o instanceof Yield || o instanceof Await) {
+            bad[0] = true;
+            return;
+        }
+        Infer.children(o, x -> badInFn(x, bad));
+    }
+
+    /// Whether a method of `root` hands one of its own parameters straight
+    /// to the constructor of another `group` class.
+    private static boolean storesParams(ClassDef root, List<String> group) {
+        boolean[] found = {false};
+        for (Stmt s : root.body) {
+            if (s instanceof FunctionDef) {
+                Set<String> params = new HashSet<String>();
+                for (Arg a : ((FunctionDef) s).args.positional) {
+                    params.add(a.name);
+                }
+                Infer.children(s, x -> passesParam(x, params, group, found));
+            }
+        }
+        return found[0];
+    }
+
+    private static void passesParam(Object o, Set<String> params, List<String> group, boolean[] found) {
+        if (o instanceof Call && ((Call) o).func instanceof Name && group.contains(((Name) ((Call) o).func).id)) {
+            for (Object a : ((Call) o).args) {
+                if (a instanceof Name && params.contains(((Name) a).id) && !"self".equals(((Name) a).id)) {
+                    found[0] = true;
+                }
+            }
+        }
+        Infer.children(o, x -> passesParam(x, params, group, found));
+    }
+
     private static boolean singleLine(Module x, ImportFrom f) {
         if (f.line < 1 || f.line > x.lines.length) {
             return false;
@@ -824,15 +913,24 @@ public final class SiteCloneLowering {
 
     /// The source of class `c`, renamed to `c.name + suffix`, subclassing
     /// `c`, with every construction of a `group` class in it renamed alike.
-    private static String copyText(Module m, ClassDef c, String suffix, List<String> group) {
+    private static String copyText(Module m, Stmt c, String suffix, List<String> group, List<String> fns) {
         int end = end(m, c);
         StringBuilder b = new StringBuilder();
-        // Not a subclass: a subclass shares the original's layout, and the
-        // point is a layout of its own. Nothing can tell: the name is never
-        // read as a value (no isinstance), the body holds only methods.
-        b.append("class ").append(c.name).append(suffix).append(":\n");
+        if (c instanceof ClassDef) {
+            // Not a subclass: a subclass shares the original's layout, and the
+            // point is a layout of its own. Nothing can tell: the name is never
+            // read as a value (no isinstance), the body holds only methods.
+            b.append("class ").append(((ClassDef) c).name).append(suffix).append(":\n");
+        } else {
+            String name = ((FunctionDef) c).name;
+            b.append(m.lines[c.line - 1].replaceFirst("^def\\s+" + Pattern.quote(name),
+                    Matcher.quoteReplacement("def " + name + suffix))).append('\n');
+        }
         Map<String, String> rename = new HashMap<String, String>();
         for (String g : group) {
+            rename.put(g, g + suffix);
+        }
+        for (String g : fns) {
             rename.put(g, g + suffix);
         }
         Pattern call = Pattern.compile("(?<![\\w.])([A-Za-z_]\\w*)(?=\\s*\\()");

@@ -8721,7 +8721,6 @@ final class Infer {
                 w = new HashSet<String>();
                 p.unseenStores.put(o, w);
             }
-            w.add(attr);
             if (m.get(attr) == null) {
                 m.put(attr, null);
             }
@@ -8834,7 +8833,11 @@ final class Infer {
 
     Ty fieldType(Layouts.Cls owner, String attr) {
         Ty t = fields.get(owner).get(attr);
-        if (t == null && !p.done && !guarded(owner, attr)) {
+        if ((t == null || t.k == Ty.K.BOT) && !p.done) {
+            // Guarded or not: no typed store yet is nothing yet. Read as
+            // unseen in an early round, the generic view's store (which
+            // guards it) marked every container the value went into lost
+            // for good (CD's voxel map Entry `value` into `result`).
             // Not stored yet, by any store: nothing so far. A OBJECT given in
             // an early round, before the constructor is walked, would stick.
             return Ty.BOT;
