@@ -146,22 +146,36 @@ class ImageGeneratorTest extends UITestBase {
 
     @Test
     void openAiBuildsExpectedRequestBodyAndAuthHeader() {
-        mock(200, "{\"model\":\"dall-e-3\"}");
+        mock(200, "{\"model\":\"gpt-image-2.6-flare\"}");
         await(ImageGenerator.openai("test-key")
-                .generate(new GenerateImageRequest("a sunset").setSize("1792x1024")
-                        .setStyle("vivid").setQuality("hd")));
+                .generate(new GenerateImageRequest("a sunset").setSize("1536x1024")
+                        .setStyle("vivid").setQuality("high")));
 
         TestConnection conn = TestCodenameOneImplementation.getInstance().getConnection(URL);
         assertNotNull(conn, "the generator should have opened a connection to the images endpoint");
         String body = new String(conn.getOutputData());
         assertTrue(body.contains("\"prompt\""), body);
         assertTrue(body.contains("a sunset"), body);
-        assertTrue(body.contains("dall-e-3"), body);
-        assertTrue(body.contains("1792x1024"), body);
-        assertTrue(body.contains("b64_json"), body);
-        assertTrue(body.contains("vivid"), body);
-        assertTrue(body.contains("hd"), body);
+        // dall-e-3 is retired; GPT image models reject style and
+        // response_format and always answer base64.
+        assertTrue(body.contains("gpt-image-2.6-flare"), body);
+        assertTrue(body.contains("1536x1024"), body);
+        assertTrue(body.contains("\"high\""), body);
+        assertFalse(body.contains("vivid"), body);
+        assertFalse(body.contains("response_format"), body);
         assertEquals("Bearer test-key", conn.getHeaders().get("Authorization"));
+    }
+
+    @Test
+    void openAiLegacyModelKeepsStyleAndBase64Format() {
+        // A compatible server still speaking the DALL-E dialect.
+        mock(200, "{\"model\":\"dall-e-3\"}");
+        await(ImageGenerator.openai("k").generate(new GenerateImageRequest("a cat")
+                .setModel("dall-e-3").setStyle("vivid")));
+        String body = new String(TestCodenameOneImplementation.getInstance()
+                .getConnection(URL).getOutputData());
+        assertTrue(body.contains("vivid"), body);
+        assertTrue(body.contains("b64_json"), body);
     }
 
     @Test

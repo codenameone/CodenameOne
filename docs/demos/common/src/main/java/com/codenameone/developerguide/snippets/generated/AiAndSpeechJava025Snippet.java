@@ -98,7 +98,7 @@ class AiAndSpeechJava025Snippet {
             token = sessionTokenFromServer;
         }
         LlmClient client = LlmClient.localOpenAiCompatible(
-                "https://api.example.com/ai/v1", token, "gpt-4o-mini");
+                "https://api.example.com/ai/v1", token, "gpt-6-luna");
         // end::ai-and-speech-java-025[]
     }
 

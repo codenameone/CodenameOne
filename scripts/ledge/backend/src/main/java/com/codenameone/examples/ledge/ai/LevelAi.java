@@ -209,7 +209,7 @@ public class LevelAi {
             return "claude-haiku-5-5";
         }
         if ("gemini".equalsIgnoreCase(p)) {
-            return "gemini-2.5-flash";
+            return "gemini-3.5-flash-lite";
         }
         // gpt-4o-mini shuts down on 2027-01-14 (issue #6409).
         return "gpt-6-luna";
