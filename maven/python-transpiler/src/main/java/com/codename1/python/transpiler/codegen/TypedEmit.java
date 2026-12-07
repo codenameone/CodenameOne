@@ -9119,11 +9119,22 @@ final class TypedEmit {
             // where the guess was wrong. yaml's `_analyze_scalar(node.value)`
             // converted a str to a list.
             if (!p.wide() && (!p.equals(in.type(c.args.get(i), cur, sc)) || objectSubst(c.args.get(i))
-                    || in.guessed(c.args.get(i)))) {
+                    || in.guessed(c.args.get(i)) && !checkedSubst(c.args.get(i)))) {
                 return false;
             }
         }
         return true;
+    }
+
+    /// Whether the version of an expression being written holds guess `x`
+    /// as the typed half of a split over it (see [#split]): there its check
+    /// has passed, and it is of the type it was guessed to be. DeltaBlue's
+    /// `self._constraints_consuming(v, recalc)` went through the attribute
+    /// site in both halves, and handed its closure to code that kept it, so
+    /// the closure was made anew every loop.
+    private boolean checkedSubst(Expr x) {
+        E s = leafSubst.get(x);
+        return s != null && !s.t.wide() && !s.t.isObject();
     }
 
     /// Whether the version of an expression being written holds `x` as an
