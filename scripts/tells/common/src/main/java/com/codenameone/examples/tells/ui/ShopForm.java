@@ -48,12 +48,20 @@ public final class ShopForm {
     public static void show() {
         final Form f = Ui.form("Shop", "shop");
         Ui.desktopColumn(f);
-        Ui.back(f, Nav::home);
+        Ui.back(f, () -> {
+            Store.listen(null);
+            Nav.home();
+        });
         final Container body = new Container(BoxLayout.y());
         f.add(body);
+        // Any real-money purchase turns the ads off, as the shop promises.
+        // Restores after a sign-in grant nothing new; the listener is this
+        // screen's alone and is dropped when it is left.
         Store.listen(wallet -> Ui.later(() -> {
             com.codename1.io.Preferences.set("tells.paid", true);
-            reload(body);
+            if (f == CN.getCurrentForm()) {
+                reload(body);
+            }
         }));
         reload(body);
         f.show();

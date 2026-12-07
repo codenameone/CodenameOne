@@ -177,8 +177,15 @@ public class TableEndpoint implements WebSocket {
         out.put("type", "signal");
         out.put("seat", Integer.valueOf(director.seatOf(from)));
         out.put("fromName", name(from));
-        out.put("kind", text(frame.get("kind")));
-        out.put("data", text(frame.get("data")));
+        String kind = text(frame.get("kind"));
+        String data = text(frame.get("data"));
+        // An SDP offer is a few kilobytes; anything far larger is not one,
+        // and is not passed on to a tablemate.
+        if (kind.length() > 16 || data.length() > 16384) {
+            return;
+        }
+        out.put("kind", kind);
+        out.put("data", data);
         hub.send(to, Json.write(out));
     }
 

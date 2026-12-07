@@ -97,6 +97,8 @@ public class RoyaleDirector {
             if (gameOf.containsKey(username)) {
                 resend(username, out);
             } else {
+                // One place to wait at a time: the queue takes them out of a room.
+                leaveWaiting(username);
                 if (lobby.isEmpty()) {
                     lobbyOpenedAt = Clock.now();
                 }
@@ -110,16 +112,24 @@ public class RoyaleDirector {
         deliver(out);
     }
 
-    /// Opens a private table and answers its code.
+    /// Opens a private table and answers its code, or null when the person
+    /// is already seated in a game.
     public String openPrivate(String username, String name) throws IOException {
         RoyaleGame.Out out = new RoyaleGame.Out();
         String code = code();
         synchronized (lock) {
-            leaveWaiting(username);
-            PrivateRoom room = new PrivateRoom(code, username);
-            room.members.put(username, name);
-            rooms.put(code, room);
-            roomFrames(room, out);
+            if (gameOf.containsKey(username)) {
+                // Seated in a game already: a second one would take over their
+                // seat in the first, which then folds them hand after hand.
+                resend(username, out);
+                code = null;
+            } else {
+                leaveWaiting(username);
+                PrivateRoom room = new PrivateRoom(code, username);
+                room.members.put(username, name);
+                rooms.put(code, room);
+                roomFrames(room, out);
+            }
         }
         deliver(out);
         return code;
@@ -131,7 +141,9 @@ public class RoyaleDirector {
         String error = null;
         synchronized (lock) {
             PrivateRoom room = code == null ? null : rooms.get(code);
-            if (room == null) {
+            if (gameOf.containsKey(username)) {
+                error = "Finish the game you are in first";
+            } else if (room == null) {
                 error = "No table with that code";
             } else if (room.members.size() >= com.codenameone.examples.tells.poker.RoyaleRules.TABLE_SIZE) {
                 error = "That table is full";
@@ -336,7 +348,10 @@ public class RoyaleDirector {
         if (out.over || g.over()) {
             games.remove(g.id);
             for (Seated s : g.people()) {
-                gameOf.remove(s.id);
+                // Only if this is still the game they are in.
+                if (gameOf.get(s.id) == g) {
+                    gameOf.remove(s.id);
+                }
             }
         }
     }

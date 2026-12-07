@@ -115,6 +115,14 @@ public class TrainerForm extends PlayForm {
         if (camera) {
             watching = true;
             feed.start(s -> analyzer.sample(s, System.currentTimeMillis()));
+            if (!feed.isAvailable()) {
+                // The camera would not open after all: play on without it
+                // rather than "learning your calm face" forever.
+                watching = false;
+                Ui.toast("The camera is not available. Playing without it.");
+                begin(false);
+                return;
+            }
             preview = feed.preview();
             if (preview != null) {
                 Container corner = FlowLayout.encloseIn(preview);

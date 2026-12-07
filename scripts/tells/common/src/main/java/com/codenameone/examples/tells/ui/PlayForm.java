@@ -178,7 +178,12 @@ public class PlayForm extends Form implements LocalDriver.Screen {
         }
         Button again = new Button("Deal again", "SheetPrimary");
         again.setName("again");
-        again.addActionListener(e -> Runs.play(mode));
+        again.addActionListener(e -> {
+            // The next run is a new form; this one's loop (and, in the
+            // trainer, its camera) must not keep running behind it.
+            stopTable();
+            Runs.play(mode);
+        });
         Button home = new Button("Back to lobby", "SheetLink");
         home.setName("menuFromResult");
         home.addActionListener(e -> {

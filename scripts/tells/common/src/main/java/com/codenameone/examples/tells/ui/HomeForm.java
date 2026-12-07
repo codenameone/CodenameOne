@@ -96,6 +96,14 @@ public final class HomeForm extends Form {
         addShowListener(e -> attract.start());
     }
 
+    /// However the lobby is left -- a menu button, a sign-out, an invitation
+    /// link -- its table stops; showing it again starts it again.
+    @Override
+    protected void deinitialize() {
+        attract.stop();
+        super.deinitialize();
+    }
+
     /// The lobby's table: five characters and a bot in your chair, playing
     /// forever, dealt again whenever somebody takes it all.
     private static TableView attractTable() {

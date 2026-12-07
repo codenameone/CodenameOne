@@ -46,7 +46,7 @@ public final class Store {
         void granted(WalletDto wallet);
     }
 
-    private static Granted listener;
+    private static volatile Granted listener;
 
     private Store() {
     }
@@ -122,8 +122,10 @@ public final class Store {
 
     private static void redeem(ReceiptDto receipt) {
         Api.shop().receipt(receipt, Net.to(wallet -> {
-            if (listener != null) {
-                CN.callSerially(() -> listener.granted(wallet));
+            // Read once: the shop clears the listener when it is left.
+            final Granted l = listener;
+            if (l != null) {
+                CN.callSerially(() -> l.granted(wallet));
             }
         }, (status, message) -> Log.p("Receipt refused: " + status + " " + message)));
     }
