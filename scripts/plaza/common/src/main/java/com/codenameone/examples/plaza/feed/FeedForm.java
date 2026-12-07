@@ -117,6 +117,15 @@ public class FeedForm implements Nav.Home {
     private void populate() {
         final NetworkDto network = Network.get();
         menu.item(FontImage.MATERIAL_DYNAMIC_FEED, "Feed", "home", () -> show(feed));
+        final UserDto self = Session.user();
+        if (self != null) {
+            menu.item(FontImage.MATERIAL_PERSON, "My profile", "profile",
+                    () -> PersonForm.show(form, self.username()));
+            if (Network.graph()) {
+                menu.item(FontImage.MATERIAL_HUB, "My circle", "circle",
+                        () -> CircleForm.show(form, self.username(), self.displayName()));
+            }
+        }
         menu.item(FontImage.MATERIAL_GROUP, "People", "people", () -> PeopleForm.show(form));
         if (network.groups()) {
             menu.item(FontImage.MATERIAL_GROUPS, Network.groupName(), "groups", () -> GroupsForm.show(form));

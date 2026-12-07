@@ -192,7 +192,7 @@ public final class BadgeShelf extends Container {
                 materials[iter] = new Material(Material.Type.PHONG).setTexture(texture)
                         .setColor(0xffffffff).setShininess(48f);
             }
-            camera.setPerspective(30f, 0.1f, 50f).setPosition(0, 0.2f, 6.4f).setTarget(0, 0, 0);
+            camera.setPerspective(30f, 0.1f, 50f).setPosition(0, 0.2f, 5.7f).setTarget(0, 0, 0);
             light.setDirection(-0.4f, -0.6f, -1f).setColor(0xffffffff).setAmbientColor(0xff5a5a66);
         }
 
