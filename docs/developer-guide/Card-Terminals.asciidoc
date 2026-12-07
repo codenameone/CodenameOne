@@ -143,3 +143,14 @@ Network printers need no link at all. `EpsonEposPrinter` prints through ePOS-Pri
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/CardTerminalsJava010Snippet.java[tag=card-terminals-java-010,indent=0]
 ----
+
+=== Smart POS devices
+
+An Android payment device, such as a Sunmi, a PAX or a Zebra handheld, carries its own printer and scanner and a payment app from the acquirer. `SunmiPrinter` prints a `Receipt` on a Sunmi device's built-in printer, and `SunmiScanner` and `DataWedgeScanner` deliver the codes of the built-in scanner of a Sunmi or a Zebra device. Point the DataWedge profile's intent output at the action the scanner listens for, `com.codename1.pos.SCAN` by default, with broadcast delivery. Each reports `isSupported()` as false elsewhere, so one build serves a counter tablet and a handheld.
+
+`IntentPaymentTerminal` hands the payment to the acquirer's app on the same device and reads its answer. Acquirers name the intent action, the extras and the result values differently, so each is a setting: their integration guide gives the names. When the payment app closes without a result after it took over, nobody knows whether the card was charged, and the payment fails with a `TerminalOutcomeUnknownException`.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/CardTerminalsJava011Snippet.java[tag=card-terminals-java-011,indent=0]
+----
