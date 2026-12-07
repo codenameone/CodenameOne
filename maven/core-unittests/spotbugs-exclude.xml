@@ -540,7 +540,14 @@
          answer. Each lives for one request, so the outer reference SpotBugs
          would save is irrelevant; scoped to these classes' anonymous classes. -->
     <Match>
-        <Class name="~com\.codename1\.(payment\.terminal\.(clover\.CloverTerminal|helcim\.HelcimTerminal|paystack\.PaystackTerminal|pinelabs\.PineLabsTerminal|viva\.VivaTerminal)|pos\.PosSession)\$[0-9]+"/>
-        <Bug pattern="SIC_INNER_SHOULD_BE_STATIC_ANON"/>
+        <Bug pattern="SIC_INNER_SHOULD_BE_STATIC_ANON" />
+        <Or>
+            <Class name="com.codename1.payment.terminal.clover.CloverTerminal" />
+            <Class name="com.codename1.payment.terminal.helcim.HelcimTerminal" />
+            <Class name="com.codename1.payment.terminal.paystack.PaystackTerminal" />
+            <Class name="com.codename1.payment.terminal.pinelabs.PineLabsTerminal" />
+            <Class name="com.codename1.payment.terminal.viva.VivaTerminal" />
+            <Class name="com.codename1.pos.PosSession" />
+        </Or>
     </Match>
 </FindBugsFilter>
