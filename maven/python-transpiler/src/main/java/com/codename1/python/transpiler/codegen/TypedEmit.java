@@ -2550,7 +2550,7 @@ final class TypedEmit {
                     returnInt(e, b, ind);
                 }
             } else {
-                b.append("return ").append(conv(expr(v), cur.ret)).append(";\n");
+                b.append("return ").append(conv(top(v), cur.ret)).append(";\n");
             }
             return true;
         }
@@ -4332,6 +4332,50 @@ final class TypedEmit {
         b.append(o).append(" = ").append(t).append(";\n");
         indent(b, ind);
         b.append("}\n");
+    }
+
+    /// `o`, the whole value of a statement (see [#top]), as statements in
+    /// `pre`: each operand after the first is evaluated in a block of its
+    /// own, entered while the operands before it decide nothing. There each
+    /// is the whole of what runs, so its arithmetic is hoisted onto longs
+    /// like a statement's; inside the Java `&&` it would run generic, the
+    /// shape of `return self.cols[r] and self.up[c + r]`.
+    private E boolOpInPre(BoolOp o) {
+        boolean bools = true;
+        for (Expr v : o.values) {
+            Ty t = in.type(v, cur, sc);
+            bools &= t != null && !t.opt && t.k == Ty.K.BOOL;
+        }
+        String t = fresh();
+        int ind = preInd;
+        indent(pre, ind);
+        pre.append(bools ? "boolean " : "Object ").append(t).append(";\n");
+        Expr saved = hoistTop;
+        try {
+            for (int i = 0; i < o.values.size(); i++) {
+                Expr v = o.values.get(i);
+                if (i > 0) {
+                    indent(pre, preInd);
+                    String held = bools ? t : "Py.isTrue(" + t + ")";
+                    pre.append("if (").append(o.isAnd ? held : "!" + held).append(") {\n");
+                    preInd++;
+                }
+                hoistTop = v;
+                E x = expr(v);
+                indent(pre, preInd);
+                // A bool lowered as an object (a split comparison) is
+                // held by its truth, which is its value.
+                pre.append(t).append(" = ").append(!bools ? box(x) : x.t.k == Ty.K.BOOL ? x.c : test(x)).append(";\n");
+            }
+        } finally {
+            hoistTop = saved;
+            while (preInd > ind) {
+                preInd--;
+                indent(pre, preInd);
+                pre.append("}\n");
+            }
+        }
+        return new E(t, bools ? Ty.BOOL : Ty.OBJECT);
     }
 
     /// `e`, the whole value of a statement that does nothing else with an
@@ -6188,6 +6232,9 @@ final class TypedEmit {
             }
             String f = "-".equals(u.op) ? "neg" : "~".equals(u.op) ? "invert" : "pos";
             return new E("Py." + f + "(" + box(o) + ")", Ty.OBJECT);
+        }
+        if (e instanceof BoolOp && pre != null && condDepth == 0 && e == hoistTop) { //NOPMD CompareObjectsWithEquals - identity is meant
+            return boolOpInPre((BoolOp) e);
         }
         if (e instanceof BoolOp) {
             BoolOp o = (BoolOp) e;
