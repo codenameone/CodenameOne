@@ -50,6 +50,10 @@ Choose an Initializr full-stack template or explore Brickyard, a complete game-p
 | --- | --- |
 | <a href="https://www.codenameone.com/developer-guide/lingo-users-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=lingo"><img src="docs/developer-guide/img/lingo-today.png" alt="Lingo learner home with the streak, the daily goal and the course to continue" width="200"></a><br><br>An AI language tutor with word-by-word pronunciation scoring, community courses, video lessons, live WebRTC classes and a Java backend for creator tools and verifiable PDF certificates. | <a href="https://www.codenameone.com/developer-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=ledge#ledge-implementors-guide"><img src="docs/developer-guide/img/ledge-run.png" alt="Ledge platformer gameplay in a hand-drawn world" width="200"></a><br><br>A complete platformer template: a deterministic Java game engine shared with its backend, replay-verified scores, ghosts to race and an editor that proves levels can be completed. |
 
+| [Plaza — Social network](https://www.codenameone.com/developer-guide/plaza-users-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=plaza) |
+| --- |
+| <a href="https://www.codenameone.com/developer-guide/plaza-users-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=plaza"><img src="docs/developer-guide/img/plaza-feed-latest.png" alt="Plaza feed with latest and hot tabs and posts with votes, comments and tags" width="200"></a><br><br>A social network an admin composes without code (microblog, friends feed, pin board or forum) with a CDN-friendly Java backend built to serve a large audience from small hardware. |
+
 [Generate your application](https://www.codenameone.com/initializr/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=template-start) · [Explore the complete templates](https://www.codenameone.com/demos/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=fullstack-samples)
 
 | What do you want to build? | Start here |
