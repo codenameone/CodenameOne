@@ -125,7 +125,7 @@ class ImageGeneratorTest extends UITestBase {
 
     @Test
     void openAiEmptyDataYieldsInvalidRequest() {
-        mock(200, "{\"model\":\"dall-e-3\"}");
+        mock(200, "{\"model\":\"gpt-image-2.6-flare\"}");
         Outcome r = await(ImageGenerator.openai("k").generate(new GenerateImageRequest("a cat")));
         assertNull(r.value);
         assertTrue(r.error instanceof LlmException);
@@ -169,7 +169,7 @@ class ImageGeneratorTest extends UITestBase {
     @Test
     void openAiLegacyModelKeepsStyleAndBase64Format() {
         // A compatible server still speaking the DALL-E dialect.
-        mock(200, "{\"model\":\"dall-e-3\"}");
+        mock(200, "{\"model\":\"gpt-image-2.6-flare\"}");
         await(ImageGenerator.openai("k").generate(new GenerateImageRequest("a cat")
                 .setModel("dall-e-3").setStyle("vivid")));
         String body = new String(TestCodenameOneImplementation.getInstance()
@@ -180,7 +180,7 @@ class ImageGeneratorTest extends UITestBase {
 
     @Test
     void openAiOmitsAuthHeaderWhenKeyBlank() {
-        mock(200, "{\"model\":\"dall-e-3\"}");
+        mock(200, "{\"model\":\"gpt-image-2.6-flare\"}");
         await(ImageGenerator.openai("").generate(new GenerateImageRequest("a cat")));
         TestConnection conn = TestCodenameOneImplementation.getInstance().getConnection(URL);
         assertNotNull(conn);
@@ -190,7 +190,7 @@ class ImageGeneratorTest extends UITestBase {
     void openAiCompatiblePostsToTheGivenRoot() {
         // The chapter tells readers to keep the provider key on their own server
         // and proxy the call, which needs an endpoint other than OpenAI's.
-        mock(200, "{\"model\":\"dall-e-3\"}");
+        mock(200, "{\"model\":\"gpt-image-2.6-flare\"}");
         await(ImageGenerator.openAiCompatible(PROXY_ROOT, "token")
                 .generate(new GenerateImageRequest("a cat")));
 
@@ -202,7 +202,7 @@ class ImageGeneratorTest extends UITestBase {
 
     @Test
     void openAiCompatibleToleratesATrailingSlash() {
-        mock(200, "{\"model\":\"dall-e-3\"}");
+        mock(200, "{\"model\":\"gpt-image-2.6-flare\"}");
         await(ImageGenerator.openAiCompatible(PROXY_ROOT + "/", "token")
                 .generate(new GenerateImageRequest("a cat")));
         assertNotNull(TestCodenameOneImplementation.getInstance().getConnection(PROXY_URL));
@@ -221,7 +221,7 @@ class ImageGeneratorTest extends UITestBase {
 
     @Test
     void openaiStillPostsToOpenAi() {
-        mock(200, "{\"model\":\"dall-e-3\"}");
+        mock(200, "{\"model\":\"gpt-image-2.6-flare\"}");
         await(ImageGenerator.openai("k").generate(new GenerateImageRequest("a cat")));
         assertNotNull(TestCodenameOneImplementation.getInstance().getConnection(URL));
     }

@@ -33,7 +33,7 @@ class ChatRequestBuilderTest {
     @Test
     void buildsRequestWithAllFields() {
         ChatRequest req = ChatRequest.builder()
-                .model("gpt-4o-mini")
+                .model("gpt-6-luna")
                 .addMessage(ChatMessage.system("be terse"))
                 .addMessage(ChatMessage.user("hi"))
                 .temperature(0.7f)
@@ -43,7 +43,7 @@ class ChatRequestBuilderTest {
                 .stopSequences(Arrays.asList("STOP"))
                 .responseFormat(ResponseFormat.JSON_OBJECT)
                 .build();
-        assertEquals("gpt-4o-mini", req.getModel());
+        assertEquals("gpt-6-luna", req.getModel());
         assertEquals(2, req.getMessages().size());
         assertEquals(0.7f, req.getTemperature().floatValue(), 1e-6);
         assertEquals(256, req.getMaxTokens().intValue());
@@ -58,7 +58,7 @@ class ChatRequestBuilderTest {
         // builder rather than a network round-trip.
         assertThrows(IllegalStateException.class, new org.junit.jupiter.api.function.Executable() {
             public void execute() throws Throwable {
-                ChatRequest.builder().model("gpt-4o-mini").build();
+                ChatRequest.builder().model("gpt-6-luna").build();
             }
         });
     }
@@ -66,7 +66,7 @@ class ChatRequestBuilderTest {
     @Test
     void toBuilderRoundTripsAllFields() {
         ChatRequest original = ChatRequest.builder()
-                .model("gpt-4o-mini")
+                .model("gpt-6-luna")
                 .addMessage(ChatMessage.user("hello"))
                 .temperature(0.5f)
                 .maxTokens(100)
