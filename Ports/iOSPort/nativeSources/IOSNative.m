@@ -3501,6 +3501,7 @@ void com_codename1_impl_ios_IOSNative_setMacWindowUndecorated___boolean(CN1_THRE
  * handler, so the Java side answers only "asked" and reads the state again later. */
 #if TARGET_OS_OSX
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <CoreServices/CoreServices.h>
 #endif
 
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isDefaultHandlerSupported___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
@@ -3550,6 +3551,29 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_setDefaultHandlerFor___java_lang_S
         NSURL *mine = [[NSBundle mainBundle] bundleURL];
         if (type == nil || mine == nil) {
             return JAVA_FALSE;
+        }
+        /* What macOS does here, measured against the two APIs:
+         * - NSWorkspace setDefaultApplicationAtURL:toOpenContentType: (macOS 12+) presents
+         *   its own "change the default app?" confirmation for EVERY call, so asking for
+         *   twelve types was twelve system dialogs in a row.
+         *   setDefaultApplicationAtURL:toOpenContentTypeOfFileAtURL: is the same per-type
+         *   prompt keyed by a file instead of a type, so it is no better.
+         * - LSSetDefaultRoleHandlerForContentType (deprecated in macOS 12 but still
+         *   honoured) changes the handler synchronously and shows nothing.
+         * The app asks the person first, in its own checklist, so that is the ONE
+         * confirmation; the silent call is tried first and NSWorkspace (one prompt for
+         * this type) only when Launch Services refuses it. */
+        NSString *bundleId = [[NSBundle mainBundle] bundleIdentifier];
+        if (bundleId != nil) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+            OSStatus status = LSSetDefaultRoleHandlerForContentType((__bridge CFStringRef)identifier,
+                kLSRolesAll, (__bridge CFStringRef)bundleId);
+#pragma clang diagnostic pop
+            if (status == noErr) {
+                return JAVA_TRUE;
+            }
+            NSLog(@"Codename One: Launch Services refused %@ (%d), asking through NSWorkspace", identifier, (int)status);
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             [[NSWorkspace sharedWorkspace] setDefaultApplicationAtURL:mine toOpenContentType:type

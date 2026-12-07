@@ -24,24 +24,43 @@ package com.codenameone.office;
 
 import com.codename1.io.Preferences;
 import com.codename1.ui.CN;
+import com.codename1.ui.CheckBox;
+import com.codename1.ui.Command;
+import com.codename1.ui.Container;
+import com.codename1.ui.Dialog;
+import com.codename1.ui.Form;
+import com.codename1.ui.TextArea;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.layouts.BoxLayout;
 import com.codenameone.office.commands.Ask;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/// Offers to make Codename One Office the default app for the formats it edits: once on a
+/// Offers to make Codename One Office the default app for the office formats: once on a
 /// desktop's first launch, and whenever the person opens Default App in the Office menu.
 ///
-/// The formats are named by uniform type identifier, the same identifiers the macOS build
-/// declares in `CFBundleDocumentTypes` (`codenameone_settings.properties`); `DefaultAppsTest`
-/// fails when the two drift apart. A platform without the API is never asked anything.
+/// The offer is ONE in-app checklist -- Documents, Spreadsheets and Presentations checked,
+/// Markdown unchecked -- and only the checked groups' types this app does not already open
+/// are sent to the system, which on macOS changes them without a dialog of its own (see
+/// `setDefaultHandlerFor` in `IOSNative.m`). Plain text, HTML, CSV, RTF and the image formats
+/// are never offered: the plist ranks them Alternate, so the app is listed in Open With and
+/// nothing more. `DefaultAppsTest` fails when the groups and the plist drift apart.
 public final class DefaultApps {
     /// Set once the launch offer was answered with Make Default or Don't Ask Again.
     static final String NEVER_KEY = "office.defaultApp.dontAsk";
     static final String TITLE = "Default App";
 
-    /// What the operating system can do; the real one is `CN`, tests install a fake.
+    /// What the operating system and the person can do; the real one is `CN` and a dialog,
+    /// tests install a fake.
     public interface Platform {
+        /// Whether this is a desktop, where the launch offer is made.
+        ///
+        /// #### Returns
+        ///
+        /// true on a desktop
+        boolean desktop();
+
         /// Whether default-handler requests are possible here.
         ///
         /// #### Returns
@@ -70,21 +89,37 @@ public final class DefaultApps {
         ///
         /// true when the request was made
         boolean makeDefault(String[] utis);
+
+        /// Shows the checklist.
+        ///
+        /// #### Parameters
+        ///
+        /// - `text`: the explanation above it
+        /// - `groups`: the groups listed
+        /// - `checked`: in, the preselection; out, what the person left checked
+        /// - `actions`: the buttons; Cancel is added after them
+        ///
+        /// #### Returns
+        ///
+        /// the index of the action pressed, -1 for Cancel
+        int choose(String text, Group[] groups, boolean[] checked, String[] actions);
     }
 
-    /// One format the app edits, as the Settings list shows it.
-    public static final class Format {
+    /// One checkbox of the offer: a kind of file and the types it stands for.
+    public static final class Group {
         private final String label;
-        private final String uti;
         private final String extensions;
+        private final String[] utis;
+        private final boolean preselected;
 
-        Format(String label, String uti, String extensions) {
+        Group(String label, String extensions, boolean preselected, String... utis) {
             this.label = label;
-            this.uti = uti;
             this.extensions = extensions;
+            this.preselected = preselected;
+            this.utis = utis;
         }
 
-        /// The format's name.
+        /// The group's name.
         ///
         /// #### Returns
         ///
@@ -93,16 +128,7 @@ public final class DefaultApps {
             return label;
         }
 
-        /// The format's uniform type identifier.
-        ///
-        /// #### Returns
-        ///
-        /// the identifier
-        public String getUti() {
-            return uti;
-        }
-
-        /// The file extensions, comma separated, as shown to the person.
+        /// The extensions, comma separated, as shown to the person.
         ///
         /// #### Returns
         ///
@@ -110,32 +136,43 @@ public final class DefaultApps {
         public String getExtensions() {
             return extensions;
         }
+
+        /// The uniform type identifiers this checkbox requests.
+        ///
+        /// #### Returns
+        ///
+        /// a fresh array
+        public String[] getUtis() {
+            String[] out = new String[utis.length];
+            System.arraycopy(utis, 0, out, 0, utis.length);
+            return out;
+        }
+
+        /// Whether the checkbox starts checked.
+        ///
+        /// #### Returns
+        ///
+        /// true for the office formats
+        public boolean isPreselected() {
+            return preselected;
+        }
     }
 
-    private static final Format[] FORMATS = {
-        new Format("Word document", "org.openxmlformats.wordprocessingml.document", "docx"),
-        new Format("Word macro document", "org.openxmlformats.wordprocessingml.document.macroenabled", "docm"),
-        new Format("Word template", "org.openxmlformats.wordprocessingml.template", "dotx"),
-        new Format("Word 97-2003 document", "com.microsoft.word.doc", "doc"),
-        new Format("OpenDocument text", "org.oasis-open.opendocument.text", "odt"),
-        new Format("Rich text", "public.rtf", "rtf"),
-        new Format("Plain text", "public.plain-text", "txt"),
-        new Format("Markdown", "net.daringfireball.markdown", "md, markdown"),
-        new Format("AsciiDoc", "org.asciidoc.asciidoc", "adoc, asciidoc"),
-        new Format("LaTeX", "org.tug.tex", "tex, latex"),
-        new Format("HTML", "public.html", "html, htm"),
-        new Format("Excel workbook", "org.openxmlformats.spreadsheetml.sheet", "xlsx"),
-        new Format("Excel macro workbook", "org.openxmlformats.spreadsheetml.sheet.macroenabled", "xlsm"),
-        new Format("Excel 97-2003 workbook", "com.microsoft.excel.xls", "xls"),
-        new Format("OpenDocument spreadsheet", "org.oasis-open.opendocument.spreadsheet", "ods"),
-        new Format("Comma-separated values", "public.comma-separated-values-text", "csv"),
-        new Format("Tab-separated values", "public.tab-separated-values-text", "tsv"),
-        new Format("PowerPoint presentation", "org.openxmlformats.presentationml.presentation", "pptx"),
-        new Format("PowerPoint macro presentation", "org.openxmlformats.presentationml.presentation.macroenabled",
-                "pptm"),
-        new Format("PowerPoint 97-2003 presentation", "com.microsoft.powerpoint.ppt", "ppt"),
-        new Format("OpenDocument presentation", "org.oasis-open.opendocument.presentation", "odp"),
-        new Format("Codename One Office file", "com.codenameone.office.document", "cn1office"),
+    private static final Group[] GROUPS = {
+        new Group("Documents", "docx, doc, odt", true,
+                "org.openxmlformats.wordprocessingml.document",
+                "org.openxmlformats.wordprocessingml.document.macroenabled",
+                "org.openxmlformats.wordprocessingml.template",
+                "com.microsoft.word.doc", "org.oasis-open.opendocument.text"),
+        new Group("Spreadsheets", "xlsx, xls, ods", true,
+                "org.openxmlformats.spreadsheetml.sheet",
+                "org.openxmlformats.spreadsheetml.sheet.macroenabled",
+                "com.microsoft.excel.xls", "org.oasis-open.opendocument.spreadsheet"),
+        new Group("Presentations", "pptx, ppt, odp", true,
+                "org.openxmlformats.presentationml.presentation",
+                "org.openxmlformats.presentationml.presentation.macroenabled",
+                "com.microsoft.powerpoint.ppt", "org.oasis-open.opendocument.presentation"),
+        new Group("Markdown", "md", false, "net.daringfireball.markdown"),
     };
 
     private static Platform platform;
@@ -143,14 +180,14 @@ public final class DefaultApps {
     private DefaultApps() {
     }
 
-    /// The formats offered, in the order they are listed.
+    /// The groups offered, in the order they are listed.
     ///
     /// #### Returns
     ///
     /// a fresh array
-    public static Format[] formats() {
-        Format[] out = new Format[FORMATS.length];
-        System.arraycopy(FORMATS, 0, out, 0, FORMATS.length);
+    public static Group[] groups() {
+        Group[] out = new Group[GROUPS.length];
+        System.arraycopy(GROUPS, 0, out, 0, GROUPS.length);
         return out;
     }
 
@@ -169,6 +206,11 @@ public final class DefaultApps {
         }
         return new Platform() {
             @Override
+            public boolean desktop() {
+                return CN.isDesktop();
+            }
+
+            @Override
             public boolean supported() {
                 return CN.isDefaultHandlerSupported();
             }
@@ -182,58 +224,81 @@ public final class DefaultApps {
             public boolean makeDefault(String[] utis) {
                 return CN.setDefaultHandler(utis);
             }
+
+            @Override
+            public int choose(String text, Group[] groups, boolean[] checked, String[] actions) {
+                return showChecklist(text, groups, checked, actions);
+            }
         };
     }
 
-    /// The formats this app is not yet the default for.
-    ///
-    /// #### Returns
-    ///
-    /// those formats, empty when it opens all of them or the platform cannot tell
-    public static List<Format> notDefault() {
-        List<Format> out = new ArrayList<Format>();
-        Platform p = platform();
-        if (!p.supported()) {
-            return out;
-        }
-        for (Format f : FORMATS) {
-            if (!p.isDefault(f.uti)) {
-                out.add(f);
+    // whether every type of the group already opens here
+    private static boolean isMine(Platform p, Group g) {
+        for (String u : g.utis) {
+            if (!p.isDefault(u)) {
+                return false;
             }
         }
-        return out;
+        return true;
     }
 
-    /// Whether the launch offer should be shown: a supporting platform, the person never
-    /// settled it, and some format still opens elsewhere.
+    /// Whether the launch offer should be shown: a desktop that supports it, the person never
+    /// settled it, and a preselected group still opens elsewhere.
     ///
     /// #### Returns
     ///
     /// true to offer
     public static boolean shouldOfferOnLaunch() {
-        return !Preferences.get(NEVER_KEY, false) && !notDefault().isEmpty();
+        Platform p = platform();
+        if (!p.desktop() || !p.supported() || Preferences.get(NEVER_KEY, false)) {
+            return false;
+        }
+        for (Group g : GROUPS) {
+            if (g.preselected && !isMine(p, g)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Makes the launch offer once `form` has finished showing. The first version asked from a
+    /// `callSerially` issued right after `show()`, which runs while the form's entrance
+    /// transition can still be in flight, and a dialog started then competes with the form for
+    /// being current -- natively the offer never appeared The show listener fires after the
+    /// transition, so the dialog opens over a settled form.
+    ///
+    /// #### Parameters
+    ///
+    /// - `form`: the first form of the launch
+    public static void offerWhenShown(final Form form) {
+        if (form == null || !shouldOfferOnLaunch()) {
+            return;
+        }
+        if (CN.getCurrentForm() == form && !com.codename1.ui.Display.getInstance().isInTransition()) {
+            // already settled: its show listeners have fired and will not fire again
+            CN.callSerially(DefaultApps::offerOnLaunch);
+            return;
+        }
+        final ActionListener[] once = new ActionListener[1];
+        once[0] = e -> {
+            form.removeShowListener(once[0]);
+            CN.callSerially(DefaultApps::offerOnLaunch);
+        };
+        form.addShowListener(once[0]);
     }
 
     /// Shows the launch offer when `shouldOfferOnLaunch()` says so. Make Default and Don't Ask
-    /// Again settle it for good; dismissing it asks again on the next launch.
+    /// Again settle it for good; Cancel asks again on the next launch.
     public static void offerOnLaunch() {
         if (!shouldOfferOnLaunch()) {
             return;
         }
-        List<Format> missing = notDefault();
-        int answer = Ask.pick(TITLE, "Open " + describe(missing)
-                + " with Codename One Office? You can change this later in Default App, in the Office menu.",
-                new String[] {"Make Default", "Don't Ask Again"});
-        if (answer == 0) {
-            Preferences.set(NEVER_KEY, true);
-            makeDefault(missing);
-        } else if (answer == 1) {
-            Preferences.set(NEVER_KEY, true);
-        }
+        ask("Open these files with Codename One Office? You can change this later in Default App, "
+                + "in the Office menu.", new String[] {"Make Default", "Don't Ask Again"}, true);
     }
 
-    /// The Settings entry: lists every format with whether this app opens it, and offers to
-    /// take the rest. Available however the launch offer was answered.
+    /// The Default App menu entry: the same checklist, available however the launch offer was
+    /// answered.
     public static void showSettings() {
         Platform p = platform();
         if (!p.supported()) {
@@ -241,44 +306,77 @@ public final class DefaultApps {
                     + "Choose Codename One Office in the system's Open With settings instead.");
             return;
         }
-        StringBuilder text = new StringBuilder();
-        List<Format> missing = new ArrayList<Format>();
-        for (Format f : FORMATS) {
-            boolean mine = p.isDefault(f.uti);
-            if (!mine) {
-                missing.add(f);
-            }
-            text.append(f.label).append(" (").append(f.extensions).append("): ")
-                    .append(mine ? "Codename One Office" : "another app").append('\n');
+        boolean all = true;
+        for (Group g : GROUPS) {
+            all &= isMine(p, g);
         }
-        if (missing.isEmpty()) {
-            Ask.tell(TITLE, text.append("Codename One Office opens all of these.").toString());
+        if (all) {
+            Ask.tell(TITLE, "Codename One Office already opens all of these.");
             return;
         }
-        if (Ask.pick(TITLE, text.toString(), new String[] {"Make Default for All"}) == 0) {
-            makeDefault(missing);
-        }
+        ask("Open these files with Codename One Office:", new String[] {"Make Default"}, false);
     }
 
-    private static void makeDefault(List<Format> formats) {
-        String[] utis = new String[formats.size()];
-        for (int i = 0; i < utis.length; i++) {
-            utis[i] = formats.get(i).uti;
+    private static void ask(String text, String[] actions, boolean launch) {
+        Platform p = platform();
+        boolean[] checked = new boolean[GROUPS.length];
+        for (int i = 0; i < GROUPS.length; i++) {
+            checked[i] = GROUPS[i].preselected && !isMine(p, GROUPS[i]);
         }
-        platform().makeDefault(utis);
-    }
-
-    private static String describe(List<Format> formats) {
-        if (formats.size() > 4) {
-            return "Word, Excel, PowerPoint, OpenDocument, Markdown and other documents";
-        }
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < formats.size(); i++) {
-            if (i > 0) {
-                sb.append(i == formats.size() - 1 ? " and " : ", ");
+        int answer = p.choose(text, groups(), checked, actions);
+        if (answer == 0) {
+            if (launch) {
+                Preferences.set(NEVER_KEY, true);
             }
-            sb.append(formats.get(i).label).append(" files");
+            List<String> utis = new ArrayList<String>();
+            for (int i = 0; i < GROUPS.length; i++) {
+                if (!checked[i]) {
+                    continue;
+                }
+                for (String u : GROUPS[i].utis) {
+                    // a type already ours is never sent: each one sent may cost a system prompt
+                    if (!p.isDefault(u)) {
+                        utis.add(u);
+                    }
+                }
+            }
+            if (!utis.isEmpty()) {
+                p.makeDefault(utis.toArray(new String[utis.size()]));
+            }
+        } else if (answer == 1 && launch) {
+            Preferences.set(NEVER_KEY, true);
         }
-        return sb.toString();
+    }
+
+    private static int showChecklist(String text, Group[] groups, boolean[] checked, String[] actions) {
+        Container body = new Container(BoxLayout.y());
+        TextArea t = new TextArea(text);
+        t.setUIID("DialogBody");
+        t.setEditable(false);
+        t.setFocusable(false);
+        t.setGrowByContent(true);
+        body.add(t);
+        CheckBox[] boxes = new CheckBox[groups.length];
+        for (int i = 0; i < groups.length; i++) {
+            boxes[i] = new CheckBox(groups[i].label + " (" + groups[i].extensions + ")");
+            boxes[i].setSelected(checked[i]);
+            boxes[i].setName("defaultApp-" + groups[i].label);
+            body.add(boxes[i]);
+        }
+        Command[] cmds = new Command[actions.length + 1];
+        for (int i = 0; i < actions.length; i++) {
+            cmds[i] = new Command(actions[i]);
+        }
+        cmds[actions.length] = new Command("Cancel");
+        Command c = Dialog.show(TITLE, body, cmds);
+        for (int i = 0; i < groups.length; i++) {
+            checked[i] = boxes[i].isSelected();
+        }
+        for (int i = 0; i < actions.length; i++) {
+            if (c == cmds[i]) { //NOPMD CompareObjectsWithEquals - the command the dialog returned
+                return i;
+            }
+        }
+        return -1;
     }
 }

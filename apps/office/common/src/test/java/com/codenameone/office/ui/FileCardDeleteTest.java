@@ -42,7 +42,13 @@ public class FileCardDeleteTest {
     @Test
     public void deleteIsInsideTheCardAndDeletes() {
         Button lead = new Button();
-        Container card = new Container(BoxLayout.y());
+        // the card as the theme styles it: FileCard has margin 0 3mm 3mm 0, the gap between
+        // cards. The old test used a bare container with no margin, where the layer bounds and
+        // the card bounds coincide, so it could not see the icon fall into that gap.
+        Container card = new Container(BoxLayout.y(), "FileCard");
+        card.getAllStyles().setMarginUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
+        card.getAllStyles().setMargin(0, 3, 0, 3);
+        card.getAllStyles().setPadding(0, 0, 0, 0);
         card.add(new Label("picture"));
         card.add(new Label("title"));
         card.add(new Label("Edited just now"));
@@ -51,8 +57,9 @@ public class FileCardDeleteTest {
         Button delete = new Button("X");
         Container both = HomeScreen.withDelete(card, delete);
 
+        // laid out as the Recent row lays cards out, at its preferred size in a flow
         Form f = new Form(new BorderLayout());
-        f.add(BorderLayout.NORTH, both);
+        f.add(BorderLayout.NORTH, com.codename1.ui.layouts.FlowLayout.encloseIn(both));
         f.show();
         f.revalidate();
 
@@ -60,7 +67,9 @@ public class FileCardDeleteTest {
         int cardRight = card.getAbsoluteX() + card.getWidth();
         assertTrue(delete.getAbsoluteY() >= card.getAbsoluteY(), "delete above the card");
         assertTrue(delete.getAbsoluteY() + delete.getHeight() <= cardBottom, "delete below the card");
+        assertTrue(delete.getAbsoluteX() >= card.getAbsoluteX(), "delete left of the card");
         assertTrue(delete.getAbsoluteX() + delete.getWidth() <= cardRight, "delete right of the card");
+        assertTrue(card.getHeight() > 0 && delete.getHeight() > 0, "laid out for real");
 
         int x = delete.getAbsoluteX() + delete.getWidth() / 2;
         int y = delete.getAbsoluteY() + delete.getHeight() / 2;

@@ -162,21 +162,15 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 }
                 showFiles();
                 externalOpens.ready();
-                offerDefaultApp();
+                DefaultApps.offerWhenShown(CN.getCurrentForm());
             });
             return;
         }
         showFiles();
         externalOpens.ready();
-        offerDefaultApp();
-    }
-
-    // a desktop asks once to open the formats the app edits; Default App in the Office menu
-    // offers it again whenever the person wants. After the first form, so it opens over it.
-    private static void offerDefaultApp() {
-        if (CN.isDesktop()) {
-            CN.callSerially(DefaultApps::offerOnLaunch);
-        }
+        // a desktop asks once to open the office formats, after the first form has settled;
+        // Default App in the Office menu offers it again whenever the person wants
+        DefaultApps.offerWhenShown(CN.getCurrentForm());
     }
 
     private static final String SERVER = "server";

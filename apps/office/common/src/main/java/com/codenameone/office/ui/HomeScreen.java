@@ -406,6 +406,15 @@ public final class HomeScreen {
         Container c = new Container(layers);
         c.add(fileCard);
         c.add(delete);
+        // The card UIID carries the gap between cards as a margin (FileCard: 0 3mm 3mm 0).
+        // Inside a LayeredLayout that margin sits between the card and the layer bounds, so an
+        // icon pinned to the layer's bottom right landed in the gap, below the card. The gap
+        // moves to the wrapper and the card fills it, so the corner is the card's own.
+        com.codename1.ui.plaf.Style cs = fileCard.getUnselectedStyle();
+        c.getAllStyles().setMarginUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_PIXELS);
+        c.getAllStyles().setMargin(cs.getMarginTop(), cs.getMarginBottom(),
+                cs.getMarginLeftNoRTL(), cs.getMarginRightNoRTL());
+        fileCard.getAllStyles().setMargin(0, 0, 0, 0);
         // pinned to the bottom right at its own size, so it covers nothing else of the card
         layers.setInsets(delete, "auto 0 0 auto");
         return c;

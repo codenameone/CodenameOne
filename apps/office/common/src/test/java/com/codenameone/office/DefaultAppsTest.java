@@ -24,6 +24,10 @@ package com.codenameone.office;
 
 import com.codename1.io.Preferences;
 import com.codename1.testing.junit.CodenameOneTest;
+import com.codename1.ui.CN;
+import com.codename1.ui.Display;
+import com.codename1.ui.Form;
+import com.codename1.ui.layouts.BorderLayout;
 import com.codenameone.office.commands.Ask;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,25 +41,37 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/// The default-app offer: asked once on launch until settled, never on a platform without the
-/// API, always reachable from Settings, and naming exactly the types the macOS build declares.
+/// The default-app offer: one checklist of the office formats, asked once on a desktop's
+/// launch until settled, never on a platform without the API, and naming exactly the types the
+/// macOS build ranks Default.
 @CodenameOneTest
 public class DefaultAppsTest {
     private final Set<String> defaults = new HashSet<String>();
     private final List<String> requested = new ArrayList<String>();
-    private final List<String> asked = new ArrayList<String>();
+    private final List<boolean[]> offered = new ArrayList<boolean[]>();
+    private final List<Form> askedOver = new ArrayList<Form>();
     private final List<String> told = new ArrayList<String>();
     private boolean supported = true;
+    private boolean desktop = true;
     private int answer = -1;
+    private boolean[] tick;
+    private int requests;
 
     @BeforeEach
     public void install() {
         Preferences.delete(DefaultApps.NEVER_KEY);
         DefaultApps.setPlatform(new DefaultApps.Platform() {
+            @Override
+            public boolean desktop() {
+                return desktop;
+            }
+
             @Override
             public boolean supported() {
                 return supported;
@@ -68,10 +84,21 @@ public class DefaultAppsTest {
 
             @Override
             public boolean makeDefault(String[] utis) {
+                requests++;
                 for (String u : utis) {
                     requested.add(u);
                 }
                 return true;
+            }
+
+            @Override
+            public int choose(String text, DefaultApps.Group[] groups, boolean[] checked, String[] actions) {
+                offered.add(checked.clone());
+                askedOver.add(CN.getCurrentForm());
+                if (tick != null) {
+                    System.arraycopy(tick, 0, checked, 0, checked.length);
+                }
+                return answer;
             }
         });
         Ask.setAnswers(new Ask.Answers() {
@@ -82,8 +109,7 @@ public class DefaultAppsTest {
 
             @Override
             public int choice(String title, String[] labels) {
-                asked.add(title);
-                return answer;
+                return -1;
             }
 
             @Override
@@ -100,73 +126,157 @@ public class DefaultAppsTest {
         Preferences.delete(DefaultApps.NEVER_KEY);
     }
 
+    private static List<String> utis(String... groups) {
+        List<String> out = new ArrayList<String>();
+        for (DefaultApps.Group g : DefaultApps.groups()) {
+            for (String name : groups) {
+                if (name.equals(g.getLabel())) {
+                    for (String u : g.getUtis()) {
+                        out.add(u);
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
     @Test
-    public void unsupportedPlatformIsNeverAsked() {
+    public void oneChecklistOfficeFormatsPreselectedMarkdownNot() {
+        answer = 0;
+        DefaultApps.offerOnLaunch();
+        assertEquals(1, offered.size());
+        assertArrayEquals(new boolean[] {true, true, true, false}, offered.get(0));
+        assertEquals(1, requests, "one request for everything checked, not one per group");
+        assertEquals(utis("Documents", "Spreadsheets", "Presentations"), requested);
+        for (String never : new String[] {"public.plain-text", "public.html", "public.svg-image",
+                "public.comma-separated-values-text", "public.rtf", "net.daringfireball.markdown"}) {
+            assertFalse(requested.contains(never), never + " must not be requested by default");
+        }
+    }
+
+    @Test
+    public void markdownOnlyWhenTheUserTicksIt() {
+        answer = 0;
+        tick = new boolean[] {false, false, false, true};
+        DefaultApps.showSettings();
+        assertEquals(utis("Markdown"), requested);
+    }
+
+    @Test
+    public void typesAlreadyOursAreNotRequestedAgain() {
+        defaults.addAll(utis("Documents"));
+        defaults.add("com.microsoft.excel.xls");
+        answer = 0;
+        DefaultApps.offerOnLaunch();
+        assertArrayEquals(new boolean[] {false, true, true, false}, offered.get(0),
+                "a group that is already ours starts unchecked");
+        assertFalse(requested.contains("com.microsoft.excel.xls"));
+        assertEquals(utis("Spreadsheets", "Presentations").size() - 1, requested.size());
+    }
+
+    @Test
+    public void unsupportedOrNonDesktopIsNeverAsked() {
+        desktop = false;
+        assertFalse(DefaultApps.shouldOfferOnLaunch());
+        desktop = true;
         supported = false;
         assertFalse(DefaultApps.shouldOfferOnLaunch());
         DefaultApps.offerOnLaunch();
-        assertTrue(asked.isEmpty());
         DefaultApps.showSettings();
+        assertTrue(offered.isEmpty());
         assertEquals(1, told.size(), "Settings explains instead of offering");
-        assertTrue(requested.isEmpty());
     }
 
     @Test
-    public void dismissingAsksAgainNextLaunch() {
+    public void cancelAsksAgainDontAskAgainIsFinal() {
         answer = -1;
         DefaultApps.offerOnLaunch();
-        assertEquals(1, asked.size());
-        assertTrue(requested.isEmpty());
         assertTrue(DefaultApps.shouldOfferOnLaunch());
-    }
-
-    @Test
-    public void dontAskAgainIsFinalButSettingsStillWorks() {
         answer = 1;
         DefaultApps.offerOnLaunch();
+        assertFalse(DefaultApps.shouldOfferOnLaunch());
+        DefaultApps.offerOnLaunch();
+        assertEquals(2, offered.size());
         assertTrue(requested.isEmpty());
-        assertFalse(DefaultApps.shouldOfferOnLaunch());
-        DefaultApps.offerOnLaunch();
-        assertEquals(1, asked.size(), "not offered a second time");
-        answer = 0;
-        DefaultApps.showSettings();
-        assertEquals(DefaultApps.formats().length, requested.size());
     }
 
     @Test
-    public void makeDefaultRequestsOnlyTheMissingTypesOnce() {
-        defaults.add("public.plain-text");
-        answer = 0;
-        DefaultApps.offerOnLaunch();
-        assertEquals(DefaultApps.formats().length - 1, requested.size());
-        assertFalse(requested.contains("public.plain-text"));
-        assertFalse(DefaultApps.shouldOfferOnLaunch());
+    public void notOfferedWhenTheOfficeFormatsAreAlreadyOurs() {
+        defaults.addAll(utis("Documents", "Spreadsheets", "Presentations"));
+        assertFalse(DefaultApps.shouldOfferOnLaunch(), "Markdown alone never triggers the launch offer");
     }
 
+    // the launch path itself: on a desktop, once the first form is up, the checklist opens
+    // over that form -- the old launch hook was gated on CN.isDesktop(), which no test could
+    // reach, so nothing ever proved the offer is actually made
     @Test
-    public void notOfferedWhenAlreadyDefaultForEverything() {
-        for (DefaultApps.Format f : DefaultApps.formats()) {
-            defaults.add(f.getUti());
+    public void launchOfferOpensOverTheFirstForm() throws Exception {
+        final Form[] home = new Form[1];
+        onEdt(() -> {
+            home[0] = new Form("Office", new BorderLayout());
+            home[0].show();
+            DefaultApps.offerWhenShown(home[0]);
+        });
+        for (int i = 0; i < 50 && offered.isEmpty(); i++) {
+            onEdt(() -> {
+            });
+            Thread.sleep(20);
         }
-        assertFalse(DefaultApps.shouldOfferOnLaunch());
-        DefaultApps.showSettings();
-        assertTrue(asked.isEmpty());
-        assertEquals(1, told.size());
+        assertEquals(1, offered.size(), "the launch offer was never made");
+        assertSame(home[0], askedOver.get(0));
+        desktop = false;
+        Preferences.delete(DefaultApps.NEVER_KEY);
+        onEdt(() -> DefaultApps.offerWhenShown(home[0]));
+        Thread.sleep(100);
+        onEdt(() -> {
+        });
+        assertEquals(1, offered.size(), "a device is never asked");
+    }
+
+    private static void onEdt(Runnable r) {
+        if (CN.isEdt()) {
+            r.run();
+        } else {
+            Display.getInstance().callSeriallyAndWait(r);
+        }
     }
 
     @Test
-    public void everyFormatIsDeclaredInTheMacPlist() throws Exception {
+    public void plistRanksOfficeFormatsDefaultAndTheRestAlternate() throws Exception {
         String settings = new String(Files.readAllBytes(new File("codenameone_settings.properties").toPath()),
                 StandardCharsets.UTF_8);
         int at = settings.indexOf("codename1.arg.macos.plistInject=");
         assertTrue(at >= 0);
         String plist = settings.substring(at, settings.indexOf('\n', at));
-        assertTrue(plist.contains("<key>LSItemContentTypes</key>"));
-        assertTrue(plist.contains("<key>UTImportedTypeDeclarations</key>"));
-        assertTrue(plist.contains("<key>UTExportedTypeDeclarations</key>"));
-        assertTrue(plist.contains("<string>Default</string>"), "edited formats rank Default");
-        for (DefaultApps.Format f : DefaultApps.formats()) {
-            assertTrue(plist.contains("<string>" + f.getUti() + "</string>"), f.getUti() + " not declared");
+        String[] dicts = plist.split("<dict>");
+        for (DefaultApps.Group g : DefaultApps.groups()) {
+            for (String u : g.getUtis()) {
+                String rank = rankOf(dicts, u);
+                if (g.isPreselected()) {
+                    assertEquals("Default", rank, u);
+                } else {
+                    assertEquals("Alternate", rank, u + " is opt-in, so Open With only");
+                }
+            }
         }
+        for (String u : new String[] {"public.plain-text", "public.html", "public.svg-image", "public.rtf",
+                "public.comma-separated-values-text", "com.adobe.photoshop-image",
+                "com.bohemiancoding.sketch.drawing", "com.apple.iwork.keynote.key"}) {
+            assertEquals("Alternate", rankOf(dicts, u), u);
+        }
+    }
+
+    private static String rankOf(String[] dicts, String uti) {
+        String found = null;
+        for (String d : dicts) {
+            if (d.contains("<string>" + uti + "</string>") && d.contains("CFBundleTypeRole")) {
+                int r = d.indexOf("<key>LSHandlerRank</key><string>");
+                String rank = d.substring(r + 32, d.indexOf('<', r + 32));
+                assertTrue(found == null, uti + " declared twice");
+                found = rank;
+            }
+        }
+        assertTrue(found != null, uti + " not declared");
+        return found;
     }
 }
