@@ -139,6 +139,10 @@ public final class Typed {
     /// `len(s)`: code points, which Java's UTF-16 length overcounts by one
     /// per surrogate pair.
     public static long slen(String s) {
+        PyStr.Count last = PyStr.lastCount;
+        if (last != null && last.s == s) { //NOPMD CompareObjectsWithEquals - identity is meant
+            return s.length() - last.n;
+        }
         // codePointCount counts a lone surrogate as one, as Python does, and
         // on ParparVM answers a Latin-1 string without reading it; a wide
         // string a decoder made has its count in PyStr's cache.
@@ -885,7 +889,21 @@ public final class Typed {
     }
 
     public static String sat(String s, long i) {
-        if (i >= 0 && i < s.length() && PyStr.surrogates(s) == 0) {
+        int len = s.length();
+        if (i >= 0 && i < len) {
+            // PyStr's last entry read in place: a lexer's s[i] per character
+            // otherwise paid two calls deep for the same identity test.
+            PyStr.Count last = PyStr.lastCount;
+            if (last != null && last.s == s && last.n == 0) { //NOPMD CompareObjectsWithEquals - identity is meant
+                char c = s.charAt((int) i);
+                String r = c < 256 ? CHARS[c] : null;
+                if (r != null) {
+                    return r;
+                }
+                return ch(c);
+            }
+        }
+        if (i >= 0 && i < len && PyStr.surrogates(s) == 0) {
             return ch(s.charAt((int) i));
         }
         return asStr(Py.getitem(s, Long.valueOf(i)));

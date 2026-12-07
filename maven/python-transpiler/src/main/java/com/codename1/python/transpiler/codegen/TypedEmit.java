@@ -2424,6 +2424,12 @@ final class TypedEmit {
             indent(b, ind);
             if (v instanceof Call && e.c.matches("[A-Za-z_][A-Za-z0-9_.<>]*\\(.*\\)")) {
                 b.append(e.c).append(";\n");
+            } else if (e.t != null && !e.t.opt && (e.t.k == Ty.K.BOOL || e.t.k == Ty.K.FLOAT) && e.pk == null
+                    && e.gview == null) {
+                // A primitive result thrown away: held in a local nothing
+                // reads, never boxed (Py.bool) and passed to Typed.drop.
+                b.append(e.t.k == Ty.K.BOOL ? "boolean " : "double ").append(fresh()).append(" = ").append(e.c)
+                        .append(";\n");
             } else {
                 b.append("Typed.drop(").append(box(e)).append(");\n");
             }
