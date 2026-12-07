@@ -18,6 +18,7 @@ on:
   # fails), and on a pull request only when this workflow's own tree changes.
   # Shared code (core, ports, builders, backend) reaches it through the nightly.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/input-validation.yml'
       - 'scripts/input-validation-app/**'
@@ -47,20 +48,21 @@ jobs:
   # fail as a whole, so nothing here runs until Golden capture
   # (golden-capture.yml) has committed them.
   golden-plan:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/golden-plan.yml
     permissions:
       contents: read
 
   build-port:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     # Reused by `ios` so the iOS port .jar / native sources are available in
     # the cache the build-ios-app step relies on. Same reusable workflow that
     # scripts-ios.yml depends on -- piggybacking on its cache key.
     uses: ./.github/workflows/_build-ios-port.yml
 
   ios:
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     needs: [golden-plan, build-port]
     permissions:
       contents: read

@@ -10,6 +10,7 @@ name: JS port barrier-read lint
 
 'on':
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'Ports/JavaScriptPort/src/main/java/**/*.java'
       - 'scripts/lint/jsport-canvas-barrier-reads.py'
@@ -33,13 +34,14 @@ jobs:
   # fail as a whole, so nothing here runs until Golden capture
   # (golden-capture.yml) has committed them.
   golden-plan:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/golden-plan.yml
     permissions:
       contents: read
 
   barrier-lint:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     name: JS port canvas barrier-read lint
     runs-on: ubuntu-24.04
     steps:
