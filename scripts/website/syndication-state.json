@@ -3777,6 +3777,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-07T01:01:09+00:00"
+      },
+      "devto": {
+        "id": 5206652,
+        "url": "https://dev.to/codenameone/sixteen-new-components-and-charts-you-can-touch-2mid",
+        "syndicated_at": "2026-12-07T14:30:37+00:00"
       }
     }
   }
