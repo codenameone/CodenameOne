@@ -104,6 +104,7 @@ class HelcimTerminalTest extends UITestBase {
     void declinedThroughTheWebhook() {
         ScriptedTransport t = new ScriptedTransport().answer(202, "").answer(200, tx("DECLINED"));
         HelcimTerminal term = waiting(t);
+        term.setDeclineGrace(0);
         AsyncResource<TerminalResult> r = term.collect(new TerminalPaymentRequest(1099, "CAD").setReference("INV-1"));
         assertFalse(r.isDone());
         term.onWebhook("{\"id\":\"25764674\",\"type\":\"cardTransaction\"}");
@@ -189,5 +190,17 @@ class HelcimTerminalTest extends UITestBase {
         ((HelcimTerminal) p).setTransport(t);
         p.lookup("7");
         assertEquals("https://pos.example.com/helcim/v2/card-transactions/7", t.sent.get(0).url);
+    }
+
+    @Test
+    void declineWaitsForALaterApprovalOnTheSameInvoice() {
+        ScriptedTransport t = new ScriptedTransport()
+                .answer(202, "")
+                .answer(200, "[" + tx("DECLINED") + "]")
+                .answer(200, "[" + tx("DECLINED") + "," + tx("APPROVED") + "]");
+        HelcimTerminal term = immediate(t);
+        term.setDeclineGrace(60000);
+        TerminalResult r = await(term.collect(new TerminalPaymentRequest(1099, "CAD").setReference("INV-1")));
+        assertTrue(r.isApproved());
     }
 }

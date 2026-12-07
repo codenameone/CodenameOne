@@ -88,6 +88,7 @@ public class HelcimTerminal extends PaymentTerminal {
     private String apiBase = API;
     private TerminalTransport transport = new HttpTerminalTransport();
     private int pollInterval = 2000;
+    private int declineGrace = 20000;
     private long maxWait = 5 * 60 * 1000L;
     private Sale current;
 
@@ -383,8 +384,30 @@ public class HelcimTerminal extends PaymentTerminal {
         if (r == null) {
             return false;
         }
+        if (r.getStatus() == TerminalResult.Status.DECLINED) {
+            // The customer may present another card on the same invoice after a
+            // decline, and that purchase can still be approved. A decline is
+            // final only once no approval has appeared for declineGrace ms.
+            long now = System.currentTimeMillis();
+            if (s.declinedAt == 0) {
+                s.declinedAt = now;
+            }
+            if (now - s.declinedAt < declineGrace) {
+                return false;
+            }
+        }
         finish(s, r);
         return true;
+    }
+
+    /// Sets how long a decline must stand, with no approval for the same
+    /// invoice, before the sale is reported declined.
+    ///
+    /// #### Parameters
+    ///
+    /// - `declineGrace`: milliseconds; 20000 by default
+    public void setDeclineGrace(int declineGrace) {
+        this.declineGrace = declineGrace;
     }
 
     @Override
@@ -581,6 +604,7 @@ public class HelcimTerminal extends PaymentTerminal {
         final AsyncResource<TerminalResult> out;
         final String invoice;
         long giveUpAt;
+        long declinedAt;
         boolean accepted;
         boolean done;
 
