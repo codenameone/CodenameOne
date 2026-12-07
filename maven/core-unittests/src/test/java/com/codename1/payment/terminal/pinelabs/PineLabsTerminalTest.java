@@ -119,7 +119,8 @@ class PineLabsTerminalTest extends UITestBase {
     @Test
     void cancelConfirmedByPineLabs() {
         ScriptedTransport t = new ScriptedTransport().answer(200, UPLOADED)
-                .answer(200, "{\"ResponseCode\":0,\"ResponseMessage\":\"APPROVED\"}");
+                .answer(200, "{\"ResponseCode\":0,\"ResponseMessage\":\"APPROVED\"}")
+                .answer(200, WAITING);
         PineLabsTerminal term = waiting(t);
         AsyncResource<TerminalResult> r = term.collect(new TerminalPaymentRequest(500, "INR"));
         assertFalse(r.isDone());

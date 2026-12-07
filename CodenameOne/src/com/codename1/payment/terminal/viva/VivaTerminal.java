@@ -326,6 +326,11 @@ public class VivaTerminal extends PaymentTerminal {
                     // A 5xx may come after the session was saved; the
                     // session ID makes a retry safe.
                     lostCreate(s, path, body, attempt, new IOException("Viva answered HTTP " + status));
+                } else if (attempt > 0) {
+                    // The lost first attempt may have created the session,
+                    // which the customer can still pay.
+                    fail(s, new TerminalOutcomeUnknownException("Viva answered HTTP " + status
+                            + " to a retried sale; check session " + s.sessionId + " before charging again", s.sessionId));
                 } else {
                     fail(s, new IOException(errorMessage(parse(text), status)));
                 }

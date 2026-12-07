@@ -425,9 +425,16 @@ public abstract class NexoTerminal extends PaymentTerminal {
             checkStatus(out, 0);
             return;
         }
-        if (status < 200 || status >= 300) {
-            // Rejected before it reached the card reader.
+        if (status == 400 || status == 401 || status == 403) {
+            // The request itself was refused: malformed or not authorized, so
+            // it never reached the card reader.
             fail(new IOException("The terminal answered HTTP " + status + ": " + body));
+            return;
+        }
+        if (status < 200 || status >= 300) {
+            // A timeout or a gateway error can arrive after the terminal took
+            // the request; it says nothing about the payment: ask.
+            checkStatus(out, 0);
             return;
         }
         Map<String, Object> root;
@@ -444,17 +451,32 @@ public abstract class NexoTerminal extends PaymentTerminal {
                 checkStatus(out, 0);
                 return;
             }
+            if (!"Reject".equals(NexoResponse.eventKind(root))) {
+                // Any other event (shutdown, maintenance) can arrive while a
+                // payment is under way and settles nothing: ask.
+                checkStatus(out, 0);
+                return;
+            }
             // The terminal rejected the request outright.
             finish(new TerminalResult(TerminalResult.Status.FAILED, null, event));
             return;
         }
-        deliver(payment);
+        if (!deliver(payment)) {
+            checkStatus(out, 0);
+        }
     }
 
-    private void deliver(Map<String, Object> payment) {
+    // False when the answer carries no verdict yet; the caller asks again.
+    private boolean deliver(Map<String, Object> payment) {
         Map<String, Object> response = NexoResponse.map(payment.get("Response"));
         if (response != null && "LoggedOut".equals(NexoResponse.string(response.get("ErrorCondition")))) {
             loggedIn = false;
+        }
+        String result = response == null ? null : NexoResponse.string(response.get("Result"));
+        if (result == null || "InProgress".equals(NexoResponse.string(response.get("ErrorCondition")))) {
+            // No verdict, or the terminal is still working on it: the payment
+            // may yet be charged, so it is never reported failed or canceled.
+            return false;
         }
         TerminalResult r = NexoResponse.parsePayment(payment, cancelRequested);
         String ts = NexoResponse.poiTimeStamp(payment);
@@ -462,6 +484,7 @@ public abstract class NexoTerminal extends PaymentTerminal {
             timeStamps.put(r.getTransactionId(), ts);
         }
         finish(adjust(r));
+        return true;
     }
 
     private void checkStatus(AsyncResource<TerminalResult> out, int attempt) {
@@ -495,9 +518,7 @@ public abstract class NexoTerminal extends PaymentTerminal {
                 payment = null;
             }
         }
-        if (payment != null) {
-            deliver(payment);
-        } else {
+        if (payment == null || !deliver(payment)) {
             // Busy (still in progress) or not found yet: ask again.
             schedule(STATUS_RETRY_DELAY, new Retry(this, out, attempt + 1));
         }

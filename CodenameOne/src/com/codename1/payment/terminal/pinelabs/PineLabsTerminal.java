@@ -301,8 +301,10 @@ public class PineLabsTerminal extends PaymentTerminal {
                 Map<String, Object> m = map(parseAny(text));
                 Integer code = m == null ? null : integer(m.get("ResponseCode"));
                 if (status >= 200 && status < 300 && code != null && code.intValue() == 0) {
-                    finish(s, new TerminalResult.Builder(TerminalResult.Status.CANCELED).transactionId(s.ptrn)
-                            .reference(s.number).message("Canceled").build());
+                    // The device may have approved the card just before the
+                    // cancel landed: one more status read decides.
+                    s.cancelAccepted = true;
+                    poll(s);
                 }
             }
 
@@ -339,7 +341,11 @@ public class PineLabsTerminal extends PaymentTerminal {
                 }
                 TerminalResult r = status >= 200 && status < 300 ? statusResult(map(parseAny(text)), s.number)
                         : null;
-                if (r == null) {
+                if (r == null && s.cancelAccepted && status >= 200 && status < 300) {
+                    // Pine Labs accepted the cancel and reports no approval.
+                    finish(s, new TerminalResult.Builder(TerminalResult.Status.CANCELED).transactionId(s.ptrn)
+                            .reference(s.number).message("Canceled").build());
+                } else if (r == null) {
                     schedulePoll(s);
                 } else {
                     finish(s, r);
@@ -597,6 +603,7 @@ public class PineLabsTerminal extends PaymentTerminal {
         String ptrn;
         long giveUpAt;
         boolean cancelRequested;
+        boolean cancelAccepted;
         boolean done;
 
         Sale(AsyncResource<TerminalResult> out, String number, long amount) {

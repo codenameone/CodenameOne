@@ -396,6 +396,12 @@ public class SquareTerminal extends PaymentTerminal {
 
             @Override
             void error(int status, String message) {
+                if (status == 409) {
+                    // An idempotent replay of a refund that may already have gone through.
+                    out.error(new TerminalOutcomeUnknownException("The refund of " + paymentId
+                            + " may already have been issued; check it before refunding again", paymentId));
+                    return;
+                }
                 out.complete(new TerminalResult.Builder(TerminalResult.Status.FAILED).transactionId(paymentId)
                         .message(message).build());
             }

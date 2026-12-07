@@ -307,6 +307,20 @@ public final class NexoResponse {
         return detail != null ? detail : string(event.get("EventToNotify"));
     }
 
+    /// The `EventToNotify` of an event notification.
+    ///
+    /// #### Parameters
+    ///
+    /// - `root`: the parsed message
+    ///
+    /// #### Returns
+    ///
+    /// the event, such as "Reject", or null when the message is not an event
+    public static String eventKind(Map<String, Object> root) {
+        Map<String, Object> event = path(root, "SaleToPOIRequest", "EventNotification");
+        return event == null ? null : string(event.get("EventToNotify"));
+    }
+
     /// Maps a standard `PaymentResponse` / `ReversalResponse` to a result,
     /// reading the nexo fields every vendor fills: the POI transaction, the
     /// sale reference, `AmountsResp`, `CardData` and the receipts.
