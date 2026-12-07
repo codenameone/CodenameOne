@@ -436,4 +436,26 @@ class TextContainerFeatureMatrixTest extends UITestBase {
         assertTrue(ScreenMeasurer.withTrailingSpaces("a ", apple) > ScreenMeasurer.withTrailingSpaces("a", apple));
         assertEquals(apple.width("ab cd"), ScreenMeasurer.withTrailingSpaces("ab cd", apple), 0.01f);
     }
+
+    @FormTest
+    void trailingSpaceIsNotFontsFixedFivePixels() {
+        // Font.stringWidth answers 5 for a lone space at any size; measured at 4 pixels per
+        // point, a Hebrew table cell's spaces came out a quarter wide and the words touched
+        DrawingShape.Widths font = new DrawingShape.Widths() {
+            @Override
+            public float width(String s) {
+                if (" ".equals(s)) {
+                    return 5;
+                }
+                int end = s.length();
+                while (end > 0 && s.charAt(end - 1) == ' ' && s.charAt(0) > 0x590) {
+                    end--;
+                }
+                return end * 40;
+            }
+        };
+        String word = TEXT.substring(0, 3);
+        assertEquals(40f, ScreenMeasurer.withTrailingSpaces(word + " ", font) - font.width(word),
+                0.01f, "a space at the measuring size, not five pixels");
+    }
 }

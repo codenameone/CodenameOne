@@ -157,7 +157,16 @@ public class ScreenMeasurer implements Measurer {
         if (end == text.length() || end == 0) {
             return w.width(text);
         }
-        return w.width(text.substring(0, end)) + w.width(text.substring(end));
+        return w.width(text.substring(0, end)) + spaceRun(text.substring(end), w);
+    }
+
+    // The width of a run of whitespace, measured between two letters. Measured alone it is
+    // wrong twice over: Font.stringWidth answers a fixed 5 pixels for a single space whatever
+    // the font's size, which at the measuring size made every space a quarter of its width
+    // and the words of a Hebrew table cell all but touched; and a whitespace-only string is
+    // exactly what a platform may trim. Between letters every port counts it in full.
+    static float spaceRun(String run, DrawingShape.Widths w) {
+        return Math.max(0, w.width("a" + run + "a") - w.width("aa"));
     }
 
     @Override
