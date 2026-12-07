@@ -176,7 +176,7 @@ public final class Py {
 
     static {
         for (int i = 0; i < ASCII.length; i++) {
-            ASCII[i] = String.valueOf((char) i);
+            ASCII[i] = new String(new char[] {(char) i}, 0, 1); // Latin-1 storage; see Typed.ch
         }
         Builtins.install();
     }

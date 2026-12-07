@@ -1,7 +1,7 @@
 # Micro: a recursive method that allocates lists of None and fills them with
 # its own results, counting calls in a field (the shape of a storage stress).
 from _harness import measure
-from _random import Gen
+from _rng import Gen
 
 
 class Builder:

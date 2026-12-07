@@ -323,7 +323,7 @@ final class TypedEmit {
     /// field, so reads around it may move across it.
     private final Set<Infer.Fn> pure = new HashSet<Infer.Fn>();
     private static final Set<String> PURE_BUILTINS = new HashSet<String>(Arrays.asList("len", "float", "abs",
-            "int", "bool", "range", "min", "max"));
+            "int", "bool", "range", "min", "max", "ord", "chr"));
     /// Every call in the statement being emitted is of a pure function.
     private boolean stmtPure;
     /// How many enclosing operands run only conditionally (`and`, `or`, an

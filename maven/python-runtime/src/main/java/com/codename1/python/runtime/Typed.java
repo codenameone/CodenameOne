@@ -124,7 +124,11 @@ public final class Typed {
         if (cp < 256) {
             String s = CHARS[cp];
             if (s == null) {
-                s = String.valueOf((char) cp);
+                // Through the copying constructor, which stores a char under
+                // 256 as Latin-1 on ParparVM; String.valueOf(char) keeps the
+                // char[] it makes, so every one-char str would be UTF-16 and
+                // miss the VM's Latin-1 paths (join, codePointCount, hashing).
+                s = new String(new char[] {(char) cp}, 0, 1);
                 CHARS[cp] = s;
             }
             return s;

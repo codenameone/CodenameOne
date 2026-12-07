@@ -519,6 +519,11 @@ final class Infer {
         /// Set once the fixpoint holds: the emitters then only read the
         /// result (see [Infer#escape]).
         boolean done;
+        /// Set at the first fixpoint: until then a guessed read of nothing
+        /// yet (a guarded field nothing typed has stored into, a guessed
+        /// result) reads as nothing yet (see [#guessRead]), so a typed store
+        /// a later round reaches still counts.
+        boolean guardsSettled;
         int rounds;
 
         /// Adds a module; every module is added before [#run].
@@ -805,6 +810,13 @@ final class Infer {
                         }
                         changed |= u.addAll(e.getValue());
                     }
+                }
+                if (!changed && !guardsSettled) {
+                    // Every guessed read of nothing yet -- a guarded field, a
+                    // guessed result -- now reads as anything (see
+                    // [#guessRead]); one more fixpoint with that.
+                    guardsSettled = true;
+                    changed = true;
                 }
                 if (!changed) {
                     done = true;
@@ -9351,6 +9363,16 @@ final class Infer {
     /// A guessed value read: the value itself (`t`) in typed code, which
     /// keeps the typed form; nothing known in the generic code.
     private Ty guessRead(Ty t) {
+        if (t != null && t.k == Ty.K.BOT && !p.done && !p.guardsSettled) {
+            // Nothing stored yet ([#fieldType]), on a field the last fixpoint
+            // guarded: the rounds after it may still reach a typed store (a
+            // constructor another module calls from a function only entered
+            // now), so a later round decides. Read as OBJECT it would stick,
+            // since no round narrows a type: Gen.step() returning an int
+            // field of another module's class came out an object, and every
+            // field computed from it too. At the next fixpoint it is OBJECT.
+            return Ty.BOT;
+        }
         // Only a type typed code holds in a slot of its own is a guess:
         // with nothing typed known, or a value of another kind, any value
         // may be there.

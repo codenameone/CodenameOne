@@ -3,7 +3,7 @@
 # method, with a generator from another module (the shape of a
 # bouncing-particles step).
 from _harness import measure
-from _random import Gen
+from _rng import Gen
 
 
 class Dot:
