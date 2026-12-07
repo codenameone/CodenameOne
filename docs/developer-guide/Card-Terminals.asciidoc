@@ -29,7 +29,7 @@ Cloud terminals of payment providers around the world come next. Each drives the
 |`PaytmTerminal` |Paytm EDC |India
 |===
 
-Providers differ in what their APIs offer: some take refunds or pre-authorizations at the terminal and some do not. `supports(TerminalOperation)` answers that for each terminal, and the class documentation lists the settings and the operations of each.
+Providers differ in what their APIs offer: some take refunds or pre-authorizations at the terminal and some don't. `supports(TerminalOperation)` answers that for each terminal, and the class documentation lists the settings and the operations of each.
 
 The terminals that speak HTTPS work on every platform, desktop and web included. Neither mobile OS lets an app read a payment card directly, so `TapToPay` always goes through the payment provider's certified SDK and gets back only the outcome.
 
@@ -39,7 +39,7 @@ Amounts are in the currency's minor unit, cents for USD, so no floating point ro
 
 A shop picks its provider when it installs the app, not when you compile it. `TerminalRegistry` creates a terminal from a provider ID and a `TerminalSettings` map, so the provider and its credentials can come from a settings screen or your server. A provider is available once its `register()` method has run; registering only the providers you ship keeps the others out of the app.
 
-`PosSession` joins a terminal to the shop's devices. It shows the amount on the customer display, collects the payment, prints the receipt with the card details when the payment is approved and opens the drawer for cash. A printer that is out of paper never fails a payment that went through: device errors go to a handler of their own. A `ReceiptDocument` describes a receipt once, and every `ReceiptPrinter` renders it in its own command set.
+`PosSession` joins a terminal to the shop's devices. It shows the amount on the customer display, collects the payment, prints the receipt with the card details when the payment is approved and opens the drawer for cash. A printer that's out of paper never fails a payment that went through: device errors go to a handler of their own. A `ReceiptDocument` describes a receipt once, and every `ReceiptPrinter` renders it in its own command set.
 
 [source,java]
 ----

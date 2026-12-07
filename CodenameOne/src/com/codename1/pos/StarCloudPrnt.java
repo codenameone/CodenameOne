@@ -232,9 +232,6 @@ public class StarCloudPrnt implements ReceiptPrinter {
                     align = op.getValue();
                     break;
                 case ReceiptDocument.Op.LINE:
-                    pad(sb, op.getText(), align, width);
-                    sb.append('\n');
-                    break;
                 case ReceiptDocument.Op.QR:
                 case ReceiptDocument.Op.BARCODE:
                     pad(sb, op.getText(), align, width);
