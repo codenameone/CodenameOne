@@ -23,7 +23,7 @@ Google Play, so none of this needs a Mac.
 
 === What the agent does
 
-Ask your agent to "prepare the store listing" or "make store screenshots". It
+Ask your agent to prepare the store listing, or to make store screenshots. It
 works through these steps:
 
 . **Facts.** The app's promise, audience, core features, brand colours (from
@@ -76,7 +76,7 @@ shows the merchant side, with one slide on a foldable:
 
 image::img/store-assets-tablet-set.png["Four landscape tablet screenshots of the Bazaar sample including an orders screen on a foldable bent along its hinge",scaledwidth=90%]
 
-`fold-pair` shows what a foldable gives the user: the open screen and the cover
+The `fold-pair` layout shows what a foldable gives the user: the open screen and the cover
 screen side by side.
 
 image::img/store-assets-fold-pair.png["A foldable open on the Bazaar orders screen beside its cover screen showing an order being tracked",scaledwidth=70%]
@@ -102,28 +102,7 @@ the Bazaar sample's, with shorter paths:
 
 [source,json]
 ----
-{
-  "app": "Bazaar",
-  "metadata": "../common/cn1-metadata",
-  "style": { "bg": ["17123f", "5b4ce0"], "accent": "ffd23f", "panorama": true },
-  "locales": { "en-US": {} },
-  "targets": [
-    { "size": "apple-iphone", "skin": "skins/phone-ios.skin" },
-    { "size": "google-phone", "skin": "skins/phone-android.skin" },
-    { "size": "google-tablet-10-landscape", "skin": "skins/tablet-android.skin" }
-  ],
-  "slides": [
-    { "only": ["apple-iphone", "google-phone"], "layout": "bleed",
-      "screen": "shots/home-phone.png",
-      "caption": { "en-US": "Shop *independent* stores" } },
-    { "only": ["google-tablet-10-landscape"], "layout": "fold-half",
-      "skin": "skins/foldable.skin", "screen": "shots/orders-tablet.png",
-      "caption": { "en-US": "Orders on a *foldable*" } }
-  ],
-  "featureGraphic": { "icon": "../common/icon.png",
-                      "tagline": { "en-US": "Independent stores, one app" },
-                      "screen": "shots/home-phone.png" }
-}
+include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.json[tag=store-listing-assets-json-001,indent=0]
 ----
 
 `targets` lists the store slots to fill, each with its exact pixel size. Run
@@ -172,14 +151,7 @@ image::img/store-assets-feature-graphic.png["The Wayline feature graphic with th
 
 [source,bash]
 ----
-java .agent-skills/codename-one/tools/ListingCopy.java
-# == apple/en-US (primary)
-#   App name              19/30   [#############.......]
-#   Subtitle              27/30   [##################..]
-#   Keywords              81/100  bytes [################....]
-#   Promotional text      61/170  [#######.............]
-# ...
-# 0 error(s), 0 warning(s)
+include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.sh[tag=store-listing-assets-bash-001,indent=0]
 ----
 
 It fails on a field over its limit, on a URL that isn't `https`, on images of
@@ -196,8 +168,7 @@ checks it:
 
 [source,bash]
 ----
-scripts/store-assets-demo.sh wayline
-scripts/store-assets-demo.sh bazaar
+include::../demos/common/src/main/snippets/developer-guide/store-listing-assets.sh[tag=store-listing-assets-bash-002,indent=0]
 ----
 
 The images land in each sample's `common/cn1-metadata`, and the contact sheets
