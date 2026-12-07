@@ -45,7 +45,7 @@ The design goal is that the server's work grows with how often things *change*, 
 
 ==== Pages of ids, bodies apart
 
-A feed page carries only post ids and a cursor, never the posts. Ids are time ordered (`Ids.next()`: milliseconds, a sequence and random bits), so a page is "the next 20 ids older than this one". Once the cursor is older than a settle window of a minute -- long enough for clocks on two servers and late fan-out to have landed -- nothing can ever join that page, and the CDN may keep it for a year.
+A feed page carries only post ids and a cursor, never the posts. Ids are time ordered (`Ids.next()`: milliseconds, a sequence and random bits), so a page is the next 20 ids older than the one before it. Once the cursor is older than a settle window of a minute -- long enough for clocks on two servers and late fan-out to have landed -- nothing can ever join that page, and the CDN may keep it for a year.
 
 The posts are fetched in batches by id from `/api/posts?ids=...`, with the ids sorted so that every reader of a page asks for the same URL. A body is kept for minutes, not a year, because a body *can* change: its author deletes it, a moderator hides it. When that happens the post stays in every page it was in, so no page's bytes change, and its body answers a tombstone that the app drops. The server purges that one body from the CDN by its cache key.
 
@@ -70,7 +70,7 @@ Only public content is shared-cacheable. A post for followers or friends is fetc
 
 ==== The home feed
 
-Following people means each reader's home feed is different, so it can't be shared. Plaza fans posts out on write into a per-reader inbox table, and reading a home feed is then one indexed query. An account with more followers than the network's `celebrityThreshold` is not fanned out -- one post would mean a million inserts -- and its posts are merged in when a follower reads instead:
+Following people means each reader's home feed is different, so it can't be shared. Plaza fans posts out on write into a per-reader inbox table, and reading a home feed is then one indexed query. An account with more followers than the network's `celebrityThreshold` isn't fanned out -- one post would mean a million inserts -- and its posts are merged in when a follower reads instead:
 
 [source,java,role=cn1-no-try]
 ----
@@ -83,7 +83,7 @@ A reaction doesn't write the post's row. `Counters` adds it to a batch in memory
 
 ==== Keyset paging, no offsets
 
-Every list pages by cursor (`before=<id>`), never by `OFFSET`, so the hundredth page costs the same as the first. Search for people uses an indexed prefix column rather than scanning names.
+Every list pages by cursor (`before=<id>`), never by `OFFSET`, so the hundredth page costs the same as the first. Searching for people reads an indexed prefix column rather than scanning names.
 
 ==== Putting a CDN in front
 

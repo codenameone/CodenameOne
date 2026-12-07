@@ -3,7 +3,7 @@
 
 Plaza is a social network whose shape is a setting. The same application can be a microblog, where people follow each other one way and like and repost short posts; a friends feed, where both sides agree to a connection and posts reach only friends; a pin board of images in a masonry grid; or a forum of titled threads voted up and down. An administrator picks one of those as a starting point and changes any part of it from the app, and every client follows within seconds. Nobody writes code or deploys anything to change what kind of network it is.
 
-It's also a study in serving a large audience from small hardware. Almost every response Plaza gives is one a content delivery network (CDN) can keep, so a busy network costs the server roughly the same as a quiet one. <<plaza-implementors-guide>> explains how.
+It's also a study in serving a large audience from small hardware. Almost every response Plaza gives is one a content delivery network (CDN) can keep, so a busy network costs the server little more than a quiet one. <<plaza-implementors-guide>> explains how.
 
 Plaza is a template in the Initializr, and an ordinary Codename One project with a Codename One Backend in the same Maven build: an app for Android, iOS, the desktop and the web, and a server compiled to a native binary.
 
