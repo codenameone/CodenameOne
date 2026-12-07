@@ -294,22 +294,22 @@ public class MonerisTerminal extends PaymentTerminal {
     private void send(final Op op, final String body, final int attempt) {
         transport.send("POST", apiBase, new HashMap<String, String>(), "application/json", body,
                 new TerminalTransport.Callback() {
-            @Override
-            public void onResponse(int status, String text) {
-                if (status == 429 || status >= 500) {
-                    // The request may have reached the terminal; the
-                    // idempotency key makes a retry safe.
-                    lost(op, body, attempt, new IOException("Moneris answered HTTP " + status));
-                    return;
-                }
-                accepted(op, attempt, status, parse(text));
-            }
+                    @Override
+                    public void onResponse(int status, String text) {
+                        if (status == 429 || status >= 500) {
+                            // The request may have reached the terminal; the
+                            // idempotency key makes a retry safe.
+                            lost(op, body, attempt, new IOException("Moneris answered HTTP " + status));
+                            return;
+                        }
+                        accepted(op, attempt, status, parse(text));
+                    }
 
-            @Override
-            public void onError(Throwable error) {
-                lost(op, body, attempt, error);
-            }
-        });
+                    @Override
+                    public void onError(Throwable error) {
+                        lost(op, body, attempt, error);
+                    }
+                });
     }
 
     private void accepted(Op op, int attempt, int status, Map<String, Object> json) {
@@ -375,27 +375,27 @@ public class MonerisTerminal extends PaymentTerminal {
         }
         transport.send("GET", op.receiptUrl, new HashMap<String, String>(), null, null,
                 new TerminalTransport.Callback() {
-            @Override
-            public void onResponse(int status, String text) {
-                if (op.done) {
-                    return;
-                }
-                Map<String, Object> json = status == 200 ? parse(text) : null;
-                Map<String, Object> r = json == null ? null : response(json);
-                if (r != null && "true".equals(string(r.get("completed")))) {
-                    complete(op, r, json);
-                } else {
-                    schedulePoll(op);
-                }
-            }
+                    @Override
+                    public void onResponse(int status, String text) {
+                        if (op.done) {
+                            return;
+                        }
+                        Map<String, Object> json = status == 200 ? parse(text) : null;
+                        Map<String, Object> r = json == null ? null : response(json);
+                        if (r != null && "true".equals(string(r.get("completed")))) {
+                            complete(op, r, json);
+                        } else {
+                            schedulePoll(op);
+                        }
+                    }
 
-            @Override
-            public void onError(Throwable error) {
-                if (!op.done) {
-                    schedulePoll(op);
-                }
-            }
-        });
+                    @Override
+                    public void onError(Throwable error) {
+                        if (!op.done) {
+                            schedulePoll(op);
+                        }
+                    }
+                });
     }
 
     private void complete(Op op, Map<String, Object> r, Map<String, Object> json) {
