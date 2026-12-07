@@ -7,8 +7,8 @@ turn over, chips are clay and stack, Cigar Sal's cigar smokes, and a neon sign
 on the wall names the venue. Coins are virtual and never cash out.
 
 What sets it apart is the poker face trainer. It watches your face through the
-front camera while you play, grades it hand by hand, and passes what it saw to
-the bots at the table, which then play against the tells you leak. Nothing from
+front camera while you play and grades your poker face hand by hand. What it
+sees goes to the bots at the table, which then play against the tells you leak. Nothing from
 the camera leaves the phone.
 
 Around the game is what a live game needs: accounts, a coin wallet and a shop of
