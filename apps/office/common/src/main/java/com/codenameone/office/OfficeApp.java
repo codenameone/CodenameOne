@@ -104,6 +104,14 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         return true;
     }
 
+    /// Installs the tooltip manager on a desktop, where a pointer hovers; a touch screen has
+    /// no hover and shows the names in the command search instead.
+    static void enableTooltips() {
+        if (CN.isDesktop()) {
+            com.codename1.ui.TooltipManager.enableTooltips();
+        }
+    }
+
     @Override
     public void start() {
         // coming back from the background: the administrator may have changed the
@@ -126,6 +134,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
     @Override
     public void runApp() {
+        // the tool rows are icons: every tool carries its name as a tooltip, which core shows
+        // only once a tooltip manager is installed - nothing installed one, so none ever showed
+        enableTooltips();
         // a document that launched the app; consumed so a later start does not reopen it
         String launchArg = CN.getProperty("AppArg", null);
         if (ExternalOpens.toPath(launchArg) != null) {
