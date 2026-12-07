@@ -1106,6 +1106,43 @@ final class TypedEmit {
     /// type in the final local closures read as the object it is.
     private final Map<String, Ty> onceTyped = new HashMap<String, Ty>();
 
+    /// The [#trueCells] only the function itself binds, each by a plain
+    /// `name = value` statement, to values the analysis proves are an
+    /// instance or a list: the function keeps the value in a typed Java
+    /// local beside the cell (`h_` + its name), and reads that wherever the
+    /// name is bound for certain. The closures read the cell, which holds
+    /// the same object, since nothing else stores into it. Read from the
+    /// cell, DeltaBlue's `todo` and `unsatisfied` called every method of
+    /// theirs through the attribute site.
+    private final Map<String, Ty> ownerTyped = new HashMap<String, Ty>();
+
+    /// The type of cell `n` of function scope `owner` when only `owner`
+    /// binds it, each time by a plain `name = value` statement, to values
+    /// the analysis proves are an instance or a list (see [#ownerTyped]);
+    /// else null. Bound, the cell then holds a value of that type, so a
+    /// closure reads it as one.
+    private Ty ownerCellType(Scope owner, String n) {
+        if (owner == null || owner.def == null || owner.deleted.contains(n) || Infer.paramCells(owner.def).contains(n)
+                || Emitter.boundCell(owner, n) || nonlocalBelow(owner, n)) {
+            return null;
+        }
+        Ty lt = in.cellStores(owner, n);
+        if (lt == null || lt.opt || lt.k != Ty.K.INST && lt.k != Ty.K.LIST || lt.sites != null && in.guessedSite(lt)) {
+            return null;
+        }
+        return simplyAssigned(owner.def.body).contains(n) ? lt : null;
+    }
+
+    /// Whether a scope below `s` declares `n` nonlocal.
+    private static boolean nonlocalBelow(Scope s, String n) {
+        for (Scope c : s.children) {
+            if (c.nonlocals.contains(n) || nonlocalBelow(c, n)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Whether [#var] answers the cell of a [#trueCells] name: not while
     /// the signature and the parameters copied into cells are written.
     private boolean cellsLive;
@@ -1456,11 +1493,15 @@ final class TypedEmit {
             }
         }
         onceTyped.clear();
+        ownerTyped.clear();
         for (String n : trueCells) {
             Ty lt = in.cellStores(f.def.scope, n);
-            if (lt != null && !lt.opt && (lt.k == Ty.K.INST || lt.k == Ty.K.LIST) && (lt.sites == null || !in.guessedSite(lt))
-                    && Emitter.onceCell(f.def.scope, n)) {
+            boolean typedStores = lt != null && !lt.opt && (lt.k == Ty.K.INST || lt.k == Ty.K.LIST)
+                    && (lt.sites == null || !in.guessedSite(lt));
+            if (typedStores && Emitter.onceCell(f.def.scope, n)) {
                 onceTyped.put(n, lt);
+            } else if (typedStores && f.names.indexOf(n) < 0 && ownerCellType(f.def.scope, n) != null) {
+                ownerTyped.put(n, lt);
             }
             // Shared with a closure: an Object in a cell, never a Java local.
             f.locals.remove(n);
@@ -1682,6 +1723,10 @@ final class TypedEmit {
             } else {
                 b.append("        final Object[] ").append(em.cellName(f.def.scope, n)).append(" = new Object[] {").append(v)
                         .append("};\n");
+            }
+            Ty ht = ownerTyped.get(n);
+            if (ht != null) {
+                b.append("        ").append(jt(ht)).append(" h_").append(Emitter.mangle(n)).append(" = null;\n");
             }
         }
         cellsLive = true;
@@ -3936,6 +3981,14 @@ final class TypedEmit {
                         .append(conv(v, ot)).append(";\n");
                 return;
             }
+            Ty ht = ownerTyped.get(((Name) t).id);
+            if (ht != null && sc == cur.def.scope) { //NOPMD CompareObjectsWithEquals - identity is meant
+                String h = "h_" + Emitter.mangle(((Name) t).id);
+                b.append(h).append(" = ").append(conv(v, ht)).append(";\n");
+                indent(b, ind);
+                b.append(cellRef(((Name) t).id)).append(" = ").append(h).append(";\n");
+                return;
+            }
             if (Emitter.onceCell(cur.def.scope, ((Name) t).id)) {
                 b.append("final Object ");
             }
@@ -4102,9 +4155,11 @@ final class TypedEmit {
                 b.append("}\n");
                 return;
             }
-            if (ix != null && plain(l.c)) {
-                // A pair index too (see the subscript read).
-                String in = ix[1] + inRange(l, ix[0]);
+            if (ix != null && i.pk == null && rereadable(l, ix)) {
+                // A pair index too (see the subscript read); a list in a
+                // field (`self._storage[self._last_idx] = elem`), read after
+                // the value as Python reads it, and tested for an unset field.
+                String in = ix[1] + (plain(l.c) || l.t.opt ? "" : l.c + " != null && ") + inRange(l, ix[0]);
                 if (el.k == Ty.K.FLOAT) {
                     b.append("if (").append(in).append(" && ").append(l.c).append(".floats != null) {\n");
                     indent(b, ind + 1);
@@ -5276,6 +5331,13 @@ final class TypedEmit {
         if (plain(recv)) {
             return dual(recv + ".t_" + m, recv + ".b_" + m);
         }
+        if (r.t.opt && plain(r.c) && pureRead(r.c)) {
+            // A local that may be None: the boxed half is read first, through
+            // the check that raises AttributeError, so the typed half reads a
+            // receiver known to be there. Through the boxing helper,
+            // `t += c.out` on a guessed element boxed every read.
+            return dual(r.c + ".t_" + m, recv + ".b_" + m);
+        }
         fieldBoxers.add(o.ref + " " + m);
         return new E("fb_" + boxerId(o.ref) + "_" + m + "(" + recv + ")", Ty.INT);
     }
@@ -6258,8 +6320,10 @@ final class TypedEmit {
             if (el.k != Ty.K.INT && in.guessedSite(l.t)) {
                 // An index held as a long is read unboxed: boxing it made a
                 // Long per element past 127 (som Vector's for_each).
-                return guessedElem(i.lc != null && i.pk == null ? "Typed.at(" + l.c + ", " + i.lc + ")"
-                        : "h_get(" + l.c + ", " + box(i) + ")", el, null, 0);
+                String[] gx = index(i);
+                String gs = i.lc != null && i.pk == null ? "Typed.at(" + l.c + ", " + i.lc + ")"
+                        : "h_get(" + l.c + ", " + box(i) + ")";
+                return guessedElem(gx != null && i.pk == null && rereadable(l, gx) ? inlineAt(l, gx, gs) : gs, el, null, 0);
             }
             String slow = el.k == Ty.K.FLOAT ? "h_getF(" + l.c + ", " + box(i) + ")" : "h_get(" + l.c + ", " + box(i) + ")";
             String fast = slow;
@@ -6317,14 +6381,12 @@ final class TypedEmit {
                 pre.append("}\n");
                 return el.k == Ty.K.FLOAT ? new E(r, el) : new E(unbox(r, el), el);
             }
-            if (ix != null && plain(l.c)) {
+            if (ix != null && i.pk == null && rereadable(l, ix)) {
                 // The common case inline, no call: ParparVM inlines none.
                 String in = ix[1] + inRange(l, ix[0]);
                 fast = el.k == Ty.K.FLOAT
                         ? "(" + in + " && " + l.c + ".floats != null ? " + l.c + ".floats[(int) " + ix[0] + "] : " + slow + ")"
-                        : "(" + in + " ? (" + l.c + ".ints != null ? (Object) Long.valueOf(" + l.c + ".ints[(int) " + ix[0]
-                        + "]) : " + l.c + ".floats == null ? " + l.c + ".items[(int) " + ix[0] + "] : " + slow + ") : "
-                        + slow + ")";
+                        : inlineAt(l, ix, slow);
             } else if (i.lc != null && i.pk == null && el.k != Ty.K.FLOAT) {
                 // A list named by a call: one helper, the index unboxed.
                 fast = "Typed.at(" + l.c + ", " + i.lc + ")";
@@ -6739,12 +6801,25 @@ final class TypedEmit {
             if (ot != null) {
                 return new E(cellRef(n), ot);
             }
+            Ty ht = ownerTyped.get(n);
+            if (ht != null && sc == cur.def.scope && da.safe.contains(nm)) { //NOPMD CompareObjectsWithEquals - identity is meant
+                return new E("h_" + Emitter.mangle(n), ht);
+            }
             return new E("Typed.local(" + cellRef(n) + ", " + Emitter.javaString(n) + ")", Ty.OBJECT);
         }
         String oc = outerCell(n);
         Ty snap = oc == null ? null : snapFree(cur).get(n);
         if (snap != null) {
             return new E("s_" + Emitter.mangle(n), snap);
+        }
+        Ty oct = oc == null ? null : ownerCellType(sc.owner(n), n);
+        if (oct != null) {
+            // Only its function binds it, always to a value of this type:
+            // bound, the cell holds one (see #ownerCellType).
+            // The unbound cell's NameError is the only call, so the read may
+            // be made again where a receiver is read in each arm.
+            return new E("((" + jt(oct) + ") " + (Emitter.boundCell(sc.owner(n), n) ? oc
+                    : "(" + oc + "[0] != null ? " + oc + "[0] : lf(" + oc + "[0], " + Emitter.javaString(n) + "))") + ")", oct);
         }
         if (oc != null) {
             // Read when the call runs, as a closure reads its cell: NameError
@@ -7156,6 +7231,51 @@ final class TypedEmit {
 
     /// `v` copied into fresh Java locals declared in `into`.
     private E spillTo(E v, StringBuilder into, int ind) {
+        if (v.gview != null && v.go == null && v.gview.t.k == Ty.K.INT && v.gview.pk == null
+                && (v.gview.lc != null || v.gview.ll != null)) {
+            // Two versions' int: a pair, whose object half holds the generic
+            // version's value (any object, a Long too) or the typed field's
+            // replacement. Copied to one object, `t += c.out` over a guessed
+            // `c` left the long arithmetic for the boxed helper.
+            E w = v.gview;
+            String r = fresh();
+            String o = fresh();
+            indent(into, ind);
+            into.append("long ").append(r).append(" = 0L;\n");
+            indent(into, ind);
+            into.append("Object ").append(o).append(";\n");
+            indent(into, ind);
+            into.append("if (").append(v.gg).append(") {\n");
+            indent(into, ind + 1);
+            if (w.lc != null) {
+                into.append(r).append(" = ").append(w.lc).append(";\n");
+                indent(into, ind + 1);
+                into.append(o).append(" = null;\n");
+            } else {
+                into.append(o).append(" = ").append(w.bg).append(";\n");
+                indent(into, ind + 1);
+                into.append("if (").append(o).append(" == null) {\n");
+                indent(into, ind + 2);
+                into.append(r).append(" = ").append(w.ll).append(";\n");
+                indent(into, ind + 1);
+                into.append("}\n");
+            }
+            indent(into, ind);
+            into.append("} else {\n");
+            indent(into, ind + 1);
+            into.append(o).append(" = ").append(v.ga).append(";\n");
+            indent(into, ind + 1);
+            into.append("if (").append(o).append(" instanceof Long) {\n");
+            indent(into, ind + 2);
+            into.append(r).append(" = ((Long) ").append(o).append(").longValue();\n");
+            indent(into, ind + 2);
+            into.append(o).append(" = null;\n");
+            indent(into, ind + 1);
+            into.append("}\n");
+            indent(into, ind);
+            into.append("}\n");
+            return dual(r, o);
+        }
         if (v.gview != null && v.go == null && v.gview.t.k != Ty.K.INT && !"Object".equals(jt(v.gview.t))) {
             // Two versions' value: a pair again, the test made once.
             Ty t = v.gview.t;
@@ -8142,6 +8262,24 @@ final class TypedEmit {
         return null;
     }
 
+    /// Whether list `l` and index `ix` (see [#index]) may be read more than
+    /// once, nothing running between the reads: Java locals and literals,
+    /// and a list in a chain of fields (`self._storage`).
+    private static boolean rereadable(E l, String[] ix) {
+        return (plain(l.c) || pureRead(l.c)) && (plain(ix[0]) || literal(ix[0]) || pureRead(ix[0]));
+    }
+
+    /// `l[ix]` of an object list, its common case inline: a call of
+    /// `Typed.at` per element was a tenth of a loop over a Vector's storage.
+    private static String inlineAt(E l, String[] ix, String slow) {
+        // A field may still be unset where its type says it never is None
+        // (read in __init__ before its store): that goes the slow way too.
+        String nn = plain(l.c) || l.t.opt ? "" : l.c + " != null && ";
+        return "(" + ix[1] + nn + inRange(l, ix[0]) + " ? (" + l.c + ".ints != null ? (Object) Long.valueOf(" + l.c
+                + ".ints[(int) " + ix[0] + "]) : " + l.c + ".floats == null ? " + l.c + ".items[(int) " + ix[0] + "] : "
+                + slow + ") : " + slow + ")";
+    }
+
     /// `0 <= lc < size` of list `l` (and `l` not None).
     private static String inRange(E l, String lc) {
         String r = lc + " >= 0 && " + lc + " < " + l.c + ".size";
@@ -8504,6 +8642,12 @@ final class TypedEmit {
                     return site == null || site.k == r.t.k ? r : relabel(r, site);
                 }
                 Layouts.Cls k = in.emitClass(n);
+                if (k == null) {
+                    E fc = foreignConstruct(c);
+                    if (fc != null) {
+                        return fc;
+                    }
+                }
                 if (k != null && (in.doors.contains(c) || substObject(c)) && in.newMethod(k) == null && !k.callConstructed()
                         && !initFits(k, c)) {
                     // An argument the typed __init__ cannot be sure of
@@ -9284,6 +9428,82 @@ final class TypedEmit {
             }
         }
         return true;
+    }
+
+    /// Constructor helpers for classes of other modules (see
+    /// [#foreignConstruct]): the helper's name, then the class, the typed
+    /// `__init__` and the emitter of the module that defines it.
+    private final Map<String, Object[]> foreignCtors = new TreeMap<String, Object[]>();
+
+    /// `K(args)` where `K` is a class compiled in another module, with an
+    /// `__init__` of its own module: a helper of this module that makes the
+    /// object and runs that module's typed `__init__`, decided when the
+    /// members are written ([#members]), when it is known whether that
+    /// module kept its typed copy. Through the generic call, every
+    /// `Vector()` of AWFY's benchmarks (the class is in `som`) bound its
+    /// arguments by name and ran the generic `__init__`. Null when the call
+    /// is not of that form.
+    private E foreignConstruct(Call c) {
+        Layouts.Cls k = in.emitCalledClass(c.func, sc);
+        if (k == null || k.home == in.layouts || k.builtin != null || k.callConstructed() || in.newMethod(k) != null //NOPMD CompareObjectsWithEquals - identity is meant
+                || !c.keywords.isEmpty() || Infer.hasStarred(c.args) || in.doors.contains(c) || substObject(c)) {
+            return null;
+        }
+        Layouts.Cls o = Layouts.resolver(k, "__init__");
+        if (o == null || o.home != k.home || o.typed == null) { //NOPMD CompareObjectsWithEquals - identity is meant
+            return null;
+        }
+        FunctionDef init = o.typable.get("__init__");
+        Infer.Fn f = init == null || !init.args.kwonly.isEmpty() || init.args.vararg != null ? null : in.anyFn(init);
+        if (f == null || c.args.size() + 1 > f.params.length) {
+            return null;
+        }
+        int mark = pre == null ? -1 : pre.length();
+        List<E> ca = args(c);
+        if (lostGuess(f, c, ca)) {
+            if ((pre == null ? -1 : pre.length()) != mark) {
+                throw new Unsupported("guessed constructor argument after hoisting");
+            }
+            return null;
+        }
+        String al = argList(f, 1, ca);
+        String name = "nx_" + boxerId(clsJ(k));
+        foreignCtors.put(name, new Object[] {k, f, o.typed});
+        return new E(name + "(" + al + ")", Ty.inst(k, false));
+    }
+
+    /// The helpers of [#foreignConstruct].
+    private String foreignCtorHelpers() {
+        StringBuilder o = new StringBuilder();
+        for (Map.Entry<String, Object[]> e : foreignCtors.entrySet()) {
+            Layouts.Cls k = (Layouts.Cls) e.getValue()[0];
+            Infer.Fn f = (Infer.Fn) e.getValue()[1];
+            TypedEmit home = (TypedEmit) e.getValue()[2];
+            String kj = clsJ(k);
+            String mod = kj.substring(0, kj.lastIndexOf('.'));
+            StringBuilder sig = new StringBuilder();
+            StringBuilder pass = new StringBuilder();
+            StringBuilder boxed = new StringBuilder();
+            for (int i = 1; i < f.params.length; i++) {
+                sig.append(i == 1 ? "" : ", ").append(param(f.params[i], "a" + i, "b" + i));
+                pass.append(", a").append(i).append(f.params[i].k == Ty.K.INT ? ", b" + i : "");
+                boxed.append(", ").append(f.params[i].k == Ty.K.INT ? "(b" + i + " != null ? b" + i
+                        + " : Long.valueOf(a" + i + "))" : box(new E("a" + i, f.params[i])));
+            }
+            String tn = home.typed.get(f);
+            o.append("    static ").append(kj).append(' ').append(e.getKey()).append('(').append(sig).append(") {\n");
+            if (tn == null) {
+                // That module wrote no typed __init__: the class is called.
+                o.append("        return (").append(kj).append(") Py.call(").append(mod).append('.').append(k.typeVar)
+                        .append(boxed).append(");\n");
+            } else {
+                o.append("        ").append(kj).append(" o = new ").append(kj).append('(').append(mod).append('.')
+                        .append(k.typeVar).append(");\n        ").append(mod).append('.').append(tn).append("(o")
+                        .append(pass).append(");\n        return o;\n");
+            }
+            o.append("    }\n");
+        }
+        return o.toString();
     }
 
     /// Calls of other modules' typed methods, by marker (see [#foreignCall]).
@@ -10414,7 +10634,11 @@ final class TypedEmit {
                     a.set(0, heldList(a.get(0)));
                     // The list read through a call stays in the long: every use
                     // of a length reads it once.
-                    String l = "Typed.llen(" + a.get(0).c + ")";
+                    String lc = a.get(0).c;
+                    // A local or a field read again: the size inline, the call
+                    // (which raises for None) only for a missing list.
+                    String l = plain(lc) || pureRead(lc) ? "(" + lc + " != null ? (long) " + lc + ".size : Typed.llen(" + lc
+                            + "))" : "Typed.llen(" + lc + ")";
                     return small(new E("Long.valueOf(" + l + ")", Ty.INT, l));
                 }
                 if (a.size() == 1 && a.get(0).t.k == Ty.K.STR && !a.get(0).t.opt) {
@@ -11479,6 +11703,7 @@ final class TypedEmit {
         for (String b : longBodies.values()) {
             o.append(resolveForeign(b));
         }
+        o.append(foreignCtorHelpers());
         for (Layouts.Cls k : constructors) {
             Layouts.Cls ow = Layouts.resolver(k, "__init__");
             Infer.Fn f = in.emitFns().get(ow.typable.get("__init__"));
