@@ -109,6 +109,7 @@ FULL_STACK = {
     'FIELDLINE': ('api/FieldApi.java', 'field/TodayForm.java'),
     'BAZAAR': ('api/OrderApi.java', 'shop/CheckoutForm.java'),
     'LINGO': ('api/LearnApi.java', 'learn/LearnHome.java'),
+    'PLAZA': ('api/AccountApi.java', 'feed/FeedForm.java'),
 }
 
 
@@ -129,6 +130,7 @@ TEMPLATE_HINT = {
     'FIELDLINE': 'codename1.arg.ios.NSLocationWhenInUseUsageDescription=',
     'BAZAAR': 'codename1.arg.ios.NSCameraUsageDescription=',
     'LINGO': 'codename1.arg.ios.NSSpeechRecognitionUsageDescription=',
+    'PLAZA': 'codename1.arg.ios.NSCameraUsageDescription=',
 }
 
 

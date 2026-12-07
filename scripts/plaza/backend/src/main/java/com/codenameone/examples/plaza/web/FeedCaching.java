@@ -52,6 +52,7 @@ public class FeedCaching implements HandlerInterceptor {
     /// cursor is older than this cannot gain an entry.
     public static final long SETTLE_MILLIS = 60000L;
 
+    // tag::plaza-cache-policies[]
     public static final String NEVER_CHANGES = "public, max-age=3600, s-maxage=31536000";
     public static final String HEAD = "public, max-age=5, s-maxage=5, stale-while-revalidate=30";
     public static final String RANKED = "public, max-age=30, s-maxage=30, stale-while-revalidate=60";
@@ -60,6 +61,7 @@ public class FeedCaching implements HandlerInterceptor {
     public static final String SETTINGS = "public, max-age=30, s-maxage=30, stale-while-revalidate=300";
     public static final String MINE = "private, no-store";
     public static final String PERSONAL = "private, max-age=10";
+    // end::plaza-cache-policies[]
 
     @Override
     public void postHandle(HttpServer.Request request, HandlerMethod handler,

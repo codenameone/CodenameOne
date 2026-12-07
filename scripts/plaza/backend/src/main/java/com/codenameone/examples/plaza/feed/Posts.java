@@ -350,6 +350,7 @@ public class Posts {
         return ids;
     }
 
+    // tag::plaza-fan-out[]
     private void fanOut(NetworkDto cfg, Post post) throws IOException {
         Set<String> to = new HashSet<String>();
         to.add(post.getAuthor());
@@ -379,6 +380,7 @@ public class Posts {
             inbox.insert(entry);
         }
     }
+    // end::plaza-fan-out[]
 
     /// Takes down a post: its author, or a moderator or admin. Answers the
     /// tombstone. The row stays in every page it was in.

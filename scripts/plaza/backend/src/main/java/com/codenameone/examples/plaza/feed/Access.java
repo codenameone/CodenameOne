@@ -153,6 +153,7 @@ public class Access {
         }
 
         /// Whether the post (or its tombstone) may be shown to this reader.
+        // tag::plaza-can-see[]
         public boolean canSee(Post post) {
             String author = post.getAuthor();
             if (staff || signedIn() && name.equals(author)) {
@@ -170,5 +171,6 @@ public class Access {
             }
             return post.getGroupId().length() == 0 || PUBLIC.equals(visibility) || inGroup(post.getGroupId());
         }
+        // end::plaza-can-see[]
     }
 }
