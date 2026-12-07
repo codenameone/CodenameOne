@@ -59,6 +59,7 @@ public class AndroidPosBridge implements PosBridge {
     private final Context context;
     private IBinder sunmiService;
     private boolean binding;
+    private ServiceConnection connection;
     private final List<PendingJob> pending = new ArrayList<PendingJob>();
 
     /// #### Parameters
@@ -84,34 +85,60 @@ public class AndroidPosBridge implements PosBridge {
     }
 
     @Override
-    public synchronized void sunmiPrintRaw(byte[] data, ResultCallback callback) {
-        if (sunmiService != null && sunmiService.isBinderAlive()) {
-            send(sunmiService, data, callback);
-            return;
+    public void sunmiPrintRaw(byte[] data, ResultCallback callback) {
+        IBinder service;
+        synchronized (this) {
+            service = sunmiService;
+            if (service == null || !service.isBinderAlive()) {
+                pending.add(new PendingJob(data, callback));
+                if (!binding) {
+                    bind();
+                }
+                return;
+            }
         }
-        pending.add(new PendingJob(data, callback));
-        if (!binding) {
-            binding = true;
-            boolean ok;
-            try {
-                ok = context.bindService(sunmiIntent(), new SunmiConnection(), Context.BIND_AUTO_CREATE);
-            } catch (RuntimeException e) {
-                ok = false;
-            }
-            if (!ok) {
-                binding = false;
-                failPending("Could not bind the Sunmi printer service");
-            }
+        sendOffMainThread(service, java.util.Collections.singletonList(new PendingJob(data, callback)));
+    }
+
+    // Called with the monitor held.
+    private void bind() {
+        binding = true;
+        connection = new SunmiConnection();
+        boolean ok;
+        try {
+            ok = context.bindService(sunmiIntent(), connection, Context.BIND_AUTO_CREATE);
+        } catch (RuntimeException e) {
+            ok = false;
+        }
+        if (!ok) {
+            dropBinding("Could not bind the Sunmi printer service");
         }
     }
 
-    synchronized void connected(IBinder service) {
-        sunmiService = service;
+    // Called with the monitor held: forgets the binding and fails what waited on it.
+    private void dropBinding(String message) {
         binding = false;
-        for (PendingJob j : pending) {
-            send(service, j.data, j.callback);
+        sunmiService = null;
+        if (connection != null) {
+            try {
+                context.unbindService(connection);
+            } catch (RuntimeException e) {
+                // never bound
+            }
+            connection = null;
         }
-        pending.clear();
+        failPending(message);
+    }
+
+    void connected(IBinder service) {
+        List<PendingJob> jobs;
+        synchronized (this) {
+            sunmiService = service;
+            binding = false;
+            jobs = new ArrayList<PendingJob>(pending);
+            pending.clear();
+        }
+        sendOffMainThread(service, jobs);
     }
 
     synchronized void disconnected() {
@@ -119,11 +146,41 @@ public class AndroidPosBridge implements PosBridge {
         failPending("The Sunmi printer service disconnected");
     }
 
+    synchronized void dead(String message) {
+        dropBinding(message);
+    }
+
     private void failPending(String message) {
         for (PendingJob j : pending) {
             j.callback.onResult(false, message);
         }
         pending.clear();
+    }
+
+    // transact() is synchronous and a raster job is large: never on the main thread,
+    // where onServiceConnected runs, and never with the monitor held.
+    private static void sendOffMainThread(final IBinder service, final List<PendingJob> jobs) {
+        if (jobs.isEmpty()) {
+            return;
+        }
+        new Thread(new SendJobs(service, jobs), "SunmiPrint").start();
+    }
+
+    private static final class SendJobs implements Runnable {
+        private final IBinder service;
+        private final List<PendingJob> jobs;
+
+        SendJobs(IBinder service, List<PendingJob> jobs) {
+            this.service = service;
+            this.jobs = jobs;
+        }
+
+        @Override
+        public void run() {
+            for (PendingJob j : jobs) {
+                send(service, j.data, j.callback);
+            }
+        }
     }
 
     private static void send(IBinder service, byte[] data, ResultCallback callback) {
@@ -136,7 +193,10 @@ public class AndroidPosBridge implements PosBridge {
             service.transact(TRANSACTION_SEND_RAW_DATA, in, reply, 0);
             reply.readException();
             callback.onResult(true, null);
-        } catch (Exception e) {
+        } catch (android.os.RemoteException e) {
+            callback.onResult(false, "Sunmi printer: " + e.getMessage());
+        } catch (RuntimeException e) {
+            // readException() rethrows the service's exception as a RuntimeException
             callback.onResult(false, "Sunmi printer: " + e.getMessage());
         } finally {
             in.recycle();
@@ -164,6 +224,16 @@ public class AndroidPosBridge implements PosBridge {
         public void onServiceDisconnected(ComponentName name) {
             disconnected();
         }
+
+        // API 28: the service went away for good; this binding will never reconnect.
+        public void onBindingDied(ComponentName name) {
+            dead("The Sunmi printer service stopped");
+        }
+
+        // API 26: the service refused the binding.
+        public void onNullBinding(ComponentName name) {
+            dead("The Sunmi printer service refused the connection");
+        }
     }
 
     @Override
@@ -172,6 +242,8 @@ public class AndroidPosBridge implements PosBridge {
         IntentFilter filter = new IntentFilter(action);
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             // Context.RECEIVER_EXPORTED (0x2): the scanner service is another application.
+            // Any installed application can therefore send this action too; the scan is
+            // input like a keystroke, never proof of anything.
             context.registerReceiver(r, filter, 0x2);
         } else {
             context.registerReceiver(r, filter);
@@ -216,37 +288,59 @@ public class AndroidPosBridge implements PosBridge {
             callback.onError("The application is in the background");
             return;
         }
-        activity.runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                Intent intent = new Intent(action);
-                if (packageName != null) {
-                    intent.setPackage(packageName);
-                }
-                for (Map.Entry<String, Object> e : extras.entrySet()) {
-                    Object v = e.getValue();
-                    if (v instanceof Long) {
-                        intent.putExtra(e.getKey(), ((Long) v).longValue());
-                    } else if (v instanceof Integer) {
-                        intent.putExtra(e.getKey(), ((Integer) v).intValue());
-                    } else if (v != null) {
-                        intent.putExtra(e.getKey(), v.toString());
-                    }
-                }
-                try {
-                    AndroidNativeUtil.startActivityForResult(intent, new IntentResultListener() {
-                        @Override
-                        public void onActivityResult(int requestCode, int resultCode, Intent data) {
-                            callback.onResult(resultCode, extrasOf(data));
-                        }
-                    });
-                } catch (RuntimeException e) {
-                    callback.onError("Could not start " + action + ": " + e.getMessage());
-                    return;
-                }
-                callback.onStarted();
+        activity.runOnUiThread(new Launch(action, packageName, extras, callback));
+    }
+
+    private static final class Launch implements Runnable {
+        private final String action;
+        private final String packageName;
+        private final Map<String, Object> extras;
+        private final IntentCallback callback;
+
+        Launch(String action, String packageName, Map<String, Object> extras, IntentCallback callback) {
+            this.action = action;
+            this.packageName = packageName;
+            this.extras = extras;
+            this.callback = callback;
+        }
+
+        @Override
+        public void run() {
+            Intent intent = new Intent(action);
+            if (packageName != null) {
+                intent.setPackage(packageName);
             }
-        });
+            for (Map.Entry<String, Object> e : extras.entrySet()) {
+                Object v = e.getValue();
+                if (v instanceof Long) {
+                    intent.putExtra(e.getKey(), ((Long) v).longValue());
+                } else if (v instanceof Integer) {
+                    intent.putExtra(e.getKey(), ((Integer) v).intValue());
+                } else if (v != null) {
+                    intent.putExtra(e.getKey(), v.toString());
+                }
+            }
+            try {
+                AndroidNativeUtil.startActivityForResult(intent, new Answer(callback));
+            } catch (RuntimeException e) {
+                callback.onError("Could not start " + action + ": " + e.getMessage());
+                return;
+            }
+            callback.onStarted();
+        }
+    }
+
+    private static final class Answer implements IntentResultListener {
+        private final IntentCallback callback;
+
+        Answer(IntentCallback callback) {
+            this.callback = callback;
+        }
+
+        @Override
+        public void onActivityResult(int requestCode, int resultCode, Intent data) {
+            callback.onResult(resultCode, extrasOf(data));
+        }
     }
 
     static Map<String, String> extrasOf(Intent data) {

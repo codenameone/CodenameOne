@@ -148,6 +148,9 @@ public class AndroidGradleBuilder extends Executor {
     public boolean PREFER_MANAGED_GRADLE=true;
 
     private boolean rootCheck = false;
+    // SunmiPrinter binds the printer service of a Sunmi device by package; from
+    // API 30 that package is invisible unless <queries> names it.
+    private boolean sunmiPrinter = false;
 
     private boolean fridaDetection = false;
 
@@ -3009,6 +3012,9 @@ public class AndroidGradleBuilder extends Executor {
                     if ("com/codename1/ai/inference/InferenceSession".equals(cls)) {
                         inferenceSupport = true;
                     }
+                    if ("com/codename1/pos/SunmiPrinter".equals(cls)) {
+                        sunmiPrinter = true;
+                    }
                     if (aiAdapter != null
                             && cls.indexOf("com/codename1/ai/language/") == 0) {
                         languageSupport = true;
@@ -5537,6 +5543,7 @@ public class AndroidGradleBuilder extends Executor {
                     // device would skip Push Kit.
                     + (useHMS ? "<package android:name=\"com.huawei.hwid\" />\n" : "")
                     + request.getArg("android.manifest.queries", "")
+                    + (sunmiPrinter ? "<package android:name=\"woyou.aidlservice.jiuiv5\" />\n" : "")
                     // android.rootCheck asks DebugEnvironmentDetector to look the root
                     // managers up by name; from API 30 an undeclared package is invisible.
                     + (rootCheck ? "<package android:name=\"com.topjohnwu.magisk\" />\n"
