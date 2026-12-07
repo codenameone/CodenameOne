@@ -10,9 +10,41 @@ The `com.codename1.payment.terminal` package takes in-person card payments. In-a
 * `ZvtTerminal` drives a terminal that speaks ZVT, the till protocol of Germany, Austria and Switzerland, over a serial cable, USB or the network.
 * `MdbCashlessTerminal` drives the card reader of a vending machine on its MDB bus.
 
+Cloud terminals of payment providers around the world come next. Each drives the provider's own terminal through the provider's REST API, so it works wherever the app has internet access:
+
+[cols="1,2,2",options="header"]
+|===
+|Class |Provider |Regions
+|`SumUpTerminal` |SumUp Solo |Europe, Latin America, Australia
+|`CloverTerminal` |Clover, through REST Pay Display |North America, Europe
+|`DojoTerminal` |Dojo |United Kingdom, Ireland
+|`MollieTerminal` |Mollie |Europe
+|`VivaTerminal` |Viva.com |Europe
+|`MercadoPagoTerminal` |Mercado Pago Point |Latin America
+|`CieloLioTerminal` |Cielo LIO, on the device itself |Brazil
+|`HelcimTerminal` |Helcim Smart Terminal |Canada, United States
+|`MonerisTerminal` |Moneris Go |Canada
+|`PaystackTerminal` |Paystack Terminal |Nigeria, Ghana, Kenya, South Africa
+|`PineLabsTerminal` |Pine Labs, through Plutus Cloud |India, Southeast Asia
+|`PaytmTerminal` |Paytm EDC |India
+|===
+
+Providers differ in what their APIs offer: some take refunds or pre-authorizations at the terminal and some do not. `supports(TerminalOperation)` answers that for each terminal, and the class documentation lists the settings and the operations of each.
+
 The terminals that speak HTTPS work on every platform, desktop and web included. Neither mobile OS lets an app read a payment card directly, so `TapToPay` always goes through the payment provider's certified SDK and gets back only the outcome.
 
 Amounts are in the currency's minor unit, cents for USD, so no floating point rounding ever reaches a price. A `TerminalResult` reports one of four statuses: approved, declined, canceled, or failed. Approved means the operation went through: the sale was charged, the refund issued, the reversal done. Treat it as a report and confirm the payment on your server, by its transaction ID, before you fulfill an order.
+
+=== One configuration for every terminal
+
+A shop picks its provider when it installs the app, not when you compile it. `TerminalRegistry` creates a terminal from a provider ID and a `TerminalSettings` map, so the provider and its credentials can come from a settings screen or your server. A provider is available once its `register()` method has run; registering only the providers you ship keeps the others out of the app.
+
+`PosSession` joins a terminal to the shop's devices. It shows the amount on the customer display, collects the payment, prints the receipt with the card details when the payment is approved and opens the drawer for cash. A printer that is out of paper never fails a payment that went through: device errors go to a handler of their own. A `Receipt` describes a receipt once, and every `ReceiptPrinter` renders it in its own command set.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/CardTerminalsJava009Snippet.java[tag=card-terminals-java-009,indent=0]
+----
 
 === Operations
 
@@ -103,4 +135,11 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/g
 [source,java]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/CardTerminalsJava008Snippet.java[tag=card-terminals-java-008,indent=0]
+----
+
+Network printers need no link at all. `EpsonEposPrinter` prints through ePOS-Print, the HTTP service built into Epson's network receipt printers. `StarCloudPrnt` is the server side of Star CloudPRNT: a Star printer anywhere on the internet polls a URL of your server, and the queue answers it, so a kitchen printer needs no connection from the till. `MtSicsScale` weighs on a scale that speaks MT-SICS, the command set of Mettler Toledo scales.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/CardTerminalsJava010Snippet.java[tag=card-terminals-java-010,indent=0]
 ----
