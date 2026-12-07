@@ -937,7 +937,13 @@ final class TypedEmit {
             case BOOL:
                 // A constant needs no call: `return True` in bs4's match
                 // rules boxed through Py.bool on every return.
-                return "true".equals(e.c) ? "Py.TRUE" : "false".equals(e.c) ? "Py.FALSE" : "Py.bool(" + e.c + ")";
+                if ("true".equals(e.c) || "false".equals(e.c)) {
+                    return "true".equals(e.c) ? "Py.TRUE" : "Py.FALSE";
+                }
+                // A plain boolean picks the constant in place: ParparVM
+                // inlines no call, and Py.bool was a twentieth of Queens'
+                // stores of a bool parameter.
+                return plain(e.c) ? "(" + e.c + " ? Py.TRUE : Py.FALSE)" : "Py.bool(" + e.c + ")";
             case FLOAT:
                 return "Py.of(" + e.c + ")";
             case STR:
