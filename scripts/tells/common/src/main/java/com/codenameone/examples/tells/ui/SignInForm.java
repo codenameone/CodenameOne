@@ -44,7 +44,7 @@ public final class SignInForm {
                 email, password,
                 Ui.primary("Sign in", "signInButton", e -> Session.signIn(email.getText().trim(),
                         password.getText(), () -> Ui.later(Nav::signedIn), Ui::failed)),
-                Ui.secondary("New here? Open an account", "registerButton", e -> register()));
+                Ui.secondary("Open an account", "registerButton", e -> register()));
         f.add(Ui.centeredColumn(Ui.column(card)));
         f.show();
     }

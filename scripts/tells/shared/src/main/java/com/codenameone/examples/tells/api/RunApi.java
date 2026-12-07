@@ -28,7 +28,7 @@ import com.codename1.util.OnComplete;
 import java.util.List;
 
 /// Runs and the boards: a ticket before a run, the result after it, the leaderboards and the
-/// daily sheet. `period` is ALL, WEEK, TODAY or FRIENDS.
+/// daily table. `period` is ALL, WEEK, TODAY or FRIENDS.
 @RestClient
 public interface RunApi {
     @POST("/api/runs/start")

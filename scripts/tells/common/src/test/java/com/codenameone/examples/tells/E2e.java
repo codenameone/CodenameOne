@@ -160,7 +160,9 @@ public abstract class E2e extends AbstractTest {
     /// Presses a button, or taps anything else by that name -- a list row is
     /// a `MultiButton`, which is a container holding its button.
     protected void click(final String name) {
-        until(() -> findByName(name) != null, 20000, "a button called " + name);
+        // Waits for the button to be enabled too: a press on a disabled one
+        // does nothing, as it would for a person.
+        until(() -> findByName(name) != null && findByName(name).isEnabled(), 20000, "a button called " + name);
         if (!(findByName(name) instanceof Button)) {
             touch(name);
             return;

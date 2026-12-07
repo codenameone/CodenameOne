@@ -129,6 +129,10 @@ public final class OnlineForm implements TableSocket.Listener {
                 }
             });
             hostTools.add(open).add(new Label("or join a friend's", "StatLabel")).add(code).add(join);
+            // Nothing can be sent until the server says ready: a tap before
+            // then went nowhere, and the sheet waited for a code forever.
+            open.setEnabled(false);
+            join.setEnabled(false);
         }
         waiting.add(sheet);
         waiting.show();
@@ -210,6 +214,12 @@ public final class OnlineForm implements TableSocket.Listener {
                 socket.send("join", "code", joinCode);
             } else {
                 status.setText("Open a table, or join one with its code");
+                for (int i = 0; i < hostTools.getComponentCount(); i++) {
+                    hostTools.getComponentAt(i).setEnabled(true);
+                }
+                // The note was laid out for "Connecting..."; without this
+                // the longer text is cut to its first line's width.
+                waiting.revalidate();
             }
         } else if ("lobby".equals(type)) {
             lobby(f);
@@ -274,6 +284,7 @@ public final class OnlineForm implements TableSocket.Listener {
         final OnlineDriver driver;
         private final PlayForm.ActionBar bar;
         private final Container layers;
+        private Container controls;
 
         Table() {
             super(new BorderLayout());
@@ -337,8 +348,16 @@ public final class OnlineForm implements TableSocket.Listener {
             }
             corner.add(exit);
             layers.add(BorderLayout.north(corner));
-            layers.add(BorderLayout.south(Ui.capped(BoxLayout.encloseY(bar, talk), 130)));
+            // The controls get their own band under the table rather than
+            // floating over it: laid over the view they covered your own seat
+            // plate, and the camera framed the table as if they were not there.
             add(BorderLayout.CENTER, layers);
+            controls = Ui.capped(BoxLayout.encloseY(bar, talk), 130);
+            if (CN.isDesktop()) {
+                layers.add(BorderLayout.south(controls));
+            } else {
+                add(BorderLayout.SOUTH, controls);
+            }
             hud.banner(royale ? "Battle royale" : "Private table");
             addShowListener(e -> view.start());
         }
@@ -377,7 +396,7 @@ public final class OnlineForm implements TableSocket.Listener {
         @Override
         public void yourTurn(int toCall, boolean canRaise, int minRaise, int maxRaise, int pot, int stack, int already) {
             bar.show(toCall, canRaise, minRaise, maxRaise, pot, stack, already);
-            Sfx.play(Sfx.FLIP);
+            Sfx.play(Sfx.CHIP);
         }
 
         @Override
@@ -415,6 +434,11 @@ public final class OnlineForm implements TableSocket.Listener {
             home.setName("menuFromResult");
             home.addActionListener(e -> leave());
             card.add(again).add(home);
+            if (!CN.isDesktop() && controls != null) {
+                // The game is over: the result sheet gets the bar's band too.
+                controls.setHidden(true);
+                revalidate();
+            }
             Container scrim = new Container(new BorderLayout(BorderLayout.CENTER_BEHAVIOR_CENTER), "Scrim");
             scrim.add(BorderLayout.CENTER, card);
             layers.add(scrim);

@@ -22,26 +22,19 @@ import com.codename1.gaming.SoundEffect;
 import com.codename1.gaming.SoundPool;
 import java.io.InputStream;
 
-/// The game's sounds -- cards snapping down, chips clacking, the bell for a
-/// pot, a tomato landing -- CC0 recordings as short mono WAVs, mixed by a
-/// [SoundPool]. ART.md says where each comes from.
+/// The game's sounds -- a card dealt and a card snapped face up, chips
+/// knocking, the bell for a pot, a tomato landing -- synthesized by
+/// `tools/make-sfx.py` as short mono WAVs and mixed by a [SoundPool].
 public final class Sfx {
-    public static final int SHOT = 0;
-    public static final int POP = 1;
-    public static final int POP2 = 2;
-    public static final int SPLASH = 3;
-    public static final int TEAR = 4;
-    public static final int HIT = 5;
-    public static final int BOOM = 6;
-    public static final int BELL = 7;
-    public static final int SPRING = 8;
-    public static final int FLIP = 9;
-    public static final int FLIP2 = 10;
-    private static final String[] FILES = {"sfx_shot", "sfx_pop", "sfx_pop2", "sfx_splash", "sfx_tear",
-        "sfx_hit", "sfx_boom", "sfx_bell", "sfx_spring", "sfx_flip", "sfx_flip2"};
+    public static final int DEAL = 0;
+    public static final int SNAP = 1;
+    public static final int CHIP = 2;
+    public static final int BELL = 3;
+    public static final int SPLAT = 4;
+    private static final String[] FILES = {"sfx_deal", "sfx_snap", "sfx_chip", "sfx_bell", "sfx_splat"};
     /// The shortest gap between two plays of one sound, in milliseconds: a
-    /// pencil firing eleven times a second must not drown everything else.
-    private static final int[] GAP = {70, 40, 40, 60, 80, 50, 120, 200, 120, 60, 60};
+    /// whole round of cards landing at once must not turn into a roar.
+    private static final int[] GAP = {50, 60, 50, 200, 80};
 
     private static SoundPool pool;
     private static final SoundEffect[] EFFECTS = new SoundEffect[FILES.length];

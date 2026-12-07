@@ -32,7 +32,7 @@ import java.io.IOException;
 /// The accounts a development server starts with: a player and a rival to
 /// compare scores, a player with a flagged run for the console to find, an
 /// admin, and a field of rivals with runs spread over all three modes, this
-/// week and today, so every board and the daily sheet have something on them.
+/// week and today, so every board and the daily table have something on them.
 /// Anywhere else only the admin is made, and only when `tells.admin.email`
 /// and `tells.admin.password` say who.
 @Component

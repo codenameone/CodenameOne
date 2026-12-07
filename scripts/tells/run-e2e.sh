@@ -4,7 +4,7 @@
 #
 # Builds the server, starts it with the test profile (an in-memory database and
 # simulated store receipts), then runs the simulator tests in common/src/test
-# against it: the arena's own tests, which need no server, and the end-to-end
+# against it: the game's own tests, which need no server, and the end-to-end
 # tests that drive the real screens. The screenshots they take land in
 # target/e2e-shots.
 #

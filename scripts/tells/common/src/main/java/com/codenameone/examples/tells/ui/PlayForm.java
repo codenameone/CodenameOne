@@ -59,6 +59,8 @@ public class PlayForm extends Form implements LocalDriver.Screen {
     private final Outcome outcome;
     private final ActionBar bar;
     private Container overlay;
+    /// The band under the table that holds the action bar on a phone; null on a desktop.
+    private Container barBand;
 
     public PlayForm(int mode, long seed, String cardBack, Outcome outcome) {
         super(new BorderLayout());
@@ -87,8 +89,17 @@ public class PlayForm extends Form implements LocalDriver.Screen {
         layers = new Container(new LayeredLayout());
         layers.add(view).add(hud);
         layers.add(FlowLayout.encloseRight(pause));
-        layers.add(BorderLayout.south(Ui.capped(bar, 130)));
+        // On a phone the bar gets a band of its own under the table, so the
+        // camera frames the table above it and the bar never covers your seat
+        // plate. A desktop window is wide: the table leaves the floor under
+        // it empty, and the bar floats there instead of taking a band.
         add(BorderLayout.CENTER, layers);
+        if (CN.isDesktop()) {
+            layers.add(BorderLayout.south(Ui.capped(bar, 130)));
+        } else {
+            barBand = Ui.capped(bar, 130);
+            add(BorderLayout.SOUTH, barBand);
+        }
         hud.banner(view.getVenue().name);
         addShowListener(e -> view.start());
     }
@@ -145,6 +156,12 @@ public class PlayForm extends Form implements LocalDriver.Screen {
     /// The end-of-session sheet: what you walked away with, how that
     /// compares to the buy-in, three numbers worth knowing, and the way on.
     public void showOver(Table t, String note) {
+        // The bar is done for this session: give its band back to the table,
+        // so the result sheet has the whole height and is never cut short.
+        if (barBand != null && !barBand.isHidden()) {
+            barBand.setHidden(true);
+            revalidate();
+        }
         Container card = new Container(BoxLayout.y(), "Sheet");
         String title;
         if (t.score() == 0) {
@@ -278,7 +295,7 @@ public class PlayForm extends Form implements LocalDriver.Screen {
     @Override
     protected void onShowCompleted() {
         super.onShowCompleted();
-        Sfx.play(Sfx.FLIP);
+        Sfx.play(Sfx.DEAL);
     }
 
     /// Fold, check or call, raise: shown when it is your turn, with a slider

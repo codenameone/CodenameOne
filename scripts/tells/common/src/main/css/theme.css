@@ -252,15 +252,17 @@ Tab, TabSelected {
     font-size: 3.2mm;
     color: var(--muted);
     background-color: transparent;
-    padding: 2mm 1.2mm 2mm 1.2mm;
+    text-align: center;
+    padding: 2mm 0.4mm 2mm 0.4mm;
 }
 TabSelected {
     font-family: "native:MainBold";
     color: var(--text);
     border-bottom: 0.5mm solid var(--gold);
 }
-Tabs, TabsContainer {
+Tabs, TabsContainer, TabsContainerHost, TabbedPane {
     background-color: transparent;
+    border: none;
 }
 /* List rows (boards, shop, console). */
 Row {
@@ -499,4 +501,40 @@ SheetLink {
 }
 SheetLink.pressed {
     color: var(--text);
+}
+/* Console figures: six to a screen, two across, so a four-digit count fits. */
+StatScore {
+    font-family: "native:MainLight";
+    font-size: 7mm;
+    color: var(--gold);
+    text-align: left;
+    background-color: transparent;
+}
+/* Shop item names wrap; the right padding keeps the last letter clear of the
+   price tag where a measured width rounds down. */
+ShopName {
+    font-family: "native:MainRegular";
+    font-size: 3.4mm;
+    color: var(--text);
+    background-color: transparent;
+    padding: 0 2mm 0 0;
+}
+/* Toasts: the default theme drew light text on a light pill. */
+ToastBar {
+    background-color: var(--surface-3);
+    border: 0.15mm solid var(--line);
+    border-radius: 2.2mm;
+    padding: 2mm 3mm 2mm 3mm;
+    margin: 0 4mm 4mm 4mm;
+}
+ToastBarMessage {
+    font-family: "native:MainRegular";
+    font-size: 3.3mm;
+    color: var(--text);
+    background-color: transparent;
+}
+/* A console page: the side gutter every other screen has. */
+ConsolePage {
+    background-color: transparent;
+    padding: 2mm 3mm 2mm 3mm;
 }

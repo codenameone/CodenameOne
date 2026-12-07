@@ -33,13 +33,13 @@ public class AccountTest extends E2e {
         click("registerButton");
         waitForForm("register");
         String stamp = String.valueOf(System.currentTimeMillis() % 100000);
-        type("displayName", "Origami" + stamp);
+        type("displayName", "Shark" + stamp);
         type("email", "new" + stamp + "@tells.example");
         type("password", "a-long-password");
         click("createButton");
         until(() -> Session.user() != null, 30000, "the new account");
         waitForForm("home");
-        assertEqual("Origami" + stamp, Session.user().displayName());
+        assertEqual("Shark" + stamp, Session.user().displayName());
 
         click("playSolo");
         waitForForm("play");

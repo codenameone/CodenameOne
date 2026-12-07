@@ -35,10 +35,10 @@ import com.codenameone.examples.tells.play.Table;
 import com.codenameone.examples.tells.play.Hud;
 import java.util.List;
 
-/// The boards: a mode (Solo, Trainer, Today's sheet) by a period (all time,
+/// The boards: a mode (cash game, trainer, daily table, royale) by a period (all time,
 /// this week, today, friends). The daily board is always today's.
 public final class LeaderboardForm {
-    private static final String[] MODE_LABELS = {"Cash game", "Trainer", "Daily", "Royale"};
+    private static final String[] MODE_LABELS = {"Cash", "Trainer", "Daily", "Royale"};
     private static final String[] PERIODS = {"ALL", "WEEK", "TODAY", "FRIENDS"};
     private static final String[] PERIOD_LABELS = {"All time", "Week", "Today", "Friends"};
 
@@ -65,11 +65,11 @@ public final class LeaderboardForm {
         f.show();
     }
 
-    interface Pick {
+    public interface Pick {
         void picked(int index);
     }
 
-    static Container segmented(String[] labels, final Pick pick) {
+    public static Container segmented(String[] labels, final Pick pick) {
         Container c = new Container(new GridLayout(1, labels.length));
         ButtonGroup g = new ButtonGroup();
         for (int i = 0; i < labels.length; i++) {
@@ -102,11 +102,11 @@ public final class LeaderboardForm {
 
     private static void dailyHeader(Container list, DailyDto d) {
         Container card = new Container(BoxLayout.y(), "Card");
-        card.add(new Label("Sheet of " + d.date(), "CardTitle"));
+        card.add(new Label("Daily table, " + d.date(), "CardTitle"));
         card.add(new Label(d.players() + " players  -  top " + Hud.format(d.topScore())
                 + (d.topName() == null ? "" : " by " + d.topName()), "CardText"));
         card.add(new Label("Your best today: " + Hud.format(d.myBest()), "Accent"));
-        Button go = Ui.primary("Play today's sheet", "playDailyFromBoard", e -> Nav.daily());
+        Button go = Ui.primary("Play today's table", "playDailyFromBoard", e -> Nav.daily());
         card.add(go);
         list.addComponent(0, card);
         list.revalidate();

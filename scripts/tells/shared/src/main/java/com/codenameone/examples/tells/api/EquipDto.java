@@ -20,7 +20,7 @@ package com.codenameone.examples.tells.api;
 
 import com.codename1.annotations.Mapped;
 
-/// Equips an owned paper.
+/// Equips an owned card back.
 @Mapped
 public record EquipDto(String cardBack) {
 }

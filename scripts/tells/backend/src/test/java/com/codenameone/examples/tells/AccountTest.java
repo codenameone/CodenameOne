@@ -41,7 +41,7 @@ class AccountTest {
     private Accounts accounts;
 
     @Test
-    void aNewPlayerStartsWithTheFreePaperAndCanRenameThemselves() throws Exception {
+    void aNewPlayerStartsWithTheFreeCardBackAndCanRenameThemselves() throws Exception {
         String who = Api.player(accounts, "newcomer");
         Map me = Api.json(mvc, Api.as(get("/api/me"), who));
         assertEquals("newcomer", me.get("displayName"));
@@ -51,7 +51,7 @@ class AccountTest {
         Map renamed = Api.json(mvc, Api.as(Api.body(post("/api/me/profile"),
                 "{\"displayName\":\"Fresh Sheet\"}"), who));
         assertEquals("Fresh Sheet", renamed.get("displayName"));
-        // A paper nobody bought cannot be equipped through the profile either.
+        // A card back nobody bought cannot be equipped through the profile either.
         assertEquals(403, Api.statusOf(mvc, Api.as(Api.body(post("/api/me/profile"),
                 "{\"cardBack\":\"back-gold\"}"), who)));
     }

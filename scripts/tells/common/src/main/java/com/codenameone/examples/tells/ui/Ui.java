@@ -298,7 +298,7 @@ public final class Ui {
         return new Component() {
             @Override
             public void paint(Graphics g) {
-                // Segmented and square, the way a shooter shows a stat.
+                // Segmented and square, like a meter on a console.
                 int h = getHeight();
                 int w = getWidth();
                 int segs = 10;
@@ -330,7 +330,7 @@ public final class Ui {
         return l;
     }
 
-    /// Menu labels are set as written: paper and handwriting, not capitals.
+    /// Menu labels are set as written, not in capitals.
     public static String caps(String s) {
         return s == null ? "" : s;
     }

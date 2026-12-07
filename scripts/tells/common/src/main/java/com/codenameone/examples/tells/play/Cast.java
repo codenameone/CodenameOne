@@ -32,45 +32,36 @@ public final class Cast {
     public static final class Character {
         public final String name;
         public final Personality style;
-        /// Skin, then the hat or hair, then the jacket: the portrait's colors.
-        public final int skin;
-        public final int hat;
-        public final int jacket;
-        /// 0 none, 1 fedora, 2 cowboy hat, 3 curlers, 4 top hat, 5 beanie.
-        public final int headwear;
-        /// 0 none, 1 mustache, 2 sunglasses, 3 monocle, 4 cigar.
-        public final int prop;
+        /// The lacquer of their seat token.
+        public final int color;
+        private final boolean cigar;
 
-        Character(String name, Personality style, int skin, int hat, int jacket, int headwear, int prop) {
+        Character(String name, Personality style, int color, boolean cigar) {
             this.name = name;
             this.style = style;
-            this.skin = skin;
-            this.hat = hat;
-            this.jacket = jacket;
-            this.headwear = headwear;
-            this.prop = prop;
+            this.color = color;
+            this.cigar = cigar;
         }
 
         /// True for the one who smokes. The view puts the smoke where his
         /// cigar is.
         public boolean smokes() {
-            return prop == 4;
+            return cigar;
         }
     }
 
     /// Cigar Sal always sits at the table: somebody has to be the smoke.
-    public static final Character SAL = new Character("Cigar Sal", Personality.SHARK,
-            0xffc98f6b, 0xff1c1d22, 0xff4a1e2a, 1, 4);
+    public static final Character SAL = new Character("Cigar Sal", Personality.SHARK, 0xff4a1e2a, true);
 
     private static final Character[] OTHERS = {
-        new Character("Grandma Bluff", Personality.MANIAC, 0xfff0cdb2, 0xffdfe1e6, 0xff4b3a6b, 3, 0),
-        new Character("Lucky Lou", Personality.CALLING_STATION, 0xffbf8462, 0xff2b2b2b, 0xff1f4d3a, 5, 0),
-        new Character("The Accountant", Personality.ROCK, 0xffe6c09f, 0xff2a2623, 0xff2c3442, 0, 3),
-        new Character("Disco Dave", Personality.MANIAC, 0xff8a5a3e, 0xff141414, 0xff7a5a22, 0, 2),
-        new Character("Slow-Roll Rhonda", Personality.SHARK, 0xffeec4a4, 0xff7a2a24, 0xff1d2b4f, 2, 0),
-        new Character("Captain Fold", Personality.ROCK, 0xffd9ab8a, 0xff171c28, 0xff1b2436, 4, 1),
-        new Character("Professor Tilt", Personality.CALLING_STATION, 0xffe0b493, 0xffa9abb0, 0xff4e3b2a, 0, 1),
-        new Character("Moneybags Mo", Personality.SHARK, 0xffa8704f, 0xff101010, 0xff17402f, 4, 2),
+        new Character("Grandma Bluff", Personality.MANIAC, 0xff4b3a6b, false),
+        new Character("Lucky Lou", Personality.CALLING_STATION, 0xff1f4d3a, false),
+        new Character("The Accountant", Personality.ROCK, 0xff2c3442, false),
+        new Character("Disco Dave", Personality.MANIAC, 0xff7a5a22, false),
+        new Character("Slow-Roll Rhonda", Personality.SHARK, 0xff1d2b4f, false),
+        new Character("Captain Fold", Personality.ROCK, 0xff1b2436, false),
+        new Character("Professor Tilt", Personality.CALLING_STATION, 0xff4e3b2a, false),
+        new Character("Moneybags Mo", Personality.SHARK, 0xff17402f, false),
     };
 
     private Cast() {
@@ -97,7 +88,7 @@ public final class Cast {
     }
 
     /// The character for a name from the server, so an online bot gets a
-    /// face; a person gets a look made from their name.
+    /// face; a person gets a token colour made from their name.
     public static Character byName(String name, boolean bot) {
         if (bot) {
             if (SAL.name.equals(name)) {
@@ -110,11 +101,9 @@ public final class Cast {
             }
         }
         int h = name == null ? 0 : name.hashCode();
-        int[] skins = {0xfff0cdb2, 0xffd9ab8a, 0xffbf8462, 0xff8a5a3e, 0xffe6c09f, 0xff6e4630};
-        int[] jackets = {0xff1d2b4f, 0xff4a1e2a, 0xff1f4d3a, 0xff2c3442, 0xff4b3a6b, 0xff4e3b2a};
+        int[] colors = {0xff1d2b4f, 0xff4a1e2a, 0xff1f4d3a, 0xff2c3442, 0xff4b3a6b, 0xff4e3b2a};
         return new Character(name == null ? "?" : name, Personality.CALLING_STATION,
-                skins[(h >>> 3) % skins.length], 0xff1c1a18, jackets[(h >>> 7) % jackets.length],
-                (h >>> 11) % 6, (h >>> 13) % 4);
+                colors[(h >>> 7) % colors.length], false);
     }
 
     // ---- the mouths --------------------------------------------------------

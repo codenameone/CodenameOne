@@ -28,16 +28,17 @@ import com.codenameone.examples.tells.play.Sfx;
 import com.codenameone.examples.tells.ui.Nav;
 import com.codenameone.examples.tells.ui.Ui;
 
-/// A twin-stick arena shooter on a sheet of notebook paper.
+/// Tells: a Texas Hold'em battle royale played for coins, with a trainer
+/// that reads your poker face through the front camera.
 ///
 /// Where things are:
 ///
-/// - `play` -- the game: [com.codenameone.examples.tells.play.Arena] is the
-///   whole simulation, with no UI in it, and
-///   [com.codenameone.examples.tells.play.ArenaView] draws it as cut paper
-///   with `com.codename1.gaming` and reads the thumbs, keys and gamepad.
+/// - `play` -- the table: [com.codenameone.examples.tells.play.TableView]
+///   draws it in 3D with `com.codename1.gaming`, [com.codenameone.examples.tells.play.Table]
+///   is the hand being played, and the drivers deal it locally or from the server.
+/// - `trainer` -- the camera feed and the analyzer that grades your face.
 /// - `ui` -- every other screen, ordinary widgets that `src/main/css/theme.css`
-///   dresses as paper on a desk.
+///   dresses for a dark card room.
 /// - `net` -- the session and the REST clients generated from `shared`.
 /// - `engage` -- the store, ads and push.
 /// - `admin` -- the console, for an account with the ADMIN role.

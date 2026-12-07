@@ -42,11 +42,11 @@ class ShopTest {
     private Accounts accounts;
 
     @Test
-    void papersAreBoughtOnceAndEquippedOnlyWhenOwned() throws Exception {
+    void cardBacksAreBoughtOnceAndEquippedOnlyWhenOwned() throws Exception {
         String who = Api.player(accounts, "shopper");
         List items = Api.list(mvc, Api.as(get("/api/shop"), who));
         assertEquals(9, items.size());
-        // The gold paper costs more than a new player starts with.
+        // The gold card back costs more than a new player starts with.
         assertEquals(402, Api.statusOf(mvc, Api.as(Api.body(post("/api/shop/buy"),
                 "{\"itemId\":\"back-gold\"}"), who)));
         // A coin pack costs real money and is never sold for coins.

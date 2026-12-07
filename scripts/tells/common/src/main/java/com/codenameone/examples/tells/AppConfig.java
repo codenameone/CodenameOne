@@ -148,7 +148,7 @@ public final class AppConfig {
 
 
     /// True when the app was opened from the daily-run push or a
-    /// `tells://daily` link, so it should go straight to today's sheet.
+    /// `tells://daily` link, so it should go straight to today's daily table.
     public static boolean openedForDaily() {
         String link = CN.getProperty("AppArg", null);
         return link != null && link.indexOf("daily") >= 0;

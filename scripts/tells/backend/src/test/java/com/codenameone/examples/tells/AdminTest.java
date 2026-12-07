@@ -112,7 +112,7 @@ class AdminTest {
         Api.json(mvc, Api.as(Api.body(post("/api/account/push"),
                 "{\"provider\":\"fcm\",\"token\":\"device-token-for-listener-0001\",\"platform\":\"ios\"}"), who));
         Map sent = Api.json(mvc, Api.asAdmin(Api.body(post("/api/admin/broadcast"),
-                "{\"title\":\"New paper\",\"body\":\"Gold foil is in the shop\",\"days\":0}"), ADMIN));
+                "{\"title\":\"New card back\",\"body\":\"Solid Gold is in the shop\",\"days\":0}"), ADMIN));
         assertTrue(Api.number(sent, "targets") >= 1);
         assertTrue(audited("", "BROADCAST"));
     }

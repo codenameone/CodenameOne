@@ -20,7 +20,7 @@ package com.codenameone.examples.tells;
 
 import com.codenameone.examples.tells.net.Session;
 
-/// The demo player buys a paper for the cardBack with ink, uses it, and buys
+/// The demo player buys a card back with coins, uses it, and buys
 /// ink coins through the simulated store.
 public class ShopTest extends E2e {
     @Override
@@ -35,10 +35,10 @@ public class ShopTest extends E2e {
         shot("shop");
         if (has("buy-back-midnight")) {
             click("buy-back-midnight");
-            until(() -> has("equip-back-midnight"), 15000, "the kraft paper to be owned");
+            until(() -> has("equip-back-midnight"), 15000, "Midnight Blue to be owned");
         }
         click("equip-back-midnight");
-        until(() -> "back-midnight".equals(Session.user().cardBack()), 15000, "the kraft paper in use");
+        until(() -> "back-midnight".equals(Session.user().cardBack()), 15000, "Midnight Blue in use");
         click("buy-coins-small");
         waitFor(1500);
         shot("shop-after");

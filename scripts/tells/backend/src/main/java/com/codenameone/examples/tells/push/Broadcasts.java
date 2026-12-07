@@ -97,7 +97,7 @@ public class Broadcasts {
         if (!targets.isEmpty()) {
             sender.send(targets, PushNotification.builder().id(id).title(title).body(body)
                     .collapseKey("broadcast").ttlSeconds(24 * 60 * 60).data("broadcast", id)
-                    // The app opens today's sheet from it (Notifications).
+                    // The app opens today's daily table from it (Notifications).
                     .data("screen", "daily").build(), null);
         }
         return new BroadcastDto(id, title, body, days, reached, row.getCreatedAt().toEpochMilli());

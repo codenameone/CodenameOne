@@ -27,7 +27,7 @@ import com.codenameone.examples.tells.repository.DailySeedRepository;
 import java.io.IOException;
 import java.time.Instant;
 
-/// The seed of the daily sheet: the same for every player on a UTC day, so
+/// The seed of the daily table: the same for every player on a UTC day, so
 /// the day's board compares like with like.
 ///
 /// It is a hash of the date unless an admin has picked one for that day.

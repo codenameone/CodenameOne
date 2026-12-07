@@ -45,7 +45,7 @@ import java.time.Instant;
 /// result to is that it answers a ticket this server issued, once, for the
 /// mode it was issued for, and that its numbers are arithmetic the game could
 /// have produced. A ticket also pins the daily's seed, so a daily result is
-/// always for the sheet everybody else was dealt.
+/// always for the deck everybody else was dealt.
 @Component
 public class Runs {
     /// How long a ticket stays good: longer than any run (an hour at most)

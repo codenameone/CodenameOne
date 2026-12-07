@@ -295,7 +295,7 @@ public class TableView extends GameView {
                 // Yours turn over as they land.
                 b.flipTarget = 180;
             }
-            Sfx.later(Sfx.FLIP, b.delay);
+            Sfx.later(Sfx.DEAL, b.delay);
         });
     }
 
@@ -316,7 +316,7 @@ public class TableView extends GameView {
                 b.flipTarget = 180;
                 b.flight = 0.4f;
                 delay += 0.16f;
-                Sfx.later(Sfx.FLIP2, b.delay);
+                Sfx.later(Sfx.SNAP, b.delay);
             }
         });
     }
@@ -335,7 +335,7 @@ public class TableView extends GameView {
             final int total = s.bet;
             fly(seatX(seat, 0.98f), seatZ(seat, 0.98f), seatX(seat, 0.62f), seatZ(seat, 0.62f), 0,
                     () -> bets[seat].set(total));
-            Sfx.play(Sfx.POP);
+            Sfx.play(Sfx.CHIP);
         });
     }
 
@@ -383,7 +383,7 @@ public class TableView extends GameView {
                     k++;
                 }
             }
-            Sfx.play(Sfx.FLIP);
+            Sfx.play(Sfx.SNAP);
         });
     }
 
@@ -435,7 +435,7 @@ public class TableView extends GameView {
             float z = portraitZ(at);
             coins.setColor(0xff000000 | color);
             coins.burst(x, at == 0 ? 0.6f : 1.0f, z, 26);
-            Sfx.play(Sfx.SPLASH);
+            Sfx.play(Sfx.SPLAT);
         });
     }
 
@@ -598,7 +598,7 @@ public class TableView extends GameView {
         // with its sign where that view reaches.
         float wallZ = -rz - 1.5f;
         float wallH = 3.6f;
-        wall.setPosition(0, 0.3f, wallZ).setRotation(-6, 0, 0).setScale(wallH * 3.2f, wallH, 1);
+        wall.setPosition(0, -0.35f, wallZ).setRotation(-6, 0, 0).setScale(wallH * 3.2f, wallH, 1);
         if (buttonSeat >= 0) {
             button.setVisible(true);
             button.setPosition(seatX(buttonSeat, 0.78f) + 0.32f, 0.04f, seatZ(buttonSeat, 0.78f));

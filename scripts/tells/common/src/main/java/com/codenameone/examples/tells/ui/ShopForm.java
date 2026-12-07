@@ -21,6 +21,7 @@ package com.codenameone.examples.tells.ui;
 import com.codename1.appkit.Net;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
+import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
@@ -38,7 +39,7 @@ import com.codenameone.examples.tells.net.Session;
 import com.codenameone.examples.tells.play.Paint;
 import java.util.List;
 
-/// The shop: papers to cut the cardBack from, spare rebuys for the next run,
+/// The shop: card backs to deal with, spare rebuys for the next run,
 /// coins for real money, and coins for watching an ad. Everything is
 /// granted by the server; this screen only asks.
 public final class ShopForm {
@@ -84,12 +85,16 @@ public final class ShopForm {
                 () -> Ui.toast("No ad right now. Try again later."))));
         for (final ShopItemDto item : items) {
             Container row = new Container(new BorderLayout(), "Row");
-            Label name = new Label(item.name());
+            // Wraps rather than truncating: "Grandma's Doilies" beside a
+            // price tag does not fit one line on a phone.
+            com.codename1.components.SpanLabel name = new com.codename1.components.SpanLabel(item.name());
+            name.setTextUIID("ShopName");
             if (item.id().startsWith("back-")) {
                 // A card back shows itself, small, beside its name.
                 int h = CN.convertToPixels(9);
                 name.setIcon(Paint.back(item.id()).scaled(h * Paint.CARD_W / Paint.CARD_H, h));
                 name.setGap(CN.convertToPixels(3));
+                name.setIconValign(Component.CENTER);
             }
             row.add(BorderLayout.CENTER, name);
             row.add(BorderLayout.EAST, action(body, w, item));

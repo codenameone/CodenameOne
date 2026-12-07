@@ -18,10 +18,9 @@
  */
 package com.codenameone.examples.tells;
 
-import com.codename1.ui.Tabs;
 
 /// The admin opens the console, reads the day, finds the flagged run the demo
-/// data carries and strikes it, and deals a sheet of their own.
+/// data carries and strikes it, and deals a daily deck of their own.
 public class AdminTest extends E2e {
     @Override
     protected boolean run() throws Exception {
@@ -32,18 +31,17 @@ public class AdminTest extends E2e {
         click("console");
         waitForForm("console");
         shot("console-today");
-        final Tabs tabs = (Tabs) findByType(Tabs.class);
-        onEdt(() -> tabs.setSelectedIndex(2));
+        click("consoleTab-Flags");
         until(() -> findStrike() != null, 15000, "the flagged run");
         shot("console-flags");
         click(findStrike());
         until(() -> findStrike() == null, 15000, "the run to be struck");
-        onEdt(() -> tabs.setSelectedIndex(3));
+        click("consoleTab-Daily");
         type("dailySeed", "424242");
         click("setDaily");
         waitFor(1500);
-        onEdt(() -> tabs.setSelectedIndex(4));
-        waitFor(1500);
+        click("consoleTab-Audit");
+        waitFor(2500);
         shot("console-audit");
         return true;
     }

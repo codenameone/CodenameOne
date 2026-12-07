@@ -20,10 +20,10 @@ package com.codenameone.examples.tells.admin;
 
 import com.codename1.appkit.Net;
 import com.codename1.components.SpanLabel;
+import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
-import com.codename1.ui.Tabs;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.TextField;
 import com.codename1.ui.layouts.BorderLayout;
@@ -38,12 +38,13 @@ import com.codenameone.examples.tells.api.PlayerDto;
 import com.codenameone.examples.tells.api.ResolveDto;
 import com.codenameone.examples.tells.net.Api;
 import com.codenameone.examples.tells.play.Hud;
+import com.codenameone.examples.tells.ui.LeaderboardForm;
 import com.codenameone.examples.tells.ui.Nav;
 import com.codenameone.examples.tells.ui.Ui;
 import java.util.List;
 
 /// The console, inside the game: the day at a glance, players, runs flagged
-/// as suspicious, today's sheet and push, and the audit log. Every route is
+/// as suspicious, the daily table and push, and the audit log. Every route is
 /// ADMIN only on the server, which also writes every action to the log; this
 /// screen is only a way to ask.
 // tag::tells-admin[]
@@ -56,13 +57,24 @@ public final class AdminConsole {
         f.setLayout(new BorderLayout());
         f.setScrollable(false);
         Ui.back(f, Nav::home);
-        Tabs tabs = new Tabs();
-        tabs.addTab("Today", page(AdminConsole::overview));
-        tabs.addTab("Players", page(AdminConsole::players));
-        tabs.addTab("Flags", page(AdminConsole::flags));
-        tabs.addTab("Daily", page(AdminConsole::sheet));
-        tabs.addTab("Audit", page(AdminConsole::audit));
-        f.add(BorderLayout.CENTER, tabs);
+        Ui.desktopColumn(f);
+        // A segmented row like the boards' filters, not Tabs: the platform's
+        // floating tab bar ignored the theme and cut every label short.
+        final String[] names = {"Today", "Players", "Flags", "Daily", "Audit"};
+        final Filler[] fillers = {AdminConsole::overview, AdminConsole::players, AdminConsole::flags,
+            AdminConsole::daily, AdminConsole::audit};
+        final Container body = new Container(new BorderLayout());
+        body.add(BorderLayout.CENTER, page(fillers[0]));
+        Container pick = LeaderboardForm.segmented(names, i -> {
+            body.removeAll();
+            body.add(BorderLayout.CENTER, page(fillers[i]));
+            body.revalidate();
+        });
+        for (int i = 0; i < names.length; i++) {
+            pick.getComponentAt(i).setName("consoleTab-" + names[i]);
+        }
+        f.add(BorderLayout.NORTH, pick);
+        f.add(BorderLayout.CENTER, body);
         f.show();
     }
 
@@ -71,7 +83,7 @@ public final class AdminConsole {
     }
 
     private static Container page(Filler filler) {
-        Container c = new Container(BoxLayout.y());
+        Container c = new Container(BoxLayout.y(), "ConsolePage");
         c.setScrollableY(true);
         filler.fill(c);
         return c;
@@ -82,12 +94,11 @@ public final class AdminConsole {
     static void overview(final Container c) {
         Api.admin().stats(Net.to(s -> Ui.later(() -> {
             c.removeAll();
-            Container grid = new Container(new GridLayout(2, 3));
+            Container grid = new Container(new GridLayout(3, 2));
             grid.add(stat("Players", s.players())).add(stat("Active today", s.activeToday()))
-                    .add(stat("Runs today", s.runsToday())).add(stat("Open flags", s.flagsOpen()))
+                    .add(stat("Sessions today", s.runsToday())).add(stat("Open flags", s.flagsOpen()))
                     .add(stat("Purchases", s.purchases())).add(statText("Top score", Hud.format(s.topScore())));
             c.add(grid);
-            c.add(new Label("Today's seed " + s.dailySeed(), "Muted"));
             c.revalidate();
         }), Ui::failed));
     }
@@ -97,7 +108,7 @@ public final class AdminConsole {
     }
 
     private static Container statText(String name, String value) {
-        return BoxLayout.encloseY(new Label(value, "BigScore"), new Label(name, "Muted"));
+        return BoxLayout.encloseY(new Label(value, "StatScore"), new Label(name, "Muted"));
     }
 
     // ---- players --------------------------------------------------------------------
@@ -158,10 +169,10 @@ public final class AdminConsole {
         for (final FlagDto fl : list) {
             Container row = new Container(BoxLayout.y(), "Row");
             row.add(new Label(fl.displayName() + "  " + fl.mode() + "  " + Hud.format(fl.score())));
-            row.add(new SpanLabel(fl.hands() + " cut in " + fl.seconds() + " s. " + fl.reason(), "Muted"));
+            row.add(new SpanLabel(fl.hands() + " hands in " + fl.seconds() + " s. " + fl.reason(), "Muted"));
             Container both = new Container(new GridLayout(1, 2));
             both.add(Ui.secondary("Keep", "keep-" + fl.id(), e -> resolve(c, fl, "KEEP")));
-            both.add(Ui.primary("Strike the run", "strike-" + fl.id(), e -> resolve(c, fl, "REMOVE")));
+            both.add(Ui.primary("Strike it", "strike-" + fl.id(), e -> resolve(c, fl, "REMOVE")));
             row.add(both);
             c.add(row);
         }
@@ -173,14 +184,14 @@ public final class AdminConsole {
                 Ui::failed));
     }
 
-    // ---- sheet and push -------------------------------------------------------------
+    // ---- daily table and push -------------------------------------------------------------
 
-    static void sheet(final Container c) {
-        final TextField seed = new TextField("", "Seed for today's sheet", 20, TextField.NUMERIC);
+    static void daily(final Container c) {
+        final TextField seed = new TextField("", "Seed for today's deck", 20, TextField.NUMERIC);
         seed.setName("dailySeed");
-        c.add(Ui.panel(Ui.label("Today's sheet", "CardTitle"),
-                Ui.text("Every player is dealt the same creatures from this seed until midnight UTC.", "CardText"),
-                seed, Ui.primary("Deal this sheet", "setDaily", e -> {
+        c.add(Ui.panel(Ui.label("Today's daily table", "CardTitle"),
+                Ui.text("Every player is dealt the same cards from this seed until midnight UTC.", "CardText"),
+                seed, Ui.primary("Deal this deck", "setDaily", e -> {
                     long value;
                     try {
                         value = Long.parseLong(seed.getText().trim());
@@ -189,10 +200,10 @@ public final class AdminConsole {
                         return;
                     }
                     Api.admin().setDaily(new DailySeedDto(value), Net.to(d -> Ui.later(
-                            () -> Ui.toast("Today's sheet is seed " + d.seed())), Ui::failed));
+                            () -> Ui.toast("Today's deck is seed " + d.seed())), Ui::failed));
                 })));
-        final TextField title = new TextField("Today's sheet is out", "Title", 30, TextField.ANY);
-        final TextArea body = new TextArea("New creatures, same page for everyone. Beat your friends.");
+        final TextField title = new TextField("Today's daily table is open", "Title", 30, TextField.ANY);
+        final TextArea body = new TextArea("Everyone gets the same cards today. Beat your friends.");
         final TextField days = new TextField("0", "Only players away this many days (0 = all)", 4,
                 TextField.NUMERIC);
         title.setName("pushTitle");

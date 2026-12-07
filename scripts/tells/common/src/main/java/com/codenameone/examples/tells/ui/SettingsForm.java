@@ -19,7 +19,11 @@
 package com.codenameone.examples.tells.ui;
 
 import com.codename1.appkit.Net;
-import com.codename1.ui.CheckBox;
+import com.codename1.components.Switch;
+import com.codename1.components.SpanLabel;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.Container;
 import com.codename1.ui.Form;
 import com.codename1.ui.TextField;
 import com.codenameone.examples.tells.AppConfig;
@@ -29,7 +33,7 @@ import com.codenameone.examples.tells.net.Api;
 import com.codenameone.examples.tells.net.Session;
 import com.codenameone.examples.tells.play.Sfx;
 
-/// Sound, the daily-sheet notification, the name on the boards, the server
+/// Sound, the daily-table notification, the name on the boards, the server
 /// (so a phone can reach a laptop on the same network), and signing out.
 public final class SettingsForm {
     private SettingsForm() {
@@ -39,18 +43,20 @@ public final class SettingsForm {
         Form f = Ui.form("Settings", "settings");
         Ui.desktopColumn(f);
         Ui.back(f, Nav::home);
-        final CheckBox sound = CheckBox.createToggle("Sound");
+        // Real switches, label on the left, as a phone's own settings are.
+        final Switch sound = new Switch();
         sound.setName("sound");
-        sound.setSelected(!Sfx.isMuted());
-        sound.addActionListener(e -> Sfx.setMuted(!sound.isSelected()));
-        f.add(Ui.panel(Ui.label("Sound", "CardTitle"), sound));
+        sound.setValue(!Sfx.isMuted());
+        sound.addChangeListener(e -> Sfx.setMuted(!sound.isValue()));
+        Container rows = BoxLayout.encloseY(switchRow("Sound effects", sound));
         if (Notifications.available()) {
-            final CheckBox push = CheckBox.createToggle("Tell me when today's sheet is out");
+            final Switch push = new Switch();
             push.setName("push");
-            push.setSelected(Notifications.enabled());
-            push.addActionListener(e -> Notifications.setEnabled(push.isSelected()));
-            f.add(Ui.panel(push));
+            push.setValue(Notifications.enabled());
+            push.addChangeListener(e -> Notifications.setEnabled(push.isValue()));
+            rows.add(switchRow("Tell me when today's table opens", push));
         }
+        f.add(Ui.panel(Ui.label("Table", "CardTitle"), rows));
         if (Session.user() != null) {
             final TextField name = new TextField(Session.user().displayName(), "Name on the boards", 20,
                     TextField.ANY);
@@ -75,5 +81,12 @@ public final class SettingsForm {
                     })));
         }
         f.show();
+    }
+
+    private static Container switchRow(String text, Switch control) {
+        Container row = new Container(new BorderLayout());
+        row.add(BorderLayout.CENTER, new SpanLabel(text));
+        row.add(BorderLayout.EAST, BorderLayout.centerAbsolute(control));
+        return row;
     }
 }

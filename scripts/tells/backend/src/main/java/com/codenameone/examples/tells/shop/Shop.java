@@ -70,7 +70,7 @@ public class Shop {
         return toDto(profile(username));
     }
 
-    /// Buys a paper (once) or a pack of spare rebuys (any number of times).
+    /// Buys a card back (once) or a pack of spare rebuys (any number of times).
     @Transactional(rollbackFor = IOException.class)
     public WalletDto buy(String username, String itemId) throws IOException {
         ShopItemDto item = Catalog.byId(itemId == null ? "" : itemId);
@@ -81,7 +81,7 @@ public class Shop {
         hold(username);
         Profile p = profile(username);
         if (Catalog.CARD_BACK.equals(item.kind()) && Lists.contains(p.getOwned(), item.id())) {
-            throw new ResponseStatusException(409, "You already own that paper");
+            throw new ResponseStatusException(409, "You already own that card back");
         }
         if (p.getCoins() < item.priceCoins()) {
             throw new ResponseStatusException(402, "Not enough coins");
@@ -101,7 +101,7 @@ public class Shop {
         hold(username);
         Profile p = profile(username);
         if (cardBack == null || !Lists.contains(p.getOwned(), cardBack)) {
-            throw new ResponseStatusException(403, "You do not own that paper");
+            throw new ResponseStatusException(403, "You do not own that card back");
         }
         p.setCardBack(cardBack);
         profiles.save(p);

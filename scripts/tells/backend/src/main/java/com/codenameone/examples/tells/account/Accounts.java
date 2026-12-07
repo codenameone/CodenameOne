@@ -44,7 +44,7 @@ import java.util.Iterator;
 @Component
 public class Accounts {
     /// What a new player's wallet starts with: enough for a spare rebuy pack
-    /// on day one, not enough for a paper.
+    /// on day one, enough for a first card back.
     public static final int START_COINS = 500;
 
     private final ProfileRepository profiles;
@@ -127,7 +127,7 @@ public class Accounts {
                 Lists.split(p.getOwned()));
     }
 
-    /// Changes the name and, when given, the equipped paper (which must be owned).
+    /// Changes the name and, when given, the equipped card back (which must be owned).
     @Transactional(rollbackFor = IOException.class)
     public PlayerDto saveProfile(String username, ProfileDto profile) throws IOException {
         if (profile == null) {
@@ -139,7 +139,7 @@ public class Accounts {
         }
         if (profile.cardBack() != null && profile.cardBack().length() > 0) {
             if (!Lists.contains(p.getOwned(), profile.cardBack())) {
-                throw new ResponseStatusException(403, "You do not own that paper");
+                throw new ResponseStatusException(403, "You do not own that card back");
             }
             p.setCardBack(profile.cardBack());
         }

@@ -20,7 +20,7 @@ package com.codenameone.examples.tells.api;
 
 import com.codename1.annotations.Mapped;
 
-/// Overrides today's seed, for a sheet an admin has picked.
+/// Overrides today's seed, for a deck an admin has picked.
 @Mapped
 public record DailySeedDto(long seed) {
 }
