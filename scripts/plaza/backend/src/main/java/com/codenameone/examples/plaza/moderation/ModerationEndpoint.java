@@ -18,23 +18,30 @@
  */
 package com.codenameone.examples.plaza.moderation;
 
-import com.codename1.backend.ResponseStatusException;
+import com.codename1.appkit.server.Caller;
 import com.codename1.backend.annotations.Component;
 import com.codenameone.examples.plaza.api.ModerationActionDto;
 import com.codenameone.examples.plaza.api.ModerationApiServer;
 import com.codenameone.examples.plaza.api.ReportItemDto;
 import java.util.List;
 
-/// Placeholder until the moderation half is written.
+/// The moderation queue over HTTP. Only moderators and admins get past
+/// `SecurityConfig`; the rules are [ReportQueue]'s.
 @Component
 public class ModerationEndpoint implements ModerationApiServer {
+    private final ReportQueue queue;
+
+    public ModerationEndpoint(ReportQueue queue) {
+        this.queue = queue;
+    }
+
     @Override
     public List<ReportItemDto> reports() throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return queue.queue();
     }
 
     @Override
     public ReportItemDto act(String kind, String id, ModerationActionDto body) throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return queue.act(Caller.name(), kind, id, body);
     }
 }

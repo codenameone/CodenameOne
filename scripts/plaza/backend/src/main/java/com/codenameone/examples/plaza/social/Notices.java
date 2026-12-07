@@ -33,7 +33,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /// Writes the notices a member sees: reactions, replies, mentions, follows.
-/// Kinds are `reaction`, `reply`, `mention` and `follow`; a member who turned
+/// Kinds are `reaction`, `reply`, `mention`, `follow`, `request` (a follow
+/// waiting to be accepted) and `moderation`; a member who turned
 /// that kind off in their settings gets none.
 @Component
 public class Notices {

@@ -130,7 +130,16 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                     .requestMatchers(AntPathRequestMatcher.antMatcher("POST",
                             "/api/account/register")).permitAll()
+                    // Requests and search are a member's own; the profile
+                    // pages, their lists and the groups read like a feed.
+                    .requestMatchers(AntPathRequestMatcher.antMatcher("GET", "/api/people/requests"),
+                            AntPathRequestMatcher.antMatcher("GET", "/api/people"))
+                            .authenticated()
                     .requestMatchers(AntPathRequestMatcher.antMatcher("GET", "/api/network"),
+                            AntPathRequestMatcher.antMatcher("GET", "/api/people/*"),
+                            AntPathRequestMatcher.antMatcher("GET", "/api/people/*/followers"),
+                            AntPathRequestMatcher.antMatcher("GET", "/api/people/*/following"),
+                            AntPathRequestMatcher.antMatcher("GET", "/api/groups"),
                             AntPathRequestMatcher.antMatcher("GET", "/api/feed/latest"),
                             AntPathRequestMatcher.antMatcher("GET", "/api/feed/ranked"),
                             AntPathRequestMatcher.antMatcher("GET", "/api/feed/user/**"),

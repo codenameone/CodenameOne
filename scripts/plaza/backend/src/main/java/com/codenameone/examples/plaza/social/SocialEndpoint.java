@@ -18,7 +18,7 @@
  */
 package com.codenameone.examples.plaza.social;
 
-import com.codename1.backend.ResponseStatusException;
+import com.codename1.appkit.server.Caller;
 import com.codename1.backend.annotations.Component;
 import com.codenameone.examples.plaza.api.CountDto;
 import com.codenameone.examples.plaza.api.GroupDto;
@@ -26,83 +26,95 @@ import com.codenameone.examples.plaza.api.NewGroupDto;
 import com.codenameone.examples.plaza.api.NotificationDto;
 import com.codenameone.examples.plaza.api.ProfileCardDto;
 import com.codenameone.examples.plaza.api.SocialApiServer;
+import com.codenameone.examples.plaza.feed.Viewer;
 import java.util.List;
 
-/// Placeholder until the social half is written.
+/// People, groups and notices over HTTP; the rules are [Social]'s.
+///
+/// A profile, its follower lists and the group list are readable without
+/// signing in, as a feed is, and show the relation to whoever asks. Searching
+/// people, following, requests, joining and notices need a signed-in member.
 @Component
 public class SocialEndpoint implements SocialApiServer {
+    private final Social social;
+
+    public SocialEndpoint(Social social) {
+        this.social = social;
+    }
+
     @Override
     public ProfileCardDto person(String username) throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return social.person(Viewer.name(), Viewer.staff(), username);
     }
 
     @Override
     public ProfileCardDto follow(String username) throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return social.follow(Caller.name(), username);
     }
 
     @Override
     public ProfileCardDto unfollow(String username) throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return social.unfollow(Caller.name(), username);
     }
 
     @Override
     public ProfileCardDto accept(String username) throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return social.accept(Caller.name(), username);
     }
 
     @Override
     public ProfileCardDto decline(String username) throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return social.decline(Caller.name(), username);
     }
 
     @Override
     public List<ProfileCardDto> requests() throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return social.requests(Caller.name());
     }
 
     @Override
     public List<ProfileCardDto> followers(String username) throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return social.followers(Viewer.name(), Viewer.staff(), username);
     }
 
     @Override
     public List<ProfileCardDto> following(String username) throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return social.following(Viewer.name(), Viewer.staff(), username);
     }
 
     @Override
     public List<ProfileCardDto> search(String q) throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return social.search(Caller.name(), q);
     }
 
     @Override
     public List<GroupDto> groups() throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return social.groups(Viewer.name());
     }
 
     @Override
     public GroupDto createGroup(NewGroupDto body) throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return social.createGroup(Caller.name(), body == null ? null : body.name(),
+                body == null ? null : body.description());
     }
 
     @Override
     public GroupDto join(String id) throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return social.join(Caller.name(), id);
     }
 
     @Override
     public GroupDto leave(String id) throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return social.leave(Caller.name(), id);
     }
 
     @Override
     public List<NotificationDto> notifications() throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return social.notifications(Caller.name());
     }
 
     @Override
     public CountDto markRead() throws Exception {
-        throw new ResponseStatusException(501, "not yet");
+        return social.markRead(Caller.name());
     }
 }

@@ -49,6 +49,25 @@ class AccessMatrixTest {
         "POST /api/account/delete",
         "POST /api/account/push",
         "POST /api/account/push/remove",
+        "GET /api/people/requests",
+        "GET /api/people?q=a",
+        "GET /api/notifications",
+        "POST /api/people/no-one/follow",
+        "POST /api/people/no-one/unfollow",
+        "POST /api/people/no-one/accept",
+        "POST /api/people/no-one/decline",
+        "POST /api/groups",
+        "POST /api/groups/no-group/join",
+        "POST /api/groups/no-group/leave",
+        "POST /api/notifications/read",
+    };
+    /// What anybody may read, signed in or not: a profile, its lists and the
+    /// groups, shown to whoever asks.
+    private static final String[] PUBLIC = {
+        "GET /api/people/member@plaza.example",
+        "GET /api/people/member@plaza.example/followers",
+        "GET /api/people/member@plaza.example/following",
+        "GET /api/groups",
     };
     /// What a moderator or an admin may call. Nothing is served here yet, so a
     /// path is judged by the door alone: a refusal is a 401 or a 403, and
@@ -58,6 +77,7 @@ class AccessMatrixTest {
         "GET /api/moderation/queue",
         "POST /api/moderation/reports/no-such-report/resolve",
         "POST /api/moderation/posts/no-such-post/hide",
+        "POST /api/moderation/post/no-such-post",
     };
     private static final String[] ADMINS = {
         "GET /api/admin/stats",
@@ -121,6 +141,14 @@ class AccessMatrixTest {
         refused(STAFF, null, 401);
         refused(ADMINS, null, 401);
         refused(SIGNED_IN, "not-a-token", 401);
+    }
+
+    @Test
+    void profilesAndGroupsAreReadWithoutSigningIn() throws Exception {
+        for (int iter = 0; iter < PUBLIC.length; iter++) {
+            int status = answer(PUBLIC[iter], null);
+            assertTrue(status != 401 && status != 403, PUBLIC[iter] + " answered " + status);
+        }
     }
 
     @Test
