@@ -30,6 +30,10 @@ jobs:
     # rather than inheriting the 6h default, so a wedged release fails in a shift
     # rather than overnight.
     timeout-minutes: 120
+    outputs:
+      # Read by instant-testflight: Instant is built against this release, so it
+      # may only start once the release is complete and discoverable on R2.
+      published: ${{ steps.r2_metadata.outcome }}
 
     env:
       # Cloudflare R2, the repository Codename One releases to. These are deliberately
@@ -629,3 +633,38 @@ jobs:
           fi
           [ "$status" = "0" ] && echo "  all publications succeeded"
           exit $status
+
+  # Codename One Instant (scripts/cn1-device-runtime) ships with every release, at
+  # the release's version, built against the artifacts just published. A job of
+  # its own so a TestFlight problem never holds back or masks the publication
+  # above, and it is visible on the run by itself. Releasing the build to testers
+  # or the store stays a human decision in App Store Connect.
+  instant-testflight:
+    needs: build
+    if: needs.build.outputs.published == 'success'
+    runs-on: ubuntu-24.04
+    # The iOS archive takes about twenty minutes on the build cloud and the
+    # upload a few more; the script bounds both waits itself.
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+
+      - name: Build Instant and upload it to TestFlight
+        env:
+          CN1_INSTANT_EMAIL: ${{ secrets.CN1_INSTANT_EMAIL }}
+          CN1_INSTANT_PASSWORD: ${{ secrets.CN1_INSTANT_PASSWORD }}
+          CN1_INSTANT_IOS_P12_BASE64: ${{ secrets.CN1_INSTANT_IOS_P12_BASE64 }}
+          CN1_INSTANT_IOS_P12_PASSWORD: ${{ secrets.CN1_INSTANT_IOS_P12_PASSWORD }}
+          CN1_INSTANT_IOS_PROVISION_BASE64: ${{ secrets.CN1_INSTANT_IOS_PROVISION_BASE64 }}
+        run: python3 scripts/cn1-device-runtime/store/release-testflight.py "${GITHUB_REF_NAME}"
