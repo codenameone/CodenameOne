@@ -1230,7 +1230,14 @@ public final class Py {
             long c = ((Long) n).longValue();
             if (c >= 0 && c <= 0x7fffffffL) {
                 Object[] r = new Object[(int) c];
-                if (c > 0) {
+                if (c <= 16) {
+                    // A short list (Storage's `[None] * 4`) is filled in
+                    // place: on ParparVM each System.arraycopy is a call
+                    // with a class-initialization check, more than the copy.
+                    for (int j = 0; j < (int) c; j++) {
+                        r[j] = x;
+                    }
+                } else {
                     r[0] = x;
                     PyList.repeat(r, r, 1, (int) c);
                 }
