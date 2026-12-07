@@ -53,19 +53,24 @@ final class NetworkPreview {
         posts.setName("preview");
         String layout = draft.layout() == null ? "LIST" : draft.layout();
         List<PostDto> samples = samples(draft);
-        if ("GRID".equals(layout) || "MASONRY".equals(layout)) {
+        if ("GRID".equals(layout)) {
             Container grid = new Container(new GridLayout(2, 2));
             for (PostDto post : samples) {
-                if ("GRID".equals(layout)) {
-                    Container cell = new Container(BoxLayout.y());
-                    cell.setUIID("WlGridCell");
-                    cell.add(Ui.text(post.text(), "WlThumbText"));
-                    grid.add(cell);
-                } else {
-                    grid.add(new PostView(post, PostView.Mode.CARD, width / 2, null, draft));
-                }
+                Container cell = new Container(BoxLayout.y());
+                cell.setUIID("WlGridCell");
+                cell.add(Ui.text(post.text(), "WlThumbText"));
+                grid.add(cell);
             }
             posts.add(grid);
+        } else if ("MASONRY".equals(layout)) {
+            // Two columns of their own heights, as the feed lays a wall out.
+            Container left = new Container(BoxLayout.y());
+            Container right = new Container(BoxLayout.y());
+            for (int iter = 0; iter < samples.size(); iter++) {
+                (iter % 2 == 0 ? left : right).add(
+                        new PostView(samples.get(iter), PostView.Mode.CARD, width / 2, null, draft));
+            }
+            posts.add(GridLayout.encloseIn(2, left, right));
         } else {
             PostView.Mode mode = "CARDS".equals(layout) ? PostView.Mode.CARD : PostView.Mode.ROW;
             for (PostDto post : samples) {

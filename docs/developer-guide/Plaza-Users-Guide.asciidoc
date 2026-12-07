@@ -57,6 +57,10 @@ How people connect is also a setting. In a network of followers, following is on
 
 Groups, when the network has them, gather posts by topic. The network names them: boards on a pin board, spaces in a forum.
 
+=== The web version
+
+The same server also publishes the network as an ordinary web site, at `/web`, for people who don't install the app. It reads the published settings, so it shows the network's name, colours, corner rounding, layout and reactions, and switches to a dark look when the device prefers one. A visitor can read the latest and hot posts, a post with its comments, a profile, a tag and a group. After signing in with the same email and password as in the app, a member can react, repost, save, comment and follow from the page. Every button works without JavaScript; with it, only the part of the page that changed is replaced, and more posts load while scrolling down.
+
 === Moderation
 
 Any member can report a post, choosing one of the network's reasons. Enough reports hide a post until a moderator decides; the network sets how many. Moderators see the open reports in the menu, and hide or restore each post, or dismiss the report, giving a reason that's kept with the account's history. A list of banned words keeps posts that contain them from being published, and a rate limit caps how many posts an account makes in an hour.

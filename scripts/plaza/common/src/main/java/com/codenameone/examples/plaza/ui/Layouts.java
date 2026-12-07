@@ -59,6 +59,9 @@ public final class Layouts {
     /// The app's own style names, and the name each goes by under a desktop
     /// theme. Those are declared at the end of `theme.css`, each deriving from
     /// the native control it stands for.
+    /// The segmented choices are not among them: the platform's tab measured
+    /// its text in one font and drew it in another, cutting every label off,
+    /// so the desktop keeps the phone's segments.
     private static final Map<String, String> DESKTOP = new HashMap<String, String>();
 
     static {
@@ -66,7 +69,7 @@ public final class Layouts {
             "WlLink", "WlField", "WlFieldHint", "WlRow", "WlRowPicked", "WlRowIcon", "WlRowTitle",
             "WlRowDetail", "WlRowValue", "WlSection", "WlHeading", "WlText", "WlMuted", "WlLabel",
             "WlTitle", "WlError", "WlNotice", "WlPanel", "WlFact", "WlFactLabel", "WlFactValue",
-            "WlFactTotal", "WlSegments", "WlSegment", "WlTile", "WlStat", "WlStatValue",
+            "WlFactTotal", "WlTile", "WlStat", "WlStatValue",
             "WlStatLabel", "WlChartValue", "WlChartAxis", "WlAmount", "WlBannerIcon",
             "WlBannerTitle", "WlBannerText", "WlAlert", "WlSide", "WlSideItem", "WlSidePicked",
             "WlSideLabel", "WlSideName", "WlSideDetail", "WlPaneBar", "WlPaneTitle", "WlMaster",

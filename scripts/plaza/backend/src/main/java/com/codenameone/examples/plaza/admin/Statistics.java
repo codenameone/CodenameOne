@@ -27,7 +27,11 @@ import com.codenameone.examples.plaza.api.AdminStatsDto;
 import com.codenameone.examples.plaza.api.DayStatsDto;
 import com.codenameone.examples.plaza.api.StatsSeriesDto;
 import com.codenameone.examples.plaza.api.UserDetailDto;
+import com.codenameone.examples.plaza.repository.ContentReportRepository;
+import com.codenameone.examples.plaza.repository.PostCommentRepository;
+import com.codenameone.examples.plaza.repository.PostRepository;
 import com.codenameone.examples.plaza.repository.ProfileRepository;
+import com.codenameone.examples.plaza.repository.ReactionRepository;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -41,19 +45,43 @@ public class Statistics {
     static final int MAX_DAYS = 90;
 
     private final ProfileRepository profiles;
+    private final PostRepository posts;
+    private final PostCommentRepository comments;
+    private final ReactionRepository reactions;
+    private final ContentReportRepository reports;
     private final Accounts accounts;
     private final Moderation moderation;
 
-    public Statistics(ProfileRepository profiles, Accounts accounts, Moderation moderation) {
+    public Statistics(ProfileRepository profiles, PostRepository posts,
+            PostCommentRepository comments, ReactionRepository reactions,
+            ContentReportRepository reports, Accounts accounts, Moderation moderation) {
         this.profiles = profiles;
+        this.posts = posts;
+        this.comments = comments;
+        this.reactions = reactions;
+        this.reports = reports;
         this.accounts = accounts;
         this.moderation = moderation;
     }
 
     @Transactional(readOnly = true)
     public AdminStatsDto dashboard() throws IOException {
-        return new AdminStatsDto((int) profiles.count(), 0, 0, 0, 0,
-                (int) profiles.countByFlaggedTrue());
+        Instant today = Instant.ofEpochMilli(Days.start(System.currentTimeMillis()));
+        return new AdminStatsDto((int) profiles.count(), posts.createdSince(today).size(),
+                (int) posts.count(), reactions.createdSince(today).size(),
+                (int) reports.countByState("OPEN"), (int) profiles.countByFlaggedTrue());
+    }
+
+    /// How many of `times` fall on each of the `span` days from `since`.
+    private static int[] perDay(List<Instant> times, long since, int span) {
+        int[] out = new int[span];
+        for (int iter = 0; iter < times.size(); iter++) {
+            int index = (int) ((times.get(iter).toEpochMilli() - since) / Days.MILLIS);
+            if (index >= 0 && index < span) {
+                out[index]++;
+            }
+        }
+        return out;
     }
 
     /// A row per day of the last `days` (14 when not given, at most 90), oldest
@@ -63,22 +91,26 @@ public class Statistics {
         int span = days < 1 ? DEFAULT_DAYS : Math.min(days, MAX_DAYS);
         long today = Days.start(System.currentTimeMillis());
         long since = today - (span - 1) * Days.MILLIS;
-        int[] newUsers = new int[span];
-        List<Instant> signUps = profiles.signUps(Instant.ofEpochMilli(since));
-        for (int iter = 0; iter < signUps.size(); iter++) {
-            int index = (int) ((signUps.get(iter).toEpochMilli() - since) / Days.MILLIS);
-            if (index >= 0 && index < span) {
-                newUsers[index]++;
-            }
-        }
+        Instant from = Instant.ofEpochMilli(since);
+        int[] newUsers = perDay(profiles.signUps(from), since, span);
+        List<Instant> written = posts.createdSince(from);
+        int[] postsPerDay = perDay(written, since, span);
+        int[] reactionsPerDay = perDay(reactions.createdSince(from), since, span);
+        int[] commentsPerDay = perDay(comments.createdSince(from), since, span);
         List<DayStatsDto> out = new ArrayList<DayStatsDto>();
         for (int iter = 0; iter < span; iter++) {
-            out.add(new DayStatsDto(Days.iso(since + iter * Days.MILLIS), 0, 0, 0,
-                    newUsers[iter]));
+            out.add(new DayStatsDto(Days.iso(since + iter * Days.MILLIS), postsPerDay[iter],
+                    reactionsPerDay[iter], commentsPerDay[iter], newUsers[iter]));
+        }
+        // The posts of the period by hour of the day, in UTC.
+        int[] hours = new int[24];
+        for (int iter = 0; iter < written.size(); iter++) {
+            long ms = written.get(iter).toEpochMilli();
+            hours[(int) ((ms - Days.start(ms)) / 3600000L) % 24]++;
         }
         List<Integer> byHour = new ArrayList<Integer>();
         for (int iter = 0; iter < 24; iter++) {
-            byHour.add(Integer.valueOf(0));
+            byHour.add(Integer.valueOf(hours[iter]));
         }
         return new StatsSeriesDto(out, byHour, (int) profiles.countByFlaggedTrue());
     }

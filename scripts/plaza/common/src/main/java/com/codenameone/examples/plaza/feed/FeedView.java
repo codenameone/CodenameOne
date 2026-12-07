@@ -196,7 +196,8 @@ public final class FeedView implements PostView.Host {
         if ("GRID".equals(layout)) {
             body = new Container(new GridLayout(1, columnCount(40f, 4)));
         } else if ("MASONRY".equals(layout)) {
-            int count = columnCount(70f, 3);
+            // Narrow enough for two on a phone, as a pin board is laid out there.
+            int count = columnCount(30f, 4);
             body = new Container(new GridLayout(1, count));
             columns = new ArrayList<Container>();
             for (int iter = 0; iter < count; iter++) {

@@ -19,11 +19,13 @@
 package com.codenameone.examples.plaza.feed;
 
 import com.codename1.ui.Component;
+import com.codename1.ui.plaf.UIManager;
 import com.codenameone.examples.plaza.api.NetworkDto;
 import com.codenameone.examples.plaza.api.PostTypeDto;
 import com.codenameone.examples.plaza.api.UserDto;
 import com.codenameone.examples.plaza.net.Api;
 import com.codenameone.examples.plaza.net.Session;
+import com.codenameone.examples.plaza.ui.Brand;
 import com.codenameone.examples.plaza.ui.Nav;
 import com.codename1.appkit.Net;
 import java.util.ArrayList;
@@ -57,6 +59,7 @@ public final class Network {
         Api.network().network(Net.to(found -> {
             loading = false;
             current = found;
+            brand();
             if (done != null) {
                 done.run();
             }
@@ -71,6 +74,14 @@ public final class Network {
     /// Takes `published` as the settings held, as when an admin has just published them.
     public static void set(NetworkDto published) {
         current = published;
+        brand();
+    }
+
+    /// Lays the network's primary colour over the theme.
+    private static void brand() {
+        if (current != null && Brand.apply(primary())) {
+            UIManager.getInstance().refreshTheme();
+        }
     }
 
     /// Forgets the settings, as when the server changed.

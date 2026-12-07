@@ -19,6 +19,7 @@
 package com.codenameone.examples.plaza.feed;
 
 import com.codename1.appkit.Net;
+import com.codename1.components.Confetti;
 import com.codename1.ui.CN;
 import com.codename1.ui.Container;
 import com.codename1.ui.Form;
@@ -27,6 +28,7 @@ import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
 import com.codenameone.examples.plaza.api.ProfileCardDto;
 import com.codenameone.examples.plaza.net.Api;
+import com.codenameone.examples.plaza.ui.BadgeShelf;
 import com.codenameone.examples.plaza.ui.Ui;
 import com.codenameone.examples.plaza.ui.ProfileForm;
 
@@ -79,6 +81,13 @@ public final class PersonForm {
         links.add(Ui.link("Followers", "followers", e -> PeopleForm.followers(form, card.username())));
         links.add(Ui.link("Following", "following", e -> PeopleForm.following(form, card.username())));
         head.add(links);
+        String relation0 = card.relation() == null ? "NONE" : card.relation();
+        head.add(new BadgeShelf(BadgeShelf.earned(card.posts(), card.followers(), card.following()),
+                "SELF".equals(relation0)));
+        if (Network.graph() && card.following() > 0) {
+            head.add(Ui.secondary("See the circle", "circle",
+                    e -> CircleForm.show(form, card.username(), card.displayName())));
+        }
         String relation = card.relation() == null ? "NONE" : card.relation();
         if ("SELF".equals(relation)) {
             head.add(Ui.secondary("Edit profile", "edit", e -> ProfileForm.show(form, () -> { })));
@@ -104,6 +113,14 @@ public final class PersonForm {
     }
 
     private void act(Call call) {
-        call.run(username, Net.to(card -> fill(card), Ui::fail));
+        call.run(username, Net.to(card -> {
+            String now = card.relation() == null ? "NONE" : card.relation();
+            // A new connection is worth a little party.
+            if ("FOLLOWING".equals(now) || "FRIENDS".equals(now)) {
+                Confetti.burst(form, 90);
+                CN.vibrate(20);
+            }
+            fill(card);
+        }, Ui::fail));
     }
 }

@@ -19,6 +19,9 @@
 package com.codenameone.examples.plaza.repository;
 
 import com.codename1.orm.repository.CrudRepository;
+import java.time.Instant;
+import com.codename1.orm.repository.Query;
+import com.codename1.orm.repository.Param;
 import com.codename1.orm.repository.Repository;
 import com.codenameone.examples.plaza.domain.Reaction;
 import java.util.List;
@@ -33,4 +36,8 @@ public interface ReactionRepository extends CrudRepository<Reaction, String> {
     List<Reaction> findByUsername(String username);
     int deleteByPostId(String postId);
     int deleteByUsername(String username);
+
+    /// When each one made since `since` was made, for the dashboard's charts.
+    @Query("select x.createdAt from Reaction x where x.createdAt >= :since")
+    List<Instant> createdSince(@Param("since") Instant since);
 }

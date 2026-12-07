@@ -20,6 +20,7 @@ package com.codenameone.examples.plaza.ui;
 
 import com.codename1.appkit.Skeleton;
 
+import com.codename1.components.Avatar;
 import com.codename1.components.SpanLabel;
 import com.codename1.components.Switch;
 import com.codename1.components.ToastBar;
@@ -269,12 +270,14 @@ public final class Ui {
         return chip;
     }
 
-    /// A person, as the initials of their name in a circle.
-    public static Label avatar(String name) {
-        Label avatar = new Label("", "WlAvatar");
-        // Initials are not words: looking them up would translate "OK".
-        avatar.setShouldLocalize(false);
-        avatar.setText(initials(name));
+    /// A person, as the initials of their name on a circle in a colour of
+    /// their own, the same wherever they appear.
+    public static Avatar avatar(String name) {
+        Avatar avatar = new Avatar(name == null ? "" : name, null);
+        avatar.setSize(9f);
+        // A gap on both sides, so a name beside it never touches it in either
+        // reading direction.
+        avatar.getAllStyles().setMargin(0, 0, CN.convertToPixels(1.4f), CN.convertToPixels(1.4f));
         return avatar;
     }
 

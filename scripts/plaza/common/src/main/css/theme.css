@@ -1204,8 +1204,75 @@ WlMenuBottom {
 WlHomeBar {
     background-color: var(--surface);
     border-bottom: 1px solid var(--line);
-    padding: 0.6mm 3.6mm 0.6mm 0;
+    padding: 0.4mm 1.2mm 1.4mm 1.2mm;
     margin: 0;
+}
+
+/* The first row of it: menu, the network's name, the bell. */
+WlHomeTitle {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+
+WlHomeBrand {
+    color: var(--brand);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 3.8mm;
+    text-align: center;
+    padding: 0;
+    margin: 0;
+}
+
+/* The count drawn on the bell. */
+WlUnread {
+    color: #ffffff;
+    background: cn1-pill-border;
+    background-color: var(--danger);
+    font-family: "native:MainBold";
+    font-size: 1.9mm;
+    text-align: center;
+    padding: 0.2mm 0.8mm 0.2mm 0.8mm;
+    margin: 0;
+}
+
+/* The feeds under the title: a compact pill of choices. */
+WlFeedTabs {
+    cn1-derive: WlSegments;
+    margin: 0;
+}
+
+/* The 3D medals on a profile. */
+WlBadgeShelf {
+    background-color: var(--surface-alt);
+    border-radius: var(--radius);
+    padding: 2mm 1mm 2mm 1mm;
+    margin: 2mm 0 2mm 0;
+}
+
+WlBadgeTitle {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.8mm;
+    padding: 0 0 0 2mm;
+    margin: 0;
+}
+
+WlBadgeName {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 1.9mm;
+    text-align: center;
+    padding: 0;
+    margin: 0;
+}
+
+WlBadgeNameLocked {
+    cn1-derive: WlBadgeName;
+    color: var(--text-muted);
 }
 
 /* ---------------------------------------------------------------- settings */
@@ -1426,7 +1493,8 @@ WlDeskMaster { background-color: var(--view-bg-color); border-right: 1px solid #
 WlDeskHomeBar { background-color: var(--headerbar-bg-color); border-bottom: 1px solid #c6c6c8; padding: 1mm 4mm 1mm 0; margin: 0; }
 WlDeskPaneBar { background-color: var(--window-bg-color); border-bottom: 1px solid #c6c6c8; padding: 1mm 5mm 1mm 5mm; margin: 0; }
 WlDeskPaneTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 3.2mm; padding: 1.6mm 0 1.6mm 0; margin: 0; }
-WlDeskBarButton { cn1-derive: Button; padding: 1.2mm; margin: 0 2mm 0 0; }
+/* The platform button's own font drew "Back" at half the size of the bar. */
+WlDeskBarButton { cn1-derive: Button; font-family: "native:MainRegular"; font-size: 2.6mm; padding: 1.2mm; margin: 0 2mm 0 0; }
 
 WlDeskSide { background-color: var(--headerbar-bg-color); border-right: 1px solid #c6c6c8; padding: 2.5mm 2mm 2.5mm 2mm; margin: 0; }
 WlDeskSideName { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.7mm; padding: 1mm 2.6mm 0 2.6mm; margin: 0; }
@@ -1442,11 +1510,6 @@ WlDeskDanger { cn1-derive: Button; color: var(--danger); text-align: center; mar
 WlDeskLink { cn1-derive: Link; padding: 1.6mm 0 1.6mm 0; }
 WlDeskField { cn1-derive: TextField; margin: 0; }
 WlDeskFieldHint { cn1-derive: TextHint; }
-WlDeskSegments { cn1-derive: TabsContainer; border-radius: 1.6mm; padding: 0.4mm; margin: 1mm 0 2mm 0; }
-/* Four of these share the master pane of the console, which is narrow: the
-   platform's own tab padding leaves "Cancelled" no room and it was drawn cut
-   off at both ends. */
-WlDeskSegment { cn1-derive: Tab; text-align: center; padding: 1.4mm 0.4mm 1.4mm 0.4mm; margin: 0; }
 /* Something waiting is the one thing on the console that is not the
    platform's grey: it wears the warning tint the phone's does. */
 WlDeskAlert { color: var(--warning); background-color: var(--warning-tint); border-radius: 1.6mm; font-family: "native:MainBold"; font-size: 2.6mm; text-align: left; padding: 2mm 3mm 2mm 3mm; margin: 1mm 0 1mm 0; }
@@ -1546,10 +1609,12 @@ WlPostAction.pressed {
     background-color: transparent;
 }
 
+/* The same metrics as WlPostAction: only the colour changes, so a tap never
+   moves the buttons beside it. */
 WlPostActionOn {
     color: var(--brand);
     background-color: transparent;
-    font-family: "native:MainBold";
+    font-family: "native:MainRegular";
     font-size: 2.5mm;
     padding: 1.6mm 2.4mm 1.6mm 0.4mm;
     margin: 0;
@@ -1720,6 +1785,12 @@ WlComment {
     WlMenuItem.pressed { background-color: var(--surface-alt-dark); }
     WlMenuBottom { border-top: 1px solid var(--line-dark); }
     WlHomeBar { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    WlHomeBrand { color: var(--brand-dark); }
+    WlBadgeShelf { background-color: var(--surface-alt-dark); }
+    WlBadgeTitle { color: var(--text-dark); }
+    WlBadgeName { color: var(--text-dark); }
+    WlBadgeNameLocked { color: var(--text-muted-dark); }
+    WlUnread { background-color: var(--danger-dark); }
     WlSection { color: var(--text-dark); }
     WlSegments { background-color: var(--surface-alt-dark); }
     WlSegment { color: var(--text-muted-dark); }

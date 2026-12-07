@@ -19,6 +19,8 @@
 package com.codenameone.examples.plaza.feed;
 
 import com.codename1.appkit.Net;
+import com.codename1.components.Avatar;
+import com.codename1.components.ScaleImageLabel;
 import com.codename1.components.SpanLabel;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
@@ -30,6 +32,9 @@ import com.codename1.ui.FontImage;
 import com.codename1.ui.Image;
 import com.codename1.ui.Label;
 import com.codename1.ui.URLImage;
+import com.codename1.ui.util.UITimer;
+import com.codename1.ui.layouts.LayeredLayout;
+import com.codename1.ui.plaf.Style;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
@@ -44,6 +49,7 @@ import com.codenameone.examples.plaza.api.ReportDto;
 import com.codenameone.examples.plaza.api.UserDto;
 import com.codenameone.examples.plaza.net.Api;
 import com.codenameone.examples.plaza.net.Session;
+import com.codenameone.examples.plaza.ui.Burst;
 import com.codenameone.examples.plaza.ui.Lang;
 import com.codenameone.examples.plaza.ui.Layouts;
 import com.codenameone.examples.plaza.ui.Ui;
@@ -116,8 +122,10 @@ public final class PostView extends Container {
         if (post.media() != null) {
             int limit = mode == Mode.DETAIL ? post.media().size() : Math.min(1, post.media().size());
             for (int iter = 0; iter < limit; iter++) {
-                add(media(post.media().get(iter), width, mode == Mode.ROW ? 75 : 125, post.id(),
-                        mode == Mode.DETAIL ? null : () -> Links.post(post)));
+                final Component[] picture = new Component[1];
+                picture[0] = media(post.media().get(iter), width, mode == Mode.ROW ? 75 : 125, post.id(),
+                        taps(mode == Mode.DETAIL ? null : () -> Links.post(post), picture));
+                add(picture[0]);
             }
         }
         add(bar);
@@ -213,10 +221,11 @@ public final class PostView extends Container {
         Button button = new Button(count == null ? "" : count, on ? "WlPostActionOn" : "WlPostAction");
         button.setShouldLocalize(false);
         button.setName(name + "-" + post.id());
-        Ui.icon(button, icon, 3.6f);
         if (on) {
             button.getAllStyles().setFgColor(Network.color(settings().accentColor(), Network.accent()));
         }
+        // After the colour: the icon is drawn in the style's colour when made.
+        Ui.icon(button, icon, 3.6f);
         button.addActionListener(e -> run.run());
         return button;
     }
@@ -250,6 +259,9 @@ public final class PostView extends Container {
         final String id = post.id();
         final boolean save = "save".equals(kind);
         final boolean on = save ? !PostCache.saved(id) : !PostCache.reacted(id, kind);
+        if (on) {
+            reward(kind);
+        }
         PostCache.optimistic(id, kind, on);
         bar();
         Api.post().react(id, new ReactDto(kind, on), Net.to(counts -> {
@@ -262,9 +274,89 @@ public final class PostView extends Container {
         }));
     }
 
+    /// The reward for turning something on: the button it came from bursts
+    /// in the network's colour, and the phone gives a tick.
+    private void reward(String kind) {
+        String id = post.id();
+        Component from;
+        char glyph;
+        int colour = Network.color(settings().accentColor(), Network.accent());
+        if ("save".equals(kind)) {
+            from = find(bar, "save-" + id);
+            glyph = FontImage.MATERIAL_BOOKMARK;
+            colour = Network.color(settings().primaryColor(), Network.primary());
+        } else if ("up".equals(kind) || "down".equals(kind)) {
+            from = find(bar, kind + "-" + id);
+            glyph = "up".equals(kind) ? FontImage.MATERIAL_ARROW_UPWARD : FontImage.MATERIAL_ARROW_DOWNWARD;
+        } else {
+            from = find(bar, "react-" + id);
+            glyph = "like".equals(kind) ? FontImage.MATERIAL_FAVORITE : icon(kind);
+        }
+        Burst.from(from, glyph, colour);
+        CN.vibrate(12);
+    }
+
+    /// A double tap on a picture: the big heart, and the like it stands for.
+    void doubleTapped(Component picture) {
+        NetworkDto network = settings();
+        if (network == null) {
+            return;
+        }
+        String kind = "VOTE".equals(network.reactionStyle()) ? "up"
+                : network.reactions() == null || network.reactions().isEmpty() ? "like"
+                : network.reactions().get(0);
+        char glyph = "up".equals(kind) ? FontImage.MATERIAL_ARROW_UPWARD
+                : "like".equals(kind) ? FontImage.MATERIAL_FAVORITE : icon(kind);
+        Burst.over(picture, glyph, 0xffffff);
+        if (!PostCache.reacted(post.id(), kind)) {
+            react(kind);
+        }
+    }
+
+    private long lastTap;
+    private UITimer pending;
+
+    /// One tap opens the post (when `single` is given), two like it. The single
+    /// tap waits out the double-tap window, which is the price of having both.
+    private Runnable taps(final Runnable single, final Component[] picture) {
+        return () -> {
+            long now = System.currentTimeMillis();
+            if (now - lastTap < DOUBLE_TAP) {
+                lastTap = 0;
+                if (pending != null) {
+                    pending.cancel();
+                    pending = null;
+                }
+                doubleTapped(picture[0]);
+                return;
+            }
+            lastTap = now;
+            if (single != null && getComponentForm() != null) {
+                pending = UITimer.timer(DOUBLE_TAP, false, getComponentForm(), () -> {
+                    pending = null;
+                    single.run();
+                });
+            }
+        };
+    }
+
+    private static final int DOUBLE_TAP = 280;
+
+    private static Component find(Container in, String name) {
+        for (int iter = 0; iter < in.getComponentCount(); iter++) {
+            Component c = in.getComponentAt(iter);
+            if (name.equals(c.getName())) {
+                return c;
+            }
+        }
+        return in;
+    }
+
     private void repost() {
         NewPostDto again = new NewPostDto(post.type(), "", "", "", new ArrayList<String>(),
                 new ArrayList<String>(), post.group(), Network.get().defaultVisibility(), post.id());
+        Burst.from(find(bar, "repost-" + post.id()), FontImage.MATERIAL_REPEAT, 0x16a34a);
+        CN.vibrate(12);
         Api.post().publish(again, Net.to(made -> {
             PostCache.put(made);
             Ui.say("Reposted");
@@ -290,27 +382,30 @@ public final class PostView extends Container {
         return head;
     }
 
-    /// The author's picture when there is one, else their initials.
+    /// The author's picture when there is one, else their initials on a
+    /// colour of their own -- the same colour everywhere, which is how a feed
+    /// of initials still tells people apart at a glance.
     private Component avatar() {
         String address = post.authorAvatar();
-        if (address == null || address.length() == 0) {
-            return Ui.avatar(post.authorName());
+        Avatar avatar = new Avatar(post.authorName() == null ? "" : post.authorName(), null);
+        avatar.setSize(9f);
+        avatar.getAllStyles().setMargin(0, 0, 0, CN.convertToPixels(1.6f));
+        avatar.setName("avatar-" + post.id());
+        if (address != null && address.length() > 0) {
+            int side = Math.max(1, CN.convertToPixels(9f));
+            Image holder = Image.createImage(side, side, 0xffe6e9ee);
+            StringBuilder file = new StringBuilder("plaza-avatar-");
+            for (int iter = 0; iter < address.length(); iter++) {
+                char c = address.charAt(iter);
+                file.append(word(c) ? c : '_');
+            }
+            URLImage picture = URLImage.createToStorage(EncodedImage.createFromImage(holder, false),
+                    file.toString(), address.startsWith("/") ? Session.serverUrl() + address : address,
+                    URLImage.RESIZE_SCALE_TO_FILL);
+            picture.fetch();
+            avatar.setImage(picture);
         }
-        Label initials = Ui.avatar(post.authorName());
-        int side = Math.max(1, CN.convertToPixels(9f));
-        Image holder = Image.createImage(side, side, 0xffe6e9ee);
-        StringBuilder file = new StringBuilder("plaza-avatar-");
-        for (int iter = 0; iter < address.length(); iter++) {
-            char c = address.charAt(iter);
-            file.append(word(c) ? c : '_');
-        }
-        Label picture = new Label("", "WlAvatar");
-        picture.setShouldLocalize(false);
-        picture.setName("avatar-" + post.id());
-        picture.setIcon(URLImage.createToStorage(EncodedImage.createFromImage(holder, false),
-                file.toString(), address.startsWith("/") ? Session.serverUrl() + address : address,
-                URLImage.RESIZE_SCALE_TO_FILL));
-        return picture.getIcon() == null ? initials : picture;
+        return avatar;
     }
 
     private void overflow() {
@@ -463,18 +558,48 @@ public final class PostView extends Container {
             file.append(word(c) ? c : '_');
         }
         file.append('-').append(width);
-        Label label = new Label("", "WlMedia");
-        label.setName("media-" + owner);
-        label.setAlignment(Component.CENTER);
-        label.setIcon(URLImage.createToStorage(placeholder, file.toString(), url(media),
-                URLImage.RESIZE_SCALE_TO_FILL));
-        if (tap != null) {
-            Button button = new Button("", "WlMedia");
-            button.setIcon(label.getIcon());
-            button.addActionListener(e -> tap.run());
-            return button;
+        // The width given is an estimate of the column; the picture fills the
+        // one it gets, so no strip of placeholder shows beside it.
+        final URLImage picture = URLImage.createToStorage(placeholder, file.toString(), url(media),
+                URLImage.RESIZE_SCALE_TO_FILL);
+        // A background is never animated, which is what starts the download
+        // of a picture that is an icon and repaints it when it lands; this
+        // label asks for it directly and watches it while on screen.
+        picture.fetch();
+        ScaleImageLabel scaled = new ScaleImageLabel(picture) {
+            @Override
+            protected void initComponent() {
+                super.initComponent();
+                if (getComponentForm() != null) {
+                    getComponentForm().registerAnimated(this);
+                }
+            }
+
+            @Override
+            protected void deinitialize() {
+                if (getComponentForm() != null) {
+                    getComponentForm().deregisterAnimated(this);
+                }
+                super.deinitialize();
+            }
+
+            @Override
+            public boolean animate() {
+                return picture.animate() || super.animate();
+            }
+        };
+        scaled.setUIID("WlMedia");
+        scaled.setName("media-" + owner);
+        scaled.setBackgroundType(Style.BACKGROUND_IMAGE_SCALED_FILL);
+        if (tap == null) {
+            return scaled;
         }
-        return label;
+        Button button = new Button("", "Container");
+        button.setName("open-" + owner);
+        button.addActionListener(e -> tap.run());
+        Container tappable = LayeredLayout.encloseIn(scaled, button);
+        tappable.setLeadComponent(button);
+        return tappable;
     }
 
     /// A post's age: now, minutes, hours, days, and then the day.

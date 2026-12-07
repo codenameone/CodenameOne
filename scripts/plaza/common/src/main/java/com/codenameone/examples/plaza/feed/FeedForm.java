@@ -26,6 +26,7 @@ import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
 import com.codenameone.examples.plaza.api.NetworkDto;
 import com.codenameone.examples.plaza.live.LiveChannel;
@@ -53,7 +54,7 @@ public class FeedForm implements Nav.Home {
     private final Menu menu;
     private final Container screen;
     private final Container center = new Container(new BorderLayout());
-    private final Label badge = Ui.badge("", "WlBadgeBad");
+    private Button bell;
     private FeedView view;
     private String feed = "";
 
@@ -146,17 +147,28 @@ public class FeedForm implements Nav.Home {
         }
         feed = values.get(0);
 
-        Container top = new Container(new BorderLayout());
-        top.setUIID("WlHomeBar");
-        top.add(BorderLayout.WEST, FlowLayout.encloseCenterMiddle(menu.flatButton()));
+        // Two rows: the menu, the network's name and the bell; then the feeds,
+        // centred under them. The unread count is drawn on the bell itself, so
+        // it never pushes the bell aside as it comes and goes.
+        Container title = new Container(new BorderLayout());
+        title.setUIID("WlHomeTitle");
+        title.add(BorderLayout.WEST, menu.flatButton());
+        Label brand = new Label(network.name() == null ? "" : network.name(), "WlHomeBrand");
+        brand.setShouldLocalize(false);
+        brand.getAllStyles().setFgColor(Network.primary());
+        title.add(BorderLayout.CENTER, brand);
+        bell = Ui.flat(FontImage.MATERIAL_NOTIFICATIONS_NONE, "notifications",
+                e -> NotificationsForm.show(form));
+        bell.setBadgeUIID("WlUnread");
+        title.add(BorderLayout.EAST, bell);
         Container choices = Ui.choice("feeds", labels.toArray(new String[0]), values.toArray(new String[0]),
                 feed, value -> show(value));
-        top.add(BorderLayout.CENTER, choices);
-        Button bell = Ui.flat(FontImage.MATERIAL_NOTIFICATIONS, "notifications",
-                e -> NotificationsForm.show(form));
-        badge.setName("unread");
-        badge.setShouldLocalize(false);
-        top.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(bell, badge));
+        choices.setUIID("WlFeedTabs");
+        Container top = BoxLayout.encloseY(title);
+        top.setUIID("WlHomeBar");
+        if (values.size() > 1) {
+            top.add(FlowLayout.encloseCenter(choices));
+        }
         unread();
         screen.add(BorderLayout.NORTH, top);
         show(feed);
@@ -174,10 +186,13 @@ public class FeedForm implements Nav.Home {
     }
 
     private void unread() {
-        badge.setText(String.valueOf(Unread.count()));
-        badge.setHidden(Unread.count() == 0);
-        badge.setVisible(Unread.count() > 0);
-        form.revalidate();
+        if (bell != null) {
+            int count = Unread.count();
+            bell.setBadgeText(count == 0 ? null : count > 99 ? "99+" : String.valueOf(count));
+            bell.setIcon(FontImage.createMaterial(count == 0 ? FontImage.MATERIAL_NOTIFICATIONS_NONE
+                    : FontImage.MATERIAL_NOTIFICATIONS_ACTIVE, bell.getUnselectedStyle()));
+            bell.repaint();
+        }
     }
 
     private void show(String which) {

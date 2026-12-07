@@ -19,6 +19,7 @@
 package com.codenameone.examples.plaza.repository;
 
 import com.codename1.orm.repository.CrudRepository;
+import java.time.Instant;
 import com.codename1.orm.repository.Modifying;
 import com.codename1.orm.repository.Param;
 import com.codename1.orm.repository.Query;
@@ -83,4 +84,8 @@ public interface PostRepository extends CrudRepository<Post, String> {
 
     /// How many posts an author made after the post with this id.
     long countByAuthorAndIdGreaterThan(String author, String after);
+
+    /// When each one made since `since` was made, for the dashboard's charts.
+    @Query("select x.createdAt from Post x where x.createdAt >= :since")
+    List<Instant> createdSince(@Param("since") Instant since);
 }
