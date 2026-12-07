@@ -119,6 +119,9 @@ const char* cn1GcMarkPhase = "?";
 // a gate. Supported: "nograce" -- skip the BiBOP grace-subtree pass, which is
 // exactly the defect that shipped in #5436 and was fixed in #5442.
 int cn1GcFaultNoGrace = 0;
+// CN1_GC_FAULT=inlinefinalize: finalizers run inline in the sweep again (the pre-fix
+// behaviour), so a finalizer can read objects the same sweep reclaimed.
+int cn1GcFaultInlineFinalize = 0;
 // CN1_GC_FAULT=earlyfree restores the pre-fix O(1) page-reclaim bound
 // (gcLastMarkedEpoch != V), which frees slots the per-slot walk would keep.
 int cn1GcFaultEarlyFree = 0;
@@ -253,6 +256,9 @@ static void cn1GcFaultInit(void) {
     if(strcmp(f, "nograce") == 0) {
         cn1GcFaultNoGrace = 1;
         fprintf(stderr, "[GC-FAULT] grace-subtree pass DISABLED (fault injection)\n");
+    } else if(strcmp(f, "inlinefinalize") == 0) {
+        cn1GcFaultInlineFinalize = 1;
+        fprintf(stderr, "[GC-FAULT] finalizers run inline in the sweep (no deferral)\n");
     } else if(strcmp(f, "earlyfree") == 0) {
         cn1GcFaultEarlyFree = 1;
         fprintf(stderr, "[GC-FAULT] O(1) page reclaim restored to the pre-fix bound\n");
@@ -2170,11 +2176,32 @@ void cn1InvokeFinalizer(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj, void (*ptr)(
     }
 }
 
+static JAVA_BOOLEAN cn1GcFinTakeFinalized(JAVA_OBJECT o);
+#ifdef CN1_GC_VERIFY
+// Every finalizable object a sweep frees must have been scheduled by the mark's deferral
+// pass, so its finalizer already ran while everything it reaches was still allocated. A
+// finalizer run here, at the free, is that invariant broken -- unless the deferral was
+// switched off by the inlinefinalize fault or could not get memory for its bookkeeping.
+long cn1GcFinUnscheduled = 0;
+int cn1GcFinScheduleFailed = 0;
+extern int cn1GcFaultInlineFinalize;
+static void cn1GcFinNoteUnscheduled(JAVA_OBJECT o) {
+    if(cn1GcFaultInlineFinalize || cn1GcFinScheduleFailed) return;
+    if(cn1GcFinUnscheduled++ < 8) {
+        fprintf(stderr, "CN1GC FINALIZE-UNSCHEDULED: %s %p mark=%d minor=%d stw=%d\n",
+                CN1_OBJ_CLASS(o)->clsName, (void*)o, CN1_OBJ_MARK(o), (int)cn1GcMinor, (int)cn1GcStwCycle);
+        fflush(stderr);
+    }
+}
+#define CN1_GC_FIN_NOTE_UNSCHEDULED(o) cn1GcFinNoteUnscheduled(o)
+#else
+#define CN1_GC_FIN_NOTE_UNSCHEDULED(o) ((void)0)
+#endif
 void freeAndFinalize(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
     // Generated cleanup functions catch Java finalize() exceptions themselves.
     // Primitive/reference-buffer cleanup needs no second setjmp frame.
     finalizerFunctionPointer ptr = (finalizerFunctionPointer)CN1_OBJ_CLASS(obj)->finalizerFunction;
-    if(ptr != 0) ptr(threadStateData, obj);
+    if(ptr != 0 && !cn1GcFinTakeFinalized(obj)) { CN1_GC_FIN_NOTE_UNSCHEDULED(obj); ptr(threadStateData, obj); }
     cn1ReleaseStringPeer(obj);
     codenameOneGcFree(threadStateData, obj);
 }
@@ -5788,6 +5815,243 @@ static void gcMarkGraceWalkPages(CODENAME_ONE_THREAD_STATE) {
     }
 }
 
+// ---- FINALIZATION IS DEFERRED ONE CYCLE ------------------------------------------
+// A dead object with a finalize() is NOT reclaimed by the cycle that finds it dead. Once
+// the strong mark has reached its fixpoint, cn1GcDeferFinalizers marks every such object
+// -- and, through the ordinary drain, everything it reaches -- so this cycle's sweep frees
+// none of it. The finalizer then runs (cn1GcRunPendingFinalizers, at the top of the
+// sweep), and the object is reclaimed by a LATER cycle that finds it dead again, without a
+// second finalize(). This is the JVM's model, and the one the original collector had by
+// construction (it freed nothing until two cycles had passed without a mark).
+//
+// Without it the finalizer ran inline in the sweep, after the same sweep could already have
+// recycled the objects it reads. Measured: Socket$SocketInputStream.finalize() -> close()
+// read its impl Long out of a reclaimed slot, handed the garbage to objc_msgSend in
+// isSocketConnected, and the GC thread spun there forever -- the whole app froze.
+//
+// cn1GcFinScheduled holds every object whose finalizer is scheduled or has run and that
+// has not been reclaimed yet. The deferral pass skips those (finalize runs once, even for
+// an object its finalizer resurrected), and cn1BibopReclaimSlot / freeAndFinalize remove
+// the entry instead of finalizing. An object reclaimed WITHOUT having gone through the
+// pass -- one in the legacy heap, which the pass does not walk because an instance over
+// CN1_BIBOP_MAX_OBJECT with a finalize() practically never exists -- is still finalized
+// inline, as before. Only classes with a real finalize() have a finalizerFunction, so the
+// set and the queue stay tiny; the mutex is taken only on that rare path.
+static pthread_mutex_t cn1GcFinMutex = PTHREAD_MUTEX_INITIALIZER;
+// Set once a finalizable object is ever allocated in the legacy heap (a page slot was
+// unavailable, or the instance is over CN1_BIBOP_MAX_OBJECT). Until then the deferral
+// skips the legacy table, which can hold millions of entries none of which finalize.
+int cn1GcLegacyFinalizableSeen = 0;
+static JAVA_OBJECT* cn1GcFinSet = 0;      // open addressed, 0 = empty, 1 = tombstone
+static int cn1GcFinSetCap = 0;
+static int cn1GcFinSetUsed = 0;           // live + tombstones
+static JAVA_OBJECT* cn1GcFinQueue = 0;    // GC thread only
+static int cn1GcFinQueueN = 0;
+static int cn1GcFinQueueCap = 0;
+
+static inline unsigned cn1GcFinHash(JAVA_OBJECT o) {
+    uintptr_t h = (uintptr_t)o >> 3;
+    h ^= h >> 17;
+    h *= (uintptr_t)0x9E3779B97F4A7C15ULL;
+    return (unsigned)(h >> 32) ^ (unsigned)h;
+}
+// Caller holds cn1GcFinMutex.
+static int cn1GcFinSetFindLocked(JAVA_OBJECT o) {
+    if(cn1GcFinSetCap == 0) return -1;
+    unsigned mask = (unsigned)cn1GcFinSetCap - 1;
+    unsigned i = cn1GcFinHash(o) & mask;
+    for(int probes = 0 ; probes < cn1GcFinSetCap ; probes++) {
+        JAVA_OBJECT e = cn1GcFinSet[i];
+        if(e == 0) return -1;
+        if(e == o) return (int)i;
+        i = (i + 1) & mask;
+    }
+    return -1;
+}
+// Caller holds cn1GcFinMutex. Returns false only when memory for the table is unavailable.
+static JAVA_BOOLEAN cn1GcFinSetAddLocked(JAVA_OBJECT o) {
+    if((cn1GcFinSetUsed + 1) * 2 > cn1GcFinSetCap) {
+        // Sized from the LIVE entries, not doubled: under churn the table is mostly
+        // tombstones, and doubling would size it by every finalizable object ever made.
+        int live = 1;
+        for(int i = 0 ; i < cn1GcFinSetCap ; i++) {
+            if(cn1GcFinSet[i] != 0 && cn1GcFinSet[i] != (JAVA_OBJECT)1) live++;
+        }
+        int ncap = 64;
+        while(ncap < live * 4) ncap *= 2;
+        JAVA_OBJECT* nt = (JAVA_OBJECT*)calloc((size_t)ncap, sizeof(JAVA_OBJECT));
+        if(nt == 0) return JAVA_FALSE;
+        live = 0;
+        for(int i = 0 ; i < cn1GcFinSetCap ; i++) {
+            JAVA_OBJECT e = cn1GcFinSet[i];
+            if(e == 0 || e == (JAVA_OBJECT)1) continue;
+            unsigned j = cn1GcFinHash(e) & (unsigned)(ncap - 1);
+            while(nt[j] != 0) j = (j + 1) & (unsigned)(ncap - 1);
+            nt[j] = e;
+            live++;
+        }
+        free(cn1GcFinSet);
+        cn1GcFinSet = nt;
+        cn1GcFinSetCap = ncap;
+        cn1GcFinSetUsed = live;
+    }
+    unsigned mask = (unsigned)cn1GcFinSetCap - 1;
+    unsigned i = cn1GcFinHash(o) & mask;
+    while(cn1GcFinSet[i] != 0 && cn1GcFinSet[i] != (JAVA_OBJECT)1) i = (i + 1) & mask;
+    if(cn1GcFinSet[i] == 0) cn1GcFinSetUsed++;
+    cn1GcFinSet[i] = o;
+    return JAVA_TRUE;
+}
+// Called when a finalizable object is about to be reclaimed. Answers TRUE when its
+// finalizer was already run by the deferral (and forgets the object, whose address is
+// about to be reused); FALSE when the caller must still finalize it inline.
+static JAVA_BOOLEAN cn1GcFinTakeFinalized(JAVA_OBJECT o) {
+    pthread_mutex_lock(&cn1GcFinMutex);
+    int i = cn1GcFinSetFindLocked(o);
+    if(i >= 0) cn1GcFinSet[i] = (JAVA_OBJECT)1;
+    pthread_mutex_unlock(&cn1GcFinMutex);
+    return i >= 0 ? JAVA_TRUE : JAVA_FALSE;
+}
+
+#ifndef CN1_DISABLE_BIBOP
+// The page sweep's own death test for a slot, minus the states the deferral never sees
+// (free, quarantined, adopted): a fresh slot dies only on a pre-cycle page, anything else
+// by its epoch. Must agree with cn1BibopSweep, or an object is finalized and kept, or
+// freed unfinalized.
+static inline int cn1GcFinSlotDies(CN1BibopPage* page, JAVA_OBJECT o, int m) {
+    // A MATURED slot dies through the LEGACY sweep, not this page's: an unmarked fresh
+    // one only in a stop-the-world cycle, whatever the page's pre-cycle flag says. Judged
+    // by the page rule it was scheduled in a concurrent cycle on a pre-cycle page and then
+    // kept -- its finalizer ran on a live object, freeing a native peer still in use.
+    if(CN1_OBJ_HEAPPOS(o) == CN1_BIBOP_ADOPTED) {
+        if(m == -1) return cn1GcStwCycle && CN1_OBJ_CLASS(o) != 0;
+        return m > 0 && cn1GcSweepReclaims(m);
+    }
+    if(m == -1) {
+        return page->gcPreCycle && CN1_OBJ_CLASS(o) != 0;
+    }
+    return m > 0 && cn1GcSweepReclaims(m);
+}
+#endif
+
+// Withdraws every finalizer this cycle scheduled. Called whenever the termination loop
+// re-opens on a non-empty catch (or retains references after a dropped log entry): the
+// scheduling decided "unreachable" from a mark a racing mutator has just proven
+// incomplete -- a Reference.get() that returned an object a moment before its referent was
+// cleared logs it after the pass already read it as unmarked. The objects stay marked, so
+// they survive this cycle unfinalized, and the next cycle decides again.
+static void cn1GcFinRevokeCycle(void) {
+    pthread_mutex_lock(&cn1GcFinMutex);
+    for(int i = 0 ; i < cn1GcFinQueueN ; i++) {
+        int at = cn1GcFinSetFindLocked(cn1GcFinQueue[i]);
+        if(at >= 0) cn1GcFinSet[at] = (JAVA_OBJECT)1;
+    }
+    cn1GcFinQueueN = 0;
+    pthread_mutex_unlock(&cn1GcFinMutex);
+}
+
+// Queues o for finalization and keeps it (and, through the caller's drain, all it reaches)
+// for this cycle. FALSE when it was already scheduled -- its finalizer ran, so it may die
+// now -- or when the bookkeeping could not get memory, in which case it is finalized
+// inline at reclaim, as before.
+static JAVA_BOOLEAN cn1GcFinSchedule(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT o) {
+    JAVA_BOOLEAN added = JAVA_FALSE;
+    pthread_mutex_lock(&cn1GcFinMutex);
+    if(cn1GcFinSetFindLocked(o) < 0) {
+        if(cn1GcFinQueueN == cn1GcFinQueueCap) {
+            int ncap = cn1GcFinQueueCap == 0 ? 64 : cn1GcFinQueueCap * 2;
+            JAVA_OBJECT* nq = (JAVA_OBJECT*)realloc(cn1GcFinQueue, (size_t)ncap * sizeof(JAVA_OBJECT));
+            if(nq != 0) { cn1GcFinQueue = nq; cn1GcFinQueueCap = ncap; }
+        }
+        if(cn1GcFinQueueN < cn1GcFinQueueCap && cn1GcFinSetAddLocked(o)) {
+            cn1GcFinQueue[cn1GcFinQueueN++] = o;
+            added = JAVA_TRUE;
+        }
+    }
+    JAVA_BOOLEAN failed = !added && cn1GcFinSetFindLocked(o) < 0;
+    pthread_mutex_unlock(&cn1GcFinMutex);
+#ifdef CN1_GC_VERIFY
+    if(failed) cn1GcFinScheduleFailed = 1;
+#else
+    (void)failed;
+#endif
+    if(added) {
+        gcMarkObject(threadStateData, o, JAVA_FALSE);
+    }
+    return added;
+}
+
+// Runs inside the SATB termination loop, after the strong fixpoint and the reference pass,
+// with the barrier still armed: what it marks is traced like any other discovery, and a
+// racing store is caught by the trial clear that follows. Answers how many objects it
+// scheduled, so the caller can run the reference pass again over what their subtrees
+// discovered.
+static int cn1GcDeferFinalizers(CODENAME_ONE_THREAD_STATE) {
+#ifdef CN1_GC_VERIFY
+    cn1GcFaultInit();
+    if(cn1GcFaultInlineFinalize) return 0;
+#endif
+    // The sweep is skipped for exactly these, because the mark may have missed live
+    // objects; scheduling from it would finalize them, and the queue runs even when the
+    // sweep does not.
+    if(cn1GcRootsIncomplete || cn1GcPageIndexStale) return 0;
+    int scheduled = 0;
+#ifndef CN1_DISABLE_BIBOP
+    // Matured (adopted) slots included: the legacy sweep judges their death by the same
+    // epoch rule and hands them back to cn1BibopReclaimSlot in this cycle.
+    CN1BibopPage* page = atomic_load_explicit(&bibopAllPages, memory_order_acquire);
+    for(; page != 0 ; page = atomic_load_explicit(&page->nextAll, memory_order_acquire)) {
+        if(!page->gcHasFinalizable) continue;
+        int n = atomic_load_explicit(&page->bumpIndex, memory_order_acquire);
+        for(int i = 0 ; i < n ; i++) {
+            JAVA_OBJECT o = cn1BibopSlot(page, i);
+            int m = CN1_OBJ_MARK_LOAD(o, __ATOMIC_ACQUIRE);
+            struct clazz* c = CN1_OBJ_CLASS(o);
+            if(c == 0 || c->finalizerFunction == 0) continue;
+            if(!cn1GcFinSlotDies(page, o, m)) continue;
+            if(cn1GcFinSchedule(threadStateData, o)) scheduled++;
+        }
+    }
+#endif
+    // The legacy heap, by the legacy sweep's own test: an unmarked fresh entry dies only
+    // in a stop-the-world cycle.
+    if(__atomic_load_n(&cn1GcLegacyFinalizableSeen, __ATOMIC_RELAXED)) {
+        int t = currentSizeOfAllObjectsInHeap;
+        for(int gi = 0 ; gi < t ; gi++) {
+            JAVA_OBJECT o = allObjectsInHeap[gi];
+            if(o == JAVA_NULL) continue;
+            struct clazz* c = CN1_OBJ_CLASS(o);
+            if(c == 0 || c->finalizerFunction == 0) continue;
+#ifndef CN1_DISABLE_BIBOP
+            if(CN1_OBJ_HEAPPOS(o) == CN1_BIBOP_ADOPTED) continue;   // the page walk's
+#endif
+            int m = CN1_OBJ_MARK_LOAD(o, __ATOMIC_ACQUIRE);
+            int dies = (m == -1) ? (cn1GcStwCycle ? 1 : 0) : (m > 0 && cn1GcSweepReclaims(m));
+            if(!dies) continue;
+            if(cn1GcFinSchedule(threadStateData, o)) scheduled++;
+        }
+    }
+    if(scheduled > 0) {
+        gcMarkDrain(threadStateData);
+    }
+    return scheduled;
+}
+
+// The finalizers the last mark scheduled. Everything they can reach was marked by that
+// mark, so no sweep has freed any of it; run at the top of the sweep, before this sweep
+// could reclaim anything, and also when the sweep is skipped.
+static void cn1GcRunPendingFinalizers(CODENAME_ONE_THREAD_STATE) {
+    int n = cn1GcFinQueueN;
+    for(int i = 0 ; i < n ; i++) {
+        JAVA_OBJECT o = cn1GcFinQueue[i];
+        finalizerFunctionPointer ptr = (finalizerFunctionPointer)CN1_OBJ_CLASS(o)->finalizerFunction;
+        if(ptr != 0) {
+            cn1InvokeFinalizer(threadStateData, o, ptr);
+        }
+    }
+    cn1GcFinQueueN = 0;
+}
+
 void codenameOneGCMark() {
 #ifdef CN1_GC_CONFORM
     long long __mark0 = cn1GcNowNs();
@@ -7171,6 +7435,14 @@ void codenameOneGCMark() {
         // Drains internally between its two sub-passes, which it must -- sub-pass B
         // reads the mark words sub-pass A settled -- so there is nothing to drain here.
         cn1GcProcessReferences(d);
+        // Finalizable dead objects and everything they reach survive this cycle; see
+        // cn1GcDeferFinalizers.
+        // A Reference in a deferred object's subtree was discovered by that drain, after
+        // the reference pass ran: go round again, barrier still up, so it is processed.
+        // Terminates: what the pass marked is not a candidate the second time.
+        if(cn1GcDeferFinalizers(d) > 0) {
+            continue;
+        }
         // Trial clear. A store racing it either logged already (caught just below) or
         // adds an already-marked or fresh reference, which the sweep keeps either way.
         __atomic_store_n(&gcSatbActive, 0, __ATOMIC_SEQ_CST);
@@ -7211,6 +7483,7 @@ void codenameOneGCMark() {
                         recoveredDrops = dropsNow;
                         __atomic_store_n(&gcSatbActive, 1, __ATOMIC_SEQ_CST);
                         reopens++;
+            cn1GcFinRevokeCycle();
 #ifdef CN1_GC_CONFORM
                         atomic_fetch_add_explicit(&cn1GcSatbReopens, 1, memory_order_relaxed);
 #endif
@@ -7233,6 +7506,7 @@ void codenameOneGCMark() {
             // window would be swept. Re-arm, drain, and go round again.
             __atomic_store_n(&gcSatbActive, 1, __ATOMIC_SEQ_CST);
             reopens++;
+            cn1GcFinRevokeCycle();
 #ifdef CN1_GC_CONFORM
             atomic_fetch_add_explicit(&cn1GcSatbReopens, 1, memory_order_relaxed);
 #endif
@@ -7528,6 +7802,8 @@ static void cn1GcReportStaleIndexSkip(void) {
 
 void codenameOneGCSweep() {
     struct ThreadLocalData* threadStateData = getThreadLocalData();
+    // Before anything is freed, and on every path (the skipped sweep below included).
+    cn1GcRunPendingFinalizers(threadStateData);
 #ifdef CN1_ALLOC_CENSUS
     // BEFORE the sweep on purpose. This is the only point where the four slot
     // states are still distinguishable -- the sweep stamps every fresh object with
@@ -12704,7 +12980,10 @@ static void cn1BibopReclaimSlot(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT o) {
         return;
     }
     finalizerFunctionPointer ptr = (finalizerFunctionPointer)CN1_OBJ_CLASS(o)->finalizerFunction;
-    if(ptr != 0) {
+    // Normally already finalized a cycle ago (cn1GcDeferFinalizers); inline only for an
+    // object that pass did not schedule.
+    if(ptr != 0 && !cn1GcFinTakeFinalized(o)) {
+        CN1_GC_FIN_NOTE_UNSCHEDULED(o);
         ptr(threadStateData, o);
     }
     cn1ReleaseStringPeer(o);
@@ -16514,6 +16793,10 @@ cn1GcMallocRetry:
     // is about to be written anyway. Object-header fields are set explicitly below.
     JAVA_OBJECT o = (JAVA_OBJECT)calloc(1, size);
     JAVA_BOOLEAN needsZeroing = JAVA_FALSE;
+    // Sticky: from now on the finalizer deferral also walks the legacy table.
+    if(parent != 0 && parent->finalizerFunction != 0) {
+        cn1GcLegacyFinalizableSeen = 1;
+    }
 #ifdef CN1_GC_CONFORM
     // Not before the VM is up: an injected failure during bootstrap tests the bootstrap,
     // not the retry path, and the process cannot survive it either way.
