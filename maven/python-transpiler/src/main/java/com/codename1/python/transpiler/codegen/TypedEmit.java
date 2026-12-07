@@ -4162,9 +4162,14 @@ final class TypedEmit {
             Ty el = in.elem(l.t);
             indent(b, ind);
             String[] ix = index(i);
-            if (el.k == Ty.K.INT && ix != null && plain(l.c)) {
+            boolean fieldList = el.k == Ty.K.INT && ix != null && !plain(l.c) && i.pk == null && rereadable(l, ix);
+            if (el.k == Ty.K.INT && ix != null && (plain(l.c) || fieldList)) {
+                // A list in a field too (Permute's `self._v[i] = self._v[j]`),
+                // read again as the read path reads it, and tested for an
+                // unset field.
                 String[] vp = parts(v);
-                b.append("if (").append(ix[1]).append(inRange(l, ix[0])).append(" && ").append(l.c)
+                b.append("if (").append(ix[1]).append(plain(l.c) || l.t.opt ? "" : l.c + " != null && ")
+                        .append(inRange(l, ix[0])).append(" && ").append(l.c)
                         .append(".ints != null").append("null".equals(vp[1]) ? "" : " && " + vp[1] + " == null")
                         .append(" && (int) ").append(vp[0]).append(" == ").append(vp[0]).append(") {\n");
                 indent(b, ind + 1);
