@@ -24,7 +24,7 @@ package com.codename1.pos;
 
 import com.codename1.util.AsyncResource;
 
-/// A printer that prints a [Receipt]. Implementations: [EscPosPrinter] for
+/// A printer that prints a [ReceiptDocument]. Implementations: [EscPosPrinter] for
 /// most thermal printers over a byte link, [StarCloudPrnt] and
 /// [EpsonEposPrinter] for network printers, and smart terminals' built-in
 /// printers.
@@ -39,5 +39,5 @@ public interface ReceiptPrinter {
     ///
     /// completes with true once the printer took the job, or fails with the
     /// printer's error
-    AsyncResource<Boolean> print(Receipt receipt);
+    AsyncResource<Boolean> print(ReceiptDocument receipt);
 }

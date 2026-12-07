@@ -36,7 +36,7 @@ import java.io.IOException;
 /// ```java
 /// SunmiPrinter printer = new SunmiPrinter();
 /// if (printer.isSupported()) {
-///     Receipt receipt = new Receipt();
+///     ReceiptDocument receipt = new ReceiptDocument();
 ///     receipt.line("Thank you");
 ///     printer.print(receipt).ready(ok -> System.out.println("printed"));
 /// }
@@ -77,7 +77,7 @@ public class SunmiPrinter implements ReceiptPrinter {
     ///
     /// completes on the EDT once the service accepted the job, or fails with an `IOException`
     @Override
-    public AsyncResource<Boolean> print(Receipt receipt) {
+    public AsyncResource<Boolean> print(ReceiptDocument receipt) {
         return printRaw(new EscPosPrinter(null).render(receipt).getJob());
     }
 

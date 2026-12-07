@@ -25,13 +25,13 @@ import com.codename1.io.Log;
 import com.codename1.io.link.SerialLink;
 import com.codename1.pos.EpsonEposPrinter;
 import com.codename1.pos.MtSicsScale;
-import com.codename1.pos.Receipt;
+import com.codename1.pos.ReceiptDocument;
 import com.codename1.pos.StarCloudPrnt;
 
 class CardTerminalsJava010Snippet {
     void sample() {
         // tag::card-terminals-java-010[]
-        Receipt order = new Receipt().bold(true).line("Order 42").bold(false)
+        ReceiptDocument order = new ReceiptDocument().bold(true).line("Order 42").bold(false)
                 .columns("Margherita", "11.00").qr("https://example.com/o/42").cut();
 
         EpsonEposPrinter epson = new EpsonEposPrinter("192.168.1.61");

@@ -34,10 +34,9 @@ import java.util.Map;
 /// into the app.
 ///
 /// ```java
-/// SquareTerminal.register();
-/// ZvtTerminal.register();
-/// PaymentTerminal t = TerminalRegistry.create(config.get("provider"),
-///         new TerminalSettings(config));
+/// com.codename1.payment.terminal.zvt.ZvtTerminal.register();
+/// TerminalSettings settings = new TerminalSettings().set("host", "192.168.1.40");
+/// PaymentTerminal t = TerminalRegistry.create("zvt", settings);
 /// ```
 ///
 /// The registry is meant to be filled once at startup, on the EDT.

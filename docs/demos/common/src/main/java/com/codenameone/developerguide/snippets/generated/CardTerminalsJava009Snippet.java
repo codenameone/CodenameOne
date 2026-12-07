@@ -31,7 +31,7 @@ import com.codename1.payment.terminal.sumup.SumUpTerminal;
 import com.codename1.payment.terminal.zvt.ZvtTerminal;
 import com.codename1.pos.EscPosPrinter;
 import com.codename1.pos.PosSession;
-import com.codename1.pos.Receipt;
+import com.codename1.pos.ReceiptDocument;
 
 class CardTerminalsJava009Snippet {
     void sample() {
@@ -51,9 +51,9 @@ class CardTerminalsJava009Snippet {
                 .setDrawer(printer)
                 .setDeviceErrorHandler(err -> Log.p("Device: " + err.getMessage()));
 
-        Receipt sale = new Receipt()
-                .align(Receipt.CENTER).bold(true).line("CAFE").bold(false)
-                .align(Receipt.LEFT)
+        ReceiptDocument sale = new ReceiptDocument()
+                .align(ReceiptDocument.CENTER).bold(true).line("CAFE").bold(false)
+                .align(ReceiptDocument.LEFT)
                 .columns("Latte", "3.50")
                 .columns("Croissant", "2.20")
                 .rule()

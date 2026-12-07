@@ -29,7 +29,7 @@ import com.codename1.util.SuccessCallback;
 /// broadcast scanners built into Android handhelds and smart terminals.
 /// A scanner in keyboard mode needs none of this: it types into the
 /// focused text field.
-public interface BarcodeScanner {
+public interface BarcodeReader {
     /// Starts reporting codes; each one is delivered on the EDT.
     ///
     /// #### Parameters

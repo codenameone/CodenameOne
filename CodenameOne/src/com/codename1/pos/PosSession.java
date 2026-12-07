@@ -38,11 +38,13 @@ import com.codename1.util.SuccessCallback;
 /// built in.
 ///
 /// ```java
+/// com.codename1.payment.terminal.zvt.ZvtTerminal.register();
+/// TerminalSettings settings = new TerminalSettings().set("host", "192.168.1.40");
+/// EscPosPrinter printer = new EscPosPrinter(new com.codename1.io.link.TcpLink("192.168.1.60", 9100));
 /// PosSession pos = new PosSession(TerminalRegistry.create("zvt", settings))
 ///         .setPrinter(printer)
-///         .setDrawer(printer)
-///         .setDisplay(display);
-/// Receipt sale = new Receipt().line("Latte").columns("Total", "3.50");
+///         .setDrawer(printer);
+/// ReceiptDocument sale = new ReceiptDocument().line("Latte").columns("Total", "3.50");
 /// pos.pay(new TerminalPaymentRequest(350, "EUR"), sale).ready(result -> {
 ///     // printed already when approved
 /// });
@@ -54,7 +56,7 @@ public class PosSession {
     private final PaymentTerminal terminal;
     private ReceiptPrinter printer;
     private CashDrawer drawer;
-    private BarcodeScanner scanner;
+    private BarcodeReader scanner;
     private CustomerDisplay display;
     private Scale scale;
     private SuccessCallback<Throwable> deviceErrors;
@@ -124,7 +126,7 @@ public class PosSession {
     /// #### Returns
     ///
     /// this, for chaining
-    public PosSession setScanner(BarcodeScanner scanner) {
+    public PosSession setScanner(BarcodeReader scanner) {
         this.scanner = scanner;
         return this;
     }
@@ -239,7 +241,7 @@ public class PosSession {
     /// #### Returns
     ///
     /// the terminal's result, delivered whether or not printing worked
-    public AsyncResource<TerminalResult> pay(TerminalPaymentRequest request, final Receipt sale) {
+    public AsyncResource<TerminalResult> pay(TerminalPaymentRequest request, final ReceiptDocument sale) {
         if (terminal == null) {
             throw new IllegalStateException("This session has no payment terminal");
         }
@@ -274,7 +276,7 @@ public class PosSession {
     /// #### Returns
     ///
     /// completes with true once the drawer and printer took their commands
-    public AsyncResource<Boolean> cashSale(final Receipt sale) {
+    public AsyncResource<Boolean> cashSale(final ReceiptDocument sale) {
         final AsyncResource<Boolean> out = new AsyncResource<Boolean>();
         if (drawer == null) {
             print(sale, out);
@@ -321,15 +323,15 @@ public class PosSession {
     /// #### Returns
     ///
     /// the receipt to print
-    public Receipt buildCardReceipt(Receipt sale, TerminalResult result) {
-        Receipt r = new Receipt();
+    public ReceiptDocument buildCardReceipt(ReceiptDocument sale, TerminalResult result) {
+        ReceiptDocument r = new ReceiptDocument();
         if (sale != null) {
             r.setWidth(sale.getWidth());
-            for (Receipt.Op op : sale.getOps()) {
+            for (ReceiptDocument.Op op : sale.getOps()) {
                 copy(r, op);
             }
         }
-        r.align(Receipt.LEFT).size(1).bold(false).rule();
+        r.align(ReceiptDocument.LEFT).size(1).bold(false).rule();
         CardReceipt c = result.getReceipt();
         if (c != null && c.getCustomerReceipt() != null) {
             r.lines(c.getCustomerReceipt());
@@ -355,23 +357,23 @@ public class PosSession {
         return r;
     }
 
-    private static void copy(Receipt r, Receipt.Op op) {
+    private static void copy(ReceiptDocument r, ReceiptDocument.Op op) {
         switch (op.getType()) {
-            case Receipt.Op.LINE: r.line(op.getText()); break;
-            case Receipt.Op.BOLD: r.bold(op.getValue() != 0); break;
-            case Receipt.Op.UNDERLINE: r.underline(op.getValue() != 0); break;
-            case Receipt.Op.ALIGN: r.align(op.getValue()); break;
-            case Receipt.Op.SIZE: r.size(op.getValue()); break;
-            case Receipt.Op.FEED: r.feed(op.getValue()); break;
-            case Receipt.Op.QR: r.qr(op.getText()); break;
-            case Receipt.Op.BARCODE: r.barcode(op.getText()); break;
-            case Receipt.Op.IMAGE: r.image(op.getImage()); break;
-            case Receipt.Op.CUT: r.cut(); break;
+            case ReceiptDocument.Op.LINE: r.line(op.getText()); break;
+            case ReceiptDocument.Op.BOLD: r.bold(op.getValue() != 0); break;
+            case ReceiptDocument.Op.UNDERLINE: r.underline(op.getValue() != 0); break;
+            case ReceiptDocument.Op.ALIGN: r.align(op.getValue()); break;
+            case ReceiptDocument.Op.SIZE: r.size(op.getValue()); break;
+            case ReceiptDocument.Op.FEED: r.feed(op.getValue()); break;
+            case ReceiptDocument.Op.QR: r.qr(op.getText()); break;
+            case ReceiptDocument.Op.BARCODE: r.barcode(op.getText()); break;
+            case ReceiptDocument.Op.IMAGE: r.image(op.getImage()); break;
+            case ReceiptDocument.Op.CUT: r.cut(); break;
             default: break;
         }
     }
 
-    private void printCardReceipt(Receipt sale, TerminalResult result) {
+    private void printCardReceipt(ReceiptDocument sale, TerminalResult result) {
         if (printer == null) {
             return;
         }
@@ -383,7 +385,7 @@ public class PosSession {
         });
     }
 
-    private void print(Receipt sale, final AsyncResource<Boolean> out) {
+    private void print(ReceiptDocument sale, final AsyncResource<Boolean> out) {
         if (sale == null || printer == null) {
             out.complete(Boolean.TRUE);
             return;

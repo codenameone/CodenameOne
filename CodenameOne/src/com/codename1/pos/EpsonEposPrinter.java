@@ -37,7 +37,7 @@ import java.util.Map;
 ///
 /// ```java
 /// EpsonEposPrinter printer = new EpsonEposPrinter("192.168.1.61");
-/// printer.print(new com.codename1.pos.Receipt().line("Hello").cut());
+/// printer.print(new com.codename1.pos.ReceiptDocument().line("Hello").cut());
 /// printer.open();
 /// ```
 ///
@@ -102,7 +102,7 @@ public class EpsonEposPrinter implements ReceiptPrinter, CashDrawer {
     }
 
     @Override
-    public AsyncResource<Boolean> print(Receipt receipt) {
+    public AsyncResource<Boolean> print(ReceiptDocument receipt) {
         return send(render(receipt));
     }
 
@@ -121,46 +121,46 @@ public class EpsonEposPrinter implements ReceiptPrinter, CashDrawer {
     /// #### Returns
     ///
     /// the XML body of an `epos-print` element
-    public static String render(Receipt receipt) {
+    public static String render(ReceiptDocument receipt) {
         StringBuilder x = new StringBuilder();
-        for (Receipt.Op op : receipt.getOps()) {
+        for (ReceiptDocument.Op op : receipt.getOps()) {
             switch (op.getType()) {
-                case Receipt.Op.LINE:
+                case ReceiptDocument.Op.LINE:
                     x.append("<text>");
                     escape(x, op.getText());
                     x.append("&#10;</text>");
                     break;
-                case Receipt.Op.BOLD:
+                case ReceiptDocument.Op.BOLD:
                     x.append("<text em=\"").append(op.getValue() != 0).append("\"/>");
                     break;
-                case Receipt.Op.UNDERLINE:
+                case ReceiptDocument.Op.UNDERLINE:
                     x.append("<text ul=\"").append(op.getValue() != 0).append("\"/>");
                     break;
-                case Receipt.Op.ALIGN:
-                    x.append("<text align=\"").append(op.getValue() == Receipt.CENTER ? "center"
-                            : op.getValue() == Receipt.RIGHT ? "right" : "left").append("\"/>");
+                case ReceiptDocument.Op.ALIGN:
+                    x.append("<text align=\"").append(op.getValue() == ReceiptDocument.CENTER ? "center"
+                            : op.getValue() == ReceiptDocument.RIGHT ? "right" : "left").append("\"/>");
                     break;
-                case Receipt.Op.SIZE:
+                case ReceiptDocument.Op.SIZE:
                     x.append("<text width=\"").append(op.getValue()).append("\" height=\"")
                             .append(op.getValue()).append("\"/>");
                     break;
-                case Receipt.Op.FEED:
+                case ReceiptDocument.Op.FEED:
                     x.append("<feed line=\"").append(op.getValue()).append("\"/>");
                     break;
-                case Receipt.Op.QR:
+                case ReceiptDocument.Op.QR:
                     x.append("<symbol type=\"qrcode_model_2\" level=\"level_m\" width=\"6\">");
                     escape(x, op.getText());
                     x.append("</symbol>");
                     break;
-                case Receipt.Op.BARCODE:
+                case ReceiptDocument.Op.BARCODE:
                     x.append("<barcode type=\"code128\" hri=\"below\" width=\"2\" height=\"64\">{B");
                     escape(x, op.getText());
                     x.append("</barcode>");
                     break;
-                case Receipt.Op.IMAGE:
+                case ReceiptDocument.Op.IMAGE:
                     image(x, op.getImage());
                     break;
-                case Receipt.Op.CUT:
+                case ReceiptDocument.Op.CUT:
                     x.append("<cut type=\"feed\"/>");
                     break;
                 default:

@@ -42,7 +42,7 @@ class SunmiPrinterTest extends UITestBase {
     void unsupportedWithoutABridge() {
         SunmiPrinter p = new SunmiPrinter(null);
         assertFalse(p.isSupported());
-        AsyncResource<Boolean> r = p.print(new Receipt().line("x"));
+        AsyncResource<Boolean> r = p.print(new ReceiptDocument().line("x"));
         assertTrue(failure(r) instanceof IOException);
     }
 
@@ -52,14 +52,14 @@ class SunmiPrinterTest extends UITestBase {
         b.printerAvailable = false;
         SunmiPrinter p = new SunmiPrinter(b);
         assertFalse(p.isSupported());
-        assertTrue(failure(p.print(new Receipt().line("x"))) instanceof IOException);
+        assertTrue(failure(p.print(new ReceiptDocument().line("x"))) instanceof IOException);
         assertTrue(b.printed.isEmpty());
     }
 
     @Test
     void printsTheSameEscPosAsEscPosPrinter() {
         FakePosBridge b = new FakePosBridge();
-        Receipt receipt = new Receipt().bold(true).line("Total").cut();
+        ReceiptDocument receipt = new ReceiptDocument().bold(true).line("Total").cut();
         AsyncResource<Boolean> r = new SunmiPrinter(b).print(receipt);
         byte[] expected = new EscPosPrinter(MemoryLink.pair()[0]).render(receipt).getJob();
         assertArrayEquals(expected, b.printed.get(0));

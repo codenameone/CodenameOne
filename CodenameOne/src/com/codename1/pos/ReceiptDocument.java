@@ -33,16 +33,16 @@ import java.util.List;
 /// the printer built into a smart terminal.
 ///
 /// ```java
-/// Receipt r = new Receipt()
-///         .align(Receipt.CENTER).bold(true).size(2).line("CAFE")
-///         .size(1).bold(false).align(Receipt.LEFT)
+/// ReceiptDocument r = new ReceiptDocument()
+///         .align(ReceiptDocument.CENTER).bold(true).size(2).line("CAFE")
+///         .size(1).bold(false).align(ReceiptDocument.LEFT)
 ///         .columns("Latte", "3.50")
 ///         .rule()
 ///         .columns("Total", "3.50")
 ///         .qr("https://example.com/r/1042")
 ///         .cut();
 /// ```
-public final class Receipt {
+public final class ReceiptDocument {
     /// Left alignment.
     public static final int LEFT = 0;
     /// Centered.
@@ -126,7 +126,7 @@ public final class Receipt {
     private int width = 42;
 
     /// Creates an empty receipt for paper 42 characters wide (80 mm).
-    public Receipt() {
+    public ReceiptDocument() {
     }
 
     /// Sets the line width in characters, used by [#columns(String, String)]
@@ -139,7 +139,7 @@ public final class Receipt {
     /// #### Returns
     ///
     /// this, for chaining
-    public Receipt setWidth(int width) {
+    public ReceiptDocument setWidth(int width) {
         this.width = Math.max(8, width);
         return this;
     }
@@ -153,7 +153,7 @@ public final class Receipt {
         return width;
     }
 
-    private Receipt add(int type, int value, String text, Image image) {
+    private ReceiptDocument add(int type, int value, String text, Image image) {
         ops.add(new Op(type, value, text, image));
         return this;
     }
@@ -167,7 +167,7 @@ public final class Receipt {
     /// #### Returns
     ///
     /// this, for chaining
-    public Receipt line(String text) {
+    public ReceiptDocument line(String text) {
         return add(Op.LINE, 0, text == null ? "" : text, null);
     }
 
@@ -182,7 +182,7 @@ public final class Receipt {
     /// #### Returns
     ///
     /// this, for chaining
-    public Receipt columns(String left, String right) {
+    public ReceiptDocument columns(String left, String right) {
         String l = left == null ? "" : left;
         String r = right == null ? "" : right;
         int gap = width - l.length() - r.length();
@@ -205,7 +205,7 @@ public final class Receipt {
     /// #### Returns
     ///
     /// this, for chaining
-    public Receipt rule() {
+    public ReceiptDocument rule() {
         StringBuilder sb = new StringBuilder(width);
         for (int i = 0; i < width; i++) {
             sb.append('-');
@@ -222,7 +222,7 @@ public final class Receipt {
     /// #### Returns
     ///
     /// this, for chaining
-    public Receipt bold(boolean on) {
+    public ReceiptDocument bold(boolean on) {
         return add(Op.BOLD, on ? 1 : 0, null, null);
     }
 
@@ -235,7 +235,7 @@ public final class Receipt {
     /// #### Returns
     ///
     /// this, for chaining
-    public Receipt underline(boolean on) {
+    public ReceiptDocument underline(boolean on) {
         return add(Op.UNDERLINE, on ? 1 : 0, null, null);
     }
 
@@ -248,7 +248,7 @@ public final class Receipt {
     /// #### Returns
     ///
     /// this, for chaining
-    public Receipt align(int alignment) {
+    public ReceiptDocument align(int alignment) {
         return add(Op.ALIGN, alignment, null, null);
     }
 
@@ -261,7 +261,7 @@ public final class Receipt {
     /// #### Returns
     ///
     /// this, for chaining
-    public Receipt size(int size) {
+    public ReceiptDocument size(int size) {
         return add(Op.SIZE, Math.max(1, Math.min(8, size)), null, null);
     }
 
@@ -274,7 +274,7 @@ public final class Receipt {
     /// #### Returns
     ///
     /// this, for chaining
-    public Receipt feed(int lines) {
+    public ReceiptDocument feed(int lines) {
         return add(Op.FEED, Math.max(0, lines), null, null);
     }
 
@@ -287,7 +287,7 @@ public final class Receipt {
     /// #### Returns
     ///
     /// this, for chaining
-    public Receipt qr(String data) {
+    public ReceiptDocument qr(String data) {
         return add(Op.QR, 0, data, null);
     }
 
@@ -300,7 +300,7 @@ public final class Receipt {
     /// #### Returns
     ///
     /// this, for chaining
-    public Receipt barcode(String data) {
+    public ReceiptDocument barcode(String data) {
         return add(Op.BARCODE, 0, data, null);
     }
 
@@ -313,7 +313,7 @@ public final class Receipt {
     /// #### Returns
     ///
     /// this, for chaining
-    public Receipt image(Image image) {
+    public ReceiptDocument image(Image image) {
         return add(Op.IMAGE, 0, null, image);
     }
 
@@ -322,7 +322,7 @@ public final class Receipt {
     /// #### Returns
     ///
     /// this, for chaining
-    public Receipt cut() {
+    public ReceiptDocument cut() {
         return add(Op.CUT, 0, null, null);
     }
 
@@ -335,7 +335,7 @@ public final class Receipt {
     /// #### Returns
     ///
     /// this, for chaining
-    public Receipt lines(String[] lines) {
+    public ReceiptDocument lines(String[] lines) {
         if (lines != null) {
             for (String l : lines) {
                 line(l);

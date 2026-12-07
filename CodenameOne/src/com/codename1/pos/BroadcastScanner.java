@@ -30,7 +30,7 @@ import com.codename1.util.SuccessCallback;
 /// [SunmiScanner] and [DataWedgeScanner]. Scans are delivered on the EDT. Where the
 /// platform has no broadcasts [#isSupported()] is false and [#start(SuccessCallback)]
 /// does nothing.
-public class BroadcastScanner implements BarcodeScanner {
+public class BroadcastScanner implements BarcodeReader {
     private final PosBridge bridge;
     private final String action;
     private final String extraKey;

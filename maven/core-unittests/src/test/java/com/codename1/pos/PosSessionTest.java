@@ -65,11 +65,11 @@ class PosSessionTest extends UITestBase {
     }
 
     static final class RecordingPrinter implements ReceiptPrinter, CashDrawer {
-        final List<Receipt> printed = new ArrayList<Receipt>();
+        final List<ReceiptDocument> printed = new ArrayList<ReceiptDocument>();
         int opened;
 
         @Override
-        public AsyncResource<Boolean> print(Receipt receipt) {
+        public AsyncResource<Boolean> print(ReceiptDocument receipt) {
             printed.add(receipt);
             AsyncResource<Boolean> r = new AsyncResource<Boolean>();
             r.complete(Boolean.TRUE);
@@ -85,10 +85,10 @@ class PosSessionTest extends UITestBase {
         }
     }
 
-    static List<String> lines(Receipt r) {
+    static List<String> lines(ReceiptDocument r) {
         List<String> out = new ArrayList<String>();
-        for (Receipt.Op op : r.getOps()) {
-            if (op.getType() == Receipt.Op.LINE) {
+        for (ReceiptDocument.Op op : r.getOps()) {
+            if (op.getType() == ReceiptDocument.Op.LINE) {
                 out.add(op.getText());
             }
         }
@@ -137,7 +137,7 @@ class PosSessionTest extends UITestBase {
         RecordingPrinter pr = new RecordingPrinter();
         PosSession pos = new PosSession(new FixedTerminal(ok)).setPrinter(pr);
         final TerminalResult[] got = new TerminalResult[1];
-        pos.pay(new TerminalPaymentRequest(350, "EUR"), new Receipt().setWidth(20).line("Latte"))
+        pos.pay(new TerminalPaymentRequest(350, "EUR"), new ReceiptDocument().setWidth(20).line("Latte"))
                 .ready(r -> got[0] = r);
         assertSame(ok, got[0]);
         assertEquals(1, pr.printed.size());
@@ -152,7 +152,7 @@ class PosSessionTest extends UITestBase {
         RecordingPrinter pr = new RecordingPrinter();
         PosSession pos = new PosSession(new FixedTerminal(
                 new TerminalResult(TerminalResult.Status.DECLINED, null, "no"))).setPrinter(pr);
-        pos.pay(new TerminalPaymentRequest(100, "EUR"), new Receipt().line("x"));
+        pos.pay(new TerminalPaymentRequest(100, "EUR"), new ReceiptDocument().line("x"));
         assertTrue(pr.printed.isEmpty());
     }
 
@@ -174,7 +174,7 @@ class PosSessionTest extends UITestBase {
     void cashSaleOpensDrawerAndPrints() {
         RecordingPrinter pr = new RecordingPrinter();
         final Boolean[] done = new Boolean[1];
-        new PosSession(null).setPrinter(pr).setDrawer(pr).cashSale(new Receipt().line("Cash")).ready(b -> done[0] = b);
+        new PosSession(null).setPrinter(pr).setDrawer(pr).cashSale(new ReceiptDocument().line("Cash")).ready(b -> done[0] = b);
         assertEquals(1, pr.opened);
         assertEquals(1, pr.printed.size());
         assertEquals(Boolean.TRUE, done[0]);
@@ -182,7 +182,7 @@ class PosSessionTest extends UITestBase {
 
     @Test
     void receiptColumnsFitWidth() {
-        Receipt r = new Receipt().setWidth(12).columns("Cappuccino large", "4.50").rule();
+        ReceiptDocument r = new ReceiptDocument().setWidth(12).columns("Cappuccino large", "4.50").rule();
         List<String> l = lines(r);
         assertEquals("Cappucc 4.50", l.get(0));
         assertEquals("------------", l.get(1));
@@ -191,7 +191,7 @@ class PosSessionTest extends UITestBase {
     @Test
     void escPosRendersReceipt() {
         EscPosPrinter p = new EscPosPrinter(com.codename1.io.link.MemoryLink.pair()[0]);
-        p.render(new Receipt().bold(true).line("A").barcode("12"));
+        p.render(new ReceiptDocument().bold(true).line("A").barcode("12"));
         byte[] job = p.getJob();
         byte[] tail = new byte[] {0x1d, 0x6b, 73, 4, '{', 'B', '1', '2'};
         byte[] end = new byte[tail.length];

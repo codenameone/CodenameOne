@@ -402,37 +402,37 @@ public class EscPosPrinter implements ReceiptPrinter, CashDrawer {
     /// #### Returns
     ///
     /// this printer
-    public EscPosPrinter render(Receipt receipt) {
-        for (Receipt.Op op : receipt.getOps()) {
+    public EscPosPrinter render(ReceiptDocument receipt) {
+        for (ReceiptDocument.Op op : receipt.getOps()) {
             switch (op.getType()) {
-                case Receipt.Op.LINE:
+                case ReceiptDocument.Op.LINE:
                     line(op.getText());
                     break;
-                case Receipt.Op.BOLD:
+                case ReceiptDocument.Op.BOLD:
                     bold(op.getValue() != 0);
                     break;
-                case Receipt.Op.UNDERLINE:
+                case ReceiptDocument.Op.UNDERLINE:
                     underline(op.getValue() != 0);
                     break;
-                case Receipt.Op.ALIGN:
+                case ReceiptDocument.Op.ALIGN:
                     align(op.getValue());
                     break;
-                case Receipt.Op.SIZE:
+                case ReceiptDocument.Op.SIZE:
                     size(op.getValue(), op.getValue());
                     break;
-                case Receipt.Op.FEED:
+                case ReceiptDocument.Op.FEED:
                     feed(op.getValue());
                     break;
-                case Receipt.Op.QR:
+                case ReceiptDocument.Op.QR:
                     qr(op.getText());
                     break;
-                case Receipt.Op.BARCODE:
+                case ReceiptDocument.Op.BARCODE:
                     barcode(op.getText());
                     break;
-                case Receipt.Op.IMAGE:
+                case ReceiptDocument.Op.IMAGE:
                     image(op.getImage());
                     break;
-                case Receipt.Op.CUT:
+                case ReceiptDocument.Op.CUT:
                     feed(3);
                     cut();
                     break;
@@ -453,7 +453,7 @@ public class EscPosPrinter implements ReceiptPrinter, CashDrawer {
     ///
     /// completes on the EDT once the bytes are handed to the printer
     @Override
-    public AsyncResource<Boolean> print(Receipt receipt) {
+    public AsyncResource<Boolean> print(ReceiptDocument receipt) {
         render(receipt);
         return print();
     }

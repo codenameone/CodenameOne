@@ -39,7 +39,7 @@ Amounts are in the currency's minor unit, cents for USD, so no floating point ro
 
 A shop picks its provider when it installs the app, not when you compile it. `TerminalRegistry` creates a terminal from a provider ID and a `TerminalSettings` map, so the provider and its credentials can come from a settings screen or your server. A provider is available once its `register()` method has run; registering only the providers you ship keeps the others out of the app.
 
-`PosSession` joins a terminal to the shop's devices. It shows the amount on the customer display, collects the payment, prints the receipt with the card details when the payment is approved and opens the drawer for cash. A printer that is out of paper never fails a payment that went through: device errors go to a handler of their own. A `Receipt` describes a receipt once, and every `ReceiptPrinter` renders it in its own command set.
+`PosSession` joins a terminal to the shop's devices. It shows the amount on the customer display, collects the payment, prints the receipt with the card details when the payment is approved and opens the drawer for cash. A printer that is out of paper never fails a payment that went through: device errors go to a handler of their own. A `ReceiptDocument` describes a receipt once, and every `ReceiptPrinter` renders it in its own command set.
 
 [source,java]
 ----
@@ -110,7 +110,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/g
 
 === nexo terminals of other providers
 
-nexo is the European standard for the messages between a till and a card terminal, and Adyen speaks it too. `SwedbankPayTerminal` drives a Swedbank Pay terminal on the shop's network with nexo XML messages, and `WestpayTerminal` drives a Westpay terminal over its local HTTPS interface with nexo JSON messages. Both take sales, cashback, refunds with the card present and reversals of payments they approved; the Swedbank Pay terminal can also cancel a payment in progress and look one up. A terminal on the local network presents its own certificate, which the device running the app must trust.
+The nexo standard defines the messages between a till and a card terminal in Europe, and Adyen speaks it too. `SwedbankPayTerminal` drives a Swedbank Pay terminal on the shop's network with nexo XML messages, and `WestpayTerminal` drives a Westpay terminal over its local HTTPS interface with nexo JSON messages. Both take sales, cashback, refunds with the card present and reversals of payments they approved; the Swedbank Pay terminal can also cancel a payment in progress and look one up. A terminal on the local network presents its own certificate, which the device running the app must trust.
 
 === ZVT terminals
 
@@ -150,7 +150,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/g
 
 === Smart POS devices
 
-An Android payment device, such as a Sunmi, a PAX or a Zebra handheld, carries its own printer and scanner and a payment app from the acquirer. `SunmiPrinter` prints a `Receipt` on a Sunmi device's built-in printer, and `SunmiScanner` and `DataWedgeScanner` deliver the codes of the built-in scanner of a Sunmi or a Zebra device. Point the DataWedge profile's intent output at the action the scanner listens for, `com.codename1.pos.SCAN` by default, with broadcast delivery. Each reports `isSupported()` as false elsewhere, so one build serves a counter tablet and a handheld.
+An Android payment device, such as a Sunmi, a PAX or a Zebra handheld, carries its own printer and scanner and a payment app from the acquirer. `SunmiPrinter` prints a `ReceiptDocument` on a Sunmi device's built-in printer, and `SunmiScanner` and `DataWedgeScanner` deliver the codes of the built-in scanner of a Sunmi or a Zebra device. Point the DataWedge profile's intent output at the action the scanner listens for, `com.codename1.pos.SCAN` by default, with broadcast delivery. Each reports `isSupported()` as false elsewhere, so one build serves a counter tablet and a handheld.
 
 `IntentPaymentTerminal` hands the payment to the acquirer's app on the same device and reads its answer. Acquirers name the intent action, the extras and the result values differently, so each is a setting: their integration guide gives the names. When the payment app closes without a result after it took over, nobody knows whether the card was charged, and the payment fails with a `TerminalOutcomeUnknownException`.
 

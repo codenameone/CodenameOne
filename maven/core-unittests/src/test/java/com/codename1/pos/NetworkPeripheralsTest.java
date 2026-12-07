@@ -56,7 +56,7 @@ class NetworkPeripheralsTest extends UITestBase {
         FakeTransport t = new FakeTransport();
         p.setTransport(t);
         final Boolean[] ok = new Boolean[1];
-        p.print(new Receipt().align(Receipt.CENTER).bold(true).line("A&B").qr("q").cut()).ready(b -> ok[0] = b);
+        p.print(new ReceiptDocument().align(ReceiptDocument.CENTER).bold(true).line("A&B").qr("q").cut()).ready(b -> ok[0] = b);
         assertEquals(Boolean.TRUE, ok[0]);
         assertEquals("http://10.0.0.5/cgi-bin/epos/service.cgi?devid=local_printer&timeout=10000", t.url);
         assertTrue(t.body.contains("<text align=\"center\"/><text em=\"true\"/><text>A&amp;B&#10;</text>"), t.body);
@@ -82,7 +82,7 @@ class NetworkPeripheralsTest extends UITestBase {
         StarCloudPrnt q = new StarCloudPrnt();
         assertEquals("{\"jobReady\":false}", q.handlePoll("{}"));
         final Boolean[] ok = new Boolean[1];
-        q.print(new Receipt().setWidth(10).align(Receipt.CENTER).line("Hi")).ready(b -> ok[0] = b);
+        q.print(new ReceiptDocument().setWidth(10).align(ReceiptDocument.CENTER).line("Hi")).ready(b -> ok[0] = b);
         final Throwable[] err = new Throwable[1];
         q.printRaw(new byte[] {1}, "image/png").except(e -> err[0] = e);
         String poll = q.handlePoll("{}");

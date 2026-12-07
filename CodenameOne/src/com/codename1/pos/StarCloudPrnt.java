@@ -41,12 +41,12 @@ import java.util.concurrent.atomic.AtomicReference;
 ///
 /// ```java
 /// StarCloudPrnt queue = new StarCloudPrnt();
-/// queue.print(new com.codename1.pos.Receipt().line("Order 42").cut())
+/// queue.print(new com.codename1.pos.ReceiptDocument().line("Order 42").cut())
 ///         .ready(ok -> System.out.println("Printed"));
 /// String pollAnswer = queue.handlePoll("{\"statusCode\":\"200 OK\"}");
 /// ```
 ///
-/// A [Receipt] is served as `text/plain`, which every CloudPRNT printer
+/// A [ReceiptDocument] is served as `text/plain`, which every CloudPRNT printer
 /// accepts: alignment is kept, while bold, size, QR codes and images are
 /// not. Use [#printRaw(byte[], String)] to serve richer data, such as
 /// StarPRNT commands or a PNG, in a media type the printer lists.
@@ -71,7 +71,7 @@ public class StarCloudPrnt implements ReceiptPrinter {
     private final AtomicInteger counter = new AtomicInteger();
 
     @Override
-    public AsyncResource<Boolean> print(Receipt receipt) {
+    public AsyncResource<Boolean> print(ReceiptDocument receipt) {
         try {
             return printRaw(renderText(receipt).getBytes("UTF-8"), "text/plain");
         } catch (UnsupportedEncodingException e) {
@@ -222,30 +222,30 @@ public class StarCloudPrnt implements ReceiptPrinter {
     /// #### Returns
     ///
     /// the text, one line per receipt line
-    public static String renderText(Receipt receipt) {
+    public static String renderText(ReceiptDocument receipt) {
         StringBuilder sb = new StringBuilder();
-        int align = Receipt.LEFT;
+        int align = ReceiptDocument.LEFT;
         int width = receipt.getWidth();
-        for (Receipt.Op op : receipt.getOps()) {
+        for (ReceiptDocument.Op op : receipt.getOps()) {
             switch (op.getType()) {
-                case Receipt.Op.ALIGN:
+                case ReceiptDocument.Op.ALIGN:
                     align = op.getValue();
                     break;
-                case Receipt.Op.LINE:
+                case ReceiptDocument.Op.LINE:
                     pad(sb, op.getText(), align, width);
                     sb.append('\n');
                     break;
-                case Receipt.Op.QR:
-                case Receipt.Op.BARCODE:
+                case ReceiptDocument.Op.QR:
+                case ReceiptDocument.Op.BARCODE:
                     pad(sb, op.getText(), align, width);
                     sb.append('\n');
                     break;
-                case Receipt.Op.FEED:
+                case ReceiptDocument.Op.FEED:
                     for (int i = 0; i < op.getValue(); i++) {
                         sb.append('\n');
                     }
                     break;
-                case Receipt.Op.CUT:
+                case ReceiptDocument.Op.CUT:
                     sb.append("\n\n\n");
                     break;
                 default:
@@ -258,7 +258,7 @@ public class StarCloudPrnt implements ReceiptPrinter {
     private static void pad(StringBuilder sb, String text, int align, int width) {
         String t = text == null ? "" : text;
         int space = width - t.length();
-        int lead = align == Receipt.CENTER ? space / 2 : align == Receipt.RIGHT ? space : 0;
+        int lead = align == ReceiptDocument.CENTER ? space / 2 : align == ReceiptDocument.RIGHT ? space : 0;
         for (int i = 0; i < lead; i++) {
             sb.append(' ');
         }
