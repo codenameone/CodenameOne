@@ -224,10 +224,16 @@ class TypedShapeTest {
                 + "                    flags[k - 1] = False\n                    k += i\n"
                 + "        return n\n\nprint(S().sieve([True] * 50, 50))\n");
         String body = typedBody(j, "_sieve(");
-        assertTrue(Pattern.compile("v_flags\\.items\\[\\(int\\) \\w+\\] = Py\\.FALSE").matcher(body).find(),
-                "the store writes the array");
-        assertTrue(Pattern.compile("= v_flags\\.items\\[\\(int\\) \\w+\\];").matcher(body).find(),
-                "the read reads the array");
+        // Through locals, the condition ending in the guard ParparVM's
+        // translator proves the access by (BytecodeMethod.bceGuardedAccesses):
+        // without it the store is a call to the checked element setter.
+        java.util.regex.Matcher m = Pattern.compile("final Object\\[\\] (\\w+) = v_flags\\.items;\\s*"
+                + "final int (\\w+) = \\(int\\) \\w+;\\s*if \\([^\\n]* && \\2 >= 0 && \\2 < \\1\\.length\\) \\{\\s*"
+                + "\\1\\[\\2\\] = Py\\.FALSE").matcher(body);
+        assertTrue(m.find(), "the store writes the array under a provable guard");
+        assertTrue(Pattern.compile("final Object\\[\\] (\\w+) = v_flags\\.items;\\s*"
+                + "final int (\\w+) = \\(int\\) \\w+;\\s*if \\([^\\n]* && \\2 >= 0 && \\2 < \\1\\.length\\) \\{\\s*"
+                + "\\w+ = \\1\\[\\2\\];").matcher(body).find(), "the read reads the array under a provable guard");
     }
     @Test
     void staticmethodArgumentStoreIsNotAField() throws Exception {

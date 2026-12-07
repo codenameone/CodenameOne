@@ -4418,6 +4418,115 @@ public class BytecodeMethod implements SignatureSet {
                 ld.markBoundsSafe();
             }
         }
+        bceGuardedAccesses(r, pos, handlerAt);
+    }
+
+    /**
+     * The second proof: a single access dominated by its own guard, the shape javac
+     * gives {@code if (k >= 0 && k < a.length) ... a[k] ...}:
+     * <pre>
+     *   ILOAD k ; IFLT _ ; ILOAD k ; ALOAD a ; ARRAYLENGTH ; IF_ICMPGE _
+     * </pre>
+     * Falling through both tests proves {@code 0 <= k < a.length} and {@code a !=
+     * null} (ARRAYLENGTH ran), the same facts the loop proof uses, and the six
+     * instructions are straight line, so no path reaches the second test without the
+     * first. An access {@code ALOAD a ; ILOAD k ; xALOAD} or {@code ALOAD a ; ILOAD k
+     * ; <value> ; xASTORE} after the guard keeps those facts while every path to it
+     * comes through the guard's fall-through and neither local was written since.
+     * A jump from inside that region to inside it preserves them (it starts from a
+     * point where they hold and writes neither local); a jump or exception edge from
+     * OUTSIDE into it does not, so the region ends at the first such entry. The
+     * subscripts a translated Python program emits (`self._v[i] = x`) are single
+     * guarded accesses, never counted loops, and every one was a call to the checked
+     * element setter.
+     */
+    private void bceGuardedAccesses(java.util.ArrayList<Instruction> r, java.util.HashMap<Label, Integer> pos,
+                                    int[] handlerAt) {
+        int n = r.size();
+        // For each position holding a label: the lowest and highest index of a jump
+        // targeting it. A handler landing pad is an entry from nowhere (lowest -1).
+        int[] minSrc = new int[n];
+        int[] maxSrc = new int[n];
+        java.util.Arrays.fill(minSrc, Integer.MAX_VALUE);
+        java.util.Arrays.fill(maxSrc, -1);
+        boolean any = false;
+        for (int i = 0; i < n; i++) {
+            Instruction x = r.get(i);
+            if (x instanceof Jump) {
+                Integer t = pos.get(((Jump) x).getLabel());
+                if (t == null) {
+                    return;
+                }
+                minSrc[t] = Math.min(minSrc[t], i);
+                maxSrc[t] = Math.max(maxSrc[t], i);
+            } else if (x.getOpcode() == Opcodes.ARRAYLENGTH) {
+                any = true;
+            }
+        }
+        if (!any) {
+            return;
+        }
+        for (int h : handlerAt) {
+            minSrc[h] = -1;
+        }
+        for (int jx = 5; jx < n; jx++) {
+            Instruction ji = r.get(jx);
+            if (!(ji instanceof Jump) || ji.getOpcode() != Opcodes.IF_ICMPGE
+                    || r.get(jx - 1).getOpcode() != Opcodes.ARRAYLENGTH) {
+                continue;
+            }
+            Instruction arr = r.get(jx - 2);
+            Instruction idx = r.get(jx - 3);
+            Instruction neg = r.get(jx - 4);
+            Instruction idx0 = r.get(jx - 5);
+            if (!(arr instanceof VarOp) || arr.getOpcode() != Opcodes.ALOAD) { continue; }
+            if (!(idx instanceof VarOp) || idx.getOpcode() != Opcodes.ILOAD) { continue; }
+            if (!(neg instanceof Jump) || neg.getOpcode() != Opcodes.IFLT) { continue; }
+            if (!(idx0 instanceof VarOp) || idx0.getOpcode() != Opcodes.ILOAD) { continue; }
+            int arrVar = ((VarOp) arr).getIndex();
+            int indVar = ((VarOp) idx).getIndex();
+            if (((VarOp) idx0).getIndex() != indVar || arrVar == indVar) { continue; }
+            // Nothing may enter between the two tests: the four instructions after the
+            // IFLT are not labels, so none of them is a target.
+            int reach = -1; // highest jump source into the region so far
+            for (int k = jx + 1; k < n; k++) {
+                Instruction x = r.get(k);
+                if (x instanceof LabelInstruction) {
+                    if (minSrc[k] <= jx) {
+                        break; // entered from before the guard, or a handler
+                    }
+                    reach = Math.max(reach, maxSrc[k]);
+                }
+                if (x instanceof IInc && (((IInc) x).getVar() == indVar || ((IInc) x).getVar() == arrVar)) {
+                    break;
+                }
+                if (x instanceof VarOp) {
+                    int op = x.getOpcode();
+                    int v = ((VarOp) x).getIndex();
+                    if ((v == indVar || v == arrVar) && (op == Opcodes.ISTORE || op == Opcodes.ASTORE
+                            || op == Opcodes.LSTORE || op == Opcodes.FSTORE || op == Opcodes.DSTORE)) {
+                        break;
+                    }
+                }
+                if (reach > k || x.isBoundsSafe()) {
+                    continue; // a later jump back into the region reaches here too
+                }
+                int base;
+                if (bceIsArrayStoreOpcode(x.getOpcode())) {
+                    base = bceStoreValueBase(r, k);
+                } else if (bceIsArrayLoadOpcode(x.getOpcode())) {
+                    base = k;
+                } else {
+                    continue;
+                }
+                if (base < jx + 3) { continue; }
+                Instruction si = r.get(base - 1);
+                Instruction sa = r.get(base - 2);
+                if (!(si instanceof VarOp) || si.getOpcode() != Opcodes.ILOAD || ((VarOp) si).getIndex() != indVar) { continue; }
+                if (!(sa instanceof VarOp) || sa.getOpcode() != Opcodes.ALOAD || ((VarOp) sa).getIndex() != arrVar) { continue; }
+                x.markBoundsSafe();
+            }
+        }
     }
 
     private static final int[] NO_HANDLERS = new int[0];

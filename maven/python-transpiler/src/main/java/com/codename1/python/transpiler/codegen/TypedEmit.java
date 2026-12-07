@@ -4174,12 +4174,13 @@ final class TypedEmit {
                 // read again as the read path reads it, and tested for an
                 // unset field.
                 String[] vp = parts(v);
+                String[] g = boundsGuard(l, "ints", "int", ix[0], b, ind);
                 b.append("if (").append(ix[1]).append(plain(l.c) || l.t.opt ? "" : l.c + " != null && ")
                         .append(inRange(l, ix[0])).append(" && ").append(l.c)
                         .append(".ints != null").append("null".equals(vp[1]) ? "" : " && " + vp[1] + " == null")
-                        .append(" && (int) ").append(vp[0]).append(" == ").append(vp[0]).append(") {\n");
+                        .append(" && (int) ").append(vp[0]).append(" == ").append(vp[0]).append(g[0]).append(") {\n");
                 indent(b, ind + 1);
-                b.append(l.c).append(".ints[(int) ").append(ix[0]).append("] = (int) ").append(vp[0]).append(";\n");
+                b.append(g[1]).append(" = (int) ").append(vp[0]).append(";\n");
                 indent(b, ind);
                 b.append("} else {\n");
                 indent(b, ind + 1);
@@ -4194,14 +4195,28 @@ final class TypedEmit {
                 // the value as Python reads it, and tested for an unset field.
                 String in = ix[1] + (plain(l.c) || l.t.opt ? "" : l.c + " != null && ") + inRange(l, ix[0]);
                 if (el.k == Ty.K.FLOAT) {
-                    b.append("if (").append(in).append(" && ").append(l.c).append(".floats != null) {\n");
+                    String[] g = boundsGuard(l, "floats", "double", ix[0], b, ind);
+                    b.append("if (").append(in).append(" && ").append(l.c).append(".floats != null").append(g[0])
+                            .append(") {\n");
                     indent(b, ind + 1);
-                    b.append(l.c).append(".floats[(int) ").append(ix[0]).append("] = ").append(conv(v, el)).append(";\n");
+                    b.append(g[1]).append(" = ").append(conv(v, el)).append(";\n");
                 } else {
+                    // The boxed value first, into a local: the translator's proof
+                    // walks back from a store to its array and index and stops at
+                    // a branch, which boxing a pair (`c == null ? valueOf(l) : c`)
+                    // is. The slow path boxes it too.
+                    String bv = box(v);
+                    if (!plain(bv) && !literal(bv) && !bv.startsWith("Py.")) {
+                        String bt = fresh();
+                        b.append("final Object ").append(bt).append(" = ").append(bv).append(";\n");
+                        indent(b, ind);
+                        bv = bt;
+                    }
+                    String[] g = boundsGuard(l, "items", "Object", ix[0], b, ind);
                     b.append("if (").append(in).append(" && ").append(l.c).append(".ints == null && ").append(l.c)
-                            .append(".floats == null) {\n");
+                            .append(".floats == null").append(g[0]).append(") {\n");
                     indent(b, ind + 1);
-                    b.append(l.c).append(".items[(int) ").append(ix[0]).append("] = ").append(box(v)).append(";\n");
+                    b.append(g[1]).append(" = ").append(bv).append(";\n");
                 }
                 indent(b, ind);
                 b.append("} else {\n");
@@ -6444,10 +6459,11 @@ final class TypedEmit {
                 indent(pre, preInd);
                 pre.append("Object ").append(rb).append(" = null;\n");
                 indent(pre, preInd);
+                String[] g = boundsGuard(l, "ints", "int", ix[0], pre, preInd);
                 pre.append("if (").append(ix[1]).append(inRange(l, ix[0])).append(" && ").append(l.c)
-                        .append(".ints != null) {\n");
+                        .append(".ints != null").append(g[0]).append(") {\n");
                 indent(pre, preInd + 1);
-                pre.append(r).append(" = ").append(l.c).append(".ints[(int) ").append(ix[0]).append("];\n");
+                pre.append(r).append(" = ").append(g[1]).append(";\n");
                 indent(pre, preInd);
                 pre.append("} else {\n");
                 indent(pre, preInd + 1);
@@ -6471,14 +6487,17 @@ final class TypedEmit {
                 pre.append(el.k == Ty.K.FLOAT ? "double " : "Object ").append(r).append(";\n");
                 indent(pre, preInd);
                 if (el.k == Ty.K.FLOAT) {
-                    pre.append("if (").append(in).append(" && ").append(l.c).append(".floats != null) {\n");
+                    String[] g = boundsGuard(l, "floats", "double", ix[0], pre, preInd);
+                    pre.append("if (").append(in).append(" && ").append(l.c).append(".floats != null").append(g[0])
+                            .append(") {\n");
                     indent(pre, preInd + 1);
-                    pre.append(r).append(" = ").append(l.c).append(".floats[(int) ").append(ix[0]).append("];\n");
+                    pre.append(r).append(" = ").append(g[1]).append(";\n");
                 } else {
+                    String[] g = boundsGuard(l, "items", "Object", ix[0], pre, preInd);
                     pre.append("if (").append(in).append(" && ").append(l.c).append(".ints == null && ")
-                            .append(l.c).append(".floats == null) {\n");
+                            .append(l.c).append(".floats == null").append(g[0]).append(") {\n");
                     indent(pre, preInd + 1);
-                    pre.append(r).append(" = ").append(l.c).append(".items[(int) ").append(ix[0]).append("];\n");
+                    pre.append(r).append(" = ").append(g[1]).append(";\n");
                 }
                 indent(pre, preInd);
                 pre.append("} else {\n");
@@ -8475,6 +8494,28 @@ final class TypedEmit {
         return "(" + ix[1] + nn + inRange(l, ix[0]) + " ? (" + l.c + ".ints != null ? (Object) Long.valueOf(" + l.c
                 + ".ints[(int) " + ix[0] + "]) : " + l.c + ".floats == null ? " + l.c + ".items[(int) " + ix[0] + "] : "
                 + slow + ") : " + slow + ")";
+    }
+
+    /// Hoists list `l`'s array `field` (of Java type `arr`) and index `lc`
+    /// into locals, the line already indented, and answers {the guard to end
+    /// the access's condition with, the element}. ParparVM's translator drops
+    /// the bounds check and the call to the checked element setter only for
+    /// an access it proves in range, and the proof it makes for a single
+    /// access is the shape javac gives `k >= 0 && k < a.length` on two
+    /// locals: the condition must END with that guard. `size <= length`, so
+    /// it never fails where the size test passed. The array is read before
+    /// the tests that make it the live one (`ints == null`); its length is
+    /// read only after them.
+    private String[] boundsGuard(E l, String field, String arr, String lc, StringBuilder b, int ind) {
+        String a = fresh();
+        String k = fresh();
+        String read = plain(l.c) && !l.t.opt ? l.c + "." + field
+                : "(" + l.c + " != null ? " + l.c + "." + field + " : null)";
+        b.append("final ").append(arr).append("[] ").append(a).append(" = ").append(read).append(";\n");
+        indent(b, ind);
+        b.append("final int ").append(k).append(" = (int) ").append(lc).append(";\n");
+        indent(b, ind);
+        return new String[] {" && " + k + " >= 0 && " + k + " < " + a + ".length", a + "[" + k + "]"};
     }
 
     /// `0 <= lc < size` of list `l` (and `l` not None).
