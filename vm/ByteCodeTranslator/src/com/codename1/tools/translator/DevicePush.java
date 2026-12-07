@@ -235,6 +235,17 @@ public final class DevicePush {
             for (File dir : classDirs) {
                 if (dir.isDirectory()) {
                     present.add(dir);
+                    // What cn1:process-annotations generated (REST clients,
+                    // mappers, routes) is compiled from memory; its sources
+                    // are kept beside the classes, where
+                    // JavaSourceCompiler.generatedSourcesDir writes them.
+                    // Without them the device refuses those classes for
+                    // having no source to show.
+                    File generated = new File(dir.getAbsoluteFile().getParentFile(),
+                            "generated-sources" + File.separator + "cn1-annotations");
+                    if (generated.isDirectory() && !sources.contains(generated)) {
+                        sources.add(generated);
+                    }
                 }
             }
             if (present.isEmpty()) {

@@ -12172,6 +12172,26 @@ public class IOSImplementation extends CodenameOneImplementation {
 
     @Override
     public Object loadTrueTypeFont(String fontName, String fileName) {
+        // A font published as a local resource -- what the device runtime does
+        // with a pushed program's .ttf -- is not in the app bundle, so neither
+        // registering the file nor the bundle scan below can find it, and the
+        // native answers a null font that draws every string as nothing. Load
+        // it from its bytes instead.
+        if (fileName != null && fileName.length() > 0 && !fontName.startsWith("native:")) {
+            InputStream local = localResource(fileName);
+            if (local != null) {
+                try {
+                    Object fromData = loadTrueTypeFontFromData(fontName, Util.readInputStream(local));
+                    if (fromData != null) {
+                        return fromData;
+                    }
+                } catch (IOException err) {
+                    Log.e(err);
+                } finally {
+                    Util.cleanup(local);
+                }
+            }
+        }
         NativeFont fnt = new NativeFont();
         fnt.face = com.codename1.ui.Font.FACE_SYSTEM;
         fnt.size = com.codename1.ui.Font.SIZE_MEDIUM;
