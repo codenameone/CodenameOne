@@ -4672,6 +4672,8 @@ final class DocxReader {
         DocTheme theme = DocTheme.OFFICE;
         String warp = DrawingShape.NO_WARP;
         int vert;
+        // the first w:bidi inside the text box: the box's reading direction
+        int textDirection;
         // a wpg:wgp: its depth, its own and its children's frame (off, ext, chOff, chExt in
         // EMUs), the members read so far with their boxes, and the member being read
         int groupDepth;
@@ -4780,6 +4782,9 @@ final class DocxReader {
                 textColor = DrawingShape.parseHex(x.attr("val"), -2);
             } else if (inText && "sz".equals(n)) {
                 textSize = (float) (x.doubleAttr("val", 24) / 2);
+            } else if (inText && "bidi".equals(n) && textDirection == Paragraph.DIRECTION_INHERIT) {
+                String v = x.attr("val");
+                textDirection = v == null || onOffAttr(v) ? Paragraph.DIRECTION_RTL : Paragraph.DIRECTION_LTR;
             } else if (inText && "b".equals(n)) {
                 String v = x.attr("val");
                 bold = v == null || onOffAttr(v);
@@ -4843,7 +4848,7 @@ final class DocxReader {
             DrawingShape out = new DrawingShape(geometry, fill == -2 ? base.fill : fill,
                     line == -2 ? base.line : line, lineWidth, text.toString(),
                     textColor == -2 ? base.textColor : textColor, -1, textSize, bold, anchor,
-                    shadow, textBox).withWarp(warp);
+                    shadow, textBox).withWarp(warp).withTextDirection(textDirection);
             DrawingShape turned = vert == 2 ? out.withUpwardText() : vert == 1 ? out.withVerticalText(true) : out;
             return turned.withExtra(extra);
         }

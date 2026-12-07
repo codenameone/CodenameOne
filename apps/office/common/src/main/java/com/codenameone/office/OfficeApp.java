@@ -1296,7 +1296,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             // the user's key bindings, from Customize the keyboard
             com.codenameone.office.commands.Customizations.install(f, cmds);
         }
-        m.item("Assistant", 'j', AppMenus.CMD, () -> new AiPanel(tools).show(f))
+        // Cmd-J is Justify, as in Word, so the assistant takes Cmd-Shift-J
+        m.item("Assistant", 'j', AppMenus.CMD | AppMenus.SHIFT, () -> new AiPanel(tools).show(f))
                 .item("Scripts...", () -> ScriptConsole.show(f, file, editor, scripting, installFunctions))
                 .separator()
                 .item("Assistant Settings...", () -> AiSetup.show(f))
@@ -1333,7 +1334,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         char[] keys = {'l', 'e', 'r', 'j'};
         for (int i = 0; i < labels.length; i++) {
             final String a = aligns[i];
-            m.item(labels[i], keys[i], AppMenus.CMD | AppMenus.SHIFT, () -> {
+            // Cmd-L/E/R/J, Word's own alignment keys; Right is the margin, not the
+            // reading direction, which is "Right to Left Paragraph" below
+            m.item(labels[i], keys[i], AppMenus.CMD, () -> {
                 DocFormat.setAlign(v, a);
                 tools.refresh();
             });

@@ -142,10 +142,11 @@ public final class ToolStrips {
 
     /// The tools a document keeps on its one row; null starts a group. Everything else is in
     /// the Insert menu, the side panel or the command search.
-    private static final String[] DOC_ESSENTIALS = {
+    static final String[] DOC_ESSENTIALS = {
         "para.style", null, "format.font", "format.size", null,
         "format.bold", "format.italic", "format.underline", "format.color", "format.highlight", null,
-        "para.bullets", "para.numbering", "para.alignLeft", "para.alignCenter", "para.rightToLeft", null,
+        "para.bullets", "para.numbering", "para.alignLeft", "para.alignCenter",
+        "para.alignRight", "para.justify", "para.rightToLeft", null,
         "insert.link", "review.newComment"};
 
     private Component documentToolbar(final PartEditors.DocEditor doc, final Runnable undo, final Runnable redo,

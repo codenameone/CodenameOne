@@ -141,16 +141,16 @@ Moves the selected paragraphs one step toward the left margin. In a list it also
 Moves the selected paragraphs one step away from the left margin. Use it to nest list items or set a quotation apart.
 
 ## para.alignLeft
-Lines up the selected paragraphs against the left margin with a ragged right edge. This is the usual setting for body text.
+Lines up the selected paragraphs against the left margin with a ragged right edge. This is the usual setting for body text. The shortcut is Cmd+L on a Mac and Ctrl+L elsewhere.
 
 ## para.alignCenter
-Centres the selected paragraphs between the margins. It is typically used for titles and captions.
+Centres the selected paragraphs between the margins. It is typically used for titles and captions. The shortcut is Cmd+E on a Mac and Ctrl+E elsewhere.
 
 ## para.alignRight
-Lines up the selected paragraphs against the right margin with a ragged left edge. Use it for dates and signatures.
+Lines up the selected paragraphs against the right margin with a ragged left edge. Use it for dates and signatures. This sets the margin the lines meet, not the reading direction, which is Right to left. The shortcut is Cmd+R on a Mac and Ctrl+R elsewhere.
 
 ## para.justify
-Stretches each line of the selected paragraphs so both margins are straight, adjusting the spaces between words. The last line of a paragraph stays left aligned.
+Stretches each line of the selected paragraphs so both margins are straight, adjusting the spaces between words. The last line of a paragraph stays left aligned. The shortcut is Cmd+J on a Mac and Ctrl+J elsewhere.
 
 ## para.rightToLeft
 Switches the selected paragraphs between right-to-left and left-to-right reading, for Hebrew or Arabic text. It works in body text and table cells, and the button shows checked when the paragraph at the caret reads right to left.

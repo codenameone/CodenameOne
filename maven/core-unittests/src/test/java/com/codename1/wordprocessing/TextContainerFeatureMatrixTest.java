@@ -335,11 +335,7 @@ class TextContainerFeatureMatrixTest extends UITestBase {
             if (!t.v.isRightToLeftAtCaret()) {
                 return false;
             }
-            if (t instanceof BoxTarget) {
-                // a drawing's text reads in the direction of its characters: the command
-                // says so rather than pretending to have changed it
-                return !t.v.setParagraphDirection(false) && t.v.isRightToLeftAtCaret();
-            }
+            // a text box's paragraphs take a direction like any other, kept as w:bidi
             boolean changed = t.v.setParagraphDirection(false) && !t.v.isRightToLeftAtCaret();
             boolean back = t.v.setParagraphDirection(true) && t.v.isRightToLeftAtCaret();
             return changed && back;
@@ -390,5 +386,54 @@ class TextContainerFeatureMatrixTest extends UITestBase {
         }
         assertEquals(1, rtl);
         assertEquals(1, ltr);
+    }
+
+    /// A text box's reading direction is kept as w:bidi inside its txbxContent, both ways, and
+    /// a box set to a direction reads that way whatever its characters are.
+    @FormTest
+    void textBoxDirectionRoundTripsThroughWord() throws Exception {
+        int[] dirs = {Paragraph.DIRECTION_RTL, Paragraph.DIRECTION_LTR};
+        for (int d : dirs) {
+            DrawingShape s = DrawingShape.textBox(d == Paragraph.DIRECTION_RTL ? "abc" : TEXT).withTextDirection(d);
+            Picture box = Picture.shape("tb", s, 300, 60);
+            Paragraph anchor = new Paragraph("anchor", RichText.of(box, TextStyle.DEFAULT));
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            DocumentEditingTest.doc(anchor).write(out, Document.Format.DOCX);
+            Document back = Document.read(new java.io.ByteArrayInputStream(out.toByteArray()),
+                    Document.Format.DOCX);
+            DrawingShape read = DocxSmartArtTest.shape(back);
+            assertEquals(d, read.textDirection);
+            assertEquals(d == Paragraph.DIRECTION_RTL, read.isRightToLeft(read.text));
+        }
+        assertEquals(Paragraph.DIRECTION_INHERIT, DrawingShape.textBox(TEXT).textDirection);
+        assertTrue(DrawingShape.textBox(TEXT).isRightToLeft(TEXT), "unset follows the characters");
+    }
+
+    /// The measurer contract the layout relies on: a word with a space after it is wider than
+    /// the word, and a lone space has width. Apple's native sizing broke it for right-to-left
+    /// text (a Hebrew word plus a space measured as the word alone; see
+    /// scripts/check-apple-string-width.sh), which no JVM port reproduces, so the screen
+    /// measurer measures trailing spaces apart. This stub measures the way Apple's did.
+    @FormTest
+    void trailingSpacesCountEvenWhenThePlatformDropsThem() {
+        DrawingShape.Widths apple = new DrawingShape.Widths() {
+            @Override
+            public float width(String t) {
+                String s = t;
+                if (LayoutPainter.startsRtl(s)) {
+                    while (s.length() > 0 && s.charAt(s.length() - 1) == ' ') {
+                        s = s.substring(0, s.length() - 1);
+                    }
+                }
+                return s.length() * 5;
+            }
+        };
+        String word = TEXT.substring(0, 3);
+        assertEquals(apple.width(word), apple.width(word + " "), 0.01f, "the stub drops the space");
+        assertTrue(ScreenMeasurer.withTrailingSpaces(word + " ", apple)
+                > ScreenMeasurer.withTrailingSpaces(word, apple), "an RTL word's space counts");
+        assertTrue(ScreenMeasurer.withTrailingSpaces(" ", apple) > 0, "a lone space has width");
+        assertTrue(ScreenMeasurer.withTrailingSpaces("a ", apple) > ScreenMeasurer.withTrailingSpaces("a", apple));
+        assertEquals(apple.width("ab cd"), ScreenMeasurer.withTrailingSpaces("ab cd", apple), 0.01f);
     }
 }

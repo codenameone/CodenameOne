@@ -114,7 +114,50 @@ public class ScreenMeasurer implements Measurer {
             // of code line up, and the page breaks exactly where the PDF's do
             return text.length() * MONO_ADVANCE * PdfMeasurer.drawnSize(style);
         }
-        return measuring(style, PdfMeasurer.drawnSize(style)).stringWidth(text) / (float) PIXELS_PER_POINT;
+        return withTrailingSpaces(text, new FontWidths(measuring(style, PdfMeasurer.drawnSize(style))))
+                / (float) PIXELS_PER_POINT;
+    }
+
+    // a font's string widths, for withTrailingSpaces
+    private static final class FontWidths implements DrawingShape.Widths {
+        private final Font font;
+
+        FontWidths(Font font) {
+            this.font = font;
+        }
+
+        @Override
+        public float width(String t) {
+            return font.stringWidth(t);
+        }
+    }
+
+    /// The width of a text with its trailing whitespace measured on its own and added. A
+    /// layout item is a word with the spaces after it, and the spaces are what keep words
+    /// apart; Apple's string sizing hangs a right-to-left string's trailing whitespace outside
+    /// its width, so a Hebrew word and its space measured as wide as the word alone and the
+    /// native macOS build drew table cells with every word touching. Measuring the run apart
+    /// keeps the layout right on a port whose native measure does that, and costs nothing
+    /// on the others, where the sum is the same.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text
+    /// - `w`: the platform's measure
+    ///
+    /// #### Returns
+    ///
+    /// the width, never less than the text without its trailing whitespace
+    static float withTrailingSpaces(String text, DrawingShape.Widths w) {
+        int end = text.length();
+        while (end > 0 && (text.charAt(end - 1) == ' ' || text.charAt(end - 1) == '\t'
+                || text.charAt(end - 1) == '\u00a0')) {
+            end--;
+        }
+        if (end == text.length() || end == 0) {
+            return w.width(text);
+        }
+        return w.width(text.substring(0, end)) + w.width(text.substring(end));
     }
 
     @Override

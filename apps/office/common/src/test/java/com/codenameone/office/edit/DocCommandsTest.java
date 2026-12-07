@@ -125,6 +125,25 @@ public class DocCommandsTest {
         Ask.setAnswers(null);
     }
 
+    /// The document toolbar offers all four alignments; right alignment is the margin and is
+    /// separate from the reading direction, so it leaves a paragraph left to right.
+    @Test
+    public void toolbarAlignsRightAndJustifies() throws Throwable {
+        java.util.List<String> row = java.util.Arrays.asList(ToolStrips.DOC_ESSENTIALS);
+        assertTrue(row.contains("para.alignRight"), "right align on the toolbar");
+        assertTrue(row.contains("para.justify"), "justify on the toolbar");
+        DocCommandsTest.onEdt(() -> {
+            Doc d = new Doc();
+            d.run("para.alignRight", null);
+            Paragraph p = (Paragraph) d.view.getModel().getBlock(0);
+            assertEquals(Paragraph.RIGHT, p.align);
+            assertTrue(!d.view.isRightToLeftAtCaret(), "right align is not right to left");
+            assertTrue(d.set.get("para.alignRight").isOn(), "button shows checked");
+            d.run("para.justify", null);
+            assertEquals(Paragraph.JUSTIFY, ((Paragraph) d.view.getModel().getBlock(0)).align);
+        });
+    }
+
     /// A double tap on a page's top margin edits its header in place; the close command leaves.
     @Test
     public void headerModeEditsInPlace() throws Throwable {

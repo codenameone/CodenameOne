@@ -4102,16 +4102,16 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     }
 
     /// Whether the text the caret is in reads right to left: the paragraph at the caret, in
-    /// the body or a table cell, or the text of a drawing being edited, whose direction
-    /// follows its first strong character.
+    /// the body or a table cell, or the text of a drawing being edited, whose direction is
+    /// its own when one was set and otherwise follows its first strong character.
     ///
     /// #### Returns
     ///
     /// true for right to left
     public boolean isRightToLeftAtCaret() {
-        String st = shapeText();
-        if (st != null) {
-            return LayoutPainter.startsRtl(st);
+        LayoutItem it = shapeText() == null ? null : objectItem(shapeEditId);
+        if (it != null) {
+            return it.picture.shape.isRightToLeft(it.picture.shape.text);
         }
         Paragraph p = getParagraphAtCaret();
         return p != null && p.isRtlIn(false);
@@ -4126,13 +4126,22 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     ///
     /// #### Returns
     ///
-    /// false when the caret is in text that has no paragraph direction of its own, the
-    /// text of a drawing, whose direction follows the characters it holds
+    /// true when the direction was applied: to the selected paragraphs, or, while the text
+    /// of a text box or shape is edited, to every paragraph of that text
     public boolean setParagraphDirection(boolean rightToLeft) {
+        int d = rightToLeft ? Paragraph.DIRECTION_RTL : Paragraph.DIRECTION_LTR;
         if (shapeText() != null) {
-            return false;
+            LayoutItem it = objectItem(shapeEditId);
+            Picture p = it == null ? null : modelPicture(it);
+            if (p == null || p.shape == null) {
+                return false;
+            }
+            replaceObject(it, p.withShape(p.shape.withTextDirection(d)));
+            pushInputState();
+            repaint();
+            return true;
         }
-        formatParagraphs(new DirectionMapper(rightToLeft ? Paragraph.DIRECTION_RTL : Paragraph.DIRECTION_LTR));
+        formatParagraphs(new DirectionMapper(d));
         return true;
     }
 

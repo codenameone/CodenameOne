@@ -3498,7 +3498,12 @@ final class DocxWriter {
             while (true) {
                 int nl = s.text.indexOf('\n', start);
                 String para = nl < 0 ? s.text.substring(start) : s.text.substring(start, nl);
-                b.append("<w:p><w:pPr><w:jc w:val=\"").append(s.textBox ? "left" : "center")
+                b.append("<w:p><w:pPr>");
+                if (s.textDirection != Paragraph.DIRECTION_INHERIT) {
+                    // the box's reading direction, on each of its paragraphs as Word keeps it
+                    b.append(s.textDirection == Paragraph.DIRECTION_RTL ? "<w:bidi/>" : "<w:bidi w:val=\"0\"/>");
+                }
+                b.append("<w:jc w:val=\"").append(s.textBox ? "left" : "center")
                         .append("\"/></w:pPr><w:r><w:rPr>");
                 if (s.bold) {
                     b.append("<w:b/>");

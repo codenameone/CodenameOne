@@ -682,7 +682,7 @@ public class LayoutPainter {
         int best = 0;
         float bestD = Float.MAX_VALUE;
         for (int k = 0; k <= line.length(); k++) {
-            float d = Math.abs(caretX(t.font, line, left, k) - p[0]);
+            float d = Math.abs(caretX(t.font, line, left, k, s.isRightToLeft(line)) - p[0]);
             if (d < bestD) {
                 bestD = d;
                 best = k;
@@ -811,6 +811,10 @@ public class LayoutPainter {
 
     private static float shapeLineLeft(DrawingShape s, float[] frame, float scale, Font f, String line) {
         int inset = Math.round(7.2f * scale);
+        if (s.textBox && s.isRightToLeft(line)) {
+            // a right-to-left paragraph starts at the box's right edge, as in Word
+            return frame[0] + frame[2] - inset - f.stringWidth(line);
+        }
         return s.textBox ? frame[0] + inset : frame[0] + (frame[2] - f.stringWidth(line)) / 2;
     }
 
@@ -843,7 +847,7 @@ public class LayoutPainter {
         }
         String line = t.lines.get(row);
         int k = Math.max(0, Math.min(line.length(), offset - t.starts[row]));
-        return new float[] {caretX(t.font, line, t.left(row), k), t.top + row * t.lh, t.lh};
+        return new float[] {caretX(t.font, line, t.left(row), k, s.isRightToLeft(line)), t.top + row * t.lh, t.lh};
     }
 
     // where the caret after the first k characters of a painted line stands. A line whose
@@ -852,7 +856,13 @@ public class LayoutPainter {
     // words, numbers such as "4" or "31.10.25") keeps its own order. Measuring from the left
     // put the caret, and every click, at the mirror image of the place in the text.
     static float caretX(Font f, String line, float left, int k) {
-        if (!startsRtl(line)) {
+        return caretX(f, line, left, k, startsRtl(line));
+    }
+
+    // the same, for a line whose direction is known: a text box can be set to read right to
+    // left whatever its characters are
+    static float caretX(Font f, String line, float left, int k, boolean rtl) {
+        if (!rtl) {
             return left + f.stringWidth(line.substring(0, k));
         }
         float right = left + f.stringWidth(line);
