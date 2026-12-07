@@ -274,7 +274,7 @@ public final class DefaultApps {
         if (form == null || !shouldOfferOnLaunch()) {
             return;
         }
-        if (CN.getCurrentForm() == form && !com.codename1.ui.Display.getInstance().isInTransition()) {
+        if (CN.getCurrentForm() == form && !com.codename1.ui.Display.getInstance().isInTransition()) { //NOPMD CompareObjectsWithEquals - the very form shown, by identity
             // already settled: its show listeners have fired and will not fire again
             CN.callSerially(DefaultApps::offerOnLaunch);
             return;
