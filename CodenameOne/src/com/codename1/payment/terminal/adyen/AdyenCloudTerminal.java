@@ -33,16 +33,15 @@ import com.codename1.payment.terminal.TerminalPaymentRequest;
 import com.codename1.payment.terminal.TerminalRefundRequest;
 import com.codename1.payment.terminal.TerminalResult;
 import com.codename1.payment.terminal.TerminalTransport;
+import com.codename1.payment.terminal.nexo.NexoMessages;
+import com.codename1.payment.terminal.nexo.NexoResponse;
 import com.codename1.ui.CN;
 import com.codename1.util.AsyncResource;
 import java.io.IOException;
-import java.util.Calendar;
-import java.util.Date;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TimeZone;
 
 /// Any Adyen payment terminal, through Adyen's cloud Terminal API.
 ///
@@ -94,7 +93,6 @@ public class AdyenCloudTerminal extends PaymentTerminal {
     private final String poiId;
     private String base = TEST_BASE;
     private TerminalTransport transport = new HttpTerminalTransport();
-    private static int serviceCounter;
 
     private AsyncResource<TerminalResult> pending;
     private String pendingServiceId;
@@ -252,16 +250,11 @@ public class AdyenCloudTerminal extends PaymentTerminal {
     /// `tenderReference.pspReference` the payment answered with, which is
     /// what [TerminalResult#getTransactionId()] carries.
     private String original(String transactionId) {
-        return "\"OriginalPOITransaction\":{\"SaleID\":" + quote(saleId) + ",\"POIID\":" + quote(poiId)
-                + ",\"POITransactionID\":{\"TransactionID\":" + quote(transactionId)
-                + ",\"TimeStamp\":" + quote(timestamp()) + "}}";
+        return NexoMessages.jsonOriginalTransaction(saleId, poiId, transactionId, NexoMessages.timestamp());
     }
 
     private String saleData(String reference, String acquirerData) {
-        return "\"SaleData\":{\"SaleTransactionID\":{\"TransactionID\":" + quote(reference)
-                + ",\"TimeStamp\":" + quote(timestamp()) + "}"
-                + (acquirerData.length() > 0 ? ",\"SaleToAcquirerData\":" + quote(acquirerData) : "")
-                + "}";
+        return NexoMessages.jsonSaleData(reference, acquirerData);
     }
 
     /// Sends one request of `category` (Payment or Reversal) and follows a
@@ -336,9 +329,8 @@ public class AdyenCloudTerminal extends PaymentTerminal {
     private void sendAbort(String serviceId, String category) {
         String body = "{\"SaleToPOIRequest\":{"
                 + header("Abort", nextServiceId()) + ","
-                + "\"AbortRequest\":{\"AbortReason\":\"MerchantAbort\",\"MessageReference\":{"
-                + "\"MessageCategory\":" + quote(category) + ",\"SaleID\":" + quote(saleId)
-                + ",\"ServiceID\":" + quote(serviceId) + "}}}}";
+                + "\"AbortRequest\":{\"AbortReason\":\"MerchantAbort\","
+                + NexoMessages.jsonMessageReference(category, saleId, serviceId) + "}}}";
         transport.send("POST", base + "/async", headers(), "application/json", body,
                 TerminalTransport.IGNORE);
     }
@@ -395,8 +387,7 @@ public class AdyenCloudTerminal extends PaymentTerminal {
                 + header("TransactionStatus", nextServiceId()) + ","
                 + "\"TransactionStatusRequest\":{\"ReceiptReprintFlag\":true,"
                 + "\"DocumentQualifier\":[\"CashierReceipt\",\"CustomerReceipt\"],"
-                + "\"MessageReference\":{\"MessageCategory\":" + quote(category) + ",\"SaleID\":" + quote(saleId)
-                + ",\"ServiceID\":" + quote(serviceId) + "}}}}";
+                + NexoMessages.jsonMessageReference(category, saleId, serviceId) + "}}}";
     }
 
     private void retryStatus(final AsyncResource<TerminalResult> out, final String serviceId,
@@ -484,7 +475,7 @@ public class AdyenCloudTerminal extends PaymentTerminal {
         if (pspReference == null) {
             pspReference = formValue(additional, "pspReference");
         }
-        if ("Success".equals(result) || "Partial".equals(result)) {
+        if (NexoResponse.isSuccess(result)) {
             TerminalResult.Builder b = new TerminalResult.Builder(TerminalResult.Status.APPROVED)
                     .transactionId(pspReference).receipt(receipt(payment, additional));
             Map<String, Object> pr = map(payment.get("PaymentResult"));
@@ -514,17 +505,7 @@ public class AdyenCloudTerminal extends PaymentTerminal {
         if (message == null) {
             message = condition;
         }
-        TerminalResult.Status s;
-        // The terminal's own condition wins: a refusal that lands after the
-        // cashier pressed cancel is still a refusal.
-        if ("Refusal".equals(condition)) {
-            s = TerminalResult.Status.DECLINED;
-        } else if ("Aborted".equals(condition) || "Cancel".equals(condition) || cancelRequested) {
-            s = TerminalResult.Status.CANCELED;
-        } else {
-            s = TerminalResult.Status.FAILED;
-        }
-        return new TerminalResult(s, pspReference, message);
+        return new TerminalResult(NexoResponse.failureStatus(condition, cancelRequested), pspReference, message);
     }
 
     /// The card fields and printable lines of a payment answer.
@@ -614,55 +595,17 @@ public class AdyenCloudTerminal extends PaymentTerminal {
 
     /// Reads a decimal amount as minor units; -1 when absent.
     static long minorUnits(Object amount, String currency) {
-        if (!(amount instanceof Number) || currency == null) {
-            return -1;
-        }
-        int exponent = exponent(currency);
-        double scale = exponent == 0 ? 1 : exponent == 3 ? 1000 : 100;
-        double v = ((Number) amount).doubleValue() * scale;
-        return (long) Math.floor(v + 0.5);
+        return NexoMessages.minorUnits(amount, currency);
     }
 
     /// Formats a minor-unit amount as the decimal Adyen expects, by the
     /// currency's ISO 4217 exponent. Package-private for the tests.
     static String majorUnits(long minor, String currency) {
-        int exponent = exponent(currency);
-        if (exponent == 0) {
-            return Long.toString(minor);
-        }
-        long div = exponent == 3 ? 1000L : 100L;
-        String frac = Long.toString(minor % div);
-        while (frac.length() < exponent) {
-            frac = "0" + frac;
-        }
-        return (minor / div) + "." + frac;
-    }
-
-    private static int exponent(String currency) {
-        // Folded by hand: toUpperCase() is locale sensitive, and a Turkish
-        // device would turn the i of an ISO code into a dotted capital.
-        StringBuilder u = new StringBuilder(currency.length());
-        for (int i = 0; i < currency.length(); i++) {
-            char ch = currency.charAt(i);
-            u.append(ch >= 'a' && ch <= 'z' ? (char) (ch - ('a' - 'A')) : ch);
-        }
-        String c = u.toString();
-        String zero = ",BIF,CLP,DJF,GNF,ISK,JPY,KMF,KRW,PYG,RWF,UGX,UYI,VND,VUV,XAF,XOF,XPF,";
-        String three = ",BHD,IQD,JOD,KWD,LYD,OMR,TND,";
-        if (zero.indexOf("," + c + ",") >= 0) {
-            return 0;
-        }
-        if (three.indexOf("," + c + ",") >= 0) {
-            return 3;
-        }
-        return 2;
+        return NexoMessages.majorUnits(minor, currency);
     }
 
     private String header(String category, String serviceId) {
-        return "\"MessageHeader\":{\"ProtocolVersion\":\"3.0\",\"MessageClass\":\"Service\","
-                + "\"MessageCategory\":" + quote(category) + ",\"MessageType\":\"Request\","
-                + "\"SaleID\":" + quote(saleId) + ",\"ServiceID\":" + quote(serviceId)
-                + ",\"POIID\":" + quote(poiId) + "}";
+        return NexoMessages.jsonHeader("3.0", category, saleId, serviceId, poiId);
     }
 
     private Map<String, String> headers() {
@@ -685,55 +628,13 @@ public class AdyenCloudTerminal extends PaymentTerminal {
         out.error(t);
     }
 
-    /// A ServiceID: at most ten characters and unique per sale within a
-    /// day. The low digits of the clock plus a counter satisfy both.
     private static String nextServiceId() {
-        serviceCounter = (serviceCounter + 1) % 100;
-        long t = (System.currentTimeMillis() / 10) % 100000000L;
-        String c = Integer.toString(serviceCounter);
-        return t + (c.length() < 2 ? "0" + c : c);
-    }
-
-    /// ISO 8601 in UTC, which the Terminal API requires for TimeStamp.
-    private static String timestamp() {
-        Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
-        cal.setTime(new Date());
-        return cal.get(Calendar.YEAR) + "-" + pad(cal.get(Calendar.MONTH) + 1, 2)
-                + "-" + pad(cal.get(Calendar.DAY_OF_MONTH), 2)
-                + "T" + pad(cal.get(Calendar.HOUR_OF_DAY), 2)
-                + ":" + pad(cal.get(Calendar.MINUTE), 2)
-                + ":" + pad(cal.get(Calendar.SECOND), 2)
-                + "." + pad(cal.get(Calendar.MILLISECOND), 3) + "Z";
-    }
-
-    private static String pad(int v, int width) {
-        String s = Integer.toString(v);
-        while (s.length() < width) {
-            s = "0" + s;
-        }
-        return s;
+        return NexoMessages.nextServiceId();
     }
 
     /// A JSON string literal.
     static String quote(String s) {
-        StringBuilder b = new StringBuilder(s.length() + 2);
-        b.append('"');
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                b.append('\\').append(c);
-            } else if (c < 0x20) {
-                String hex = Integer.toHexString(c);
-                b.append("\\u");
-                for (int k = hex.length(); k < 4; k++) {
-                    b.append('0');
-                }
-                b.append(hex);
-            } else {
-                b.append(c);
-            }
-        }
-        return b.append('"').toString();
+        return NexoMessages.quote(s);
     }
 
     /// Reads one key out of Adyen's `AdditionalResponse`, a URL-encoded
@@ -779,13 +680,12 @@ public class AdyenCloudTerminal extends PaymentTerminal {
         return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, Object> map(Object o) {
-        return o instanceof Map ? (Map<String, Object>) o : null;
+        return NexoResponse.map(o);
     }
 
     private static String string(Object o) {
-        return o instanceof String ? (String) o : null;
+        return NexoResponse.string(o);
     }
 
     /// Delivers a lookup's status answer.
