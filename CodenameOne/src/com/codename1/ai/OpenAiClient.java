@@ -43,9 +43,11 @@ class OpenAiClient extends LlmClient {
     private final String apiKey;
     // gpt-4o-mini shuts down on 2027-01-14 (OpenAI deprecations page,
     // issue #6409); gpt-6-luna is the replacement OpenAI recommends.
-    // Note it accepts only the default temperature (1) at its default
-    // reasoning effort, so a caller that sets one must also set a model.
-    private String defaultModel = "gpt-6-luna";
+    // OpenAI's docs say nothing of temperature limits for it, but #6409
+    // reports a 400 for a temperature other than 1 at its default reasoning
+    // effort; a caller that needs one should name a model explicitly.
+    static final String OPENAI_DEFAULT_MODEL = "gpt-6-luna";
+    private String defaultModel = OPENAI_DEFAULT_MODEL;
 
     OpenAiClient(String apiKey, String baseUrl) {
         super(baseUrl);
@@ -419,6 +421,14 @@ class OpenAiClient extends LlmClient {
         }
         if (!req.getTools().isEmpty()) {
             root.put("tools", encodeTools(req.getTools()));
+            // gpt-6-luna "supports function calling only with
+            // reasoning_effort set to none" on Chat Completions (its model
+            // page). Only applied when the request falls back to that
+            // default, so a caller's own model choice is never second-guessed.
+            if (req.getModel() == null && isOfficialOpenAi()
+                    && OPENAI_DEFAULT_MODEL.equals(defaultModel)) {
+                root.put("reasoning_effort", "none");
+            }
             if (req.getToolChoice() != null) {
                 root.put("tool_choice", encodeToolChoice(req.getToolChoice()));
             }

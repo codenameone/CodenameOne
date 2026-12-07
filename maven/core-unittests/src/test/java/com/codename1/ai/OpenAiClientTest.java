@@ -187,6 +187,19 @@ class OpenAiClientTest extends UITestBase {
         assertTrue(body.contains("\"gpt-6-luna\""), body);
         assertTrue(body.contains("\"max_completion_tokens\""), body);
         assertFalse(body.contains("\"max_tokens\""), body);
+        assertFalse(body.contains("reasoning_effort"), body);
+    }
+
+    @Test
+    void officialDefaultModelWithToolsSendsReasoningEffortNone() {
+        String url = LlmClient.DEFAULT_OPENAI_URL + "/chat/completions";
+        mock(url, 200, "{\"choices\":[]}");
+        await(new OpenAiClient("k", LlmClient.DEFAULT_OPENAI_URL).chat(ChatRequest.builder()
+                .addMessage(ChatMessage.user("hi")).tools(java.util.Collections.singletonList(new Tool("t", "d", "{}"))).build()));
+        String body = new String(TestCodenameOneImplementation.getInstance()
+                .getConnection(url).getOutputData());
+        assertTrue(body.contains("\"reasoning_effort\""), body);
+        assertTrue(body.contains("\"none\""), body);
     }
 
     @Test
