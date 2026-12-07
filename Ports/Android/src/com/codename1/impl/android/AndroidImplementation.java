@@ -16750,6 +16750,16 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     }
 
     private com.codename1.payment.terminal.spi.TapToPayBridge tapToPayBridge;
+    private com.codename1.impl.android.pos.AndroidPosBridge posBridge;
+
+    @Override
+    public synchronized com.codename1.pos.spi.PosBridge getPosBridge() {
+        if (posBridge == null) {
+            posBridge = new com.codename1.impl.android.pos.AndroidPosBridge(getContext());
+        }
+        return posBridge;
+    }
+
     private boolean tapToPayLoaded;
 
     /// The Tap to Pay bridge, loaded by name from the optional

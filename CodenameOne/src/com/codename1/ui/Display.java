@@ -6841,6 +6841,17 @@ public final class Display extends CN1Constants {
         return impl.getWebRtcBridge();
     }
 
+    /// Returns the platform bridge used by the smart-POS peripherals in `com.codename1.pos` and by
+    /// `com.codename1.payment.terminal.intent.IntentPaymentTerminal`, or null when unsupported.
+    /// Internal -- application code uses those classes rather than this bridge directly.
+    ///
+    /// #### Returns
+    ///
+    /// the POS bridge, or null
+    public com.codename1.pos.spi.PosBridge getPosBridge() {
+        return impl.getPosBridge();
+    }
+
     /// Returns the platform bridge used by `com.codename1.payment.terminal.tap.TapToPay` to read
     /// a card with the device, or null when unsupported. Internal -- application code uses
     /// `TapToPay` rather than this bridge directly.

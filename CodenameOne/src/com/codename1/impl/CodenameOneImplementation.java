@@ -7333,6 +7333,18 @@ public abstract class CodenameOneImplementation {
         return null;
     }
 
+    /// Returns the platform bridge used by the smart-POS peripherals in `com.codename1.pos`
+    /// (Sunmi printer, broadcast scanners) and by
+    /// `com.codename1.payment.terminal.intent.IntentPaymentTerminal`. The default answers
+    /// `null`, which those classes read as unsupported.
+    ///
+    /// #### Returns
+    ///
+    /// the POS bridge, or null when unsupported
+    public com.codename1.pos.spi.PosBridge getPosBridge() {
+        return null;
+    }
+
     /// Returns the platform bridge used by `com.codename1.payment.terminal.tap.TapToPay`: the
     /// Stripe Terminal SDK on a device, or the simulator's simulated phone. The default answers
     /// `null`, which `TapToPay.isSupported()` reads as unsupported.
