@@ -3348,12 +3348,25 @@ final class TypedEmit {
         indent(b, ind + 1);
         b.append("PyList ").append(l).append(" = Typed.iterable(").append(listOf(it)).append(");\n");
         indent(b, ind + 1);
-        b.append("for (int ").append(k).append(" = 0; ").append(k).append(" < ").append(l).append(".size(); ")
+        b.append("for (int ").append(k).append(" = 0; ").append(k).append(" < ").append(l).append(".size; ")
                 .append(k).append("++) {\n");
         indent(b, ind + 2);
-        E item = el.k != Ty.K.INT && in.guessedSite(it.t) ? guessedElem(l + ".get(" + k + ")", el, b, ind + 2)
+        String got = l + ".get(" + k + ")";
+        if (el.k == Ty.K.INST && !in.guessedSite(it.t)) {
+            // The item read from the array in place and held, so the
+            // instance test of the unboxer reads it in place too: ParparVM
+            // inlines no call, and get and the unboxer were a fifth of
+            // Bounce's loop over its balls.
+            String x = fresh();
+            b.append("Object ").append(x).append(" = ").append(l).append(".ints == null && ").append(l)
+                    .append(".floats == null ? ").append(l).append(".items[").append(k).append("] : ").append(got)
+                    .append(";\n");
+            indent(b, ind + 2);
+            got = x;
+        }
+        E item = el.k != Ty.K.INT && in.guessedSite(it.t) ? guessedElem(got, el, b, ind + 2)
                 : el.k == Ty.K.FLOAT ? new E("Typed.atF(" + l + ", " + k + ")", Ty.FLOAT)
-                : new E(unbox(l + ".get(" + k + ")", el), el);
+                : new E(unbox(got, el), el);
         if (vt.k == Ty.K.INT && !longLocals.contains(((Name) f.target).id)) {
             storePair(v, big(((Name) f.target).id), item, b, ind + 2);
         } else if (vt.k == Ty.K.INT) {
@@ -6227,6 +6240,18 @@ final class TypedEmit {
             if (o.t.k == Ty.K.INT || o.t.k == Ty.K.BOOL) {
                 switch (u.op) {
                     case "-":
+                        if (o.lc != null && o.lc.startsWith("Math.abs(") && o.lc.endsWith(")")
+                                && (plain(o.lc.substring(9, o.lc.length() - 1)) || pureRead(o.lc.substring(9, o.lc.length() - 1)))) {
+                            // The long abs of a long that is not MIN_VALUE
+                            // (the only view abs makes, see "abs"): its
+                            // negation cannot overflow.
+                            String l = "(-" + o.lc + ")";
+                            return new E("Long.valueOf" + l, Ty.INT, l);
+                        }
+                        if (o.lc != null && (plain(o.lc) || pureRead(o.lc))) {
+                            return new E("(" + o.lc + " != Long.MIN_VALUE ? (Object) Long.valueOf(-" + o.lc + ") : Py.neg("
+                                    + box(o) + "))", Ty.INT);
+                        }
                         return new E("Py.neg(" + box(o) + ")", Ty.INT);
                     case "~":
                         return new E("Py.invert(" + box(o) + ")", Ty.INT);
@@ -9145,7 +9170,10 @@ final class TypedEmit {
                 if (inl != null) {
                     return inl;
                 }
-                if (gb == null && plain(recv) && plainArgs(al)) {
+                if (gb == null && (plain(recv) || plain(r.c) && recv.startsWith("(" + r.c + " != null ? " + r.c + " : Typed.<")) && plainArgs(al)) {
+                    // A nullable local's null test (see #nz) is free of
+                    // effects, so it may be read twice: once for the
+                    // patched test, once for the call.
                     // The bridge's patched test here, so the common path
                     // is one call, not two (ParparVM inlines neither).
                     E direct = result(f, typed.get(f) + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
@@ -10843,7 +10871,20 @@ final class TypedEmit {
                     return new E("Math.abs(" + a.get(0).c + ")", Ty.FLOAT);
                 }
                 if (a.size() == 1 && a.get(0).t.k == Ty.K.INT) {
-                    return new E("Typed.abs(" + a.get(0).c + ")", Ty.INT);
+                    E x = a.get(0);
+                    if (x.ll != null && x.bg != null && (plain(x.ll) || pureRead(x.ll)) && (plain(x.bg) || pureRead(x.bg))) {
+                        // An int pair (a field, say): a long while its object
+                        // is null and it is not the one long abs overflows,
+                        // the view [#split] lowers what is computed from it
+                        // over -- Bounce's -abs(self._x_vel) stored back.
+                        E r = new E("Typed.abs(" + x.c + ")", Ty.OBJECT);
+                        r.gg = x.bg + " == null && " + x.ll + " != Long.MIN_VALUE";
+                        r.gview = new E("Long.valueOf(Math.abs(" + x.ll + "))", Ty.INT, "Math.abs(" + x.ll + ")");
+                        r.ga = r.c;
+                        r.gstable = plain(x.ll) && plain(x.bg);
+                        return r;
+                    }
+                    return new E("Typed.abs(" + x.c + ")", Ty.INT);
                 }
                 break;
             default:
