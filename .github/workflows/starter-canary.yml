@@ -14,6 +14,7 @@ on:
   # Keep the assertions honest on a PR that edits them. This leg runs no build
   # and touches no network, so it costs seconds.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'scripts/ci/starter-canary/**'
       - '.github/workflows/starter-canary.yml'
@@ -47,13 +48,14 @@ jobs:
   # fail as a whole, so nothing here runs until Golden capture
   # (golden-capture.yml) has committed them.
   golden-plan:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/golden-plan.yml
     permissions:
       contents: read
 
   self-test:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     name: Canary assertions still fire
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -70,7 +72,7 @@ jobs:
     needs: golden-plan
     # Never talk to production from a pull request: forks get no secrets, and a
     # PR must not spend the canary account's build credits.
-    if: ${{ needs.golden-plan.outputs.run == 'true' && (github.event_name != 'pull_request') }}
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true' && (github.event_name != 'pull_request')) }}
     strategy:
       # One runner must not mask the other: past breakages have been
       # unix-only (the execute bit) and Windows-only (the batch launcher).
@@ -178,7 +180,7 @@ jobs:
 
   alert:
     needs: [golden-plan, canary]
-    if: ${{ needs.golden-plan.outputs.run == 'true' && (always() && github.event_name != 'pull_request') }}
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true' && (always() && github.event_name != 'pull_request')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

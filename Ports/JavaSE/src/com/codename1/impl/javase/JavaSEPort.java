@@ -12535,6 +12535,16 @@ public class JavaSEPort extends CodenameOneImplementation {
         // com.codename1.mcp.MCP.
         MCPStdioTransport.register();
         MCPSocketTransport.register();
+
+        // OidcClient.setLoopbackRedirectUri: sign in through the default
+        // browser with a loopback redirect instead of an in-app window.
+        com.codename1.io.oidc.SystemBrowser.setLoopbackProvider(new JavaSEOidcLoopbackRedirect(
+                new JavaSEOidcLoopbackRedirect.Browser() {
+                    @Override
+                    public void open(String url) {
+                        execute(url);
+                    }
+                }));
         // The simulator's own tools (keyboard, real-path touches, recording) sit
         // beside the core ui_* tools on the shared server.
         getKeyboardController();

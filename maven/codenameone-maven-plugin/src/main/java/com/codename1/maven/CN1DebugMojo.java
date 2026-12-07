@@ -81,6 +81,8 @@ public class CN1DebugMojo extends AbstractCN1Mojo {
         props.setProperty("codename1.platform", "javase");
 
         props.setProperty("jpda.address", System.getProperty("jpda.address"));
+        // The Codename One version the command line chose, or the nested build reads the pom's.
+        forwardVersionProperties(getSession() == null ? null : getSession().getUserProperties(), props);
 
 
         forwardLocalRepository(props);

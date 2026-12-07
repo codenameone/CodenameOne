@@ -51,7 +51,7 @@ import java.util.List;
 /// ```
 /// LlmClient client = LlmClient.openai(SecureStorage.getInstance().get("openai_key"));
 /// ChatRequest base = ChatRequest.builder()
-///         .model("gpt-4o-mini")
+///         .model("gpt-6-luna")
 ///         .addMessage(ChatMessage.system("You are a terse assistant."))
 ///         .build();
 /// ChatView view = new ChatView();

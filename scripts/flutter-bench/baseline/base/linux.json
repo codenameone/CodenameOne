@@ -14,11 +14,11 @@
   },
   "install_bytes": {
    "runs": 1,
-   "value": 114716208
+   "value": 114716464
   },
   "wire_bytes": {
    "runs": 1,
-   "value": 84380850
+   "value": 84380522
   }
  }
 }

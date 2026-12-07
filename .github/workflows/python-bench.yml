@@ -16,6 +16,7 @@ name: Python benchmark
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'maven/python-transpiler/**'
       - 'maven/python-runtime/**'
@@ -54,6 +55,7 @@ jobs:
   # fail as a whole, so nothing here runs until Golden capture
   # (golden-capture.yml) has committed them.
   golden-plan:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/golden-plan.yml
     permissions:
       contents: read
@@ -62,7 +64,7 @@ jobs:
   # flutter-bench's framework job explains), JDK 17 for the runtime.
   framework:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     name: framework
     runs-on: ubuntu-latest
     container: ghcr.io/codenameone/codenameone/pr-ci-container:latest
@@ -115,7 +117,7 @@ jobs:
           retention-days: 1
 
   measure:
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     name: jvm
     needs: [golden-plan, framework]
     # Pinned: setup-python has no CPYTHON_VERSION build for ubuntu-latest
@@ -166,7 +168,7 @@ jobs:
           path: python-bench.json
 
   parparvm:
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     name: parparvm
     needs: [golden-plan, framework]
     runs-on: ubuntu-24.04

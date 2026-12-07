@@ -225,12 +225,10 @@ public final class InterpBundleReader {
     /// program, far short of an allocation that would take the app down.
     private static final int MAX_COUNT = 1 << 24;
 
-    /**
-     * A count or length from the bundle, checked before anything is allocated
-     * from it. A push arrives over the network: a truncated, corrupt or hostile
-     * one must end in an IOException the runtime reports, never in a negative
-     * array size or an allocation that kills the app outright.
-     */
+    /// A count or length from the bundle, checked before anything is allocated
+    /// from it. A push arrives over the network: a truncated, corrupt or hostile
+    /// one must end in an IOException the runtime reports, never in a negative
+    /// array size or an allocation that kills the app outright.
     private static int count(DataInputStream in) throws IOException {
         int n = in.readInt();
         if (n < 0 || n > MAX_COUNT) {
