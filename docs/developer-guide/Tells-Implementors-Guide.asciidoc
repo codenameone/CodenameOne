@@ -7,7 +7,7 @@ turn over, chips are clay and stack, Cigar Sal's cigar smokes, and a neon sign
 on the wall names the venue. Coins are virtual and never cash out.
 
 What sets it apart is the poker face trainer. It watches your face through the
-front camera while you play, grades it hand by hand, and hands what it saw to
+front camera while you play, grades it hand by hand, and passes what it saw to
 the bots at the table, which then play against the tells you leak. Nothing from
 the camera leaves the phone.
 
@@ -88,7 +88,7 @@ Five ways to play start from it:
 * **Poker face trainer.** The cash game with the front camera watching you.
 * **Daily table.** One deal for everyone, from a seed the server publishes each
   day and an admin can override, so every player faces the same cards.
-* **Battle royale.** Twelve players over several tables. The blinds climb like a
+* **Royale.** A battle of twelve players over several tables. The blinds climb like a
   storm, tables break as players bust, and bots fill the empty seats until one
   final table is left.
 * **Table with friends.** A private table from a six-letter code or an
@@ -179,7 +179,7 @@ image::img/tells-desktop-console.png[The console in a desktop window,scaledwidth
 `HoldemHand` plays one hand: it posts the blinds, deals from a `Deck` shuffled by
 a `SeededRandom`, takes actions in turn and settles the pots through
 `PotManager`, which splits side pots when a player is all in for less.
-`HandEvaluator` ranks the best five of seven cards. All of it is plain Java on the
+`HandEvaluator` ranks the best five of seven cards. It's all plain Java on the
 subset Codename One compiles everywhere, so the server deals a royale with the
 same code the phone deals a cash game with.
 
@@ -187,7 +187,7 @@ A `Bot` estimates its equity by simulation, compares it with the pot odds and
 shifts both by its `Personality`: a rock folds, a maniac raises, a calling station
 calls. When it has a `TellRead` on the player it faces, it shifts them again by
 what that player's face gave away. A player who leaks strength gets fewer calls,
-and one who leaks weakness gets bluffed. That is the trainer's lesson, paid in
+and one who leaks weakness gets bluffed. That's the trainer's lesson, paid in
 chips.
 
 The table you see is `play/TableView`, a `GameView` from `com.codename1.gaming`.
@@ -208,9 +208,9 @@ The trainer has three parts, and only one touches the camera:
   the mouth's shape, the eyes, the head's angle.
 * `FaceTellAnalyzer` learns the player's resting face, the baseline, and then
   watches the second and a half after each moment that matters: looking at new
-  cards and facing a bet. A face that moves away from its baseline then is a tell.
-  A tell that moves the same way every time the cards are good is one a bot can
-  use, and the analyzer turns it into a `TellRead`.
+  cards and facing a bet. A face that moves away from its baseline then gives
+  something away, and a face that moves the same way every time the cards are
+  good gives away what a bot can use, and the analyzer turns it into a `TellRead`.
 * The grade, from A+ to F, is how little the face gave away.
 
 The analyzer is pure arithmetic with no camera and no UI, so its tests drive it
@@ -221,12 +221,12 @@ the player declines, it falls back to the plain cash game.
 [[tells-server]]
 === The server
 
-Solo, trainer and daily sessions are played on the phone, and the server does not
+Solo, trainer and daily sessions are played on the phone, and the server doesn't
 deal them again. It issues a ticket when a session starts and holds the result to
 that ticket, once, for the mode it was issued for. It also holds the result to
-`ScoreBounds`, arithmetic poker cannot exceed: chips are never created, so no one
+`ScoreBounds`, arithmetic poker can't exceed: chips are never created, so no one
 ends with more than the whole table, and a hand takes time to deal. A result past
-the bounds is refused. One that is merely remarkable is kept and flagged for the
+the bounds is refused. One that's merely remarkable is kept and flagged for the
 console. A daily ticket pins the day's seed, so every daily result is for the deck
 everyone else was dealt.
 
@@ -249,7 +249,7 @@ image::img/tells-console-audit.png[The audit trail,scaledwidth=45%]
 Tells ships no pictures. The felt, the rail, the wall and its sign, all 52 card
 faces, the card backs, the chips, the dealer button and every seat's token are
 painted by `play/Paint` at start-up and handed to the GPU as textures. The type is
-the platform's own. The two files that are not painted at start-up, the icon and
+the platform's own. The two files that aren't painted at start-up, the icon and
 the sounds, are made by scripts that need nothing beyond Python and Pillow:
 
 [source,bash]
