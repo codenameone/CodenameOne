@@ -57,7 +57,14 @@ if [ -n "${PY_TREE:-}" ]; then
     cp -R "$PY_TREE/." "$W/src/"
 else
     cp "$SRC_DIR/$K.py" "$W/src/"
-    [ -f "$HERE/kernels/_harness.py" ] && cp "$HERE/kernels/_harness.py" "$W/src/"
+    # Every _-prefixed module is a helper a kernel may import (_harness, and
+    # the second module the cross-module micro-kernels call into); another
+    # source directory (the conformance suite) gets _harness alone, as before.
+    if [ -z "${PY_SOURCES:-}" ]; then
+        cp "$HERE"/kernels/_*.py "$W/src/"
+    else
+        cp "$HERE/kernels/_harness.py" "$W/src/"
+    fi
 fi
 for f in ${PY_EXTRA_FILES:-}; do cp "$f" "$W/src/"; done
 APPCP=""

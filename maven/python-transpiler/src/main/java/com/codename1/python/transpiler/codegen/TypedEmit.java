@@ -98,6 +98,9 @@ final class TypedEmit {
         /// str, the long index and the count, all plain or free of effects
         /// (see [#compareOp]); or null.
         String[] charAt;
+        /// The temporary this value is stored into as it is read, when it
+        /// is a chained comparison's middle operand `(t = x)`; or null.
+        String spill;
         /// A value with a typed form valid only while a test holds: `gg`,
         /// a Java test free of side effects; `gview`, the typed form, which
         /// holds the value while `gg` is true; `ga`, the value as an object,
@@ -6575,20 +6578,32 @@ final class TypedEmit {
     /// the bridge makes: ParparVM inlines no call, and a three-field
     /// predicate cost more in its call than in its body. Null when the body
     /// is anything else, or the receiver cannot be read twice.
-    private E inlineReturn(Infer.Fn f, E recv, E call) {
+    private E inlineReturn(Infer.Fn f, E recv, E call, List<E> args) {
         FunctionDef d = f.def;
         List<Stmt> body = d.body;
         int at = body.size() == 2 && body.get(0) instanceof ExprStmt
                 && ((ExprStmt) body.get(0)).value instanceof Constant ? 1 : 0;
         if (body.size() != at + 1 || !(body.get(at) instanceof Return) || ((Return) body.get(at)).value == null
-                || !d.decorators.isEmpty() || d.isAsync || d.args.positional.size() != 1
+                || !d.decorators.isEmpty() || d.isAsync || d.args.positional.size() != 1 + args.size()
+                || !d.args.defaults.isEmpty()
                 || d.args.vararg != null || d.args.kwarg != null || !d.args.kwonly.isEmpty()
                 || inlineArgs != null || call.t.k != Ty.K.BOOL || call.t.opt) {
             return null;
         }
         Expr v = ((Return) body.get(at)).value;
         String self = d.args.positional.get(0).name;
-        if (!selfExpr(v, self) || d.scope.cells.contains(self)) {
+        Set<String> names = new HashSet<String>();
+        names.add(self);
+        for (int i = 0; i < args.size(); i++) {
+            // An argument already in a local or a constant: the patched
+            // branch passes it again, so it must read the same twice.
+            E x = args.get(i);
+            if (!plain(x.c) && !literal(x.c) || x.pk != null) {
+                return null;
+            }
+            names.add(d.args.positional.get(i + 1).name);
+        }
+        if (!selfExpr(v, names) || d.scope.cells.contains(self)) {
             return null;
         }
         E rv = recv;
@@ -6600,6 +6615,9 @@ final class TypedEmit {
         }
         Map<String, E> map = new HashMap<String, E>();
         map.put(self, rv);
+        for (int i = 0; i < args.size(); i++) {
+            map.put(d.args.positional.get(i + 1).name, args.get(i));
+        }
         Scope saved = sc;
         sc = d.scope;
         inlineArgs = map;
@@ -6611,6 +6629,10 @@ final class TypedEmit {
             sc = saved;
             inlineArgs = null;
             inlineScope = null;
+        }
+        if (body0.t.k != Ty.K.BOOL) {
+            // A comparison left to the runtime: the call it was is as cheap.
+            return null;
         }
         String patched = call.c.replace("(" + recv.c, "(" + rv.c);
         return new E("(" + rv.c + ".cls.patched ? " + patched + " : " + conv(body0, call.t) + ")", call.t);
@@ -6748,37 +6770,48 @@ final class TypedEmit {
 
     /// Whether `e` reads only attributes of `self`, constants and the
     /// logic and comparison operators over them.
-    private static boolean selfExpr(Expr e, String self) {
+    private static boolean selfExpr(Expr e, Set<String> names) {
         if (e instanceof Constant) {
-            return ((Constant) e).kind != Constant.Kind.STR;
+            return true;
+        }
+        if (e instanceof Name) {
+            // A parameter (not self alone: it reads as the receiver).
+            return names.contains(((Name) e).id) && names.size() > 1;
         }
         if (e instanceof Attribute) {
             Expr o = ((Attribute) e).value;
-            return o instanceof Name && self.equals(((Name) o).id);
+            return o instanceof Name && names.contains(((Name) o).id);
+        }
+        if (e instanceof Subscript) {
+            // `self.cols[r]`: a field's item by a parameter or constant.
+            Subscript x = (Subscript) e;
+            return x.value instanceof Attribute && selfExpr(x.value, names) && selfExpr(x.index, names);
+        }
+        if (e instanceof BinOp) {
+            String op = ((BinOp) e).op;
+            return ("+".equals(op) || "-".equals(op)) && selfExpr(((BinOp) e).left, names)
+                    && selfExpr(((BinOp) e).right, names);
         }
         if (e instanceof UnaryOp) {
-            return "not".equals(((UnaryOp) e).op) && selfExpr(((UnaryOp) e).operand, self);
+            return "not".equals(((UnaryOp) e).op) && selfExpr(((UnaryOp) e).operand, names);
         }
         if (e instanceof BoolOp) {
             for (Expr x : ((BoolOp) e).values) {
-                if (!selfExpr(x, self)) {
+                if (!selfExpr(x, names)) {
                     return false;
                 }
             }
             return true;
         }
         if (e instanceof Compare) {
+            // Any comparison: one the runtime would answer makes the body
+            // something other than a bool, and the call stays.
             Compare c = (Compare) e;
-            for (String op : c.ops) {
-                if (!"is".equals(op) && !"is not".equals(op)) {
-                    return false;
-                }
-            }
-            if (!selfExpr(c.left, self)) {
+            if (!selfExpr(c.left, names)) {
                 return false;
             }
             for (Expr x : c.comparators) {
-                if (!selfExpr(x, self)) {
+                if (!selfExpr(x, names)) {
                     return false;
                 }
             }
@@ -7895,6 +7928,7 @@ final class TypedEmit {
                     }
                     String t = exprTemp(jt(right.t));
                     use = new E("(" + t + " = " + right.c + ")", right.t);
+                    use.spill = t;
                     next = new E(t, right.t);
                 }
                 E e = compareOp(c.ops.get(i), left, use, rn);
@@ -8018,6 +8052,50 @@ final class TypedEmit {
             String s = l.c + ".equals(" + r.c + ")";
             return new E("==".equals(op) ? s : "!" + s, Ty.BOOL);
         }
+        if (l.t.k == Ty.K.STR && r.t.k == Ty.K.STR && ("==".equals(op) || "!=".equals(op))
+                && (!l.t.opt || !r.t.opt && (literal(r.c) || plain(l.c) || pureRead(l.c)))) {
+            // One side may be None, which equals no str: the other side's
+            // equals answers it. The sides swap only when that reorders
+            // nothing (a constant, or a side read without effect).
+            String s = !l.t.opt ? l.c + ".equals(" + r.c + ")" : r.c + ".equals(" + l.c + ")";
+            return new E("==".equals(op) ? s : "!" + s, Ty.BOOL);
+        }
+        if (l.t.k == Ty.K.STR && r.t.k == Ty.K.STR && ORDERS_AND_EQ.contains(op) && !"==".equals(op) && !"!=".equals(op)
+                && (lowLiteral(l.c) && (!r.t.opt || plain(r.c) || pureRead(r.c) || r.spill != null)
+                        || lowLiteral(r.c) && (!l.t.opt || plain(l.c) || pureRead(l.c) || l.spill != null))) {
+            // Against a literal of chars below the surrogates, UTF-16 order
+            // is code point order. A None side raises as Python does,
+            // through the generic comparison. A side spilled into a
+            // temporary (the middle of a chain) is tested as it is stored
+            // and read from the temporary after.
+            // lo: the side compared against the literal is the left one.
+            boolean lo = !lowLiteral(l.c);
+            String side = lo ? l.c : r.c;
+            String held = lo ? l.spill : r.spill;
+            String v = held != null ? held : side;
+            String lc = lo ? v : l.c;
+            String rc = lo ? r.c : v;
+            String cmp = "(" + lc + ".compareTo(" + rc + ") " + op + " 0)";
+            String one = lowLiteral(l.c) ? oneChar(l.c) : oneChar(r.c);
+            if (one != null && (held != null || plain(side) || pureRead(side))) {
+                // Against one char: the order from the first char and the
+                // length, through the VM's inline length and charAt rather
+                // than a compareTo call. k is the other side against it.
+                String x = lowLiteral(l.c) ? rc : lc;
+                String k = "(" + x + ".length() == 0 ? -1 : " + x + ".charAt(0) != " + one + " ? " + x + ".charAt(0) - " + one
+                        + " : " + x + ".length() - 1)";
+                cmp = lowLiteral(l.c) ? "(0 " + op + " " + k + ")" : "(" + k + " " + op + " 0)";
+            }
+            if (lo ? l.t.opt : r.t.opt) {
+                cmp = "(" + side + " != null ? " + cmp + " : Py." + pyCmp(op) + "Bool(" + (lo ? box(new E(v, l.t)) : box(l))
+                        + ", " + (lo ? box(r) : box(new E(v, r.t))) + "))";
+            } else if (held != null) {
+                // A str that is never None: the store into the temporary is
+                // the test, and every read after is of the temporary.
+                cmp = "(" + side + " != null && " + cmp + ")";
+            }
+            return new E(cmp, Ty.BOOL);
+        }
         if (l.t.k == Ty.K.INST && r.t.k == Ty.K.INST && ("==".equals(op) || "!=".equals(op))
                 && !customCompare(l.t.cls) && !customCompare(r.t.cls)) {
             return new E("(" + l.c + " " + op + " " + r.c + ")", Ty.BOOL);
@@ -8078,6 +8156,21 @@ final class TypedEmit {
             }
         }
         return null;
+    }
+
+    /// Whether `c` is a str literal every char of which is plain printable
+    /// ASCII (oneChar's set, any length).
+    private static boolean lowLiteral(String c) {
+        if (c.length() < 2 || c.charAt(0) != '"' || c.charAt(c.length() - 1) != '"') {
+            return false;
+        }
+        for (int i = 1; i < c.length() - 1; i++) {
+            char x = c.charAt(i);
+            if (x < 32 || x >= 127 || x == '"' || x == '\\') {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static final Set<String> ORDERS_AND_EQ = new HashSet<String>(Arrays.asList("<", "<=", ">", ">=", "==", "!="));
@@ -8992,7 +9085,7 @@ final class TypedEmit {
                 String[] gb = giveBack(c, cand.get(0), args);
                 String pt = gb == null ? "pt_" + typed.get(f) : bridgeGivingBack(f, gb[0], c, args);
                 E call = result(f, pt + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
-                E inl = gb == null && args.isEmpty() ? inlineReturn(f, new E(recv, r.t.nonNone()), call) : null;
+                E inl = gb == null && c.keywords.isEmpty() ? inlineReturn(f, new E(recv, r.t.nonNone()), call, args) : null;
                 if (inl == null && gb == null) {
                     inl = inlineStores(f, new E(recv, r.t.nonNone()), args, call, c);
                 }
@@ -10683,8 +10776,13 @@ final class TypedEmit {
                 }
                 break;
             case "ord":
-                if (a.size() == 1 && a.get(0).t.k == Ty.K.STR && !a.get(0).t.opt) {
-                    return new E("Typed.ord(" + a.get(0).c + ")", Ty.INT);
+                if (a.size() == 1 && a.get(0).t.k == Ty.K.STR) {
+                    String x = a.get(0).c;
+                    // One char read in place; the call (pair, longer, None)
+                    // only for what that does not cover.
+                    String l = plain(x) || pureRead(x) ? "(" + x + " != null && " + x + ".length() == 1 ? (long) " + x
+                            + ".charAt(0) : Typed.lord(" + x + "))" : "Typed.lord(" + x + ")";
+                    return small(new E("Long.valueOf(" + l + ")", Ty.INT, l));
                 }
                 break;
             case "abs":

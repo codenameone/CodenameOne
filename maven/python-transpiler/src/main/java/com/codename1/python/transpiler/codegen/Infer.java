@@ -9315,7 +9315,9 @@ final class Infer {
         guessSeen = saved || g && !sure || t.unseen() && !shadow;
         if (g) {
             p.guessedExprs.add(e);
-            if ((t.k == Ty.K.LIST || t.k == Ty.K.TUPLE || t.k == Ty.K.DICT) && t.sites.length > 0) {
+            // A sure list (`[True] * (2 * n)` of a guessed n) is the list
+            // whichever way ran: its elements are what was stored, no guess.
+            if (!sure && (t.k == Ty.K.LIST || t.k == Ty.K.TUPLE || t.k == Ty.K.DICT) && t.sites.length > 0) {
                 guessSites(t.sites);
             }
         }
@@ -12216,7 +12218,8 @@ final class Infer {
                 // where OBJECT now would stay OBJECT for good.
                 return Ty.BOT;
             }
-            if (simple && "ord".equals(n) && args.size() == 1 && args.get(0).k == Ty.K.STR && !args.get(0).opt) {
+            if (simple && "ord".equals(n) && args.size() == 1 && args.get(0).k == Ty.K.STR) {
+                // An optional str too: None raises TypeError, so an answer is an int.
                 return Ty.INT;
             }
             if (simple && "abs".equals(n) && args.size() == 1 && !args.get(0).opt

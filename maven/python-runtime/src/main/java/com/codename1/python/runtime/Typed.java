@@ -752,6 +752,12 @@ public final class Typed {
         return Builtins.ord(s);
     }
 
+    /// `ord(s)` as a long, for what the inline one-char test left over: a
+    /// surrogate pair, a longer string, or None (each raises as ord does).
+    public static long lord(String s) {
+        return ((Long) Builtins.ord(s == null ? (Object) Py.NONE : s)).longValue();
+    }
+
     public static boolean truthy(String s) {
         return s != null && s.length() != 0;
     }
