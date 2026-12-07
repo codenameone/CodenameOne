@@ -241,8 +241,7 @@ public final class DevicePush {
                     // JavaSourceCompiler.generatedSourcesDir writes them.
                     // Without them the device refuses those classes for
                     // having no source to show.
-                    File generated = new File(dir.getAbsoluteFile().getParentFile(),
-                            "generated-sources" + File.separator + "cn1-annotations");
+                    File generated = generatedSourcesFor(dir);
                     if (generated.isDirectory() && !sources.contains(generated)) {
                         sources.add(generated);
                     }
@@ -1154,4 +1153,15 @@ public final class DevicePush {
         }
         return sb.length() == 0 ? "(no network address)" : sb.toString();
     }
+
+    /// Where cn1:process-annotations keeps the sources of what it generated
+    /// for a classes directory. build-engine's JavaSourceCompiler.generatedSourcesDir
+    /// writes there; this module cannot depend on it, so both sides are pinned
+    /// to the same layout by tests (DevicePushGeneratedSourcesTest here,
+    /// JavaSourceCompilerGeneratedSourcesTest there).
+    static File generatedSourcesFor(File classDir) {
+        return new File(classDir.getAbsoluteFile().getParentFile(),
+                "generated-sources" + File.separator + "cn1-annotations");
+    }
+
 }

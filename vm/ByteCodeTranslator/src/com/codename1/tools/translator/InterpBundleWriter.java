@@ -667,9 +667,12 @@ public class InterpBundleWriter {
             byName.put(cn.name, cn);
         }
         for (ClassNode cn : interpreted) {
+            // The whole chain, as DevicePush.findEntryPoint walks it: a bound
+            // here once left a deep hierarchy's callbacks in place, and the
+            // class was refused. The visited set stops a malformed cycle.
             String sup = cn.superName;
-            int guard = 0;
-            while (sup != null && byName.containsKey(sup) && guard++ < 64) {
+            java.util.Set<String> visited = new java.util.HashSet<String>();
+            while (sup != null && byName.containsKey(sup) && visited.add(sup)) {
                 sup = byName.get(sup).superName;
             }
             if (!"com/codename1/system/Lifecycle".equals(sup) || cn.interfaces == null) {
@@ -685,10 +688,34 @@ public class InterpBundleWriter {
         }
     }
 
-    /** Writes the bundle. */
-    public void write(OutputStream rawOut) throws IOException {
+    private boolean prepared;
+
+    /// The rewrites a pushed program needs before it is encoded: main-class
+    /// callbacks dropped, generated bootstraps prepended to the entry class's
+    /// static initializer. Runs once, however often the bundle is written --
+    /// a second pass would create every index twice.
+    void prepare() {
+        if (prepared) {
+            return;
+        }
+        prepared = true;
         dropMainClassCallbacks();
         runGeneratedBootstraps();
+    }
+
+    /// The interpreted class with this internal name, or null. For tests.
+    ClassNode classNamed(String internalName) {
+        for (ClassNode cn : interpreted) {
+            if (cn.name.equals(internalName)) {
+                return cn;
+            }
+        }
+        return null;
+    }
+
+    /** Writes the bundle. */
+    public void write(OutputStream rawOut) throws IOException {
+        prepare();
         // Lambdas become real classes before anything is encoded. Neither
         // target can spin one at run time, and the ahead-of-time pass that
         // handles this for a compiled application never sees a pushed bundle.

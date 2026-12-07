@@ -41,5 +41,108 @@ class StampTest(unittest.TestCase):
         self.assertFalse(rt.is_upload({"name": "Codename One Instant"}))
 
 
+
+class FakeClock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def time(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+class AwaitBuildTest(unittest.TestCase):
+    """await_build against a scripted console build list."""
+
+    def run_await(self, pages, want_upload, known=(), timeout=600):
+        clock = FakeClock()
+        calls = {"n": 0}
+
+        def list_builds(_opener, _base):
+            page = pages[min(calls["n"], len(pages) - 1)]
+            calls["n"] += 1
+            return page
+
+        saved = (rt.cloud.list_builds, rt.time.time, rt.time.sleep)
+        rt.cloud.list_builds, rt.time.time, rt.time.sleep = list_builds, clock.time, clock.sleep
+        try:
+            return rt.await_build(None, "https://x", set(known), want_upload, timeout, interval=30)
+        finally:
+            rt.cloud.list_builds, rt.time.time, rt.time.sleep = saved
+
+    @staticmethod
+    def b(id_, name, status, at=1, files=()):
+        return {"id": id_, "name": name, "status": status, "submittedAt": at,
+                "artifacts": [{"file": f} for f in files]}
+
+    def test_waits_until_terminal(self):
+        app = "Codename One Instant"
+        pages = [[], [self.b("n", app, "queued")], [self.b("n", app, "in-progress")],
+                 [self.b("n", app, "success")]]
+        self.assertEqual("n", self.run_await(pages, False)["id"])
+
+    def test_builds_that_existed_before_are_never_ours(self):
+        app = "Codename One Instant"
+        pages = [[self.b("old", app, "success", 5)],
+                 [self.b("old", app, "success", 5), self.b("new", app, "failed", 9)]]
+        got = self.run_await(pages, False, known={"old"})
+        self.assertEqual("new", got["id"])
+        self.assertEqual("failed", got["status"])
+
+    def test_other_apps_on_the_account_are_ignored(self):
+        pages = [[self.b("x", "Some Customer App", "success"),
+                  self.b("y", "App Store upload: Some Customer App", "success")],
+                 [self.b("x", "Some Customer App", "success"),
+                  self.b("me", "Codename One Instant", "success")]]
+        self.assertEqual("me", self.run_await(pages, False)["id"])
+
+    def test_upload_and_archive_are_told_apart(self):
+        page = [self.b("arch", "Codename One Instant", "success", 1),
+                self.b("up", "App Store upload: Codename One Instant", "in-progress", 2)]
+        done = [page[0], self.b("up", "App Store upload: Codename One Instant", "success", 2,
+                                ("__submission_ok__",))]
+        self.assertEqual("arch", self.run_await([page], False)["id"])
+        self.assertEqual("up", self.run_await([page, done], True)["id"])
+
+    def test_nothing_ever_submitted_fails_with_a_reason(self):
+        with self.assertRaises(rt.ReleaseFailure) as ctx:
+            self.run_await([[]], False, timeout=120)
+        self.assertIn("no iOS build", str(ctx.exception))
+
+    def test_a_build_that_never_finishes_times_out(self):
+        pages = [[self.b("n", "Codename One Instant", "in-progress")]]
+        with self.assertRaises(rt.ReleaseFailure) as ctx:
+            self.run_await(pages, False, timeout=120)
+        self.assertIn("still 'in-progress'", str(ctx.exception))
+
+
+class EnvironmentTest(unittest.TestCase):
+    def test_signing_secrets_never_reach_maven(self):
+        for name in ("CN1_INSTANT_EMAIL", "CN1_INSTANT_PASSWORD", "CN1_INSTANT_IOS_P12_BASE64",
+                     "CN1_INSTANT_IOS_P12_PASSWORD", "CN1_INSTANT_IOS_PROVISION_BASE64"):
+            self.assertIn(name, rt.cloud.SENSITIVE_ENV)
+        import os
+        saved = dict(os.environ)
+        try:
+            os.environ["CN1_INSTANT_IOS_P12_PASSWORD"] = "secret"
+            self.assertNotIn("CN1_INSTANT_IOS_P12_PASSWORD", rt.cloud.child_environment())
+        finally:
+            os.environ.clear()
+            os.environ.update(saved)
+
+    def test_missing_secret_names_the_variable(self):
+        import os
+        saved = os.environ.pop("CN1_INSTANT_EMAIL", None)
+        try:
+            with self.assertRaises(rt.ReleaseFailure) as ctx:
+                rt.require("CN1_INSTANT_EMAIL")
+            self.assertIn("CN1_INSTANT_EMAIL", str(ctx.exception))
+        finally:
+            if saved is not None:
+                os.environ["CN1_INSTANT_EMAIL"] = saved
+
+
 if __name__ == "__main__":
     unittest.main()
