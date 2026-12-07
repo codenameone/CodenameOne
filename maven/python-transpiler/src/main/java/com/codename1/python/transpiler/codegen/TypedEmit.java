@@ -6256,7 +6256,10 @@ final class TypedEmit {
                 throw new Unsupported("element of nothing");
             }
             if (el.k != Ty.K.INT && in.guessedSite(l.t)) {
-                return guessedElem("h_get(" + l.c + ", " + box(i) + ")", el, null, 0);
+                // An index held as a long is read unboxed: boxing it made a
+                // Long per element past 127 (som Vector's for_each).
+                return guessedElem(i.lc != null && i.pk == null ? "Typed.at(" + l.c + ", " + i.lc + ")"
+                        : "h_get(" + l.c + ", " + box(i) + ")", el, null, 0);
             }
             String slow = el.k == Ty.K.FLOAT ? "h_getF(" + l.c + ", " + box(i) + ")" : "h_get(" + l.c + ", " + box(i) + ")";
             String fast = slow;
@@ -6549,6 +6552,122 @@ final class TypedEmit {
         }
         String patched = call.c.replace("(" + recv.c, "(" + rv.c);
         return new E("(" + rv.c + ".cls.patched ? " + patched + " : " + conv(body0, call.t) + ")", call.t);
+    }
+
+    /// `recv.m(args)` for a method that only stores constants and its own
+    /// parameters into fields of `self` (Richards' `TaskState.running()`,
+    /// `set_task_holding(v)`), optionally answering `self`: the stores
+    /// written before the statement, behind the patched test the bridge
+    /// makes. A call per state change was most of what was left in
+    /// Richards' scheduler loop, every field already typed.
+    private E inlineStores(Infer.Fn f, E recv, List<E> args, E call, Call c) {
+        FunctionDef d = f.def;
+        // The call is the statement's first evaluation: the whole of it, or
+        // all a `return` or a store into a local evaluates.
+        boolean first = curStmt instanceof ExprStmt && ((ExprStmt) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Return && ((Return) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Assign && ((Assign) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                && ((Assign) curStmt).targets.size() == 1 && ((Assign) curStmt).targets.get(0) instanceof Name;
+        if (pre == null || !first || condDepth != 0 || !d.decorators.isEmpty() || d.isAsync
+                || d.args.vararg != null || d.args.kwarg != null || !d.args.kwonly.isEmpty()
+                || d.args.positional.size() != args.size() + 1 || inlineArgs != null
+                || recv.t.k != Ty.K.INST || !plainArgs(joinC(args))) {
+            return null;
+        }
+        String self = d.args.positional.get(0).name;
+        if (d.scope.cells.contains(self)) {
+            return null;
+        }
+        Map<String, E> params = new HashMap<String, E>();
+        for (int i = 0; i < args.size(); i++) {
+            params.put(d.args.positional.get(i + 1).name, args.get(i));
+        }
+        List<Stmt> body = d.body;
+        int from = !body.isEmpty() && body.get(0) instanceof ExprStmt && ((ExprStmt) body.get(0)).value instanceof Constant ? 1 : 0;
+        int to = body.size();
+        boolean retSelf = false;
+        if (to > from && body.get(to - 1) instanceof Return) {
+            Expr v = ((Return) body.get(to - 1)).value;
+            if (v instanceof Name && self.equals(((Name) v).id)) {
+                retSelf = true;
+            } else if (v != null && !(v instanceof Constant && ((Constant) v).kind == Constant.Kind.NONE)) {
+                return null;
+            }
+            to--;
+        }
+        if (to <= from || to - from > 4) {
+            return null;
+        }
+        List<String[]> stores = new ArrayList<String[]>();
+        for (int i = from; i < to; i++) {
+            if (!(body.get(i) instanceof Assign)) {
+                return null;
+            }
+            Assign as = (Assign) body.get(i);
+            Expr v = as.value;
+            for (Expr t : as.targets) {
+                if (!(t instanceof Attribute) || !(((Attribute) t).value instanceof Name)
+                        || !self.equals(((Name) ((Attribute) t).value).id)) {
+                    return null;
+                }
+                String attr = ((Attribute) t).attr;
+                if (!fieldStore(recv, attr)) {
+                    return null;
+                }
+                Ty ft = typedField(owner(recv, attr), attr);
+                if (ft == null) {
+                    return null;
+                }
+                String val;
+                if (v instanceof Constant && ((Constant) v).kind == Constant.Kind.TRUE && ft.k == Ty.K.BOOL && !ft.opt) {
+                    val = "true";
+                } else if (v instanceof Constant && ((Constant) v).kind == Constant.Kind.FALSE && ft.k == Ty.K.BOOL && !ft.opt) {
+                    val = "false";
+                } else if (v instanceof Constant && ((Constant) v).kind == Constant.Kind.NONE && ft.opt
+                        && !"boolean".equals(jt(ft)) && ft.k != Ty.K.INT && ft.k != Ty.K.FLOAT) {
+                    val = "null";
+                } else if (v instanceof Name && params.containsKey(((Name) v).id)) {
+                    E pv = params.get(((Name) v).id);
+                    if (ft.k == Ty.K.INT || ft.k == Ty.K.FLOAT || !jt(ft).equals(jt(pv.t)) || pv.t.opt && !ft.opt) {
+                        return null;
+                    }
+                    val = pv.c;
+                } else {
+                    return null;
+                }
+                stores.add(new String[] {attr, val});
+            }
+        }
+        if (retSelf ? call.t.k != Ty.K.INST : !call.t.equals(Ty.NONE) && call.t.k != Ty.K.NONE) {
+            return null;
+        }
+        E rv = recv;
+        if (!plain(rv.c)) {
+            rv = spillTo(rv, pre, preInd);
+        }
+        String patched = call.c.replace("(" + recv.c, "(" + rv.c);
+        String res = retSelf ? fresh() : null;
+        if (res != null) {
+            indent(pre, preInd);
+            pre.append(jt(call.t)).append(' ').append(res).append(";\n");
+        }
+        indent(pre, preInd);
+        pre.append("if (").append(rv.c).append(".cls.patched) {\n");
+        indent(pre, preInd + 1);
+        pre.append(res != null ? res + " = " + patched : "Typed.drop(" + patched + ")").append(";\n");
+        indent(pre, preInd);
+        pre.append("} else {\n");
+        for (String[] st : stores) {
+            indent(pre, preInd + 1);
+            pre.append(rv.c).append(".t_").append(Emitter.mangle(st[0])).append(" = ").append(st[1]).append(";\n");
+        }
+        if (res != null) {
+            indent(pre, preInd + 1);
+            pre.append(res).append(" = ").append(rv.c).append(";\n");
+        }
+        indent(pre, preInd);
+        pre.append("}\n");
+        return res != null ? new E(res, call.t) : new E("Py.NONE", Ty.NONE);
     }
 
     /// Whether an argument list is only locals and literals, so that
@@ -8730,6 +8849,9 @@ final class TypedEmit {
                 String pt = gb == null ? "pt_" + typed.get(f) : bridgeGivingBack(f, gb[0], c, args);
                 E call = result(f, pt + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
                 E inl = gb == null && args.isEmpty() ? inlineReturn(f, new E(recv, r.t.nonNone()), call) : null;
+                if (inl == null && gb == null) {
+                    inl = inlineStores(f, new E(recv, r.t.nonNone()), args, call, c);
+                }
                 if (inl != null) {
                     return inl;
                 }
