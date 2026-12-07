@@ -127,6 +127,19 @@ final class ToolSupport {
                 "Opens the Code Visualizer on this project; -Pcodevisualizer.base=<rev> also shows the branch's changes");
     }
 
+    /// The Gradle property that names the port a tool serves its MCP tools on, the
+    /// `-P` twin of the `-D` property `cn1:guibuilder` and `cn1:visualize` forward,
+    /// or null for a tool that serves none.
+    static String mcpPortProperty(DesktopTool tool) {
+        if (tool == DesktopTool.GUI_BUILDER) {
+            return "guibuilder.mcp.port";
+        }
+        if (tool == DesktopTool.CODE_VISUALIZER) {
+            return "codevisualizer.mcp.port";
+        }
+        return null;
+    }
+
     /// The main source set's Java and Kotlin directories as the build resolved
     /// them, a `sourceSets { }` block included. Settings treats the descriptor's
     /// roots as the whole compiled-source set, so the conventional layout's alone
@@ -198,7 +211,10 @@ final class ToolSupport {
                     .orElse(Boolean.TRUE));
             t.getInitialForm().set(project.getProviders().gradleProperty("className"));
             t.getBase().set(project.getProviders().gradleProperty("codevisualizer.base"));
-            t.getMcpPort().set(project.getProviders().gradleProperty("codevisualizer.mcp.port"));
+            String portProperty = mcpPortProperty(tool);
+            if (portProperty != null) {
+                t.getMcpPort().set(project.getProviders().gradleProperty(portProperty));
+            }
             t.getToken().set(project.getProviders().gradleProperty("token"));
             t.getUser().set(project.getProviders().gradleProperty("user"));
             t.getBaseUrl().set(project.getProviders().gradleProperty("baseUrl")
@@ -244,8 +260,9 @@ final class ToolSupport {
         @Optional
         public abstract Property<String> getBase();
 
-        /// `-Pcodevisualizer.mcp.port`: the port the visualizer's assistant tools are served
-        /// on; 8766, or a free one, when unset.
+        /// The port the tool's assistant tools are served on: `-Pcodevisualizer.mcp.port` for
+        /// the Code Visualizer (8766, or a free one, when unset) and `-Pguibuilder.mcp.port`
+        /// for the GUI Builder (no server when unset); see [ToolSupport#mcpPortProperty].
         @Input
         @Optional
         public abstract Property<String> getMcpPort();
@@ -299,6 +316,9 @@ final class ToolSupport {
                     binding.set("sourceDir", getJavaSourceDir().get());
                     binding.set("cssFile", layout.themeCss().getAbsolutePath());
                     binding.set("initialForm", getInitialForm().getOrNull());
+                    if (getMcpPort().isPresent()) {
+                        extra.add("-Dguibuilder.mcp.port=" + getMcpPort().get());
+                    }
                 } else if (tool == DesktopTool.GAME_BUILDER) {
                     ensureDir(layout.gamesDir());
                     binding.set("gamesDir", layout.gamesDir().getAbsolutePath());

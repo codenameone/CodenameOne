@@ -561,6 +561,7 @@ public final class Cn1ssDeviceRunner extends DeviceRunner {
             new ListThemeScreenshotTest(),
             new DialogThemeScreenshotTest(),
             new CenteredDialogTitleScreenshotTest(),
+            new LargeGlyphScreenshotTest(),
             new CenteredInteractionDialogTitleScreenshotTest(),
             new LoadingPlaceholdersScreenshotTest(),
             new PickersAndInputsScreenshotTest(),
