@@ -108,6 +108,10 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/g
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/CardTerminalsJava005Snippet.java[tag=card-terminals-java-005,indent=0]
 ----
 
+=== nexo terminals of other providers
+
+nexo is the European standard for the messages between a till and a card terminal, and Adyen speaks it too. `SwedbankPayTerminal` drives a Swedbank Pay terminal on the shop's network with nexo XML messages, and `WestpayTerminal` drives a Westpay terminal over its local HTTPS interface with nexo JSON messages. Both take sales, cashback, refunds with the card present and reversals of payments they approved; the Swedbank Pay terminal can also cancel a payment in progress and look one up. A terminal on the local network presents its own certificate, which the device running the app must trust.
+
 === ZVT terminals
 
 `ZvtTerminal` takes a byte link and the terminal's till password. Over the network the usual port is 20007. Over a serial cable or a USB serial connection, ZVT frames each message and checks it, which `ZvtTerminal` does on any link other than TCP. By default the terminal prints its own receipts; `setReceiptsToApp(true)` hands them to the app instead, which must then print them. ZVT has no refund of a given payment: reverse it while it's in the current batch, or refund an amount.
