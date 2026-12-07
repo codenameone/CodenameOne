@@ -1767,8 +1767,13 @@ static void cn1MacRequestCursor(int windowId, int x, int y) {
     // rather than a cast so the two directions round the same way: a cast toward
     // zero and a remainder that keeps its sign together lose nothing, while
     // rounding here would make an event and its leftover disagree.
-    double wantX = cn1WheelRemainderX + (-dx * s);
-    double wantY = cn1WheelRemainderY + (-dy * s);
+    // Not negated: the framework's wheel delta is a drag's, positive revealing what is
+    // above or to the left, and so is AppKit's scrollingDelta under the user's own
+    // direction preference. Negating it scrolled every plain list backwards, and
+    // ScrollSurface, which applied the delta with the opposite sign as well, hid that
+    // in the document viewer, where the two errors cancelled.
+    double wantX = cn1WheelRemainderX + (dx * s);
+    double wantY = cn1WheelRemainderY + (dy * s);
     double sendX = trunc(wantX);
     double sendY = trunc(wantY);
     cn1WheelRemainderX = wantX - sendX;
