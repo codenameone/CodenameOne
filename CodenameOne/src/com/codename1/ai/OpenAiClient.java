@@ -41,7 +41,11 @@ import java.util.Map;
 /// `/v1/chat/completions` + `/v1/embeddings` shape.
 class OpenAiClient extends LlmClient {
     private final String apiKey;
-    private String defaultModel = "gpt-4o-mini";
+    // gpt-4o-mini shuts down on 2027-01-14 (OpenAI deprecations page,
+    // issue #6409); gpt-6-luna is the replacement OpenAI recommends.
+    // Note it accepts only the default temperature (1) at its default
+    // reasoning effort, so a caller that sets one must also set a model.
+    private String defaultModel = "gpt-6-luna";
 
     OpenAiClient(String apiKey, String baseUrl) {
         super(baseUrl);
@@ -370,6 +374,11 @@ class OpenAiClient extends LlmClient {
         return base + path;
     }
 
+    private boolean isOfficialOpenAi() {
+        String u = getBaseUrl();
+        return u != null && u.startsWith(DEFAULT_OPENAI_URL);
+    }
+
     @SuppressWarnings("unchecked")
     private byte[] buildChatBody(ChatRequest req, boolean stream) throws IOException {
         Map<String, Object> root = new HashMap<String, Object>();
@@ -387,7 +396,12 @@ class OpenAiClient extends LlmClient {
             root.put("temperature", req.getTemperature());
         }
         if (req.getMaxTokens() != null) {
-            root.put("max_tokens", req.getMaxTokens());
+            // OpenAI's current models reject the deprecated max_tokens and
+            // take max_completion_tokens. The compatible servers this class
+            // also drives (Ollama, vLLM, llama.cpp, Gemini) do not all know
+            // the new name, so they keep max_tokens.
+            root.put(isOfficialOpenAi() ? "max_completion_tokens" : "max_tokens",
+                    req.getMaxTokens());
         }
         if (req.getTopP() != null) {
             root.put("top_p", req.getTopP());

@@ -175,6 +175,32 @@ class OpenAiClientTest extends UITestBase {
     }
 
     @Test
+    void officialEndpointDefaultsToSupportedModelAndMaxCompletionTokens() {
+        // Issue #6409: gpt-4o-mini shuts down on 2027-01-14, and OpenAI's
+        // current models reject max_tokens.
+        String url = LlmClient.DEFAULT_OPENAI_URL + "/chat/completions";
+        mock(url, 200, "{\"choices\":[]}");
+        await(new OpenAiClient("k", LlmClient.DEFAULT_OPENAI_URL).chat(ChatRequest.builder()
+                .addMessage(ChatMessage.user("hi")).maxTokens(50).build()));
+        String body = new String(TestCodenameOneImplementation.getInstance()
+                .getConnection(url).getOutputData());
+        assertTrue(body.contains("\"gpt-6-luna\""), body);
+        assertTrue(body.contains("\"max_completion_tokens\""), body);
+        assertFalse(body.contains("\"max_tokens\""), body);
+    }
+
+    @Test
+    void compatibleEndpointKeepsMaxTokens() {
+        mock(CHAT_URL, 200, "{\"choices\":[]}");
+        await(client().chat(ChatRequest.builder()
+                .addMessage(ChatMessage.user("hi")).maxTokens(50).build()));
+        String body = new String(TestCodenameOneImplementation.getInstance()
+                .getConnection(CHAT_URL).getOutputData());
+        assertTrue(body.contains("\"max_tokens\""), body);
+        assertFalse(body.contains("max_completion_tokens"), body);
+    }
+
+    @Test
     void chatParsesToolCalls() {
         mock(CHAT_URL, 200,
                 "{\"choices\":[{\"finish_reason\":\"tool_calls\",\"message\":{"

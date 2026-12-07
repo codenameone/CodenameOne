@@ -51,7 +51,7 @@ vLLM, and `llama.cpp` share the canonical wire format. Anthropic's
 `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`
 implement the same shape, so the framework speaks to all three through
 one network layer. Default models pick a sensible production-grade
-target per provider (`gpt-4o-mini`, `claude-sonnet-4-5`,
+target per provider (`gpt-6-luna`, `claude-sonnet-4-5`,
 `gemini-2.0-flash`, `llama3.2`); override per request with
 `ChatRequest.builder().model(...)`.
 

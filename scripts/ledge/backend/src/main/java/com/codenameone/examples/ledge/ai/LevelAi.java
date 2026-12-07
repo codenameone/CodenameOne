@@ -46,7 +46,7 @@ import java.util.Map;
 /// # openai, anthropic, gemini, or url
 /// ledge.ai.provider=openai
 /// ledge.ai.key=...
-/// ledge.ai.model=gpt-4o-mini
+/// ledge.ai.model=gpt-6-luna
 /// # for "url": any OpenAI-compatible server
 /// ledge.ai.url=http://localhost:11434/v1
 /// ```
@@ -151,7 +151,10 @@ public class LevelAi {
         Map<String, Object> out = new LinkedHashMap<String, Object>();
         out.put("model", modelName());
         out.put("messages", messages);
-        out.put("max_tokens", 4000);
+        // OpenAI's current models reject max_tokens; the compatible
+        // endpoints the other providers expose still expect it.
+        out.put("openai".equalsIgnoreCase(provider == null ? "" : provider.trim())
+                ? "max_completion_tokens" : "max_tokens", 4000);
         List<String> headers = new ArrayList<String>();
         headers.add("Authorization: Bearer " + key);
         headers.add("Content-Type: application/json");
@@ -206,6 +209,7 @@ public class LevelAi {
         if ("gemini".equalsIgnoreCase(p)) {
             return "gemini-2.5-flash";
         }
-        return "gpt-4o-mini";
+        // gpt-4o-mini shuts down on 2027-01-14 (issue #6409).
+        return "gpt-6-luna";
     }
 }
