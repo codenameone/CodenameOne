@@ -18,27 +18,53 @@
  */
 package com.codenameone.examples.plaza.feed;
 
+import com.codename1.appkit.Net;
+import com.codename1.components.FloatingActionButton;
+import com.codename1.ui.Button;
+import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
+import com.codename1.ui.Label;
 import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.FlowLayout;
+import com.codenameone.examples.plaza.api.NetworkDto;
+import com.codenameone.examples.plaza.live.LiveChannel;
+import com.codenameone.examples.plaza.net.Api;
+import com.codenameone.examples.plaza.ui.Layouts;
 import com.codenameone.examples.plaza.ui.Menu;
 import com.codenameone.examples.plaza.ui.Nav;
 import com.codenameone.examples.plaza.ui.Ui;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
-/// The member's home: the feed of the network, laid out as the network's
+/// The member's home: the feeds of the network, laid out as the network's
 /// settings say.
 ///
-/// A placeholder until the feed is built: it carries the menu, so settings,
-/// the profile, switching to the console and signing out all work.
+/// Which feeds there are, in which layout, with which reactions and whether the
+/// reader may write at all, is all read from [Network]: nothing here knows what
+/// kind of network this is. The settings are fetched first when this app has not
+/// read them yet, and the screen is built when they are there.
 public class FeedForm implements Nav.Home {
     private final Form form;
+    private final Menu menu;
+    private final Container screen;
+    private final Container center = new Container(new BorderLayout());
+    private final Label badge = Ui.badge("", "WlBadgeBad");
+    private FeedView view;
+    private String feed = "";
 
     public FeedForm() {
         form = Ui.home("Feed");
-        Menu menu = new Menu(form, Nav.FEED);
-        form.add(BorderLayout.CENTER, Ui.empty(FontImage.MATERIAL_DYNAMIC_FEED, "Nothing yet",
-                "Posts from the people you follow appear here."));
+        menu = new Menu(form, Nav.FEED);
+        center.add(BorderLayout.CENTER, Ui.empty(FontImage.MATERIAL_DYNAMIC_FEED, "Loading", null));
+        Container screen = new Container(new BorderLayout());
+        screen.setUIID("WlForm");
+        screen.setSafeArea(true);
+        screen.add(BorderLayout.CENTER, center);
+        form.add(screen);
         menu.install();
+        this.screen = screen;
     }
 
     @Override
@@ -48,5 +74,120 @@ public class FeedForm implements Nav.Home {
 
     @Override
     public void start() {
+        PostCache.clear();
+        Unread.listen(this::unread);
+        LiveChannel.listen(new LiveChannel.Adapter() {
+            @Override
+            public void changed(String type, Map<String, Object> frame) {
+                if ("network".equals(type)) {
+                    Network.frame(type, frame);
+                } else if ("notification".equals(type)) {
+                    Unread.bump();
+                } else if (view != null && ("post".equals(type) || "reaction".equals(type)
+                        || "comment".equals(type))) {
+                    view.recount();
+                }
+            }
+        });
+        if (Network.get() == null) {
+            Network.load(() -> {
+                if (!Nav.isHome(form)) {
+                    return;
+                }
+                if (Network.get() == null) {
+                    center.removeAll();
+                    center.add(BorderLayout.CENTER, Ui.empty(FontImage.MATERIAL_CLOUD_OFF,
+                            "The network could not be read", null));
+                    center.add(BorderLayout.SOUTH, FlowLayout.encloseCenter(Ui.link("Try again", "retry",
+                            e -> Nav.home())));
+                    form.revalidate();
+                } else {
+                    populate();
+                }
+            });
+        } else {
+            populate();
+        }
+    }
+
+    private void populate() {
+        final NetworkDto network = Network.get();
+        menu.item(FontImage.MATERIAL_DYNAMIC_FEED, "Feed", "home", () -> show(feed));
+        menu.item(FontImage.MATERIAL_GROUP, "People", "people", () -> PeopleForm.show(form));
+        if (network.groups()) {
+            menu.item(FontImage.MATERIAL_GROUPS, Network.groupName(), "groups", () -> GroupsForm.show(form));
+        }
+        menu.item(FontImage.MATERIAL_NOTIFICATIONS, "Notifications", "notices",
+                () -> NotificationsForm.show(form));
+        if (network.saves()) {
+            menu.item(FontImage.MATERIAL_BOOKMARK, "Saved", "saved",
+                    () -> FeedScreen.show(form, "Saved", "Saved", FeedScreen.saved()));
+        }
+
+        final List<String> values = new ArrayList<String>();
+        final List<String> labels = new ArrayList<String>();
+        if (Network.graph()) {
+            values.add("home");
+            labels.add("Home");
+        }
+        values.add("latest");
+        labels.add("Latest");
+        if ("TOP".equals(network.ordering()) || "HOT".equals(network.ordering())) {
+            values.add("ranked");
+            labels.add("TOP".equals(network.ordering()) ? "Top" : "Hot");
+        }
+        feed = values.get(0);
+
+        Container top = new Container(new BorderLayout());
+        top.setUIID("WlHomeBar");
+        top.add(BorderLayout.WEST, FlowLayout.encloseCenterMiddle(menu.flatButton()));
+        Container choices = Ui.choice("feeds", labels.toArray(new String[0]), values.toArray(new String[0]),
+                feed, value -> show(value));
+        top.add(BorderLayout.CENTER, choices);
+        Button bell = Ui.flat(FontImage.MATERIAL_NOTIFICATIONS, "notifications",
+                e -> NotificationsForm.show(form));
+        badge.setName("unread");
+        badge.setShouldLocalize(false);
+        top.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(bell, badge));
+        unread();
+        screen.add(BorderLayout.NORTH, top);
+        show(feed);
+        Api.social().notifications(Net.to(found -> {
+            int count = 0;
+            for (int iter = 0; iter < found.size(); iter++) {
+                if (!found.get(iter).read()) {
+                    count++;
+                }
+            }
+            Unread.set(count);
+        }, (status, message) -> { }));
+        Layouts.dress(form);
+        form.revalidate();
+    }
+
+    private void unread() {
+        badge.setText(String.valueOf(Unread.count()));
+        badge.setHidden(Unread.count() == 0);
+        badge.setVisible(Unread.count() > 0);
+        form.revalidate();
+    }
+
+    private void show(String which) {
+        feed = which;
+        FeedView.Source source = "home".equals(which) ? FeedScreen.home()
+                : "ranked".equals(which) ? FeedScreen.ranked() : FeedScreen.latest();
+        view = new FeedView("feed", source);
+        center.removeAll();
+        Container content = view.view();
+        if (!Network.postable().isEmpty()) {
+            FloatingActionButton fab = FloatingActionButton.createFAB(FontImage.MATERIAL_EDIT);
+            fab.setName("compose");
+            fab.getAllStyles().setBgColor(Network.primary());
+            fab.addActionListener(e -> ComposeForm.show(form, view::reload));
+            content = fab.bindFabToContainer(content);
+        }
+        center.add(BorderLayout.CENTER, content);
+        form.revalidate();
+        view.reload();
     }
 }

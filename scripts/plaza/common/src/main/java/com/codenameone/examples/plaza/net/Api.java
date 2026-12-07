@@ -21,6 +21,10 @@ package com.codenameone.examples.plaza.net;
 import com.codename1.io.rest.RestClients;
 import com.codenameone.examples.plaza.api.AccountApi;
 import com.codenameone.examples.plaza.api.AdminApi;
+import com.codenameone.examples.plaza.api.FeedApi;
+import com.codenameone.examples.plaza.api.NetworkApi;
+import com.codenameone.examples.plaza.api.PostApi;
+import com.codenameone.examples.plaza.api.SocialApi;
 
 /// The server, as the app calls it.
 ///
@@ -31,6 +35,10 @@ import com.codenameone.examples.plaza.api.AdminApi;
 public final class Api {
     private static AccountApi account;
     private static AdminApi admin;
+    private static FeedApi feed;
+    private static PostApi post;
+    private static SocialApi social;
+    private static NetworkApi network;
 
     private Api() {
     }
@@ -38,6 +46,10 @@ public final class Api {
     static void connect(String baseUrl) {
         account = RestClients.create(AccountApi.class, baseUrl);
         admin = RestClients.create(AdminApi.class, baseUrl);
+        feed = RestClients.create(FeedApi.class, baseUrl);
+        post = RestClients.create(PostApi.class, baseUrl);
+        social = RestClients.create(SocialApi.class, baseUrl);
+        network = RestClients.create(NetworkApi.class, baseUrl);
     }
 
     public static AccountApi account() {
@@ -48,4 +60,19 @@ public final class Api {
         return admin;
     }
 
+    public static FeedApi feed() {
+        return feed;
+    }
+
+    public static PostApi post() {
+        return post;
+    }
+
+    public static SocialApi social() {
+        return social;
+    }
+
+    public static NetworkApi network() {
+        return network;
+    }
 }

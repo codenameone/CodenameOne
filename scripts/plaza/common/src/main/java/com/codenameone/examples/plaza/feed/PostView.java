@@ -1,0 +1,442 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates.
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to
+ * deal in the Software without restriction, including without limitation the
+ * rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+ * sell copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+ * IN THE SOFTWARE.
+ */
+package com.codenameone.examples.plaza.feed;
+
+import com.codename1.appkit.Net;
+import com.codename1.components.SpanLabel;
+import com.codename1.ui.Button;
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Dialog;
+import com.codename1.ui.EncodedImage;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Image;
+import com.codename1.ui.Label;
+import com.codename1.ui.URLImage;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.FlowLayout;
+import com.codenameone.examples.plaza.api.CountsDto;
+import com.codenameone.examples.plaza.api.MediaDto;
+import com.codenameone.examples.plaza.api.NetworkDto;
+import com.codenameone.examples.plaza.api.NewPostDto;
+import com.codenameone.examples.plaza.api.PostDto;
+import com.codenameone.examples.plaza.api.ReactDto;
+import com.codenameone.examples.plaza.api.ReportDto;
+import com.codenameone.examples.plaza.api.UserDto;
+import com.codenameone.examples.plaza.net.Api;
+import com.codenameone.examples.plaza.net.Session;
+import com.codenameone.examples.plaza.ui.Lang;
+import com.codenameone.examples.plaza.ui.Layouts;
+import com.codenameone.examples.plaza.ui.Ui;
+import java.util.ArrayList;
+import java.util.List;
+
+/// One post, drawn from the parts its type has: who said it and when, a title,
+/// the text with its tags and mentions, a link, pictures or a video, and a bar
+/// of reactions, answers, reposts and saves as the network's settings allow.
+public final class PostView extends Container {
+    /// How much of a post is shown.
+    public enum Mode { ROW, CARD, DETAIL }
+
+    /// What the post's owner screen does when the post goes away.
+    public interface Host {
+        void removed(String id);
+    }
+
+    private static final int EXCERPT = 280;
+
+    private final PostDto post;
+    private final Mode mode;
+    private final Host host;
+    private final Container bar = new Container(new FlowLayout());
+
+    /// @param width the width, in pixels, a picture may have
+    public PostView(PostDto post, Mode mode, int width, Host host) {
+        super(BoxLayout.y());
+        this.post = post;
+        this.mode = mode;
+        this.host = host;
+        setUIID(mode == Mode.CARD ? "WlPostCard" : "WlPost");
+        setName("post-" + post.id());
+        add(header());
+        if (post.title() != null && post.title().length() > 0) {
+            add(Ui.text(post.title(), "WlPostTitle"));
+        }
+        if (post.text() != null && post.text().length() > 0) {
+            String shown = post.text();
+            if (mode != Mode.DETAIL && shown.length() > EXCERPT) {
+                shown = shown.substring(0, EXCERPT) + "...";
+            }
+            SpanLabel text = Ui.text(shown, "WlPostText");
+            text.setShouldLocalize(false);
+            add(text);
+        }
+        add(entities());
+        if (post.link() != null && post.link().length() > 0) {
+            add(link(post.link()));
+        }
+        if (post.repostOf() != null && post.repostOf().length() > 0) {
+            Label repost = Ui.label("Reposted", "WlMuted");
+            Ui.icon(repost, FontImage.MATERIAL_REPEAT, 3f);
+            add(repost);
+        }
+        if (post.media() != null) {
+            int limit = mode == Mode.DETAIL ? post.media().size() : Math.min(1, post.media().size());
+            for (int iter = 0; iter < limit; iter++) {
+                add(media(post.media().get(iter), width, mode == Mode.ROW ? 75 : 125, post.id(),
+                        mode == Mode.DETAIL ? null : () -> Links.post(post)));
+            }
+        }
+        add(bar);
+        bar.setUIID("WlPostBar");
+        bar();
+    }
+
+    public PostDto post() {
+        return post;
+    }
+
+    /// Draws the bar again from the counts held now.
+    public void bar() {
+        bar.removeAll();
+        NetworkDto network = Network.get();
+        if (network == null) {
+            return;
+        }
+        String style = network.reactionStyle();
+        final String id = post.id();
+        if ("VOTE".equals(style)) {
+            bar.add(action(FontImage.MATERIAL_ARROW_UPWARD, null, "up", PostCache.reacted(id, "up"),
+                    () -> react("up")));
+            CountsDto counts = PostCache.counts(id);
+            Label score = new Label(String.valueOf(counts == null ? 0 : counts.score()), "WlPostScore");
+            score.setShouldLocalize(false);
+            score.setName("score-" + id);
+            bar.add(score);
+            bar.add(action(FontImage.MATERIAL_ARROW_DOWNWARD, null, "down",
+                    PostCache.reacted(id, "down"), () -> react("down")));
+        } else if ("SET".equals(style) && network.reactions() != null && !network.reactions().isEmpty()) {
+            String mine = PostCache.reaction(id);
+            Button main = action(mine == null ? FontImage.MATERIAL_THUMB_UP_OFF_ALT : icon(mine),
+                    String.valueOf(PostCache.count(id, null)), "react", mine != null, () -> {
+                        String now = PostCache.reaction(id);
+                        react(now == null ? network.reactions().get(0) : now);
+                    });
+            main.addLongPressListener(e -> picker());
+            bar.add(main);
+            bar.add(action(FontImage.MATERIAL_ADD_REACTION, null, "more", false, this::picker));
+        } else {
+            String kind = network.reactions() == null || network.reactions().isEmpty() ? "like"
+                    : network.reactions().get(0);
+            boolean on = PostCache.reacted(id, kind);
+            bar.add(action(on ? FontImage.MATERIAL_FAVORITE : FontImage.MATERIAL_FAVORITE_BORDER,
+                    String.valueOf(PostCache.count(id, null)), "react", on, () -> react(kind)));
+        }
+        if (Network.comments()) {
+            CountsDto counts = PostCache.counts(id);
+            bar.add(action(FontImage.MATERIAL_CHAT_BUBBLE_OUTLINE,
+                    String.valueOf(counts == null ? 0 : counts.comments()), "comments", false, () -> {
+                        if (mode != Mode.DETAIL) {
+                            Links.post(post);
+                        }
+                    }));
+        }
+        if (network.reposts() && (post.repostOf() == null || post.repostOf().length() == 0)) {
+            CountsDto counts = PostCache.counts(id);
+            bar.add(action(FontImage.MATERIAL_REPEAT, String.valueOf(counts == null ? 0 : counts.reposts()),
+                    "repost", false, this::repost));
+        }
+        if (network.saves()) {
+            boolean saved = PostCache.saved(id);
+            bar.add(action(saved ? FontImage.MATERIAL_BOOKMARK : FontImage.MATERIAL_BOOKMARK_BORDER, null,
+                    "save", saved, () -> react("save")));
+        }
+        bar.revalidate();
+    }
+
+    /// The material icon of a reaction by name; unknown names get a thumb.
+    static char icon(String kind) {
+        if ("love".equals(kind) || "heart".equals(kind)) {
+            return FontImage.MATERIAL_FAVORITE;
+        } else if ("haha".equals(kind) || "laugh".equals(kind)) {
+            return FontImage.MATERIAL_SENTIMENT_VERY_SATISFIED;
+        } else if ("wow".equals(kind)) {
+            return FontImage.MATERIAL_STAR;
+        } else if ("sad".equals(kind)) {
+            return FontImage.MATERIAL_SENTIMENT_DISSATISFIED;
+        } else if ("angry".equals(kind)) {
+            return FontImage.MATERIAL_MOOD_BAD;
+        } else if ("fire".equals(kind)) {
+            return FontImage.MATERIAL_WHATSHOT;
+        }
+        return FontImage.MATERIAL_THUMB_UP;
+    }
+
+    private Button action(char icon, String count, String name, boolean on, final Runnable run) {
+        Button button = new Button(count == null ? "" : count, on ? "WlPostActionOn" : "WlPostAction");
+        button.setShouldLocalize(false);
+        button.setName(name + "-" + post.id());
+        Ui.icon(button, icon, 3.6f);
+        if (on) {
+            Network.accentText(button);
+        }
+        button.addActionListener(e -> run.run());
+        return button;
+    }
+
+    private void picker() {
+        final NetworkDto network = Network.get();
+        List<String> labels = new ArrayList<String>();
+        for (String kind : network.reactions()) {
+            labels.add(kind.length() == 0 ? kind : capital(kind));
+        }
+        Pick.show("React", labels, index -> react(network.reactions().get(index)));
+    }
+
+    private static String capital(String word) {
+        char first = word.charAt(0);
+        return (first >= 'a' && first <= 'z' ? String.valueOf((char) (first - 32)) : word.substring(0, 1))
+                + word.substring(1);
+    }
+
+    private void react(final String kind) {
+        final String id = post.id();
+        final boolean save = "save".equals(kind);
+        final boolean on = save ? !PostCache.saved(id) : !PostCache.reacted(id, kind);
+        PostCache.optimistic(id, kind, on);
+        bar();
+        Api.post().react(id, new ReactDto(kind, on), Net.to(counts -> {
+            PostCache.put(counts);
+            bar();
+        }, (status, message) -> {
+            PostCache.optimistic(id, kind, !on);
+            bar();
+            Ui.fail(status, message);
+        }));
+    }
+
+    private void repost() {
+        NewPostDto again = new NewPostDto(post.type(), "", "", "", new ArrayList<String>(),
+                new ArrayList<String>(), post.group(), Network.get().defaultVisibility(), post.id());
+        Api.post().publish(again, Net.to(made -> {
+            PostCache.put(made);
+            Ui.say("Reposted");
+        }, Ui::fail));
+    }
+
+    private Container header() {
+        Container who = new Container(new BorderLayout());
+        who.add(BorderLayout.WEST, Ui.avatar(post.authorName()));
+        Container lines = new Container(BoxLayout.y());
+        Label name = new Label(post.authorName() == null ? "" : post.authorName(), "WlRowTitle");
+        name.setShouldLocalize(false);
+        lines.add(name);
+        Label when = new Label(ago(post.createdAt()), "WlMuted");
+        when.setShouldLocalize(false);
+        lines.add(when);
+        who.add(BorderLayout.CENTER, lines);
+        Ui.tap(who, "author-" + post.id(), e -> Links.person(post.author()));
+        Container head = new Container(new BorderLayout());
+        head.add(BorderLayout.CENTER, who);
+        Button more = Ui.flat(FontImage.MATERIAL_MORE_HORIZ, "more-" + post.id(), e -> overflow());
+        head.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(more));
+        return head;
+    }
+
+    private void overflow() {
+        UserDto me = Session.user();
+        final boolean own = me != null && me.username().equals(post.author());
+        boolean staff = me != null && (me.moderator() || me.admin());
+        List<String> labels = new ArrayList<String>();
+        final boolean canReport = !own;
+        final boolean canDelete = own || staff;
+        if (canReport) {
+            labels.add("Report");
+        }
+        if (canDelete) {
+            labels.add("Delete");
+        }
+        Pick.show("Post", labels, index -> {
+            if (canReport && index == 0) {
+                report();
+            } else {
+                delete();
+            }
+        });
+    }
+
+    private void report() {
+        final List<String> reasons = Network.get().reportReasons();
+        if (reasons == null || reasons.isEmpty()) {
+            return;
+        }
+        Pick.show("Why are you reporting this?", reasons, index -> Api.post().report(
+                new ReportDto("post", post.id(), reasons.get(index)),
+                Net.to(count -> Ui.say("Thank you. A moderator will look at it."), Ui::fail)));
+    }
+
+    private void delete() {
+        if (!Dialog.show(Lang.tr("Delete post"), Lang.tr("This cannot be undone."), Lang.tr("Delete"),
+                Lang.tr("Cancel"))) {
+            return;
+        }
+        Api.post().remove(post.id(), Net.to(gone -> {
+            PostCache.forget(post.id());
+            if (host != null) {
+                host.removed(post.id());
+            }
+        }, Ui::fail));
+    }
+
+    /// The tags and mentions of the post as buttons that lead to them.
+    private Component entities() {
+        Container row = new Container(new FlowLayout());
+        List<String> seen = new ArrayList<String>();
+        if (post.tags() != null) {
+            for (String tag : post.tags()) {
+                addEntity(row, seen, "#", tag);
+            }
+        }
+        String text = post.text() == null ? "" : post.text();
+        for (int at = 0; at < text.length() && seen.size() < 8; at++) {
+            if (text.charAt(at) == '@' && (at == 0 || text.charAt(at - 1) == ' ' || text.charAt(at - 1) == '\n')) {
+                int end = at + 1;
+                while (end < text.length() && word(text.charAt(end))) {
+                    end++;
+                }
+                if (end > at + 1) {
+                    addEntity(row, seen, "@", text.substring(at + 1, end));
+                }
+            }
+        }
+        row.setHidden(seen.isEmpty());
+        return row;
+    }
+
+    private static boolean word(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+    }
+
+    private void addEntity(Container row, List<String> seen, final String mark, final String name) {
+        if (seen.contains(mark + name)) {
+            return;
+        }
+        seen.add(mark + name);
+        Button chip = new Button(mark + name, "WlTag");
+        chip.setShouldLocalize(false);
+        chip.setName("tag-" + mark + name);
+        Network.primaryText(chip);
+        chip.addActionListener(e -> {
+            if ("#".equals(mark)) {
+                Links.tag(name);
+            } else {
+                Links.person(name);
+            }
+        });
+        row.add(chip);
+    }
+
+    private static Component link(final String url) {
+        String host = url;
+        int slashes = host.indexOf("//");
+        if (slashes >= 0) {
+            host = host.substring(slashes + 2);
+        }
+        int slash = host.indexOf('/');
+        if (slash > 0) {
+            host = host.substring(0, slash);
+        }
+        Button button = new Button(host, "WlPostLink");
+        button.setShouldLocalize(false);
+        Ui.icon(button, FontImage.MATERIAL_LINK, 3.4f);
+        button.addActionListener(e -> {
+            // Only the web: a post may not make the phone open anything else.
+            if (url.regionMatches(true, 0, "http://", 0, 7) || url.regionMatches(true, 0, "https://", 0, 8)) {
+                CN.execute(url);
+            }
+        });
+        return button;
+    }
+
+    /// The width a picture may have on this screen, in pixels.
+    public static int width() {
+        return Math.min(CN.getDisplayWidth(), Layouts.column()) - CN.convertToPixels(8f);
+    }
+
+    /// The address of a media file: the server's, when it is given as a path.
+    public static String url(MediaDto media) {
+        String url = media.url() == null ? "" : media.url();
+        return url.startsWith("/") ? Session.serverUrl() + url : url;
+    }
+
+    /// A picture, sized before it arrives so that nothing jumps; or the button
+    /// that plays a video.
+    ///
+    /// @param maxPct the tallest it may be, as a percent of `width`
+    public static Component media(final MediaDto media, int width, int maxPct, String owner, final Runnable tap) {
+        int height = media.width() > 0 && media.height() > 0 ? width * media.height() / media.width()
+                : width * 3 / 4;
+        height = Math.max(width / 4, Math.min(height, width * maxPct / 100));
+        if ("video".equals(media.kind())) {
+            Button play = new Button("Play video", "WlPlay");
+            Ui.icon(play, FontImage.MATERIAL_PLAY_CIRCLE_FILLED, 6f);
+            play.setName("play-" + media.id());
+            play.addActionListener(e -> CN.execute(url(media)));
+            return play;
+        }
+        Image holder = Image.createImage(Math.max(1, width), Math.max(1, height), 0xffe6e9ee);
+        EncodedImage placeholder = EncodedImage.createFromImage(holder, false);
+        StringBuilder file = new StringBuilder("plaza-");
+        String id = media.id() == null ? "" : media.id();
+        for (int iter = 0; iter < id.length(); iter++) {
+            char c = id.charAt(iter);
+            file.append(word(c) ? c : '_');
+        }
+        file.append('-').append(width);
+        Label label = new Label("", "WlMedia");
+        label.setName("media-" + owner);
+        label.setAlignment(Component.CENTER);
+        label.setIcon(URLImage.createToStorage(placeholder, file.toString(), url(media),
+                URLImage.RESIZE_SCALE_TO_FILL));
+        if (tap != null) {
+            Button button = new Button("", "WlMedia");
+            button.setIcon(label.getIcon());
+            button.addActionListener(e -> tap.run());
+            return button;
+        }
+        return label;
+    }
+
+    /// A post's age: now, minutes, hours, days, and then the day.
+    public static String ago(long millis) {
+        long age = (System.currentTimeMillis() - millis) / 1000;
+        if (age < 60) {
+            return Lang.tr("now");
+        } else if (age < 3600) {
+            return Lang.tr("{0}m", String.valueOf(age / 60));
+        } else if (age < 86400) {
+            return Lang.tr("{0}h", String.valueOf(age / 3600));
+        } else if (age < 7 * 86400) {
+            return Lang.tr("{0}d", String.valueOf(age / 86400));
+        }
+        return Ui.day(millis);
+    }
+}

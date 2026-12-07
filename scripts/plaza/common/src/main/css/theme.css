@@ -1492,6 +1492,140 @@ WlDeskChartAxis { color: var(--text-secondary-color); background-color: transpar
  * DARK MODE. The same rules, with the second value of each colour. A rule added
  * above that names a colour needs its line here.
  */
+/* ---- The feed: posts as the network's settings lay them out. ---- */
+WlPost {
+    background-color: var(--surface);
+    border-bottom: 1px solid var(--line);
+    padding: 3mm 0 1.4mm 0;
+    margin: 0;
+}
+
+WlPostCard {
+    background-color: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 3mm;
+    margin: 1.4mm 0 1.4mm 0;
+}
+
+WlPostTitle {
+    color: var(--text);
+    font-family: "native:MainBold";
+    font-size: 3.5mm;
+    padding: 1.2mm 0 0.4mm 0;
+    margin: 0;
+    background-color: transparent;
+}
+
+WlPostText {
+    color: var(--text);
+    font-family: "native:MainRegular";
+    font-size: 2.9mm;
+    padding: 0.8mm 0 0.8mm 0;
+    margin: 0;
+    background-color: transparent;
+}
+
+WlPostBar {
+    background-color: transparent;
+    padding: 0;
+    margin: 0.6mm 0 0 0;
+}
+
+WlPostAction {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.5mm;
+    padding: 1.6mm 2.4mm 1.6mm 0.4mm;
+    margin: 0;
+}
+
+WlPostAction.pressed {
+    color: var(--brand);
+    background-color: transparent;
+}
+
+WlPostActionOn {
+    color: var(--brand);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.5mm;
+    padding: 1.6mm 2.4mm 1.6mm 0.4mm;
+    margin: 0;
+}
+
+WlPostScore {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.9mm;
+    padding: 0 1mm 0 1mm;
+    margin: 0;
+}
+
+WlTag {
+    color: var(--brand);
+    background-color: var(--brand-tint);
+    border-radius: var(--radius-small);
+    font-family: "native:MainBold";
+    font-size: 2.5mm;
+    padding: 1mm 2mm 1mm 2mm;
+    margin: 0.6mm 1mm 0.6mm 0;
+}
+
+WlPostLink {
+    color: var(--brand);
+    background-color: var(--surface-alt);
+    border-radius: var(--radius-small);
+    font-family: "native:MainRegular";
+    font-size: 2.6mm;
+    text-align: left;
+    padding: 1.6mm 2.4mm 1.6mm 2.4mm;
+    margin: 0.8mm 0 0.8mm 0;
+}
+
+WlMedia {
+    background-color: var(--surface-alt);
+    border-radius: var(--radius-small);
+    padding: 0;
+    margin: 1mm 0 1mm 0;
+}
+
+WlPlay {
+    color: var(--brand);
+    background-color: var(--surface-alt);
+    border-radius: var(--radius-small);
+    font-family: "native:MainBold";
+    font-size: 2.9mm;
+    text-align: center;
+    padding: 5mm;
+    margin: 1mm 0 1mm 0;
+}
+
+WlGridCell {
+    background-color: var(--surface-alt);
+    padding: 0;
+    margin: 0.4mm;
+}
+
+WlThumbText {
+    color: var(--text);
+    font-family: "native:MainRegular";
+    font-size: 2.5mm;
+    padding: 2mm;
+    margin: 0;
+    background-color: var(--surface-alt);
+}
+
+WlComment {
+    background-color: transparent;
+    border-bottom: 1px solid var(--line);
+    padding: 2mm 0 1mm 0;
+    margin: 0;
+}
+
+
 @media (prefers-color-scheme: dark) {
     WlForm { background-color: var(--surface-dark); }
     WlPage { background-color: var(--surface-dark); }
@@ -1689,4 +1823,19 @@ WlDeskChartAxis { color: var(--text-secondary-color); background-color: transpar
     WlDeskStatLabel { color: var(--text-secondary-color-dark); }
     WlDeskChartValue { color: var(--text-color-dark); }
     WlDeskChartAxis { color: var(--text-secondary-color-dark); }
+    WlPost { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    WlPostCard { background-color: var(--surface-dark); border: 1px solid var(--line-dark); }
+    WlPostTitle { color: var(--text-dark); }
+    WlPostText { color: var(--text-dark); }
+    WlPostAction { color: var(--text-muted-dark); }
+    WlPostAction.pressed { color: var(--brand-dark); }
+    WlPostActionOn { color: var(--brand-dark); }
+    WlPostScore { color: var(--text-dark); }
+    WlTag { color: var(--brand-dark); background-color: var(--brand-tint-dark); }
+    WlPostLink { color: var(--brand-dark); background-color: var(--surface-alt-dark); }
+    WlMedia { background-color: var(--surface-alt-dark); }
+    WlPlay { color: var(--brand-dark); background-color: var(--surface-alt-dark); }
+    WlGridCell { background-color: var(--surface-alt-dark); }
+    WlThumbText { color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    WlComment { border-bottom: 1px solid var(--line-dark); }
 }
