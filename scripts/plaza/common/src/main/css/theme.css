@@ -1620,12 +1620,37 @@ WlPostActionOn {
     margin: 0;
 }
 
+WlSheetRow {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 3mm;
+    text-align: center;
+    padding: 2.6mm 2mm 2.6mm 2mm;
+    margin: 0;
+    border-bottom: 1px solid var(--line);
+}
+
+WlSheetRow.pressed {
+    background-color: var(--surface-alt);
+}
+
+WlSheetCancel {
+    color: var(--brand);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 3mm;
+    text-align: center;
+    padding: 2.6mm 2mm 2.6mm 2mm;
+    margin: 1mm 0 0 0;
+}
+
 WlPostScore {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
-    font-size: 2.9mm;
-    padding: 0 1mm 0 1mm;
+    font-size: 2.6mm;
+    padding: 1.6mm 1mm 1.6mm 1mm;
     margin: 0;
 }
 
@@ -1902,6 +1927,9 @@ WlComment {
     WlPostAction.pressed { color: var(--brand-dark); }
     WlPostActionOn { color: var(--brand-dark); }
     WlPostScore { color: var(--text-dark); }
+    WlSheetRow { color: var(--text-dark); border-bottom: 1px solid var(--line-dark); }
+    WlSheetRow.pressed { background-color: var(--surface-alt-dark); }
+    WlSheetCancel { color: var(--brand-dark); }
     WlTag { color: var(--brand-dark); background-color: var(--brand-tint-dark); }
     WlPostLink { color: var(--brand-dark); background-color: var(--surface-alt-dark); }
     WlMedia { background-color: var(--surface-alt-dark); }

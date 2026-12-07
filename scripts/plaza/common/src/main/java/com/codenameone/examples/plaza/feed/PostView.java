@@ -585,7 +585,21 @@ public final class PostView extends Container {
 
             @Override
             public boolean animate() {
-                return picture.animate() || super.animate();
+                if (picture.animate()) {
+                    // A scaled copy of the placeholder may already be cached
+                    // for this size; a new image built from the bytes that
+                    // arrived replaces it.
+                    byte[] data = picture.getImageData();
+                    if (data != null && data.length > 0) {
+                        setIcon(EncodedImage.create(data));
+                    }
+                    if (getComponentForm() != null) {
+                        getComponentForm().deregisterAnimated(this);
+                    }
+                    repaint();
+                    return true;
+                }
+                return super.animate();
             }
         };
         scaled.setUIID("WlMedia");

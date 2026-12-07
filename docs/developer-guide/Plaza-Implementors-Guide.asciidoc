@@ -98,7 +98,7 @@ The server holds no session state apart from the database, so more than one copy
 
 ==== The web version
 
-The web site under `/web` is the package `web` of the server: a controller that calls the same `Feeds`, `Posts` and `Social` services as the API, flat view classes with public fields for the templates, and compiled templates in `backend/src/main/resources/templates` (see <<backend-views>>). It keeps the API's cache policies. A visitor's page has no form, no CSRF token and no session, so a CDN may keep it for every visitor; a signed-in member's page is private, and both carry `Vary: Cookie`. Sign-in is a cookie session with its own filter chain and CSRF protection, apart from the chains of the app's sign-in and the token API. The colours come from `/web/theme.css`, built from the published settings, because a template may not write dynamic style content. The app's browser build keeps `/`.
+The website under `/web` is the package `web` of the server: a controller that calls the same `Feeds`, `Posts` and `Social` services as the API, flat view classes with public fields for the templates, and compiled templates in `backend/src/main/resources/templates` (see <<backend-views>>). It keeps the API's cache policies. A visitor's page has no form, no CSRF token and no session, so a CDN may keep it for every visitor; a signed-in member's page is private, and both carry `Vary: Cookie`. Sign-in is a cookie session with its own filter chain and CSRF protection, apart from the chains of the app's sign-in and the token API. The colours come from `/web/theme.css`, built from the published settings, because a template may not write dynamic style content. The app's browser build keeps `/`.
 
 === Tests
 

@@ -59,7 +59,7 @@ Groups, when the network has them, gather posts by topic. The network names them
 
 === The web version
 
-The same server also publishes the network as an ordinary web site, at `/web`, for people who don't install the app. It reads the published settings, so it shows the network's name, colours, corner rounding, layout and reactions, and switches to a dark look when the device prefers one. A visitor can read the latest and hot posts, a post with its comments, a profile, a tag and a group. After signing in with the same email and password as in the app, a member can react, repost, save, comment and follow from the page. Every button works without JavaScript; with it, only the part of the page that changed is replaced, and more posts load while scrolling down.
+The same server also publishes the network as an ordinary website, at `/web`, for people who don't install the app. It reads the published settings, so it shows the network's name, colours, corner rounding, layout and reactions, and switches to a dark look when the device prefers one. A visitor can read the latest and hot posts, a post with its comments, a profile, a tag and a group. After signing in with the same email and password as in the app, a member can react, repost, save, comment and follow from the page. Every button works without JavaScript; with it, only the part of the page that changed is replaced, and more posts load while scrolling down.
 
 === Moderation
 

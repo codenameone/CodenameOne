@@ -40,7 +40,7 @@ public final class Pick {
         dialog.setLayout(BoxLayout.y());
         for (int iter = 0; iter < labels.size(); iter++) {
             final int index = iter;
-            Button choice = new Button(Lang.tr(labels.get(iter)), "WlRowTitle");
+            Button choice = new Button(Lang.tr(labels.get(iter)), "WlSheetRow");
             choice.setName("pick-" + iter);
             choice.addActionListener(e -> {
                 dialog.dispose();
@@ -48,6 +48,12 @@ public final class Pick {
             });
             dialog.add(choice);
         }
-        dialog.showPacked(com.codename1.ui.layouts.BorderLayout.SOUTH, true);
+        // A sheet the width of the screen, with a way out that is not a tap on
+        // the shade, reads as the platform's action sheet.
+        Button cancel = new Button(Lang.tr("Cancel"), "WlSheetCancel");
+        cancel.setName("pick-cancel");
+        cancel.addActionListener(e -> dialog.dispose());
+        dialog.add(cancel);
+        dialog.showStretched(com.codename1.ui.layouts.BorderLayout.SOUTH, true);
     }
 }
