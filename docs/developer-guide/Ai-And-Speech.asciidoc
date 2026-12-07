@@ -51,8 +51,8 @@ vLLM, and `llama.cpp` share the canonical wire format. Anthropic's
 `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`
 implement the same shape, so the framework speaks to all three through
 one network layer. Default models pick a sensible production-grade
-target per provider (`gpt-4o-mini`, `claude-sonnet-4-5`,
-`gemini-2.0-flash`, `llama3.2`); override per request with
+target per provider (`gpt-6-luna`, `claude-sonnet-5-5`,
+`gemini-3.6-flash`, `llama3.2`); override per request with
 `ChatRequest.builder().model(...)`.
 
 ==== A first chat
@@ -873,7 +873,7 @@ native-interface and packaging contracts alive.
 ==== Putting it all together
 
 The pieces compose well. The following loop captures a photo,
-extracts text with the multi-modal `gpt-4o` model, speaks the result,
+extracts text with the multi-modal `gpt-6-luna` model, speaks the result,
 and streams the same text into a `ChatView`:
 [source,java]
 ----
