@@ -198,8 +198,22 @@ class OpenAiClientTest extends UITestBase {
                 .addMessage(ChatMessage.user("hi")).tools(java.util.Collections.singletonList(new Tool("t", "d", "{}"))).build()));
         String body = new String(TestCodenameOneImplementation.getInstance()
                 .getConnection(url).getOutputData());
-        assertTrue(body.contains("\"reasoning_effort\""), body);
-        assertTrue(body.contains("\"none\""), body);
+        assertTrue(body.contains("\"reasoning_effort\":\"none\""), body);
+    }
+
+    @Test
+    void proxyServingGpt6GetsMaxCompletionTokensAndReasoningEffort() {
+        // A gateway with its own base URL, an explicit model, tools and a
+        // temperature: the model name alone decides the OpenAI dialect.
+        mock(CHAT_URL, 200, "{\"choices\":[]}");
+        await(client().chat(ChatRequest.builder().model("gpt-6-luna")
+                .addMessage(ChatMessage.user("hi")).maxTokens(50).temperature(Float.valueOf(0.2f))
+                .tools(java.util.Collections.singletonList(new Tool("t", "d", "{}"))).build()));
+        String body = new String(TestCodenameOneImplementation.getInstance()
+                .getConnection(CHAT_URL).getOutputData());
+        assertTrue(body.contains("\"max_completion_tokens\""), body);
+        assertFalse(body.contains("\"max_tokens\""), body);
+        assertTrue(body.contains("\"reasoning_effort\":\"none\""), body);
     }
 
     @Test

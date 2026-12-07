@@ -153,8 +153,10 @@ public class LevelAi {
         out.put("messages", messages);
         // OpenAI's current models reject max_tokens; the compatible
         // endpoints the other providers expose still expect it.
-        out.put("openai".equalsIgnoreCase(provider == null ? "" : provider.trim())
-                ? "max_completion_tokens" : "max_tokens", 4000);
+        String b = base();
+        boolean openAi = (b != null && b.regionMatches(true, 0, "https://api.openai.com/", 0, 23))
+                || modelName().regionMatches(true, 0, "gpt-6", 0, 5);
+        out.put(openAi ? "max_completion_tokens" : "max_tokens", 4000);
         List<String> headers = new ArrayList<String>();
         headers.add("Authorization: Bearer " + key);
         headers.add("Content-Type: application/json");
