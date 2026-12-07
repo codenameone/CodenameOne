@@ -18,6 +18,7 @@ name: Scaffolding artifact integrity
 # templates and the test harness itself.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [ master ]
     paths:
       - 'maven/cn1app-archetype/src/main/resources/archetype-resources/common/codenameone_settings.properties'
@@ -55,13 +56,14 @@ jobs:
   # fail as a whole, so nothing here runs until Golden capture
   # (golden-capture.yml) has committed them.
   golden-plan:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/golden-plan.yml
     permissions:
       contents: read
 
   scaffolding-integrity:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     runs-on: ubuntu-24.04
     # 10 rather than 5, for the reason identity-stack's sample-secrets job
     # carries: checking out a repository this size can take three minutes on its

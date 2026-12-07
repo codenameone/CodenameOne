@@ -12,6 +12,7 @@ on:
   schedule:
     - cron: '11 0 * * *'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches:
       - master
     paths:
@@ -34,13 +35,14 @@ concurrency:
 
 jobs:
   golden-plan:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/golden-plan.yml
     permissions:
       contents: read
 
   designimport:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     container: ghcr.io/codenameone/codenameone/pr-ci-container:latest

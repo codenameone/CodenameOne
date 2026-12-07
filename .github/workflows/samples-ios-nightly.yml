@@ -25,6 +25,7 @@ on:
     - cron: '11 0 * * *'
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/samples-ios-nightly.yml'
       - 'scripts/ci/build-sample-ios-simulator.sh'
@@ -41,17 +42,18 @@ jobs:
   # fail as a whole, so nothing here runs until Golden capture
   # (golden-capture.yml) has committed them.
   golden-plan:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/golden-plan.yml
     permissions:
       contents: read
 
   build-ios-port:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     uses: ./.github/workflows/_build-ios-port.yml
 
   ios:
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     name: iOS builds (${{ matrix.shard }})
     needs: [golden-plan, build-ios-port]
     runs-on: xcode-27
