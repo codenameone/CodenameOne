@@ -70,6 +70,13 @@ public class MetadataInitMojo extends AbstractCN1Mojo {
                 File shotsDir = new File(new File(localeDir, "screenshots"), type);
                 mkdirs(shotsDir);
                 writeIfMissing(new File(shotsDir, ".gitkeep"), "");
+                if (!apple) {
+                    // Play requires a 1024x500 feature graphic; the cloud passes the folder
+                    // name through as the listing image type, like phoneScreenshots.
+                    File feature = new File(new File(localeDir, "screenshots"), "featureGraphic");
+                    mkdirs(feature);
+                    writeIfMissing(new File(feature, ".gitkeep"), "");
+                }
             }
         } catch (IOException e) {
             throw new MojoExecutionException("Could not scaffold metadata folder under " + dir, e);
@@ -101,7 +108,9 @@ public class MetadataInitMojo extends AbstractCN1Mojo {
                 + "  fields : name, subtitle, description, keywords (apple), promotional_text (apple),\n"
                 + "           whats_new, marketing_url, support_url, privacy_url\n"
                 + "  screenshots type: Apple screenshotDisplayType (e.g. APP_IPHONE_67) /\n"
-                + "                    Google imageType (e.g. phoneScreenshots)\n\n"
+                + "                    Google imageType (e.g. phoneScreenshots, featureGraphic)\n\n"
+                + "Agents: .agent-skills/codename-one/references/store-launch.md renders the images\n"
+                + "(tools/PromoImage.java) and checks this folder (tools/ListingCopy.java).\n\n"
                 + "Empty files are ignored (the store keeps its current value). Optional store-level\n"
                 + "files: primary_locale.txt, primary_category.txt, secondary_category.txt (apple).\n"
                 + "Push with: mvn cn1:metadata-push\n";

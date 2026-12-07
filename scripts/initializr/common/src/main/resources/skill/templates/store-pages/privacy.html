@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="{{LANG}}" dir="{{DIR}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy - {{APP_NAME}}</title>
+<!-- Template from the Codename One agent skill (templates/store-pages). Replace every
+     {{PLACEHOLDER}}, delete sections that do not apply, and have the result reviewed:
+     this is a starting point, not legal advice. -->
+<style>
+  :root { color-scheme: light dark; --fg: #1a1a1a; --bg: #ffffff; --muted: #5b6270; --accent: {{ACCENT}}; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #ececf1; --bg: #121317; --muted: #a3a9b6; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 1.8em; line-height: 1.2; margin: 0 0 4px; }
+  h2 { font-size: 1.15em; margin: 2em 0 0.4em; }
+  .meta { color: var(--muted); margin: 0 0 2em; }
+  a { color: var(--accent); }
+  li { margin: 0.3em 0; }
+  .card { border: 1px solid color-mix(in srgb, var(--fg) 15%, transparent); border-radius: 12px; padding: 16px 20px; margin: 1.5em 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>Privacy Policy</h1>
+<p class="meta">{{APP_NAME}} by {{DEVELOPER}} &middot; Effective {{EFFECTIVE_DATE}}</p>
+
+<p>This policy explains what {{APP_NAME}} collects, why, who it is shared with and how
+you can have it deleted. If something here is unclear, write to
+<a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>.</p>
+
+<h2>What we collect and why</h2>
+<!-- One item per data category the app touches. StoreAudit's "Uses:" line lists the
+     device capabilities (camera, location, contacts, microphone, health, ...); each one
+     the app uses must appear here with its purpose. Match the App Store privacy label
+     and the Google Play Data safety form exactly. -->
+<ul>
+  {{DATA_ITEMS}}
+  <!-- e.g. <li><strong>Location</strong>, while you use the app, to find rides near you. Not stored after the ride.</li> -->
+</ul>
+
+<h2>What we do not do</h2>
+<ul>
+  <li>We do not sell your personal data.</li>
+  <li>We do not track you across other companies' apps or websites.</li>
+  <!-- Remove any line that is not true. -->
+</ul>
+
+<h2>Who we share it with</h2>
+<!-- Every third-party SDK or service that receives user data: analytics, crash
+     reporting, ads, payments, cloud AI. Name it and say what it receives. -->
+<ul>
+  {{THIRD_PARTIES}}
+</ul>
+
+<h2>How long we keep it</h2>
+<p>{{RETENTION}}</p>
+
+<h2>Your choices and rights</h2>
+<ul>
+  <li>You can see, correct or export your data by writing to <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a>.</li>
+  <li>You can delete your account and its data at any time: see <a href="{{DELETE_URL}}">Delete your account</a>.</li>
+  <li>You can turn off permissions such as location or notifications in your device settings.</li>
+</ul>
+
+<h2>Children</h2>
+<p>{{APP_NAME}} is not directed at children under {{MIN_AGE}}, and we do not knowingly collect their data.</p>
+
+<h2>Changes</h2>
+<p>We will post any change to this policy on this page and update the date above.</p>
+
+<h2>Contact</h2>
+<p>{{DEVELOPER}}, {{POSTAL_ADDRESS}} &middot; <a href="mailto:{{CONTACT_EMAIL}}">{{CONTACT_EMAIL}}</a></p>
+</main>
+</body>
+</html>

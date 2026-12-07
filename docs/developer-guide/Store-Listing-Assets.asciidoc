@@ -1,0 +1,204 @@
+[[store-listing-assets]]
+== Store Screenshots, Promo Images and Listing Copy
+
+A store listing sells the app before anyone installs it. Most people decide from
+the first three screenshots in a search result, at a size where only a short
+caption is readable, and from the title and subtitle beside them. Making those
+well takes a storyboard, real screens of the app in every language it speaks,
+device frames at the exact pixel sizes each store slot takes, a feature graphic
+for Google Play, and listing text inside each field's limit.
+
+Every Codename One project ships the tools for this in its agent skill
+(`.agent-skills/codename-one/`). An AI coding agent follows
+`references/store-launch.md` from a brief to a finished listing, and stops for
+your approval at the storyboard, at the images and at the text. The images come
+from deterministic, headless Java programs rather than an image generator: the
+same inputs always render the same pixels, so the agent can change one thing,
+render again and compare. The screens are real captures of your app, framed in
+the same device skins the simulator uses, including tablets and foldables.
+
+The listing then goes up with `mvn cn1:metadata-push`, described in
+<<app-store-submission>>. The build cloud applies it to App Store Connect and
+Google Play, so none of this needs a Mac.
+
+=== What the agent does
+
+Ask your agent to "prepare the store listing" or "make store screenshots". It
+works through these steps:
+
+. **Facts.** The app's promise, audience, core features, brand colours (from
+  `theme.css`) and the languages it ships (from its localization bundles).
+. **Storyboard.** Five to eight slides in the order a reader should see them, the
+  main story in the first three. Each slide names a screen to capture, a caption
+  of two to five words with one highlighted word, and a layout. It waits for
+  your approval of `store/storyboard.json`.
+. **Capture.** It runs the app in the hidden simulator in the skin it will
+  frame with, once per language, and captures each screen with `tools/Sim.java`.
+. **Compose.** `tools/PromoImage.java storyboard` renders every slide for every
+  language and every store slot into `cn1-metadata/`, plus a contact sheet and a
+  search-result preview per set. The agent reviews them against a checklist,
+  adjusts, renders again, then shows you the sheets and waits for approval.
+. **Copy.** It writes the title, subtitle, keywords, description and release
+  notes per language, checks them with `tools/ListingCopy.java` and waits for
+  your approval.
+. **Pages.** It fills the privacy policy, support and account-deletion page
+  templates in `templates/store-pages/` if you have none.
+. **Gate.** `tools/StoreAudit.java` and `ListingCopy` must pass. It pushes
+  only after you say yes.
+
+=== Layouts
+
+`PromoImage` draws the background, the caption with its highlighted word and one
+or more devices. The layout decides how the devices sit:
+
+[cols="1,3",options="header"]
+|===
+|Layout |What it draws
+|`single` |One upright device, centred.
+|`bleed` |One large device that runs off the bottom edge, so the screen gets most of the image.
+|`tilt` |One device turned in 3D.
+|`perspective` |One device turned further, as if lying on a table.
+|`duo` |Two overlapping devices, for a before and after or two related screens.
+|`fan` |Three devices fanned out, for variants such as light and dark themes.
+|`hero` |One large device with a small second one in front.
+|`fold-half` |A foldable bent along its hinge.
+|`fold-pair` |A foldable open beside its closed cover screen.
+|`screen` |The screen alone with rounded corners and no frame.
+|===
+
+This set was rendered from the Wayline sample's own screenshots. The background
+runs across the whole set, so the images read as one strip in the store:
+
+image::img/store-assets-phone-set.png["Six Google Play screenshots of the Wayline sample using the bleed and tilt and hero and duo and fan and perspective layouts",scaledwidth=90%]
+
+A tablet set can tell a different story from the phone set. Bazaar's tablet set
+shows the merchant side, with one slide on a foldable:
+
+image::img/store-assets-tablet-set.png["Four landscape tablet screenshots of the Bazaar sample including an orders screen on a foldable bent along its hinge",scaledwidth=90%]
+
+`fold-pair` shows what a foldable gives the user: the open screen and the cover
+screen side by side.
+
+image::img/store-assets-fold-pair.png["A foldable open on the Bazaar orders screen beside its cover screen showing an order being tracked",scaledwidth=70%]
+
+=== Device skins are the frames
+
+The frames are Codename One simulator skins: any `.skin` file, the ones the
+simulator downloads to `~/.codenameone`, or one made with `tools/SkinTool.java`
+from its device database or from a size you give it. A capture made in the same
+skin fits its screen exactly. A capture of another shape is cropped with a
+warning and never stretched.
+
+Two rules keep the images honest. Use an Android frame in the Google Play set
+and an iPhone or iPad frame in the App Store set, because Apple rejects images
+that show another platform's device. And match the frame to the capture: a
+screen captured with no notch or camera hole goes in a skin made with
+`--cutout none`, or the cutout covers the screen's title.
+
+=== The storyboard file
+
+`store/storyboard.json` describes the whole set. This is an abridged copy of
+the Bazaar sample's, with shorter paths:
+
+[source,json]
+----
+{
+  "app": "Bazaar",
+  "metadata": "../common/cn1-metadata",
+  "style": { "bg": ["17123f", "5b4ce0"], "accent": "ffd23f", "panorama": true },
+  "locales": { "en-US": {} },
+  "targets": [
+    { "size": "apple-iphone", "skin": "skins/phone-ios.skin" },
+    { "size": "google-phone", "skin": "skins/phone-android.skin" },
+    { "size": "google-tablet-10-landscape", "skin": "skins/tablet-android.skin" }
+  ],
+  "slides": [
+    { "only": ["apple-iphone", "google-phone"], "layout": "bleed",
+      "screen": "shots/home-phone.png",
+      "caption": { "en-US": "Shop *independent* stores" } },
+    { "only": ["google-tablet-10-landscape"], "layout": "fold-half",
+      "skin": "skins/foldable.skin", "screen": "shots/orders-tablet.png",
+      "caption": { "en-US": "Orders on a *foldable*" } }
+  ],
+  "featureGraphic": { "icon": "../common/icon.png",
+                      "tagline": { "en-US": "Independent stores, one app" },
+                      "screen": "shots/home-phone.png" }
+}
+----
+
+`targets` lists the store slots to fill, each with its exact pixel size. Run
+`java tools/PromoImage.java sizes` for the list. `only` limits a slide to some
+slots, and `locales` limits it to some languages. A slide's `skin` wins over the
+slot's, so the foldable slide gets its own frame. `--only 3` renders a single
+slide while you work on it.
+
+=== Languages and right-to-left
+
+Each language gets its own captures of the running app, not the English screens
+with a translated caption. The agent restarts the simulator in each language,
+with a fresh home directory so that a language chosen earlier in the app's own
+settings doesn't override the device locale. Captions in a right-to-left
+language are laid out right to left and the composition mirrors:
+
+image::img/store-assets-rtl-set.png["Three Hebrew App Store screenshots of Wayline with right to left captions over screens captured in Hebrew",scaledwidth=60%]
+
+=== Checks that run on every image
+
+`PromoImage` warns when a caption has more than five words or no highlighted
+word, when it would be under about nine pixels tall at search-result size,
+when the largest screen covers less than 18% of the image, and when a capture
+had to be cropped. Every image it writes is opaque and exactly the slot's size,
+which `tools/StoreScreenshots.java --check` confirms.
+
+The search preview shows the first three images at the size a search result
+uses, which is where most readers decide:
+
+image::img/store-assets-search-preview.png["The first three Wayline screenshots at App Store search result size",scaledwidth=60%]
+
+=== Feature graphic
+
+Google Play needs a 1024 by 500 feature graphic. The storyboard's
+`featureGraphic` entry renders one per language from the icon, the app name, a
+tagline and an optional framed screen, into
+`cn1-metadata/google/<locale>/screenshots/featureGraphic/1.png`, where
+`metadata-push` uploads it:
+
+image::img/store-assets-feature-graphic.png["The Wayline feature graphic with the icon and app name and tagline beside a tilted phone",scaledwidth=70%]
+
+=== Listing copy
+
+`references/aso-copy.md` tells the agent how to write each field, and
+`ListingCopy` checks the result in `cn1-metadata/` before a push:
+
+[source,bash]
+----
+java .agent-skills/codename-one/tools/ListingCopy.java
+# == apple/en-US (primary)
+#   App name              19/30   [#############.......]
+#   Subtitle              27/30   [##################..]
+#   Keywords              81/100  bytes [################....]
+#   Promotional text      61/170  [#######.............]
+# ...
+# 0 error(s), 0 warning(s)
+----
+
+It fails on a field over its limit, on a URL that isn't `https`, on images of
+the wrong size or with an alpha channel, and on too few or too many screenshots
+in a slot. It warns about ranking and price words or emoji in a title, Apple
+keywords with spaces or that repeat words from the title or subtitle (Apple
+already indexes those), and keyword stuffing in a description.
+
+=== Try it on the samples
+
+The Wayline and Bazaar samples each carry a storyboard, skin list and listing
+text under `store/` and `common/cn1-metadata/`. This renders the full set and
+checks it:
+
+[source,bash]
+----
+scripts/store-assets-demo.sh wayline
+scripts/store-assets-demo.sh bazaar
+----
+
+The images land in each sample's `common/cn1-metadata`, and the contact sheets
+in `store/previews`.
