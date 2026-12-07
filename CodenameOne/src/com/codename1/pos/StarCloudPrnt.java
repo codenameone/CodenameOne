@@ -198,7 +198,7 @@ public class StarCloudPrnt implements ReceiptPrinter {
             Job[] next = new Job[cur.length - 1];
             int n = 0;
             for (Job o : cur) {
-                if (o != j && n < next.length) {
+                if (o != j && n < next.length) { // NOPMD CompareObjectsWithEquals - removing this exact job
                     next[n++] = o;
                 }
             }

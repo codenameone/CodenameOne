@@ -734,7 +734,7 @@ public class AdyenCloudTerminal extends PaymentTerminal {
 
     private static final class Factory implements com.codename1.payment.terminal.TerminalFactory {
         @Override
-        public com.codename1.payment.terminal.PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
+        public PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
             AdyenCloudTerminal t = new AdyenCloudTerminal(s.get("apiKey"), s.require("saleId"), s.require("poiId"));
             t.setLive(s.getBoolean("live", false));
             if (s.get("endpoint") != null) {

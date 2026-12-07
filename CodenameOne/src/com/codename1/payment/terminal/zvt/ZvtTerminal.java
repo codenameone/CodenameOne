@@ -832,12 +832,12 @@ public class ZvtTerminal extends PaymentTerminal {
 
     private static final class Factory implements com.codename1.payment.terminal.TerminalFactory {
         @Override
-        public com.codename1.payment.terminal.PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
-            com.codename1.io.link.ByteLink link;
+        public PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
+            ByteLink link;
             if (s.get("serial") != null) {
                 link = new com.codename1.io.link.SerialLink(s.get("serial"), s.getInt("baud", 9600));
             } else {
-                link = new com.codename1.io.link.TcpLink(s.require("host"), s.getInt("port", 20007));
+                link = new TcpLink(s.require("host"), s.getInt("port", 20007));
             }
             ZvtTerminal t = new ZvtTerminal(link, s.getInt("password", 0));
             t.setReceiptsToApp(s.getBoolean("receiptsToApp", false));

@@ -917,7 +917,7 @@ public class StripeReaderTerminal extends PaymentTerminal {
 
     private static final class Factory implements com.codename1.payment.terminal.TerminalFactory {
         @Override
-        public com.codename1.payment.terminal.PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
+        public PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
             StripeReaderTerminal t = new StripeReaderTerminal(s.require("readerId"), s.get("apiKey"));
             if (s.get("apiBase") != null) {
                 t.setApiBase(s.get("apiBase"));

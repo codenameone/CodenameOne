@@ -126,7 +126,7 @@ public final class ReceiptDocument {
     private int width = 42;
 
     /// Creates an empty receipt for paper 42 characters wide (80 mm).
-    public ReceiptDocument() {
+    public ReceiptDocument() { // NOPMD UnnecessaryConstructor - documents the default width
     }
 
     /// Sets the line width in characters, used by [#columns(String, String)]

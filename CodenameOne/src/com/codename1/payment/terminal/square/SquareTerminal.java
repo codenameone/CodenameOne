@@ -777,7 +777,7 @@ public class SquareTerminal extends PaymentTerminal {
 
     private static final class Factory implements com.codename1.payment.terminal.TerminalFactory {
         @Override
-        public com.codename1.payment.terminal.PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
+        public PaymentTerminal create(com.codename1.payment.terminal.TerminalSettings s) {
             SquareTerminal t = new SquareTerminal(s.require("deviceId"), s.get("accessToken"));
             t.setLive(s.getBoolean("live", false));
             return t;
