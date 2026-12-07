@@ -130,6 +130,16 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                     .requestMatchers(AntPathRequestMatcher.antMatcher("POST",
                             "/api/account/register")).permitAll()
+                    .requestMatchers(AntPathRequestMatcher.antMatcher("GET", "/api/network"),
+                            AntPathRequestMatcher.antMatcher("GET", "/api/feed/latest"),
+                            AntPathRequestMatcher.antMatcher("GET", "/api/feed/ranked"),
+                            AntPathRequestMatcher.antMatcher("GET", "/api/feed/user/**"),
+                            AntPathRequestMatcher.antMatcher("GET", "/api/feed/group/**"),
+                            AntPathRequestMatcher.antMatcher("GET", "/api/feed/tag/**"),
+                            AntPathRequestMatcher.antMatcher("GET", "/api/posts"),
+                            AntPathRequestMatcher.antMatcher("GET", "/api/posts/counts"),
+                            AntPathRequestMatcher.antMatcher("GET", "/api/posts/*/comments"),
+                            AntPathRequestMatcher.antMatcher("GET", "/api/media/**")).permitAll()
                     .requestMatchers("/api/moderation/**")
                             .hasAnyRole(Roles.MODERATOR, Roles.ADMIN)
                     .requestMatchers("/api/admin/**").hasRole(Roles.ADMIN)
