@@ -22,6 +22,8 @@ import com.codename1.io.rest.RestClients;
 import com.codenameone.examples.plaza.api.AccountApi;
 import com.codenameone.examples.plaza.api.AdminApi;
 import com.codenameone.examples.plaza.api.FeedApi;
+import com.codenameone.examples.plaza.api.ModerationApi;
+import com.codenameone.examples.plaza.api.NetworkAdminApi;
 import com.codenameone.examples.plaza.api.NetworkApi;
 import com.codenameone.examples.plaza.api.PostApi;
 import com.codenameone.examples.plaza.api.SocialApi;
@@ -39,6 +41,8 @@ public final class Api {
     private static PostApi post;
     private static SocialApi social;
     private static NetworkApi network;
+    private static NetworkAdminApi networkAdmin;
+    private static ModerationApi moderation;
 
     private Api() {
     }
@@ -50,6 +54,8 @@ public final class Api {
         post = RestClients.create(PostApi.class, baseUrl);
         social = RestClients.create(SocialApi.class, baseUrl);
         network = RestClients.create(NetworkApi.class, baseUrl);
+        networkAdmin = RestClients.create(NetworkAdminApi.class, baseUrl);
+        moderation = RestClients.create(ModerationApi.class, baseUrl);
     }
 
     public static AccountApi account() {
@@ -74,5 +80,13 @@ public final class Api {
 
     public static NetworkApi network() {
         return network;
+    }
+
+    public static NetworkAdminApi networkAdmin() {
+        return networkAdmin;
+    }
+
+    public static ModerationApi moderation() {
+        return moderation;
     }
 }

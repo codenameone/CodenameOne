@@ -67,9 +67,16 @@ public class AdminForm implements Nav.Home {
             public void flagged() {
                 UsersForm.show(form, UsersForm.FLAGGED);
             }
+
+            @Override
+            public void reports() {
+                ReportsForm.show(form);
+            }
         });
         menu.item(FontImage.MATERIAL_INSIGHTS, "Dashboard", "home", () -> { });
         menu.item(FontImage.MATERIAL_GROUP, "People", "users", () -> UsersForm.show(form, ""));
+        menu.item(FontImage.MATERIAL_FLAG, "Reports", "reports", () -> ReportsForm.show(form));
+        menu.item(FontImage.MATERIAL_TUNE, "Network", "network", () -> NetworkForm.show(form));
 
         // The bar a title bar would be, with the menu where the map screens
         // have it, and the mode said beside the title: an admin who also posts
@@ -91,6 +98,12 @@ public class AdminForm implements Nav.Home {
         manage.add(Ui.tap(Ui.row(FontImage.MATERIAL_GROUP, "People",
                 "Roles, flags, and blocking an account", null), "users",
                 e -> UsersForm.show(form, "")));
+        manage.add(Ui.tap(Ui.row(FontImage.MATERIAL_FLAG, "Reports",
+                "What people reported, to hide, restore or dismiss", null), "reports",
+                e -> ReportsForm.show(form)));
+        manage.add(Ui.tap(Ui.row(FontImage.MATERIAL_TUNE, "Network",
+                "Compose the network: post types, reactions, feed and rules", null), "network",
+                e -> NetworkForm.show(form)));
         page.add(manage);
 
         Container screen = new Container(new BorderLayout());
@@ -144,6 +157,10 @@ public class AdminForm implements Nav.Home {
     private void open(String place) {
         if ("users".equals(place)) {
             UsersForm.show(form, "");
+        } else if ("reports".equals(place)) {
+            ReportsForm.show(form);
+        } else if ("network".equals(place)) {
+            NetworkForm.show(form);
         }
     }
 }

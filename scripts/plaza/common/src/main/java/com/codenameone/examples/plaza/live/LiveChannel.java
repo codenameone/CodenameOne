@@ -107,6 +107,11 @@ public final class LiveChannel {
         listener = current;
     }
 
+    /// The screen that is listening now, or null.
+    public static Listener current() {
+        return listener;
+    }
+
     public static boolean connected() {
         return connected;
     }

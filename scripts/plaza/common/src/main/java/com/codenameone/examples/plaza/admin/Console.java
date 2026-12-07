@@ -63,9 +63,9 @@ final class Console {
 
     /// The places, in the order they are listed: an id, and what it is called.
     private static final String[][] PLACES = {
-        {HOME, "Dashboard"}, {"users", "People"}};
+        {HOME, "Dashboard"}, {"users", "People"}, {"reports", "Reports"}, {"network", "Network"}};
     private static final char[] ICONS = {FontImage.MATERIAL_INSIGHTS,
-        FontImage.MATERIAL_GROUP};
+        FontImage.MATERIAL_GROUP, FontImage.MATERIAL_FLAG, FontImage.MATERIAL_TUNE};
 
     /// The place that was open when the window stopped being wide, or the
     /// device was turned: where the console opens when it is wide again.
@@ -96,6 +96,11 @@ final class Console {
             public void flagged() {
                 mark("users");
                 UsersForm.show(panes, UsersForm.FLAGGED);
+            }
+
+            @Override
+            public void reports() {
+                go("reports");
             }
         });
         side = side();
@@ -157,6 +162,10 @@ final class Console {
         mark(id);
         if ("users".equals(id)) {
             UsersForm.show(panes, "");
+        } else if ("reports".equals(id)) {
+            ReportsForm.show(panes);
+        } else if ("network".equals(id)) {
+            NetworkForm.show(panes);
         } else {
             panes.clear();
             body.removeAll();

@@ -33,6 +33,7 @@ import com.codename1.ui.URLImage;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.plaf.RoundRectBorder;
 import com.codenameone.examples.plaza.api.CountsDto;
 import com.codenameone.examples.plaza.api.MediaDto;
 import com.codenameone.examples.plaza.api.NetworkDto;
@@ -67,14 +68,28 @@ public final class PostView extends Container {
     private final Mode mode;
     private final Host host;
     private final Container bar = new Container(new FlowLayout());
+    private final NetworkDto settings;
 
     /// @param width the width, in pixels, a picture may have
     public PostView(PostDto post, Mode mode, int width, Host host) {
+        this(post, mode, width, host, null);
+    }
+
+    /// The same, drawn from `settings` and not from the ones the app holds: the
+    /// network designer's preview of a draft.
+    public PostView(PostDto post, Mode mode, int width, Host host, NetworkDto settings) {
         super(BoxLayout.y());
         this.post = post;
         this.mode = mode;
         this.host = host;
+        this.settings = settings;
         setUIID(mode == Mode.CARD ? "WlPostCard" : "WlPost");
+        NetworkDto shape = settings();
+        if (mode == Mode.CARD && shape != null && shape.cornerRadius() > 0) {
+            // The network's corner radius, in sixths of a millimetre.
+            getAllStyles().setBorder(RoundRectBorder.create().cornerRadius(shape.cornerRadius() / 6f)
+                    .strokeColor(0xcfd4dc).strokeOpacity(140).stroke(0.2f, true));
+        }
         setName("post-" + post.id());
         add(header());
         if (post.title() != null && post.title().length() > 0) {
@@ -114,10 +129,14 @@ public final class PostView extends Container {
         return post;
     }
 
+    private NetworkDto settings() {
+        return settings != null ? settings : Network.get();
+    }
+
     /// Draws the bar again from the counts held now.
     public void bar() {
         bar.removeAll();
-        NetworkDto network = Network.get();
+        final NetworkDto network = settings();
         if (network == null) {
             return;
         }
@@ -150,7 +169,7 @@ public final class PostView extends Container {
             bar.add(action(on ? FontImage.MATERIAL_FAVORITE : FontImage.MATERIAL_FAVORITE_BORDER,
                     String.valueOf(PostCache.count(id, null)), "react", on, () -> react(kind)));
         }
-        if (Network.comments()) {
+        if (!"OFF".equals(network.comments())) {
             CountsDto counts = PostCache.counts(id);
             bar.add(action(FontImage.MATERIAL_CHAT_BUBBLE_OUTLINE,
                     String.valueOf(counts == null ? 0 : counts.comments()), "comments", false, () -> {
@@ -196,7 +215,7 @@ public final class PostView extends Container {
         button.setName(name + "-" + post.id());
         Ui.icon(button, icon, 3.6f);
         if (on) {
-            Network.accentText(button);
+            button.getAllStyles().setFgColor(Network.color(settings().accentColor(), Network.accent()));
         }
         button.addActionListener(e -> run.run());
         return button;
@@ -206,9 +225,19 @@ public final class PostView extends Container {
         final NetworkDto network = Network.get();
         List<String> labels = new ArrayList<String>();
         for (String kind : network.reactions()) {
-            labels.add(kind.length() == 0 ? kind : capital(kind));
+            labels.add(reactionName(kind));
         }
         Pick.show("React", labels, index -> react(network.reactions().get(index)));
+    }
+
+    /// What a reaction is called: its line in the bundle, or its own name.
+    static String reactionName(String kind) {
+        String key = "reaction." + kind;
+        String found = Lang.tr(key);
+        if (!key.equals(found)) {
+            return found;
+        }
+        return kind.length() == 0 ? kind : capital(kind);
     }
 
     private static String capital(String word) {
@@ -244,7 +273,7 @@ public final class PostView extends Container {
 
     private Container header() {
         Container who = new Container(new BorderLayout());
-        who.add(BorderLayout.WEST, Ui.avatar(post.authorName()));
+        who.add(BorderLayout.WEST, avatar());
         Container lines = new Container(BoxLayout.y());
         Label name = new Label(post.authorName() == null ? "" : post.authorName(), "WlRowTitle");
         name.setShouldLocalize(false);
@@ -259,6 +288,29 @@ public final class PostView extends Container {
         Button more = Ui.flat(FontImage.MATERIAL_MORE_HORIZ, "more-" + post.id(), e -> overflow());
         head.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(more));
         return head;
+    }
+
+    /// The author's picture when there is one, else their initials.
+    private Component avatar() {
+        String address = post.authorAvatar();
+        if (address == null || address.length() == 0) {
+            return Ui.avatar(post.authorName());
+        }
+        Label initials = Ui.avatar(post.authorName());
+        int side = Math.max(1, CN.convertToPixels(9f));
+        Image holder = Image.createImage(side, side, 0xffe6e9ee);
+        StringBuilder file = new StringBuilder("plaza-avatar-");
+        for (int iter = 0; iter < address.length(); iter++) {
+            char c = address.charAt(iter);
+            file.append(word(c) ? c : '_');
+        }
+        Label picture = new Label("", "WlAvatar");
+        picture.setShouldLocalize(false);
+        picture.setName("avatar-" + post.id());
+        picture.setIcon(URLImage.createToStorage(EncodedImage.createFromImage(holder, false),
+                file.toString(), address.startsWith("/") ? Session.serverUrl() + address : address,
+                URLImage.RESIZE_SCALE_TO_FILL));
+        return picture.getIcon() == null ? initials : picture;
     }
 
     private void overflow() {
@@ -343,7 +395,7 @@ public final class PostView extends Container {
         Button chip = new Button(mark + name, "WlTag");
         chip.setShouldLocalize(false);
         chip.setName("tag-" + mark + name);
-        Network.primaryText(chip);
+        chip.getAllStyles().setFgColor(Network.color(settings().primaryColor(), Network.primary()));
         chip.addActionListener(e -> {
             if ("#".equals(mark)) {
                 Links.tag(name);

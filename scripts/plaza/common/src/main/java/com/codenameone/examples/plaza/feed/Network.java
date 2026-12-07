@@ -68,6 +68,11 @@ public final class Network {
         }));
     }
 
+    /// Takes `published` as the settings held, as when an admin has just published them.
+    public static void set(NetworkDto published) {
+        current = published;
+    }
+
     /// Forgets the settings, as when the server changed.
     public static void forget() {
         current = null;

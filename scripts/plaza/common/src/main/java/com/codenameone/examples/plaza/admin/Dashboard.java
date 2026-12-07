@@ -54,10 +54,14 @@ final class Dashboard extends LiveChannel.Adapter {
     /// Where the things that want attention lead.
     interface Places {
         void flagged();
+
+        /// The open reports were asked for.
+        void reports();
     }
 
     private final boolean wide;
     private final Places places;
+    private int openReports;
     private final Container page;
     private final Container alerts = new Container(BoxLayout.y());
     private final StatRow numbers;
@@ -169,18 +173,31 @@ final class Dashboard extends LiveChannel.Adapter {
                 "reactionsToday");
         numbers.stat(String.valueOf(stats.openReports()), "Open reports", "openReports");
         numbers.stat(String.valueOf(stats.flaggedUsers()), "Flagged accounts", "flagged");
+        openReports = stats.openReports();
+        if (last != null) {
+            alerts(last);
+        }
         refresh();
     }
 
-    private void fill(StatsSeriesDto found) {
-        last = found;
+    private void alerts(StatsSeriesDto found) {
         alerts.removeAll();
+        if (openReports > 0) {
+            alerts.add(alert(FontImage.MATERIAL_OUTLINED_FLAG, openReports == 1
+                    ? Lang.tr("1 open report") : Lang.tr("{0} open reports",
+                            String.valueOf(openReports)), "alert-reports", places::reports));
+        }
         if (found.flaggedUsers() > 0) {
             alerts.add(alert(FontImage.MATERIAL_FLAG, found.flaggedUsers() == 1
                     ? Lang.tr("1 flagged account") : Lang.tr("{0} flagged accounts",
                             String.valueOf(found.flaggedUsers())), "alert-flagged",
                     places::flagged));
         }
+    }
+
+    private void fill(StatsSeriesDto found) {
+        last = found;
+        alerts(found);
         series.removeAll();
         int count = found.days() == null ? 0 : found.days().size();
         double[] posts = new double[count];

@@ -31,6 +31,9 @@ import com.codenameone.examples.plaza.api.NetworkDto;
 import com.codenameone.examples.plaza.live.LiveChannel;
 import com.codenameone.examples.plaza.net.Api;
 import com.codenameone.examples.plaza.ui.Layouts;
+import com.codenameone.examples.plaza.admin.ReportsForm;
+import com.codenameone.examples.plaza.api.UserDto;
+import com.codenameone.examples.plaza.net.Session;
 import com.codenameone.examples.plaza.ui.Menu;
 import com.codenameone.examples.plaza.ui.Nav;
 import com.codenameone.examples.plaza.ui.Ui;
@@ -119,6 +122,11 @@ public class FeedForm implements Nav.Home {
         }
         menu.item(FontImage.MATERIAL_NOTIFICATIONS, "Notifications", "notices",
                 () -> NotificationsForm.show(form));
+        // A moderator stays in the feed app; an admin has the console.
+        UserDto me = Session.user();
+        if (me != null && me.moderator() && !me.admin()) {
+            menu.item(FontImage.MATERIAL_FLAG, "Reports", "reports", () -> ReportsForm.show(form));
+        }
         if (network.saves()) {
             menu.item(FontImage.MATERIAL_BOOKMARK, "Saved", "saved",
                     () -> FeedScreen.show(form, "Saved", "Saved", FeedScreen.saved()));
