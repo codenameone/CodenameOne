@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-06T11:00:32Z",
-  "commit": "a279b7662bd7bc8ecdd46566cad9beb7b99dacda",
+  "generated_at": "2026-12-07T15:33:29Z",
+  "commit": "6e05aa328c90861694b023ef7639fc75b3eac865",
   "browsers": [
     {
       "id": "chromium",
