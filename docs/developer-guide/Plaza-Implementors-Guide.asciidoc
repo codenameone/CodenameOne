@@ -33,7 +33,7 @@ Publishing a version stores it and sends a frame on the live channel. Every app 
 
 A post is public, for followers or for friends, and may belong to a group. `Access` answers whether a reader may see it, with the reader's relationships looked up once per request:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../../scripts/plaza/backend/src/main/java/com/codenameone/examples/plaza/feed/Access.java[tag=plaza-can-see,indent=0]
 ----
@@ -55,7 +55,7 @@ Counts -- reactions, comments, reposts -- are a third, separate resource with a 
 
 One `HandlerInterceptor`, `FeedCaching`, sets `Cache-Control` on every response by path, so the endpoints stay ordinary implementations of the shared interfaces:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../../scripts/plaza/backend/src/main/java/com/codenameone/examples/plaza/web/FeedCaching.java[tag=plaza-cache-policies,indent=0]
 ----
@@ -72,7 +72,7 @@ Only public content is shared-cacheable. A post for followers or friends is fetc
 
 Following people means each reader's home feed is different, so it can't be shared. Plaza fans posts out on write into a per-reader inbox table, and reading a home feed is then one indexed query. An account with more followers than the network's `celebrityThreshold` is not fanned out -- one post would mean a million inserts -- and its posts are merged in when a follower reads instead:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../../scripts/plaza/backend/src/main/java/com/codenameone/examples/plaza/feed/Posts.java[tag=plaza-fan-out,indent=0]
 ----
