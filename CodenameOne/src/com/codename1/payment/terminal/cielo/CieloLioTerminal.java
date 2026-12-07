@@ -490,7 +490,12 @@ public class CieloLioTerminal extends PaymentTerminal {
         if (o instanceof Number) {
             // The parser reads JSON numbers as doubles; IDs and codes are integral.
             double d = ((Number) o).doubleValue();
-            return d == Math.floor(d) && Math.abs(d) < 1e15 ? String.valueOf((long) d) : String.valueOf(d);
+            // Above 2^53 the double has already lost digits: refuse it rather
+            // than hand back an ID that names another transaction.
+            if (Math.abs(d) >= 9007199254740992d) {
+                return null;
+            }
+            return d == Math.floor(d) ? String.valueOf((long) d) : String.valueOf(d);
         }
         return null;
     }

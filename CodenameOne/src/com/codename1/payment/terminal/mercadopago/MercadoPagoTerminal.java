@@ -376,6 +376,10 @@ public class MercadoPagoTerminal extends PaymentTerminal {
                             } else {
                                 answer.lost(new IOException("Mercado Pago answered HTTP " + status));
                             }
+                        } else if ((status < 200 || status >= 300) && attempt > 0) {
+                            // A retry refused (key in use, order already on the
+                            // terminal) says nothing about the first attempt.
+                            answer.lost(new IOException(errorMessage(json, status)));
                         } else if (status < 200 || status >= 300) {
                             answer.error(status, errorMessage(json, status));
                         } else {

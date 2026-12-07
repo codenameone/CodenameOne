@@ -314,12 +314,14 @@ public class StripeReaderTerminal extends PaymentTerminal {
         Object a = reader.get("action");
         if (!(a instanceof Map)) {
             // The action is cleared when it is canceled.
+            // The card may have been tapped as the cancel or timeout landed, and
+            // the action cleared since: the PaymentIntent decides.
             if (p.cancelRequested) {
-                finish(p, new TerminalResult(TerminalResult.Status.CANCELED, p.paymentIntentId, null));
+                confirmNotPaid(p, new TerminalResult(TerminalResult.Status.CANCELED, p.paymentIntentId, null));
                 return true;
             }
             if (p.timedOut) {
-                finish(p, new TerminalResult(TerminalResult.Status.FAILED, p.paymentIntentId,
+                confirmNotPaid(p, new TerminalResult(TerminalResult.Status.FAILED, p.paymentIntentId,
                         "The customer did not present a card in time"));
                 return true;
             }
@@ -375,6 +377,58 @@ public class StripeReaderTerminal extends PaymentTerminal {
             pi = ((Map<?, ?>) pi).get("id");
         }
         return pi == null || pi.equals(p.paymentIntentId);
+    }
+
+    /// Reports `notPaid` only once the PaymentIntent shows no money moved; an
+    /// approved intent reports the approval, and anything else is unknown.
+    private void confirmNotPaid(final Payment p, final TerminalResult notPaid) {
+        transport.send("GET", apiBase + "/v1/payment_intents/" + Util.encodeUrl(p.paymentIntentId)
+                + "?expand%5B%5D=latest_charge", headers(), null, null, new ConfirmNotPaid(this, p, notPaid));
+    }
+
+    private static final class ConfirmNotPaid implements TerminalTransport.Callback {
+        private final StripeReaderTerminal t;
+        private final Payment p;
+        private final TerminalResult notPaid;
+
+        ConfirmNotPaid(StripeReaderTerminal t, Payment p, TerminalResult notPaid) {
+            this.t = t;
+            this.p = p;
+            this.notPaid = notPaid;
+        }
+
+        @Override
+        public void onResponse(int status, String body) {
+            Map<String, Object> pi = null;
+            if (status >= 200 && status < 300) {
+                try {
+                    pi = JSONParser.parseJSON(body == null ? "{}" : body);
+                } catch (IOException e) {
+                    pi = null;
+                }
+            }
+            String s = pi == null ? null : string(pi.get("status"));
+            if ("succeeded".equals(s) || "requires_capture".equals(s)) {
+                TerminalResult r = paymentIntentResult(pi);
+                t.finish(p, r != null && r.isApproved() ? r
+                        : new TerminalResult.Builder(TerminalResult.Status.APPROVED)
+                                .transactionId(p.paymentIntentId).reference(p.reference).build());
+            } else if ("canceled".equals(s) || "requires_payment_method".equals(s)
+                    || "requires_confirmation".equals(s) || "requires_action".equals(s)) {
+                t.finish(p, notPaid);
+            } else {
+                onError(new IOException("PaymentIntent status " + s + " (HTTP " + status + ")"));
+            }
+        }
+
+        @Override
+        public void onError(Throwable error) {
+            TerminalOutcomeUnknownException e = new TerminalOutcomeUnknownException("The reader stopped but"
+                    + " PaymentIntent " + p.paymentIntentId + " could not be confirmed; check it before"
+                    + " charging again", p.paymentIntentId);
+            e.initCause(error);
+            t.fail(p, e);
+        }
     }
 
     /// The reader approved: reads the PaymentIntent for the amounts and the

@@ -195,4 +195,12 @@ class VivaTerminalTest extends UITestBase {
         assertThrows(RuntimeException.class, () -> TerminalRegistry.create("viva",
                 new TerminalSettings().set("terminalId", "1")));
     }
+
+    @Test
+    void aSessionWithoutAVerdictIsNotADecline() {
+        assertFalse(VivaTerminal.isFinished(new java.util.HashMap<String, Object>()));
+        java.util.Map<String, Object> m = new java.util.HashMap<String, Object>();
+        m.put("success", "false");
+        assertTrue(VivaTerminal.isFinished(m));
+    }
 }

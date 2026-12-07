@@ -202,8 +202,8 @@ public class HelcimTerminal extends PaymentTerminal {
             s.giveUpAt = System.currentTimeMillis() + maxWait;
             s.accepted = true;
             schedulePoll(s);
-        } else if (status >= 500) {
-            // Helcim documents 500 as an unknown error while processing the
+        } else if (status >= 500 || status == 408) {
+            // 408 can come from an intermediary after forwarding. Helcim documents 500 as an unknown error while processing the
             // request, which may already have reached the device.
             fail(s, new TerminalOutcomeUnknownException("Helcim answered HTTP " + status + "; check invoice "
                     + s.invoice + " before charging again", s.invoice));
@@ -470,6 +470,7 @@ public class HelcimTerminal extends PaymentTerminal {
         Object amount = tx.get("amount");
         String currency = string(tx.get("currency"));
         if (amount instanceof Number && currency != null) {
+            // Helcim's terminals take CAD and USD only, both with two decimals.
             b.amount(Math.round(((Number) amount).doubleValue() * 100), currency);
         }
         CardReceipt r = new CardReceipt();

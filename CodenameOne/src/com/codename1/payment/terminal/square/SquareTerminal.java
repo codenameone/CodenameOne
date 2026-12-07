@@ -208,7 +208,9 @@ public class SquareTerminal extends PaymentTerminal {
                 Map<String, Object> co = map(json.get("checkout"));
                 String id = co == null ? null : string(co.get("id"));
                 if (id == null) {
-                    fail(c, new IOException("Square answered no checkout ID"));
+                    // Accepted, so the checkout may be live on the device.
+                    fail(c, new TerminalOutcomeUnknownException("Square accepted the checkout but answered no"
+                            + " checkout ID. Check the device before charging again", null));
                     return;
                 }
                 c.checkoutId = id;
@@ -504,6 +506,10 @@ public class SquareTerminal extends PaymentTerminal {
                         }
                         if (status == 429 || status >= 500) {
                             answer.lost(new IOException("Square answered HTTP " + status));
+                        } else if ((status < 200 || status >= 300) && attempt > 0 && "POST".equals(method)) {
+                            // A retried POST refused (idempotency key in use, device
+                            // busy with it) says nothing about the first attempt.
+                            answer.lost(new IOException(errorMessage(json, status)));
                         } else if (status < 200 || status >= 300) {
                             answer.error(status, errorMessage(json, status));
                         } else {

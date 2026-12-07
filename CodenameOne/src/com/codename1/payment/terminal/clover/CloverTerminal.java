@@ -335,7 +335,12 @@ public class CloverTerminal extends PaymentTerminal {
                     public void onResponse(int status, String text) {
                         Map<String, Object> json = parse(text);
                         if (status == 200 && json != null) {
-                            out.complete(answer(kind, json, paymentId));
+                            TerminalResult r = answer(kind, json, paymentId);
+                            if (r == null) {
+                                lost(out, paymentId);
+                            } else {
+                                out.complete(r);
+                            }
                         } else if (status == 209) {
                             out.complete(new TerminalResult.Builder(TerminalResult.Status.CANCELED)
                                     .transactionId(paymentId).message("Canceled").build());
@@ -358,7 +363,8 @@ public class CloverTerminal extends PaymentTerminal {
     /// True for the answers Clover documents as "do not repeat" refusals,
     /// where the device did not carry the operation out.
     private static boolean refused(int status) {
-        return (status >= 400 && status < 500) || status == 501 || status == 503;
+        // 408 is excluded: an intermediary can answer it after forwarding.
+        return (status >= 400 && status < 500 && status != 408) || status == 501 || status == 503;
     }
 
     private static void lost(AsyncResource<TerminalResult> out, String paymentId) {
@@ -366,13 +372,15 @@ public class CloverTerminal extends PaymentTerminal {
                 + " before retrying", paymentId));
     }
 
-    /// Reads a 200 answer to a capture, void or refund. Package-private for
-    /// the tests.
+    /// Reads a 200 answer to a capture, void or refund; null when a refund
+    /// answer carries no refund, so the outcome is unknown. Package-private
+    /// for the tests.
     static TerminalResult answer(Kind kind, Map<String, Object> json, String paymentId) {
         if (kind == Kind.REFUND) {
             Map<String, Object> refund = map(json.get("refund"));
             if (refund == null) {
-                return new TerminalResult.Builder(TerminalResult.Status.APPROVED).transactionId(paymentId).build();
+                // No refund object: whether it was issued is not known.
+                return null;
             }
             Object voided = refund.get("voided");
             if (Boolean.TRUE.equals(voided) || "true".equals(String.valueOf(voided))) {

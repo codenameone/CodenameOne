@@ -407,7 +407,10 @@ public class ZvtTerminal extends PaymentTerminal {
         long deadline = System.currentTimeMillis() + cardTimeout;
         while (true) {
             if (abortRequested.getAndSet(false)) {
-                send(new Apdu(0x06, 0xB0, null), true);
+                // No ACK wait: the terminal may be sending an APDU (the 06 0F
+                // completion) right now, and waiting would swallow it. The
+                // ACK is skipped by the frame reader like any stray byte.
+                send(new Apdu(0x06, 0xB0, null), false);
             }
             Apdu m = receive(500);
             if (m == null) {

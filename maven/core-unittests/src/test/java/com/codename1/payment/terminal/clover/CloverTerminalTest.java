@@ -212,4 +212,9 @@ class CloverTerminalTest extends UITestBase {
             }
         }
     }
+
+    @Test
+    void aRefundAnswerWithoutARefundIsUnknown() {
+        assertNull(CloverTerminal.answer(CloverTerminal.Kind.REFUND, new java.util.HashMap<String, Object>(), "P1"));
+    }
 }

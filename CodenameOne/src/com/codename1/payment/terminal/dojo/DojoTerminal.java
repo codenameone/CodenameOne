@@ -802,6 +802,11 @@ public class DojoTerminal extends PaymentTerminal {
             }
             if (status == 429 || status >= 500) {
                 answer.lost(new IOException("Dojo answered HTTP " + status));
+            } else if ((status < 200 || status >= 300) && "POST".equals(method) && retries < RETRIES
+                    && (idempotencyKey != null || "/payment-intents".equals(path))) {
+                // A retried POST refused (key in use) says nothing about the
+                // first attempt, which may have gone through.
+                answer.lost(new IOException(errorMessage(json, status)));
             } else if (status < 200 || status >= 300) {
                 answer.error(status, errorMessage(json, status));
             } else {

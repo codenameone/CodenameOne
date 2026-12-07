@@ -323,9 +323,10 @@ public class MonerisTerminal extends PaymentTerminal {
             schedulePoll(op);
         } else if (ok && r != null && "true".equals(string(r.get("completed")))) {
             complete(op, r, json);
-        } else if (attempt > 0 && duplicate) {
-            // A duplicate of a request whose first answer was lost, with no
-            // receipt URL to follow: it is on the terminal.
+        } else if (attempt > 0 || (ok && r == null)) {
+            // A retry of a request whose first answer was lost: whatever it
+            // says (duplicate, terminal busy), the first one may be running
+            // on the terminal. An accepted answer we cannot read is the same.
             unknown(op, null);
         } else {
             // Validation failed (bad parameter, terminal busy): the terminal

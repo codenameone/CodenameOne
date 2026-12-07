@@ -143,12 +143,28 @@ class StripeReaderTerminalTest extends UITestBase {
         ScriptedTransport t = new ScriptedTransport()
                 .answer(200, "{\"action\":{\"status\":\"in_progress\"}}")
                 .answer(200, "{}")
-                .answer(200, "{\"action\":null}");
+                .answer(200, "{\"action\":null}")
+                .answer(200, "{\"id\":\"pi_9\",\"status\":\"requires_payment_method\"}");
         Immediate term = new Immediate(t);
         term.setMaxWait(-1);
         TerminalResult r = await(term.collect(
                 new TerminalPaymentRequest(450, "USD").setProviderReference("pi_9")));
         assertEquals(TerminalResult.Status.FAILED, r.getStatus());
+    }
+
+    @Test
+    void aTimeoutRacedByATapReportsTheApproval() {
+        ScriptedTransport t = new ScriptedTransport()
+                .answer(200, "{\"action\":{\"status\":\"in_progress\"}}")
+                .answer(200, "{}")
+                .answer(200, "{\"action\":null}")
+                .answer(200, "{\"id\":\"pi_9\",\"status\":\"succeeded\",\"amount_received\":450,"
+                        + "\"currency\":\"usd\"}");
+        Immediate term = new Immediate(t);
+        term.setMaxWait(-1);
+        TerminalResult r = await(term.collect(
+                new TerminalPaymentRequest(450, "USD").setProviderReference("pi_9")));
+        assertTrue(r.isApproved(), String.valueOf(r));
     }
 
     @Test
@@ -245,6 +261,7 @@ class StripeReaderTerminalTest extends UITestBase {
     @Test
     void cancelWithTheActionClearedIsCanceled() {
         StripeReaderTerminal term = new StripeReaderTerminal("tmr_1", null);
+        term.setTransport(new ScriptedTransport().answer(200, "{\"status\":\"canceled\"}"));
         StripeReaderTerminal.Payment p = new StripeReaderTerminal.Payment(
                 new AsyncResource<TerminalResult>(), Long.MAX_VALUE);
         p.cancelRequested = true;

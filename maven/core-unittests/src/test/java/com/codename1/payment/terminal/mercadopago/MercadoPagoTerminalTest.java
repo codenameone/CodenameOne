@@ -213,4 +213,12 @@ class MercadoPagoTerminalTest extends UITestBase {
         p.lookup("ORD1");
         assertEquals("https://pos.example.com/mp/v1/orders/ORD1", t.sent.get(0).url);
     }
+
+    @Test
+    void aRefusedRetryIsUnknownNotAFailure() {
+        ScriptedTransport t = new ScriptedTransport().drop()
+                .answer(409, "{\"message\":\"idempotency key already in use\"}");
+        Throwable e = failure(immediate(t).collect(new TerminalPaymentRequest(100, "ARS")));
+        assertTrue(e instanceof TerminalOutcomeUnknownException, String.valueOf(e));
+    }
 }

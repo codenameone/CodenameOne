@@ -170,8 +170,13 @@ public final class TapToPayCallbacks {
                         p.out.error(new TerminalOutcomeUnknownException(
                                 message == null ? "The payment's outcome is unknown" : message, transactionId));
                         return;
-                    default:
+                    case STATUS_ERROR:
                         p.out.error(new IOException(message == null ? "Tap to Pay failed" : message));
+                        return;
+                    default:
+                        // A status this version does not know may be an approval.
+                        p.out.error(new TerminalOutcomeUnknownException("Tap to Pay answered status " + status
+                                + (message == null ? "" : ": " + message), transactionId));
                         return;
                 }
                 p.out.complete(new TerminalResult.Builder(s).transactionId(transactionId).message(message)

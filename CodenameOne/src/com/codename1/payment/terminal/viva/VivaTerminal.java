@@ -255,7 +255,7 @@ public class VivaTerminal extends PaymentTerminal {
             @Override
             public void onResponse(int status, String body) {
                 Map<String, Object> json = status == 200 ? parse(body) : null;
-                if (json == null) {
+                if (json == null || !isFinished(json)) {
                     out.error(new IOException("Viva has no finished session " + reference + " (HTTP " + status + ")"));
                 } else {
                     out.complete(sessionResult(json, null));
@@ -397,7 +397,9 @@ public class VivaTerminal extends PaymentTerminal {
                 // 404 can mean the session is not readable yet; neither
                 // proves anything, so polling goes on until the deadline.
                 Map<String, Object> json = status == 200 ? parse(body) : null;
-                if (json == null) {
+                if (json == null || !isFinished(json)) {
+                    // Also a 200 without a verdict (an error object, a proxy
+                    // page): not a decline.
                     schedulePoll(s);
                 } else {
                     finish(s, sessionResult(json, s.reference));
@@ -423,6 +425,12 @@ public class VivaTerminal extends PaymentTerminal {
     /// - `task`: what to run
     protected void schedule(int delay, Runnable task) {
         CN.setTimeout(delay, task);
+    }
+
+    /// True when a session answer carries a verdict: `success` is a boolean.
+    static boolean isFinished(Map<String, Object> session) {
+        Object v = session.get("success");
+        return v instanceof Boolean || "true".equals(v) || "false".equals(v);
     }
 
     /// Maps a finished Viva session. Package-private for the tests.

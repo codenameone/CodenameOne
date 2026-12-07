@@ -194,4 +194,13 @@ class MonerisTerminalTest extends UITestBase {
         assertThrows(RuntimeException.class, () -> TerminalRegistry.create("moneris",
                 new TerminalSettings().set("storeId", "1")));
     }
+
+    @Test
+    void aRefusedRetryIsUnknownNotAFailure() {
+        // The first attempt's answer was lost and it may be running on the PIN pad.
+        ScriptedTransport t = new ScriptedTransport().drop()
+                .answer(200, "{\"receipt\":{\"statusCode\":\"5310\",\"status\":\"Terminal busy\"}}");
+        Throwable e = failure(immediate(t).collect(new TerminalPaymentRequest(100, "CAD")));
+        assertTrue(e instanceof TerminalOutcomeUnknownException, String.valueOf(e));
+    }
 }
