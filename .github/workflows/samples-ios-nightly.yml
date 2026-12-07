@@ -67,7 +67,7 @@ jobs:
           - shard: a
             samples: ' parley savor dash pulse bastion fieldline lingo papercut ledge '
           - shard: b
-            samples: ' wayline reel splat slate skirmish bazaar '
+            samples: ' wayline reel splat slate skirmish bazaar plaza '
     steps:
       - uses: actions/checkout@v6
 
@@ -171,6 +171,10 @@ jobs:
       - name: 'iOS: wayline'
         if: ${{ !cancelled() && contains(matrix.samples, ' wayline ') }}
         run: scripts/ci/build-sample-ios-simulator.sh scripts/wayline
+        timeout-minutes: 45
+      - name: 'iOS: plaza'
+        if: ${{ !cancelled() && contains(matrix.samples, ' plaza ') }}
+        run: scripts/ci/build-sample-ios-simulator.sh scripts/plaza
         timeout-minutes: 45
       - name: 'iOS: reel'
         if: ${{ !cancelled() && contains(matrix.samples, ' reel ') }}
