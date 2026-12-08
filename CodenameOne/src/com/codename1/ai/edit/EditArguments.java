@@ -106,9 +106,27 @@ public final class EditArguments {
         }
         String s = String.valueOf(v).trim();
         if (s.endsWith("%")) {
+            if (!isFraction(name)) {
+                // "width=50%" means half the canvas to a person but would silently become 0.5
+                // pixels here, so a percentage is refused for anything that is not a fraction.
+                throw new IllegalArgumentException(name + " takes a plain number, not a percentage");
+            }
             return parse(name, s.substring(0, s.length() - 1)) / 100.0;
         }
         return parse(name, s);
+    }
+
+    private static boolean isFraction(String name) {
+        if ("opacity".equals(name) || "volume".equals(name) || "threshold".equals(name)
+                || "scale".equals(name)) {
+            return true;
+        }
+        for (String k : EditOperations.ADJUSTMENTS) {
+            if (k.equals(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// A numeric argument that must be present.

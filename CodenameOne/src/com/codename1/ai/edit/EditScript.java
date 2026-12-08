@@ -111,6 +111,19 @@ public final class EditScript {
     ///
     /// - `name`: the operation
     /// - `args`: its arguments
+    private static boolean needsQuotes(String v) {
+        if (v.length() == 0) {
+            return true;
+        }
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c <= ' ' || c == '"' || c == '=') {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static String format(String name, Map<String, Object> args) {
         StringBuilder b = new StringBuilder(name);
         if (args != null) {
@@ -120,10 +133,22 @@ public final class EditScript {
                 }
                 b.append(' ').append(e.getKey()).append('=');
                 String v = String.valueOf(e.getValue());
-                if (v.length() == 0 || v.indexOf(' ') >= 0 || v.indexOf('"') >= 0 || v.indexOf('=') >= 0) {
+                if (needsQuotes(v)) {
                     b.append('"');
                     for (int i = 0; i < v.length(); i++) {
                         char c = v.charAt(i);
+                        if (c == '\n') {
+                            b.append("\\n");
+                            continue;
+                        }
+                        if (c == '\t') {
+                            b.append("\\t");
+                            continue;
+                        }
+                        if (c == '\r') {
+                            b.append("\\r");
+                            continue;
+                        }
                         if (c == '"' || c == '\\') {
                             b.append('\\');
                         }
@@ -199,6 +224,10 @@ public final class EditScript {
                         ch = l.charAt(i);
                         if (ch == 'n') {
                             ch = '\n';
+                        } else if (ch == 't') {
+                            ch = '\t';
+                        } else if (ch == 'r') {
+                            ch = '\r';
                         }
                     }
                     v.append(ch);

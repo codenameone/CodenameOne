@@ -54,6 +54,8 @@ public final class VideoClips {
     public static final String START = "cn1.clip.start";
     /// Attribute holding the clip's audio volume, 0 to 1.
     public static final String VOLUME = "cn1.clip.volume";
+    /// Attribute set to `true` when the user hid the clip.
+    public static final String HIDDEN = "cn1.clip.hidden";
 
     private VideoClips() {
     }
@@ -93,6 +95,27 @@ public final class VideoClips {
             return new Raster(0, 0, w, h);
         }
         return new Raster(0, 0, f.getWidth(), f.getHeight(), f.getARGB());
+    }
+
+    /// True when the user hid a clip (see `setHidden`).
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: a layer
+    public static boolean isHidden(ArtNode n) {
+        return "true".equals(n.getAttribute(HIDDEN));
+    }
+
+    /// Records whether the user hid a clip. A clip's visibility flag is rewritten for every
+    /// frame shown (it is off whenever the clip does not play), so the user's choice lives in
+    /// this attribute instead and showing a frame honours it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the clip
+    /// - `hidden`: true to keep it out of every frame
+    public static void setHidden(ArtNode n, boolean hidden) {
+        n.setAttribute(HIDDEN, hidden ? "true" : null);
     }
 
     /// True when `n` is a clip.

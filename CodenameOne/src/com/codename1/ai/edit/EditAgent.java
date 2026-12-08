@@ -216,7 +216,13 @@ public final class EditAgent {
         ToolLoop.run(client, req, maxRounds, new ToolLoop.Executor() {
             @Override
             public AsyncResource<String> execute(ToolCall call) {
-                final EditArguments args = new EditArguments(EditJson.parseObject(call.getArgumentsJson()));
+                final EditArguments args;
+                try {
+                    args = new EditArguments(EditJson.parseObject(call.getArgumentsJson()));
+                } catch (IllegalArgumentException bad) {
+                    errors.add(call.getName() + " " + call.getArgumentsJson() + " -> " + EditSession.message(bad));
+                    return EditSession.done(ToolLoop.errorJson(bad));
+                }
                 final String line = EditScript.format(call.getName(), args.asMap());
                 final AsyncResource<String> r = new AsyncResource<String>();
                 session.execute(call.getName(), args).ready(new SuccessCallback<String>() {

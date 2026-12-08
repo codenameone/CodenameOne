@@ -170,6 +170,15 @@ public final class ImglyCoDesign {
                         .ready(new SuccessCallback<Map<String, Object>>() {
                             @Override
                             public void onSucess(Map<String, Object> result) {
+                                try {
+                                    record(result);
+                                } catch (RuntimeException err) {
+                                    errors.add(line + " -> " + EditSession.message(err));
+                                    r.complete(ToolLoop.errorJson(err));
+                                }
+                            }
+
+                            private void record(Map<String, Object> result) {
                                 Image img = firstImage(result);
                                 if (img != null) {
                                     lastImage = img;
@@ -218,7 +227,12 @@ public final class ImglyCoDesign {
                 try {
                     byte[] bytes = Base64.decode(((String) data).getBytes("UTF-8"));
                     if (bytes != null && bytes.length > 0) {
-                        return Image.createImage(bytes, 0, bytes.length);
+                        try {
+                            return Image.createImage(bytes, 0, bytes.length);
+                        } catch (RuntimeException notDecodable) {
+                            // A format this platform cannot decode (SVG, for one): try the next part.
+                            continue;
+                        }
                     }
                 } catch (java.io.UnsupportedEncodingException e) {
                     return null;

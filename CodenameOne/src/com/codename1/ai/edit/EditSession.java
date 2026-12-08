@@ -328,7 +328,7 @@ public final class EditSession {
             if (n.getOpacity() < 1f) {
                 b.append(" opacity=").append(num(n.getOpacity()));
             }
-            if (!n.isVisible()) {
+            if (VideoClips.isClip(n) ? VideoClips.isHidden(n) : !n.isVisible()) {
                 b.append(" hidden");
             }
             if (n instanceof TextNode) {

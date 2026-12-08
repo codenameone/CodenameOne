@@ -264,4 +264,65 @@ class EditSessionTest {
         assertFalse(EditAgent.create(LlmClient.system()).usesTools());
         assertTrue(EditAgent.create(new FakeClient()).usesTools());
     }
+
+    @Test
+    void coordinatesStayInCanvasUnitsAfterCanvasOperations() {
+        EditSession s = photo(40, 20, 0xff0000ff);
+        EditResult r = get(s.runScript("crop x=10 y=5 width=20 height=10\nadd_text text=Hi x=2 y=3"));
+        assertTrue(r.getErrors().isEmpty(), r.getErrors().toString());
+        String list = s.describe();
+        assertTrue(list.contains("x=-10 y=-5"), list);
+        TextNode t = (TextNode) s.getDocument().getRoot().getChildren().get(1);
+        EditSession plain = photo(20, 10, 0xff0000ff);
+        get(plain.runScript("add_text text=Hi x=2 y=3"));
+        double[] want = plain.getDocument().getRoot().getChildren().get(1).getBounds();
+        double[] b = t.getBounds();
+        assertEquals(want[0], b[0], 0.001);
+        assertEquals(want[1], b[1], 0.001);
+        assertTrue(s.getDocument().getRoot().getTransform().isIdentity(), "the root keeps no transform");
+    }
+
+    @Test
+    void undoInsideARequestIsRefusedAndTheRequestStaysOneStep() {
+        EditSession s = photo(8, 8, 0xff808080);
+        EditResult r = get(s.runScript("adjust id=" + photoId(s) + " brightness=0.3\nadd_text text=x\nundo"));
+        assertEquals(1, r.getErrors().size(), r.getErrors().toString());
+        assertEquals(2, s.getDocument().getRoot().getChildren().size());
+        assertTrue(s.getModel().undo());
+        assertEquals(1, s.getDocument().getRoot().getChildren().size());
+        assertTrue(s.getDocument().getRoot().getChildren().get(0).getEffects().isEmpty());
+    }
+
+    @Test
+    void percentagesAreOnlyFractions() {
+        EditSession s = photo(8, 8, 0xff808080);
+        EditResult r = get(s.runScript("crop width=50% height=50%\nset_opacity id=" + photoId(s) + " opacity=50%"));
+        assertEquals(1, r.getErrors().size(), r.getErrors().toString());
+        assertEquals(8, s.getDocument().getWidth(), 0);
+        assertEquals(0.5f, s.getDocument().getRoot().getChildren().get(0).getOpacity(), 0.001f);
+    }
+
+    @Test
+    void formattedLinesRoundTripControlCharacters() {
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<String, Object>();
+        m.put("text", "Line1\nLine2\tend");
+        String line = EditScript.format("add_text", m);
+        assertFalse(line.indexOf('\n') >= 0 || line.indexOf('\t') >= 0, line);
+        List<EditScript.Command> c = EditScript.parse(line);
+        assertEquals(1, c.size());
+        assertEquals("Line1\nLine2\tend", c.get(0).getArguments().getString("text", null));
+    }
+
+    @Test
+    void aHiddenClipStaysHiddenWhenFramesAreShown() throws Exception {
+        EditSession s = photo(8, 8, 0xff808080);
+        RasterNode clip = (RasterNode) s.getDocument().getRoot().getChildren().get(0);
+        clip.setAttribute(VideoClips.SOURCE, "missing.mp4");
+        clip.setAttribute(VideoClips.OUT, "0");
+        get(s.runScript("set_visible id=" + clip.getId() + " visible=false"));
+        assertTrue(VideoClips.isHidden(clip));
+        assertTrue(s.describe().contains("hidden"));
+        VideoExporter.seek(s.getDocument(), 0);
+        assertFalse(clip.isVisible());
+    }
 }

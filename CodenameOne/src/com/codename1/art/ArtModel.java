@@ -208,6 +208,11 @@ public class ArtModel {
         groupDepth++;
     }
 
+    /// True while a group started by `beginGroup` is open.
+    public boolean isGroupOpen() {
+        return groupDepth > 0;
+    }
+
     /// Ends a group started by `beginGroup`.
     public void endGroup() {
         if (groupDepth > 0) {

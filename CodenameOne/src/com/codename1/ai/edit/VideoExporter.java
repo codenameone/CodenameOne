@@ -34,6 +34,7 @@ import com.codename1.media.VideoWriter;
 import com.codename1.media.VideoWriterBuilder;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +72,8 @@ public final class VideoExporter {
         /// - `duration`: the timeline's length
         void onProgress(long millis, long duration);
     }
+
+    private static final long AUDIO_CHUNK_MILLIS = 5000;
 
     private final Map<String, VideoReader> readers = new HashMap<String, VideoReader>();
 
@@ -193,6 +196,7 @@ public final class VideoExporter {
         List<RasterNode> clips = VideoClips.clips(doc);
         for (RasterNode n : clips) {
             boolean playing = t >= VideoClips.getStart(n) && t < VideoClips.getEnd(n);
+            playing = playing && !VideoClips.isHidden(n);
             n.setVisible(playing);
             if (playing) {
                 VideoReader r = reader(VideoClips.getSource(n));
@@ -229,13 +233,21 @@ public final class VideoExporter {
         int rate = cfg.getSampleRate() > 0 ? cfg.getSampleRate() : 44100;
         int channels = cfg.getAudioChannels() > 0 ? cfg.getAudioChannels() : 2;
         long frames = duration * rate / 1000;
-        if (frames <= 0 || frames * channels > Integer.MAX_VALUE) {
+        if (frames <= 0) {
             return;
         }
-        float[] mix = new float[(int) (frames * channels)];
-        boolean any = false;
+        // Each source track is decoded once (VideoReader has no streaming audio API); the
+        // timeline is mixed and written a few seconds at a time, so the mix buffer stays the
+        // same size however long the export is.
+        List<RasterNode> clips = new ArrayList<RasterNode>();
+        List<AudioBuffer> buffers = new ArrayList<AudioBuffer>();
+        Map<String, float[]> decoded = new HashMap<String, float[]>();
         for (RasterNode n : VideoClips.clips(doc)) {
-            VideoReader r = reader(VideoClips.getSource(n));
+            if (VideoClips.isHidden(n)) {
+                continue;
+            }
+            String path = VideoClips.getSource(n);
+            VideoReader r = reader(path);
             if (!r.hasAudio()) {
                 continue;
             }
@@ -243,21 +255,40 @@ public final class VideoExporter {
             if (buf == null || buf.getSize() == 0) {
                 continue;
             }
-            float[] src = new float[buf.getSize()];
-            buf.copyTo(src);
-            mixClip(mix, rate, channels, src, buf.getSampleRate(), buf.getNumChannels(),
-                    VideoClips.getIn(n), VideoClips.getOut(n), VideoClips.getStart(n), VideoClips.getVolume(n));
-            any = true;
+            if (!decoded.containsKey(path)) {
+                float[] src = new float[buf.getSize()];
+                buf.copyTo(src);
+                decoded.put(path, src);
+            }
+            clips.add(n);
+            buffers.add(buf);
         }
-        if (!any) {
+        if (clips.isEmpty()) {
             return;
         }
+        long chunkFrames = (long) rate * AUDIO_CHUNK_MILLIS / 1000;
+        float[] mix = new float[(int) (chunkFrames * channels)];
         short[] pcm = new short[mix.length];
-        for (int i = 0; i < mix.length; i++) {
-            float v = Math.max(-1f, Math.min(1f, mix[i]));
-            pcm[i] = (short) (v * 32767);
+        for (long first = 0; first < frames; first += chunkFrames) {
+            int count = (int) Math.min(chunkFrames, frames - first);
+            for (int i = 0; i < mix.length; i++) {
+                mix[i] = 0;
+            }
+            long chunkMillis = first * 1000 / rate;
+            for (int c = 0; c < clips.size(); c++) {
+                RasterNode n = clips.get(c);
+                AudioBuffer buf = buffers.get(c);
+                mixClip(mix, rate, channels, decoded.get(VideoClips.getSource(n)), buf.getSampleRate(),
+                        buf.getNumChannels(), VideoClips.getIn(n), VideoClips.getOut(n),
+                        VideoClips.getStart(n) - chunkMillis, VideoClips.getVolume(n));
+            }
+            short[] out = count * channels == pcm.length ? pcm : new short[count * channels];
+            for (int i = 0; i < out.length; i++) {
+                float v = Math.max(-1f, Math.min(1f, mix[i]));
+                out[i] = (short) (v * 32767);
+            }
+            writer.writeAudio(out, rate, channels, chunkMillis);
         }
-        writer.writeAudio(pcm, rate, channels, 0);
     }
 
     /// Mixes the `[in, out)` part of `src` into `mix` at timeline position `start`, resampling
@@ -273,7 +304,7 @@ public final class VideoExporter {
         long count = (out - in) * rate / 1000;
         double ratio = srcRate / (double) rate;
         double srcStart = in * (double) srcRate / 1000.0;
-        for (long i = 0; i < count; i++) {
+        for (long i = Math.max(0, -first); i < count; i++) {
             long dst = first + i;
             if (dst < 0) {
                 continue;

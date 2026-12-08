@@ -120,10 +120,25 @@ public final class EditOperations {
                 });
     }
 
+    /// Applies a canvas-wide change to every top-level layer rather than to the root, so the
+    /// root keeps the identity transform and every coordinate an operation reports or accepts
+    /// stays in document units with the origin at the canvas's top left.
+    static void transformLayers(ArtDocument doc, Matrix m) {
+        for (ArtNode n : doc.getRoot().getChildren()) {
+            n.setTransform(m.multiply(n.getTransform()));
+        }
+    }
+
     private static EditOperation undo() {
         return new EditOperation("undo", "Undoes the last change", new EditOperation.Handler() {
             @Override
             public AsyncResource<String> apply(EditSession s, EditArguments a) {
+                if (s.getModel().isGroupOpen()) {
+                    // A request is one undo step; undoing inside it would pop the whole group
+                    // (and the changes made before this call) and leave the rest ungrouped.
+                    throw new IllegalStateException("undo is not available while a request runs; "
+                            + "delete or change the layer instead");
+                }
                 return EditSession.done(s.getModel().undo() ? "undone" : "nothing to undo");
             }
         });
@@ -146,8 +161,7 @@ public final class EditOperations {
                     @Override
                     public void run() {
                         ArtDocument doc = s.getDocument();
-                        GroupNode root = doc.getRoot();
-                        root.setTransform(Matrix.translate(-x, -y).multiply(root.getTransform()));
+                        transformLayers(doc, Matrix.translate(-x, -y));
                         doc.setSize(w, h);
                     }
                 });
@@ -185,8 +199,7 @@ public final class EditOperations {
                                 } else {
                                     return;
                                 }
-                                GroupNode root = doc.getRoot();
-                                root.setTransform(m.multiply(root.getTransform()));
+                                transformLayers(doc, m);
                                 if (turns != 2) {
                                     doc.setSize(h, w);
                                 }
@@ -218,9 +231,7 @@ public final class EditOperations {
                         edit(s, new Runnable() {
                             @Override
                             public void run() {
-                                GroupNode root = doc.getRoot();
-                                root.setTransform(Matrix.scale(nw / doc.getWidth(), nh / doc.getHeight())
-                                        .multiply(root.getTransform()));
+                                transformLayers(doc, Matrix.scale(nw / doc.getWidth(), nh / doc.getHeight()));
                                 doc.setSize(nw, nh);
                             }
                         });
@@ -303,7 +314,11 @@ public final class EditOperations {
                                 Matrix m = Matrix.translate(cx, cy)
                                         .multiply(Matrix.scale(vertical ? 1 : -1, vertical ? -1 : 1))
                                         .multiply(Matrix.translate(-cx, -cy));
-                                n.setTransform(m.multiply(n.getTransform()));
+                                if (n == s.getDocument().getRoot()) { // NOPMD CompareObjectsWithEquals - node identity
+                                    transformLayers(s.getDocument(), m);
+                                } else {
+                                    n.setTransform(m.multiply(n.getTransform()));
+                                }
                             }
                         });
                         return EditSession.done("flipped");
@@ -340,6 +355,9 @@ public final class EditOperations {
                     @Override
                     public void run() {
                         n.setVisible(v);
+                        if (VideoClips.isClip(n)) {
+                            VideoClips.setHidden(n, !v);
+                        }
                     }
                 });
                 return EditSession.done("ok");
@@ -816,22 +834,34 @@ public final class EditOperations {
                             throw new IllegalStateException("Background removal is not supported on this platform");
                         }
                         final AsyncResource<String> out = new AsyncResource<String>();
-                        seg.process(VisionImage.pixels(toRgba(src.getPixels()), src.getWidth(), src.getHeight(),
-                                FrameFormat.RGBA8888, 0)).ready(new SuccessCallback<SegmentationMask>() {
+                        AsyncResource<SegmentationMask> pending;
+                        try {
+                            pending = seg.process(VisionImage.pixels(toRgba(src.getPixels()), src.getWidth(),
+                                    src.getHeight(), FrameFormat.RGBA8888, 0));
+                        } catch (RuntimeException err) {
+                            seg.close();
+                            throw err;
+                        }
+                        pending.ready(new SuccessCallback<SegmentationMask>() {
                                     @Override
                                     public void onSucess(SegmentationMask mask) {
                                         seg.close();
-                                        Image img = Image.createImage(src.getPixels(), src.getWidth(), src.getHeight());
-                                        Image cut = mask.cutOut(img, threshold);
-                                        final Raster r = new Raster(src.getX(), src.getY(), cut.getWidth(),
-                                                cut.getHeight(), cut.getRGB());
-                                        edit(s, new Runnable() {
-                                            @Override
-                                            public void run() {
-                                                layer.setImage(r);
-                                            }
-                                        });
-                                        out.complete("background removed");
+                                        try {
+                                            Image img = Image.createImage(src.getPixels(), src.getWidth(),
+                                                    src.getHeight());
+                                            Image cut = mask.cutOut(img, threshold);
+                                            final Raster r = new Raster(src.getX(), src.getY(), cut.getWidth(),
+                                                    cut.getHeight(), cut.getRGB());
+                                            edit(s, new Runnable() {
+                                                @Override
+                                                public void run() {
+                                                    layer.setImage(r);
+                                                }
+                                            });
+                                            out.complete("background removed");
+                                        } catch (RuntimeException err) {
+                                            out.error(err);
+                                        }
                                     }
                                 }).except(new SuccessCallback<Throwable>() {
                                     @Override
@@ -873,16 +903,11 @@ public final class EditOperations {
                                 .ready(new SuccessCallback<Image>() {
                                     @Override
                                     public void onSucess(Image img) {
-                                        RasterNode n = new RasterNode(new Raster(0, 0, img.getWidth(),
-                                                img.getHeight(), img.getRGB()));
-                                        n.setName("generated");
-                                        ArtDocument doc = s.getDocument();
-                                        double w = a.getNumber("width", doc.getWidth());
-                                        double h = a.getNumber("height", w * img.getHeight() / img.getWidth());
-                                        n.setTransform(Matrix.translate(a.getNumber("x", 0), a.getNumber("y", 0))
-                                                .multiply(Matrix.scale(w / img.getWidth(), h / img.getHeight())));
-                                        s.getModel().add(n);
-                                        out.complete("id=" + n.getId());
+                                        try {
+                                            addGenerated(s, a, img, out);
+                                        } catch (RuntimeException err) {
+                                            out.error(err);
+                                        }
                                     }
                                 }).except(new SuccessCallback<Throwable>() {
                                     @Override
@@ -897,6 +922,22 @@ public final class EditOperations {
                 .param("y", EditOperation.NUMBER, "top edge", false)
                 .param("width", EditOperation.NUMBER, "width, the canvas width by default", false)
                 .param("height", EditOperation.NUMBER, "height, keeps the aspect ratio by default", false);
+    }
+
+    private static void addGenerated(EditSession s, EditArguments a, Image img, AsyncResource<String> out) {
+        if (img == null || img.getWidth() <= 0 || img.getHeight() <= 0) {
+            throw new IllegalStateException("The image generator returned an empty image");
+        }
+        RasterNode n = new RasterNode(new Raster(0, 0, img.getWidth(),
+                img.getHeight(), img.getRGB()));
+        n.setName("generated");
+        ArtDocument doc = s.getDocument();
+        double w = a.getNumber("width", doc.getWidth());
+        double h = a.getNumber("height", w * img.getHeight() / img.getWidth());
+        n.setTransform(Matrix.translate(a.getNumber("x", 0), a.getNumber("y", 0))
+                .multiply(Matrix.scale(w / img.getWidth(), h / img.getHeight())));
+        s.getModel().add(n);
+        out.complete("id=" + n.getId());
     }
 
     // ---- video ----
