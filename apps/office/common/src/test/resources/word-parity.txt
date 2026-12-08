@@ -6,7 +6,7 @@ file.saveAs	yes
 file.print	yes
 file.printMarkup	yes
 file.close	yes
-file.info	yes
+file.stats	yes
 file.properties	yes
 file.exportPdf	yes
 file.exportPng	yes
