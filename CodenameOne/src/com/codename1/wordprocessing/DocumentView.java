@@ -854,14 +854,62 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         return gapPx;
     }
 
+    private DocumentLayout geoLayout;
+    private float geoScale;
+    private int geoAcross;
+    private int geoGap;
+    private DocumentLayout widestLayout;
+    private float widest;
+    private int[] geoTops;
+    private int geoEnd;
+
     /// The widest page, in points: sections may turn pages or change their size.
     private float widestPage() {
+        // keyed by the layout alone: getScale reads this to fit the page width, so it must
+        // not depend on the scale
         DocumentLayout l = getLayout();
-        float w = 1;
-        for (int p = 0; p < l.getPageCount(); p++) {
-            w = Math.max(w, l.getPage(p).getWidth());
+        if (l != widestLayout) {
+            float w = 1;
+            for (int p = 0; p < l.getPageCount(); p++) {
+                w = Math.max(w, l.getPage(p).getWidth());
+            }
+            widestLayout = l;
+            widest = w;
         }
-        return w;
+        return widest;
+    }
+
+    /// Fills the cached page tops when the layout, zoom, row size or gap changed. Each page's
+    /// top was summed over every row above it, and the widest page over every page, on every
+    /// call: painting walks the pages, so a 24,000 page document took minutes per
+    /// frame. A layout is never changed once built, so its identity keys the cache.
+    private void geometry() {
+        DocumentLayout l = getLayout();
+        float s = getScale();
+        int a = across();
+        int g = gap();
+        int n = l.getPageCount();
+        if (geoTops != null && l == geoLayout && s == geoScale && a == geoAcross && g == geoGap
+                && n == geoTops.length) {
+            return;
+        }
+        int[] tops = new int[n];
+        int y = g;
+        for (int row = 0; row < n; row += a) {
+            int h = 0;
+            int end = Math.min(n, row + a);
+            for (int p = row; p < end; p++) {
+                tops[p] = y;
+                h = Math.max(h, Math.round(l.getPage(p).getHeight() * s));
+            }
+            y += h + g;
+        }
+        geoLayout = l;
+        geoScale = s;
+        geoAcross = a;
+        geoGap = g;
+        geoTops = tops;
+        geoEnd = y;
     }
 
     private int pageWidthPx() {
@@ -943,17 +991,15 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     }
 
     private int pageTop(int page) {
-        int a = across();
-        int y = gap();
-        int n = getLayout().getPageCount();
-        for (int row = 0; row + a <= page; row += a) {
-            int h = 0;
-            for (int p = row; p < row + a && p < n; p++) {
-                h = Math.max(h, pageHeightPx(p));
-            }
-            y += h + gap();
+        geometry();
+        if (page < 0) {
+            return gap();
         }
-        return y;
+        if (page >= geoTops.length) {
+            // past the last page: where the next row would start
+            return geoEnd;
+        }
+        return geoTops[page];
     }
 
     // the page whose cell holds a point in content coordinates

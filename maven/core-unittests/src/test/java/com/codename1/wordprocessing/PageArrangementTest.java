@@ -84,6 +84,26 @@ class PageArrangementTest extends UITestBase {
         assertEquals(a[1], last[1], "one row holds every page");
     }
 
+    /// The scrollable height reaches the bottom of a last row that is not full. It stopped at
+    /// that row's top, so with two pages across and an odd count the last page could not be
+    /// scrolled to.
+    @FormTest
+    void aPartLastRowCanBeScrolledTo() {
+        DocumentView v = view(600);
+        v.setPagesAcross(2);
+        int n = v.getLayout().getPageCount();
+        if (n % 2 == 0) {
+            v = view(450);
+            v.setPagesAcross(2);
+            n = v.getLayout().getPageCount();
+        }
+        assertTrue(n % 2 == 1, "an odd page count: " + n);
+        int[] last = first(v, n - 1);
+        int bottom = last[1] + v.getOffsetY() - v.getAbsoluteY();
+        assertTrue(v.getContentHeight() > bottom, "content height " + v.getContentHeight() + " reaches "
+                + bottom);
+    }
+
     @FormTest
     void marksPaintOnlyWhenShown() {
         DocumentView v = view(3);
