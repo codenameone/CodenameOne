@@ -332,7 +332,7 @@ public class MailComposer extends Container {
         try {
             list = Address.parseList(f.getText());
         } catch (IllegalArgumentException err) {
-            throw new IllegalArgumentException(name + ": " + err.getMessage());
+            throw new IllegalArgumentException(name + ": " + err.getMessage(), err);
         }
         for (Address a : list) {
             if (!Address.isValid(a.getSpec())) {
