@@ -46,6 +46,7 @@ public class ConversationMessage implements ChatEntry {
     private DeliveryStatus status = DeliveryStatus.SENT;
     private String replyToId;
     private String threadId;
+    private String clientId;
     private boolean edited;
     private boolean unread;
     private boolean flagged;
@@ -193,6 +194,28 @@ public class ConversationMessage implements ChatEntry {
     /// - `replyToId`: a message id, or null
     public void setReplyToId(String replyToId) {
         this.replyToId = replyToId;
+    }
+
+    /// The id the sending device gave the message before the service had one.
+    /// A provider sends it where the protocol has room (a Matrix transaction
+    /// id, Slack's `client_msg_id`, an XMPP stanza id, the mail Message-ID)
+    /// and sets it on the message the service echoes back, which is how
+    /// [MessageStore] replaces its pending copy instead of keeping two.
+    ///
+    /// #### Returns
+    ///
+    /// the id, or null
+    public String getClientId() {
+        return clientId;
+    }
+
+    /// Sets [#getClientId()].
+    ///
+    /// #### Parameters
+    ///
+    /// - `clientId`: the id, or null
+    public void setClientId(String clientId) {
+        this.clientId = clientId;
     }
 
     /// The id of the thread this message is part of, for services with

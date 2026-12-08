@@ -34,6 +34,7 @@ public final class Draft {
     private String subject;
     private String replyToId;
     private String threadId;
+    private String clientId;
     private final List<Attachment> attachments = new ArrayList<Attachment>();
     private final List<Participant> to = new ArrayList<Participant>();
     private final List<Participant> cc = new ArrayList<Participant>();
@@ -141,6 +142,29 @@ public final class Draft {
     /// this draft
     public Draft setReplyToId(String replyToId) {
         this.replyToId = replyToId;
+        return this;
+    }
+
+    /// The id the sending device gave the message before the service had one.
+    /// A provider sends it where the protocol has room (a Matrix transaction
+    /// id, Slack's `client_msg_id`, an XMPP stanza id, the mail Message-ID)
+    /// and sets it on the message the service echoes back, which is how
+    /// [MessageStore] replaces its pending copy instead of keeping two.
+    ///
+    /// #### Returns
+    ///
+    /// the id, or null
+    public String getClientId() {
+        return clientId;
+    }
+
+    /// Sets [#getClientId()].
+    ///
+    /// #### Parameters
+    ///
+    /// - `clientId`: the id, or null
+    public Draft setClientId(String clientId) {
+        this.clientId = clientId;
         return this;
     }
 
