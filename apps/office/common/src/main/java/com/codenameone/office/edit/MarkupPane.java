@@ -374,7 +374,7 @@ public final class MarkupPane extends Container {
     MarkupPositions positions() {
         Document d = model.getDocument();
         String text = lastText == null ? "" : lastText;
-        if (map == null || mapDoc != d || !text.equals(mapText)) {
+        if (map == null || mapDoc != d || !text.equals(mapText)) { //NOPMD CompareObjectsWithEquals - a document is immutable; a new one is a new instance
             map = MarkupPositions.build(model, text, format);
             mapDoc = d;
             mapText = text;
@@ -386,7 +386,7 @@ public final class MarkupPane extends Container {
         Form f = getComponentForm();
         Component c = f == null ? null : f.getFocused();
         while (c != null) {
-            if (c == source) {
+            if (c == source) { //NOPMD CompareObjectsWithEquals - is it this very editor
                 return true;
             }
             c = c.getParent();
@@ -477,7 +477,7 @@ public final class MarkupPane extends Container {
     /// The source pane's colours follow the app's light or dark theme.
     private void followTheme() {
         if (source != null) {
-            source.setTheme(Boolean.TRUE.equals(com.codename1.ui.CN.isDarkMode()) ? "dark" : "light");
+            source.setTheme(Boolean.TRUE.equals(CN.isDarkMode()) ? "dark" : "light");
         }
     }
 }
