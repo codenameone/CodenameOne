@@ -50,8 +50,8 @@ import java.util.List;
 public class ArtModel {
     private ArtDocument document;
     private final List<ArtListener> listeners = new ArrayList<ArtListener>();
-    private final List<GroupNode> undo = new ArrayList<GroupNode>();
-    private final List<GroupNode> redo = new ArrayList<GroupNode>();
+    private final List<Snapshot> undo = new ArrayList<Snapshot>();
+    private final List<Snapshot> redo = new ArrayList<Snapshot>();
     private final List<String> selection = new ArrayList<String>();
     private int undoLimit = 50;
     private int groupDepth;
@@ -193,7 +193,7 @@ public class ArtModel {
             }
             groupSaved = true;
         }
-        undo.add((GroupNode) document.getRoot().snapshot());
+        undo.add(new Snapshot((GroupNode) document.getRoot().snapshot(), document));
         while (undo.size() > undoLimit) {
             undo.remove(0);
         }
@@ -253,8 +253,8 @@ public class ArtModel {
         // An open group would otherwise swallow every later change.
         groupDepth = 0;
         groupSaved = false;
-        redo.add(document.getRoot());
-        document.setRoot(undo.remove(undo.size() - 1));
+        redo.add(new Snapshot(document.getRoot(), document));
+        undo.remove(undo.size() - 1).restore(document);
         pruneSelection();
         fire(true);
         return true;
@@ -268,8 +268,8 @@ public class ArtModel {
         // An open group would otherwise swallow every later change.
         groupDepth = 0;
         groupSaved = false;
-        undo.add(document.getRoot());
-        document.setRoot(redo.remove(redo.size() - 1));
+        undo.add(new Snapshot(document.getRoot(), document));
+        redo.remove(redo.size() - 1).restore(document);
         pruneSelection();
         fire(true);
         return true;
@@ -812,5 +812,23 @@ public class ArtModel {
         t.getRuns().clear();
         t.getRuns().add(first);
         fire(true);
+    }
+
+    /// A saved tree with the document size it had, so a crop or resize undoes too.
+    private static final class Snapshot {
+        private final GroupNode root;
+        private final double width;
+        private final double height;
+
+        Snapshot(GroupNode root, ArtDocument doc) {
+            this.root = root;
+            this.width = doc.getWidth();
+            this.height = doc.getHeight();
+        }
+
+        void restore(ArtDocument doc) {
+            doc.setRoot(root);
+            doc.setSize(width, height);
+        }
     }
 }
