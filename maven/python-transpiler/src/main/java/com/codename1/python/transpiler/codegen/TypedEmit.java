@@ -4617,6 +4617,7 @@ final class TypedEmit {
                     boolean bb = el.k == Ty.K.BOOL && v.t.k == Ty.K.BOOL && !v.t.opt && v.gview == null;
                     if (bb) {
                         String byteV = "true".equals(v.c) ? "(byte) 1" : "false".equals(v.c) ? "(byte) 0"
+                                : plain(v.c) ? "(byte) (" + v.c + " ? 1 : 0)"
                                 : "(byte) (" + bv + " == Py.TRUE ? 1 : 0)";
                         if (h != null) {
                             String k = fresh();
@@ -6957,6 +6958,14 @@ final class TypedEmit {
                 // 127 on ParparVM, AWFY's Sieve's whole loop.
                 String r = fresh();
                 String in = ix[1] + inRange(l, ix[0]);
+                // A bool element is read straight into a Java boolean: the
+                // byte held for [True] * n becomes `b != 0`, never a
+                // singleton tested again (AWFY Queens' get_row_column).
+                String rz = el.k == Ty.K.BOOL ? fresh() : null;
+                if (rz != null) {
+                    indent(pre, preInd);
+                    pre.append("boolean ").append(rz).append(";\n");
+                }
                 indent(pre, preInd);
                 pre.append(el.k == Ty.K.FLOAT ? "double " : "Object ").append(r).append(";\n");
                 indent(pre, preInd);
@@ -6974,7 +6983,7 @@ final class TypedEmit {
                         pre.append("if (").append(in).append(" && ").append(bg[1].substring(0, bg[1].indexOf('[')))
                                 .append(" != null").append(bg[0]).append(") {\n");
                         indent(pre, preInd + 1);
-                        pre.append(r).append(" = ").append(bg[1]).append(" != 0 ? Py.TRUE : Py.FALSE;\n");
+                        pre.append(rz).append(" = ").append(bg[1]).append(" != 0;\n");
                         indent(pre, preInd);
                         pre.append("} else {\n");
                         preInd++;
@@ -6993,9 +7002,14 @@ final class TypedEmit {
                 indent(pre, preInd);
                 pre.append("}\n");
                 if (el.k == Ty.K.BOOL) {
+                    // Off the byte path the element is tested here, into
+                    // the boolean the byte path wrote directly.
+                    indent(pre, preInd);
+                    pre.append(rz).append(" = ").append(unbox(r, el)).append(";\n");
                     preInd--;
                     indent(pre, preInd);
                     pre.append("}\n");
+                    return new E(rz, el);
                 }
                 return el.k == Ty.K.FLOAT ? new E(r, el) : new E(unbox(r, el), el);
             }
