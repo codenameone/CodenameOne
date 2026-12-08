@@ -33,6 +33,10 @@ import java.util.List;
 /// a tool.
 ///
 /// ```java
+/// Tool weatherTool = new Tool("weather", "Current weather for a city",
+///         "{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}}}",
+///         args -> "{\"celsius\":21}");
+/// String key = "YOUR_API_KEY";
 /// ChatRequest req = ChatRequest.builder()
 ///         .addMessage(ChatMessage.user("What is the weather in Paris?"))
 ///         .tools(Arrays.asList(weatherTool))

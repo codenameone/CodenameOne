@@ -60,10 +60,13 @@ import java.util.Map;
 /// video clips.
 ///
 /// ```java
+/// Image photo = Image.createImage(480, 320, 0xff3366cc);
 /// EditSession session = EditSession.forImage(photo);
 /// MediaEditor editor = new MediaEditor(session);
 /// editor.setAgent(EditAgent.create(LlmClient.system()));
+/// Form form = new Form("Edit", new BorderLayout());
 /// form.add(BorderLayout.CENTER, editor);
+/// form.show();
 /// ```
 ///
 /// Every control goes through the session's operations, so what a person does and what the
@@ -389,7 +392,7 @@ public class MediaEditor extends Container implements ArtListener {
     ///
     /// #### Parameters
     ///
-    /// - `name`: one of `EditOperations.FILTERS`
+    /// - `name`: one of `EditOperations.getFilterNames()`
     /// - `size`: the longest side, in pixels
     public Image filterPreview(String name, int size) {
         ArtDocument doc = session.getDocument();

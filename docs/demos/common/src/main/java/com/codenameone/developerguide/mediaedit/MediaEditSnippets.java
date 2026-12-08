@@ -24,8 +24,9 @@ package com.codenameone.developerguide.mediaedit;
 
 import com.codename1.ai.LlmClient;
 import com.codename1.ai.Tool;
+import com.codename1.io.FileSystemStorage;
+import com.codename1.io.Log;
 import com.codename1.ai.edit.EditAgent;
-import com.codename1.ai.edit.EditResult;
 import com.codename1.ai.edit.EditSession;
 import com.codename1.ai.edit.ImglyCoDesign;
 import com.codename1.ai.edit.MediaEditor;
@@ -76,10 +77,34 @@ public final class MediaEditSnippets {
         return Image.createImage(px, w, h);
     }
 
-    /// The editor on its adjust panel.
+    /// The editor on its adjust panel, for the figure.
     public static Form editor() {
-        Image photo = samplePhoto();
+        return show(new MediaEditor(EditSession.forImage(samplePhoto())));
+    }
+
+    /// The editor on its filters panel after a script ran, for the figure.
+    public static Form filters() {
+        EditSession session = EditSession.forImage(samplePhoto());
+        session.runScript("adjust contrast=0.2 vibrance=0.3\n"
+                + "add_text text=\"Golden hour\" x=24 y=24 size=36 color=#ffffff shadow\n"
+                + "filter name=warm");
+        session.getModel().clearSelection();
+        MediaEditor editor = new MediaEditor(session);
+        editor.showPanel(1);
+        return show(editor);
+    }
+
+    private static Form show(MediaEditor editor) {
+        Form form = new Form("Edit", new BorderLayout());
+        form.add(BorderLayout.CENTER, editor);
+        form.show();
+        return form;
+    }
+
+    /// Shows the editor.
+    public static void editorSnippet() {
         // tag::media-editor[]
+        Image photo = Image.createImage(480, 320, 0xff3366cc);
         EditSession session = EditSession.forImage(photo);
         MediaEditor editor = new MediaEditor(session);
         editor.setAgent(EditAgent.create(LlmClient.system()));
@@ -88,51 +113,43 @@ public final class MediaEditSnippets {
         form.add(BorderLayout.CENTER, editor);
         form.show();
         // end::media-editor[]
-        return form;
     }
 
-    /// The editor on its filters panel, after a script has run.
-    public static Form filters() {
-        EditSession session = EditSession.forImage(samplePhoto());
+    /// Runs a script.
+    public static void script() {
         // tag::media-edit-script[]
+        EditSession session = EditSession.forImage(Image.createImage(480, 320, 0xff3366cc));
         session.runScript("adjust contrast=0.2 vibrance=0.3\n"
                 + "add_text text=\"Golden hour\" x=24 y=24 size=36 color=#ffffff shadow\n"
                 + "filter name=warm");
         // end::media-edit-script[]
-        session.getModel().clearSelection();
-        MediaEditor editor = new MediaEditor(session);
-        editor.showPanel(1);
-        Form form = new Form("Edit", new BorderLayout());
-        form.add(BorderLayout.CENTER, editor);
-        form.show();
-        return form;
     }
 
     /// Asks a model for an edit.
-    public static void agent(EditSession session, String apiKey) {
+    public static void agent() {
         // tag::media-edit-agent[]
+        EditSession session = EditSession.forImage(Image.createImage(480, 320, 0xff3366cc));
         // A cloud model gets the operations as tools. An on-device model
         // (LlmClient.system() or LlmClient.local(...)) gets the same operations
         // as a one-command-per-line script, picked automatically.
-        EditAgent agent = EditAgent.create(LlmClient.anthropic(apiKey));
+        EditAgent agent = EditAgent.create(LlmClient.anthropic("YOUR_API_KEY"));
         agent.edit(session, "Crop to a square, make it moodier and add the caption 'Friday'")
-                .ready((EditResult r) -> {
-                    System.out.println(r.getText());     // the model's summary
-                    System.out.println(r.getApplied());  // the operations that ran
-                    System.out.println(r.getErrors());   // the ones that failed
+                .ready(r -> {
+                    Log.p(r.getText());                    // the model's summary
+                    Log.p(String.valueOf(r.getApplied())); // the operations that ran
+                    Log.p(String.valueOf(r.getErrors()));  // the ones that failed
                 });
-        // Everything the agent did is one undo step:
-        // session.getModel().undo();
+        // Everything the agent did is one undo step: session.getModel().undo()
         // end::media-edit-agent[]
     }
 
     /// Runs the edit on IMG.LY's CoDesign engine.
-    public static void imgly(String endpoint, String token, String apiKey, EditSession session) {
+    public static void imgly() {
         // tag::media-edit-imgly[]
-        ImglyCoDesign codesign = new ImglyCoDesign(endpoint, token);
-        codesign.edit(LlmClient.anthropic(apiKey), "An Instagram post for our summer sale, export a PNG")
-                .ready((EditResult r) -> {
-                    Image result = codesign.getLastImage();
+        EditSession session = EditSession.forImage(Image.createImage(480, 320, 0xff3366cc));
+        ImglyCoDesign codesign = new ImglyCoDesign("https://design.example.com/mcp", "YOUR_TOKEN");
+        codesign.edit(LlmClient.anthropic("YOUR_API_KEY"), "An Instagram post for our summer sale, export a PNG")
+                .ready(r -> {
                     // Keep refining on the device, in the same session the local agent uses.
                     codesign.importInto(session);
                 });
@@ -140,8 +157,9 @@ public final class MediaEditSnippets {
     }
 
     /// Lets outside agents drive the editor.
-    public static void mcp(EditSession session) {
+    public static void mcp() {
         // tag::media-edit-mcp[]
+        EditSession session = EditSession.forImage(Image.createImage(480, 320, 0xff3366cc));
         MCPServer server = new MCPServer();
         for (Tool t : session.toTools()) {
             server.addTool(t);
@@ -150,18 +168,22 @@ public final class MediaEditSnippets {
     }
 
     /// Builds a short video from two clips and exports it.
-    public static void video(String a, String b, String out) throws IOException {
+    public static void video() {
         // tag::media-edit-video[]
-        ArtDocument doc = new ArtDocument(1280, 720);
-        EditSession session = new EditSession(doc);
-        RasterNode first = VideoClips.open(a, 0);
-        session.getModel().add(first);
-        RasterNode second = VideoClips.open(b, VideoClips.getEnd(first));
-        session.getModel().add(second);
-        session.runScript("trim_clip id=" + first.getId() + " in_ms=500\n"
-                + "add_text text=\"Day one\" x=40 y=600 size=48 color=#ffffff shadow");
-        VideoExporter.export(session.getDocument(), new VideoWriterBuilder().path(out)
-                .width(1280).height(720).frameRate(30));
+        String home = FileSystemStorage.getInstance().getAppHomePath();
+        try {
+            EditSession session = new EditSession(new ArtDocument(1280, 720));
+            RasterNode first = VideoClips.open(home + "a.mp4", 0);
+            session.getModel().add(first);
+            RasterNode second = VideoClips.open(home + "b.mp4", VideoClips.getEnd(first));
+            session.getModel().add(second);
+            session.runScript("trim_clip id=" + first.getId() + " in_ms=500\n"
+                    + "add_text text=\"Day one\" x=40 y=600 size=48 color=#ffffff shadow");
+            VideoExporter.export(session.getDocument(), new VideoWriterBuilder().path(home + "out.mp4")
+                    .width(1280).height(720).frameRate(30));
+        } catch (IOException err) {
+            Log.e(err);
+        }
         // end::media-edit-video[]
     }
 }

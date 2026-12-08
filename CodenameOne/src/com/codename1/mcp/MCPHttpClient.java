@@ -43,6 +43,8 @@ import java.util.Map;
 /// server, such as a hosted design or editing service.
 ///
 /// ```java
+/// String token = "YOUR_SERVER_TOKEN";
+/// String key = "YOUR_API_KEY";
 /// MCPHttpClient mcp = new MCPHttpClient("https://example.com/mcp").setBearerToken(token);
 /// mcp.listTools().ready(tools -> {
 ///     ChatRequest req = ChatRequest.builder()

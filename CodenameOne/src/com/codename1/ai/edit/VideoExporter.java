@@ -44,11 +44,17 @@ import java.util.Map;
 /// documents exported this way.
 ///
 /// ```java
-/// RasterNode clip = VideoClips.open(input, 0);
-/// ArtDocument doc = new ArtDocument(clip.getImage().getWidth(), clip.getImage().getHeight());
-/// doc.getRoot().add(clip);
-/// VideoClips.setRange(clip, 2000, 7000);                // keep seconds 2 to 7
-/// VideoExporter.export(doc, new VideoWriterBuilder().path(output).frameRate(30));
+/// String input = FileSystemStorage.getInstance().getAppHomePath() + "in.mp4";
+/// String output = FileSystemStorage.getInstance().getAppHomePath() + "out.mp4";
+/// try {
+///     RasterNode clip = VideoClips.open(input, 0);
+///     ArtDocument doc = new ArtDocument(clip.getImage().getWidth(), clip.getImage().getHeight());
+///     doc.getRoot().add(clip);
+///     VideoClips.setRange(clip, 2000, 7000);            // keep seconds 2 to 7
+///     VideoExporter.export(doc, new VideoWriterBuilder().path(output).frameRate(30));
+/// } catch (IOException err) {
+///     Log.e(err);
+/// }
 /// ```
 ///
 /// Exporting blocks while it works; call it off the EDT, and do not edit the document

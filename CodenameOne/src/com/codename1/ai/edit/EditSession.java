@@ -47,6 +47,7 @@ import java.util.List;
 /// (`VideoClips`), exported by `VideoExporter`.
 ///
 /// ```java
+/// Image photo = Image.createImage(480, 320, 0xff3366cc);
 /// EditSession session = EditSession.forImage(photo);
 /// session.runScript("adjust brightness=0.1\nfilter name=warm");
 /// EditAgent.create(LlmClient.system()).edit(session, "make it look like film");
@@ -190,6 +191,7 @@ public final class EditSession {
     /// on the EDT and the caller waits for it.
     ///
     /// ```java
+    /// EditSession session = EditSession.forImage(Image.createImage(480, 320, 0xff3366cc));
     /// MCPServer server = new MCPServer();
     /// for (Tool t : session.toTools()) {
     ///     server.addTool(t);

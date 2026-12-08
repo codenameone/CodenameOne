@@ -33,6 +33,8 @@ import java.util.List;
 /// of an edit script, so a model that cannot call tools edits just as well.
 ///
 /// ```java
+/// Image photo = Image.createImage(480, 320, 0xff3366cc);
+/// EditSession session = EditSession.forImage(photo);
 /// EditOperation blur = new EditOperation("blur", "Blurs a layer", (session, args) ->
 ///         session.done("blurred"))
 ///         .param("id", EditOperation.STRING, "layer id", true)

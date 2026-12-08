@@ -42,10 +42,11 @@ import java.util.List;
 /// model asks for. One request is one undoable change.
 ///
 /// ```java
+/// Image photo = Image.createImage(480, 320, 0xff3366cc);
 /// EditSession session = EditSession.forImage(photo);
 /// EditAgent.create(LlmClient.system())                    // on device
 ///         .edit(session, "crop to a square around the face and make it warmer")
-///         .ready(r -> preview.repaint());
+///         .ready(r -> Log.p(r.getText()));
 /// ```
 ///
 /// Any `LlmClient` works. A client that accepts tools (OpenAI, Anthropic, Gemini, Ollama)

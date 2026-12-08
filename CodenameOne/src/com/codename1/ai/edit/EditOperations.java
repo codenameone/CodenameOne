@@ -61,12 +61,12 @@ import java.util.Map;
 /// and the edit stays reversible.
 public final class EditOperations {
     /// The filter names `filter` accepts.
-    public static final String[] FILTERS = {"none", "mono", "sepia", "noir", "warm", "cool", "vivid",
+    static final String[] FILTERS = {"none", "mono", "sepia", "noir", "warm", "cool", "vivid",
         "fade", "vintage", "dramatic", "invert"};
 
     /// The settings `adjust` accepts. Each is kept separately, so setting one leaves the
     /// others as they were.
-    public static final String[] ADJUSTMENTS = {"brightness", "contrast", "saturation", "vibrance", "lightness",
+    static final String[] ADJUSTMENTS = {"brightness", "contrast", "saturation", "vibrance", "lightness",
         "hue", "exposure", "gamma", "temperature"};
 
     private static final String ADJUST_PREFIX = "adjust:";
@@ -461,11 +461,25 @@ public final class EditOperations {
                 .param("id", EditOperation.STRING, "layer id; omit for the whole canvas", false);
     }
 
+    /// The filter names `filter` accepts.
+    public static String[] getFilterNames() {
+        String[] out = new String[FILTERS.length];
+        System.arraycopy(FILTERS, 0, out, 0, out.length);
+        return out;
+    }
+
+    /// The settings `adjust` accepts.
+    public static String[] getAdjustmentNames() {
+        String[] out = new String[ADJUSTMENTS.length];
+        System.arraycopy(ADJUSTMENTS, 0, out, 0, out.length);
+        return out;
+    }
+
     /// The effect for one `adjust` setting.
     ///
     /// #### Parameters
     ///
-    /// - `key`: one of `ADJUSTMENTS`
+    /// - `key`: one of `getAdjustmentNames()`
     /// - `v`: the amount
     public static Effect adjustment(String key, double v) {
         float f = (float) v;

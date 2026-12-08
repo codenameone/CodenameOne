@@ -2,7 +2,7 @@
 == Agentic Photo and Video Editing
 
 The `com.codename1.ai.edit` package edits photos, designs and short videos by
-instruction. A person types "crop to a square and make it moodier", and a language model
+instruction. A person asks for "crop to a square and make it moodier" and a language model
 turns that into edit operations that run on a document the app can show, undo, save and
 export. The same operations drive a ready-made editor component, so what a person does by
 hand and what the model does share one undo history.
@@ -52,7 +52,7 @@ A line that fails is reported in the `EditResult` and the rest still run.
 === Asking a model
 
 `EditAgent` hands a request to any `LlmClient`. Cloud models receive the operations as
-tools. On-device models, which do not accept tools, receive them as the script format
+tools. On-device models, which don't accept tools, receive them as the script format
 above and answer with a script; lines that fail are sent back once for a correction. The
 agent picks the mode from the client, so the same code runs on the operating system's
 model, a downloaded model or a cloud provider.
@@ -77,8 +77,8 @@ can join a local session for further editing.
 include::../demos/common/src/main/java/com/codenameone/developerguide/mediaedit/MediaEditSnippets.java[tag=media-edit-imgly,indent=0]
 ----
 
-`MCPHttpClient`, which it is built on, works with any MCP server that speaks Streamable
-HTTP.
+`ImglyCoDesign` sits on `MCPHttpClient`, a client for any MCP server that speaks
+Streamable HTTP.
 
 === Letting other agents edit
 

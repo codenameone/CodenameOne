@@ -52,9 +52,11 @@ import java.util.Map;
 /// connection opens, because IMG.LY renames them between releases.
 ///
 /// ```java
+/// String token = "YOUR_CODESIGN_TOKEN";
+/// String key = "YOUR_API_KEY";
 /// ImglyCoDesign codesign = new ImglyCoDesign("https://design.example.com/mcp", token);
 /// codesign.edit(LlmClient.anthropic(key), "Instagram post for our summer sale, export a PNG")
-///         .ready(r -> preview.setImage(codesign.getLastImage()));
+///         .ready(r -> Log.p(r.getText()));
 /// ```
 ///
 /// The same request can run without IMG.LY: `EditAgent` over an `EditSession` applies it on
