@@ -92,8 +92,11 @@ public class BackendPackager {
     protected String mainClass;
     /// Where the binary goes; defaults to the build directory.
     protected File output;
-    /// A Linux cross-compile target; not supported yet.
+    /// A Linux cross-compile target, musl-x86_64 or musl-arm64; null for this machine.
     protected String target;
+    /// The musl sysroot a [target] links against; null for
+    /// ~/.codenameone/sysroot/<target>. vm/backend/tools/musl-sysroot.sh builds one.
+    protected File sysroot;
     /// The JDK to compile and translate with.
     protected String jdkHome;
     /// The JDK 8 this used to require; still honoured.
@@ -148,6 +151,12 @@ public class BackendPackager {
     /// Sets [target].
     public BackendPackager target(String v) {
         this.target = v;
+        return this;
+    }
+
+    /// Sets [sysroot].
+    public BackendPackager sysroot(File v) {
+        this.sysroot = v;
         return this;
     }
 
@@ -1141,22 +1150,10 @@ public class BackendPackager {
             throws BuildExecutionException, BuildFailureException {
         String simpleName = mainClass.substring(mainClass.lastIndexOf('.') + 1);
         File sourceDir = new File(translated, "dist/" + simpleName + "-src");
-        // Kept as a loud failure rather than dropped: the parameter names a real
-        // capability, and silently ignoring -Dcn1.backend.target would hand back a
-        // host binary labelled as a cross-compiled one. The script named here lives in
-        // the Codename One repository, not in a generated project, which is why the
-        // message says where it is instead of assuming it is on hand.
-        if (target != null && target.length() > 0) {
-            throw new BuildFailureException("cn1.backend.target is not supported from "
-                    + "this goal yet: it builds for the machine it runs on. The "
-                    + "cross-compiled targets (musl-x86_64, musl-arm64, glibc-x86_64, "
-                    + "glibc-arm64) are produced by package.sh in the Codename One "
-                    + "repository, which drives one container image per target; run "
-                    + "this goal inside a container of the target flavour to get the "
-                    + "same artifact here");
-        }
+        CrossTarget cross = target != null && target.trim().length() > 0
+                ? CrossTarget.resolve(target.trim(), sysroot) : null;
         List<String> command = new ArrayList<String>(Arrays.asList(
-                "clang", "-O3", "-w",
+                cross != null ? cross.compiler() : "clang", "-O3", "-w",
                 // Mandatory for generated C: Java arithmetic wraps, and clang -O3
                 // provably miscompiles the output without these.
                 "-fwrapv", "-fno-strict-aliasing",
@@ -1197,7 +1194,11 @@ public class BackendPackager {
             command.addAll(Arrays.asList(cflags.trim().split("\\s+")));
         }
         // Before -I on the generated sources, which is where build.sh puts them.
-        command.addAll(hostLibraryFlags(opensslPrefixes(), nghttp2Prefixes()));
+        if (cross != null) {
+            command.addAll(cross.compileFlags());
+        } else {
+            command.addAll(hostLibraryFlags(opensslPrefixes(), nghttp2Prefixes()));
+        }
         command.add("-I" + sourceDir.getAbsolutePath());
         File[] cFiles = sourceDir.listFiles();
         if (cFiles == null) {
@@ -1224,7 +1225,7 @@ public class BackendPackager {
         File objects = new File(sourceDir.getParentFile(), simpleName + "-obj");
         emptyDirs(objects);
         mkdirs(objects);
-        if (System.getProperty("os.name", "").startsWith("Linux")) {
+        if (cross == null && System.getProperty("os.name", "").startsWith("Linux")) {
             // libcurl is opened on the first outbound request (cn1_backend_web.c),
             // so an idle server never maps it or the TLS stack it was built with.
             // A compile flag, so it goes before the objects are compiled.
@@ -1248,6 +1249,13 @@ public class BackendPackager {
                     + err.getMessage(), err);
         }
         command.add("@" + responseFile.getAbsolutePath());
+        if (cross != null) {
+            command.addAll(cross.linkFlags());
+            command.add("-o");
+            command.add(binary.getAbsolutePath());
+            run(command, host.baseDir(), "link the generated C for " + target);
+            return;
+        }
         command.addAll(Arrays.asList("-lm", "-lpthread", "-lssl", "-lcrypto", "-lnghttp2"));
         if (System.getProperty("os.name", "").startsWith("Linux")) {
             // dlopen, for the libcurl the define above loads on demand.

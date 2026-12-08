@@ -956,6 +956,66 @@ static void cn1WebStreamFree(CN1WebStream* st) {
 #define CN1_WEB_CERT_PEM 0
 #define CN1_WEB_CERT_PKCS12 1
 
+/* The CA bundle to verify against, decided once: CURL_CA_BUNDLE, then
+   SSL_CERT_FILE (see the comment where it is applied), then -- only when the
+   bundle libcurl was BUILT with is missing on this machine -- the first bundle
+   found where the common distributions keep one. A static binary built against
+   Alpine carries Alpine's path, /etc/ssl/certs/ca-certificates.crt, which Rocky
+   and RHEL do not have; every HTTPS call then failed "unable to get local issuer
+   certificate" on a host whose trust store was fine. NULL leaves libcurl's own
+   default in place. */
+#ifndef _WIN32
+#include <pthread.h>
+#include <unistd.h>
+static const char* cn1WebCaBundleValue;
+static pthread_once_t cn1WebCaBundleOnce = PTHREAD_ONCE_INIT;
+
+static void cn1WebCaBundleInit(void) {
+    static const char* const candidates[] = {
+        "/etc/ssl/certs/ca-certificates.crt",   /* Debian, Ubuntu, Alpine */
+        "/etc/pki/tls/certs/ca-bundle.crt",     /* RHEL, Rocky, Fedora */
+        "/etc/ssl/cert.pem",                    /* Alpine, macOS, RHEL link */
+        "/etc/ssl/ca-bundle.pem",               /* openSUSE */
+        "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+        NULL
+    };
+    const char* env = getenv("CURL_CA_BUNDLE");
+    const curl_version_info_data* info;
+    int i;
+    if(env == NULL || env[0] == 0) {
+        env = getenv("SSL_CERT_FILE");
+    }
+    if(env != NULL && env[0] != 0) {
+        cn1WebCaBundleValue = env;
+        return;
+    }
+    info = curl_version_info(CURLVERSION_NOW);
+    if(info != NULL && info->cainfo != NULL && access(info->cainfo, R_OK) == 0) {
+        return;
+    }
+    for(i = 0 ; candidates[i] != NULL ; i++) {
+        if(access(candidates[i], R_OK) == 0) {
+            cn1WebCaBundleValue = candidates[i];
+            return;
+        }
+    }
+}
+
+static const char* cn1WebCaBundle(void) {
+    pthread_once(&cn1WebCaBundleOnce, cn1WebCaBundleInit);
+    return cn1WebCaBundleValue;
+}
+#else
+/* Windows: Schannel or the bundle libcurl was built with; the variables only. */
+static const char* cn1WebCaBundle(void) {
+    const char* env = getenv("CURL_CA_BUNDLE");
+    if(env == NULL || env[0] == 0) {
+        env = getenv("SSL_CERT_FILE");
+    }
+    return env != NULL && env[0] != 0 ? env : NULL;
+}
+#endif
+
 JAVA_LONG com_codename1_backend_Web_performImpl___long_java_lang_String_java_lang_String_byte_1ARRAY_byte_1ARRAY_boolean_int_int_int_int_byte_1ARRAY_byte_1ARRAY_int_java_lang_String_long_R_long(
         CODENAME_ONE_THREAD_STATE, JAVA_LONG poolHandle, JAVA_OBJECT method, JAVA_OBJECT url,
         JAVA_OBJECT headerLines, JAVA_OBJECT body, JAVA_BOOLEAN callerHeaders, JAVA_INT flags,
@@ -1209,11 +1269,8 @@ JAVA_LONG com_codename1_backend_Web_performImpl___long_java_lang_String_java_lan
        This only chooses WHICH anchors verify the server; verification itself
        stays on. */
     {
-        const char* bundle = getenv("CURL_CA_BUNDLE");
-        if(bundle == NULL || bundle[0] == 0) {
-            bundle = getenv("SSL_CERT_FILE");
-        }
-        if(bundle != NULL && bundle[0] != 0) {
+        const char* bundle = cn1WebCaBundle();
+        if(bundle != NULL) {
             curl_easy_setopt(curl, CURLOPT_CAINFO, bundle);
         }
     }
