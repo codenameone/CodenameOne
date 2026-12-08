@@ -1,0 +1,104 @@
+[[agentic-media-editing]]
+== Agentic Photo and Video Editing
+
+The `com.codename1.ai.edit` package edits photos, designs and short videos by
+instruction. A person types "crop to a square and make it moodier", and a language model
+turns that into edit operations that run on a document the app can show, undo, save and
+export. The same operations drive a ready-made editor component, so what a person does by
+hand and what the model does share one undo history.
+
+Everything runs in portable Java on top of APIs the framework already has: the documents
+are the layered documents of xref:graphics-documents[Graphics Documents], the models
+come from `LlmClient`, cutouts come from `SelfieSegmenter` and video goes through
+`VideoReader` and `VideoWriter`. That means it works on every platform Codename One
+targets, the desktop and the web included, with no native editing SDK.
+
+=== The editor component
+
+`MediaEditor` puts the canvas, undo and redo, and panels for adjustments, filters,
+cropping, text and AI tools over an `EditSession`. Give it an `EditAgent` and it
+also shows a prompt bar.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/mediaedit/MediaEditSnippets.java[tag=media-editor,indent=0]
+----
+
+image::img/generated/media-editor.png["The media editor: undo and redo above a sunset photo, sliders for brightness, contrast, saturation and vibrance, tabs for Adjust, Filters, Crop, Text and AI, and a prompt bar reading Describe an edit",scaledwidth=40%]
+
+The filters panel previews every filter on the current document. When the document holds
+video clips, a scrubber appears above the panels.
+
+image::img/generated/media-editor-filters.png["The filters panel: the photo with a Golden hour caption and a warm filter, above a strip of filter previews named None, Mono, Sepia and Noir",scaledwidth=40%]
+
+=== Operations and scripts
+
+An `EditSession` holds the document, its undo history and a registry of named
+operations: `crop`, `rotate_canvas`, `transform`, `adjust`, `filter`,
+`add_effect`, `add_text`, `add_shape`, `remove_background`,
+`generate_image`, `trim_clip`, `split_clip` and more. `EditOperations.standard()`
+lists them, and `addOperation` adds your own.
+
+Operations take named arguments. A script is one operation per line, and it runs as a
+single undo step:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/mediaedit/MediaEditSnippets.java[tag=media-edit-script,indent=0]
+----
+
+A line that fails is reported in the `EditResult` and the rest still run.
+
+=== Asking a model
+
+`EditAgent` hands a request to any `LlmClient`. Cloud models receive the operations as
+tools. On-device models, which do not accept tools, receive them as the script format
+above and answer with a script; lines that fail are sent back once for a correction. The
+agent picks the mode from the client, so the same code runs on the operating system's
+model, a downloaded model or a cloud provider.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/mediaedit/MediaEditSnippets.java[tag=media-edit-agent,indent=0]
+----
+
+Each request is one undo step, however many operations the model ran.
+
+=== IMG.LY CoDesign
+
+`ImglyCoDesign` runs the request on IMG.LY's CoDesign engine instead, under your IMG.LY
+license. CoDesign publishes its tools over the Model Context Protocol, so the class
+connects to a CoDesign MCP endpoint you host, discovers its tools when it connects, and
+lets any tool-capable model drive them. The rendered result comes back as an image that
+can join a local session for further editing.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/mediaedit/MediaEditSnippets.java[tag=media-edit-imgly,indent=0]
+----
+
+`MCPHttpClient`, which it is built on, works with any MCP server that speaks Streamable
+HTTP.
+
+=== Letting other agents edit
+
+`EditSession.toTools()` returns the operations as tools with handlers, ready for the
+`MCPServer` of the MCP Headless API chapter, so a desktop agent can edit what the app shows:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/mediaedit/MediaEditSnippets.java[tag=media-edit-mcp,indent=0]
+----
+
+=== Video
+
+A video clip is an image layer that carries its source file and timing. `VideoClips`
+opens one and reads or changes its range, and the `trim_clip`, `split_clip`,
+`move_clip` and `clip_volume` operations edit the timeline. `VideoExporter` renders
+the document frame by frame, with every layer and effect on top of the clips, mixes the
+clips' audio and writes the result:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/mediaedit/MediaEditSnippets.java[tag=media-edit-video,indent=0]
+----

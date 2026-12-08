@@ -38,6 +38,7 @@ import com.codename1.ui.Image;
 import com.codename1.ui.Label;
 import com.codename1.ui.Slider;
 import com.codename1.ui.TextField;
+import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.layouts.BorderLayout;
@@ -77,7 +78,15 @@ public class MediaEditor extends Container implements ArtListener {
 
     private final EditSession session;
     private final ArtView view;
-    private final Container panel = new Container(new BorderLayout());
+    // The panel never takes more than a third of the screen, so the canvas stays the subject.
+    private final Container panel = new Container(new BorderLayout()) {
+        @Override
+        protected Dimension calcPreferredSize() {
+            Dimension d = super.calcPreferredSize();
+            d.setHeight(Math.min(d.getHeight(), Display.getInstance().getDisplayHeight() / 3));
+            return d;
+        }
+    };
     private final Container tabs = new Container(new GridLayout(1, PANELS.length));
     private final Container south = new Container(BoxLayout.y());
     private final TextField prompt = new TextField("", "Describe an edit", 20, TextField.ANY);
@@ -314,6 +323,7 @@ public class MediaEditor extends Container implements ArtListener {
 
     private Container adjustPanel() {
         Container c = new Container(BoxLayout.y());
+        List<Label> labels = new ArrayList<Label>();
         c.setScrollableY(true);
         adjustSliders.clear();
         for (int i = 0; i < EditOperations.ADJUSTMENTS.length; i++) {
@@ -338,7 +348,16 @@ public class MediaEditor extends Container implements ArtListener {
                 }
             });
             adjustSliders.put(key, s);
-            c.add(BorderLayout.centerEastWest(s, null, new Label(capitalize(key), "MediaEditorLabel")));
+            Label l = new Label(capitalize(key), "MediaEditorLabel");
+            labels.add(l);
+            c.add(BorderLayout.centerEastWest(s, null, l));
+        }
+        int w = 0;
+        for (Label l : labels) {
+            w = Math.max(w, l.getPreferredW());
+        }
+        for (Label l : labels) {
+            l.setPreferredW(w);
         }
         return c;
     }

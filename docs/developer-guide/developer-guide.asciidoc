@@ -288,6 +288,8 @@ include::Miscellaneous-Features.asciidoc[]
 
 include::Ai-And-Speech.asciidoc[]
 
+include::Agentic-Media-Editing.asciidoc[]
+
 include::MCP-Headless-API.asciidoc[]
 
 include::BuildCloud-MCP.asciidoc[]
