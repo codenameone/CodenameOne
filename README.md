@@ -50,6 +50,10 @@ Choose an Initializr full-stack template or explore Brickyard, a complete game-p
 | --- | --- |
 | <a href="https://www.codenameone.com/developer-guide/lingo-users-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=lingo"><img src="docs/developer-guide/img/lingo-today.png" alt="Lingo learner home with the streak, the daily goal and the course to continue" width="200"></a><br><br>An AI language tutor with word-by-word pronunciation scoring, community courses, video lessons, live WebRTC classes and a Java backend for creator tools and verifiable PDF certificates. | <a href="https://www.codenameone.com/developer-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=ledge#ledge-implementors-guide"><img src="docs/developer-guide/img/ledge-run.png" alt="Ledge platformer gameplay in a hand-drawn world" width="200"></a><br><br>A complete platformer template: a deterministic Java game engine shared with its backend, replay-verified scores, ghosts to race and an editor that proves levels can be completed. |
 
+| [Tells — Poker battle royale](https://www.codenameone.com/developer-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=tells) |
+| --- |
+| <a href="https://www.codenameone.com/developer-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=tells"><img src="scripts/initializr/common/src/main/resources/tells-preview.jpg" alt="Tells Texas Hold'em table with six players and the cards dealt" width="200"></a><br><br>A Texas Hold'em battle royale with friends for virtual coins: a 3D table, a poker face trainer on the camera, and a Java backend for accounts, the wallet, the shop, private tables and live play over WebSocket. |
+
 [Generate your application](https://www.codenameone.com/initializr/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=template-start) · [Explore the complete templates](https://www.codenameone.com/demos/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=fullstack-samples)
 
 | What do you want to build? | Start here |

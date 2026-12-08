@@ -121,6 +121,17 @@ public enum Template {
             "The platformer template is an app, a server and the contract module they share; "
                     + "an Initializr Gradle project is a single project.",
             new String[0], "/ledge-modules.zip", "/ledge-settings.properties"),
+    // A Texas Hold'em battle royale with friends for virtual coins: a 3D table, a
+    // poker face trainer on the camera, a shop and private tables, with the poker
+    // engine in shared so the server deals and judges every hand. It is the project
+    // in scripts/tells; its resources come from
+    // `scripts/sync-initializr-template.py tells`. Its look is drawn art, so it has
+    // no colour scheme to choose.
+    TELLS(false, "/tells-src.zip", "/tells-css.zip", "/tells-pom.xml",
+            "com.codenameone.examples.tells", "Tells", "/tells-preview.jpg",
+            "The poker template is an app, a server and the engine module they share; "
+                    + "an Initializr Gradle project is a single project.",
+            new String[0], "/tells-modules.zip", "/tells-settings.properties"),
     // The same kind of template as WAYLINE: an end-to-end encrypted messaging app
     // (chats, groups, media, calls) and its server. It is the project in
     // scripts/parley, and its resources come from
@@ -240,7 +251,8 @@ public enum Template {
     /// Whether the developer can choose a colour scheme for the template: false for
     /// one whose look is art and not a palette its stylesheet declares.
     public boolean hasColorScheme() {
-        return this != SKIRMISH && this != DASH && this != SPLAT && this != PAPERCUT && this != LEDGE;
+        return this != SKIRMISH && this != DASH && this != SPLAT && this != PAPERCUT && this != LEDGE
+                && this != TELLS;
     }
 
     public boolean supportsGradle() {
