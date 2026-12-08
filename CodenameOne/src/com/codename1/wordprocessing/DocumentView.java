@@ -868,7 +868,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         // keyed by the layout alone: getScale reads this to fit the page width, so it must
         // not depend on the scale
         DocumentLayout l = getLayout();
-        if (l != widestLayout) {
+        if (l != widestLayout) { //NOPMD CompareObjectsWithEquals - a layout is keyed by identity
             float w = 1;
             for (int p = 0; p < l.getPageCount(); p++) {
                 w = Math.max(w, l.getPage(p).getWidth());
@@ -889,7 +889,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         int a = across();
         int g = gap();
         int n = l.getPageCount();
-        if (geoTops != null && l == geoLayout && Float.floatToIntBits(s) == Float.floatToIntBits(geoScale) && a == geoAcross && g == geoGap
+        if (geoTops != null && l == geoLayout && Float.floatToIntBits(s) == Float.floatToIntBits(geoScale) && a == geoAcross && g == geoGap //NOPMD CompareObjectsWithEquals - a layout is keyed by identity
                 && n == geoTops.length) {
             return;
         }
