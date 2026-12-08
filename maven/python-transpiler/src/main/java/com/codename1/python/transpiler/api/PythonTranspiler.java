@@ -526,7 +526,7 @@ public final class PythonTranspiler {
             String path = e.getKey();
             String java = e.getValue().dynamicUses(dynamic).library(libraries.contains(path))
                     .emit(trees.get(path));
-            java = withLineMap(java, path);
+            java = withOwnSingletons(withLineMap(java, path));
             out.put(PACKAGE.replace('.', '/') + "/" + classes.get(moduleOf(path)) + ".java", java);
         }
         PythonSyntaxError unsupported = Emitter.dynamicCodeError(dynamic);
@@ -1526,6 +1526,31 @@ public final class PythonTranspiler {
                 + "    }\n"
                 + "}\n";
     }
+
+    /// Reads of `Py.TRUE`, `Py.FALSE` and `Py.NONE` go to copies in the
+    /// module's own class. ParparVM guards every read of another class's
+    /// static with an acquire load of that class's initialized flag
+    /// (`ByteCodeClass`, which arm64 needs), and generated code compares
+    /// against these three everywhere; a read of a class's own static, in
+    /// that class's methods, is a plain load. The copies are declared first,
+    /// on the class declaration's own line so that no line moves, and so
+    /// are set before any other initializer of the class reads them.
+    static String withOwnSingletons(String java) {
+        String decl = "public final class ";
+        int at = java.indexOf(decl);
+        // The class's own brace: the line table may already follow it.
+        int brace = at < 0 ? -1 : java.indexOf('{', at);
+        if (brace < 0) {
+            return java;
+        }
+        java = OWN_SINGLETON.matcher(java).replaceAll("\\$cn1Py$1");
+        return java.substring(0, brace + 1)
+                + " static final Object $cn1PyTRUE = Py.TRUE, $cn1PyFALSE = Py.FALSE, $cn1PyNONE = Py.NONE;"
+                + java.substring(brace + 1);
+    }
+
+    private static final java.util.regex.Pattern OWN_SINGLETON =
+            java.util.regex.Pattern.compile("(?<![\\w.$])Py\\.(TRUE|FALSE|NONE)(?![\\w$])");
 
     /// The name of the constant that carries a module's line table: the
     /// Python file, a newline, then `javaLine:pythonLine` pairs at every

@@ -92,7 +92,7 @@ class TypedShapeTest {
     void constantBoolIsMarked() throws Exception {
         String j = main("class T:\n    def __bool__(self):\n        \"\"\"Always.\"\"\"\n        return True\n\n"
                 + "print(bool(T()))\n");
-        assertTrue(j.contains(".constant(Py.TRUE)"), "a __bool__ that only returns True is marked constant");
+        assertTrue(j.contains(".constant(Py.TRUE)") || j.contains(".constant($cn1PyTRUE)"), "a __bool__ that only returns True is marked constant");
     }
 
     @Test
@@ -229,14 +229,14 @@ class TypedShapeTest {
         // without it the store is a call to the checked element setter.
         java.util.regex.Matcher m = Pattern.compile("final Object\\[\\] (\\w+) = v_flags\\.items;\\s*"
                 + "final int (\\w+) = \\(int\\) \\w+;\\s*if \\([^\\n]* && \\2 >= 0 && \\2 < \\1\\.length\\) \\{\\s*"
-                + "\\1\\[\\2\\] = Py\\.FALSE").matcher(body);
+                + "\\1\\[\\2\\] = (?:Py\\.|\\$cn1Py)FALSE").matcher(body);
         // Or, in a loop that cannot change the list, through the array and
         // size read before the loop (TypedEmit.hoistLists), still ending in
         // that guard.
         java.util.regex.Matcher h = Pattern.compile("final Object\\[\\] (\\w+) = v_flags\\.items;\\s*"
                 + "final int (\\w+) = v_flags\\.ints == null && v_flags\\.floats == null \\? v_flags\\.size : 0;"
                 + "[\\s\\S]*?final int (\\w+) = \\(int\\) \\w+;\\s*if \\([^\\n]* < \\2 && \\3 >= 0 && \\3 < \\1\\.length\\) \\{\\s*"
-                + "\\1\\[\\3\\] = Py\\.FALSE").matcher(body);
+                + "\\1\\[\\3\\] = (?:Py\\.|\\$cn1Py)FALSE").matcher(body);
         assertTrue(m.find() || h.find(), "the store writes the array under a provable guard");
         assertTrue(Pattern.compile("final Object\\[\\] (\\w+) = v_flags\\.items;\\s*"
                 + "final int (\\w+) = \\(int\\) \\w+;\\s*if \\([^\\n]* && \\2 >= 0 && \\2 < \\1\\.length\\) \\{\\s*"
