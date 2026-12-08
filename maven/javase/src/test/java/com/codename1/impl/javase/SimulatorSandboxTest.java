@@ -47,22 +47,28 @@ class SimulatorSandboxTest {
     @Test
     void deletesOnlyOldSandboxes() throws IOException {
         File base = tmp.resolve(".cn1").toFile();
-        File old = SimulatorSandbox.sandboxFor(base, "1");
+        // No process has this id, so the run that made it is gone.
+        File old = SimulatorSandbox.sandboxFor(base, "2147483646");
+        String self = java.lang.management.ManagementFactory.getRuntimeMXBean().getName().split("@")[0];
+        File live = SimulatorSandbox.sandboxFor(base, self);
         File fresh = SimulatorSandbox.sandboxFor(base, "2");
         File lookalike = tmp.resolve(".cn1-sandbox-keep").toFile();
-        for (File d : new File[] {base, old, fresh, lookalike}) {
+        for (File d : new File[] {base, old, fresh, lookalike, live}) {
             assertTrue(d.mkdirs());
             Files.write(new File(d, "data").toPath(), new byte[] {1});
         }
         long now = System.currentTimeMillis();
         long dayAndABit = SimulatorSandbox.STALE_MILLIS + 60_000;
-        for (File d : new File[] {base, old, lookalike}) {
+        for (File d : new File[] {base, old, lookalike, live}) {
             assertTrue(d.setLastModified(now - dayAndABit));
         }
         SimulatorSandbox.deleteStale(base, now);
-        assertFalse(old.exists(), "a day-old sandbox a killed run left is deleted");
+        // The simulator runs on 11+, where a dead run's sandbox goes; on 8 nothing can tell, so it stays.
+        assertEquals(SimulatorSandbox.isAlive("2147483646"), old.exists(),
+                "a day-old sandbox a killed run left is deleted where liveness can be asked");
         assertTrue(fresh.isDirectory(), "a sandbox that may belong to a running simulator is kept");
         assertTrue(new File(base, "data").isFile(), "the developer's app home is never touched");
+        assertTrue(live.isDirectory(), "an old sandbox whose run is still going is kept");
         assertTrue(lookalike.isDirectory(), "only <base>-sandbox-<digits> is ever deleted");
     }
 
@@ -85,6 +91,9 @@ class SimulatorSandboxTest {
             assertEquals(new Locale("he", "IL"), Locale.getDefault());
             assertEquals(new Locale("fr", "CA"), SimulatorSandbox.applyLocale("fr_CA"));
             assertEquals(new Locale("de"), SimulatorSandbox.applyLocale("de"));
+            Locale zh = SimulatorSandbox.applyLocale("zh-Hant-TW");
+            assertEquals("Hant", zh.getScript());
+            assertEquals("TW", zh.getCountry());
         } finally {
             Locale.setDefault(before);
             System.setProperty("user.language", lang);

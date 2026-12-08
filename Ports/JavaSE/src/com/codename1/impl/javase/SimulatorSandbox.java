@@ -97,8 +97,8 @@ final class SimulatorSandbox {
     /// Sets the JVM default locale, which is what the port's localization manager reports as the
     /// device language.
     static Locale applyLocale(String tag) {
-        String[] parts = tag.replace('-', '_').split("_");
-        Locale locale = parts.length > 1 ? new Locale(parts[0], parts[1]) : new Locale(parts[0]);
+        // BCP 47, so a script subtag (zh-Hant-TW, sr-Latn) is a script, not a country.
+        Locale locale = Locale.forLanguageTag(tag.trim().replace('_', '-'));
         Locale.setDefault(locale);
         System.setProperty("user.language", locale.getLanguage());
         if (locale.getCountry().length() > 0) {
@@ -124,9 +124,25 @@ final class SimulatorSandbox {
             String name = f.getName();
             if (name.startsWith(prefix) && name.length() > prefix.length()
                     && name.substring(prefix.length()).matches("[0-9]+")
-                    && now - f.lastModified() > STALE_MILLIS) {
+                    && now - f.lastModified() > STALE_MILLIS
+                    && !isAlive(name.substring(prefix.length()))) {
                 deleteTree(f);
             }
+        }
+    }
+
+    /// Whether the run that owns a sandbox is still going. A directory's time stamp says nothing
+    /// about writes to the files inside it, so age alone would delete a long run's live storage.
+    /// `ProcessHandle` is reached reflectively because this source compiles at Java 8; the
+    /// simulator itself runs on 11 or newer. When it cannot be asked, the run counts as alive.
+    static boolean isAlive(String pid) {
+        try {
+            Class<?> ph = Class.forName("java.lang.ProcessHandle");
+            Object opt = ph.getMethod("of", long.class).invoke(null, Long.parseLong(pid));
+            Object handle = opt.getClass().getMethod("orElse", Object.class).invoke(opt, (Object) null);
+            return handle != null && Boolean.TRUE.equals(ph.getMethod("isAlive").invoke(handle));
+        } catch (Exception | LinkageError e) {
+            return true;
         }
     }
 
