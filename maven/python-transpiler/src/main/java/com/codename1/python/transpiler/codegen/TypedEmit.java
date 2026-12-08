@@ -7911,7 +7911,10 @@ final class TypedEmit {
         StringBuilder sb = new StringBuilder();
         int cap = 0;
         for (Expr o : ops) {
-            if (o instanceof Call && ((Call) o).func instanceof Name && "str".equals(((Name) ((Call) o).func).id)
+            // A leaf hoistInt already evaluated is read as it stands:
+            // lowering str(x) from x again ran x a second time.
+            if (!leafSubst.containsKey(o) && o instanceof Call && ((Call) o).func instanceof Name
+                    && "str".equals(((Name) ((Call) o).func).id)
                     && ((Call) o).args.size() == 1 && ((Call) o).keywords.isEmpty()
                     && !(((Call) o).args.get(0) instanceof Starred)
                     && sc.resolve("str") == Scope.Binding.BUILTIN) {
