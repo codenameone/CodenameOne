@@ -26,6 +26,7 @@ on:
   # Shared code (core, ports, builders, backend) reaches it through the nightly.
   workflow_dispatch: {}
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [ master ]
     paths:
       - 'CodenameOne/src/com/codename1/io/oidc/**'
@@ -59,13 +60,14 @@ jobs:
   # fail as a whole, so nothing here runs until Golden capture
   # (golden-capture.yml) has committed them.
   golden-plan:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/golden-plan.yml
     permissions:
       contents: read
 
   linux-tests:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     name: Core tests, plugin & Android compile, sample javac
     runs-on: ubuntu-24.04
     # Same container the main PR workflow uses; it ships JDK 8/17/21 and
@@ -194,7 +196,7 @@ jobs:
 
   sample-secrets:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     name: Scan demo sample for accidental credentials
     runs-on: ubuntu-24.04
     # 10 rather than 3. The scan itself is one grep over ten paths and takes
@@ -262,7 +264,7 @@ jobs:
 
   macos-clang:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     name: Clang syntax check for iOS native sources
     runs-on: xcode-27
     timeout-minutes: 10

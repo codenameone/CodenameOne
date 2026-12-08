@@ -115,12 +115,9 @@
  },
  "translator": {
   "all": {
-   "memory": 0.548,
+   "memory": 0.744,
    "runs": 1,
-   "time": 0.641,
-   "tolerance": {
-    "time": 0.2
-   }
+   "time": 0.641
   }
  },
  "valueEscape": {

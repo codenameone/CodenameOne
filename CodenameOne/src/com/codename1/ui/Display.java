@@ -6707,6 +6707,11 @@ public final class Display extends CN1Constants {
     /// delivered `com.codename1.ui.events.ActionEvent` has the type `PostureChange`; query the new
     /// posture from `com.codename1.ui.DevicePosture#getInstance()`.
     ///
+    /// The current form already responds to these changes by itself, laying out again or
+    /// animating as its layouts ask (see `com.codename1.ui.layouts.Layout#getFoldBehavior()` and
+    /// `com.codename1.ui.Form#onFoldChanged(FoldState)`), so a listener is only needed for
+    /// changes a layout cannot express.
+    ///
     /// #### Parameters
     ///
     /// - `l`: the listener to add

@@ -34,13 +34,15 @@ package com.codename1.ai;
 ///
 /// Authentication uses `Authorization: Bearer <gemini-api-key>`,
 /// identical to the OpenAI header layout. Models are addressed by
-/// their public identifiers (`gemini-2.0-flash`, `gemini-2.5-pro`,
-/// `gemini-2.5-flash`, ...).
+/// their public identifiers (`gemini-3.6-flash`,
+/// `gemini-3.5-flash-lite`, ...).
 class GeminiClient extends OpenAiClient {
 
     GeminiClient(String apiKey, String baseUrl) {
         super(apiKey, baseUrl);
-        setDefaultModel("gemini-2.0-flash");
+        // gemini-2.0-flash was shut down on 2026-06-01 (Gemini deprecations
+        // page); gemini-3.6-flash is its listed replacement.
+        setDefaultModel("gemini-3.6-flash");
     }
 
     @Override

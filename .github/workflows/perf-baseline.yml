@@ -24,6 +24,7 @@ name: Performance baselines
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches:
       - master
   push:
@@ -45,13 +46,14 @@ jobs:
   # fail as a whole, so nothing here runs until Golden capture
   # (golden-capture.yml) has committed them.
   golden-plan:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/golden-plan.yml
     permissions:
       contents: read
 
   check:
     needs: golden-plan
-    if: ${{ needs.golden-plan.outputs.run == 'true' && (github.event_name == 'pull_request' || github.event_name == 'push') }}
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true' && (github.event_name == 'pull_request' || github.event_name == 'push')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -97,7 +99,7 @@ jobs:
 
   fold:
     needs: golden-plan
-    if: ${{ needs.golden-plan.outputs.run == 'true' && ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master') }}
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true' && ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
