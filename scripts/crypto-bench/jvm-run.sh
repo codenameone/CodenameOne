@@ -21,6 +21,7 @@ if [ ! -f "$BC_JAR" ]; then
 fi
 SEC="$REPO/CodenameOne/src/com/codename1/security"
 "$JAVAC" -nowarn -encoding ASCII -d "$WORK/classes" -cp "$BC_JAR" \
+    -sourcepath "$REPO/CodenameOne/src" -implicit:class \
     "$REPO/CodenameOne/src/com/codename1/impl/SharedWithBackend.java" \
     "$SEC/CryptoException.java" "$SEC/CryptoBatch.java" "$SEC/CryptoEngine.java" "$SEC/NativeCryptoEngine.java" "$SEC/NativeCryptoKernels.java" "$SEC/MessageDigestImpl.java" "$SEC/Hash.java" \
     "$SEC/Hmac.java" "$SEC/Pbkdf2.java" "$SEC/Secp256k1.java" "$SEC/Secp256k1Math.java" "$SEC/Schnorr.java" \
