@@ -3329,13 +3329,23 @@ final class BackendBeans {
     /// nothing: a transactional default method committed each write on its own.
     /// Spring's runtime proxies would honour it, so ignoring it silently is the
     /// one answer that cannot be right.
+    ///
+    /// The one exception is @Transactional on a `@Repository` interface or on one
+    /// of its abstract methods: the build GENERATES that implementation, and
+    /// RepositoryGenerator brackets each method in the transaction it declares,
+    /// as Spring Data honours it. Refusing it there made a port delete the
+    /// annotation from every `@Modifying @Query` method that needed one.
     private void refuseInterfaceAspects(AnnotatedClass cls) {
+        boolean repository = cls.getClassAnnotation(RepositoryGenerator.REPOSITORY) != null;
         String[] names = {TRANSACTIONAL, ASYNC, TIMED, COUNTED, PRE_AUTHORIZE, SECURED,
             ROLES_ALLOWED, PERMIT_ALL, DENY_ALL, CACHEABLE, CACHE_PUT, CACHE_EVICT};
         String[] shown = {"@Transactional", "@Async", "@Timed", "@Counted", "@PreAuthorize",
             "@Secured", "@RolesAllowed", "@PermitAll", "@DenyAll", "@Cacheable", "@CachePut",
             "@CacheEvict"};
         for (int i = 0; i < names.length; i++) {
+            if (repository && TRANSACTIONAL.equals(names[i])) {
+                continue;
+            }
             if (cls.getClassAnnotation(names[i]) != null) {
                 ctx.error(cls, shown[i] + " on interface " + cls.getSourceName() + " is not "
                         + "applied: the build weaves classes, not interfaces. Put it on the "
@@ -3344,6 +3354,9 @@ final class BackendBeans {
         }
         for (MethodInfo m : cls.getMethods()) {
             for (int i = 0; i < names.length; i++) {
+                if (repository && m.isAbstract() && TRANSACTIONAL.equals(names[i])) {
+                    continue;
+                }
                 if (m.getAnnotation(names[i]) != null) {
                     ctx.error(cls, shown[i] + " on " + cls.getSourceName() + "."
                             + m.getName() + " is not applied: the build weaves classes, not "

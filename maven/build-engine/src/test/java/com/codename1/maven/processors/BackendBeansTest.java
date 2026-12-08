@@ -843,6 +843,52 @@ public class BackendBeansTest {
         }
     }
 
+    /// Empty answers: by default a void handler sends 204 and a null result 404.
+    /// Under cn1.web.springEmptyResponses both answer as Spring MVC does -- 200
+    /// (or the @ResponseStatus) with an empty body -- for a String, a codec class
+    /// and a Map alike. @ResponseStatus wins in both modes.
+    @Test
+    public void springEmptyResponsesFollowTheSetting() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.D", PKG + "public class D { public String a; }\n");
+        s.put("com.example.Api", PKG + "@RestController public class Api {\n"
+                + "    @PostMapping(\"/v\") public void v() { }\n"
+                + "    @PostMapping(\"/a\") @ResponseStatus(202) public void a() { }\n"
+                + "    @PostMapping(\"/s\") public String s() { return null; }\n"
+                + "    @PostMapping(\"/d\") public D d() { return null; }\n"
+                + "    @PostMapping(\"/m\") public Map<String, Object> m() { return null; }\n"
+                + "    @PostMapping(\"/c\") @ResponseStatus(201) public D c() { return null; }\n"
+                + "}\n");
+        String[] routes = {"/v", "/a", "/s", "/d", "/m", "/c"};
+        String[][] cases = {
+            {"", "204", "202", "404", "404", "404", "404"},
+            {"cn1.web.springEmptyResponses=true\n", "200", "202", "200", "200", "200", "201"},
+        };
+        for (String[] c : cases) {
+            File classes = compile(s);
+            writeProperties(classes, "application.properties", c[0]);
+            assertNoErrors(process(classes));
+            int port = freePort();
+            Backend backend = start(classes, port, new Properties());
+            try {
+                for (int i = 0; i < routes.length; i++) {
+                    HttpURLConnection h = (HttpURLConnection) new URL("http://127.0.0.1:"
+                            + port + routes[i]).openConnection();
+                    h.setRequestMethod("POST");
+                    h.setDoOutput(true);
+                    h.getOutputStream().close();
+                    int code = h.getResponseCode();
+                    assertEquals(c[0] + routes[i], Integer.parseInt(c[i + 1]), code);
+                    java.io.InputStream in = code < 400 ? h.getInputStream() : h.getErrorStream();
+                    assertEquals(c[0] + routes[i], -1, in == null ? -1 : in.read());
+                    h.disconnect();
+                }
+            } finally {
+                backend.stop();
+            }
+        }
+    }
+
     /// The top-level members of a flat JSON object, sorted (values hold no commas).
     private static java.util.List<String> members(String json) {
         java.util.List<String> out = new java.util.ArrayList<String>(
@@ -2161,6 +2207,11 @@ public class BackendBeansTest {
                 + "    List<Trip> findByRiderOrderByIdAsc(String rider);\n"
                 + "    long countByRider(String rider);\n"
                 + "    Optional<Trip> findFirstByRiderOrderByIdDesc(String rider);\n"
+                + "    @Modifying @Query(\"update Trip t set t.rider = :to where t.rider = :from\")\n"
+                + "    int rename(@Param(\"from\") String from, @Param(\"to\") String to);\n"
+                + "    @com.codename1.backend.annotations.Transactional\n"
+                + "    @Modifying @Query(\"update Trip t set t.rider = :to where t.rider = :from\")\n"
+                + "    int renameTx(@Param(\"from\") String from, @Param(\"to\") String to);\n"
                 + "}\n");
         s.put("com.example.TripService", PKG
                 + "@Component public class TripService {\n"
@@ -2177,6 +2228,12 @@ public class BackendBeansTest {
                 + "                + \":\" + (last.isPresent() ? last.get().id : -1) + \":\" + none.isPresent()\n"
                 + "                + \":\" + (trips == same);\n"
                 + "    }\n"
+                + "    public int renameOutside(String a, String b) { return trips.rename(a, b); }\n"
+                + "    public int renameTxOutside(String a, String b) { return trips.renameTx(a, b); }\n"
+                + "    @Transactional public void renameThenFail(String a, String b) {\n"
+                + "        trips.renameTx(a, b); throw new IllegalStateException(\"boom\");\n"
+                + "    }\n"
+                + "    @Transactional(readOnly = true) public long count(String r) { return trips.countByRider(r); }\n"
                 + "    public String outside() {\n"
                 + "        try { trips.count(); Trip t = new Trip(); t.rider(\"eve\"); trips.insert(t);\n"
                 + "              return trips.countByRider(\"eve\") == 1 ? \"ran\" : \"lost\"; }\n"
@@ -2194,6 +2251,19 @@ public class BackendBeansTest {
                 + "        return service.describe(r);\n"
                 + "    }\n"
                 + "    @GetMapping(\"/outside\") public String outside() { return service.outside(); }\n"
+                + "    @PostMapping(\"/rename/{a}/{b}\") public String rename(@PathVariable(\"a\") String a,\n"
+                + "            @PathVariable(\"b\") String b) {\n"
+                + "        return service.renameOutside(a, b) + \":\" + service.count(b);\n"
+                + "    }\n"
+                + "    @PostMapping(\"/renametx/{a}/{b}\") public String renameTx(@PathVariable(\"a\") String a,\n"
+                + "            @PathVariable(\"b\") String b) {\n"
+                + "        return service.renameTxOutside(a, b) + \":\" + service.count(b);\n"
+                + "    }\n"
+                + "    @PostMapping(\"/renamefail/{a}/{b}\") public String renameFail(@PathVariable(\"a\") String a,\n"
+                + "            @PathVariable(\"b\") String b) {\n"
+                + "        try { service.renameThenFail(a, b); return \"no-throw\"; }\n"
+                + "        catch (IllegalStateException e) { return service.count(a) + \":\" + service.count(b); }\n"
+                + "    }\n"
                 + "}\n");
         File classes = compile(s);
         // The ORM pass the build runs first: the entity's dao, the repository's
@@ -2237,6 +2307,13 @@ public class BackendBeansTest {
             // Spring Data's contract, not the bare Session's: a repository method
             // with no transaction open runs in one of its own (#6184).
             assertEquals("ran", http("GET", port, "/outside"));
+            // @Modifying @Query, with and without @Transactional on the repository
+            // method: outside any transaction each commits in one of its own, and
+            // inside one it joins it, so the caller's failure rolls it back -- the
+            // Spring Data behaviour BuildCloud's port believed missing.
+            assertEquals("2:2", http("POST", port, "/rename/ada/ann"));
+            assertEquals("1:1", http("POST", port, "/renametx/bob/ben"));
+            assertEquals("2:0", http("POST", port, "/renamefail/ann/zed"));
             assertEquals(4, loader.loadClass("com.example.Trip").getField("committed").getInt(null));
         } finally {
             backend.stop();

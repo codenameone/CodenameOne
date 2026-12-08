@@ -290,6 +290,8 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         String returnJavaType;
         boolean view;
         int status;
+        /// What a null result answers: 404, or [#status] under cn1.web.springEmptyResponses.
+        int nullStatus = 404;
         List<Param> params = new ArrayList<Param>();
         /** The literal bytes before the first `{`; the whole pattern when there is none. */
         String prefix;
@@ -1274,8 +1276,12 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         // ResponseStatus documents that a value-returning method answers 200 and a
         // void one answers 204. Defaulting to 200 for both made the annotation's
         // own javadoc wrong about the case it exists to describe.
-        int implied = "void".equals(route.returnJavaType) ? 204 : 200;
+        // Under cn1.web.springEmptyResponses a void method answers as Spring MVC
+        // does, 200 with an empty body; a port's clients may test for exactly that.
+        int implied = "void".equals(route.returnJavaType)
+                ? (springEmptyResponses(ctx) ? 200 : 204) : 200;
         route.status = status == null ? implied : status.getIntOrDefault("value", implied);
+        route.nullStatus = springEmptyResponses(ctx) ? route.status : 404;
         // A typo here is copied straight into the generated router, and neither
         // writer questions it: HTTP/1 emits it as the status line and HTTP/2
         // submits it as :status, so a handler that worked perfectly answers with
@@ -2321,7 +2327,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             sb.append(pad).append("return ").append(call).append(";\n");
         } else if ("java.lang.String".equals(route.returnJavaType)) {
             sb.append(pad).append("String result = ").append(call).append(";\n");
-            sb.append(pad).append("return result == null ? request.respond(404, \"text/plain\", EMPTY)\n");
+            sb.append(pad).append("return result == null ? request.respond(").append(route.nullStatus).append(", \"text/plain\", EMPTY)\n");
             sb.append(pad).append("        : request.respond(").append(route.status)
               .append(", ").append(quote(stringContentType(route.produces))).append(", utf8(result));\n");
         } else if (route.codecWrite != null) {
@@ -2330,14 +2336,14 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             String type = BackendJsonCodecs.source(route.returnJavaType);
             sb.append(pad).append("final ").append(type).append(" result = ").append(call)
               .append(";\n");
-            sb.append(pad).append("return result == null ? request.respond(404, \"text/plain\", EMPTY)\n");
+            sb.append(pad).append("return result == null ? request.respond(").append(route.nullStatus).append(", \"text/plain\", EMPTY)\n");
             sb.append(pad).append("        : request.respondJson(").append(route.status)
               .append(", result, CN1_ENCODER").append(index).append(");\n");
         } else {
             // Everything else is JSON. respondJson writes into the connection's own
             // Response, so a route that returns a value still allocates only that value.
             sb.append(pad).append("Object result = ").append(call).append(";\n");
-            sb.append(pad).append("return result == null ? request.respond(404, \"text/plain\", EMPTY)\n");
+            sb.append(pad).append("return result == null ? request.respond(").append(route.nullStatus).append(", \"text/plain\", EMPTY)\n");
             sb.append(pad).append("        : request.respondJson(").append(route.status)
               .append(", result);\n");
         }
@@ -4252,6 +4258,19 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
 
     /// The module's base `application.properties`, loaded, or null when it has
     /// none or it can't be read.
+    /// `cn1.web.springEmptyResponses=true` in the base application.properties:
+    /// a handler with nothing to send answers as Spring MVC does. A void method
+    /// sends 200 rather than 204, and a method that returns null sends its status
+    /// (200, or its @ResponseStatus) with an empty body rather than 404. Off, the
+    /// router keeps its own answers, which its documentation promises.
+    static boolean springEmptyResponses(ProcessorContext ctx) {
+        java.util.Properties base = baseApplicationProperties(ctx);
+        String v = base == null ? null : base.getProperty(SPRING_EMPTY_KEY);
+        return v != null && "true".equalsIgnoreCase(v.trim());
+    }
+
+    static final String SPRING_EMPTY_KEY = "cn1.web.springEmptyResponses";
+
     static java.util.Properties baseApplicationProperties(ProcessorContext ctx) {
         return loadProperties(ctx, applicationProperties(ctx));
     }
