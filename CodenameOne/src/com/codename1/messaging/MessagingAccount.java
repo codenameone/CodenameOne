@@ -619,16 +619,7 @@ public abstract class MessagingAccount {
     /// completes with the task's result, or fails with what it threw
     protected final <T> AsyncResource<T> run(final Task<T> task) {
         final AsyncResource<T> out = new AsyncResource<T>();
-        worker().run(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    out.complete(task.run());
-                } catch (Throwable t) {
-                    out.error(t);
-                }
-            }
-        });
+        worker().run(new TaskRunner<T>(task, out));
         return out;
     }
 
@@ -749,18 +740,47 @@ public abstract class MessagingAccount {
             }
             ls = listeners.toArray(new MessagingListener[listeners.size()]);
         }
-        Runnable r = new Runnable() {
-            @Override
-            public void run() {
-                for (MessagingListener l : ls) {
-                    l.messagingEvent(e);
-                }
-            }
-        };
+        Runnable r = new Dispatch(ls, e);
         if (CN.isEdt()) {
             r.run();
         } else {
             CN.callSerially(r);
+        }
+    }
+
+    private static final class TaskRunner<T> implements Runnable {
+        private final Task<T> task;
+        private final AsyncResource<T> out;
+
+        TaskRunner(Task<T> task, AsyncResource<T> out) {
+            this.task = task;
+            this.out = out;
+        }
+
+        @Override
+        public void run() {
+            try {
+                out.complete(task.run());
+            } catch (Throwable t) {
+                out.error(t);
+            }
+        }
+    }
+
+    private static final class Dispatch implements Runnable {
+        private final MessagingListener[] listeners;
+        private final MessagingEvent event;
+
+        Dispatch(MessagingListener[] listeners, MessagingEvent event) {
+            this.listeners = listeners;
+            this.event = event;
+        }
+
+        @Override
+        public void run() {
+            for (MessagingListener l : listeners) {
+                l.messagingEvent(event);
+            }
         }
     }
 }

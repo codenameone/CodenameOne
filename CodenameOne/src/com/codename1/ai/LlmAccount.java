@@ -162,7 +162,7 @@ public class LlmAccount extends MessagingAccount {
             }
         }).get();
         synchronized (this) {
-            if (response != null && response.getText() != null) {
+            if (response != null) {
                 reply.setText(response.getText());
             }
             history.add(ChatMessage.assistant(reply.getText()));
