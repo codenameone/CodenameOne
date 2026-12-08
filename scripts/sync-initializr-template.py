@@ -121,7 +121,10 @@ def expected():
     # Server scripts stay in the sample, where this tree's plugin builds them,
     # and join the template once a release reads those directories.
     modules.update(tree(sample / 'backend', 'backend/', skip=(
-        'target', 'src/main/resources/db/migration/oracle',
+        # data is what a backend run writes (the database, uploaded media);
+        # it is never committed, and a template built from a checkout that
+        # had run the server carried it.
+        'target', 'data', 'src/main/resources/db/migration/oracle',
         'src/main/resources/db/migration/sqlserver',
         # Bazaar's end-to-end test of its sample third-party app; it builds
         # only beside ../sample-app, which the template does not carry.
