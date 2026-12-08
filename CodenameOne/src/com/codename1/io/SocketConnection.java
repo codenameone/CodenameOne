@@ -32,8 +32,8 @@ import java.io.OutputStream;
 public abstract class SocketConnection {
     /// Keeping member field so the GC won't collect these objects before the socket itself is collected.
     /// This can cause a problem since there's native reliance on these objects.
-    InputStream input;
-    OutputStream output;
+    Socket.SocketInputStream input;
+    Socket.SocketOutputStream output;
     Object connection;
     private boolean secure;
 
@@ -141,8 +141,7 @@ public abstract class SocketConnection {
         if (!Socket.isTlsSupported()) {
             throw new IOException("TLS sockets are not supported on this platform");
         }
-        Socket.startTls(connection, input instanceof Socket.SocketInputStream
-                ? (Socket.SocketInputStream) input : null, host);
+        Socket.startTls(connection, input, host);
         secure = true;
     }
 }
