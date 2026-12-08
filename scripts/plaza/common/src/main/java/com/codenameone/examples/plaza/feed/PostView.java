@@ -108,7 +108,15 @@ public final class PostView extends Container {
             }
             SpanLabel text = Ui.text(shown, "WlPostText");
             text.setShouldLocalize(false);
-            add(text);
+            if (mode == Mode.DETAIL) {
+                add(text);
+            } else {
+                // The words open the conversation, as the picture does: beside
+                // the feed when there is a second pane, otherwise a screen.
+                Container words = new Container(new BorderLayout());
+                words.add(BorderLayout.CENTER, text);
+                add(Ui.tap(words, "open-" + post.id(), e -> Links.post(post)));
+            }
         }
         add(entities());
         if (post.link() != null && post.link().length() > 0) {
@@ -212,7 +220,10 @@ public final class PostView extends Container {
         row.add(BorderLayout.WEST, who);
         SpanLabel words = Ui.text(text, "WlSnippetText");
         words.setShouldLocalize(false);
-        row.add(BorderLayout.CENTER, words);
+        // The words open the whole conversation; the name opens the person.
+        Container open = new Container(new BorderLayout());
+        open.add(BorderLayout.CENTER, words);
+        row.add(BorderLayout.CENTER, Ui.tap(open, "thread-" + c.id(), e -> Links.post(post)));
         return row;
     }
 
@@ -391,6 +402,33 @@ public final class PostView extends Container {
         }
         Burst.from(from, glyph, colour);
         CN.vibrate(12);
+        com.codenameone.examples.plaza.ui.Xp.earn(com.codenameone.examples.plaza.ui.Xp.LIKE_GIVEN);
+    }
+
+    /// Someone else just did `kind` to this post: its button bursts, so the
+    /// reader sees which card it was without a word, and the counts move.
+    public void cheer(String kind) {
+        String id = post.id();
+        Component from;
+        char glyph;
+        int colour;
+        if ("repost".equals(kind)) {
+            from = find(bar, "repost-" + id);
+            glyph = FontImage.MATERIAL_REPEAT;
+            colour = 0x16a34a;
+        } else if ("reply".equals(kind) || "mention".equals(kind)) {
+            from = find(bar, "comments-" + id);
+            glyph = FontImage.MATERIAL_CHAT_BUBBLE;
+            colour = 0x2563eb;
+        } else {
+            from = find(bar, "react-" + id);
+            glyph = FontImage.MATERIAL_FAVORITE;
+            colour = 0xe11d48;
+        }
+        if (from != null && from.getComponentForm() != null && from.getAbsoluteY() > 0
+                && from.getAbsoluteY() < CN.getDisplayHeight()) {
+            Burst.from(from, glyph, colour);
+        }
     }
 
     /// A double tap on a picture: the big heart, and the like it stands for.
@@ -454,6 +492,7 @@ public final class PostView extends Container {
                 new ArrayList<String>(), post.group(), Network.get().defaultVisibility(), post.id());
         Burst.from(find(bar, "repost-" + post.id()), FontImage.MATERIAL_REPEAT, 0x16a34a);
         CN.vibrate(12);
+        com.codenameone.examples.plaza.ui.Xp.earn(com.codenameone.examples.plaza.ui.Xp.REPOST_GIVEN);
         Api.post().publish(again, Net.to(made -> {
             PostCache.put(made);
             Ui.say("Reposted");

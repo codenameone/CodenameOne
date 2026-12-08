@@ -4011,6 +4011,11 @@ public class JavaSEPort extends CodenameOneImplementation {
     /// The last frame the canvas drew in 3D and its zoom, reused by the
     /// recorder so a frame is never rendered twice.
     private BufferedImage lastAnimatedFrame;
+    /// The hinge angle `lastAnimatedFrame` was rendered at. A frame left over
+    /// from an earlier fold was captured once into a later one, so the
+    /// recording showed the device open again mid-fold; a frame is reused
+    /// only for the angle it shows.
+    private double lastAnimatedAngle = -1;
     private double lastAnimatedZoom = 1;
 
     boolean isRotationAnimating() {
@@ -5556,6 +5561,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                         double q = motionScale(zoomLevel, isFoldInputBlocked());
                         BufferedImage folded = renderFoldedSkin(presented, zoomLevel * q);
                         lastAnimatedFrame = folded;
+                        lastAnimatedAngle = foldController.getExactAngle();
                         lastAnimatedZoom = zoomLevel * q;
                         if (folded != null) {
                             BufferedImage sk = getSkin();
@@ -13825,6 +13831,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                         BufferedImage folded = renderFoldedSkin(presented, zoomLevel * q);
                         if (folded != null) {
                             lastAnimatedFrame = folded;
+                        lastAnimatedAngle = foldController.getExactAngle();
                             lastAnimatedZoom = zoomLevel * q;
                         }
                     }
@@ -14276,7 +14283,8 @@ public class JavaSEPort extends CodenameOneImplementation {
     /// otherwise make a 5k video nobody can play smoothly.
     static final int STAGE_MAX_HEIGHT = 1440;
 
-    /// A skin recording is staged: every frame is a 16:9 backdrop with the
+    /// A skin recording is staged: every frame is a 16:9 backdrop (square for a
+    /// foldable) with the
     /// device centered at one constant size, tall enough for the device's
     /// longer side. Folding, moving to the cover display and turning between
     /// portrait and landscape then never rescale or letterbox the device,
@@ -14292,10 +14300,13 @@ public class JavaSEPort extends CodenameOneImplementation {
         if (fold != null) {
             longest = Math.max(longest, Math.max(fold.width, fold.height));
         }
-        double stageH = longest * 1.12;
+        // A book-style foldable opens nearly square, so a 16:9 stage left most
+        // of the video empty beside it: its stage is square instead, fitting
+        // the device in either orientation with a narrow margin.
+        double stageH = longest * (fold != null ? 1.06 : 1.12);
         double k = Math.min(1.0, STAGE_MAX_HEIGHT / stageH);
         int h = 2 * (int) Math.round(stageH * k / 2);
-        int w = 2 * (int) Math.round(stageH * k * 16 / 9 / 2);
+        int w = fold != null ? h : 2 * (int) Math.round(stageH * k * 16 / 9 / 2);
         BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = out.createGraphics();
         com.codename1.impl.javase.record.SimulatorRecorder.paintBackdrop(g, w, h);
@@ -14337,11 +14348,31 @@ public class JavaSEPort extends CodenameOneImplementation {
         }
         boolean skinFrame = frame == com.codename1.impl.javase.record.RecordingOptions.Frame.SKIN;
         BufferedImage animated = lastAnimatedFrame;
-        if (skinFrame && animated != null && (isRotationAnimating() || isFoldVisualActive())) {
+        boolean current = isRotationAnimating()
+                || isFoldVisualActive() && foldController.getExactAngle() == lastAnimatedAngle;
+        if (skinFrame && animated != null && current) {
             // The canvas already rendered this motion in 3D; rendering it
             // again here at full resolution, on this thread, held the canvas
             // up and dropped frames from both.
             return stageFrame(animated, lastAnimatedZoom);
+        }
+        boolean rendererReady;
+        synchronized (this) {
+            rendererReady = foldRenderer != null;
+        }
+        // Never the first to create the renderer: its GL context is realized
+        // on the AWT thread's terms, and creating it here, holding the port's
+        // lock, deadlocked the canvas waiting for that lock.
+        if (skinFrame && rendererReady && isFoldVisualActive() && foldController.isAnimating()) {
+            // The canvas has not drawn this angle yet. Render it here at the
+            // canvas's motion size, not full resolution: a full-size frame per
+            // capture took long enough that a real-time recording skipped most
+            // of the hinge's travel and the fold looked like a jump.
+            double q = motionScale(zoomLevel, true);
+            BufferedImage folded = renderFoldedSkin(screen, zoomLevel * q);
+            if (folded != null) {
+                return stageFrame(folded, zoomLevel * q);
+            }
         }
         if (skinFrame && getSkin() != null) {
             if (foldableSkin != null) {

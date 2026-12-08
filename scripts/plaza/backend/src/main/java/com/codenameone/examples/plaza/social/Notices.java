@@ -26,10 +26,13 @@ import com.codenameone.examples.plaza.domain.Preference;
 import com.codenameone.examples.plaza.live.LiveHub;
 import com.codenameone.examples.plaza.repository.NotificationRepository;
 import com.codenameone.examples.plaza.repository.PreferenceRepository;
+import com.codenameone.examples.plaza.repository.ProfileRepository;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /// Writes the notices a member sees: reactions, replies, mentions, follows.
@@ -41,9 +44,11 @@ public class Notices {
     private final NotificationRepository notifications;
     private final PreferenceRepository preferences;
     private final LiveHub live;
+    private final ProfileRepository profiles;
 
     public Notices(NotificationRepository notifications, PreferenceRepository preferences,
-            LiveHub live) {
+            LiveHub live, ProfileRepository profiles) {
+        this.profiles = profiles;
         this.notifications = notifications;
         this.preferences = preferences;
         this.live = live;
@@ -73,6 +78,19 @@ public class Notices {
         Map<String, Object> frame = new HashMap<String, Object>();
         frame.put("type", "notification");
         frame.put("kind", kind);
+        frame.put("actor", row.getActor());
+        frame.put("postId", row.getPostId());
+        frame.put("body", row.getBody());
+        // The name the app shows in the moment it arrives, so a live notice
+        // needs no second request to say who it is from.
+        String shown = row.getActor();
+        if (shown.length() > 0) {
+            List<Object[]> named = profiles.displayNames(Collections.singletonList(shown));
+            if (!named.isEmpty() && named.get(0)[1] != null) {
+                shown = String.valueOf(named.get(0)[1]);
+            }
+        }
+        frame.put("actorName", shown);
         live.toUser(username, frame);
     }
 

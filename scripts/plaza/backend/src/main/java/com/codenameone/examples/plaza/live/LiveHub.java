@@ -76,6 +76,11 @@ public class LiveHub {
     }
 
     /// How many connections are open, for the tests.
+    /// Who has a live channel open now.
+    public synchronized List<String> online() {
+        return new ArrayList<String>(byUser.keySet());
+    }
+
     public synchronized int connections() {
         int total = 0;
         for (List<WebSocketSession> open : byUser.values()) {

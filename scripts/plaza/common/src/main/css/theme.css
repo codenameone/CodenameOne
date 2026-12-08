@@ -1724,6 +1724,91 @@ WlThread {
     margin: 0 0 0 3.6mm;
 }
 
+/* Live activity and the level bar (the home screen's second pane). */
+WlXp {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.2mm;
+    padding: 0.6mm 2mm 0.8mm 2mm;
+    margin: 0;
+}
+
+WlSide {
+    background-color: var(--surface-alt);
+    border-left: 1px solid var(--line);
+    padding: 0;
+    margin: 0;
+}
+
+WlActivity {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+
+WlActivityHead {
+    background-color: transparent;
+    padding: 3mm 3mm 1.5mm 3mm;
+    margin: 0;
+}
+
+WlActivityTitle {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 3.4mm;
+    padding: 0;
+    margin: 0;
+}
+
+WlActivityScore {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-size: 2.3mm;
+    padding: 0.8mm 0 0 0;
+    margin: 0;
+}
+
+WlActivityRow {
+    background-color: var(--surface);
+    border-radius: var(--radius);
+    padding: 2mm 2.4mm 2mm 2.4mm;
+    margin: 0.8mm 2.4mm 0.8mm 2.4mm;
+}
+
+WlActivityChip {
+    background: cn1-pill-border;
+    background-color: var(--surface);
+    padding: 1.6mm 3mm 1.6mm 1.6mm;
+    margin: 0 4mm 1.2mm 4mm;
+}
+
+WlActivityBadge {
+    color: #ffffff;
+    background: cn1-pill-border;
+    background-color: #e11d48;
+    padding: 0.3mm;
+    margin: 0;
+}
+
+WlActivityText {
+    color: var(--text);
+    background-color: transparent;
+    font-size: 2.6mm;
+    padding: 0 1.6mm 0 2mm;
+    margin: 0;
+}
+
+WlActivityXp {
+    color: #16a34a;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.3mm;
+    padding: 0;
+    margin: 0;
+}
+
 WlBubble {
     background-color: var(--surface-alt);
     border-radius: var(--radius);
@@ -2062,6 +2147,13 @@ WlTalkField {
     WlGridCell { background-color: var(--surface-alt-dark); }
     WlThumbText { color: var(--text-dark); background-color: var(--surface-alt-dark); }
     WlThread { border-left: 0.5mm solid var(--line-dark); }
+    WlXp { color: var(--text-dark); }
+    WlSide { background-color: var(--surface-alt-dark); border-left: 1px solid var(--line-dark); }
+    WlActivityTitle { color: var(--text-dark); }
+    WlActivityScore { color: var(--text-muted-dark); }
+    WlActivityRow { background-color: var(--surface-dark); }
+    WlActivityChip { background: cn1-pill-border; background-color: var(--surface-dark); }
+    WlActivityText { color: var(--text-dark); }
     WlBubble { background-color: var(--surface-alt-dark); }
     WlBubbleName { color: var(--text-dark); }
     WlBubbleText { color: var(--text-dark); }

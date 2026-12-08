@@ -33,7 +33,9 @@ public final class Links {
     }
 
     public static void post(PostDto post) {
-        PostForm.show(CN.getCurrentForm(), post);
+        if (!FeedForm.openBeside(post)) {
+            PostForm.show(CN.getCurrentForm(), post);
+        }
     }
 
     /// Opens a post known by its id only, such as the one a notification is about.

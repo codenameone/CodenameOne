@@ -119,6 +119,11 @@ public final class FeedView implements PostView.Host {
         });
     }
 
+    /// The card of the post `id` if it is in the feed now, or null.
+    public PostView shownView(String id) {
+        return views.get(id);
+    }
+
     @Override
     public void removed(String id) {
         reload();

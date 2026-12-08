@@ -46,6 +46,9 @@ import java.util.List;
 /// Reply button while the network's depth allows another level under it.
 public final class PostForm {
     private final Form form;
+    /// Where the post and the field are built: the form's content pane, or the
+    /// side pane of the home screen on a wide or unfolded screen.
+    private final Container host;
     private final PostDto post;
     private final Container answers = new Container(BoxLayout.y());
     private final TextField field;
@@ -55,16 +58,21 @@ public final class PostForm {
     private Container replyBar;
 
     private PostForm(Form previous, PostDto post) {
-        this.post = post;
-        form = Ui.form("Post", "Post");
+        this(Ui.form("Post", "Post"), null, post, previous::showBack, PostView.width());
         Ui.back(form, previous);
+    }
+
+    private PostForm(Form form, Container into, PostDto post, final Runnable gone, int width) {
+        this.post = post;
+        this.form = form;
+        host = into == null ? form.getContentPane() : into;
         page = Ui.page();
-        page.add(new PostView(post, PostView.Mode.DETAIL, PostView.width(), id -> previous.showBack()));
+        page.add(new PostView(post, PostView.Mode.DETAIL, width, id -> gone.run()));
         if (Network.comments()) {
             Ui.section(page, "Answers");
             page.add(answers);
         }
-        form.add(BorderLayout.CENTER, page);
+        host.add(BorderLayout.CENTER, page);
         field = new TextField("", Lang.tr("Write an answer"), 40, TextField.ANY);
         field.setUIID("WlField");
         field.getHintLabel().setUIID("WlFieldHint");
@@ -92,12 +100,12 @@ public final class PostForm {
                 parent = "";
                 replying.setHidden(true);
                 replyBar.setHidden(true);
-                form.revalidate();
+                host.revalidate();
             });
             replyBar = com.codename1.ui.layouts.BorderLayout.centerEastWest(replying, cancel, null);
             replyBar.setHidden(true);
             write.add(BorderLayout.NORTH, replyBar);
-            form.add(BorderLayout.SOUTH, write);
+            host.add(BorderLayout.SOUTH, write);
         }
     }
 
@@ -115,13 +123,22 @@ public final class PostForm {
         }
     }
 
+    /// Builds the post and its conversation inside `into`, a container with a
+    /// border layout on the current form: the side pane of a two-pane home.
+    ///
+    /// @param gone what to do when the post is deleted from here
+    public static void embed(Container into, PostDto post, Runnable gone, int width) {
+        into.removeAll();
+        PostForm screen = new PostForm(into.getComponentForm(), into, post, gone, width);
+        into.revalidate();
+        screen.load();
+    }
+
     private void load() {
         List<String> ids = new ArrayList<String>();
         ids.add(post.id());
         PostCache.fetch(ids, Ui::fail, () -> {
-            for (int iter = 0; iter < form.getContentPane().getComponentCount(); iter++) {
-                refreshBars(form.getContentPane().getComponentAt(iter));
-            }
+            refreshBars(host);
         });
         if (!Network.comments()) {
             return;
@@ -166,7 +183,7 @@ public final class PostForm {
         if (shown == 0) {
             answers.add(Ui.empty(FontImage.MATERIAL_FORUM, "No answers yet", "Start the conversation."));
         }
-        form.revalidate();
+        host.revalidate();
         if (fresh != null) {
             final com.codename1.ui.Component mine = find(answers, "comment-" + fresh);
             fresh = null;
@@ -252,7 +269,7 @@ public final class PostForm {
         replying.setHidden(false);
         replyBar.setHidden(false);
         field.startEditingAsync();
-        form.revalidate();
+        host.revalidate();
     }
 
     private void send() {
@@ -263,6 +280,7 @@ public final class PostForm {
         com.codenameone.examples.plaza.ui.Burst.from(sendButton, FontImage.MATERIAL_SEND,
                 Network.color(Network.get().primaryColor(), Network.primary()));
         com.codename1.ui.CN.vibrate(12);
+        com.codenameone.examples.plaza.ui.Xp.earn(com.codenameone.examples.plaza.ui.Xp.ANSWER_GIVEN);
         Api.post().comment(post.id(), new NewCommentDto(parent, text), Net.to(made -> {
             fresh = made.id();
             PostCache.commented(post.id());
