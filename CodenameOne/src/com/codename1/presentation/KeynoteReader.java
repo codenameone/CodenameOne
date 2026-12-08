@@ -25,6 +25,7 @@ package com.codename1.presentation;
 import com.codename1.impl.office.Protobuf;
 import com.codename1.impl.office.Snappy;
 import com.codename1.impl.office.ZipParts;
+import com.codename1.ui.chart.View3D;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.Picture;
@@ -76,6 +77,15 @@ final class KeynoteReader {
     private static final int T_MASK = 3006;
     private static final int T_TEXT_SHAPE_STYLE = 2025;
     private static final int T_CONNECTION_LINE = 3009;
+    private static final int T_CHART_DRAWABLE = 5021;
+    // TSCH.ChartArchive, an extension of TSCH.ChartDrawableArchive
+    private static final int CHART_EXTENSION = 10000;
+    // TSCH.ChartType values 1 to 9 and 12 to 19, in enum order; null where unmapped
+    private static final String[] CHART_KINDS = {null, ChartElement.COLUMN, ChartElement.BAR,
+        ChartElement.LINE, ChartElement.AREA, ChartElement.PIE, ChartElement.COLUMN,
+        ChartElement.BAR, ChartElement.AREA, ChartElement.SCATTER, null, null,
+        ChartElement.COLUMN, ChartElement.BAR, ChartElement.LINE, ChartElement.AREA,
+        ChartElement.PIE, ChartElement.COLUMN, ChartElement.BAR, ChartElement.AREA};
     private static final int T_PACKAGE_METADATA = 11006;
 
     private final Map<Long, Integer> types = new HashMap<Long, Integer>();
@@ -737,10 +747,98 @@ final class KeynoteReader {
             Protobuf line = sub(object(id, T_CONNECTION_LINE), 1);
             return line == null ? null : shape(line, null, null);
         }
+        if (t == T_CHART_DRAWABLE) {
+            SlideElement c = chart(object(id, T_CHART_DRAWABLE));
+            if (c == null) {
+                warn("A Keynote chart of a kind that is not supported was skipped");
+            }
+            return c;
+        }
         if (t >= 0) {
             warn("Keynote object type " + t + " is not supported and was skipped");
         }
         return null;
+    }
+
+    /// A `TSCH.ChartDrawableArchive`: the drawable's geometry in field 1, and the
+    /// `TSCH.ChartArchive` extension holding the chart type (field 1) and the grid of data
+    /// (field 4: row names, column names, rows of values). Each row is a series and each
+    /// column a category, as Keynote lays a new chart out. Null for a chart type with no
+    /// model equivalent or a chart with no data.
+    private SlideElement chart(Protobuf p) throws IOException {
+        float[] g = null;
+        Protobuf chart = null;
+        while (p.next()) {
+            if (p.field() == 1 && p.wireType() == Protobuf.BYTES) {
+                g = geometry(p.message());
+            } else if (p.field() == CHART_EXTENSION && p.wireType() == Protobuf.BYTES) {
+                chart = p.message();
+            }
+        }
+        if (g == null || chart == null) {
+            return null;
+        }
+        int type = 0;
+        Protobuf grid = null;
+        while (chart.next()) {
+            if (chart.field() == 1 && chart.wireType() == Protobuf.VARINT) {
+                type = (int) chart.varint();
+            } else if (chart.field() == 4 && chart.wireType() == Protobuf.BYTES) {
+                grid = chart.message();
+            }
+        }
+        String kind = type > 0 && type < CHART_KINDS.length ? CHART_KINDS[type] : null;
+        if (kind == null || grid == null) {
+            return null;
+        }
+        List<String> rows = new ArrayList<String>();
+        List<String> cols = new ArrayList<String>();
+        List<double[]> data = new ArrayList<double[]>();
+        while (grid.next()) {
+            if (grid.wireType() != Protobuf.BYTES) {
+                continue;
+            }
+            if (grid.field() == 1) {
+                rows.add(grid.string());
+            } else if (grid.field() == 2) {
+                cols.add(grid.string());
+            } else if (grid.field() == 3) {
+                data.add(gridRow(grid.message()));
+            }
+        }
+        if (data.isEmpty()) {
+            return null;
+        }
+        boolean stacked = type >= 6 && type <= 8 || type >= 17;
+        boolean threeD = type >= 12;
+        return new ChartElement(nextId("e"), null, kind, g[0], g[1], g[2], g[3], g[4], null,
+                stacked, true, cols.toArray(new String[cols.size()]),
+                rows.toArray(new String[rows.size()]),
+                data.toArray(new double[data.size()][]), null,
+                threeD ? new View3D() : null);
+    }
+
+    // a TSCH.ChartGridArchive row: values whose numeric_value is field 1
+    private static double[] gridRow(Protobuf r) throws IOException {
+        List<Double> out = new ArrayList<Double>();
+        while (r.next()) {
+            if (r.field() != 1 || r.wireType() != Protobuf.BYTES) {
+                continue;
+            }
+            Protobuf v = r.message();
+            double d = Double.NaN;
+            while (v.next()) {
+                if (v.field() == 1 && v.wireType() == Protobuf.FIXED64) {
+                    d = v.float64();
+                }
+            }
+            out.add(Double.valueOf(d));
+        }
+        double[] a = new double[out.size()];
+        for (int i = 0; i < a.length; i++) {
+            a[i] = out.get(i).doubleValue();
+        }
+        return a;
     }
 
     private SlideElement shapeInfo(Protobuf p, String role) throws IOException {
