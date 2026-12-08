@@ -866,6 +866,10 @@ public class SlideRenderer {
         if (big > MAX_CHART_PIXELS) {
             k *= MAX_CHART_PIXELS / big;
         }
+        if (c.is3D()) {
+            return c.to3DImage(Math.max(1, Math.round(widthPoints * k)),
+                    Math.max(1, Math.round(heightPoints * k)));
+        }
         com.codename1.ui.chart.Chart chart = c.toChart();
         chart.setAnimationDuration(0);
         return chart.toImage(Math.max(1, Math.round(widthPoints * k)),

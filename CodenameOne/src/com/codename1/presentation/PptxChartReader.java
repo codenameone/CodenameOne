@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.ui.chart.View3D;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Table;
 
@@ -86,7 +87,8 @@ final class PptxChartReader {
         } else {
             kind = ChartElement.PIE;
         }
-        if (tname.indexOf("3D") >= 0 || "ofPieChart".equals(tname) || "bubbleChart".equals(tname)) {
+        View3D view = tname.indexOf("3D") >= 0 ? view3D(chart.child("view3D"), type) : null;
+        if ("ofPieChart".equals(tname) || "bubbleChart".equals(tname)) {
             r.warn("A " + tname + " was read as a flat " + kind + " chart");
         }
         PptxNode grouping = type.child("grouping");
@@ -135,7 +137,50 @@ final class PptxChartReader {
             title = s.length() == 0 ? null : s;
         }
         return new ChartElement(id, name, kind, x, y, w, h, 0, title, stacked,
-                chart.child("legend") != null, cats, names, values, anyColor ? colors : null);
+                chart.child("legend") != null, cats, names, values, anyColor ? colors : null,
+                view);
+    }
+
+    /// The view of a 3D chart: `c:view3D` under the chart, and the gap depth and bar shape
+    /// under the plot. A value that is missing takes Office's default.
+    static View3D view3D(PptxNode v, PptxNode type) {
+        View3D d = new View3D();
+        String rAng = val(v, "rAngAx");
+        PptxNode shape = type.child("shape");
+        return new View3D(number(val(v, "rotX"), d.rotX), number(val(v, "rotY"), d.rotY),
+                number(val(v, "depthPercent"), d.depthPercent),
+                rAng == null ? d.rightAngleAxes : "1".equals(rAng) || "true".equals(rAng),
+                number(val(v, "perspective"), d.perspective),
+                number(val(type, "gapDepth"), d.gapDepth),
+                shape == null ? null : shape.attr("val"));
+    }
+
+    private static String val(PptxNode parent, String child) {
+        PptxNode c = parent == null ? null : parent.child(child);
+        return c == null ? null : c.attr("val");
+    }
+
+    // the leading integer of a value such as "15" or "100%"; the fallback when there is none
+    private static int number(String s, int fallback) {
+        if (s == null) {
+            return fallback;
+        }
+        int i = 0;
+        boolean neg = false;
+        if (s.length() > 0 && s.charAt(0) == '-') {
+            neg = true;
+            i = 1;
+        }
+        long v = 0;
+        int start = i;
+        while (i < s.length() && s.charAt(i) >= '0' && s.charAt(i) <= '9' && v < 100000) {
+            v = v * 10 + (s.charAt(i) - '0');
+            i++;
+        }
+        if (i == start) {
+            return fallback;
+        }
+        return (int) (neg ? -v : v);
     }
 
     private static PptxNode cache(PptxNode ref) {

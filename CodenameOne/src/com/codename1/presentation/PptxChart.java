@@ -23,6 +23,7 @@
 package com.codename1.presentation;
 
 import com.codename1.impl.xml.XmlOut;
+import com.codename1.ui.chart.View3D;
 import java.io.IOException;
 
 /// A DrawingML chart part (`ppt/charts/chartN.xml`) for the PPTX writer. Categories and
@@ -45,17 +46,49 @@ final class PptxChart {
                     .raw("</a:t></a:r></a:p></c:rich></c:tx><c:overlay val=\"0\"/></c:title>");
         }
         x.raw("<c:autoTitleDeleted").attr("val", titled ? "0" : "1").raw("/>");
+        boolean d3 = c.is3D();
+        if (d3) {
+            View3D v = c.view3D;
+            x.raw("<c:view3D><c:rotX").attr("val", v.rotX).raw("/><c:rotY").attr("val", v.rotY)
+                    .raw("/><c:depthPercent").attr("val", v.depthPercent)
+                    .raw("/><c:rAngAx").attr("val", v.rightAngleAxes ? "1" : "0")
+                    .raw("/><c:perspective").attr("val", v.perspective).raw("/></c:view3D>");
+        }
         x.raw("<c:plotArea><c:layout/>");
         String k = c.kind;
         boolean axes = true;
         if (ChartElement.PIE.equals(k) || ChartElement.DOUGHNUT.equals(k)) {
             axes = false;
-            x.raw(ChartElement.PIE.equals(k) ? "<c:pieChart>" : "<c:doughnutChart>");
-            x.raw("<c:varyColors val=\"1\"/>");
-            series(x, c, false, false, false);
-            x.raw("<c:firstSliceAng val=\"0\"/>");
+            if (d3) {
+                x.raw("<c:pie3DChart><c:varyColors val=\"1\"/>");
+                series(x, c, false, false, false);
+                x.raw("</c:pie3DChart>");
+            } else {
+                x.raw(ChartElement.PIE.equals(k) ? "<c:pieChart>" : "<c:doughnutChart>");
+                x.raw("<c:varyColors val=\"1\"/>");
+                series(x, c, false, false, false);
+                x.raw("<c:firstSliceAng val=\"0\"/>");
             x.raw(ChartElement.PIE.equals(k) ? "</c:pieChart>"
                     : "<c:holeSize val=\"50\"/></c:doughnutChart>");
+            }
+        } else if (d3 && ChartElement.LINE.equals(k)) {
+            x.raw("<c:line3DChart>").raw(grouping(c, "standard")).raw("<c:varyColors val=\"0\"/>");
+            series(x, c, true, true, false);
+            x.raw("<c:gapDepth").attr("val", c.view3D.gapDepth).raw("/>")
+                    .raw(axisIds()).raw("<c:axId val=\"3\"/></c:line3DChart>");
+        } else if (d3 && ChartElement.AREA.equals(k)) {
+            x.raw("<c:area3DChart>").raw(grouping(c, "standard")).raw("<c:varyColors val=\"0\"/>");
+            series(x, c, false, false, false);
+            x.raw("<c:gapDepth").attr("val", c.view3D.gapDepth).raw("/>")
+                    .raw(axisIds()).raw("</c:area3DChart>");
+        } else if (d3) {
+            boolean bar = ChartElement.BAR.equals(k);
+            x.raw("<c:bar3DChart><c:barDir").attr("val", bar ? "bar" : "col").raw("/>")
+                    .raw(grouping(c, "clustered")).raw("<c:varyColors val=\"0\"/>");
+            series(x, c, false, false, false);
+            x.raw("<c:gapWidth val=\"150\"/><c:gapDepth").attr("val", c.view3D.gapDepth)
+                    .raw("/><c:shape").attr("val", c.view3D.shape).raw("/>")
+                    .raw(axisIds()).raw("</c:bar3DChart>");
         } else if (ChartElement.LINE.equals(k)) {
             x.raw("<c:lineChart>").raw(grouping(c, "standard")).raw("<c:varyColors val=\"0\"/>");
             series(x, c, true, true, false);
@@ -91,6 +124,10 @@ final class PptxChart {
                 axis(x, "c:catAx", 1, 2, bar ? "l" : "b", false);
             }
             axis(x, "c:valAx", 2, 1, bar ? "b" : "l", true);
+            if (d3 && ChartElement.LINE.equals(k)) {
+                // a 3D line chart has a series axis, the depth its ribbons stand along
+                axis(x, "c:serAx", 3, 1, "b", false);
+            }
         }
         x.raw("</c:plotArea>");
         if (c.legend) {

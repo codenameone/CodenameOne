@@ -352,7 +352,9 @@ public class SlideShow extends Container {
         if (s != null && liveCharts && transition == null) {
             java.util.List<String> built = SlideAnimation.builtIds(s);
             for (SlideElement e : s.elements) {
-                if (e instanceof ChartElement && !built.contains(e.id) && e.rotation == 0) {
+                // a 3D chart has no live component: the slide's own image of it stays
+                if (e instanceof ChartElement && !built.contains(e.id) && e.rotation == 0
+                        && !((ChartElement) e).is3D()) {
                     Chart c = ((ChartElement) e).toChart();
                     c.putClientProperty("cn1$slideElement", e);
                     add(c);

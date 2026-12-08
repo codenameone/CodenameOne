@@ -3062,6 +3062,41 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         }
     }
 
+    /// Fills the polygon into the image a row at a time (even-odd rule, sampled at pixel
+    /// centres), so a test can read what a polygon painter drew.
+    @Override
+    public void fillPolygon(Object graphics, int[] xPoints, int[] yPoints, int nPoints) {
+        if (!(graphics instanceof TestGraphics) || nPoints < 3) {
+            return;
+        }
+        TestGraphics g = (TestGraphics) graphics;
+        int minY = Integer.MAX_VALUE;
+        int maxY = Integer.MIN_VALUE;
+        for (int i = 0; i < nPoints; i++) {
+            minY = Math.min(minY, yPoints[i]);
+            maxY = Math.max(maxY, yPoints[i]);
+        }
+        double[] xs = new double[nPoints];
+        for (int y = minY; y < maxY; y++) {
+            double cy = y + 0.5;
+            int n = 0;
+            for (int i = 0; i < nPoints; i++) {
+                int j = (i + 1) % nPoints;
+                double y0 = yPoints[i];
+                double y1 = yPoints[j];
+                if ((y0 <= cy && y1 > cy) || (y1 <= cy && y0 > cy)) {
+                    xs[n++] = xPoints[i] + (cy - y0) / (y1 - y0) * (xPoints[j] - xPoints[i]);
+                }
+            }
+            java.util.Arrays.sort(xs, 0, n);
+            for (int k = 0; k + 1 < n; k += 2) {
+                int a = (int) Math.ceil(xs[k] - 0.5);
+                int b = (int) Math.ceil(xs[k + 1] - 0.5);
+                fillArea(g, a, y, b - a, 1);
+            }
+        }
+    }
+
     private void fillArea(TestGraphics g, int x, int y, int width, int height) {
         fillArea(g, x, y, width, height, currentColor(g));
     }

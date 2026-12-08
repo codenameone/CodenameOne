@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.ui.chart.View3D;
 import com.codename1.impl.xml.XmlOut;
 import com.codename1.impl.xml.XmlScanner;
 import com.codename1.io.zip.ZipArchiveOutputStream;
@@ -291,7 +292,15 @@ final class NativeSlidesFormat {
         frame(x, c);
         x.attr("kind", c.kind).attr("title", c.title)
                 .attr("stacked", String.valueOf(c.stacked))
-                .attr("legend", String.valueOf(c.legend)).raw(">");
+                .attr("legend", String.valueOf(c.legend));
+        View3D d3 = c.view3D;
+        if (d3 != null) {
+            x.attr("rotX", d3.rotX).attr("rotY", d3.rotY).attr("depthPercent", d3.depthPercent)
+                    .attr("rAngAx", String.valueOf(d3.rightAngleAxes))
+                    .attr("perspective", d3.perspective).attr("gapDepth", d3.gapDepth)
+                    .attr("shape", d3.shape);
+        }
+        x.raw(">");
         for (int i = 0; i < c.categoryCount(); i++) {
             x.raw("<category").attr("name", c.category(i)).raw("/>");
         }
@@ -767,6 +776,12 @@ final class NativeSlidesFormat {
         String title = x.attr("title");
         boolean stacked = x.boolAttr("stacked");
         boolean legend = !"false".equals(x.attr("legend"));
+        View3D view = null;
+        if (x.attr("rotX") != null) {
+            view = new View3D(x.intAttr("rotX", 15), x.intAttr("rotY", 20),
+                    x.intAttr("depthPercent", 100), !"false".equals(x.attr("rAngAx")),
+                    x.intAttr("perspective", 30), x.intAttr("gapDepth", 150), x.attr("shape"));
+        }
         List<String> cats = new ArrayList<String>();
         List<String> names = new ArrayList<String>();
         List<double[]> values = new ArrayList<double[]>();
@@ -796,7 +811,7 @@ final class NativeSlidesFormat {
         }
         return new ChartElement(id, name, kind, ex, ey, ew, eh, rot, title, stacked, legend,
                 cats.toArray(new String[cats.size()]), names.toArray(new String[names.size()]),
-                values.toArray(new double[values.size()][]), c);
+                values.toArray(new double[values.size()][]), c, view);
     }
 
     private static double[] numbers(String s, int max) throws IOException {

@@ -23,6 +23,8 @@
 package com.codename1.presentation;
 
 import com.codename1.ui.chart.Chart;
+import com.codename1.ui.chart.Chart3DPainter;
+import com.codename1.ui.chart.View3D;
 import com.codename1.ui.chart.axis.Axis;
 import com.codename1.ui.chart.axis.CategoryAxis;
 import com.codename1.ui.chart.axis.NumberAxis;
@@ -76,6 +78,10 @@ public final class ChartElement extends SlideElement {
 
     /// True when a legend is shown.
     public final boolean legend;
+
+    /// How the chart is viewed in three dimensions, or null for a flat chart. Columns, bars,
+    /// lines, areas and pies have a 3D form; other kinds are drawn flat whatever it holds.
+    public final View3D view3D;
 
     private final String[] categories;
     private final String[] seriesNames;
@@ -145,7 +151,17 @@ public final class ChartElement extends SlideElement {
     public ChartElement(String id, String name, String kind, float x, float y, float width,
             float height, float rotation, String title, boolean stacked, boolean legend,
             String[] categories, String[] seriesNames, double[][] values, int[] colors) {
+        this(id, name, kind, x, y, width, height, rotation, title, stacked, legend, categories,
+                seriesNames, values, colors, null);
+    }
+
+    /// A chart from every value, drawn in three dimensions when `view3D` is not null.
+    public ChartElement(String id, String name, String kind, float x, float y, float width,
+            float height, float rotation, String title, boolean stacked, boolean legend,
+            String[] categories, String[] seriesNames, double[][] values, int[] colors,
+            View3D view3D) {
         super(id, name, x, y, width, height, rotation, false, false);
+        this.view3D = view3D;
         this.kind = kind(kind);
         this.title = title;
         this.stacked = stacked;
@@ -300,7 +316,7 @@ public final class ChartElement extends SlideElement {
     /// the chart
     public ChartElement withData(String[] cats, String[] names, double[][] data) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, title, stacked,
-                legend, cats, names, data, colors);
+                legend, cats, names, data, colors, view3D);
     }
 
     /// This chart as another kind.
@@ -314,7 +330,7 @@ public final class ChartElement extends SlideElement {
     /// the chart
     public ChartElement withKind(String value) {
         return new ChartElement(id, name, value, x, y, width, height, rotation, title, stacked,
-                legend, categories, seriesNames, values, colors);
+                legend, categories, seriesNames, values, colors, view3D);
     }
 
     /// This chart with a title.
@@ -328,7 +344,7 @@ public final class ChartElement extends SlideElement {
     /// the chart
     public ChartElement withTitle(String value) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, value, stacked,
-                legend, categories, seriesNames, values, colors);
+                legend, categories, seriesNames, values, colors, view3D);
     }
 
     /// This chart stacked or side by side.
@@ -342,7 +358,7 @@ public final class ChartElement extends SlideElement {
     /// the chart
     public ChartElement withStacked(boolean value) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, title, value,
-                legend, categories, seriesNames, values, colors);
+                legend, categories, seriesNames, values, colors, view3D);
     }
 
     /// This chart with series colors.
@@ -356,7 +372,7 @@ public final class ChartElement extends SlideElement {
     /// the chart
     public ChartElement withColors(int[] value) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, title, stacked,
-                legend, categories, seriesNames, values, value);
+                legend, categories, seriesNames, values, value, view3D);
     }
 
     /// A live `Chart` component showing this data. Each call makes a new one; a slide show
@@ -365,6 +381,54 @@ public final class ChartElement extends SlideElement {
     /// #### Returns
     ///
     /// the chart
+    /// A copy drawn in three dimensions with the given view, or flat when it is null.
+    public ChartElement withView3D(View3D value) {
+        return new ChartElement(id, name, kind, x, y, width, height, rotation, title, stacked,
+                legend, categories, seriesNames, values, colors, value);
+    }
+
+    /// True when the chart is drawn in three dimensions: it has a view, and its kind has a
+    /// 3D form.
+    public boolean is3D() {
+        return view3D != null && painterKind() != null;
+    }
+
+    // the Chart3DPainter kind this chart is drawn as, or null when it has no 3D form
+    private String painterKind() {
+        if (COLUMN.equals(kind)) {
+            return Chart3DPainter.COLUMN;
+        }
+        if (BAR.equals(kind)) {
+            return Chart3DPainter.BAR;
+        }
+        if (LINE.equals(kind)) {
+            return Chart3DPainter.LINE;
+        }
+        if (AREA.equals(kind)) {
+            return Chart3DPainter.AREA;
+        }
+        if (PIE.equals(kind)) {
+            return Chart3DPainter.PIE;
+        }
+        return null;
+    }
+
+    /// The chart drawn in three dimensions on an image of the given size, or null when it
+    /// is flat (see `is3D`).
+    public com.codename1.ui.Image to3DImage(int w, int h) {
+        if (!is3D()) {
+            return null;
+        }
+        int[] c = null;
+        if (colors != null) {
+            c = new int[colors.length];
+            for (int i = 0; i < c.length; i++) {
+                c[i] = colors[i] < 0 ? -1 : colors[i] & 0xffffff;
+            }
+        }
+        return Chart3DPainter.toImage(w, h, painterKind(), view3D, values, c, stacked);
+    }
+
     public Chart toChart() {
         Chart c = new Chart();
         if (title != null && title.length() > 0) {
@@ -470,13 +534,13 @@ public final class ChartElement extends SlideElement {
     public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
             boolean fh, boolean fv) {
         return new ChartElement(id, name, kind, nx, ny, nw, nh, rot, title, stacked, legend,
-                categories, seriesNames, values, colors).keepObject(object);
+                categories, seriesNames, values, colors, view3D).keepObject(object);
     }
 
     @Override
     public SlideElement withId(String value) {
         return new ChartElement(value, name, kind, x, y, width, height, rotation, title,
-                stacked, legend, categories, seriesNames, values, colors).keepObject(object);
+                stacked, legend, categories, seriesNames, values, colors, view3D).keepObject(object);
     }
 
     // set only on a fresh copy, by withOdfObject and keepObject, before anyone else holds it;
@@ -492,7 +556,7 @@ public final class ChartElement extends SlideElement {
     /// styles, metadata and replacement image -- written back while the chart is unchanged.
     ChartElement withOdfObject(PictureElement.OdfObject value) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, title,
-                stacked, legend, categories, seriesNames, values, colors).keepObject(value);
+                stacked, legend, categories, seriesNames, values, colors, view3D).keepObject(value);
     }
 
     PictureElement.OdfObject getOdfObject() {
@@ -518,6 +582,7 @@ public final class ChartElement extends SlideElement {
         }
         ChartElement c = (ChartElement) o;
         if (!sameFrame(c) || !kind.equals(c.kind) || stacked != c.stacked || legend != c.legend
+                || (view3D == null ? c.view3D != null : !view3D.equals(c.view3D))
                 || (title == null ? c.title != null : !title.equals(c.title))
                 || categories.length != c.categories.length || values.length != c.values.length) {
             return false;
@@ -544,6 +609,7 @@ public final class ChartElement extends SlideElement {
 
     @Override
     public int hashCode() {
-        return frameHash() * 31 + kind.hashCode() + values.length;
+        return (frameHash() * 31 + kind.hashCode() + values.length) * 31
+                + (view3D == null ? 0 : view3D.hashCode());
     }
 }
