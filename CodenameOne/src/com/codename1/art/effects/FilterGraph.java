@@ -72,9 +72,9 @@ final class FilterGraph {
     }
 
     /// How far, in user units, the filter reads and writes past a pixel: three standard
-    /// deviations per blur plus every offset and dilation, summed over the chain. The margin
+    /// deviations per blur plus every offset, summed over the chain. The margin
     /// alone only bounds the output, so a strong blur sampled beyond the layer it was given
-    /// and faded at the edges of the view.
+    /// and faded at the edges of the view. A dilation is left out: it bounds its own radius.
     static double reach(Effect e) {
         double r = 0;
         List<Map<String, Object>> prims = e.getPrimitives();
@@ -87,9 +87,6 @@ final class FilterGraph {
             }
             if ("feOffset".equals(t) || "feDropShadow".equals(t)) {
                 r += Math.abs(num(p, "dx", 0)) + Math.abs(num(p, "dy", 0));
-            }
-            if ("feMorphology".equals(t)) {
-                r += largest(nums(p, "radius"));
             }
         }
         return Math.min(r, 100000);
