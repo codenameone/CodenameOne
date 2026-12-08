@@ -401,7 +401,7 @@ public class CodeEditor extends AbstractEditorComponent {
     /// #### Parameters
     ///
     /// - `callback`: receives the position
-    public void getScrollY(SuccessCallback<Integer> callback) {
+    public void getEditorScrollY(SuccessCallback<Integer> callback) {
         query("scrollY", null, new StringToIntCallback(callback));
     }
 
@@ -412,7 +412,7 @@ public class CodeEditor extends AbstractEditorComponent {
     /// #### Parameters
     ///
     /// - `y`: the position
-    public void setScrollY(int y) {
+    public void setEditorScrollY(int y) {
         command("setScrollY", String.valueOf(Math.max(0, y)));
     }
 

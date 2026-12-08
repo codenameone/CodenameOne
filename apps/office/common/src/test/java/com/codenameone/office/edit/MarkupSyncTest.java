@@ -176,7 +176,7 @@ public class MarkupSyncTest {
 
     private static int sourceScroll(Rig r) throws Throwable {
         final int[] out = new int[1];
-        DocCommandsTest.onEdt(() -> r.pane.getSource().getScrollY(v -> out[0] = v.intValue()));
+        DocCommandsTest.onEdt(() -> r.pane.getSource().getEditorScrollY(v -> out[0] = v.intValue()));
         return out[0];
     }
 

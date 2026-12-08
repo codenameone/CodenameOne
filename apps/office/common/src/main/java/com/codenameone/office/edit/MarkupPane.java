@@ -360,7 +360,7 @@ public final class MarkupPane extends Container {
         }
         final String old = lastText == null ? "" : lastText;
         lastText = text;
-        source.getCursorPosition(pos -> source.getScrollY(scroll -> {
+        source.getCursorPosition(pos -> source.getEditorScrollY(scroll -> {
             settingText = true;
             try {
                 // replacing the text scrolls to the top and moving the caret scrolls to it:
@@ -368,7 +368,7 @@ public final class MarkupPane extends Container {
                 // if the edit left their view
                 source.setText(text);
                 source.setCursorPosition(moveCaret(pos == null ? 0 : pos, old, text));
-                source.setScrollY(scroll == null ? 0 : scroll.intValue());
+                source.setEditorScrollY(scroll == null ? 0 : scroll.intValue());
             } finally {
                 settingText = false;
             }
