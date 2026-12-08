@@ -26,7 +26,6 @@ import com.codename1.impl.xml.XmlOut;
 import com.codename1.impl.xml.XmlScanner;
 import com.codename1.io.zip.ZipArchiveOutputStream;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.BlockXml;
 import com.codename1.wordprocessing.Picture;
@@ -294,7 +293,7 @@ final class NativeSlidesFormat {
 
     static Presentation read(InputStream in) throws IOException {
         com.codename1.impl.office.ZipParts.Guard zip = new com.codename1.impl.office.ZipParts.Guard(
-                new ZipInputStream(in), ".cn1slides file");
+                in, ".cn1slides file");
         for (ZipEntry e = zip.next(); e != null; e = zip.next()) {
             if (ENTRY.equals(e.getName())) {
                 return parse(new XmlScanner(zip));

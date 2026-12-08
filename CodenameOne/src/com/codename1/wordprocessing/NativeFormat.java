@@ -35,7 +35,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 /// The `.cn1doc` container: a ZIP whose `document.xml` holds the model.
 ///
@@ -200,15 +199,37 @@ final class NativeFormat {
     }
 
     private static void paragraph(XmlOut x, Paragraph p) throws IOException {
-        x.raw("<p").attr("id", p.id).attr("style", p.style).attr("align", p.align)
-                .attr("list", p.list).attr("listLevel", p.listLevel)
-                .attr("listStart", p.listStart).attr("before", Ids.fmt(p.before))
-                .attr("after", Ids.fmt(p.after)).attr("indent", Ids.fmt(p.indent))
-                .attr("spacing", Ids.fmt(p.lineSpacing))
-                .attr("pageBreak", String.valueOf(p.pageBreak))
-                .attr("keepNext", String.valueOf(p.keepNext))
-                .attr("firstLine", Ids.fmt(p.firstLine))
-                .attr("rightIndent", Ids.fmt(p.rightIndent));
+        // an attribute is written only when it differs from what readParagraph assumes for a
+        // missing one: a plain paragraph took 300 bytes of defaults, and a 45 MB text file
+        // unpacked to 250 MB
+        x.raw("<p").attr("id", p.id);
+        if (!"Normal".equals(p.style)) {
+            x.attr("style", p.style);
+        }
+        if (!Paragraph.LEFT.equals(p.align)) {
+            x.attr("align", p.align);
+        }
+        if (!Paragraph.NO_LIST.equals(p.list)) {
+            x.attr("list", p.list);
+        }
+        if (p.listLevel != 0) {
+            x.attr("listLevel", p.listLevel);
+        }
+        if (p.listStart != 0) {
+            x.attr("listStart", p.listStart);
+        }
+        number(x, "before", p.before, 0);
+        number(x, "after", p.after, 8);
+        number(x, "indent", p.indent, 0);
+        number(x, "spacing", p.lineSpacing, (float) 1.15);
+        if (p.pageBreak) {
+            x.attr("pageBreak", "true");
+        }
+        if (p.keepNext) {
+            x.attr("keepNext", "true");
+        }
+        number(x, "firstLine", p.firstLine, 0);
+        number(x, "rightIndent", p.rightIndent, 0);
         // the later attributes are written only when set, so older files read the same
         if (p.keepLines) {
             x.attr("keepLines", "true");
@@ -340,15 +361,41 @@ final class NativeFormat {
         x.raw("</p>");
     }
 
+    private static void number(XmlOut x, String name, float value, float missing) throws IOException {
+        if (value != missing) {
+            x.attr(name, Ids.fmt(value));
+        }
+    }
+
+    private static void flag(XmlOut x, String name, boolean value) throws IOException {
+        if (value) {
+            x.attr(name, "true");
+        }
+    }
+
     private static void run(XmlOut x, TextStyle s, String text) throws IOException {
-        x.raw("<r").attr("font", s.font).attr("size", Ids.fmt(s.size))
-                .attr("color", Integer.toHexString(s.color))
-                .attr("background", s.background == TextStyle.NO_BACKGROUND ? "ffffff"
-                        : Integer.toHexString(s.background))
-                .attr("bold", String.valueOf(s.bold)).attr("italic", String.valueOf(s.italic))
-                .attr("underline", String.valueOf(s.underline))
-                .attr("strike", String.valueOf(s.strike)).attr("link", s.link)
-                .attr("script", s.script);
+        // as for paragraphs, only what differs from readStyle's defaults is written
+        x.raw("<r");
+        if (!"Serif".equals(s.font)) {
+            x.attr("font", s.font);
+        }
+        number(x, "size", s.size, 12);
+        if (s.color != 0x202833) {
+            x.attr("color", Integer.toHexString(s.color));
+        }
+        if (s.background != TextStyle.NO_BACKGROUND && s.background != 0xffffff) {
+            x.attr("background", Integer.toHexString(s.background));
+        }
+        flag(x, "bold", s.bold);
+        flag(x, "italic", s.italic);
+        flag(x, "underline", s.underline);
+        flag(x, "strike", s.strike);
+        if (s.link.length() > 0) {
+            x.attr("link", s.link);
+        }
+        if (!TextStyle.BASELINE.equals(s.script)) {
+            x.attr("script", s.script);
+        }
         // effects are written only when set, so a plain run stays as short as it was
         if (s.effects != 0) {
             x.attr("effects", s.effects);
@@ -506,7 +553,7 @@ final class NativeFormat {
 
     static Document read(InputStream in) throws IOException {
         com.codename1.impl.office.ZipParts.Guard zip = new com.codename1.impl.office.ZipParts.Guard(
-                new ZipInputStream(in), ".cn1doc file");
+                in, ".cn1doc file");
         for (ZipEntry e = zip.next(); e != null; e = zip.next()) {
             if (ENTRY.equals(e.getName())) {
                 return parse(new XmlScanner(zip));

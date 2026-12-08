@@ -46,6 +46,14 @@ public final class ZipParts {
     /// buffering one briefly needs twice its size, so this has to fit a phone.
     public static final long MAX_TOTAL = 64L * 1024 * 1024;
 
+    /// How many times its own size a package may unpack to beyond `MAX_TOTAL`. A bomb
+    /// relies on deflate's ratio of about a thousand; a real package of text compresses
+    /// twenty to thirty times, so a large document passes while a bomb still stops early.
+    public static final int MAX_RATIO = 32;
+
+    /// The most bytes any package may unpack to, whatever its size.
+    public static final long MAX_SCALED = 1024L * 1024 * 1024;
+
     /// The most entries a package may have.
     public static final int MAX_ENTRIES = 20000;
 
@@ -73,15 +81,21 @@ public final class ZipParts {
         // reader cannot delimit and java.util.zip.ZipInputStream rejects on every platform.
         ByteArrayOutputStream raw = new ByteArrayOutputStream();
         byte[] chunk = new byte[8192];
-        long rawLeft = maxTotal;
+        // the package itself is already in the caller's memory, so its own size is bounded by
+        // what the device could load rather than by the unpack budget
+        long rawCap = Math.max(maxTotal, MAX_SCALED / 2);
+        long rawLeft = rawCap;
         for (int n = in.read(chunk); n > 0; n = in.read(chunk)) {
             rawLeft -= n;
             if (rawLeft < 0) {
-                throw new IOException("The " + kind + " is larger than " + maxTotal + " bytes");
+                throw new IOException("The " + kind + " is larger than " + rawCap + " bytes");
             }
             raw.write(chunk, 0, n);
         }
         byte[] data = raw.toByteArray();
+        // a flat budget refused a 45 MB text file, whose 11 MB package unpacks to 250 MB;
+        // the budget grows with the package, at a ratio no bomb stays under
+        maxTotal = Math.max(maxTotal, Math.min(MAX_SCALED, (long) data.length * MAX_RATIO));
         Map<String, byte[]> parts;
         try {
             parts = readSequential(new ByteArrayInputStream(data), kind, maxTotal);
@@ -451,6 +465,40 @@ public final class ZipParts {
         return true;
     }
 
+    // counts the bytes a ZIP stream takes from its source
+    private static final class Counted extends java.io.FilterInputStream {
+        long count;
+
+        Counted(InputStream in) {
+            super(in);
+        }
+
+        @Override
+        public int read() throws IOException {
+            int c = super.read();
+            if (c >= 0) {
+                count++;
+            }
+            return c;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            int n = super.read(b, off, len);
+            if (n > 0) {
+                count += n;
+            }
+            return n;
+        }
+
+        @Override
+        public long skip(long n) throws IOException {
+            long k = super.skip(n);
+            count += k;
+            return k;
+        }
+    }
+
     /// The entries of a package read one at a time, as the streaming readers do, under the
     /// same caps as [#read(InputStream, String)]: no more than `MAX_ENTRIES` entries and
     /// `MAX_TOTAL` bytes unpacked in all. Bytes an entry is skipped over count too, since
@@ -461,10 +509,11 @@ public final class ZipParts {
         private final ZipInputStream zip;
         private final String kind;
         private final byte[] skip = new byte[8192];
-        private long left = MAX_TOTAL;
+        private final Counted packed;
+        private long unpacked;
         private int entries;
 
-        /// Guards a ZIP stream.
+        /// Guards a ZIP stream under the flat `MAX_TOTAL` budget.
         ///
         /// #### Parameters
         ///
@@ -472,6 +521,21 @@ public final class ZipParts {
         /// - `kind`: what the package is, for error messages
         public Guard(ZipInputStream zip, String kind) {
             this.zip = zip;
+            this.kind = kind;
+            this.packed = null;
+        }
+
+        /// Guards a package read from a stream. Past `MAX_TOTAL`, the budget grows with the
+        /// compressed bytes read so far, at `MAX_RATIO` times them and to `MAX_SCALED` at
+        /// most, as [#read(InputStream, String)] does for a package it has whole.
+        ///
+        /// #### Parameters
+        ///
+        /// - `in`: the package's bytes
+        /// - `kind`: what the package is, for error messages
+        public Guard(InputStream in, String kind) {
+            this.packed = new Counted(in);
+            this.zip = new ZipInputStream(packed);
             this.kind = kind;
         }
 
@@ -527,9 +591,13 @@ public final class ZipParts {
         }
 
         private void count(int n) throws IOException {
-            left -= n;
-            if (left < 0) {
-                throw new IOException("The " + kind + " unpacks to more than " + MAX_TOTAL + " bytes");
+            unpacked += n;
+            long budget = MAX_TOTAL;
+            if (packed != null) {
+                budget = Math.max(budget, Math.min(MAX_SCALED, packed.count * MAX_RATIO));
+            }
+            if (unpacked > budget) {
+                throw new IOException("The " + kind + " unpacks to more than " + budget + " bytes");
             }
         }
 

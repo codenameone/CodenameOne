@@ -28,7 +28,6 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 /// Reads an OpenDocument spreadsheet: a zip archive whose `content.xml` holds the sheets.
 ///
@@ -72,7 +71,7 @@ final class OdsReader {
 
     void read(InputStream in) throws IOException {
         com.codename1.impl.office.ZipParts.Guard zip = new com.codename1.impl.office.ZipParts.Guard(
-                new ZipInputStream(in), "OpenDocument spreadsheet");
+                in, "OpenDocument spreadsheet");
         boolean content = false;
         for (ZipEntry entry = zip.next(); entry != null; entry = zip.next()) {
             String path = entry.getName();

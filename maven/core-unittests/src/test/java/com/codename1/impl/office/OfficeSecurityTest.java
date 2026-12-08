@@ -395,6 +395,39 @@ class OfficeSecurityTest extends UITestBase {
         Document.read(new ByteArrayInputStream(zip(nested)), Document.Format.DOCX);
     }
 
+    @Test
+    void aLargePackageIsNotABomb() throws IOException {
+        // a 45 MB text file was refused: its package unpacked past a flat 64 MB budget. A
+        // bomb is told by its ratio, so a package as large as what it unpacks to reads
+        byte[] body = new byte[(int) ZipParts.MAX_TOTAL + 1024 * 1024];
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ZipOutputStream z = new ZipOutputStream(out);
+        stored(z, "big.bin", body);
+        z.close();
+        byte[] pkg = out.toByteArray();
+        assertEquals(body.length, ZipParts.read(new ByteArrayInputStream(pkg), "test").get("big.bin").length);
+        ZipParts.Guard g = new ZipParts.Guard(new ByteArrayInputStream(pkg), "test");
+        assertNotNull(g.next());
+        long n = 0;
+        byte[] buf = new byte[65536];
+        for (int k = g.read(buf, 0, buf.length); k > 0; k = g.read(buf, 0, buf.length)) {
+            n += k;
+        }
+        assertEquals(body.length, n);
+    }
+
+    @Test
+    void plainParagraphsCarryNoDefaults() throws IOException {
+        Document doc = Document.read(new ByteArrayInputStream("one\ntwo\n".getBytes("UTF-8")),
+                Document.Format.TEXT);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        doc.write(out, Document.Format.NATIVE);
+        String xml = new String(unzip(out.toByteArray()).values().iterator().next(), "UTF-8");
+        assertTrue(xml.indexOf("keepNext") < 0 && xml.indexOf("bold") < 0, xml);
+        assertEquals(doc.blocks, Document.read(new ByteArrayInputStream(out.toByteArray()),
+                Document.Format.NATIVE).blocks);
+    }
+
     private static void readPackage(int k, byte[] b) throws IOException {
         ByteArrayInputStream in = new ByteArrayInputStream(b);
         switch (k) {
