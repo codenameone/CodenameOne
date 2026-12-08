@@ -456,4 +456,23 @@ class KeynoteReaderTest extends UITestBase {
         assertEquals(0xffffff, ts.color & 0xffffff);
         assertTrue(ts.bold);
     }
+
+    @Test
+    void textBoxStyleGivesTheVerticalAnchorThroughItsParent() throws IOException {
+        // placeholder 31's shape style 90 sets nothing; its parent 91 says bottom (2), and
+        // text box 32's style 92 says middle (1)
+        Archive a = oneSlide(new Pb().ref(5, 31).ref(7, 31).ref(7, 32));
+        a.add(31, 7, new Pb().m(1, new Pb().m(1, new Pb().m(1, drawable(10, 20, 300, 50))
+                .ref(2, 90)).ref(2, 51)));
+        a.add(51, 2001, new Pb().s(3, "Bottom"));
+        a.add(90, 2025, new Pb().m(1, new Pb().m(1, new Pb().ref(3, 91))).m(11, new Pb()));
+        a.add(91, 2025, new Pb().m(11, new Pb().v(2, 2)));
+        a.add(32, 2011, new Pb().m(1, new Pb().m(1, drawable(0, 100, 100, 100)).ref(2, 92))
+                .ref(2, 52));
+        a.add(52, 2001, new Pb().s(3, "Middle"));
+        a.add(92, 2025, new Pb().m(11, new Pb().v(2, 1)));
+        List<SlideElement> els = read(pack(a, false)).getSlides().get(0).elements;
+        assertEquals(TextFrame.BOTTOM, ((ShapeElement) els.get(0)).text.anchor);
+        assertEquals(TextFrame.MIDDLE, ((ShapeElement) els.get(1)).text.anchor);
+    }
 }

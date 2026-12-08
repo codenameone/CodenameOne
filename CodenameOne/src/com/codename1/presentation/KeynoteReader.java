@@ -737,6 +737,12 @@ final class KeynoteReader {
         if (LineStyle.NONE.equals(line)) {
             line = null;
         }
+        if (text != null) {
+            String anchor = textAnchor(style, 0);
+            if (anchor != null) {
+                text = text.withAnchor(anchor);
+            }
+        }
         return new ShapeElement(nextId("e"), null, geometry, g[0], g[1], g[2], g[3], g[4],
                 false, flipV, fill, line, text, role, null);
     }
@@ -785,6 +791,41 @@ final class KeynoteReader {
             }
         }
         shapeStyle(parent, out, depth + 1);
+    }
+
+    /// The vertical placement of a text box's or placeholder's text: field 2 of the
+    /// `TSWP.ShapeStylePropertiesArchive` (field 11 of a `TSWP.ShapeStyleArchive`), 0 top,
+    /// 1 middle, 2 bottom, taken from the parent style when the style sets none; null when
+    /// no style in the chain says.
+    private String textAnchor(long style, int depth) throws IOException {
+        if (style < 0 || depth > 16 || typeOf(style) != T_TEXT_SHAPE_STYLE) {
+            return null;
+        }
+        Protobuf st = object(style, T_TEXT_SHAPE_STYLE);
+        if (st == null) {
+            return null;
+        }
+        long parent = -1;
+        while (st.next()) {
+            if (st.field() == 1 && st.wireType() == Protobuf.BYTES) {
+                Protobuf base = sub(st.message(), 1);
+                while (base != null && base.next()) {
+                    if (base.field() == 3 && base.wireType() == Protobuf.BYTES) {
+                        parent = ref(base);
+                    }
+                }
+            } else if (st.field() == 11 && st.wireType() == Protobuf.BYTES) {
+                Protobuf props = st.message();
+                while (props.next()) {
+                    if (props.field() == 2 && props.wireType() == Protobuf.VARINT) {
+                        long v = props.varint();
+                        return v == 1 ? TextFrame.MIDDLE : v == 2 ? TextFrame.BOTTOM
+                                : TextFrame.TOP;
+                    }
+                }
+            }
+        }
+        return parent == style ? null : textAnchor(parent, depth + 1);
     }
 
     /// The first and last points of a connection line's path (field 7 of a
