@@ -29,8 +29,10 @@ package com.codename1.mail;
 /// Setters return this object, so settings read as one statement:
 ///
 /// ```java
-/// MailServerSettings imap = new MailServerSettings("imap.example.com", new SocketConnector())
-///         .setCredentials("me@example.com", password);
+/// MailServerSettings imapSettings(String password) {
+///     return new MailServerSettings("imap.example.com", new SocketConnector())
+///             .setCredentials("me@example.com", password);
+/// }
 /// ```
 @com.codename1.impl.SharedWithBackend
 public final class MailServerSettings {

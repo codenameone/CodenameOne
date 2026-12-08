@@ -39,8 +39,10 @@ import java.util.List;
 /// other charset is read as UTF-8.
 ///
 /// ```java
-/// ReceivedMessage m = MimeParser.parse(bytes);
-/// String subject = m.getSubject();
+/// String subjectOf(byte[] bytes) {
+///     ReceivedMessage m = MimeParser.parse(bytes);
+///     return m.getSubject();
+/// }
 /// ```
 @com.codename1.impl.SharedWithBackend
 public final class MimeParser {
