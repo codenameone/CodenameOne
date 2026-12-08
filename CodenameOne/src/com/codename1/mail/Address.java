@@ -22,6 +22,9 @@
  */
 package com.codename1.mail;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /// One mailbox: an optional display name and the address itself.
 ///
 /// Accepts `user@example.com` and `Display Name <user@example.com>`. A quoted
@@ -74,6 +77,49 @@ public final class Address {
             }
         }
         return new Address(name, spec, checkSpec(spec, value));
+    }
+
+    /// Parses a comma-separated list such as a To field holds. Commas inside
+    /// a quoted display name or an angle-bracketed address do not split it,
+    /// and empty entries are skipped.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the list
+    ///
+    /// #### Returns
+    ///
+    /// the mailboxes, in order
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: naming the first entry that is not an address
+    public static List<Address> parseList(String value) {
+        List<Address> out = new ArrayList<Address>();
+        if (value == null) {
+            return out;
+        }
+        boolean quoted = false;
+        boolean angle = false;
+        int start = 0;
+        for (int i = 0; i <= value.length(); i++) {
+            char c = i < value.length() ? value.charAt(i) : ',';
+            if (c == '"' && !angle) {
+                quoted = !quoted;
+            } else if (c == '<' && !quoted) {
+                angle = true;
+            } else if (c == '>' && !quoted) {
+                angle = false;
+            } else if ((c == ',' || c == ';') && !quoted && !angle
+                    || i == value.length()) {
+                String entry = value.substring(start, Math.min(i, value.length())).trim();
+                if (entry.length() > 0) {
+                    out.add(parse(entry));
+                }
+                start = i + 1;
+            }
+        }
+        return out;
     }
 
     /// Whether `spec` is a usable `local@domain`; answers without throwing.

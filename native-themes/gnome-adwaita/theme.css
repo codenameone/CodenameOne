@@ -778,6 +778,11 @@ MailRecipients { background-color: transparent; color: #5e5c64; padding: 0.5mm 0
 MailDate { background-color: transparent; color: #5e5c64; padding: 0; margin: 0; font-size: 2.5mm; text-align: right; }
 MailBody { background-color: transparent; color: #241f31; padding: 3mm; margin: 0; font-size: 3mm; }
 MailAttachment { background-color: transparent; color: #3584e4; padding: 1.5mm 3mm 1.5mm 3mm; margin: 1mm; font-size: 2.5mm; border: 1px solid #deddda; border-radius: 2mm; }
+MailComposer { background-color: transparent; padding: 0; margin: 0; }
+MailComposerLabel { background-color: transparent; color: #5e5c64; padding: 2mm 1mm 2mm 3mm; margin: 0; font-size: 2.5mm; }
+MailComposerField { background-color: transparent; color: #241f31; padding: 2mm; margin: 0; font-size: 3mm; border: none; border-bottom: 1px solid #deddda; }
+MailComposerBody { background-color: transparent; color: #241f31; padding: 3mm; margin: 0; font-size: 3mm; border: none; }
+MailComposerSend { background-color: #3584e4; color: #ffffff; padding: 2mm 4mm 2mm 4mm; margin: 2mm; font-size: 3mm; font-weight: bold; border-radius: 2mm; }
 ChatTypingIndicator { background-color: transparent; color: #5e5c64; padding: 1mm 3mm; margin: 0; }
 ChatInput { background-color: var(--window-bg-color, #fafafa); padding: 1mm 2mm; margin: 0; }
 ChatInputField { cn1-derive: TextField; background-color: #ffffff; padding: 2mm 3mm; margin: 0.5mm; }
@@ -977,6 +982,9 @@ RightSideCommand.hover { color: var(--text-color, #2e3436); background-color: #d
     MailDate { color: #9a9996; }
     MailBody { color: #ffffff; }
     MailAttachment { border: 1px solid #3d3846; }
+    MailComposerLabel { color: #9a9996; }
+    MailComposerField { color: #ffffff; border-bottom: 1px solid #3d3846; }
+    MailComposerBody { color: #ffffff; }
     ChatInput { background-color: var(--window-bg-color-dark, #242424); }
     ChatInputField { cn1-derive: TextField; background-color: #2a2a2a; color: var(--text-color-dark, #ffffff); }
     /* The derives are REPEATED here, not inherited. cn1-derive is flattened against the

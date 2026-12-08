@@ -820,6 +820,11 @@ MailRecipients { background-color: transparent; color: #79747e; padding: 0.5mm 0
 MailDate { background-color: transparent; color: #79747e; padding: 0; margin: 0; font-size: 2.5mm; text-align: right; }
 MailBody { background-color: transparent; color: #1c1b1f; padding: 3mm; margin: 0; font-size: 3mm; }
 MailAttachment { background-color: transparent; color: #6750a4; padding: 1.5mm 3mm 1.5mm 3mm; margin: 1mm; font-size: 2.5mm; border: 1px solid #e7e0ec; border-radius: 2mm; }
+MailComposer { background-color: transparent; padding: 0; margin: 0; }
+MailComposerLabel { background-color: transparent; color: #79747e; padding: 2mm 1mm 2mm 3mm; margin: 0; font-size: 2.5mm; }
+MailComposerField { background-color: transparent; color: #1c1b1f; padding: 2mm; margin: 0; font-size: 3mm; border: none; border-bottom: 1px solid #e7e0ec; }
+MailComposerBody { background-color: transparent; color: #1c1b1f; padding: 3mm; margin: 0; font-size: 3mm; border: none; }
+MailComposerSend { background-color: #6750a4; color: #ffffff; padding: 2mm 4mm 2mm 4mm; margin: 2mm; font-size: 3mm; font-weight: bold; border-radius: 2mm; }
 ChatTypingIndicator { background-color: transparent; color: #79747e; padding: 1mm 3mm; margin: 0; }
 ChatInput { background-color: #fffbfe; padding: 1mm 2mm; margin: 0; }
 ChatInputField {
@@ -1226,6 +1231,9 @@ PickerMaterialTab.pressed { color: var(--accent-color, #6750a4); background-colo
     MailDate { color: #938f99; }
     MailBody { color: #e6e1e5; }
     MailAttachment { border: 1px solid #49454f; }
+    MailComposerLabel { color: #938f99; }
+    MailComposerField { color: #e6e1e5; border-bottom: 1px solid #49454f; }
+    MailComposerBody { color: #e6e1e5; }
     ChatInput { background-color: var(--window-bg-color-dark, #141218); }
     ChatInputField { background-color: #1d1b20; color: var(--text-color-dark, #e6e0e9); border-radius: 3mm; }
 
