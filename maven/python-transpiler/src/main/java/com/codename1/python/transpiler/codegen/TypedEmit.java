@@ -808,6 +808,67 @@ final class TypedEmit {
         return n;
     }
 
+    /// The entry of [SelfScalarFast]'s twin into typed method `f`, whose
+    /// header `b` holds, when `f` is a plain method of `self` alone (`off`
+    /// rules out the signatures with more on entry) of the twin's shape.
+    private void selfScalarTwin(Infer.Fn f, boolean off, StringBuilder b) {
+        boolean bool = f.ret.k == Ty.K.BOOL && !f.ret.opt;
+        if (off || f.cls == null || f.names.size() != 1 || !f.def.decorators.isEmpty() || mayReadUnbound(f)
+                || f.params[0].k != Ty.K.INST || f.params[0].opt || f.params[0].cls.frozenStores()
+                || !bool && f.ret.k != Ty.K.NONE || typed.get(f) == null) {
+            return;
+        }
+        final Layouts.Cls k = f.params[0].cls;
+        SelfScalarFast.Ctx ctx = new SelfScalarFast.Ctx() {
+            @Override
+            public boolean plainIntField(String attr) {
+                Layouts.Cls o = Infer.fieldOwner(k, attr);
+                Ty t = o == null ? null : typedField(o, attr);
+                return t != null && t.k == Ty.K.INT && !guardedField(o, attr) && !openField(o, attr)
+                        && !o.frozenStores();
+            }
+
+            @Override
+            public boolean builtin(String n) {
+                return binding(n) == Scope.Binding.BUILTIN && !em.moduleScopeHasStarImport();
+            }
+
+            @Override
+            public char localKind(String n) {
+                Ty t = f.locals.get(n);
+                if (t == null || t.opt || binding(n) != Scope.Binding.LOCAL) {
+                    return 0;
+                }
+                return t.k == Ty.K.INT ? 'l' : t.k == Ty.K.BOOL ? 'z' : 0;
+            }
+        };
+        String name = typed.get(f) + "$q";
+        String self = var(f.names.get(0));
+        String twin = SelfScalarFast.emit(ctx, name, jt(f.params[0]), f.names.get(0), self, f.def.body, bool);
+        if (twin == null) {
+            return;
+        }
+        slow.append(twin);
+        if (bool) {
+            b.append("        {\n            int q = ").append(name).append('(').append(self)
+                    .append(");\n            if (q >= 0) {\n                return q != 0;\n            }\n        }\n");
+        } else {
+            b.append("        if (").append(name).append('(').append(self).append(") >= 0) {\n            return Py.NONE;\n")
+                    .append("        }\n");
+        }
+    }
+
+    /// Whether a local of `f` may be read before it is assigned (a read of
+    /// a global or a builtin is in DefAssign's unsafe set too).
+    private boolean mayReadUnbound(Infer.Fn f) {
+        for (Name x : da.unsafe) {
+            if (f.locals.containsKey(x.id) && !f.names.contains(x.id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Field `f` of `k` read on `recv`, an expression of `k`'s Java class,
     /// as an object, or null when the field is not held typed.
     String foreignGet(Layouts.Cls k, String f, String recv) {
@@ -1661,6 +1722,8 @@ final class TypedEmit {
             b.append("        if (").append(test).append(") {\n            return ").append(longName(f)).append('(')
                     .append(pass).append(");\n        }\n");
         }
+        selfScalarTwin(f, lp != null || dl != null || generator || asLong || norm.length() > 0 || rebound.length() > 0
+                || !trueCells.isEmpty(), b);
         // A generator's locals live across suspensions: from here on the
         // declarations become fields of the generator object.
         int declAt = b.length();
