@@ -1010,6 +1010,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 current.set(null, null);
                 current.setFile(null);
                 current.setSource(null);
+                // the home screen names no file in the window title
+                com.codenameone.office.ui.DocumentWindow.closed(form);
                 showFiles();
             };
             if (live != null) {
