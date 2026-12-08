@@ -64,8 +64,15 @@ public final class EditOperations {
     public static final String[] FILTERS = {"none", "mono", "sepia", "noir", "warm", "cool", "vivid",
         "fade", "vintage", "dramatic", "invert"};
 
+    /// The settings `adjust` accepts. Each is kept separately, so setting one leaves the
+    /// others as they were.
+    public static final String[] ADJUSTMENTS = {"brightness", "contrast", "saturation", "vibrance", "lightness",
+        "hue", "exposure", "gamma", "temperature"};
+
     private static final String ADJUST_PREFIX = "adjust:";
+    private static final String KEY = "cn1.key";
     private static final String FILTER_PREFIX = "filter:";
+    private static final String SOURCE = "cn1.source";
 
     private EditOperations() {
     }
@@ -399,30 +406,17 @@ public final class EditOperations {
 
     private static EditOperation adjust() {
         return new EditOperation("adjust",
-                "Adjusts color. Every amount is -1 to 1 with 0 for no change, except exposure (stops) "
+                "Sets color adjustments, replacing earlier values. Every amount is -1 to 1 with 0 for no change, except exposure (stops) "
                         + "and hue (degrees). Omit id to adjust the whole canvas",
                 new EditOperation.Handler() {
                     @Override
                     public AsyncResource<String> apply(final EditSession s, final EditArguments a) {
                         final List<Effect> fx = new ArrayList<Effect>();
-                        if (a.has("brightness") || a.has("contrast")) {
-                            fx.add(Effects.brightnessContrast((float) a.getNumber("brightness", 0),
-                                    (float) a.getNumber("contrast", 0)));
-                        }
-                        if (a.has("saturation") || a.has("hue") || a.has("lightness")) {
-                            fx.add(Effects.hueSaturation((float) a.getNumber("hue", 0),
-                                    (float) a.getNumber("saturation", 0), (float) a.getNumber("lightness", 0)));
-                        }
-                        if (a.has("exposure") || a.has("gamma")) {
-                            fx.add(Effects.exposure((float) a.getNumber("exposure", 0), 0,
-                                    (float) a.getNumber("gamma", 1)));
-                        }
-                        if (a.has("vibrance")) {
-                            fx.add(Effects.vibrance((float) a.getNumber("vibrance", 0)));
-                        }
-                        if (a.has("temperature")) {
-                            double t = a.getNumber("temperature", 0);
-                            fx.add(Effects.photoFilter(t >= 0 ? 0xffec8a00 : 0xff006dff, (float) Math.abs(t) * 0.5f));
+                        for (int i = 0; i < ADJUSTMENTS.length; i++) {
+                            String key = ADJUSTMENTS[i];
+                            if (a.has(key)) {
+                                fx.add(adjustment(key, a.getNumber(key, 0)));
+                            }
                         }
                         if (fx.isEmpty()) {
                             throw new IllegalArgumentException("Give at least one of brightness, contrast, saturation, "
@@ -457,11 +451,47 @@ public final class EditOperations {
                     public AsyncResource<String> apply(EditSession s, EditArguments a) {
                         String name = a.requireString("name");
                         List<Effect> fx = filterEffects(name);
+                        for (Effect e : fx) {
+                            e.set(KEY, "filter");
+                        }
                         applyColor(s, a.getString("id", null), FILTER_PREFIX, fx, true);
                         return EditSession.done("filter " + name);
                     }
                 }).param("name", EditOperation.STRING, names.toString(), true)
                 .param("id", EditOperation.STRING, "layer id; omit for the whole canvas", false);
+    }
+
+    /// The effect for one `adjust` setting.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: one of `ADJUSTMENTS`
+    /// - `v`: the amount
+    public static Effect adjustment(String key, double v) {
+        float f = (float) v;
+        Effect e;
+        if ("brightness".equals(key)) {
+            e = Effects.brightnessContrast(f, 0);
+        } else if ("contrast".equals(key)) {
+            e = Effects.brightnessContrast(0, f);
+        } else if ("saturation".equals(key)) {
+            e = Effects.hueSaturation(0, f, 0);
+        } else if ("lightness".equals(key)) {
+            e = Effects.hueSaturation(0, 0, f);
+        } else if ("hue".equals(key)) {
+            e = Effects.hueSaturation(f, 0, 0);
+        } else if ("vibrance".equals(key)) {
+            e = Effects.vibrance(f);
+        } else if ("exposure".equals(key)) {
+            e = Effects.exposure(f, 0, 1);
+        } else if ("gamma".equals(key)) {
+            e = Effects.exposure(0, 0, f <= 0 ? 1 : f);
+        } else if ("temperature".equals(key)) {
+            e = Effects.photoFilter(f >= 0 ? 0xffec8a00 : 0xff006dff, Math.abs(f) * 0.5f);
+        } else {
+            throw new IllegalArgumentException("Unknown adjustment " + key);
+        }
+        return e.set(KEY, key);
     }
 
     /// The effects a named filter stands for.
@@ -506,50 +536,51 @@ public final class EditOperations {
         return fx;
     }
 
-    /// Adds color effects to a layer, or as adjustment layers over the whole canvas. With
-    /// `replace`, effects an earlier call of the same kind added are removed first.
+    /// Adds color effects to a layer, or as adjustment layers over the whole canvas. Earlier
+    /// effects of the same kinds that the same operation added are replaced, so `adjust
+    /// brightness=0.2` sets the brightness rather than adding to it; with `replace` every
+    /// effect the operation added goes, so a filter replaces the previous filter.
     static void applyColor(final EditSession s, String id, final String prefix, final List<Effect> fx,
                            final boolean replace) {
         final ArtNode target = id == null ? null : s.requireNode(id);
+        final List<String> keys = new ArrayList<String>();
+        for (Effect e : fx) {
+            keys.add(e.getString(KEY, e.getKind()));
+        }
         edit(s, new Runnable() {
             @Override
             public void run() {
                 if (target != null) {
                     List<Effect> list = target.getEffects();
-                    if (replace) {
-                        for (int i = list.size() - 1; i >= 0; i--) {
-                            if (isFilterEffect(list.get(i))) {
-                                list.remove(i);
-                            }
+                    for (int i = list.size() - 1; i >= 0; i--) {
+                        Effect old = list.get(i);
+                        if (prefix.equals(old.getString(SOURCE, null))
+                                && (replace || keys.contains(old.getString(KEY, old.getKind())))) {
+                            list.remove(i);
                         }
                     }
                     for (Effect e : fx) {
-                        e.set("cn1.source", prefix);
+                        e.set(SOURCE, prefix);
                         list.add(e);
                     }
                     return;
                 }
                 GroupNode root = s.getDocument().getRoot();
                 List<ArtNode> kids = root.getChildren();
-                if (replace) {
-                    for (int i = kids.size() - 1; i >= 0; i--) {
-                        String name = kids.get(i).getName();
-                        if (kids.get(i) instanceof AdjustmentNode && name != null && name.startsWith(prefix)) {
-                            kids.remove(i);
-                        }
+                for (int i = kids.size() - 1; i >= 0; i--) {
+                    String name = kids.get(i).getName();
+                    if (kids.get(i) instanceof AdjustmentNode && name != null && name.startsWith(prefix)
+                            && (replace || keys.contains(name.substring(prefix.length())))) {
+                        kids.remove(i);
                     }
                 }
                 for (Effect e : fx) {
                     AdjustmentNode adj = new AdjustmentNode(e);
-                    adj.setName(prefix + e.getKind());
+                    adj.setName(prefix + e.getString(KEY, e.getKind()));
                     kids.add(adj);
                 }
             }
         });
-    }
-
-    private static boolean isFilterEffect(Effect e) {
-        return FILTER_PREFIX.equals(e.getString("cn1.source", null));
     }
 
     private static EditOperation addEffect() {

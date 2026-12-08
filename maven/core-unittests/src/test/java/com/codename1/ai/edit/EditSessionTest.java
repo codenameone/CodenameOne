@@ -122,6 +122,19 @@ class EditSessionTest {
     }
 
     @Test
+    void adjustSettingsAreIndependentAndReplaceThemselves() {
+        EditSession s = photo(8, 8, 0xff808080);
+        get(s.runScript("adjust brightness=0.2\nadjust contrast=0.3\nadjust brightness=0.4"));
+        int n = 0;
+        for (ArtNode a : s.getDocument().getRoot().getChildren()) {
+            if (a instanceof AdjustmentNode) {
+                n++;
+            }
+        }
+        assertEquals(2, n, "brightness replaced, contrast kept");
+    }
+
+    @Test
     void failingLinesAreReportedAndTheRestStillRun() {
         EditSession s = photo(8, 8, 0xff808080);
         EditResult r = get(s.runScript("set_opacity id=nope opacity=0.5\nadjust id=" + photoId(s)
