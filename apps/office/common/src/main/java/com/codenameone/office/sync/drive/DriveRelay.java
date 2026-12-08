@@ -280,7 +280,7 @@ public final class DriveRelay {
                     break;
                 }
                 byte[] data = readQuietly(b);
-                if (data == null) {
+                if (data.length == 0) {
                     break;
                 }
                 List<Op> got = crypto.openOps(text(data));
@@ -389,7 +389,7 @@ public final class DriveRelay {
             return folder.read(b);
         } catch (IOException e) {
             // deleted by a compaction between list and read: the snapshot covers it
-            return null;
+            return new byte[0];
         }
     }
 

@@ -75,8 +75,8 @@ public final class GoogleDriveProvider extends CloudProvider {
             if (id != null) {
                 String name = str(f, "name");
                 String[] n = nativeType(str(f, "mimeType"));
-                FileEntry e = new FileEntry(id, n == null ? title(name) : name, time(str(f, "modifiedTime")));
-                if (n == null) {
+                FileEntry e = new FileEntry(id, n.length == 0 ? title(name) : name, time(str(f, "modifiedTime")));
+                if (n.length == 0) {
                     e.format(format(name));
                 } else {
                     natives.put(id, n);
@@ -103,7 +103,7 @@ public final class GoogleDriveProvider extends CloudProvider {
                 return n;
             }
         }
-        return null;
+        return new String[0];
     }
 
     /// Whether a file is a Google Doc, Sheet or Slides file.
@@ -128,7 +128,7 @@ public final class GoogleDriveProvider extends CloudProvider {
                 null, null));
         String[] n = nativeType(str(meta, "mimeType"));
         byte[] data;
-        if (n == null) {
+        if (n.length == 0) {
             data = call("GET", API + "/" + enc(id) + "?alt=media", null, null);
         } else {
             natives.put(id, n);

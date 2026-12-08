@@ -29,6 +29,12 @@
     <Class name="com.codenameone.office.server.PrivacyController"/>
     <Bug pattern="EI_EXPOSE_REP2"/>
   </Match>
+  <!-- DriveRelay keeps the folder, crypto state and document it links: they are shared
+       collaborators by design, not state to copy. -->
+  <Match>
+    <Class name="com.codenameone.office.sync.drive.DriveRelay"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
   <Match>
     <Package name="com.codenameone.office.sync"/>
     <Or>
