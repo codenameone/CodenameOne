@@ -55,14 +55,17 @@ class ScaleTest {
         final String me = Api.player(accounts, "scaleme");
         long t = System.currentTimeMillis() - Clock.DAY;
         runs.accept(me, "SOLO", new RunDto(null, "SOLO", 5950, 4060, 40, 3600, 20), t);
+        // The compiled leg shares one database across test classes, so other
+        // players' runs may outrank this one: hold the rank still, not at 1.
+        final int start = boards.rank(me, "SOLO");
         seed(me, "a", 200);
         long[] board = Scale.measure(() -> boards.leaderboard(me, "SOLO", "ALL"));
-        long[] rank = Scale.measure(() -> assertEquals(1, boards.rank(me, "SOLO")));
+        long[] rank = Scale.measure(() -> assertEquals(start, boards.rank(me, "SOLO")));
         assertTrue(board[0] > 0, "the probe saw no statements");
         seed(me, "b", 2000);
         assertEquals(board[0], Scale.measure(() -> boards.leaderboard(me, "SOLO", "ALL"))[0]);
         assertTrue(Scale.measure(() -> boards.leaderboard(me, "SOLO", "ALL"))[1] <= board[1]);
-        long[] rank2 = Scale.measure(() -> assertEquals(1, boards.rank(me, "SOLO")));
+        long[] rank2 = Scale.measure(() -> assertEquals(start, boards.rank(me, "SOLO")));
         assertEquals(rank[0], rank2[0]);
         assertTrue(rank2[1] <= rank[1]);
     }
