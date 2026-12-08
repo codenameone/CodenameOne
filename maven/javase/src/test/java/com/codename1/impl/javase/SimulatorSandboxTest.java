@@ -94,6 +94,8 @@ class SimulatorSandboxTest {
             Locale zh = SimulatorSandbox.applyLocale("zh-Hant-TW");
             assertEquals("Hant", zh.getScript());
             assertEquals("TW", zh.getCountry());
+            org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> SimulatorSandbox.applyLocale("123"));
         } finally {
             Locale.setDefault(before);
             System.setProperty("user.language", lang);

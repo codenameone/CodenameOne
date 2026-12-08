@@ -99,6 +99,9 @@ final class SimulatorSandbox {
     static Locale applyLocale(String tag) {
         // BCP 47, so a script subtag (zh-Hant-TW, sr-Latn) is a script, not a country.
         Locale locale = Locale.forLanguageTag(tag.trim().replace('_', '-'));
+        if (locale.getLanguage().isEmpty()) {
+            throw new IllegalArgumentException("not a language tag: " + tag + " (use he, fr-CA, zh-Hant-TW)");
+        }
         Locale.setDefault(locale);
         System.setProperty("user.language", locale.getLanguage());
         if (locale.getCountry().length() > 0) {

@@ -42,11 +42,13 @@ import java.nio.file.Paths;
 import java.text.AttributedString;
 import java.text.Bidi;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import javax.imageio.ImageIO;
@@ -172,6 +174,10 @@ public class PromoImage {
             };
         } catch (IllegalArgumentException e) {
             System.err.println("error: " + e.getMessage());
+            status = 2;
+        } catch (ClassCastException | IndexOutOfBoundsException | NullPointerException e) {
+            // A hand-edited storyboard or a damaged skin: say so instead of a stack trace.
+            System.err.println("error: malformed input (" + e + "); check the storyboard JSON and the skins");
             status = 2;
         }
         System.exit(status);
@@ -629,7 +635,11 @@ public class PromoImage {
             }
             Properties p = new Properties();
             p.load(new ByteArrayInputStream(entries.get("skin.properties")));
-            BufferedImage portrait = argb(ImageIO.read(new ByteArrayInputStream(entries.get("skin.png"))));
+            BufferedImage portraitRaw = ImageIO.read(new ByteArrayInputStream(entries.get("skin.png")));
+            if (portraitRaw == null) {
+                throw new IllegalArgumentException(file + ": skin.png is not a readable image");
+            }
+            BufferedImage portrait = argb(portraitRaw);
             BufferedImage land = entries.containsKey("skin_l.png")
                     ? argb(ImageIO.read(new ByteArrayInputStream(entries.get("skin_l.png")))) : null;
             BufferedImage cover = entries.containsKey("cover.png")
@@ -1213,6 +1223,19 @@ public class PromoImage {
             throw new IllegalArgumentException(file + " has no slides");
         }
         boolean panorama = Boolean.TRUE.equals(style.get("panorama"));
+        if (onlyLocale != null && !locales.containsKey(onlyLocale)) {
+            throw new IllegalArgumentException("no locale " + onlyLocale + " in " + file + "; it has " + locales.keySet());
+        }
+        // Two targets writing the same store folder (iPad portrait and landscape share one
+        // type) would overwrite each other's 1.png..N.png.
+        Set<String> folders = new HashSet<>();
+        for (Object t : targets) {
+            Size sz = size(str((Map<String, Object>) t, "size", "apple-iphone"));
+            if (!sz.store().isEmpty() && !folders.add(sz.store() + "/" + sz.type())) {
+                throw new IllegalArgumentException("two targets write " + sz.store() + "/<locale>/screenshots/"
+                        + sz.type() + "; keep one of them (" + sz.name() + ")");
+            }
+        }
         int status = 0;
         for (Map.Entry<String, Object> loc : locales.entrySet()) {
             String locale = loc.getKey();
@@ -1228,6 +1251,17 @@ public class PromoImage {
                 }
                 Path dir = metadata.resolve(sz.store()).resolve(locale).resolve("screenshots").resolve(sz.type());
                 Files.createDirectories(dir);
+                if (only < 0) {
+                    // A full render replaces the set: numbered images left from a longer one
+                    // would otherwise be pushed with it. Only this tool's own N.png names go.
+                    try (var old = Files.list(dir)) {
+                        for (Path f : (Iterable<Path>) old::iterator) {
+                            if (f.getFileName().toString().matches("[0-9]+\\.png")) {
+                                Files.delete(f);
+                            }
+                        }
+                    }
+                }
                 List<Path> written = new ArrayList<>();
                 // A slide with "only": [size names] belongs to those slots alone, so a
                 // tablet set and a phone set can tell different stories.

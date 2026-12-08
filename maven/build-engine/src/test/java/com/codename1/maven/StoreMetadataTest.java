@@ -89,6 +89,13 @@ class StoreMetadataTest {
         assertEquals(Arrays.asList("1.png", "2.png"),
                 Arrays.asList(shots.get(1).file.getName(), shots.get(2).file.getName()));
         assertEquals(1, shots.get(2).ordinal);
+        write(new File(store, "en-US/screenshots/phoneScreenshots/10.png"), "d");
+        write(new File(store, "en-US/images/phoneScreenshots/extra.png"), "e");
+        shots = StoreMetadata.collectShots(store);
+        assertEquals("10.png", shots.get(3).file.getName());
+        assertEquals(2, shots.get(3).ordinal);
+        assertEquals("extra.png", shots.get(4).file.getName());
+        assertEquals(3, shots.get(4).ordinal);
     }
 
     @Test

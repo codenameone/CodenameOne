@@ -267,11 +267,13 @@ public final class StoreMetadata {
         return json.toString();
     }
 
-    /// Every `screenshots/<type>/` (or `images/<type>/`) image, in name order per
-    /// folder; a folder's ordinal is its image's position in that order.
+    /// Every `screenshots/<type>/` (and `images/<type>/`) image, numbered names in
+    /// number order; the ordinal is its position within its locale and type.
     static List<Shot> collectShots(File storeDir) {
         List<Shot> out = new ArrayList<Shot>();
         for (File localeDir : sortedDirs(storeDir)) {
+            // One running ordinal per type, so screenshots/<t> and images/<t> never collide.
+            Map<String, Integer> next = new LinkedHashMap<String, Integer>();
             for (String root : new String[] {"screenshots", "images"}) {
                 for (File typeDir : sortedDirs(new File(localeDir, root))) {
                     File[] imgs = typeDir.listFiles((d, n) -> {
@@ -281,15 +283,35 @@ public final class StoreMetadata {
                     if (imgs == null) {
                         continue;
                     }
-                    Arrays.sort(imgs);
-                    int ordinal = 0;
+                    Arrays.sort(imgs, StoreMetadata::compareNames);
+                    String type = typeDir.getName();
+                    int ordinal = next.containsKey(type) ? next.get(type) : 0;
                     for (File img : imgs) {
-                        out.add(new Shot(localeDir.getName(), typeDir.getName(), ordinal++, img));
+                        out.add(new Shot(localeDir.getName(), type, ordinal++, img));
                     }
+                    next.put(type, ordinal);
                 }
             }
         }
         return out;
+    }
+
+    /// Numbered names in number order (2.png before 10.png), then the rest by name.
+    static int compareNames(File a, File b) {
+        long na = leadingNumber(a.getName());
+        long nb = leadingNumber(b.getName());
+        if (na != nb) {
+            return na < nb ? -1 : 1;
+        }
+        return a.getName().compareTo(b.getName());
+    }
+
+    private static long leadingNumber(String name) {
+        int i = 0;
+        while (i < name.length() && i < 18 && name.charAt(i) >= '0' && name.charAt(i) <= '9') {
+            i++;
+        }
+        return i == 0 ? Long.MAX_VALUE : Long.parseLong(name.substring(0, i));
     }
 
     private static File[] sortedDirs(File dir) {

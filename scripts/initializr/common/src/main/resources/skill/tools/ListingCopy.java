@@ -326,7 +326,12 @@ public class ListingCopy {
     }
 
     static void images(String where, Path locale, String store) throws Exception {
-        Path shots = locale.resolve("screenshots");
+        // metadata-push uploads images/<type>/ as well as screenshots/<type>/.
+        imagesUnder(where, locale.resolve("images"), store);
+        imagesUnder(where, locale.resolve("screenshots"), store);
+    }
+
+    static void imagesUnder(String where, Path shots, String store) throws Exception {
         if (!Files.isDirectory(shots)) {
             return;
         }
@@ -364,7 +369,9 @@ public class ListingCopy {
                 if (exact != null) {
                     boolean ok = false;
                     for (int i = 0; i + 1 < exact.length; i += 2) {
-                        ok |= exact[i] == w && exact[i + 1] == h || exact[i] == h && exact[i + 1] == w;
+                        // Screenshots may be portrait or landscape; the feature graphic is landscape only.
+                        ok |= exact[i] == w && exact[i + 1] == h
+                                || !type.getName().equals("featureGraphic") && exact[i] == h && exact[i + 1] == w;
                     }
                     if (!ok) {
                         error(where, name + " is " + w + "x" + h + "; " + type.getName() + " takes "
