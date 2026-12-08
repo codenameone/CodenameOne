@@ -639,8 +639,8 @@ public final class Chart3DPainter {
                 {0, height, backZ}}, WALL);
             wall(new double[][] {{sideX, 0, 0}, {sideX, 0, depth}, {sideX, height, depth},
                 {sideX, height, 0}}, shade(WALL, 0.96));
-            for (int k = 0; k < tickValues.length; k++) {
-                double f = (tickValues[k] - lo) / (hi - lo);
+            for (double tick : tickValues) {
+                double f = (tick - lo) / (hi - lo);
                 if (horizontal) {
                     double gx = width * f;
                     gridLines.add(new double[] {gx, 0, backZ, gx, height, backZ});
