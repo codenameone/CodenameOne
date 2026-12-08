@@ -5212,7 +5212,10 @@ final class TypedEmit {
             if (v.t.k == Ty.K.STR && !v.t.opt && k == 's') {
                 parts.add(v.c);
             } else if (v.t.k == Ty.K.INT && !v.t.opt && v.lc != null && v.pk == null) {
-                parts.add("Long.toString(" + v.lc + ")");
+                // The long joins the concatenation as it is: its digits go
+                // straight into the builder, no string of their own. The
+                // chain always starts with a string, so + never adds.
+                parts.add("(" + v.lc + ")");
             } else {
                 parts.add("Py.pconv('" + k + "', " + box(v) + ")");
             }
