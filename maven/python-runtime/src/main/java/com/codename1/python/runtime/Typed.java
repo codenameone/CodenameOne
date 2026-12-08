@@ -977,6 +977,28 @@ public final class Typed {
         return TypeMethods.mapCase(s, mode);
     }
 
+    /// `d[k] = d.get(k, dflt) + inc` where `k` is `s[a:b]` case-mapped by
+    /// `mode` (-1 none, 0 lower, 1 upper): a word a split loop found, never
+    /// made into a str unless the dict must store it.
+    public static void dictCountRegion(Object d, String s, int a, int b, int mode, Object dflt, Object inc) {
+        if (d instanceof PyDict && d.getClass() == PyDict.class && ((PyDict) d).type() == Py.DICT_TYPE
+                && ((PyDict) d).countRegion(s, a, b, mode, inc)) {
+            return;
+        }
+        String k = s.substring(a, b);
+        Py.dictCount(d, mode < 0 ? k : TypeMethods.mapCase(k, mode), dflt, inc);
+    }
+
+    /// What a dict loop raises when the body changed the dict's size.
+    public static PyException dictChanged() {
+        return Py.runtimeError("dictionary changed size during iteration");
+    }
+
+    /// `len(s[a:b])`.
+    public static long slenRegion(String s, int a, int b) {
+        return s.codePointCount(a, b);
+    }
+
     /// `sep.join(items)`.
     public static String join(String sep, Object items) {
         return TypeMethods.join(sep, items);

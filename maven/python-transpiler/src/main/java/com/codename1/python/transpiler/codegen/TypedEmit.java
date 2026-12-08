@@ -3103,6 +3103,9 @@ final class TypedEmit {
         String s = fresh();
         String p = fresh();
         String q = fresh();
+        Stmt[] view = vt.k == Ty.K.STR ? viewBody(f, tn) : null;
+        String wa = view != null ? fresh() : null;
+        String wb = view != null ? fresh() : null;
         indent(b, ind);
         b.append("{\n");
         indent(b, ind + 1);
@@ -3116,9 +3119,16 @@ final class TypedEmit {
             indent(b, ind + 2);
             b.append("int ").append(q).append(" = Typed.wordEnd(").append(s).append(", ").append(p).append(");\n");
             indent(b, ind + 2);
-            b.append(var(tn)).append(" = ").append(s).append(".substring(").append(p).append(", ").append(q)
-                    .append(");\n");
-            clearOver(tn, b, ind + 2);
+            if (view != null) {
+                indent(b, ind + 2);
+                b.append("int ").append(wa).append(" = ").append(p).append(", ").append(wb).append(" = ").append(q)
+                        .append(";\n");
+            } else {
+                indent(b, ind + 2);
+                b.append(var(tn)).append(" = ").append(s).append(".substring(").append(p).append(", ").append(q)
+                        .append(");\n");
+                clearOver(tn, b, ind + 2);
+            }
             indent(b, ind + 2);
             b.append(p).append(" = ").append(q).append(";\n");
         } else {
@@ -3133,12 +3143,25 @@ final class TypedEmit {
             b.append("int ").append(q).append(" = ").append(s).append(".indexOf(").append(sep).append(", ").append(p)
                     .append(");\n");
             indent(b, ind + 2);
-            b.append(var(tn)).append(" = ").append(q).append(" < 0 ? ").append(s).append(".substring(").append(p)
-                    .append(") : ").append(s).append(".substring(").append(p).append(", ").append(q).append(");\n");
-            clearOver(tn, b, ind + 2);
+            if (view != null) {
+                b.append("int ").append(wa).append(" = ").append(p).append(", ").append(wb).append(" = ").append(q)
+                        .append(" < 0 ? ").append(s).append(".length() : ").append(q).append(";\n");
+            } else {
+                b.append(var(tn)).append(" = ").append(q).append(" < 0 ? ").append(s).append(".substring(").append(p)
+                        .append(") : ").append(s).append(".substring(").append(p).append(", ").append(q).append(");\n");
+                clearOver(tn, b, ind + 2);
+            }
             indent(b, ind + 2);
             b.append(p).append(" = ").append(q).append(" < 0 ? -1 : ").append(q).append(" + ").append(sep)
                     .append(".length();\n");
+        }
+        if (view != null) {
+            viewCount(view, tn, s, wa, wb, b, ind + 2);
+            indent(b, ind + 1);
+            b.append("}\n");
+            indent(b, ind);
+            b.append("}\n");
+            return true;
         }
         Set<String> inBody = assigned(f.body);
         if (!inBody.contains(tn)) {
@@ -3147,6 +3170,254 @@ final class TypedEmit {
         block(f.body, b, ind + 2);
         // The target keeps whatever it held when the loop runs no times.
         nonNull.remove(tn);
+        indent(b, ind + 1);
+        b.append("}\n");
+        indent(b, ind);
+        b.append("}\n");
+        return true;
+    }
+
+    /// The body of a split loop over words `tn` that only counts them, the
+    /// word-count idiom: `[k = K;] d[k] = d.get(k, c) + e`, where `K` is `w`,
+    /// `w.upper()`, `w.lower()` or a conditional between those on `len(w)`
+    /// against an int constant, and `d` a dict local. Then no word is made a
+    /// str: the count finds its key as a slice of the string being split
+    /// ([Typed#dictCountRegion]). `{key assignment or null, count}`, or null
+    /// when the body is anything else or `w` or `k` is read anywhere else.
+    private Stmt[] viewBody(For f, String tn) {
+        if (!f.orelse.isEmpty() || f.body.isEmpty() || f.body.size() > 2 || !plainLocal(tn)) {
+            return null;
+        }
+        Assign key = null;
+        String k = tn;
+        if (f.body.size() == 2) {
+            if (!(f.body.get(0) instanceof Assign)) {
+                return null;
+            }
+            key = (Assign) f.body.get(0);
+            if (key.targets.size() != 1 || !(key.targets.get(0) instanceof Name)) {
+                return null;
+            }
+            k = ((Name) key.targets.get(0)).id;
+            if (k.equals(tn) || !plainLocal(k) || modeOf(key.value, tn) == null) {
+                return null;
+            }
+        }
+        Stmt last = f.body.get(f.body.size() - 1);
+        if (!(last instanceof Assign) || countDict((Assign) last, k) == null) {
+            return null;
+        }
+        // Neither name may be read or stored anywhere else in the function:
+        // after the loop they would hold nothing.
+        int inLoop = nameCount(f.body, tn) + nameCount(f.target, tn);
+        if (nameCount(cur.def.body, tn) != inLoop) {
+            return null;
+        }
+        if (key != null && nameCount(cur.def.body, k) != nameCount(f.body, k)) {
+            return null;
+        }
+        return new Stmt[] {key, last};
+    }
+
+    private boolean plainLocal(String n) {
+        return binding(n) == Scope.Binding.LOCAL && !trueCell(n) && compVar(n) == null && !longLocals.contains(n)
+                && !accLocals.contains(n) && !guessLocal(n) && !trueCells.contains(n);
+    }
+
+    private static int nameCount(Object o, String n) {
+        if (o instanceof Name) {
+            return ((Name) o).id.equals(n) ? 1 : 0;
+        }
+        int[] c = {0};
+        Infer.children(o, x -> c[0] += nameCount(x, n));
+        return c[0];
+    }
+
+    /// The Java int a split-loop key expression maps word `tn` by (-1 none,
+    /// 0 lower, 1 upper, as [Typed#mapCase] numbers them), as an expression
+    /// over [#viewLen]; null when `e` is not such a key.
+    private String modeOf(Expr e, String tn) {
+        if (e instanceof Name) {
+            return ((Name) e).id.equals(tn) ? "-1" : null;
+        }
+        if (e instanceof Call) {
+            Call c = (Call) e;
+            if (c.func instanceof Attribute && c.args.isEmpty() && c.keywords.isEmpty()
+                    && ((Attribute) c.func).value instanceof Name && ((Name) ((Attribute) c.func).value).id.equals(tn)) {
+                String a = ((Attribute) c.func).attr;
+                return "upper".equals(a) ? "1" : "lower".equals(a) ? "0" : null;
+            }
+            return null;
+        }
+        if (e instanceof IfExp) {
+            IfExp x = (IfExp) e;
+            String t = lenTest(x.test, tn);
+            String y = modeOf(x.body, tn);
+            String n = modeOf(x.orelse, tn);
+            return t == null || y == null || n == null ? null : "(" + t + " ? " + y + " : " + n + ")";
+        }
+        return null;
+    }
+
+    /// `len(tn) <op> <int constant>` as Java over [#viewLen]; null otherwise.
+    private String lenTest(Expr e, String tn) {
+        if (!(e instanceof Compare) || ((Compare) e).ops.size() != 1) {
+            return null;
+        }
+        Compare c = (Compare) e;
+        String op = c.ops.get(0);
+        Long v = intConstant(c.comparators.get(0));
+        if (v == null || !("<".equals(op) || "<=".equals(op) || ">".equals(op) || ">=".equals(op)
+                || "==".equals(op) || "!=".equals(op))) {
+            return null;
+        }
+        if (!(c.left instanceof Call)) {
+            return null;
+        }
+        Call l = (Call) c.left;
+        if (!(l.func instanceof Name) || !"len".equals(((Name) l.func).id) || l.args.size() != 1 || !l.keywords.isEmpty()
+                || !(l.args.get(0) instanceof Name) || !((Name) l.args.get(0)).id.equals(tn)
+                || sc.resolve("len") != Scope.Binding.BUILTIN || em.moduleScopeHasStarImport()) {
+            return null;
+        }
+        return "$LEN " + op + " " + v + "L";
+    }
+
+    /// The dict local of `d[k] = d.get(k, c) + e` (int constants c and e),
+    /// or null when `a` is not that statement.
+    private String countDict(Assign a, String k) {
+        if (a.targets.size() != 1 || !(a.targets.get(0) instanceof Subscript) || !(a.value instanceof BinOp)) {
+            return null;
+        }
+        Subscript t = (Subscript) a.targets.get(0);
+        BinOp op = (BinOp) a.value;
+        if (!"+".equals(op.op) || !(t.value instanceof Name) || !(t.index instanceof Name)
+                || !((Name) t.index).id.equals(k) || !(op.left instanceof Call) || intConstant(op.right) == null) {
+            return null;
+        }
+        Call c = (Call) op.left;
+        if (!(c.func instanceof Attribute) || !"get".equals(((Attribute) c.func).attr)
+                || !(((Attribute) c.func).value instanceof Name) || c.args.size() != 2 || !c.keywords.isEmpty()
+                || !(c.args.get(0) instanceof Name) || !((Name) c.args.get(0)).id.equals(k)
+                || intConstant(c.args.get(1)) == null) {
+            return null;
+        }
+        String d = ((Name) t.value).id;
+        if (!d.equals(((Name) ((Attribute) c.func).value).id) || binding(d) != Scope.Binding.LOCAL) {
+            return null;
+        }
+        Ty dt = localType(d);
+        return dt.k == Ty.K.DICT && !dt.opt ? d : null;
+    }
+
+    /// The counting body [#viewBody] accepted, over the word `s[wa:wb]`.
+    private void viewCount(Stmt[] v, String tn, String s, String wa, String wb, StringBuilder b, int ind) {
+        String mode = v[0] == null ? "-1"
+                : modeOf(((Assign) v[0]).value, tn).replace("$LEN", "Typed.slenRegion(" + s + ", " + wa + ", " + wb + ")");
+        Assign a = (Assign) v[1];
+        Subscript t = (Subscript) a.targets.get(0);
+        BinOp op = (BinOp) a.value;
+        Call c = (Call) op.left;
+        indent(b, ind);
+        b.append("Typed.dictCountRegion(").append(expr(t.value).c).append(", ").append(s).append(", ").append(wa)
+                .append(", ").append(wb).append(", ").append(mode).append(", ").append(box(expr(c.args.get(1))))
+                .append(", ").append(box(expr(op.right))).append(");\n");
+    }
+
+    /// `for k in d`, `d.keys()`, `d.values()` or `d.items()` (into two
+    /// names) over a dict local: a walk of the dict's own entry arrays, no
+    /// iterator, view or pair made. The size is checked before each step,
+    /// where CPython's iterator checks it, so a store that grows or shrinks
+    /// the dict raises as there; the arrays are re-read each step, since a
+    /// store may replace them.
+    private boolean dictLoop(For f, StringBuilder b, int ind) {
+        if (!f.orelse.isEmpty() || inGen) {
+            return false;
+        }
+        int kind = 0;
+        Expr dx = f.iter;
+        if (f.iter instanceof Call) {
+            Call c = (Call) f.iter;
+            if (!(c.func instanceof Attribute) || !c.args.isEmpty() || !c.keywords.isEmpty()) {
+                return false;
+            }
+            String a = ((Attribute) c.func).attr;
+            kind = "keys".equals(a) ? 0 : "values".equals(a) ? 1 : "items".equals(a) ? 2 : -1;
+            if (kind < 0) {
+                return false;
+            }
+            dx = ((Attribute) c.func).value;
+        }
+        if (!(dx instanceof Name) || binding(((Name) dx).id) != Scope.Binding.LOCAL || trueCell(((Name) dx).id)) {
+            return false;
+        }
+        Ty dt = localType(((Name) dx).id);
+        if (dt.k != Ty.K.DICT || dt.opt) {
+            return false;
+        }
+        List<Expr> targets = new ArrayList<Expr>();
+        if (kind == 2) {
+            if (!(f.target instanceof TupleExpr) || ((TupleExpr) f.target).elts.size() != 2) {
+                return false;
+            }
+            targets.addAll(((TupleExpr) f.target).elts);
+        } else {
+            targets.add(f.target);
+        }
+        for (Expr t : targets) {
+            if (!(t instanceof Name) || binding(((Name) t).id) != Scope.Binding.LOCAL) {
+                return false;
+            }
+        }
+        Set<String> inBody = assigned(f.body);
+        nonNull.removeAll(inBody);
+        shadow.keySet().removeAll(inBody);
+        forgetPaths();
+        for (Expr t : targets) {
+            nonNull.remove(((Name) t).id);
+        }
+        String d = fresh();
+        String n = fresh();
+        String i = fresh();
+        String k = fresh();
+        indent(b, ind);
+        b.append("{\n");
+        indent(b, ind + 1);
+        b.append("PyDict ").append(d).append(" = (PyDict) ").append(expr(dx).c).append(";\n");
+        indent(b, ind + 1);
+        b.append("int ").append(n).append(" = ").append(d).append(".size;\n");
+        indent(b, ind + 1);
+        b.append("for (int ").append(i).append(" = 0; ; ").append(i).append("++) {\n");
+        indent(b, ind + 2);
+        b.append("if (").append(d).append(".size != ").append(n).append(") {\n");
+        indent(b, ind + 3);
+        b.append("throw Typed.dictChanged();\n");
+        indent(b, ind + 2);
+        b.append("}\n");
+        indent(b, ind + 2);
+        b.append("Object[] ").append(k).append(" = ").append(d).append(".keys;\n");
+        indent(b, ind + 2);
+        b.append("while (").append(i).append(" < ").append(d).append(".used && ").append(k).append('[').append(i)
+                .append("] == null) {\n");
+        indent(b, ind + 3);
+        b.append(i).append("++;\n");
+        indent(b, ind + 2);
+        b.append("}\n");
+        indent(b, ind + 2);
+        b.append("if (").append(i).append(" >= ").append(d).append(".used) {\n");
+        indent(b, ind + 3);
+        b.append("break;\n");
+        indent(b, ind + 2);
+        b.append("}\n");
+        String key = k + "[" + i + "]";
+        String val = d + ".values[" + i + "]";
+        if (kind == 2) {
+            store(targets.get(0), new E(key, Ty.OBJECT), b, ind + 2);
+            store(targets.get(1), new E(val, Ty.OBJECT), b, ind + 2);
+        } else {
+            store(targets.get(0), new E(kind == 1 ? val : key, Ty.OBJECT), b, ind + 2);
+        }
+        block(f.body, b, ind + 2);
         indent(b, ind + 1);
         b.append("}\n");
         indent(b, ind);
@@ -3195,6 +3466,9 @@ final class TypedEmit {
 
     private void forLoop(For f, StringBuilder b, int ind) {
         if (indexedLoop(f, b, ind)) {
+            return;
+        }
+        if (dictLoop(f, b, ind)) {
             return;
         }
         if (!(f.target instanceof Name) || binding(((Name) f.target).id) != Scope.Binding.LOCAL) {

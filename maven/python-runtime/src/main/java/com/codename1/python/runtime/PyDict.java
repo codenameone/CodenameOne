@@ -33,13 +33,16 @@ public class PyDict extends PyObject {
     private static final int EMPTY = -1;
     private static final int DUMMY = -2;
 
-    Object[] keys;
-    Object[] values;
+    /// The entries' keys, null at a deleted slot. Public, with [#values],
+    /// [#used] and [#size], for the loops the transpiler writes over a plain
+    /// dict (TypedEmit.dictLoop); nothing outside the runtime may store them.
+    public Object[] keys;
+    public Object[] values;
     long[] hashes;
     /// Number of entry slots used, live or deleted.
-    int used;
+    public int used;
     /// Number of live entries.
-    int size;
+    public int size;
     /// Open-addressed entry indices by hash; null while the entries fit in
     /// `LINEAR` slots, where a scan of `hashes` finds a key as fast and the
     /// table would be one more allocation for every small dict.
@@ -517,6 +520,105 @@ public class PyDict extends PyObject {
         Object r = Py.add(dflt, inc);
         setItem(key, r);
         return r;
+    }
+
+    /// `self[key] += inc` for an int value already present, where `key` is
+    /// `s[a:b]` case-mapped by `mode` (-1 none, 0 lower, 1 upper) -- found
+    /// without making the key: hashed and compared in place. False, having
+    /// changed nothing, when the key is absent, the value or `inc` is not an
+    /// int, the sum overflows, or a case-mapped slice holds a non-ASCII char
+    /// (whose mapping may change its length); the caller then makes the key.
+    boolean countRegion(String s, int a, int b, int mode, Object inc) {
+        if (!(inc instanceof Long)) {
+            return false;
+        }
+        int h = 0;
+        for (int i = a; i < b; i++) {
+            char c = s.charAt(i);
+            if (c >= 0x80) {
+                if (mode >= 0) {
+                    return false;
+                }
+            } else if (mode == 1) {
+                if (c >= 'a' && c <= 'z') {
+                    c -= 32;
+                }
+            } else if (mode == 0 && c >= 'A' && c <= 'Z') {
+                c += 32;
+            }
+            h = 31 * h + c;
+        }
+        int e = findRegion(s, a, b, mode, h);
+        if (e < 0) {
+            return false;
+        }
+        Object cur = values[e];
+        if (!(cur instanceof Long)) {
+            return false;
+        }
+        long x = (Long) cur;
+        long y = (Long) inc;
+        long r = x + y;
+        if (((x ^ r) & (y ^ r)) < 0) {
+            return false;
+        }
+        values[e] = Long.valueOf(r);
+        return true;
+    }
+
+    /// The ENTRY of the str key equal to `s[a:b]` mapped by `mode` (ASCII
+    /// only, see [#countRegion]), hash `h`; -1 when there is none.
+    private int findRegion(String s, int a, int b, int mode, long h) {
+        if (index == null) {
+            final long[] hs = hashes;
+            final Object[] ks = keys;
+            for (int e = 0; e < used; e++) {
+                if (hs[e] == h && regionEq(ks[e], s, a, b, mode)) {
+                    return e;
+                }
+            }
+            return -1;
+        }
+        int mask = index.length - 1;
+        long m = spread(h);
+        int i = (int) (m & mask);
+        long perturb = m & Long.MAX_VALUE;
+        while (true) {
+            int e = index[i];
+            if (e == EMPTY) {
+                return -1;
+            }
+            if (e != DUMMY && hashes[e] == h && regionEq(keys[e], s, a, b, mode)) {
+                return e;
+            }
+            perturb >>>= 5;
+            i = (int) ((i * 5L + perturb + 1) & mask);
+        }
+    }
+
+    private static boolean regionEq(Object k, String s, int a, int b, int mode) {
+        if (!(k instanceof String)) {
+            return false;
+        }
+        String t = (String) k;
+        int n = b - a;
+        if (t.length() != n) {
+            return false;
+        }
+        for (int i = 0; i < n; i++) {
+            char c = s.charAt(a + i);
+            if (mode == 1) {
+                if (c >= 'a' && c <= 'z') {
+                    c -= 32;
+                }
+            } else if (mode == 0 && c >= 'A' && c <= 'Z') {
+                c += 32;
+            }
+            if (t.charAt(i) != c) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// The slot of int key `k` (hash `h`), as `find` answers; the key is
