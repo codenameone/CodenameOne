@@ -742,6 +742,55 @@ public class BackendBeansTest {
                 base.contains("v instanceof com.example.AppResult"));
     }
 
+    /// cn1.json.omitNulls is spring.jackson.default-property-inclusion=non_null:
+    /// the expected bodies are what Jackson 2.18 wrote for the same objects --
+    /// null properties and null Map values (nested and top level) left out, a
+    /// null inside a list kept. Without the setting nulls are written, as before.
+    @Test
+    public void omitNullsMatchesJacksonNonNull() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.D", PKG + "public class D {\n"
+                + "    public String a; public String b = \"x\";\n"
+                + "    public java.util.List<String> l;\n"
+                + "    public java.util.Map<String, Integer> m;\n"
+                + "}\n");
+        s.put("com.example.Api", PKG + "@RestController public class Api {\n"
+                + "    @GetMapping(\"/d\") public D d() {\n"
+                + "        D d = new D(); d.l = new java.util.ArrayList<String>();\n"
+                + "        d.l.add(\"p\"); d.l.add(null);\n"
+                + "        d.m = new java.util.LinkedHashMap<String, Integer>();\n"
+                + "        d.m.put(\"k\", null); d.m.put(\"v\", 1); return d;\n"
+                + "    }\n"
+                + "    @GetMapping(\"/map\") public java.util.Map<String, Object> map() {\n"
+                + "        java.util.Map<String, Object> m = new java.util.LinkedHashMap<String, Object>();\n"
+                + "        m.put(\"n\", null); m.put(\"y\", 2); return m;\n"
+                + "    }\n"
+                + "}\n");
+        String[][] cases = {
+            {"cn1.json.omitNulls=true\n", "{\"b\":\"x\",\"l\":[\"p\",null],\"m\":{\"v\":1}}",
+                "{\"y\":2}"},
+            {"", "{\"a\":null,\"b\":\"x\",\"l\":[\"p\",null],\"m\":{\"k\":null,\"v\":1}}",
+                "{\"n\":null,\"y\":2}"},
+        };
+        for (String[] c : cases) {
+            File classes = compile(s);
+            writeProperties(classes, "application.properties", c[0]);
+            assertNoErrors(process(classes));
+            int port = freePort();
+            Properties settings = new Properties();
+            if (c[0].length() > 0) {
+                settings.setProperty("cn1.json.omitNulls", "true");
+            }
+            Backend backend = start(classes, port, settings);
+            try {
+                assertEquals(c[0], c[1], get(port, "/d"));
+                assertEquals(c[0], c[2], get(port, "/map"));
+            } finally {
+                backend.stop();
+            }
+        }
+    }
+
     @Test
     public void aServerWithOnlyManagementStillGetsAnEntryPoint() throws Exception {
         Map<String, String> s = new LinkedHashMap<String, String>();
@@ -4667,6 +4716,11 @@ public class BackendBeansTest {
         out.write(json.getBytes("UTF-8"));
         out.close();
         return read(c);
+    }
+
+    private static String get(int port, String path) throws Exception {
+        return read((HttpURLConnection) new URL("http://127.0.0.1:" + port + path)
+                .openConnection());
     }
 
     private static String read(HttpURLConnection c) throws Exception {

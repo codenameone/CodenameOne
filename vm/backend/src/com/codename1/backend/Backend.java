@@ -2192,6 +2192,15 @@ public final class Backend {
         /// Settings compiled in from the settings annotations, as key and value
         /// pairs: the bottom layer of the configuration, below the properties
         /// files and the environment. The build calls this.
+        private boolean compiledTrue(String key) {
+            for (int i = 0; i + 1 < compiledSettings.length; i += 2) {
+                if (key.equals(compiledSettings[i])) {
+                    return "true".equalsIgnoreCase(compiledSettings[i + 1].trim());
+                }
+            }
+            return false;
+        }
+
         Builder compiledSettings(String[] keysAndValues) {
             this.compiledSettings = keysAndValues;
             return this;
@@ -2270,6 +2279,17 @@ public final class Backend {
                     mcpRoute != null || testApplication,
                     openApiDocument != null || testApplication,
                     tracer != null || metricReader != null || testApplication);
+            // The codecs were written for one null policy; Map values follow the
+            // same one at run time, and a configuration that asks for the other
+            // would give one response two policies.
+            boolean omitNulls = config.getBoolean(Json.OMIT_NULLS, false);
+            if (compiledSettings != null && omitNulls != compiledTrue(Json.OMIT_NULLS)) {
+                throw new IllegalStateException(Json.OMIT_NULLS + " is " + omitNulls
+                        + " at run time but the JSON codecs were built with it "
+                        + !omitNulls + ". It is a build-time setting: set it in the "
+                        + "module's application.properties and build again.");
+            }
+            Json.omitNullMapValues = omitNulls;
             // And the other way: a server built to export that is told not to.
             boolean telemetryOff = BuildTimeSettings.leftOut(config,
                     BuildTimeSettings.TELEMETRY);

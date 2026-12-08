@@ -175,7 +175,23 @@ final class BackendJsonCodecs {
 
     BackendJsonCodecs(ProcessorContext ctx) {
         this.ctx = ctx;
+        // The base file only: it is the one compiled into the server, which checks
+        // its own setting against this at start. A profile file is a different
+        // deployment and must not give one binary codecs its config contradicts.
+        java.util.Properties base = RestControllerAnnotationProcessor.baseApplicationProperties(ctx);
+        String omit = base == null ? null : base.getProperty(OMIT_NULLS_KEY);
+        this.omitNulls = omit != null && "true".equalsIgnoreCase(omit.trim());
     }
+
+    /// `cn1.json.omitNulls=true` in the module's application.properties: every
+    /// property and Map value that is null is left out, the whole application over
+    /// -- what `spring.jackson.default-property-inclusion=non_null` does for a
+    /// Spring Boot one, so a port does not mark every class `@JsonOmitNull` by
+    /// hand. Nulls inside a list stay, as they do with Jackson. A build-time
+    /// setting: the codecs are written here, and the runtime refuses to start
+    /// when its configuration disagrees with what the build compiled.
+    static final String OMIT_NULLS_KEY = "cn1.json.omitNulls";
+    private final boolean omitNulls;
 
     private static final String ATTRIBUTE = "cn1.backend.jsonCodecs";
 
@@ -603,7 +619,7 @@ final class BackendJsonCodecs {
             vars.set(i - 1, superVars(chain.get(i), vars.get(i), chain.get(i - 1)));
         }
         String pkg = packageOf(dto.binary);
-        boolean omitAll = cls.getClassAnnotation(JSON_OMIT_NULL) != null;
+        boolean omitAll = omitNulls || cls.getClassAnnotation(JSON_OMIT_NULL) != null;
         Set<String> names = new HashSet<String>();
         // A record's state is its components: private final fields, in
         // declaration order, read through the public accessor of the same name
@@ -1387,6 +1403,10 @@ final class BackendJsonCodecs {
                   .append(".hasNext();) {\n");
                 sb.append(ind).append("        java.util.Map.Entry ").append(e)
                   .append(" = (java.util.Map.Entry) ").append(it).append(".next();\n");
+                if (omitNulls) {
+                    sb.append(ind).append("        if (").append(e)
+                      .append(".getValue() == null) continue;\n");
+                }
                 sb.append(ind).append("        if (").append(first).append(") {\n");
                 sb.append(ind).append("            ").append(first).append(" = false;\n");
                 sb.append(ind).append("        } else {\n");
@@ -1834,6 +1854,9 @@ final class BackendJsonCodecs {
         sb.append("            for (java.util.Iterator it = ((java.util.Map) v).entrySet().iterator(); "
                 + "it.hasNext();) {\n");
         sb.append("                java.util.Map.Entry e = (java.util.Map.Entry) it.next();\n");
+        if (omitNulls) {
+            sb.append("                if (e.getValue() == null) continue;\n");
+        }
         sb.append("                if (first) {\n");
         sb.append("                    first = false;\n");
         sb.append("                } else {\n");
