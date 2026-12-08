@@ -714,18 +714,18 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
             for (int i = 0; i + 1 < items.size(); i += 2) {
                 String key = items.get(i) instanceof String ? (String) items.get(i) : "";
                 Object value = items.get(i + 1);
-                if (key.equalsIgnoreCase("UID")) {
+                if ("UID".equalsIgnoreCase(key)) {
                     uid = text(value);
-                } else if (key.equalsIgnoreCase("FLAGS") && value instanceof List) {
+                } else if ("FLAGS".equalsIgnoreCase(key) && value instanceof List) {
                     for (Object f : (List<?>) value) {
                         if (f instanceof String) {
                             flags.add((String) f);
                         }
                     }
-                } else if (key.equalsIgnoreCase("RFC822.SIZE")) {
+                } else if ("RFC822.SIZE".equalsIgnoreCase(key)) {
                     String n = text(value);
                     size = n == null ? -1 : longValue(n);
-                } else if (key.equalsIgnoreCase("INTERNALDATE")) {
+                } else if ("INTERNALDATE".equalsIgnoreCase(key)) {
                     date = text(value);
                 } else if (key.regionMatches(true, 0, "BODY[HEADER", 0, 11)
                         && value instanceof byte[]) {
