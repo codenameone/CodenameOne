@@ -889,7 +889,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         int a = across();
         int g = gap();
         int n = l.getPageCount();
-        if (geoTops != null && l == geoLayout && s == geoScale && a == geoAcross && g == geoGap
+        if (geoTops != null && l == geoLayout && Float.floatToIntBits(s) == Float.floatToIntBits(geoScale) && a == geoAcross && g == geoGap
                 && n == geoTops.length) {
             return;
         }
