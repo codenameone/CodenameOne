@@ -521,7 +521,7 @@ public final class MessageStore {
             out.flush();
             return bytes.toByteArray();
         } catch (IOException e) {
-            throw new IllegalStateException("Cannot encode a draft: " + e.getMessage());
+            throw new IllegalStateException("Cannot encode a draft: " + e.getMessage(), e);
         }
     }
 
