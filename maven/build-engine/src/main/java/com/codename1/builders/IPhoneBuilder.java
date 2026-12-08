@@ -3604,6 +3604,15 @@ public class IPhoneBuilder extends Executor {
         try {
             for (File f : buildinRes.listFiles()) {
                 if (f.getName().endsWith(".a")) {
+                    // Xcode 26.6+ refuses an archive whose 64-bit members are not 8-byte
+                    // aligned (old ZBar in the codescan/QR cn1libs); see StaticLibraryAlignment.
+                    try {
+                        if (StaticLibraryAlignment.realignIfNeeded(f, buildinRes.getParentFile(), this)) {
+                            log("Rebuilt " + f.getName() + ": its 64-bit members were not 8-byte aligned, which current Xcode linkers refuse.");
+                        }
+                    } catch (Exception realignError) {
+                        log("WARNING: could not realign " + f.getName() + ", the link may fail: " + realignError);
+                    }
                     if (!validateLC_MIN_VERSION(f)) {
                         log("WARNING: The static library " + f.getName() + " is missing the LC_MIN_VERSION_IPHONEOS run command which is required by the Xcode build tools.  This generally means that it was compiled with an older version of Xcode which didn't include this command.  Unfortunately, Xcode 7 now requires this command to be embedded into all static libraries.  Please recompile this library with Xcode 7 or higher.  If this library has been embedded as part of a cn1lib, you will need to update the cn1lib with the newly compiled static library.  You may also want to look at changing the library to use Cocoapods instead of embedding the static lib directly.");
                         foundImproperStaticLibs = true;
@@ -7383,6 +7392,28 @@ public class IPhoneBuilder extends Executor {
                 replaceInFile(pbx, "CLANG_ENABLE_MODULES = NO;", "CLANG_ENABLE_MODULES = YES;");
             } catch (Exception ex) {
                 throw new BuildException("Failed to update infoplist file", ex);
+            }
+
+            // ios.optimizationLevel: the clang level of the optimized configurations.
+            // See XcodeOptimizationLevel; the cloud builder does the same.
+            String optimizationLevel = request.getArg("ios.optimizationLevel", null);
+            if (optimizationLevel != null && optimizationLevel.trim().length() > 0) {
+                optimizationLevel = optimizationLevel.trim();
+                if (!XcodeOptimizationLevel.isValid(optimizationLevel)) {
+                    throw new BuildException("ios.optimizationLevel must be one of 0, 1, 2, 3, s, z or fast, not "
+                            + optimizationLevel);
+                }
+                try {
+                    java.nio.file.Path pbxPath = new File(tmpFile, "dist/" + request.getMainClass()
+                            + ".xcodeproj/project.pbxproj").toPath();
+                    String before = new String(java.nio.file.Files.readAllBytes(pbxPath), "UTF-8");
+                    String after = XcodeOptimizationLevel.apply(before, optimizationLevel);
+                    if (!after.equals(before)) {
+                        java.nio.file.Files.write(pbxPath, after.getBytes("UTF-8"));
+                    }
+                } catch (IOException ex) {
+                    throw new BuildException("Failed to apply ios.optimizationLevel", ex);
+                }
             }
 
             try {

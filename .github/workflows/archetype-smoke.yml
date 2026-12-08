@@ -10,6 +10,7 @@ name: Archetype simulator smoke
 # don't run the heavy archetype-generate-and-build for unrelated edits.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [ master ]
     paths:
       - 'scripts/ci/apt-get-install.sh'
@@ -89,13 +90,14 @@ jobs:
   # fail as a whole, so nothing here runs until Golden capture
   # (golden-capture.yml) has committed them.
   golden-plan:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/golden-plan.yml
     permissions:
       contents: read
 
   archetype-smoke:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     runs-on: ubuntu-24.04
     # A green run takes about 28 minutes (the reactor build alone is 8-9), so 30 left
     # no room for a slow runner and cancelled healthy runs mid-step.

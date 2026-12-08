@@ -39,24 +39,24 @@ LlmClient together = LlmClient.localOpenAiCompatible(
 // (Anthropic at /v1/chat/completions, Gemini at /v1beta/openai/
 // chat/completions). Same ChatRequest / ChatResponse value types,
 // same streaming, same tool-call API.
-LlmClient claude = LlmClient.anthropic(apiKey);   // default model: claude-sonnet-4-5
-LlmClient gemini = LlmClient.gemini(apiKey);      // default model: gemini-2.0-flash
+LlmClient claude = LlmClient.anthropic(apiKey);   // default model: claude-sonnet-5-5
+LlmClient gemini = LlmClient.gemini(apiKey);      // default model: gemini-3.6-flash
 ```
 
 Default models per provider when `ChatRequest.builder().model(...)` is not called:
 
 | Provider | Default model | Override via |
 | --- | --- | --- |
-| OpenAI | `gpt-4o-mini` | `ChatRequest.builder().model("gpt-4o")` etc. |
-| Anthropic | `claude-sonnet-4-5` | `ChatRequest.builder().model("claude-opus-4-1")` etc. |
-| Gemini | `gemini-2.0-flash` | `ChatRequest.builder().model("gemini-2.5-pro")` etc. |
+| OpenAI | `gpt-6-luna` | `ChatRequest.builder().model("gpt-6.2-sol")` etc. |
+| Anthropic | `claude-sonnet-5-5` | `ChatRequest.builder().model("claude-opus-5-5")` etc. |
+| Gemini | `gemini-3.6-flash` | `ChatRequest.builder().model("gemini-4-hydrogen")` etc. |
 | Ollama | `llama3.2` | `LlmClient.ollama("qwen2.5-7b")` or per request |
 
 `ChatRequest` is a fluent builder. `chat()` returns the response, `chatStream()` streams deltas:
 
 ```java
 ChatRequest req = ChatRequest.builder()
-    .model("gpt-4o-mini")
+    .model("gpt-6-luna")
     .addMessage(ChatMessage.system("Reply in haiku."))
     .addMessage(ChatMessage.user("Describe a Codename One app."))
     .temperature(0.7f)
@@ -99,7 +99,7 @@ Tool weather = new Tool(
     argsJson -> "{\"tempC\":22}");                                          // ToolHandler
 
 ChatRequest req = ChatRequest.builder()
-    .model("gpt-4o-mini")
+    .model("gpt-6-luna")
     .addMessage(ChatMessage.user("Weather in Paris?"))
     .tools(Collections.singletonList(weather))
     .toolChoice(ToolChoice.AUTO)                                            // .NONE | .REQUIRED | .named("x")
@@ -118,7 +118,7 @@ client.chat(req).ready(resp -> {
 
 ```java
 ChatRequest req = ChatRequest.builder()
-    .model("gpt-4o-mini")
+    .model("gpt-6-luna")
     .responseFormat(ResponseFormat.JSON_OBJECT)
     .addMessage(ChatMessage.system("Return JSON with keys city, population."))
     .addMessage(ChatMessage.user("Tel Aviv"))
@@ -203,7 +203,7 @@ view.setOnSend(e -> {
     ChatBubble streaming = view.beginAssistantStream();
 
     ChatRequest req = ChatRequest.builder()
-        .model("gpt-4o-mini").messages(view.getHistory()).build();
+        .model("gpt-6-luna").messages(view.getHistory()).build();
 
     LlmClient.openai(apiKey).chatStream(req, new StreamingListener.Adapter() {
         @Override public void onContentDelta(String d) {
@@ -221,7 +221,7 @@ The component is thread-safe: `addMessage`, `appendToLastMessage`, and `setTypin
 ```java
 LlmChatBinding.bind(view,
     LlmClient.openai(apiKey),
-    ChatRequest.builder().model("gpt-4o-mini").build());
+    ChatRequest.builder().model("gpt-6-luna").build());
 ```
 
 This wires the input bar to `chatStream(...)` and replays the conversation history on every turn — fine for prototypes, replace with a custom send pipeline when you need tool calls, structured output, or analytics.
@@ -427,7 +427,7 @@ Capture.capturePhoto(evt -> {
     ImagePart img = new ImagePart(bytes, "image/jpeg");
 
     ChatRequest req = ChatRequest.builder()
-        .model("gpt-4o")
+        .model("gpt-6-luna")
         .addMessage(ChatMessage.userWithImage("Describe the photo.", img))
         .build();
 

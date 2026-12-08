@@ -184,6 +184,18 @@
       ]
     },
     {
+      "id": "fold-layout",
+      "category": "Animation and navigation",
+      "name": "Fold-aware layouts",
+      "description": "Checks layouts adapting with animation as a book, table-top or flip foldable changes posture.",
+      "tests": [
+        "FoldAvoidingGridScreenshotTest",
+        "FoldBookOpenScreenshotTest",
+        "FoldFlipGridScreenshotTest",
+        "FoldTableTopScreenshotTest"
+      ]
+    },
+    {
       "id": "layout-animation",
       "category": "Animation and navigation",
       "name": "Animated layout changes",
@@ -261,11 +273,12 @@
       "id": "graphics-text-images",
       "category": "2D graphics",
       "name": "Text and image drawing",
-      "description": "Checks text decoration, glyph rendering, TrueType fonts loaded from bytes, image rectangles, and tiled images.",
+      "description": "Checks text decoration, glyph rendering (including glyphs hundreds of pixels tall), TrueType fonts loaded from bytes, image rectangles, and tiled images.",
       "tests": [
         "DrawImage",
         "DrawString",
         "DrawStringDecorated",
+        "LargeGlyphScreenshotTest",
         "TileImage",
         "TrueTypeFontFromDataTest"
       ]
@@ -1304,6 +1317,22 @@
       "test": "AnimateUnlayoutScreenshotTest"
     },
     {
+      "pattern": "FoldAvoidingGridScreenshotTest",
+      "test": "FoldAvoidingGridScreenshotTest"
+    },
+    {
+      "pattern": "FoldBookOpenScreenshotTest",
+      "test": "FoldBookOpenScreenshotTest"
+    },
+    {
+      "pattern": "FoldFlipGridScreenshotTest",
+      "test": "FoldFlipGridScreenshotTest"
+    },
+    {
+      "pattern": "FoldTableTopScreenshotTest",
+      "test": "FoldTableTopScreenshotTest"
+    },
+    {
       "pattern": "SmoothScrollScreenshotTest",
       "test": "SmoothScrollScreenshotTest"
     },
@@ -1930,6 +1959,10 @@
     {
       "pattern": "AppReviewDialog",
       "test": "AppReviewDialogScreenshotTest"
+    },
+    {
+      "pattern": "LargeGlyph",
+      "test": "LargeGlyphScreenshotTest"
     },
     {
       "pattern": "FloatingActionButtonTheme_*",

@@ -20,6 +20,7 @@
 name: Samples (full-stack and game)
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
     - .github/workflows/samples.yml
     - maven/cn1-app-kit/**
@@ -55,12 +56,13 @@ permissions:
   packages: read
 jobs:
   golden-plan:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/golden-plan.yml
     permissions:
       contents: read
   select:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     name: Select the samples this change touches
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -123,7 +125,7 @@ jobs:
     needs:
     - golden-plan
     - select
-    if: ${{ !cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.template-sync == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && (!cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.template-sync == 'true') }}
     timeout-minutes: 130
     steps:
     - uses: actions/checkout@v6
@@ -189,7 +191,7 @@ jobs:
     needs:
     - golden-plan
     - select
-    if: ${{ !cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.backend == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && (!cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.backend == 'true') }}
     timeout-minutes: 360
     steps:
     - uses: actions/checkout@v6
@@ -734,7 +736,7 @@ jobs:
     needs:
     - golden-plan
     - select
-    if: ${{ !cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.chain == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && (!cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.chain == 'true') }}
     timeout-minutes: 45
     steps:
     - uses: actions/checkout@v6
@@ -800,7 +802,7 @@ jobs:
     needs:
     - golden-plan
     - select
-    if: ${{ !cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.backend-database == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && (!cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.backend-database == 'true') }}
     timeout-minutes: 360
     strategy:
       fail-fast: false
@@ -1206,7 +1208,7 @@ jobs:
     needs:
     - golden-plan
     - select
-    if: ${{ !cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.client-e2e == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && (!cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.client-e2e == 'true') }}
     timeout-minutes: 360
     steps:
     - uses: actions/checkout@v6
@@ -1672,7 +1674,7 @@ jobs:
     needs:
     - golden-plan
     - select
-    if: ${{ !cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.web == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && (!cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.web == 'true') }}
     timeout-minutes: 360
     steps:
     - uses: actions/checkout@v6
@@ -1872,7 +1874,7 @@ jobs:
     needs:
     - golden-plan
     - select
-    if: ${{ !cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.android == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && (!cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.android == 'true') }}
     timeout-minutes: 360
     steps:
     - uses: actions/checkout@v6
@@ -2042,7 +2044,7 @@ jobs:
     needs:
     - golden-plan
     - select
-    if: ${{ !cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.ios == 'true' && github.event_name != 'schedule' }}
+    if: ${{ github.event.pull_request.draft != true && (!cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.ios == 'true' && github.event_name != 'schedule') }}
     uses: ./.github/workflows/_build-ios-port.yml
   ios-a:
     name: iOS build (simulator) (a)
@@ -2051,7 +2053,7 @@ jobs:
     - golden-plan
     - select
     - build-ios-port
-    if: ${{ !cancelled() && needs.build-ios-port.result == 'success' }}
+    if: ${{ github.event.pull_request.draft != true && (!cancelled() && needs.build-ios-port.result == 'success') }}
     timeout-minutes: 350
     steps:
     - uses: actions/checkout@v6
@@ -2521,7 +2523,7 @@ jobs:
     - golden-plan
     - select
     - build-ios-port
-    if: ${{ !cancelled() && needs.build-ios-port.result == 'success' }}
+    if: ${{ github.event.pull_request.draft != true && (!cancelled() && needs.build-ios-port.result == 'success') }}
     timeout-minutes: 300
     steps:
     - uses: actions/checkout@v6
@@ -2898,7 +2900,7 @@ jobs:
     needs:
     - golden-plan
     - select
-    if: ${{ !cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.app == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && (!cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.app == 'true') }}
     timeout-minutes: 40
     steps:
     - uses: actions/checkout@v6
@@ -2963,7 +2965,7 @@ jobs:
     needs:
     - golden-plan
     - select
-    if: ${{ !cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.rules == 'true' }}
+    if: ${{ github.event.pull_request.draft != true && (!cancelled() && needs.golden-plan.outputs.run == 'true' && needs.select.outputs.rules == 'true') }}
     timeout-minutes: 60
     steps:
     - uses: actions/checkout@v6

@@ -382,7 +382,6 @@ docs/developer-guide/Ai-And-Speech.asciidoc#6336f8749097
 docs/developer-guide/Ai-And-Speech.asciidoc#63b6e22fb206
 docs/developer-guide/Ai-And-Speech.asciidoc#647545f034aa
 docs/developer-guide/Ai-And-Speech.asciidoc#677213ef4d4c
-docs/developer-guide/Ai-And-Speech.asciidoc#70ba7ee2de50
 docs/developer-guide/Ai-And-Speech.asciidoc#71d316d34b45
 docs/developer-guide/Ai-And-Speech.asciidoc#73ad5253247f
 docs/developer-guide/Ai-And-Speech.asciidoc#7e113eb58f0a

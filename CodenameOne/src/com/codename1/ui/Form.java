@@ -36,6 +36,7 @@ import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.layouts.FoldLayout;
 import com.codename1.ui.layouts.LayeredLayout;
 import com.codename1.ui.layouts.Layout;
 import com.codename1.ui.list.ListCellRenderer;
@@ -228,6 +229,8 @@ public class Form extends Container implements TopLevelContainer {
     private EventDispatcher orientationListener;
     private EventDispatcher pointerCancelledListener;
     private EventDispatcher sizeChangedListener;
+    private ActionListener postureListener;
+    private FoldState lastFold;
     private EventDispatcher pasteListener;
     private UIManager uiManager;
     private Component stickyDrag;
@@ -283,7 +286,8 @@ public class Form extends Container implements TopLevelContainer {
         initAdPadding(d);
 
         contentPane.setUIID("ContentPane");
-        contentPane.setScrollableY(true);
+        // A FoldLayout pane fills its side of the hinge and scrolls by itself, see setLayout.
+        contentPane.setScrollableY(!(contentPaneLayout instanceof FoldLayout));
 
         if (title.getText() != null && title.shouldTickerStart()) {
             title.startTicker(getUIManager().getLookAndFeel().getTickerSpeed(), true);
@@ -1123,6 +1127,72 @@ public class Form extends Container implements TopLevelContainer {
     ///
     /// - `h`: the new height of the Form
     protected void sizeChanged(int w, int h) {
+    }
+
+    /// Invoked on the EDT when the device folds, unfolds or changes posture while this form is
+    /// showing, before the form lays itself out again. Override it to swap content for the new
+    /// posture; the relayout that follows is decided by the layouts in the form, see
+    /// `com.codename1.ui.layouts.Layout#getFoldBehavior()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fold`: the new fold state, relative to this form
+    protected void onFoldChanged(FoldState fold) {
+    }
+
+    /// Handles a fold or posture change: calls `#onFoldChanged(FoldState)`, then lays the form
+    /// out again the way its layouts ask -- animated when any layout in the form answers
+    /// `Layout#FOLD_ANIMATE` (and reduced motion is off), revalidated when any answers
+    /// `Layout#FOLD_REVALIDATE`, and left alone when every layout ignores folds.
+    void foldChangedInternal() {
+        FoldState fold = FoldState.current(this);
+        // Ports report every step of a fold (the simulator's hinge slider fires per tick, and
+        // Android's window-layout stream repeats states); only a change of the fold itself --
+        // posture, orientation, separation or hinge bounds -- moves anything.
+        if (fold.equals(lastFold)) {
+            return;
+        }
+        lastFold = fold;
+        onFoldChanged(fold);
+        int[] behavior = new int[2];
+        collectFoldBehavior(getContentPane(), behavior);
+        if (behavior[0] == Layout.FOLD_ANIMATE && !Display.getInstance().isReduceMotionEnabled()) {
+            getContentPane().animateLayout(behavior[1]);
+        } else if (behavior[0] != Layout.FOLD_IGNORE) {
+            revalidate();
+        }
+    }
+
+    /// Records in `out[0]` the strongest fold behaviour among the layouts under `c` and in
+    /// `out[1]` the longest animation duration among the layouts that animate.
+    private static void collectFoldBehavior(Container c, int[] out) {
+        Layout l = c.getLayout();
+        if (l != null) {
+            int b = l.getFoldBehavior();
+            if (b > out[0]) {
+                out[0] = b;
+            }
+            if (b == Layout.FOLD_ANIMATE && l.getFoldAnimationDuration() > out[1]) {
+                out[1] = l.getFoldAnimationDuration();
+            }
+        }
+        int count = c.getComponentCount();
+        for (int i = 0; i < count; i++) {
+            Component child = c.getComponentAt(i);
+            if (child instanceof Container) {
+                collectFoldBehavior((Container) child, out);
+            }
+        }
+    }
+
+    /// Relays a posture change to the form it belongs to.
+    private final class PostureListener implements ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+            if (isInitialized()) {
+                foldChangedInternal();
+            }
+        }
     }
 
     /// Causes the display safe area to be recalculated the next time the form list laid out.
@@ -2932,6 +3002,9 @@ public class Form extends Container implements TopLevelContainer {
         // the release goes to the new form, and on a platform whose own recognizer starts the
         // session the drag begins later still. It would then have carried the hidden form's
         // payload, and reported its outcome to a component that is no longer anywhere.
+        if (postureListener != null) {
+            Display.getInstance().removePostureListener(postureListener);
+        }
         NativeDragAndDrop.topLevelInputCancelled(this);
         super.deinitializeImpl();
         animMananger.flush();
@@ -3414,6 +3487,15 @@ public class Form extends Container implements TopLevelContainer {
     void initComponentImpl() {
         super.initComponentImpl();
         dragged = null;
+        if (getParent() == null) {
+            // Only a form that owns the surface follows the device fold; an embedded one is
+            // laid out by the form that hosts it.
+            if (postureListener == null) {
+                postureListener = new PostureListener();
+            }
+            lastFold = FoldState.current(this);
+            Display.getInstance().addPostureListener(postureListener);
+        }
         // Only a form that owns the surface publishes its commands to the platform.
         // An embedded one -- a Dialog hosted in a window's layered pane, a form inside
         // an EmbeddedContainer -- would otherwise overwrite the real surface's native
@@ -4090,7 +4172,9 @@ public class Form extends Container implements TopLevelContainer {
     /// {@inheritDoc}
     @Override
     public void setLayout(Layout layout) {
-        if (layout instanceof BorderLayout) {
+        if (layout instanceof BorderLayout || layout instanceof FoldLayout) {
+            // A FoldLayout pane fills its side of the hinge and scrolls by itself; a scrolling
+            // content pane would size the panes to their preferred height instead.
             setScrollable(false);
         }
         contentPane.setLayout(layout);

@@ -18,6 +18,7 @@ on:
   # Shared code (core, ports, builders, backend) reaches it through the nightly.
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [master]
     paths:
       - 'maven/cn1-admob/**'
@@ -41,13 +42,14 @@ jobs:
   # fail as a whole, so nothing here runs until Golden capture
   # (golden-capture.yml) has committed them.
   golden-plan:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/golden-plan.yml
     permissions:
       contents: read
 
   select:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     runs-on: ubuntu-24.04
     outputs:
       libraries: ${{ steps.plan.outputs.ios_ads }}
@@ -66,7 +68,7 @@ jobs:
     # One runner, one checkout/tool installation, and one pod resolution per
     # library. Keep both ARC modes and both AdMob link destinations.
     needs: [golden-plan, select]
-    if: ${{ needs.golden-plan.outputs.run == 'true' && (needs.select.outputs.libraries != '' || needs.select.outputs.link == 'true') }}
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true' && (needs.select.outputs.libraries != '' || needs.select.outputs.link == 'true')) }}
     runs-on: xcode-27
     timeout-minutes: 120
     steps:

@@ -13,6 +13,7 @@ name: Initializr downloads (released framework)
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/initializr-e2e.yml'
       - 'scripts/initializr/**'
@@ -51,13 +52,14 @@ jobs:
   # fail as a whole, so nothing here runs until Golden capture
   # (golden-capture.yml) has committed them.
   golden-plan:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/golden-plan.yml
     permissions:
       contents: read
 
   download:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     name: ${{ matrix.template }} (JDK ${{ matrix.java }})
     runs-on: ubuntu-24.04
     timeout-minutes: 75
