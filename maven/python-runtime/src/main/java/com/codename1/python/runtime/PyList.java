@@ -49,6 +49,14 @@ public final class PyList extends PyObject {
     /// one back allocates nothing either.
     public int[] ints;
 
+    /// The items of a list that has only ever held bools, one byte each (1
+    /// for True), as `ints` is for ints; never with `ints` or `floats`, and
+    /// `items` is then the empty array, so every generated access bounded by
+    /// `items.length` leaves its fast path. A store into it needs no write
+    /// barrier, as one into `items` does: AWFY's Sieve. Reads answer the
+    /// `Py.TRUE` and `Py.FALSE` singletons.
+    public byte[] bools;
+
     /// Set on a list Py.recycleSlice or Py.recycleList made for a local the
     /// transpiler proved never shares it; only such a list is reused. A list
     /// a user `__getitem__` returned may be held elsewhere and never is.
@@ -63,6 +71,9 @@ public final class PyList extends PyObject {
         int n = items.length;
         if (n == 0) {
             return new PyList(items);
+        }
+        if (items[0] instanceof PyBool) {
+            return ofBools(items);
         }
         for (int i = 0; i < n; i++) {
             if (!(items[i] instanceof Double)) {
@@ -79,8 +90,48 @@ public final class PyList extends PyObject {
         return r;
     }
 
+    /// A list of `items`, held as bools when every one of them is one.
+    private static PyList ofBools(Object[] items) {
+        int n = items.length;
+        byte[] b = new byte[n];
+        for (int i = 0; i < n; i++) {
+            Object v = items[i];
+            if (v == Py.TRUE) { //NOPMD CompareObjectsWithEquals - identity is meant
+                b[i] = 1;
+            } else if (v != Py.FALSE) { //NOPMD CompareObjectsWithEquals - identity is meant
+                return new PyList(items);
+            }
+        }
+        PyList r = new PyList();
+        r.bools = b;
+        r.size = n;
+        return r;
+    }
+
+    /// A list of `n` copies of bool `v`, held as bools.
+    static PyList repeatBool(boolean v, int n) {
+        byte[] b = new byte[Math.max(4, n)];
+        if (v) {
+            java.util.Arrays.fill(b, 0, n, (byte) 1);
+        }
+        PyList r = new PyList();
+        r.bools = b;
+        r.size = n;
+        return r;
+    }
+
     /// The items as objects, boxing an unboxed list for good.
     Object[] objects() {
+        byte[] bl = bools;
+        if (bl != null) {
+            Object[] o = new Object[Math.max(4, bl.length)];
+            for (int i = 0; i < size; i++) {
+                o[i] = bl[i] != 0 ? Py.TRUE : Py.FALSE;
+            }
+            items = o;
+            bools = null;
+            return o;
+        }
         int[] l = ints;
         if (l != null) {
             Object[] o = new Object[Math.max(4, l.length)];
@@ -105,7 +156,7 @@ public final class PyList extends PyObject {
 
     /// Whether item `i` is a float a region can read unboxed.
     boolean isFloatAt(int i) {
-        return floats != null || ints == null && items[i] instanceof Double;
+        return floats != null || ints == null && bools == null && items[i] instanceof Double;
     }
 
     double floatAt(int i) {
@@ -141,6 +192,10 @@ public final class PyList extends PyObject {
     }
 
     public Object get(int i) {
+        byte[] bl = bools;
+        if (bl != null) {
+            return bl[i] != 0 ? Py.TRUE : Py.FALSE;
+        }
         int[] l = ints;
         if (l != null) {
             return Long.valueOf(l[i]);
@@ -149,7 +204,16 @@ public final class PyList extends PyObject {
     }
 
     public void append(Object v) {
-        if (ints != null || floats != null || size == 0 && items == NO_ITEMS) {
+        if (ints != null || floats != null || bools != null || size == 0 && items == NO_ITEMS) {
+            if (v instanceof PyBool && ints == null && floats == null) {
+                appendBool(v == Py.TRUE); //NOPMD CompareObjectsWithEquals - identity is meant
+                return;
+            }
+            if (bools != null) {
+                objects();
+                appendObject(v);
+                return;
+            }
             if (v instanceof Double && ints == null) {
                 appendFloat(((Double) v).doubleValue());
                 return;
@@ -180,6 +244,20 @@ public final class PyList extends PyObject {
             l = n;
         }
         l[size++] = v;
+    }
+
+    private void appendBool(boolean v) {
+        byte[] l = bools;
+        if (l == null) {
+            l = new byte[8];
+            bools = l;
+        } else if (size == l.length) {
+            byte[] n = new byte[size * 2 + 8];
+            System.arraycopy(l, 0, n, 0, size);
+            bools = n;
+            l = n;
+        }
+        l[size++] = (byte) (v ? 1 : 0);
     }
 
     private void appendObject(Object v) {
@@ -220,7 +298,23 @@ public final class PyList extends PyObject {
                 size += n;
                 return;
             }
-            if (o.ints == null && o.floats == null && ints == null && floats == null) {
+            if (o.bools != null && (bools != null || ints == null && floats == null && size == 0 && items == NO_ITEMS)) { //NOPMD CompareObjectsWithEquals
+                byte[] src = o.bools;
+                byte[] l = bools;
+                if (l == null || l.length - size < n) {
+                    byte[] g = new byte[Math.max(8, l == null ? n : Math.max(size + n, size * 2 + 8))];
+                    if (l != null) {
+                        System.arraycopy(l, 0, g, 0, size);
+                    }
+                    bools = g;
+                    l = g;
+                }
+                System.arraycopy(src, 0, l, size, n);
+                size += n;
+                return;
+            }
+            if (o.ints == null && o.floats == null && o.bools == null && ints == null && floats == null
+                    && bools == null) {
                 // Objects into objects: one copy, as CPython's list_extend
                 // does, not an append (and a storage check) per element.
                 // The source array and length are read first, so
@@ -280,7 +374,7 @@ public final class PyList extends PyObject {
 
     /// Whether ints may go into the unboxed `ints` storage.
     private boolean intsOrEmpty() {
-        return ints != null || floats == null && size == 0 && items == NO_ITEMS; //NOPMD CompareObjectsWithEquals
+        return ints != null || floats == null && bools == null && size == 0 && items == NO_ITEMS; //NOPMD CompareObjectsWithEquals
     }
 
     /// `ints`, with room for `n` more after `size`.
@@ -357,6 +451,10 @@ public final class PyList extends PyObject {
             for (int i = 0; i < size; i++) {
                 r[i] = Double.valueOf(floats[i]);
             }
+        } else if (bools != null) {
+            for (int i = 0; i < size; i++) {
+                r[i] = bools[i] != 0 ? Py.TRUE : Py.FALSE;
+            }
         } else {
             System.arraycopy(items, 0, r, 0, size);
         }
@@ -379,7 +477,7 @@ public final class PyList extends PyObject {
             return "[...]";
         }
         try {
-            return Py.joinRepr("[", floats != null || ints != null ? toArray() : items, size, "]");
+            return Py.joinRepr("[", floats != null || ints != null || bools != null ? toArray() : items, size, "]");
         } finally {
             Py.exitRepr(this);
         }
@@ -465,7 +563,7 @@ public final class PyList extends PyObject {
             return null;
         }
         long n = Math.max(0, Py.asLong(o));
-        if (ints == null && floats == null && size > 0) {
+        if (ints == null && floats == null && bools == null && size > 0) {
             boolean all = true;
             for (int i = 0; i < size && all; i++) {
                 all = items[i] instanceof Long && fits(((Long) items[i]).longValue());
@@ -481,6 +579,20 @@ public final class PyList extends PyObject {
         }
         if (ints != null) {
             return repeatInts(ints, n);
+        }
+        if (bools != null || floats == null && size == 1 && items[0] instanceof PyBool) {
+            // `[True] * n`, and a bools list repeated, stay bools.
+            byte[] one = bools;
+            if (one == null) {
+                one = new byte[] {(byte) (items[0] == Py.TRUE ? 1 : 0)}; //NOPMD CompareObjectsWithEquals
+            }
+            int total = (int) (size * n);
+            byte[] b = new byte[Math.max(4, total)];
+            repeat(one, b, size, total);
+            PyList r = new PyList();
+            r.bools = b;
+            r.size = total;
+            return r;
         }
         if (floats != null) {
             // `[0.0] * n` stays unboxed.
@@ -559,7 +671,7 @@ public final class PyList extends PyObject {
                 return get((int) i);
             }
         }
-        if (floats != null || ints != null) {
+        if (floats != null || ints != null || bools != null) {
             if (!(key instanceof PySlice)) {
                 return get(checkIndex(key));
             }
@@ -642,6 +754,7 @@ public final class PyList extends PyObject {
                 }
             }
             dst.floats = null;
+            dst.bools = null;
             dst.items = NO_ITEMS;
             dst.ints = out;
             dst.size = n;
@@ -653,7 +766,7 @@ public final class PyList extends PyObject {
         int hi = PySlice.upper(stop, st, size);
         int n = PySlice.count(lo, hi, st);
         Object[] out = dst.items;
-        if (dst.floats != null || dst.ints != null || out.length < n || out == NO_ITEMS) {
+        if (dst.floats != null || dst.ints != null || dst.bools != null || out.length < n || out == NO_ITEMS) {
             out = new Object[Math.max(4, n)];
         }
         if (st == 1) {
@@ -668,6 +781,7 @@ public final class PyList extends PyObject {
         }
         dst.floats = null;
         dst.ints = null;
+        dst.bools = null;
         dst.items = out;
         dst.size = n;
         return dst;
@@ -728,7 +842,8 @@ public final class PyList extends PyObject {
     /// else takes the source slice as a list first.
     void setSliceFrom(Object start, Object stop, Object step, PyList src, Object sStart, Object sStop, Object sStep) {
         boolean li = ints != null && src.ints != null;
-        if ((li || floats == null && ints == null && src.floats == null && src.ints == null) && step == Py.NONE //NOPMD CompareObjectsWithEquals - identity is meant
+        if ((li || floats == null && ints == null && bools == null && src.floats == null && src.ints == null
+                && src.bools == null) && step == Py.NONE //NOPMD CompareObjectsWithEquals - identity is meant
                 && (sStep == Py.NONE || sStep instanceof Long)) { //NOPMD CompareObjectsWithEquals - identity is meant
             // Plain bounds, no objects to box: the common shapes, without
             // a call per bound.
@@ -835,6 +950,10 @@ public final class PyList extends PyObject {
             ints[checkStoreIndex(key)] = (int) ((Long) value).longValue();
             return;
         }
+        if (bools != null && value instanceof PyBool && !(key instanceof PySlice)) {
+            bools[checkStoreIndex(key)] = (byte) (value == Py.TRUE ? 1 : 0); //NOPMD CompareObjectsWithEquals
+            return;
+        }
         if (floats != null && value instanceof Double && !(key instanceof PySlice)) {
             floats[checkStoreIndex(key)] = ((Double) value).doubleValue();
             return;
@@ -905,6 +1024,21 @@ public final class PyList extends PyObject {
 
     @Override
     public boolean contains(Object x) {
+        if (bools != null && (x instanceof PyBool || x instanceof Long)) {
+            // A bool or an int against bytes: no __eq__ can run, and the
+            // list is left as it was, not boxed for good.
+            long t = x instanceof Long ? ((Long) x).longValue() : x == Py.TRUE ? 1 : 0; //NOPMD CompareObjectsWithEquals - identity is meant
+            if (t != 0 && t != 1) {
+                return false;
+            }
+            byte[] l = bools;
+            for (int i = 0; i < size; i++) {
+                if (l[i] == t) {
+                    return true;
+                }
+            }
+            return false;
+        }
         objects();
         for (int i = 0; i < size; i++) {
             if (items[i] == x || Py.eqBool(items[i], x)) { //NOPMD CompareObjectsWithEquals - identity is meant
@@ -944,6 +1078,19 @@ public final class PyList extends PyObject {
                     l[i] = l[j];
                     l[j] = t;
                 }
+            }
+            return;
+        }
+        if (none && bools != null) {
+            // False sorts before True: count, then refill.
+            byte[] l = bools;
+            int t = 0;
+            for (int i = 0; i < size; i++) {
+                t += l[i];
+            }
+            int f = size - t;
+            for (int i = 0; i < size; i++) {
+                l[i] = (byte) ((reverse ? i < t : i >= f) ? 1 : 0);
             }
             return;
         }
@@ -1141,6 +1288,15 @@ public final class PyList extends PyObject {
     }
 
     public void reverse() {
+        if (bools != null) {
+            byte[] l = bools;
+            for (int i = 0, j = size - 1; i < j; i++, j--) {
+                byte t = l[i];
+                l[i] = l[j];
+                l[j] = t;
+            }
+            return;
+        }
         if (ints != null) {
             int[] l = ints;
             for (int i = 0, j = size - 1; i < j; i++, j--) {
@@ -1175,9 +1331,10 @@ public final class PyList extends PyObject {
     /// Empties the list but keeps its items array for the next fill; for a
     /// list nothing else can see (see Py.recycleList).
     void reset() {
-        if (floats != null || ints != null) {
+        if (floats != null || ints != null || bools != null) {
             floats = null;
             ints = null;
+            bools = null;
             items = NO_ITEMS;
         } else {
             for (int i = 0; i < size; i++) {
@@ -1191,6 +1348,7 @@ public final class PyList extends PyObject {
         items = NO_ITEMS;
         floats = null;
         ints = null;
+        bools = null;
         size = 0;
     }
 }

@@ -1226,6 +1226,13 @@ public final class Py {
     /// int or float element keeps the specialised storage `PyList.mul`
     /// picks, so it goes the long way, as does anything but a small count.
     public static Object repeat1(Object x, Object n) {
+        if (x instanceof PyBool && n instanceof Long) {
+            // `[True] * n`: a byte per item, filled with no write barrier.
+            long c = ((Long) n).longValue();
+            if (c <= 0x7fffffffL) {
+                return PyList.repeatBool(x == TRUE, (int) Math.max(0, c)); //NOPMD CompareObjectsWithEquals - identity is meant
+            }
+        }
         if (n instanceof Long && !(x instanceof Long) && !(x instanceof Double)) {
             long c = ((Long) n).longValue();
             if (c >= 0 && c <= 0x7fffffffL) {
@@ -1708,7 +1715,7 @@ public final class Py {
                     if (li != null) {
                         return Long.valueOf(li[(int) i]);
                     }
-                    if (l.floats == null) {
+                    if (l.floats == null && l.bools == null) {
                         return l.items[(int) i];
                     }
                 }
@@ -1995,7 +2002,7 @@ public final class Py {
             if (f != null) {
                 return f[(int) k];
             }
-            if (l.ints != null) {
+            if (l.ints != null || l.bools != null) {
                 return Double.NaN;
             }
             Object v = l.items[(int) k];
@@ -2101,7 +2108,7 @@ public final class Py {
                             li[(int) i] = (int) ((Long) v).longValue();
                             return;
                         }
-                    } else if (l.floats == null) {
+                    } else if (l.floats == null && l.bools == null) {
                         l.items[(int) i] = v;
                         return;
                     }
@@ -2589,7 +2596,7 @@ public final class Py {
         if (o instanceof PyList) {
             PyList l = (PyList) o;
             if (l.size == n) {
-                return l.floats != null || l.ints != null ? l.toArray() : l.items;
+                return l.floats != null || l.ints != null || l.bools != null ? l.toArray() : l.items;
             }
             throw unpackError(l.size, n);
         }

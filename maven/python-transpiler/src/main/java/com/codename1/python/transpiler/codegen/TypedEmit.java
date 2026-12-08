@@ -3691,7 +3691,8 @@ final class TypedEmit {
             // Bounce's loop over its balls.
             String x = fresh();
             b.append("Object ").append(x).append(" = ").append(l).append(".ints == null && ").append(l)
-                    .append(".floats == null ? ").append(l).append(".items[").append(k).append("] : ").append(got)
+                    .append(".floats == null && ").append(l).append(".bools == null ? ").append(l).append(".items[")
+                    .append(k).append("] : ").append(got)
                     .append(";\n");
             indent(b, ind + 2);
             got = x;
@@ -4517,6 +4518,7 @@ final class TypedEmit {
                 b.append("} else {\n");
                 indent(b, ind + 1);
                 b.append("h_set(").append(l.c).append(", ").append(box(i)).append(", ").append(box(v)).append(");\n");
+                dropHoistedBools(l, b, ind + 1);
                 indent(b, ind);
                 b.append("}\n");
                 return;
@@ -4545,6 +4547,34 @@ final class TypedEmit {
                         bv = bt;
                     }
                     String[] h = hoisted.get(l.c);
+                    // A bool into a list of bools held as bytes ([True] * n):
+                    // a byte store, which needs no write barrier (AWFY's
+                    // Sieve). Anything else into it takes the slow path,
+                    // which turns the list into objects.
+                    boolean bb = el.k == Ty.K.BOOL && v.t.k == Ty.K.BOOL && !v.t.opt && v.gview == null;
+                    if (bb) {
+                        String byteV = "true".equals(v.c) ? "(byte) 1" : "false".equals(v.c) ? "(byte) 0"
+                                : "(byte) (" + bv + " == Py.TRUE ? 1 : 0)";
+                        if (h != null) {
+                            String k = fresh();
+                            b.append("final int ").append(k).append(" = (int) ").append(ix[0]).append(";\n");
+                            indent(b, ind);
+                            b.append("if (").append(ix[1]).append(ix[0]).append(" >= 0 && ").append(ix[0]).append(" < ")
+                                    .append(h[3]).append(" && ").append(k).append(" >= 0 && ").append(k).append(" < ")
+                                    .append(h[2]).append(".length) {\n");
+                            indent(b, ind + 1);
+                            b.append(h[2]).append("[").append(k).append("] = ").append(byteV).append(";\n");
+                        } else {
+                            String[] bg = boundsGuard(l, "bools", "byte", ix[0], b, ind);
+                            b.append("if (").append(in).append(" && ").append(bg[1].substring(0, bg[1].indexOf('[')))
+                                    .append(" != null").append(bg[0]).append(") {\n");
+                            indent(b, ind + 1);
+                            b.append(bg[1]).append(" = ").append(byteV).append(";\n");
+                        }
+                        indent(b, ind);
+                        b.append("} else {\n");
+                        indent(b, ind);
+                    }
                     if (h != null) {
                         // The array and its length read before the loop (see `hoistLists`).
                         // It still ends in the guard ParparVM's translator proves an
@@ -4570,8 +4600,13 @@ final class TypedEmit {
                 indent(b, ind + 1);
                 b.append(el.k == Ty.K.FLOAT ? "h_setF(" : "h_set(").append(l.c).append(", ").append(box(i))
                         .append(", ").append(el.k == Ty.K.FLOAT ? conv(v, el) : box(v)).append(");\n");
+                dropHoistedBools(l, b, ind + 1);
                 indent(b, ind);
                 b.append("}\n");
+                if (el.k == Ty.K.BOOL && v.t.k == Ty.K.BOOL && !v.t.opt && v.gview == null) {
+                    indent(b, ind);
+                    b.append("}\n");
+                }
                 return;
             }
             if (el.k == Ty.K.FLOAT) {
@@ -4581,6 +4616,7 @@ final class TypedEmit {
                 b.append("h_set(").append(l.c).append(", ").append(box(i)).append(", ").append(box(v))
                         .append(");\n");
             }
+            dropHoistedBools(l, b, ind);
             return;
         }
         if (t instanceof TupleExpr || t instanceof ListExpr) {
@@ -6868,6 +6904,19 @@ final class TypedEmit {
                     indent(pre, preInd + 1);
                     pre.append(r).append(" = ").append(g[1]).append(";\n");
                 } else {
+                    if (el.k == Ty.K.BOOL) {
+                        // A list of bools held as bytes ([True] * n): the
+                        // byte read in place, to a singleton (AWFY's Sieve).
+                        String[] bg = boundsGuard(l, "bools", "byte", ix[0], pre, preInd);
+                        pre.append("if (").append(in).append(" && ").append(bg[1].substring(0, bg[1].indexOf('[')))
+                                .append(" != null").append(bg[0]).append(") {\n");
+                        indent(pre, preInd + 1);
+                        pre.append(r).append(" = ").append(bg[1]).append(" != 0 ? Py.TRUE : Py.FALSE;\n");
+                        indent(pre, preInd);
+                        pre.append("} else {\n");
+                        preInd++;
+                        indent(pre, preInd);
+                    }
                     String[] g = boundsGuard(l, "items", "Object", ix[0], pre, preInd);
                     pre.append("if (").append(in).append(" && ").append(l.c).append(".ints == null && ")
                             .append(l.c).append(".floats == null").append(g[0]).append(") {\n");
@@ -6880,6 +6929,11 @@ final class TypedEmit {
                 pre.append(r).append(" = ").append(slow).append(";\n");
                 indent(pre, preInd);
                 pre.append("}\n");
+                if (el.k == Ty.K.BOOL) {
+                    preInd--;
+                    indent(pre, preInd);
+                    pre.append("}\n");
+                }
                 return el.k == Ty.K.FLOAT ? new E(r, el) : new E(unbox(r, el), el);
             }
             if (ix != null && i.pk == null && rereadable(l, ix)) {
@@ -7515,6 +7569,10 @@ final class TypedEmit {
             "                if (n != null) {",
             "                    return Long.valueOf(n[(int) k]);",
             "                }",
+            "                byte[] bl = l.bools;",
+            "                if (bl != null) {",
+            "                    return bl[(int) k] != 0 ? Py.TRUE : Py.FALSE;",
+            "                }",
             "                if (l.floats == null) {",
             "                    return l.items[(int) k];",
             "                }",
@@ -7536,8 +7594,15 @@ final class TypedEmit {
             "        if (l != null && i instanceof Long && l.ints == null && l.floats == null) {",
             "            long k = ((Long) i).longValue();",
             "            if (k >= 0 && k < l.size) {",
-            "                l.items[(int) k] = v;",
-            "                return;",
+            "                byte[] bl = l.bools;",
+            "                if (bl == null) {",
+            "                    l.items[(int) k] = v;",
+            "                    return;",
+            "                }",
+            "                if (v == Py.TRUE || v == Py.FALSE) {",
+            "                    bl[(int) k] = (byte) (v == Py.TRUE ? 1 : 0);",
+            "                    return;",
+            "                }",
             "            }",
             "        }",
             "        Typed.set(l, i, v);",
@@ -8870,7 +8935,8 @@ final class TypedEmit {
         // (read in __init__ before its store): that goes the slow way too.
         String nn = plain(l.c) || l.t.opt ? "" : l.c + " != null && ";
         return "(" + ix[1] + nn + inRange(l, ix[0]) + " ? (" + l.c + ".ints != null ? (Object) Long.valueOf(" + l.c
-                + ".ints[(int) " + ix[0] + "]) : " + l.c + ".floats == null ? " + l.c + ".items[(int) " + ix[0] + "] : "
+                + ".ints[(int) " + ix[0] + "]) : " + l.c + ".floats == null && " + l.c + ".bools == null ? " + l.c
+                + ".items[(int) " + ix[0] + "] : "
                 + slow + ") : " + slow + ")";
     }
 
@@ -8927,11 +8993,29 @@ final class TypedEmit {
             b.append("final Object[] ").append(a).append(" = ").append(c).append(".items;\n");
             indent(b, ind);
             b.append("final int ").append(k).append(" = ").append(c).append(".ints == null && ").append(c)
-                    .append(".floats == null ? ").append(c).append(".size : 0;\n");
-            hoisted.put(c, new String[] {a, k});
+                    .append(".floats == null && ").append(c).append(".bools == null ? ").append(c).append(".size : 0;\n");
+            String ba = fresh();
+            String bk = fresh();
+            indent(b, ind);
+            b.append("final byte[] ").append(ba).append(" = ").append(c).append(".bools;\n");
+            indent(b, ind);
+            b.append("int ").append(bk).append(" = ").append(ba).append(" != null ? ").append(c)
+                    .append(".size : 0;\n");
+            hoisted.put(c, new String[] {a, k, ba, bk});
             r.add(c);
         }
         return r;
+    }
+
+    /// After a slow store into a list whose arrays [#hoistLists] read: the
+    /// store may have turned it into objects, and the hoisted bytes are then
+    /// no longer its items, so later stores leave the byte fast path.
+    private void dropHoistedBools(E l, StringBuilder b, int ind) {
+        String[] h = hoisted.get(l.c);
+        if (h != null) {
+            indent(b, ind);
+            b.append(h[3]).append(" = 0;\n");
+        }
     }
 
     private void unhoist(List<String> keys) {

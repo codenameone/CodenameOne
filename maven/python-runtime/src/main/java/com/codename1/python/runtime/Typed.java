@@ -398,6 +398,10 @@ public final class Typed {
                 if (f != null) {
                     return Double.valueOf(f[(int) k]);
                 }
+                byte[] bl = l.bools;
+                if (bl != null) {
+                    return bl[(int) k] != 0 ? Py.TRUE : Py.FALSE;
+                }
                 return l.items[(int) k];
             }
         }
@@ -427,7 +431,7 @@ public final class Typed {
                         n[(int) k] = (int) ((Long) v).longValue();
                         return;
                     }
-                } else if (l.floats == null) {
+                } else if (l.floats == null && l.bools == null) {
                     l.items[(int) k] = v;
                     return;
                 }
@@ -469,7 +473,7 @@ public final class Typed {
     /// `l[k]` with the index as a long.
     public static Object at(PyList l, long k) {
         nzl(l);
-        if (k >= 0 && k < l.size && l.floats == null) {
+        if (k >= 0 && k < l.size && l.floats == null && l.bools == null) {
             int[] n = l.ints;
             return n != null ? Long.valueOf(n[(int) k]) : l.items[(int) k];
         }

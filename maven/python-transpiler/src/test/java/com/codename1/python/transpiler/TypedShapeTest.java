@@ -234,13 +234,23 @@ class TypedShapeTest {
         // size read before the loop (TypedEmit.hoistLists), still ending in
         // that guard.
         java.util.regex.Matcher h = Pattern.compile("final Object\\[\\] (\\w+) = v_flags\\.items;\\s*"
-                + "final int (\\w+) = v_flags\\.ints == null && v_flags\\.floats == null \\? v_flags\\.size : 0;"
+                + "final int (\\w+) = v_flags\\.ints == null && v_flags\\.floats == null && v_flags\\.bools == null"
+                + " \\? v_flags\\.size : 0;"
                 + "[\\s\\S]*?final int (\\w+) = \\(int\\) \\w+;\\s*if \\([^\\n]* < \\2 && \\3 >= 0 && \\3 < \\1\\.length\\) \\{\\s*"
                 + "\\1\\[\\3\\] = (?:Py\\.FALSE|\\$pyF)").matcher(body);
         assertTrue(m.find() || h.find(), "the store writes the array under a provable guard");
         assertTrue(Pattern.compile("final Object\\[\\] (\\w+) = v_flags\\.items;\\s*"
                 + "final int (\\w+) = \\(int\\) \\w+;\\s*if \\([^\\n]* && \\2 >= 0 && \\2 < \\1\\.length\\) \\{\\s*"
                 + "\\w+ = \\1\\[\\2\\];").matcher(body).find(), "the read reads the array under a provable guard");
+        // `[True] * n` is held as bytes (PyList.bools): the store and the
+        // read go to the byte array, under the same provable guard.
+        assertTrue(Pattern.compile("final byte\\[\\] (\\w+) = v_flags\\.bools;\\s*"
+                + "int (\\w+) = \\1 != null \\? v_flags\\.size : 0;"
+                + "[\\s\\S]*?final int (\\w+) = \\(int\\) \\w+;\\s*if \\([^\\n]* < \\2 && \\3 >= 0 && \\3 < \\1\\.length\\) \\{\\s*"
+                + "\\1\\[\\3\\] = \\(byte\\) 0;").matcher(body).find(), "the store writes the bytes under a provable guard");
+        assertTrue(Pattern.compile("final byte\\[\\] (\\w+) = v_flags\\.bools;\\s*"
+                + "final int (\\w+) = \\(int\\) \\w+;\\s*if \\([^\\n]* && \\2 >= 0 && \\2 < \\1\\.length\\) \\{\\s*"
+                + "\\w+ = \\1\\[\\2\\] != 0").matcher(body).find(), "the read reads the bytes under a provable guard");
     }
     @Test
     void staticmethodArgumentStoreIsNotAField() throws Exception {

@@ -1732,7 +1732,7 @@ public final class Builtins {
             n = items.length;
         } else if (iterable instanceof PyList) {
             PyList l = (PyList) iterable;
-            if (l.floats == null && l.ints == null) {
+            if (l.floats == null && l.ints == null && l.bools == null) {
                 items = l.items;
                 n = l.size;
             }

@@ -823,7 +823,7 @@ final class TypeMethods {
             if (only instanceof String) {
                 return (String) only;
             }
-            if (n > 0 && (l.ints != null || l.floats != null)) {
+            if (n > 0 && (l.ints != null || l.floats != null || l.bools != null)) {
                 // Unboxed numbers: the first item is already the error.
                 joinPart(l.get(0), 0);
             }
