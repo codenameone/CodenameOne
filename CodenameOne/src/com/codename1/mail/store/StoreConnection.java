@@ -96,6 +96,12 @@ abstract class StoreConnection {
         wire.flush();
     }
 
+    /// Writes `data` as it is, as a literal is sent.
+    final void writeRaw(byte[] data) throws IOException {
+        wire.writeBytes(data);
+        wire.flush();
+    }
+
     final String readLine() throws IOException {
         return wire.readLine();
     }
