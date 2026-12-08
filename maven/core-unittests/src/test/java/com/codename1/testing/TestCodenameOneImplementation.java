@@ -1694,6 +1694,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         autoProcessConnections = true;
         locationButtonReady = true;
         nativeFontSchemeSupported = true;
+        installedFontFamilies.clear();
         nativeImageCacheSupported = false;
         resetTextSelectionTracking();
         resetHeavyButtonTracking();
@@ -3460,7 +3461,43 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
 
     @Override
     public Object deriveTrueTypeFont(Object font, float size, int weight) {
+        // an installed font keeps its own advance, so a test can tell it from the fallback
+        if (font instanceof TestFont && ((TestFont) font).installedName != null) {
+            TestFont src = (TestFont) font;
+            TestFont d = new TestFont(src.charWidth, src.height);
+            d.installedName = src.installedName;
+            d.style = weight;
+            return d;
+        }
         return new TestFont(defaultFont.charWidth, defaultFont.height);
+    }
+
+    private final java.util.List<String> installedFontFamilies = new java.util.ArrayList<String>();
+
+    /// The advance, in pixels per character, of every font `loadInstalledFont` answers.
+    public static final int INSTALLED_FONT_CHAR_WIDTH = 13;
+
+    /// Reports a font family as installed on this "device"; cleared on reset.
+    public void addInstalledFontFamily(String family) {
+        installedFontFamilies.add(family);
+    }
+
+    /// The installed family a native font was loaded from, or null for any other font.
+    public static String getInstalledFontName(Object nativeFont) {
+        return nativeFont instanceof TestFont ? ((TestFont) nativeFont).installedName : null;
+    }
+
+    @Override
+    public Object loadInstalledFont(String family, int style) {
+        for (String f : installedFontFamilies) {
+            if (f.equalsIgnoreCase(family)) {
+                TestFont t = new TestFont(INSTALLED_FONT_CHAR_WIDTH, defaultFont.height);
+                t.installedName = f;
+                t.style = style;
+                return t;
+            }
+        }
+        return null;
     }
 
     @Override
@@ -5915,6 +5952,8 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         int face;
         int style;
         int size = com.codename1.ui.Font.SIZE_MEDIUM;
+        /// The family `loadInstalledFont` found, or null.
+        String installedName;
 
         TestFont(int charWidth, int height) {
             this.charWidth = charWidth;

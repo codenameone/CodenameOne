@@ -83,6 +83,10 @@ public class ScreenMeasurer implements Measurer {
                 return best;
             }
         }
+        Font installed = installed(style.font, s, px);
+        if (installed != null) {
+            return installed;
+        }
         if (Font.isNativeFontSchemeSupported()) {
             String name = style.italic ? style.bold ? "native:ItalicBold" : "native:ItalicRegular"
                     : style.bold ? "native:MainBold" : "native:MainRegular";
@@ -90,6 +94,43 @@ public class ScreenMeasurer implements Measurer {
         }
         return Font.createSystemFont(Font.FACE_SYSTEM, s, px < 12 ? Font.SIZE_SMALL
                 : px > 20 ? Font.SIZE_LARGE : Font.SIZE_MEDIUM);
+    }
+
+    /// Generic family names a document uses for "any font of this kind"; these keep the
+    /// native fallback instead of whatever the platform happens to alias them to.
+    private static final String[] GENERIC = {"Serif", "SansSerif", "Sans-Serif", "Sans",
+        "Monospaced", "Monospace", "Dialog", "DialogInput", "System"};
+
+    /// Office and iWork families commonly missing on a host, each with the nearest family
+    /// that usually is installed. Tried only after the document's own family. Calibri is
+    /// deliberately absent: it is the default family of every docx and theme, so mapping it
+    /// would restyle every document that never named a font, on any host without Office.
+    private static final String[][] SUBSTITUTES = {
+        {"Segoe UI", "Helvetica Neue"},
+        {"Cambria", "Georgia"},
+        {"Times New Roman", "Times"},
+    };
+
+    /// The installed font a document's family names, or its substitute, or null.
+    private static Font installed(String family, int s, int px) {
+        if (family == null || family.length() == 0) {
+            return null;
+        }
+        for (String g : GENERIC) {
+            if (g.equalsIgnoreCase(family)) {
+                return null;
+            }
+        }
+        Font f = Font.createInstalledFont(family, s, px);
+        if (f != null) {
+            return f;
+        }
+        for (String[] sub : SUBSTITUTES) {
+            if (sub[0].equalsIgnoreCase(family)) {
+                return Font.createInstalledFont(sub[1], s, px);
+            }
+        }
+        return null;
     }
 
     private Font measuring(TextStyle style, float points) {

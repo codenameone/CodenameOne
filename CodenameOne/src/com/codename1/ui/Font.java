@@ -409,6 +409,37 @@ public class Font extends CN {
         return f;
     }
 
+    /// Creates a font installed on the device by its family or PostScript name, in a weight,
+    /// slant and pixel size. Unlike `#createTrueTypeFont(String, String)` this never substitutes
+    /// another face: when no installed font has the name it answers null, so the caller can pick
+    /// its own fallback.
+    ///
+    /// #### Parameters
+    ///
+    /// - `family`: the family name (e.g. `Georgia`) or PostScript name of the font
+    ///
+    /// - `style`: a combination of `#STYLE_BOLD` and `#STYLE_ITALIC`, or `#STYLE_PLAIN`
+    ///
+    /// - `sizePixels`: the size of the font in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the font, or null if the platform has no installed font with that name or cannot look
+    /// fonts up by name
+    public static Font createInstalledFont(String family, int style, float sizePixels) {
+        if (family == null || family.length() == 0) {
+            return null;
+        }
+        Object font = Display.impl.loadInstalledFont(family, style);
+        if (font == null) {
+            return null;
+        }
+        Font f = new Font(font);
+        f.ttf = true;
+        f.fontUniqueId = "installed:" + family + "|" + style;
+        return f.derive(sizePixels, style);
+    }
+
     /// Returns true if the underlying platform can create a TrueType or OpenType font
     /// from data in memory, see `#createTrueTypeFontFromData(String, InputStream)`.
     ///

@@ -4794,6 +4794,23 @@ public abstract class CodenameOneImplementation {
         return false;
     }
 
+    /// Loads a font installed on the platform by family or PostScript name, in a weight and
+    /// slant, without falling back to any other face.
+    ///
+    /// #### Parameters
+    ///
+    /// - `family`: the family name (e.g. `Georgia`) or PostScript name of the font
+    ///
+    /// - `style`: a combination of `Font.STYLE_BOLD` and `Font.STYLE_ITALIC`
+    ///
+    /// #### Returns
+    ///
+    /// a native truetype font object that `#deriveTrueTypeFont(Object, float, int)` accepts,
+    /// or null when no installed font has that name; the default answers null
+    public Object loadInstalledFont(String family, int style) {
+        return null;
+    }
+
     /// Indicates whether the implementation supports loading a font "natively" to handle one of the common
     /// native prefixes
     ///

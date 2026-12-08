@@ -1,0 +1,69 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import com.codename1.junit.FormTest;
+import com.codename1.junit.UITestBase;
+import com.codename1.testing.TestCodenameOneImplementation;
+import com.codename1.ui.Font;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+/// A document's font family reaches the screen when the platform has it installed.
+class ScreenMeasurerFontFamilyTest extends UITestBase {
+
+    private static TextStyle style(String family, boolean bold, boolean italic) {
+        return new TextStyle(family, 12, 0, bold, italic, false, false, -1, null, null);
+    }
+
+    @FormTest
+    void installedFamilyIsUsedWithItsStyle() {
+        implementation.addInstalledFontFamily("Georgia");
+        Font f = new ScreenMeasurer().font(style("Georgia", true, true), 48);
+        assertEquals("Georgia", TestCodenameOneImplementation.getInstalledFontName(f.getNativeFont()));
+        assertEquals(Font.STYLE_BOLD | Font.STYLE_ITALIC, f.getStyle());
+        assertEquals(2 * TestCodenameOneImplementation.INSTALLED_FONT_CHAR_WIDTH, f.stringWidth("ab"));
+    }
+
+    @FormTest
+    void missingFamilyFallsBackToNativeFont() {
+        implementation.addInstalledFontFamily("Georgia");
+        Font f = new ScreenMeasurer().font(style("Produkt", false, false), 48);
+        assertNull(TestCodenameOneImplementation.getInstalledFontName(f.getNativeFont()));
+    }
+
+    @FormTest
+    void genericFamilyKeepsNativeFontEvenWhenInstalled() {
+        implementation.addInstalledFontFamily("Serif");
+        Font f = new ScreenMeasurer().font(style("Serif", false, false), 48);
+        assertNull(TestCodenameOneImplementation.getInstalledFontName(f.getNativeFont()));
+    }
+
+    @FormTest
+    void missingOfficeFamilyUsesItsSubstitute() {
+        implementation.addInstalledFontFamily("Georgia");
+        Font f = new ScreenMeasurer().font(style("Cambria", false, false), 48);
+        assertEquals("Georgia", TestCodenameOneImplementation.getInstalledFontName(f.getNativeFont()));
+    }
+}

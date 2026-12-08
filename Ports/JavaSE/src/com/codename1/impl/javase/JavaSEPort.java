@@ -17317,6 +17317,37 @@ public class JavaSEPort extends CodenameOneImplementation {
     
     
     
+    private static java.util.Set<String> installedFamilies;
+
+    @Override
+    public Object loadInstalledFont(String family, int style) {
+        int awtStyle = ((style & com.codename1.ui.Font.STYLE_BOLD) != 0 ? java.awt.Font.BOLD : 0)
+                | ((style & com.codename1.ui.Font.STYLE_ITALIC) != 0 ? java.awt.Font.ITALIC : 0);
+        if (installedFamilies == null) {
+            java.util.Set<String> names = new java.util.HashSet<String>();
+            for (String n : java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()) {
+                names.add(n.toLowerCase(java.util.Locale.ROOT));
+            }
+            installedFamilies = names;
+        }
+        // AWT answers its Dialog face for any name it does not know, so a family only counts
+        // when it is installed, and a PostScript or full name only when the font AWT made
+        // really carries that name.
+        java.awt.Font f;
+        if (installedFamilies.contains(family.toLowerCase(java.util.Locale.ROOT))) {
+            f = new java.awt.Font(family, awtStyle, 1);
+        } else {
+            f = new java.awt.Font(family, java.awt.Font.PLAIN, 1);
+            if (!family.equalsIgnoreCase(f.getPSName()) && !family.equalsIgnoreCase(f.getFontName())) {
+                return null;
+            }
+            if (awtStyle != java.awt.Font.PLAIN) {
+                f = f.deriveFont(awtStyle);
+            }
+        }
+        return f;
+    }
+
     @Override
     public Object deriveTrueTypeFont(Object font, float size, int weight) {
         java.awt.Font fnt;

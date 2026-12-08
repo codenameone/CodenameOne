@@ -12200,6 +12200,40 @@ public class IOSImplementation extends CodenameOneImplementation {
     }
 
     @Override
+    public Object loadInstalledFont(String family, int style) {
+        boolean bold = (style & com.codename1.ui.Font.STYLE_BOLD) != 0;
+        boolean italic = (style & com.codename1.ui.Font.STYLE_ITALIC) != 0;
+        // A weighted face first, by PostScript name and then by full name, so a family that
+        // ships a real bold or italic draws it; the plain family last, which deriving then
+        // bolds or slants.
+        String[] candidates;
+        if (bold && italic) {
+            candidates = new String[] {family + "-BoldItalic", family + "-BoldOblique",
+                family + " Bold Italic", family};
+        } else if (bold) {
+            candidates = new String[] {family + "-Bold", family + " Bold", family};
+        } else if (italic) {
+            candidates = new String[] {family + "-Italic", family + "-Oblique",
+                family + " Italic", family};
+        } else {
+            candidates = new String[] {family, family + "-Regular"};
+        }
+        for (String name : candidates) {
+            long peer = nativeInstance.createTruetypeFont(name);
+            if (peer != 0) {
+                NativeFont fnt = new NativeFont();
+                fnt.face = com.codename1.ui.Font.FACE_SYSTEM;
+                fnt.size = com.codename1.ui.Font.SIZE_MEDIUM;
+                fnt.style = com.codename1.ui.Font.STYLE_PLAIN;
+                fnt.name = name;
+                fnt.peer = peer;
+                return fnt;
+            }
+        }
+        return null;
+    }
+
+    @Override
     public boolean isTrueTypeStreamSupported() {
         return true;
     }
