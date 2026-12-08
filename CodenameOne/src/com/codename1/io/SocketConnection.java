@@ -23,6 +23,7 @@
 
 package com.codename1.io;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 
@@ -33,6 +34,8 @@ public abstract class SocketConnection {
     /// This can cause a problem since there's native reliance on these objects.
     InputStream input;
     OutputStream output;
+    Object connection;
+    private boolean secure;
 
     private int connectTimeout;
     private boolean connected;
@@ -99,5 +102,47 @@ public abstract class SocketConnection {
     ///
     public void setConnectTimeout(int connectTimeout) {
         this.connectTimeout = connectTimeout;
+    }
+
+    /// True once the connection is encrypted, either because it was opened
+    /// with [Socket#connectSecure(String, int, SocketConnection)] or after
+    /// [#startTls(String)].
+    ///
+    /// #### Returns
+    ///
+    /// whether reads and writes are encrypted
+    public boolean isSecure() {
+        return secure;
+    }
+
+    void setSecure(boolean secure) {
+        this.secure = secure;
+    }
+
+    /// Upgrades this connection to TLS in place, after the server has agreed to
+    /// STARTTLS (SMTP, IMAP, XMPP...). Call it from the thread that reads the
+    /// connection, right after consuming the server's agreement; the streams
+    /// passed to [#connectionEstablished(InputStream, OutputStream)] keep
+    /// working and are encrypted from then on. The certificate is verified
+    /// against the platform trust store and `host`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `host`: the name the server certificate must match
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if TLS is unsupported, the handshake fails, or the
+    /// server sent more bytes after its agreement (the connection is closed)
+    public void startTls(String host) throws IOException {
+        if (connection == null || !connected) {
+            throw new IOException("Not connected");
+        }
+        if (!Socket.isTlsSupported()) {
+            throw new IOException("TLS sockets are not supported on this platform");
+        }
+        Socket.startTls(connection, input instanceof Socket.SocketInputStream
+                ? (Socket.SocketInputStream) input : null, host);
+        secure = true;
     }
 }

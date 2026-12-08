@@ -1694,6 +1694,30 @@ This simple example allows you to create a server and a client assuming the devi
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/IoJava149Snippet.java[tag=io-java-149,indent=0]
 ----
 
+==== Encrypted sockets
+
+`Socket.isTlsSupported()` reports whether this platform can encrypt a socket. It's true on Android, iOS and the simulator. It's false in the browser, which has no raw sockets.
+
+`Socket.connectSecure(host, port, callback)` works like `connect`, but it completes a TLS handshake before the callback receives its streams. The server certificate is checked against the platform trust store and must name `host`. Use it for ports that start encrypted, such as 993, 995 and 465.
+
+Many protocols start in plaintext and switch to TLS when the server agrees to `STARTTLS`. To upgrade such a connection, call `startTls(host)` on the `SocketConnection` right after reading the server's reply. The streams you already hold keep working and are encrypted from then on.
+
+Protocol code is easier to write as blocking calls. `Socket.open(host, port, timeout, secure)` runs on the calling thread and returns a `StreamConnection` with `read`, `write`, `startTls`, `setReadTimeout` and `close`. Never call it on the EDT. The same interface backs the Codename One backend's own connections, so protocol code written against it runs on a device and on the server alike:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/TlsSocketSnippets.java[tag=tls-socket-starttls,indent=0]
+----
+
+For a connection that's encrypted from the first byte, pass `true` instead:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/TlsSocketSnippets.java[tag=tls-socket-implicit,indent=0]
+----
+
+IMPORTANT: Read the reply to `STARTTLS` exactly up to its line end. `startTls` refuses to start, and closes the connection, if more bytes arrived after the reply. Those bytes were sent in plaintext before the handshake, and an attacker can use them to inject commands into the encrypted session.
+
 === Properties
 
 In standard Java you have a POJO (Plain Old Java Object) which has getters/setters for example: you can have a

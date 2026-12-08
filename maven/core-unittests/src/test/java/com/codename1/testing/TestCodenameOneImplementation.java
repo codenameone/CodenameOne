@@ -265,6 +265,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     private int nativePickerTypeSupportedIndex = 0;
     private boolean socketAvailable = true;
     private boolean serverSocketAvailable;
+    private boolean socketTlsAvailable;
     private String appHomePath = "file://app/";
     private String hostOrIp;
     private int openGalleryCallCount;
@@ -1494,6 +1495,10 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         this.socketAvailable = socketAvailable;
     }
 
+    public void setSocketTlsAvailable(boolean socketTlsAvailable) {
+        this.socketTlsAvailable = socketTlsAvailable;
+    }
+
     public void setServerSocketAvailable(boolean serverSocketAvailable) {
         this.serverSocketAvailable = serverSocketAvailable;
     }
@@ -1738,6 +1743,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         nativePickerTypeSupported = null;
         socketAvailable = true;
         serverSocketAvailable = false;
+        socketTlsAvailable = false;
         loopbackSupportedOnlyOnFirstQuery = false;
         stoppedListeners.clear();
         loopbackQueried = false;
@@ -3810,6 +3816,23 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
             return ((TestSocket) socket).read();
         }
         return null;
+    }
+
+    @Override
+    public boolean isSocketTlsAvailable() {
+        return socketTlsAvailable;
+    }
+
+    @Override
+    public boolean startSocketTls(Object socket, String host) {
+        return socket instanceof TestSocket && ((TestSocket) socket).startTls(host);
+    }
+
+    @Override
+    public void setSocketReadTimeout(Object socket, int millis) {
+        if (socket instanceof TestSocket) {
+            ((TestSocket) socket).readTimeout = millis;
+        }
     }
 
     @Override
@@ -6400,6 +6423,9 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         private boolean connected;
         private int errorCode = -1;
         private String errorMessage;
+        private String tlsHost;
+        private String tlsFailure;
+        int readTimeout;
 
         public TestSocket(String host, int port) {
             this.host = host;
@@ -6471,6 +6497,29 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
 
         public int getErrorCode() {
             return errorCode;
+        }
+
+        /// Makes the next TLS handshake fail with `message`.
+        public void failTls(String message) {
+            tlsFailure = message;
+        }
+
+        boolean startTls(String host) {
+            if (tlsFailure != null) {
+                errorMessage = tlsFailure;
+                return false;
+            }
+            tlsHost = host;
+            return true;
+        }
+
+        /// The host TLS was started for, or null while the socket is plaintext.
+        public String getTlsHost() {
+            return tlsHost;
+        }
+
+        public int getReadTimeout() {
+            return readTimeout;
         }
 
         public String getErrorMessage() {

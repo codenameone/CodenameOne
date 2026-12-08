@@ -36,6 +36,10 @@
 }
 
 -(BOOL)connect:(NSString*)host port:(int)port timeout:(int)timeout;
+/// Starts TLS on the open client streams (implicit TLS or STARTTLS), verifying the
+/// certificate against the system trust store and host. The handshake runs as the
+/// streams are next used; a failure surfaces as a stream error on read or write.
+-(BOOL)startTls:(NSString*)host;
 -(int)getAvailableInput;
 -(NSString*)getErrorMessage;
 +(NSString*)getIP;

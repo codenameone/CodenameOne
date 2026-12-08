@@ -106,6 +106,29 @@ static void _resume() {
     return connected;
 }
 
+-(BOOL)startTls:(NSString*)host{
+    if (rawFd >= 0 || inputStream == nil || outputStream == nil) {
+        errorMessage = @"TLS is only available on connected client sockets";
+        return NO;
+    }
+    // Setting the SSL settings on streams that are already open is CFNetwork's
+    // STARTTLS: everything written or read from here on goes through TLS. The
+    // peer name turns on host name validation; the chain is checked against the
+    // system trust store because kCFStreamSSLValidatesCertificateChain defaults on.
+    NSDictionary *settings = [NSDictionary dictionaryWithObjectsAndKeys:
+            host, (BRIDGE_CAST NSString *)kCFStreamSSLPeerName,
+            nil];
+    BOOL inOk = CFReadStreamSetProperty((BRIDGE_CAST CFReadStreamRef)inputStream,
+            kCFStreamPropertySSLSettings, (BRIDGE_CAST CFTypeRef)settings);
+    BOOL outOk = CFWriteStreamSetProperty((BRIDGE_CAST CFWriteStreamRef)outputStream,
+            kCFStreamPropertySSLSettings, (BRIDGE_CAST CFTypeRef)settings);
+    if (!inOk || !outOk) {
+        errorMessage = @"Failed to start TLS";
+        return NO;
+    }
+    return YES;
+}
+
 -(BOOL)isInputShutdown{
     errorMessage = NULL;
     NSStreamStatus status = [inputStream streamStatus];
