@@ -49,6 +49,10 @@ interface SlidePainter {
     void gradient(GeneralPath path, int from, int to, float angle, float alpha, float x,
             float y, float w, float h);
 
+    /// Fills a path with a linear gradient through several stops.
+    void gradient(GeneralPath path, float[] positions, int[] colors, float angle, float alpha,
+            float x, float y, float w, float h);
+
     /// Strokes a path.
     void stroke(GeneralPath path, LineStyle line);
 

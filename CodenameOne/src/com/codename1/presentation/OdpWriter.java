@@ -964,8 +964,12 @@ final class OdpWriter {
         StringBuilder g = new StringBuilder();
         fill(g, s.fill);
         if (s.isShadow()) {
-            g.append(" draw:shadow=\"visible\" draw:shadow-offset-x=\"0.1cm\" draw:shadow-offset-y=\"0.1cm\""
-                    + " draw:shadow-color=\"#000000\" draw:shadow-opacity=\"40%\"");
+            Shadow sh = s.getShadow();
+            g.append(" draw:shadow=\"visible\" draw:shadow-offset-x=\"").append(pt(sh.dx()))
+                    .append("\" draw:shadow-offset-y=\"").append(pt(sh.dy()))
+                    .append("\" draw:shadow-color=\"").append(hex(sh.color))
+                    .append("\" draw:shadow-opacity=\"").append(percent(sh.opacity))
+                    .append("\" loext:shadow-blur=\"").append(pt(sh.blur)).append('"');
         }
         stroke(g, s.line);
         if (s.text != null) {

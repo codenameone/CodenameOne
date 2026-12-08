@@ -117,6 +117,11 @@ class PictureTileFillTest {
         }
 
         @Override
+        public void gradient(GeneralPath path, float[] positions, int[] colors, float angle,
+                float alpha, float x, float y, float w, float h) {
+        }
+
+        @Override
         public void stroke(GeneralPath path, LineStyle line) {
         }
 

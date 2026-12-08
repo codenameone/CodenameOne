@@ -939,9 +939,12 @@ final class PptxWriter {
         }
         line(x, s.line);
         if (s.isShadow()) {
-            x.raw("<a:effectLst><a:outerShdw blurRad=\"50800\" dist=\"38100\" dir=\"2700000\" algn=\"tl\""
-                    + " rotWithShape=\"0\"><a:prstClr val=\"black\"><a:alpha val=\"40000\"/></a:prstClr>"
-                    + "</a:outerShdw></a:effectLst>");
+            Shadow sh = s.getShadow();
+            x.raw("<a:effectLst><a:outerShdw blurRad=\"" + Math.round(sh.blur * 12700.0)
+                    + "\" dist=\"" + Math.round(sh.distance * 12700.0) + "\" dir=\""
+                    + Math.round(sh.angle * 60000.0) + "\" algn=\"tl\" rotWithShape=\"0\">"
+                    + "<a:srgbClr val=\"" + hex(sh.color) + "\"><a:alpha val=\""
+                    + Math.round(sh.opacity * 100000.0) + "\"/></a:srgbClr></a:outerShdw></a:effectLst>");
         }
         x.raw("</p:spPr>");
         if (s.getStyleSource() != null) {
@@ -1191,17 +1194,27 @@ final class PptxWriter {
             x.raw(f.getGradientSource());
             x.raw("</a:gradFill>");
         } else if (f.kind == Fill.GRADIENT) {
-            x.raw("<a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\">");
-            color(x, f.color, f.alpha);
-            x.raw("</a:gs><a:gs pos=\"100000\">");
-            color(x, f.color2, f.alpha);
-            float a = f.angle % 360;
-            if (a < 0) {
-                a += 360;
+            x.raw("<a:gradFill rotWithShape=\"1\"><a:gsLst>");
+            float[] pos = f.getStopPositions();
+            int[] cols = f.getStopColors();
+            for (int i = 0; i < pos.length; i++) {
+                x.raw("<a:gs").attr("pos", String.valueOf(Math.round(pos[i] * 100000.0)))
+                        .raw(">");
+                color(x, cols[i], f.alpha);
+                x.raw("</a:gs>");
             }
-            x.raw("</a:gs></a:gsLst><a:lin")
-                    .attr("ang", String.valueOf(Math.round((double) a * 60000)))
-                    .attr("scaled", "0").raw("/></a:gradFill>");
+            x.raw("</a:gsLst>");
+            if (f.isRadial()) {
+                x.raw("<a:path path=\"circle\"><a:fillToRect l=\"50000\" t=\"50000\""
+                        + " r=\"50000\" b=\"50000\"/></a:path></a:gradFill>");
+            } else {
+                float a = f.angle % 360;
+                if (a < 0) {
+                    a += 360;
+                }
+                x.raw("<a:lin").attr("ang", String.valueOf(Math.round((double) a * 60000)))
+                        .attr("scaled", "0").raw("/></a:gradFill>");
+            }
         } else {
             x.raw("<a:blipFill rotWithShape=\"1\">");
             blip(x, f.picture, f.alpha);

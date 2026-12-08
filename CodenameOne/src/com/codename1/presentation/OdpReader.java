@@ -55,6 +55,8 @@ final class OdpReader {
 
     /// Every property attribute the reader understands, from any `style:*-properties`.
     private static final String[] PROPS = {"draw:fill", "draw:fill-color", "draw:shadow",
+        "draw:shadow-offset-x", "draw:shadow-offset-y", "draw:shadow-color", "draw:shadow-opacity",
+        "loext:shadow-blur",
         "draw:fill-gradient-name", "draw:fill-image-name", "draw:opacity", "draw:image-opacity", "draw:stroke",
         "draw:stroke-dash", "svg:stroke-width", "svg:stroke-color", "svg:stroke-opacity",
         "draw:marker-start", "draw:marker-end", "draw:textarea-vertical-align",
@@ -183,6 +185,20 @@ final class OdpReader {
     private XmlScanner scanner(String part) throws IOException {
         byte[] b = parts.get(part);
         return b == null ? null : new XmlScanner(new ByteArrayInputStream(b), budget);
+    }
+
+    /// The shadow of a graphic style with `draw:shadow="visible"`, or null.
+    private static Shadow shadow(Map<String, String> p) {
+        if (!"visible".equals(p.get("draw:shadow"))) {
+            return null;
+        }
+        float dx = len(p.get("draw:shadow-offset-x"), 3);
+        float dy = len(p.get("draw:shadow-offset-y"), 3);
+        float angle = (float) Math.toDegrees(Math.atan2(dy, dx));
+        return new Shadow((float) Math.sqrt(dx * dx + dy * dy), angle,
+                len(p.get("loext:shadow-blur"), 0),
+                OdfText.color(p.get("draw:shadow-color"), 0x808080),
+                percent(p.get("draw:shadow-opacity"), 1));
     }
 
     private static float len(String v, float fallback) {
@@ -1537,7 +1553,7 @@ final class OdpReader {
         }
         TextFrame t = blocks.isEmpty() ? null : frame(blocks, p);
         return new ShapeElement(id, name, geometry, b[0], b[1], b[2], b[3], b[4], flipH, flipV,
-                fill(p), stroke(p), t, placeholder(cls), adjust).withShadow("visible".equals(p.get("draw:shadow")))
+                fill(p), stroke(p), t, placeholder(cls), adjust).withShadow(shadow(p))
                 .withGeometrySource(carriedGeometry(geometrySource)).withSourceElement(n);
     }
 

@@ -135,6 +135,131 @@ public final class Fill {
         return new Fill(GRADIENT, from, to, angle, 1, null);
     }
 
+    /// A gradient through several colors, linear along `angle` or radial from the centre
+    /// of the area out to its corners.
+    ///
+    /// #### Parameters
+    ///
+    /// - `positions`: where each stop sits, 0 to 1, in rising order
+    ///
+    /// - `colors`: each stop's color, 0xRRGGBB, as many as `positions` and at least two
+    ///
+    /// - `angle`: degrees for a linear gradient; 0 runs left to right, 90 top to bottom
+    ///
+    /// - `radial`: true for a radial gradient, whose first stop is at the centre
+    ///
+    /// #### Returns
+    ///
+    /// the fill
+    public static Fill gradient(float[] positions, int[] colors, float angle, boolean radial) {
+        if (positions == null || colors == null || positions.length != colors.length
+                || colors.length < 2) {
+            throw new IllegalArgumentException("A gradient needs two or more matching stops");
+        }
+        Fill f = new Fill(GRADIENT, colors[0], colors[colors.length - 1], angle, 1, null);
+        float[] pos = new float[positions.length];
+        float last = 0;
+        for (int i = 0; i < pos.length; i++) {
+            float v = positions[i] != positions[i] ? last : Math.max(last, Math.min(1, positions[i]));
+            pos[i] = v;
+            last = v;
+        }
+        int[] cols = new int[colors.length];
+        for (int i = 0; i < cols.length; i++) {
+            cols[i] = colors[i] & 0xffffff;
+        }
+        if (cols.length > 2 || pos[0] != 0 || pos[pos.length - 1] != 1 || radial) {
+            f.stopPositions = pos;
+            f.stopColors = cols;
+        }
+        f.radial = radial;
+        return f;
+    }
+
+    // set only on a fresh copy, before anyone else holds it; null for a plain two-color
+    // gradient from 0 to 1
+    private float[] stopPositions;
+    private int[] stopColors;
+    private boolean radial;
+
+    private Fill keep(Fill c) {
+        c.stopPositions = stopPositions;
+        c.stopColors = stopColors;
+        c.radial = radial;
+        return c;
+    }
+
+    /// True for a radial gradient, painted from the centre of the area outwards.
+    ///
+    /// #### Returns
+    ///
+    /// true when radial
+    public boolean isRadial() {
+        return radial;
+    }
+
+    /// Where each of the gradient's stops sits, 0 to 1.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the positions; `{0, 1}` for a plain two-color gradient
+    public float[] getStopPositions() {
+        if (stopPositions == null) {
+            return new float[] {0, 1};
+        }
+        float[] r = new float[stopPositions.length];
+        System.arraycopy(stopPositions, 0, r, 0, r.length);
+        return r;
+    }
+
+    /// The color of each of the gradient's stops, 0xRRGGBB.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the colors; `color` and `color2` for a plain two-color gradient
+    public int[] getStopColors() {
+        if (stopColors == null) {
+            return new int[] {color, color2};
+        }
+        int[] r = new int[stopColors.length];
+        System.arraycopy(stopColors, 0, r, 0, r.length);
+        return r;
+    }
+
+    /// True when the gradient is more than its two end colors running 0 to 1 in a line.
+    ///
+    /// #### Returns
+    ///
+    /// true for extra stops or a radial gradient
+    public boolean hasStops() {
+        return stopPositions != null || radial;
+    }
+
+    /// The gradient's color at a position.
+    ///
+    /// #### Parameters
+    ///
+    /// - `t`: 0 to 1 along the gradient
+    ///
+    /// #### Returns
+    ///
+    /// 0xRRGGBB
+    public int colorAt(float t) {
+        float[] pos = getStopPositions();
+        int[] cols = getStopColors();
+        if (t <= pos[0]) {
+            return cols[0];
+        }
+        for (int i = 1; i < pos.length; i++) {
+            if (t <= pos[i]) {
+                float span = pos[i] - pos[i - 1];
+                float f = span <= 0 ? 1 : (t - pos[i - 1]) / span;
+                return SlideRenderer.mix(cols[i - 1], cols[i], f);
+            }
+        }
+        return cols[cols.length - 1];
+    }
+
     /// A picture fill.
     ///
     /// #### Parameters
@@ -161,7 +286,7 @@ public final class Fill {
     ///
     /// the fill
     public Fill withAlpha(float value) {
-        return new Fill(kind, color, color2, angle, value, picture, tile, tileAlign);
+        return keep(new Fill(kind, color, color2, angle, value, picture, tile, tileAlign));
     }
 
     private static float[] copy(float[] in) {
@@ -187,8 +312,8 @@ public final class Fill {
     ///
     /// the fill
     public Fill withTile(float[] tile, String align) {
-        return new Fill(kind, color, color2, angle, alpha, picture, tile,
-                align == null ? "tl" : align);
+        return keep(new Fill(kind, color, color2, angle, alpha, picture, tile,
+                align == null ? "tl" : align));
     }
 
     /// How the picture repeats, or null when it is stretched; see [#withTile(float[], String)].
@@ -213,8 +338,8 @@ public final class Fill {
     ///
     /// the fill
     public Fill withColorSource(String xml) {
-        return new Fill(kind, color, color2, angle, alpha, picture, tile, tileAlign,
-                kind == SOLID ? xml : null);
+        return keep(new Fill(kind, color, color2, angle, alpha, picture, tile, tileAlign,
+                kind == SOLID ? xml : null));
     }
 
     /// The color element the file spelled this solid fill's color with, or null; see
@@ -242,8 +367,8 @@ public final class Fill {
     ///
     /// the fill
     public Fill withGradientSource(String xml) {
-        return new Fill(kind, color, color2, angle, alpha, picture, tile, tileAlign, colorSource,
-                kind == GRADIENT ? xml : null);
+        return keep(new Fill(kind, color, color2, angle, alpha, picture, tile, tileAlign, colorSource,
+                kind == GRADIENT ? xml : null));
     }
 
     /// The content of the `a:gradFill` element this gradient was read from, or null; see
@@ -274,7 +399,9 @@ public final class Fill {
         return kind == f.kind && color == f.color && color2 == f.color2 && Float.floatToIntBits(angle) == Float.floatToIntBits(f.angle)
                 && Float.floatToIntBits(alpha) == Float.floatToIntBits(f.alpha) && (picture == null ? f.picture == null
                 : picture.equals(f.picture)) && java.util.Arrays.equals(tile, f.tile)
-                && (tileAlign == null ? f.tileAlign == null : tileAlign.equals(f.tileAlign));
+                && (tileAlign == null ? f.tileAlign == null : tileAlign.equals(f.tileAlign))
+                && radial == f.radial && java.util.Arrays.equals(stopPositions, f.stopPositions)
+                && java.util.Arrays.equals(stopColors, f.stopColors);
     }
 
     @Override

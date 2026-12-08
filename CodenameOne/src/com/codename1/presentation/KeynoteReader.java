@@ -531,6 +531,13 @@ final class KeynoteReader {
             if (f.field() == 1) {
                 return Fill.solid(color(f.message()));
             }
+            if (f.field() == 2) {
+                Fill g = gradient(f.message());
+                if (g != null) {
+                    return g;
+                }
+                continue;
+            }
             if (f.field() == 3) {
                 Protobuf img = f.message();
                 long data = -1;
@@ -551,6 +558,95 @@ final class KeynoteReader {
             }
         }
         return null;
+    }
+
+    /// A `TSD.GradientArchive`: 1 the type (1 radial), 2 the stops (each a color in 1 and
+    /// its place in 2), 3 the opacity, 5 a `TSD.AngleGradientArchive` whose field 1 is the
+    /// angle, counterclockwise from pointing right. Null with fewer than two stops.
+    private static Fill gradient(Protobuf g) throws IOException {
+        boolean radial = false;
+        float opacity = 1;
+        float angle = 0;
+        List<float[]> stops = new ArrayList<float[]>();
+        while (g.next()) {
+            int fld = g.field();
+            if (fld == 1 && g.wireType() == Protobuf.VARINT) {
+                radial = g.varint() == 1;
+            } else if (fld == 2 && g.wireType() == Protobuf.BYTES) {
+                Protobuf st = g.message();
+                // the color, then the place, NaN where the stop does not say
+                float[] stop = new float[] {0, Float.NaN};
+                while (st.next()) {
+                    if (st.field() == 1 && st.wireType() == Protobuf.BYTES) {
+                        stop[0] = color(st.message());
+                    } else if (st.field() == 2 && st.wireType() == Protobuf.FIXED32) {
+                        stop[1] = st.float32();
+                    }
+                }
+                stops.add(stop);
+            } else if (fld == 3 && g.wireType() == Protobuf.FIXED32) {
+                float o = g.float32();
+                opacity = o != o ? 1 : Math.max(0, Math.min(1, o));
+            } else if (fld == 5 && g.wireType() == Protobuf.BYTES) {
+                Protobuf a = g.message();
+                while (a.next()) {
+                    if (a.field() == 1 && a.wireType() == Protobuf.FIXED32) {
+                        float v = a.float32();
+                        // radians in the files seen; a value past a full turn is degrees
+                        angle = v != v ? 0 : Math.abs(v) > 6.3f ? v
+                                : (float) Math.toDegrees(v);
+                    }
+                }
+            }
+        }
+        if (stops.size() < 2) {
+            return null;
+        }
+        int n = stops.size();
+        float[] pos = new float[n];
+        int[] cols = new int[n];
+        for (int i = 0; i < n; i++) {
+            float[] s = stops.get(i);
+            cols[i] = (int) s[0] & 0xffffff;
+            pos[i] = s[1] == s[1] ? s[1] : i / (float) (n - 1);
+        }
+        // Keynote turns counterclockwise; the fill's angle runs clockwise
+        float a = -angle % 360;
+        Fill f = Fill.gradient(pos, cols, a < 0 ? a + 360 : a, radial);
+        return opacity < 1 ? f.withAlpha(opacity) : f;
+    }
+
+    /// A `TSD.ShadowArchive`, or null when it is turned off: 1 the color, 2 the angle in
+    /// degrees counterclockwise from pointing right, 3 the offset, 4 the blur radius, 5 the
+    /// opacity, 6 whether it shows.
+    private static Shadow shadow(Protobuf s) throws IOException {
+        int col = 0;
+        float angle = 315;
+        float offset = 5;
+        float blur = 1;
+        float opacity = 0.5f;
+        boolean enabled = false;
+        while (s.next()) {
+            int fld = s.field();
+            if (fld == 1 && s.wireType() == Protobuf.BYTES) {
+                col = color(s.message());
+            } else if (fld == 2 && s.wireType() == Protobuf.FIXED32) {
+                angle = s.float32();
+            } else if (fld == 3 && s.wireType() == Protobuf.FIXED32) {
+                offset = s.float32();
+            } else if (fld == 4 && s.wireType() == Protobuf.VARINT) {
+                blur = (int) s.varint();
+            } else if (fld == 5 && s.wireType() == Protobuf.FIXED32) {
+                opacity = s.float32();
+            } else if (fld == 6 && s.wireType() == Protobuf.VARINT) {
+                enabled = s.varint() != 0;
+            }
+        }
+        if (!enabled || angle != angle || offset != offset || opacity != opacity) {
+            return null;
+        }
+        return new Shadow(Math.min(offset, 1000), 360 - angle, Math.min(blur, 1000), col,
+                opacity);
     }
 
     private List<Block> readNote(long noteId) throws IOException {
@@ -730,7 +826,7 @@ final class KeynoteReader {
             geometry = "line";
             flipV = ends[1] > ends[3] == ends[0] < ends[2];
         }
-        Object[] fl = new Object[2];
+        Object[] fl = new Object[3];
         shapeStyle(style, fl, 0);
         Fill fill = (Fill) fl[0];
         LineStyle line = (LineStyle) fl[1];
@@ -743,8 +839,9 @@ final class KeynoteReader {
                 text = text.withAnchor(anchor);
             }
         }
-        return new ShapeElement(nextId("e"), null, geometry, g[0], g[1], g[2], g[3], g[4],
-                false, flipV, fill, line, text, role, null);
+        ShapeElement se = new ShapeElement(nextId("e"), null, geometry, g[0], g[1], g[2],
+                g[3], g[4], false, flipV, fill, line, text, role, null);
+        return fl[2] instanceof Shadow ? se.withShadow((Shadow) fl[2]) : se;
     }
 
     /// The fill and stroke of a shape style, taken from its parents where it sets none.
@@ -752,7 +849,7 @@ final class KeynoteReader {
     /// (3016) in field 1; the properties are field 11 of the latter and the parent style is
     /// field 3 of its `TSS.StyleArchive` (field 1).
     private void shapeStyle(long style, Object[] out, int depth) throws IOException {
-        if (style < 0 || depth > 16 || out[0] != null && out[1] != null) {
+        if (style < 0 || depth > 16 || out[0] != null && out[1] != null && out[2] != null) {
             return;
         }
         int t = typeOf(style);
@@ -781,11 +878,16 @@ final class KeynoteReader {
                 while (props.next()) {
                     if (props.field() == 1 && props.wireType() == Protobuf.BYTES
                             && out[0] == null) {
-                        Protobuf f = sub(props.message(), 1);
-                        out[0] = f == null ? Fill.NO_FILL : Fill.solid(color(f));
+                        Fill f = fill(props.message());
+                        out[0] = f == null ? Fill.NO_FILL : f;
                     } else if (props.field() == 2 && props.wireType() == Protobuf.BYTES
                             && out[1] == null) {
                         out[1] = stroke(props.message());
+                    } else if (props.field() == 4 && props.wireType() == Protobuf.BYTES
+                            && out[2] == null) {
+                        // a shadow turned off still decides: the parent's does not show
+                        Shadow sh = shadow(props.message());
+                        out[2] = sh == null ? (Object) Boolean.FALSE : sh;
                     }
                 }
             }

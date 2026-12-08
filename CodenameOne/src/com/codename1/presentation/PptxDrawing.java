@@ -435,10 +435,21 @@ final class PptxDrawing {
             long to = color(stops.get(stops.size() - 1), r, phClr);
             PptxNode lin = grad.child("lin");
             float angle = lin == null ? 90 : (float) (lin.num("ang", 0) / 60000.0) % 360;
-            if (grad.child("path") != null) {
-                r.warn("A radial gradient was read as a linear one");
+            boolean radial = grad.child("path") != null;
+            Fill g;
+            if (stops.size() > 2 || radial) {
+                float[] pos = new float[Math.max(2, stops.size())];
+                int[] cols = new int[pos.length];
+                for (int i = 0; i < pos.length; i++) {
+                    PptxNode gs = stops.get(Math.min(i, stops.size() - 1));
+                    long c = color(gs, r, phClr);
+                    cols[i] = rgb(c == NONE ? 0 : c);
+                    pos[i] = (float) (gs.num("pos", i * 100000.0 / (pos.length - 1)) / 100000.0);
+                }
+                g = Fill.gradient(pos, cols, angle, radial);
+            } else {
+                g = Fill.gradient(rgb(from == NONE ? 0 : from), rgb(to == NONE ? 0 : to), angle);
             }
-            Fill g = Fill.gradient(rgb(from == NONE ? 0 : from), rgb(to == NONE ? 0 : to), angle);
             String src = gradientSource(grad, stops);
             return src == null ? g : g.withGradientSource(src);
         }

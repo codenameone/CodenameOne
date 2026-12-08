@@ -213,19 +213,28 @@ public final class ShapeElement extends SlideElement {
     /// #### Returns
     ///
     // set only on a fresh copy, by withShadow and keep, before anyone else holds it
-    private boolean shadow;
+    private Shadow shadow;
 
-    /// True when the shape casts a soft drop shadow below and to the right, as an outer
-    /// shadow does in a presentation program. Saved with the deck.
+    /// True when the shape casts a drop shadow; see [#getShadow()]. Saved with the deck.
     ///
     /// #### Returns
     ///
     /// true when shadowed
     public boolean isShadow() {
+        return shadow != null;
+    }
+
+    /// The drop shadow the shape casts, or null when it casts none.
+    ///
+    /// #### Returns
+    ///
+    /// the shadow, or null
+    public Shadow getShadow() {
         return shadow;
     }
 
-    /// This shape with or without its drop shadow.
+    /// This shape with or without a drop shadow; a shape given one gets [Shadow#DEFAULT]
+    /// unless it already has a shadow.
     ///
     /// #### Parameters
     ///
@@ -235,7 +244,23 @@ public final class ShapeElement extends SlideElement {
     ///
     /// the shape, this one when it already is so
     public ShapeElement withShadow(boolean value) {
-        if (value == shadow) {
+        if (value == (shadow != null)) {
+            return this;
+        }
+        return withShadow(value ? Shadow.DEFAULT : null);
+    }
+
+    /// This shape casting another drop shadow.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the shadow, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// the shape, this one when it already casts that shadow
+    public ShapeElement withShadow(Shadow value) {
+        if (value == null ? shadow == null : value.equals(shadow)) {
             return this;
         }
         ShapeElement c = (ShapeElement) withId(id);
@@ -518,7 +543,7 @@ public final class ShapeElement extends SlideElement {
             return false;
         }
         ShapeElement s = (ShapeElement) o;
-        if (!sameFrame(s) || shadow != s.shadow || !geometry.equals(s.geometry) || !fill.equals(s.fill)
+        if (!sameFrame(s) || !(shadow == null ? s.shadow == null : shadow.equals(s.shadow)) || !geometry.equals(s.geometry) || !fill.equals(s.fill)
                 || !line.equals(s.line) || adjust.length != s.adjust.length) {
             return false;
         }

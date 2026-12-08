@@ -473,11 +473,23 @@ final class PptxReader {
         return out;
     }
 
+    /// An `a:outerShdw`: distance and blur in EMU, direction in 60000ths of a degree
+    /// clockwise from pointing right, and its color with any alpha.
+    private Shadow outerShadow(PptxNode shd) {
+        long col = PptxDrawing.color(shd, this, PptxDrawing.NONE);
+        return new Shadow(PptxDrawing.pt(PptxNode.number(shd.attr("dist"), 0)),
+                (float) (PptxNode.number(shd.attr("dir"), 0) / 60000.0),
+                PptxDrawing.pt(PptxNode.number(shd.attr("blurRad"), 0)),
+                col == PptxDrawing.NONE ? 0 : PptxDrawing.rgb(col),
+                col == PptxDrawing.NONE ? 1 : PptxDrawing.alpha(col));
+    }
+
     private SlideElement shape(PptxNode s, Context c, double[] xf, int depth) {
         SlideElement e = shapeUnlocked(s, c, xf, depth);
         SlideElement out = e != null && isLocked(s) ? e.withLocked(true) : e;
-        if (out instanceof ShapeElement && s.path("spPr", "effectLst", "outerShdw") != null) {
-            out = ((ShapeElement) out).withShadow(true);
+        PptxNode shd = s.path("spPr", "effectLst", "outerShdw");
+        if (out instanceof ShapeElement && shd != null) {
+            out = ((ShapeElement) out).withShadow(outerShadow(shd));
         }
         if (out instanceof ShapeElement || out instanceof PictureElement) {
             String link = link(s, c);

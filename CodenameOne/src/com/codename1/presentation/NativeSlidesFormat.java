@@ -134,6 +134,22 @@ final class NativeSlidesFormat {
                 .attr("color", hex(f.color));
         if (f.kind == Fill.GRADIENT) {
             x.attr("color2", hex(f.color2)).attr("angle", fmt(f.angle));
+            if (f.hasStops()) {
+                // "position:color" pairs, space separated
+                float[] pos = f.getStopPositions();
+                int[] cols = f.getStopColors();
+                StringBuilder b = new StringBuilder();
+                for (int i = 0; i < pos.length; i++) {
+                    if (i > 0) {
+                        b.append(' ');
+                    }
+                    b.append(fmt(pos[i])).append(':').append(hex(cols[i]));
+                }
+                x.attr("stops", b.toString());
+                if (f.isRadial()) {
+                    x.attr("radial", "true");
+                }
+            }
         }
         if (f.alpha < 1) {
             x.attr("alpha", fmt(f.alpha));
@@ -181,7 +197,13 @@ final class NativeSlidesFormat {
             x.attr("opacity", fmt(e.getOpacity()));
         }
         if (e instanceof ShapeElement && ((ShapeElement) e).isShadow()) {
+            Shadow sh = ((ShapeElement) e).getShadow();
             x.attr("shadow", "true");
+            x.attr("shadowDistance", fmt(sh.distance));
+            x.attr("shadowAngle", fmt(sh.angle));
+            x.attr("shadowBlur", fmt(sh.blur));
+            x.attr("shadowColor", hex(sh.color));
+            x.attr("shadowOpacity", fmt(sh.opacity));
         }
     }
 
@@ -446,6 +468,49 @@ final class NativeSlidesFormat {
         return null;
     }
 
+    /// A gradient from its "position:color" pairs, or null when they do not make one.
+    private static Fill stops(String v, float angle, boolean radial) {
+        if (v == null) {
+            return null;
+        }
+        List<Float> pos = new ArrayList<Float>();
+        List<Integer> cols = new ArrayList<Integer>();
+        int i = 0;
+        int n = v.length();
+        while (i < n) {
+            while (i < n && v.charAt(i) == ' ') {
+                i++;
+            }
+            int end = v.indexOf(' ', i);
+            if (end < 0) {
+                end = n;
+            }
+            if (end > i) {
+                String item = v.substring(i, end);
+                int colon = item.indexOf(':');
+                if (colon > 0) {
+                    try {
+                        pos.add(Float.valueOf(Float.parseFloat(item.substring(0, colon))));
+                        cols.add(Integer.valueOf(color(item.substring(colon + 1), 0)));
+                    } catch (NumberFormatException e) {
+                        return null;
+                    }
+                }
+            }
+            i = end + 1;
+        }
+        if (pos.size() < 2 || pos.size() > 256) {
+            return null;
+        }
+        float[] p = new float[pos.size()];
+        int[] c = new int[p.length];
+        for (int k = 0; k < p.length; k++) {
+            p[k] = pos.get(k).floatValue();
+            c[k] = cols.get(k).intValue();
+        }
+        return Fill.gradient(p, c, angle, radial);
+    }
+
     private static Fill readFill(XmlScanner x, Set<String> blockIds) throws IOException {
         String kind = x.attr("kind");
         int c = color(x.attr("color"), 0xffffff);
@@ -457,6 +522,10 @@ final class NativeSlidesFormat {
         if ("gradient".equals(kind)) {
             float angle = (float) x.doubleAttr("angle", 90);
             f = Fill.gradient(c, color(x.attr("color2"), c), Float.isNaN(angle) ? 90 : angle);
+            Fill stops = stops(x.attr("stops"), f.angle, x.boolAttr("radial"));
+            if (stops != null) {
+                f = stops;
+            }
             x.skipElement();
         } else if ("picture".equals(kind)) {
             List<Block> b = new ArrayList<Block>();
@@ -490,12 +559,17 @@ final class NativeSlidesFormat {
         boolean locked = x.boolAttr("locked");
         boolean shadow = x.boolAttr("shadow");
         float opacity = f(x, "opacity", 1);
+        Shadow d = Shadow.DEFAULT;
+        // read before the element's content moves the scanner past these attributes
+        Shadow sh = shadow ? new Shadow(f(x, "shadowDistance", d.distance),
+                f(x, "shadowAngle", d.angle), f(x, "shadowBlur", d.blur),
+                color(x.attr("shadowColor"), d.color), f(x, "shadowOpacity", d.opacity)) : null;
         SlideElement e = readUnlocked(x, ids, blockIds, depth);
         if (e != null && opacity < 1) {
             e = e.withOpacity(opacity);
         }
         if (shadow && e instanceof ShapeElement) {
-            e = ((ShapeElement) e).withShadow(true);
+            e = ((ShapeElement) e).withShadow(sh);
         }
         return e != null && locked ? e.withLocked(true) : e;
     }

@@ -194,6 +194,24 @@ public final class SlidePdfExport {
         }
 
         @Override
+        public void gradient(GeneralPath p, float[] positions, int[] colors, float angle,
+                float a, float x, float y, float w, float h) {
+            Fill f = Fill.gradient(positions, colors, angle, false);
+            c.save();
+            path(p);
+            c.clip();
+            c.setFillAlpha(clamp(a * alpha));
+            float[][] bands = SlideRenderer.gradientBands(x, y, w, h, angle, 64);
+            for (int i = 0; i < bands.length; i++) {
+                float[] q = bands[i];
+                c.setFillColor(f.colorAt((i + 0.5f) / bands.length));
+                c.moveTo(q[0], q[1]).lineTo(q[2], q[3]).lineTo(q[4], q[5]).lineTo(q[6], q[7])
+                        .closePath().fill();
+            }
+            c.restore();
+        }
+
+        @Override
         public void stroke(GeneralPath p, LineStyle line) {
             c.setStrokeColor(line.color).setStrokeAlpha(clamp(line.alpha * alpha))
                     .setLineWidth(Math.max(0.25f, line.width)).setLineCap(1).setLineJoin(1);

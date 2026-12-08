@@ -229,7 +229,7 @@ public class SlideRenderer {
         if (f.kind == Fill.PICTURE) {
             pictureFill(p, f, 0, 0, w, h);
         } else if (f.kind == Fill.GRADIENT) {
-            p.gradient(area, f.color, f.color2, f.angle, f.alpha, 0, 0, w, h);
+            gradientFill(p, area, f, 0, 0, w, h);
         } else {
             p.fill(area, f.color, f.alpha);
         }
@@ -407,30 +407,42 @@ public class SlideRenderer {
         return moved instanceof GeneralPath ? (GeneralPath) moved : new GeneralPath(moved);
     }
 
+    /// Paints a drop shadow: the outline moved by the shadow's offset, its soft edge as
+    /// strokes of shrinking width whose overlap darkens towards the shape.
+    static void shadow(SlidePainter p, ShapeElement s, GeneralPath path, Shadow shadow) {
+        Shape moved = path.createTransformedShape(Transform.makeTranslation(shadow.dx(),
+                shadow.dy()));
+        GeneralPath sh = moved instanceof GeneralPath ? (GeneralPath) moved : new GeneralPath(moved);
+        float lineWidth = s.isLine() ? Math.max(1f, s.line.width) : 0;
+        int steps = shadow.blur < 0.5f ? 1 : 4;
+        float layer = steps == 1 ? shadow.opacity
+                : 1 - (float) Math.pow(1 - shadow.opacity, 1.0 / steps);
+        for (int i = steps - 1; i >= 1; i--) {
+            float w = lineWidth + shadow.blur * i / (steps - 1f);
+            p.stroke(sh, new LineStyle(shadow.color, w, LineStyle.SOLID, layer,
+                    LineStyle.ARROW_NONE, LineStyle.ARROW_NONE));
+        }
+        if (s.isLine()) {
+            p.stroke(sh, new LineStyle(shadow.color, lineWidth, LineStyle.SOLID, layer,
+                    LineStyle.ARROW_NONE, LineStyle.ARROW_NONE));
+        } else {
+            p.fill(sh, shadow.color, layer);
+        }
+    }
+
     private static void shape(SlidePainter p, ShapeElement s, Map<Object, Object> cache) {
         GeneralPath path = outline(s);
         CustomGeometry custom = s.getCustomGeometry();
         // a freeform path may be filled but not stroked, or the other way round
         GeneralPath strokePath = custom == null ? path
                 : placed(s, custom.toPath(s.width, s.height, false));
-        if (s.isShadow()) {
-            // a soft shadow: three widening offset copies, darkest nearest the shape
-            float d = Math.max(2f, Math.min(s.width, s.height) * 0.04f);
-            for (int i = 3; i >= 1; i--) {
-                float o = d * i / 2f;
-                Shape moved = path.createTransformedShape(Transform.makeTranslation(o, o));
-                GeneralPath sh = moved instanceof GeneralPath ? (GeneralPath) moved : new GeneralPath(moved);
-                if (s.isLine()) {
-                    p.stroke(sh, new LineStyle(0x000000, Math.max(1f, s.line.width)));
-                } else {
-                    p.fill(sh, 0x000000, 0.12f);
-                }
-            }
+        Shadow shadow = s.getShadow();
+        if (shadow != null && shadow.opacity > 0) {
+            shadow(p, s, path, shadow);
         }
         if (!s.isLine() && s.fill.isVisible()) {
             if (s.fill.kind == Fill.GRADIENT) {
-                p.gradient(path, s.fill.color, s.fill.color2, s.fill.angle, s.fill.alpha, s.x,
-                        s.y, s.width, s.height);
+                gradientFill(p, path, s.fill, s.x, s.y, s.width, s.height);
             } else if (s.fill.kind == Fill.PICTURE) {
                 pictureFill(p, s.fill, s.x, s.y, s.width, s.height);
             } else {
@@ -563,6 +575,36 @@ public class SlideRenderer {
                 (float) (cx + ux * t0 + px * side), (float) (cy + uy * t0 + py * side)};
         }
         return bands;
+    }
+
+    /// Fills an area with a gradient fill: two colors through the painter's own gradient,
+    /// several stops along a line, or a radial gradient as copies of the outline shrinking
+    /// towards its centre, each in the color of its distance from it.
+    static void gradientFill(SlidePainter p, GeneralPath path, Fill f, float x, float y,
+            float w, float h) {
+        if (!f.hasStops()) {
+            p.gradient(path, f.color, f.color2, f.angle, f.alpha, x, y, w, h);
+            return;
+        }
+        if (!f.isRadial()) {
+            p.gradient(path, f.getStopPositions(), f.getStopColors(), f.angle, f.alpha, x, y,
+                    w, h);
+            return;
+        }
+        float cx = x + w / 2;
+        float cy = y + h / 2;
+        int steps = 32;
+        // the outermost ring opaque at the fill's alpha, the inner ones over it
+        p.fill(path, f.colorAt(1), f.alpha);
+        for (int i = steps - 1; i >= 1; i--) {
+            float k = i / (float) steps;
+            Transform t = Transform.makeTranslation(cx, cy);
+            t.scale(k, k);
+            t.translate(-cx, -cy);
+            Shape ring = path.createTransformedShape(t);
+            p.fill(ring instanceof GeneralPath ? (GeneralPath) ring : new GeneralPath(ring),
+                    f.colorAt(k), f.alpha);
+        }
     }
 
     static int mix(int from, int to, float t) {
@@ -714,6 +756,28 @@ public class SlideRenderer {
                     com.codename1.ui.MultipleGradientPaint.ColorSpaceType.SRGB, null));
             g.fillShape(pixels(path));
             g.setColor(from);
+        }
+
+        @Override
+        public void gradient(GeneralPath path, float[] positions, int[] colors, float angle,
+                float a, float x, float y, float w, float h) {
+            if (!g.isShapeSupported()) {
+                fill(path, colors[colors.length / 2], a);
+                return;
+            }
+            float[] ends = gradientLine(x, y, w, h, angle);
+            alpha(a);
+            int[] argb = new int[colors.length];
+            for (int i = 0; i < argb.length; i++) {
+                argb[i] = 0xff000000 | colors[i];
+            }
+            g.setColor(new com.codename1.ui.LinearGradientPaint(ox + ends[0] * scale,
+                    oy + ends[1] * scale, ox + ends[2] * scale, oy + ends[3] * scale,
+                    positions, argb,
+                    com.codename1.ui.MultipleGradientPaint.CycleMethod.NO_CYCLE,
+                    com.codename1.ui.MultipleGradientPaint.ColorSpaceType.SRGB, null));
+            g.fillShape(pixels(path));
+            g.setColor(colors[0]);
         }
 
         @Override
