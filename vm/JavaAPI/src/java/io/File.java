@@ -48,8 +48,29 @@ public class File {
         }
     }
 
+    /// A `file:` URI with an absolute path and nothing else, as the JDK requires.
     public File(URI uri) {
-        throw new UnsupportedOperationException("URI constructor not supported");
+        if (!uri.isAbsolute() || uri.isOpaque()) {
+            throw new IllegalArgumentException("URI is not absolute and hierarchical: " + uri);
+        }
+        if (!"file".equalsIgnoreCase(uri.getScheme())) {
+            throw new IllegalArgumentException("URI scheme is not \"file\": " + uri);
+        }
+        String authority = uri.getRawAuthority();
+        if (authority != null && authority.length() > 0) {
+            throw new IllegalArgumentException("URI has an authority component: " + uri);
+        }
+        if (uri.getRawQuery() != null || uri.getRawFragment() != null) {
+            throw new IllegalArgumentException("URI has a query or fragment component: " + uri);
+        }
+        String p = uri.getPath();
+        if (p == null || p.length() == 0) {
+            throw new IllegalArgumentException("URI path component is empty: " + uri);
+        }
+        if (p.length() > 1 && p.endsWith(separator)) {
+            p = p.substring(0, p.length() - 1);
+        }
+        this.path = p;
     }
 
     private String resolve(String parent, String child) {
@@ -319,8 +340,18 @@ public class File {
         return createTempFile(prefix, suffix, null);
     }
     
+    /// `file:/absolute/path`, with a trailing slash for a directory, as the JDK
+    /// writes it.
     public URI toURI() {
-         throw new UnsupportedOperationException();
+        String p = getAbsolutePath();
+        if (!p.endsWith(separator) && isDirectory()) {
+            p = p + separator;
+        }
+        try {
+            return new URI("file", null, null, -1, p, null, null);
+        } catch (java.net.URISyntaxException e) {
+            throw new Error(e.toString());
+        }
     }
     
     public URL toURL() throws java.net.MalformedURLException {

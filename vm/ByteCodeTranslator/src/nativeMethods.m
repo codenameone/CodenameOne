@@ -6777,3 +6777,142 @@ JAVA_OBJECT java_lang_String_toLowerCase___R_java_lang_String(CODENAME_ONE_THREA
 }
 
 #include "cn1_process_vm.h"
+
+/*
+ * java.net.InetAddress name resolution: getaddrinfo, every address of the name,
+ * packed as [len, bytes...] per address (len 4 or 16) so the Java side needs
+ * one byte[] rather than an array of arrays. Null when the name does not resolve.
+ *
+ * getaddrinfo blocks for the resolver's whole timeout when DNS is slow. On a
+ * backend build that is handed to the offload pool, so a virtual thread parks
+ * instead of holding its host and every other request scheduled there; anywhere
+ * else it runs inline inside a GC safepoint, as the blocking file opens above do.
+ */
+#if defined(_WIN32)
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#endif
+
+struct cn1ResolveJob {
+    char* host;
+    unsigned char* out;   /* malloc'd packed addresses */
+    int outLen;
+};
+
+static void cn1ResolveRun(void* arg) {
+    struct cn1ResolveJob* job = (struct cn1ResolveJob*)arg;
+    struct addrinfo hints;
+    struct addrinfo* res = NULL;
+    struct addrinfo* it;
+    int cap = 0;
+#if defined(_WIN32)
+    static int wsaStarted;
+    if(!wsaStarted) {
+        WSADATA wsa;
+        if(WSAStartup(MAKEWORD(2, 2), &wsa) == 0) {
+            wsaStarted = 1;
+        }
+    }
+#endif
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;   /* one entry per address, not per socket type */
+    if(getaddrinfo(job->host, NULL, &hints, &res) != 0) {
+        return;
+    }
+    for(it = res ; it != NULL ; it = it->ai_next) {
+        cap += 17;
+    }
+    job->out = (unsigned char*)malloc(cap > 0 ? cap : 1);
+    if(job->out == NULL) {
+        freeaddrinfo(res);
+        return;
+    }
+    for(it = res ; it != NULL ; it = it->ai_next) {
+        const unsigned char* a = NULL;
+        int n = 0;
+        int seen = 0;
+        int pos;
+        if(it->ai_family == AF_INET) {
+            a = (const unsigned char*)&((struct sockaddr_in*)it->ai_addr)->sin_addr;
+            n = 4;
+        } else if(it->ai_family == AF_INET6) {
+            a = (const unsigned char*)&((struct sockaddr_in6*)it->ai_addr)->sin6_addr;
+            n = 16;
+        } else {
+            continue;
+        }
+        /* getaddrinfo can repeat an address; the JDK lists each once. */
+        for(pos = 0 ; pos < job->outLen && !seen ; pos += 1 + job->out[pos]) {
+            seen = job->out[pos] == n && memcmp(job->out + pos + 1, a, n) == 0;
+        }
+        if(seen) {
+            continue;
+        }
+        job->out[job->outLen] = (unsigned char)n;
+        memcpy(job->out + job->outLen + 1, a, n);
+        job->outLen += 1 + n;
+    }
+    freeaddrinfo(res);
+}
+
+#ifdef CN1_VIRTUAL_THREADS
+typedef void (*cn1OffloadFn)(void* arg);
+extern void cn1BackendOffload(cn1OffloadFn fn, void* arg);
+#endif
+
+JAVA_OBJECT java_net_InetAddress_resolveImpl___java_lang_String_R_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT name) {
+    struct cn1ResolveJob job;
+    const char* h;
+    JAVA_OBJECT result;
+    if(name == JAVA_NULL) {
+        return JAVA_NULL;
+    }
+    h = stringToUTF8(threadStateData, name);
+    if(h == NULL) {
+        return JAVA_NULL;
+    }
+    memset(&job, 0, sizeof(job));
+    /* A private copy: the offload thread must not read this thread's utf8 buffer. */
+    job.host = strdup(h);
+    if(job.host == NULL) {
+        return JAVA_NULL;
+    }
+    CN1_YIELD_THREAD;
+#ifdef CN1_VIRTUAL_THREADS
+    cn1BackendOffload(cn1ResolveRun, &job);
+#else
+    cn1ResolveRun(&job);
+#endif
+    CN1_RESUME_THREAD;
+    free(job.host);
+    if(job.out == NULL || job.outLen == 0) {
+        free(job.out);
+        return JAVA_NULL;
+    }
+    result = __NEW_ARRAY_JAVA_BYTE(threadStateData, job.outLen);
+    memcpy(CN1_ARRAY_DATA((JAVA_ARRAY)result), job.out, job.outLen);
+    free(job.out);
+    return result;
+}
+
+/* The process working directory, for user.dir, or null. */
+#if defined(_WIN32)
+#include <direct.h>
+#define cn1_getcwd _getcwd
+#else
+#include <unistd.h>
+#define cn1_getcwd getcwd
+#endif
+JAVA_OBJECT java_lang_System_workingDirectoryImpl___R_java_lang_String(CODENAME_ONE_THREAD_STATE) {
+    char buf[4096];
+    if(cn1_getcwd(buf, (int)sizeof(buf)) == NULL) {
+        return JAVA_NULL;
+    }
+    return newStringFromCString(threadStateData, buf);
+}
