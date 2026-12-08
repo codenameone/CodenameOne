@@ -5991,11 +5991,18 @@ public class BytecodeMethod implements SignatureSet {
                         if (k < definingStore) { ok = false; break; }
                         int w = sbWalkUse(k + 1, 0, trackedLocal, labelIndex, aliasStores);
                         if (w == SB_WALK_BAIL) { ok = false; break; }
-                    } else if (op == Opcodes.ASTORE || op == Opcodes.ISTORE
-                            || op == Opcodes.LSTORE || op == Opcodes.FSTORE || op == Opcodes.DSTORE) {
-                        // non-ASTOREs to the same slot index (javac slot sharing
-                        // across types) also retarget it -- treated below
-                        if (op != Opcodes.ASTORE) { ok = false; break; }
+                    } else if (op == Opcodes.ASTORE) {
+                        // checked below: only the recorded alias stores may write it
+                        continue;
+                    } else if (op == Opcodes.ISTORE || op == Opcodes.LSTORE || op == Opcodes.FSTORE
+                            || op == Opcodes.DSTORE) {
+                        // javac shares a slot index across types (a loop's `int k`
+                        // before the builder, here). A primitive store cannot carry
+                        // the reference anywhere: the verifier forbids reading it
+                        // back as a reference, and the C code keeps primitive and
+                        // object locals apart (ilocals_N vs locals[N]). At most it
+                        // ends the builder's use, which is not an escape.
+                        continue;
                     } else if (op == Opcodes.RET) {
                         ok = false; break;
                     }
