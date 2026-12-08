@@ -2,7 +2,7 @@
  "gallery": {
   "code_bytes": {
    "runs": 1,
-   "value": 16099090
+   "value": 13711046
   },
   "cold_start_ratio": {
    "runs": 3,
@@ -14,11 +14,11 @@
   },
   "install_bytes": {
    "runs": 1,
-   "value": 118933760
+   "value": 114716464
   },
   "wire_bytes": {
    "runs": 1,
-   "value": 86089366
+   "value": 84380522
   }
  }
 }

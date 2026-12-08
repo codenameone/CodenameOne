@@ -13307,6 +13307,24 @@ public abstract class CodenameOneImplementation {
         return result;
     }
 
+    /// Requests a Google Play Integrity token through the Standard request flow, bound to the given
+    /// request hash. Only Android implements it; everywhere else the result completes with an error.
+    ///
+    /// #### Parameters
+    ///
+    /// - `requestHash`: a digest of the action being protected, bound into the verdict
+    ///
+    /// #### Returns
+    ///
+    /// an `AsyncResource` that completes with the opaque integrity token, or with an error
+    public AsyncResource<String> requestStandardIntegrityToken(String requestHash) {
+        AsyncResource<String> result = new AsyncResource<String>();
+        result.error(new UnsupportedOperationException(
+                "Standard Play Integrity requests are only supported on Android, with the "
+                + "android.playIntegrity and android.playIntegrity.cloudProjectNumber build hints."));
+        return result;
+    }
+
     /// Returns true if device-attestation (Play Integrity / App Attest) is available on this device and
     /// was bundled into the build. False on the base/unsupported implementation.
     public boolean isAttestationSupported() {

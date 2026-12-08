@@ -24802,6 +24802,11 @@ void com_codename1_impl_ios_IOSFeatureNative_setStatusBarHiddenNative___boolean(
 #endif
 #if TARGET_OS_IOS && defined(INCLUDE_CONTACTS_USAGE)
 #define CN1_PERM_CONTACTS 1
+// The permission calls below are Contacts.framework (CNContactStore), not the
+// AddressBook API the rest of the contacts natives use. The import at the top of
+// the file is only there for the contact picker, so import it here under this
+// define; IPhoneBuilder links Contacts.framework with the same usage description.
+#import <Contacts/Contacts.h>
 #endif
 #ifdef CN1_PERM_LOCATION
 static CLLocationManager *cn1PermissionLocationManager = nil;

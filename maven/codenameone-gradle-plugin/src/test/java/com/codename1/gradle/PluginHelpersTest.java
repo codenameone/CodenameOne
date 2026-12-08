@@ -271,4 +271,13 @@ class PluginHelpersTest {
         assertEquals("cn1libIos", Cn1libs.configurationName("ios"));
         assertEquals("cn1libJavascript", Cn1libs.configurationName("javascript"));
     }
+
+    @Test
+    void eachToolReadsItsOwnMcpPortProperty() {
+        assertEquals("guibuilder.mcp.port", ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.GUI_BUILDER));
+        assertEquals("codevisualizer.mcp.port",
+                ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.CODE_VISUALIZER));
+        assertNull(ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.SETTINGS));
+        assertNull(ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.GAME_BUILDER));
+    }
 }

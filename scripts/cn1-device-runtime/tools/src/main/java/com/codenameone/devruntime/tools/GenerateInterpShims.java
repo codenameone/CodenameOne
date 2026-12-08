@@ -268,6 +268,7 @@ public final class GenerateInterpShims {
 
         writeNativeCapabilities(outDir, frameworkJar);
         writeRegistry(outDir, generated, okClasses, ifaceShims, okInterfaces);
+        writeCallHelpers(outDir);
         System.out.println("generated " + generated.size() + " class shims, "
                 + ifaceShims.size() + " interface shims, " + skipped + " skipped, "
                 + skippedByExclusion + " excluded, into " + outDir);
@@ -885,8 +886,8 @@ public final class GenerateInterpShims {
         }
         w.println("    public " + typeName(ret) + " " + m.getName() + "(" + sig + ")"
                 + throwsClause(m) + " {");
-        emitDispatch(w, m, "$runtime.dispatch($interp, \"" + m.getName() + "\", \""
-                + descriptorOf(params, ret) + "\", new Object[]{" + boxed + "})");
+        emitDispatch(w, m, helperCall("null", m.getName(), descriptorOf(params, ret),
+                params, boxed));
         if (!m.isDefault()) {
             // A stopped program's peer is still held by whatever registered it.
             // Answering nothing is the point of detaching; throwing here would
@@ -1594,8 +1595,8 @@ public final class GenerateInterpShims {
         if (!alreadyEmitted.contains("toString()") && !sealed(target, "toString")) {
             w.println("    @Override");
             w.println("    public String toString() {");
-            w.println("        Object $r = InterpRuntime.dispatchOrDeferred(this, $runtime, $interp,");
-            w.println("                \"toString\", \"()Ljava/lang/String;\", new Object[]{});");
+            w.println("        Object $r = " + helperCall("this", "toString", "()Ljava/lang/String;",
+                    new Class<?>[0], new StringBuilder()) + ";");
             w.println("        if (" + MISS + ") {");
             w.println("            return super.toString();");
             w.println("        }");
@@ -1606,12 +1607,12 @@ public final class GenerateInterpShims {
         if (!alreadyEmitted.contains("hashCode()") && !sealed(target, "hashCode")) {
             w.println("    @Override");
             w.println("    public int hashCode() {");
-            w.println("        Object $r = InterpRuntime.dispatchOrDeferred(this, $runtime, $interp,");
-            w.println("                \"hashCode\", \"()I\", new Object[]{});");
+            w.println("        Object $r = " + helperCall("this", "hashCode", "()I",
+                    new Class<?>[0], new StringBuilder()) + ";");
             w.println("        if (" + MISS + ") {");
             w.println("            return super.hashCode();");
             w.println("        }");
-            w.println("        return $r == null ? 0 : ((Number)$r).intValue();");
+            w.println("        return " + unbox(Integer.TYPE, "$r") + ";");
             w.println("    }");
             w.println();
         }
@@ -1619,12 +1620,12 @@ public final class GenerateInterpShims {
                 && !sealed(target, "equals")) {
             w.println("    @Override");
             w.println("    public boolean equals(Object a0) {");
-            w.println("        Object $r = InterpRuntime.dispatchOrDeferred(this, $runtime, $interp,");
-            w.println("                \"equals\", \"(Ljava/lang/Object;)Z\", new Object[]{a0});");
+            w.println("        Object $r = " + helperCall("this", "equals", "(Ljava/lang/Object;)Z",
+                    new Class<?>[]{Object.class}, new StringBuilder("a0")) + ";");
             w.println("        if (" + MISS + ") {");
             w.println("            return super.equals(a0);");
             w.println("        }");
-            w.println("        return $r != null && ((Boolean)$r).booleanValue();");
+            w.println("        return " + unbox(Boolean.TYPE, "$r") + ";");
             w.println("    }");
             w.println();
         }
@@ -1695,9 +1696,8 @@ public final class GenerateInterpShims {
         // constructor pushes before super() runs; the object has no state
         // yet, exactly as Java dictates during that window, but the
         // override runs rather than being silently skipped.
-        emitDispatch(w, thrown, "InterpRuntime.dispatchOrDeferred(this, $runtime, $interp, \""
-                + m.getName() + "\", \""
-                + descriptorOf(params, ret) + "\", new Object[]{" + boxed + "})");
+        emitDispatch(w, thrown, helperCall("this", m.getName(), descriptorOf(params, ret),
+                params, boxed));
         if (abstractMethod) {
             // See zero(): a callback for a program that has been stopped.
             w.println("        if ($r == InterpRuntime.DETACHED) {");
@@ -1747,8 +1747,7 @@ public final class GenerateInterpShims {
      * stopped. Both are handled by doing what the framework class would do on
      * its own, which for anything with a body is calling it.</p>
      */
-    private static final String MISS =
-            "$r == InterpRuntime.NOT_OVERRIDDEN || $r == InterpRuntime.DETACHED";
+    private static final String MISS = "InterpCalls.miss($r)";
 
     /**
      * The value a method returns when a callback arrives for a program that has
@@ -1771,14 +1770,16 @@ public final class GenerateInterpShims {
     }
 
     private static String unbox(Class<?> t, String expr) {
-        if (t == Boolean.TYPE) return "$r == null ? false : ((Boolean)" + expr + ").booleanValue()";
-        if (t == Byte.TYPE) return "$r == null ? (byte)0 : ((Number)" + expr + ").byteValue()";
-        if (t == Character.TYPE) return "$r == null ? (char)0 : ((Character)" + expr + ").charValue()";
-        if (t == Short.TYPE) return "$r == null ? (short)0 : ((Number)" + expr + ").shortValue()";
-        if (t == Integer.TYPE) return "$r == null ? 0 : ((Number)" + expr + ").intValue()";
-        if (t == Long.TYPE) return "$r == null ? 0L : ((Number)" + expr + ").longValue()";
-        if (t == Float.TYPE) return "$r == null ? 0f : ((Number)" + expr + ").floatValue()";
-        if (t == Double.TYPE) return "$r == null ? 0d : ((Number)" + expr + ").doubleValue()";
+        // The null and wrapper handling lives once in the helper class; inline
+        // it was a branch and a cast per override, 104k times over.
+        if (t == Boolean.TYPE) return CALLS + ".z(" + expr + ")";
+        if (t == Byte.TYPE) return CALLS + ".b(" + expr + ")";
+        if (t == Character.TYPE) return CALLS + ".c(" + expr + ")";
+        if (t == Short.TYPE) return CALLS + ".s(" + expr + ")";
+        if (t == Integer.TYPE) return CALLS + ".i(" + expr + ")";
+        if (t == Long.TYPE) return CALLS + ".j(" + expr + ")";
+        if (t == Float.TYPE) return CALLS + ".f(" + expr + ")";
+        if (t == Double.TYPE) return CALLS + ".d(" + expr + ")";
         return "(" + typeName(t) + ")" + expr;
     }
 
@@ -1841,30 +1842,29 @@ public final class GenerateInterpShims {
                 checked.add(e);
             }
         }
+        // The helper already rethrows an unchecked host throwable by its own
+        // type and anything else as the carrier, so a method that declares no
+        // checked exception needs no handler of its own -- which is nearly
+        // every method, and the try/catch was most of each override's code.
+        if (checked.isEmpty()) {
+            w.println("        Object $r = " + call + ";");
+            return;
+        }
+        // A declared checked exception is thrown by its own type, so an
+        // interpreted Row.getString() throwing IOException reaches the
+        // caller's catch (IOException). hostThrowable, not getThrown: a pushed
+        // exception class arrives as an InterpObject whose peer is the host
+        // exception, and only the peer can match a catch clause.
         w.println("        Object $r;");
         w.println("        try {");
         w.println("            $r = " + call + ";");
         w.println("        } catch (com.codename1.impl.interp.InterpThrowable $t) {");
-        // hostThrowable, not getThrown: a pushed exception class arrives as an
-        // InterpObject whose peer is the host exception, and only the peer can
-        // match a catch clause.
         w.println("            Throwable $thrown = $t.hostThrowable();");
         for (Class<?> e : checked) {
             w.println("            if ($thrown instanceof " + typeName(e) + ") {");
             w.println("                throw (" + typeName(e) + ") $thrown;");
             w.println("            }");
         }
-        // Unchecked ones need no throws clause to travel, and framework code
-        // around a callback catches them by their own type: a pushed
-        // `MyIllegalArgumentException extends IllegalArgumentException` has a
-        // peer that *is* an IllegalArgumentException, and letting the
-        // interpreter's carrier escape instead means that catch never runs.
-        w.println("            if ($thrown instanceof RuntimeException) {");
-        w.println("                throw (RuntimeException) $thrown;");
-        w.println("            }");
-        w.println("            if ($thrown instanceof Error) {");
-        w.println("                throw (Error) $thrown;");
-        w.println("            }");
         w.println("            throw $t;");
         w.println("        }");
     }
@@ -2015,6 +2015,154 @@ public final class GenerateInterpShims {
      * and every interpreted {@code new} and every host call through a peer goes
      * through here.</p>
      */
+    /** The generated class every shim method dispatches through. */
+    private static final String CALLS = "InterpCalls";
+
+    /**
+     * Every parameter shape a shim method has used, by helper name. Sorted so
+     * that generating twice writes the same file.
+     */
+    private static final java.util.TreeMap<String, Class<?>[]> SHAPES =
+            new java.util.TreeMap<String, Class<?>[]>();
+
+    /**
+     * One letter per parameter: the primitive's descriptor, or {@code L} for
+     * any reference. References share a helper whatever their type, since the
+     * helper only boxes them into the argument array.
+     */
+    private static char shapeCode(Class<?> p) {
+        if (!p.isPrimitive()) {
+            return 'L';
+        }
+        return descriptorOf(p).charAt(0);
+    }
+
+    /**
+     * The call a shim method makes to ask the interpreter, recording the
+     * helper it needs.
+     *
+     * <p>Every override used to carry its own argument array, its own
+     * try/catch and its own rethrow chain: 2.3 KB of machine code each, and
+     * one override per inherited method per shim -- 104k of them, two thirds
+     * of the executable. A helper per parameter shape holds all of that once
+     * (a few hundred shapes cover the whole framework), so an override is a
+     * call, a sentinel test and its own super call -- the one part Java only
+     * allows inside the subclass itself.</p>
+     *
+     * @param shim {@code "this"} for a class shim, which has to reach the
+     *             interpreter during its superclass constructor and so goes
+     *             through {@code dispatchOrDeferred}; {@code "null"} for an
+     *             interface shim, which calls {@code dispatch} directly as it
+     *             always did.
+     */
+    private static String helperCall(String shim, String name, String descriptor,
+                                     Class<?>[] params, CharSequence args) {
+        StringBuilder key = new StringBuilder("d_");
+        Class<?>[] erased = new Class<?>[params.length];
+        for (int i = 0; i < params.length; i++) {
+            char code = shapeCode(params[i]);
+            key.append(code);
+            erased[i] = code == 'L' ? Object.class : params[i];
+        }
+        String helper = key.toString();
+        if (!SHAPES.containsKey(helper)) {
+            SHAPES.put(helper, erased);
+        }
+        return CALLS + "." + helper + "(" + shim + ", $runtime, $interp, \"" + name + "\", \""
+                + descriptor + "\"" + (args.length() == 0 ? "" : ", " + args) + ")";
+    }
+
+    /**
+     * Writes {@code InterpCalls}: the per-shape helpers {@link #helperCall}
+     * recorded, and the conversions every shim shares.
+     *
+     * <p>It only uses what the runtime has always offered a shim --
+     * {@code dispatchOrDeferred}, {@code dispatch}, the two sentinels and
+     * {@code InterpThrowable.hostThrowable} -- so shims generated this way run
+     * on a framework built before it existed.</p>
+     */
+    private static void writeCallHelpers(File dir) throws Exception {
+        PrintWriter w = new PrintWriter(new File(dir, CALLS + ".java"), "UTF-8");
+        try {
+            header(w);
+            w.println("package com.codenameone.devruntime.gen;");
+            w.println();
+            w.println("import com.codename1.impl.interp.InterpObject;");
+            w.println("import com.codename1.impl.interp.InterpRuntime;");
+            w.println("import com.codename1.impl.interp.InterpThrowable;");
+            w.println();
+            w.println("/** What every generated shim method shares: asking the interpreter. */");
+            w.println("public final class " + CALLS + " {");
+            w.println("    private " + CALLS + "() {");
+            w.println("    }");
+            w.println();
+            w.println("    /** The interpreter did not answer: not overridden, or the program is stopped. */");
+            w.println("    public static boolean miss(Object r) {");
+            w.println("        return r == InterpRuntime.NOT_OVERRIDDEN || r == InterpRuntime.DETACHED;");
+            w.println("    }");
+            w.println();
+            w.println("    /**");
+            w.println("     * Runs the interpreted method. An unchecked host throwable is rethrown by");
+            w.println("     * its own type, so framework code catching it by type still does; anything");
+            w.println("     * else travels as the carrier, for the caller to unwrap what it declares.");
+            w.println("     */");
+            w.println("    public static Object call(Object shim, InterpRuntime rt, InterpObject io,");
+            w.println("            String name, String descriptor, Object[] args) {");
+            w.println("        try {");
+            w.println("            return shim == null ? rt.dispatch(io, name, descriptor, args)");
+            w.println("                    : InterpRuntime.dispatchOrDeferred(shim, rt, io, name, descriptor, args);");
+            w.println("        } catch (InterpThrowable t) {");
+            w.println("            Throwable thrown = t.hostThrowable();");
+            w.println("            if (thrown instanceof RuntimeException) {");
+            w.println("                throw (RuntimeException) thrown;");
+            w.println("            }");
+            w.println("            if (thrown instanceof Error) {");
+            w.println("                throw (Error) thrown;");
+            w.println("            }");
+            w.println("            throw t;");
+            w.println("        }");
+            w.println("    }");
+            w.println();
+            String[][] unboxers = {
+                {"z", "boolean", "r != null && ((Boolean) r).booleanValue()"},
+                {"b", "byte", "r == null ? (byte) 0 : ((Number) r).byteValue()"},
+                {"c", "char", "r == null ? (char) 0 : ((Character) r).charValue()"},
+                {"s", "short", "r == null ? (short) 0 : ((Number) r).shortValue()"},
+                {"i", "int", "r == null ? 0 : ((Number) r).intValue()"},
+                {"j", "long", "r == null ? 0L : ((Number) r).longValue()"},
+                {"f", "float", "r == null ? 0f : ((Number) r).floatValue()"},
+                {"d", "double", "r == null ? 0d : ((Number) r).doubleValue()"},
+            };
+            for (String[] u : unboxers) {
+                w.println("    public static " + u[1] + " " + u[0] + "(Object r) {");
+                w.println("        return " + u[2] + ";");
+                w.println("    }");
+                w.println();
+            }
+            for (Map.Entry<String, Class<?>[]> e : SHAPES.entrySet()) {
+                Class<?>[] params = e.getValue();
+                StringBuilder sig = new StringBuilder();
+                StringBuilder args = new StringBuilder();
+                for (int i = 0; i < params.length; i++) {
+                    sig.append(", ").append(typeName(params[i])).append(" a").append(i);
+                    if (i > 0) {
+                        args.append(", ");
+                    }
+                    args.append("a").append(i);
+                }
+                w.println("    public static Object " + e.getKey()
+                        + "(Object shim, InterpRuntime rt, InterpObject io, String name, String descriptor"
+                        + sig + ") {");
+                w.println("        return call(shim, rt, io, name, descriptor, new Object[]{" + args + "});");
+                w.println("    }");
+                w.println();
+            }
+            w.println("}");
+        } finally {
+            w.close();
+        }
+    }
+
     private static void writeRegistry(File dir, List<String> shims, List<Class<?>> classes,
                                       List<String> ifaceShims, List<Class<?>> interfaces)
             throws Exception {

@@ -26,13 +26,25 @@ import com.codename1.build.BuildExecutionException;
 import com.codename1.build.BuildFailureException;
 import com.codename1.build.Log;
 import org.apache.commons.io.FileUtils;
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedList;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
 import java.util.function.Function;
 import org.apache.commons.text.StringEscapeUtils;
 import org.w3c.dom.Document;
@@ -72,12 +84,65 @@ public final class GuiSourcesGenerator {
         this.generatedSourcesDir = generatedSourcesDir;
     }
 
+    /// The line the GUI Builder (`cn1:guibuilder`, `cn1:create-gui-form`) opens
+    /// each generated region of a form's Java with.
+    static final String GUI_BUILDER_GENERATED_MARKER = "// <gui-builder-generated>";
+
     /// Runs the build client's legacy GUI builder generator over `guiDir`,
     /// writing into `srcDir`.
+    ///
+    /// Only over the forms in the legacy format. The GUI Builder that replaced
+    /// the Settings-era one writes each form's Java itself, between
+    /// `// <gui-builder-generated>` markers, while the build client's generator
+    /// knows only the `//-- DON'T EDIT BELOW/ABOVE THIS LINE!!!` pair and fails
+    /// the whole build ("Gui builder source file corrupt") on a form without
+    /// them. So a form whose Java carries the new marker is left out: when
+    /// there are any, the build client is given a copy of `guiDir` holding only
+    /// the other forms (modification times kept, since it skips a form whose
+    /// `.gui` and `.java` times are unchanged), and is not run at all when no
+    /// form is left. A project with no new-format form is handled exactly as
+    /// before.
     public void generateLegacyGui(File buildClientJar, File srcDir, File guiDir) throws BuildExecutionException {
+        List<String> skipped;
+        try {
+            skipped = guiBuilderForms(srcDir, guiDir);
+        } catch (IOException e) {
+            throw new BuildExecutionException("Failed to read the GUI builder forms in " + guiDir, e);
+        }
+        if (skipped.isEmpty()) {
+            runLegacyGui(buildClientJar, srcDir, guiDir);
+            return;
+        }
+        for (String form : skipped) {
+            log.debug("Skipping " + form + ": its Java is maintained by the GUI Builder");
+        }
+        File legacyDir = null;
+        try {
+            legacyDir = Files.createTempDirectory("cn1-legacy-gui").toFile();
+            if (copyLegacyForms(guiDir, legacyDir, new HashSet<>(skipped)) == 0) {
+                return;
+            }
+            runLegacyGui(buildClientJar, srcDir, legacyDir);
+        } catch (IOException e) {
+            throw new BuildExecutionException("Failed to prepare the legacy GUI builder forms", e);
+        } finally {
+            if (legacyDir != null) {
+                FileUtils.deleteQuietly(legacyDir);
+            }
+        }
+    }
+
+    private void runLegacyGui(File buildClientJar, File srcDir, File guiDir) throws BuildExecutionException {
         System.setProperty("javax.xml.bind.context.factory", "com.sun.xml.bind.v2.ContextFactory");
+        // Isolated from this plugin's classes: the build client carries its own
+        // com.codename1.ui.util.xml.comps model, and the CSS compiler on this
+        // class path has an older copy of the same classes. A loader that asks
+        // its parent first served those, and the generator failed on its first
+        // component with NoSuchMethodError ComponentEntry.setComboboxStringItems.
+        // The jar is self-contained (Ant included), so the JDK's own loader is
+        // the only parent it needs.
         try (URLClassLoader classLoader = new URLClassLoader(new URL[]{buildClientJar.toURI().toURL()},
-                GuiSourcesGenerator.class.getClassLoader())) {
+                ClassLoader.getSystemClassLoader().getParent())) {
             Class<?> clazz = classLoader.loadClass("com.codename1.build.client.GenerateGuiSources");
             Object g = clazz.getDeclaredConstructor().newInstance();
             clazz.getMethod("setSrcDir", File.class).invoke(g, srcDir);
@@ -86,6 +151,72 @@ public final class GuiSourcesGenerator {
         } catch (Exception e) {
             throw new BuildExecutionException("Failed to load and execute GenerateGuiSources", e);
         }
+    }
+
+    /// The forms under `guiDir` (paths relative to it, `/`-separated) whose
+    /// Java in `srcDir` -- the same relative path with `.java` for `.gui` --
+    /// has a line that is exactly the GUI Builder's generated marker.
+    static List<String> guiBuilderForms(File srcDir, File guiDir) throws IOException {
+        List<String> out = new ArrayList<>();
+        if (guiDir == null || !guiDir.isDirectory()) {
+            return out;
+        }
+        Path root = guiDir.toPath();
+        List<Path> forms = new ArrayList<>();
+        try (Stream<Path> walk = Files.walk(root)) {
+            walk.filter(f -> Files.isRegularFile(f) && f.getFileName().toString().endsWith(".gui"))
+                    .forEach(forms::add);
+        }
+        Collections.sort(forms);
+        for (Path form : forms) {
+            String rel = root.relativize(form).toString().replace(File.separatorChar, '/');
+            File java = new File(srcDir, rel.substring(0, rel.length() - ".gui".length()) + ".java");
+            if (java.isFile() && hasGuiBuilderMarker(java.toPath())) {
+                out.add(rel);
+            }
+        }
+        return out;
+    }
+
+    private static boolean hasGuiBuilderMarker(Path java) throws IOException {
+        try (BufferedReader in = Files.newBufferedReader(java, StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = in.readLine()) != null) {
+                if (line.trim().equals(GUI_BUILDER_GENERATED_MARKER)) {
+                    return true;
+                }
+            }
+        } catch (CharacterCodingException e) {
+            return false;                       // not one the GUI Builder wrote
+        }
+        return false;
+    }
+
+    /// Copies every file under `guiDir` except the `skipped` forms into
+    /// `target`, keeping relative paths and modification times.
+    ///
+    /// @return how many `.gui` forms were copied
+    static int copyLegacyForms(File guiDir, File target, Set<String> skipped) throws IOException {
+        Path root = guiDir.toPath();
+        Path dest = target.toPath();
+        int forms = 0;
+        List<Path> files = new ArrayList<>();
+        try (Stream<Path> walk = Files.walk(root)) {
+            walk.filter(Files::isRegularFile).forEach(files::add);
+        }
+        for (Path f : files) {
+            String rel = root.relativize(f).toString().replace(File.separatorChar, '/');
+            if (skipped.contains(rel)) {
+                continue;
+            }
+            Path to = dest.resolve(root.relativize(f).toString());
+            Files.createDirectories(to.getParent());
+            Files.copy(f, to, StandardCopyOption.COPY_ATTRIBUTES, StandardCopyOption.REPLACE_EXISTING);
+            if (rel.endsWith(".gui")) {
+                forms++;
+            }
+        }
+        return forms;
     }
 
     /// Generates the view classes for every template under the views directory.

@@ -1567,8 +1567,56 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         super.repaint(cmp);
     }
 
+    private boolean foldable;
+    private int devicePosture = com.codename1.ui.DevicePosture.POSTURE_UNKNOWN;
+    private int foldOrientation = com.codename1.ui.DevicePosture.FOLD_ORIENTATION_NONE;
+    private Rectangle foldBounds;
+
+    /// Makes this implementation report a fold. A null `bounds` clears it back to a device that
+    /// does not fold.
+    public void setFold(int posture, int orientation, Rectangle bounds) {
+        foldable = bounds != null;
+        devicePosture = posture;
+        foldOrientation = orientation;
+        foldBounds = bounds;
+    }
+
+    @Override
+    public boolean isFoldable() {
+        return foldable;
+    }
+
+    @Override
+    public int getDevicePosture() {
+        return devicePosture;
+    }
+
+    @Override
+    public int getFoldOrientation() {
+        return foldOrientation;
+    }
+
+    @Override
+    public boolean isPostureSeparating() {
+        return foldBounds != null;
+    }
+
+    @Override
+    public Rectangle getFoldBounds(Rectangle rect) {
+        if (foldBounds == null) {
+            return null;
+        }
+        if (rect == null) {
+            rect = new Rectangle();
+        }
+        rect.setBounds(foldBounds.getX(), foldBounds.getY(), foldBounds.getWidth(), foldBounds.getHeight());
+        return rect;
+    }
+
     public void reset() {
         dipScale = 1f;
+        setFold(com.codename1.ui.DevicePosture.POSTURE_UNKNOWN,
+                com.codename1.ui.DevicePosture.FOLD_ORIENTATION_NONE, null);
         shapeSupported = false;
         drawCalls = null;
         drawnStrings = null;
