@@ -230,20 +230,7 @@ public class MailReader extends Container {
         if (html != null && html.length() > 0 && BrowserComponent.isNativeBrowserSupported()) {
             BrowserComponent browser = new BrowserComponent();
             browser.setUIID("MailBody");
-            browser.setBrowserNavigationCallback(new BrowserNavigationCallback() {
-                @Override
-                public boolean shouldNavigate(String url) {
-                    // The page itself loads from setPage; anything after that
-                    // is a pressed link, which leaves the message.
-                    if (url.regionMatches(true, 0, "http:", 0, 5)
-                            || url.regionMatches(true, 0, "https:", 0, 6)
-                            || url.regionMatches(true, 0, "mailto:", 0, 7)) {
-                        CN.execute(url);
-                        return false;
-                    }
-                    return true;
-                }
-            });
+            browser.setBrowserNavigationCallback(new ExternalLinks());
             browser.setPage(page(html, m.getAttachments(), loadRemoteImages), null);
             return browser;
         }
@@ -251,6 +238,21 @@ public class MailReader extends Container {
         Container scroll = BoxLayout.encloseY(text);
         scroll.setScrollableY(true);
         return scroll;
+    }
+
+    /// The page itself loads from setPage; any later http, https or mailto
+    /// navigation is a pressed link, which leaves the message.
+    private static final class ExternalLinks implements BrowserNavigationCallback {
+        @Override
+        public boolean shouldNavigate(String url) {
+            if (url.regionMatches(true, 0, "http:", 0, 5)
+                    || url.regionMatches(true, 0, "https:", 0, 6)
+                    || url.regionMatches(true, 0, "mailto:", 0, 7)) {
+                CN.execute(url);
+                return false;
+            }
+            return true;
+        }
     }
 
     /// `html` with a policy that forbids script and remote loads, and its
