@@ -531,12 +531,22 @@ public final class PyList extends PyObject {
     }
 
     private int checkIndex(Object key) {
+        return checkIndex(key, "list index out of range");
+    }
+
+    /// A store and a delete say "list assignment index out of range", as
+    /// CPython does.
+    private int checkStoreIndex(Object key) {
+        return checkIndex(key, "list assignment index out of range");
+    }
+
+    private int checkIndex(Object key, String msg) {
         long i = Py.subscript(key);
         if (i < 0) {
             i += size;
         }
         if (i < 0 || i >= size) {
-            throw Py.indexError("list index out of range");
+            throw Py.indexError(msg);
         }
         return (int) i;
     }
@@ -822,11 +832,11 @@ public final class PyList extends PyObject {
     @Override
     public void setItem(Object key, Object value) {
         if (ints != null && value instanceof Long && !(key instanceof PySlice) && fits(((Long) value).longValue())) {
-            ints[checkIndex(key)] = (int) ((Long) value).longValue();
+            ints[checkStoreIndex(key)] = (int) ((Long) value).longValue();
             return;
         }
         if (floats != null && value instanceof Double && !(key instanceof PySlice)) {
-            floats[checkIndex(key)] = ((Double) value).doubleValue();
+            floats[checkStoreIndex(key)] = ((Double) value).doubleValue();
             return;
         }
         objects();
@@ -862,7 +872,7 @@ public final class PyList extends PyObject {
             }
             return;
         }
-        items[checkIndex(key)] = value;
+        items[checkStoreIndex(key)] = value;
     }
 
     @Override
@@ -890,7 +900,7 @@ public final class PyList extends PyObject {
             size = w;
             return;
         }
-        pop(checkIndex(key));
+        pop(checkStoreIndex(key));
     }
 
     @Override

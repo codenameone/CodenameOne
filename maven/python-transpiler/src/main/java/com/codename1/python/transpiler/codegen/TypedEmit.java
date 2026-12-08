@@ -2633,6 +2633,7 @@ final class TypedEmit {
                     stmtPure = savedPure;
                 }
             }
+            List<String> hk = hoistLists(forever ? null : w.test, w.body, b, ind);
             indent(b, ind);
             if (head != null && head.length() > 0) {
                 b.append("while (true) {\n").append(head);
@@ -2651,6 +2652,7 @@ final class TypedEmit {
                 block(w.body, b, ind + 1);
             } finally {
                 loopLabels.pop();
+                unhoist(hk);
             }
             nonNull = inv;
             if (!Infer.hasBreak(w.body)) {
@@ -3522,6 +3524,7 @@ final class TypedEmit {
             b.append("long ").append(s0).append(" = ").append(start).append(";\n");
             indent(b, ind + 1);
             b.append("long ").append(e).append(" = ").append(stop).append(";\n");
+            List<String> hk = hoistLists(null, f.body, b, ind + 1);
             indent(b, ind + 1);
             b.append("for (long ").append(i).append(" = ").append(s0).append("; ").append(i)
                     .append(step > 0 ? " < " : " > ").append(e).append("; ").append(i).append(" += ").append(step)
@@ -3541,7 +3544,11 @@ final class TypedEmit {
             if (counter) {
                 shadow.put(tn, i);
             }
-            block(f.body, b, ind + 2);
+            try {
+                block(f.body, b, ind + 2);
+            } finally {
+                unhoist(hk);
+            }
             shadow.remove(tn);
             indent(b, ind + 1);
             b.append("}\n");
@@ -4494,11 +4501,26 @@ final class TypedEmit {
                         indent(b, ind);
                         bv = bt;
                     }
-                    String[] g = boundsGuard(l, "items", "Object", ix[0], b, ind);
-                    b.append("if (").append(in).append(" && ").append(l.c).append(".ints == null && ").append(l.c)
-                            .append(".floats == null").append(g[0]).append(") {\n");
-                    indent(b, ind + 1);
-                    b.append(g[1]).append(" = ").append(bv).append(";\n");
+                    String[] h = hoisted.get(l.c);
+                    if (h != null) {
+                        // The array and its length read before the loop (see `hoistLists`).
+                        // It still ends in the guard ParparVM's translator proves an
+                        // access by (`k >= 0 && k < a.length`, see boundsGuard).
+                        String k = fresh();
+                        b.append("final int ").append(k).append(" = (int) ").append(ix[0]).append(";\n");
+                        indent(b, ind);
+                        b.append("if (").append(ix[1]).append(ix[0]).append(" >= 0 && ").append(ix[0]).append(" < ")
+                                .append(h[1]).append(" && ").append(k).append(" >= 0 && ").append(k).append(" < ")
+                                .append(h[0]).append(".length) {\n");
+                        indent(b, ind + 1);
+                        b.append(h[0]).append("[").append(k).append("] = ").append(bv).append(";\n");
+                    } else {
+                        String[] g = boundsGuard(l, "items", "Object", ix[0], b, ind);
+                        b.append("if (").append(in).append(" && ").append(l.c).append(".ints == null && ").append(l.c)
+                                .append(".floats == null").append(g[0]).append(") {\n");
+                        indent(b, ind + 1);
+                        b.append(g[1]).append(" = ").append(bv).append(";\n");
+                    }
                 }
                 indent(b, ind);
                 b.append("} else {\n");
@@ -8819,6 +8841,152 @@ final class TypedEmit {
     /// it never fails where the size test passed. The array is read before
     /// the tests that make it the live one (`ints == null`); its length is
     /// read only after them.
+    /// Lists whose object array a loop reads once, before it starts: Java
+    /// name of the list to {array local, usable length local}. Stores
+    /// `l[i] = v` inside then test `0 <= i < length` alone instead of
+    /// reloading `items`, `size`, `ints` and `floats` per iteration, which
+    /// an object store into the array keeps the C compiler from hoisting
+    /// (AWFY's Sieve). The length is 0 when the list is held as ints or
+    /// floats, so every store takes the slow path, which may convert it.
+    private final Map<String, String[]> hoisted = new HashMap<String, String[]>();
+
+    /// Hoists, for the loop `test`/`body` about to be emitted at `ind`, the
+    /// arrays of the local object lists it stores into by index, and
+    /// answers the keys it added to [#hoisted]. Only a loop that cannot run
+    /// Python code qualifies: no call, attribute, container display that
+    /// hashes, import or nested function; every name a local int, float,
+    /// bool, str or such a list; a list only ever a store target, indexed by
+    /// an int and never assigned or extended. Nothing can then append to,
+    /// shrink or convert the list while the loop runs: the GIL changes
+    /// threads only where a program waits ([com.codename1.python.runtime.Gil]),
+    /// which takes a call. Reads are left out on purpose: an element's type
+    /// may be a guess (`Infer#elem`), and testing or comparing one that is
+    /// not would call its `__bool__` or `__eq__`.
+    private List<String> hoistLists(Expr test, List<Stmt> body, StringBuilder b, int ind) {
+        Set<String> lists = new LinkedHashSet<String>();
+        boolean[] ok = {true};
+        if (test != null) {
+            hoistScan(test, false, lists, ok);
+        }
+        hoistScan(body, false, lists, ok);
+        List<String> r = new ArrayList<String>();
+        if (!ok[0]) {
+            return r;
+        }
+        for (String n : lists) {
+            String c = var(n);
+            if (!plain(c) || hoisted.containsKey(c)) {
+                continue;
+            }
+            String a = fresh();
+            String k = fresh();
+            indent(b, ind);
+            b.append("final Object[] ").append(a).append(" = ").append(c).append(".items;\n");
+            indent(b, ind);
+            b.append("final int ").append(k).append(" = ").append(c).append(".ints == null && ").append(c)
+                    .append(".floats == null ? ").append(c).append(".size : 0;\n");
+            hoisted.put(c, new String[] {a, k});
+            r.add(c);
+        }
+        return r;
+    }
+
+    private void unhoist(List<String> keys) {
+        for (String k : keys) {
+            hoisted.remove(k);
+        }
+    }
+
+    /// Whether local `n` holds a value no operation of a loop can call
+    /// Python code through (see [#hoistLists]).
+    private boolean hoistScalar(String n) {
+        if (trueCells.contains(n) || compVar(n) != null) {
+            return false;
+        }
+        Ty t = localType(n);
+        return !t.opt && (t.k == Ty.K.INT || t.k == Ty.K.FLOAT || t.k == Ty.K.BOOL || t.k == Ty.K.STR);
+    }
+
+    private boolean hoistList(String n) {
+        if (trueCells.contains(n) || compVar(n) != null) {
+            return false;
+        }
+        Ty t = localType(n);
+        if (t.k != Ty.K.LIST || t.opt) {
+            return false;
+        }
+        Ty el = in.elem(t);
+        return el.k != Ty.K.INT && el.k != Ty.K.FLOAT;
+    }
+
+    private void hoistScan(Object o, boolean store, Set<String> lists, boolean[] ok) {
+        if (!ok[0] || o == null) {
+            return;
+        }
+        if (o instanceof List) {
+            for (Object x : (List<?>) o) {
+                hoistScan(x, false, lists, ok);
+            }
+            return;
+        }
+        if (o instanceof Name) {
+            String n = ((Name) o).id;
+            if (!hoistScalar(n)) {
+                ok[0] = false;
+            }
+            return;
+        }
+        if (o instanceof Constant || o instanceof String) {
+            // A String is an operator of a Compare.
+            return;
+        }
+        if (o instanceof Subscript) {
+            Subscript s = (Subscript) o;
+            if (store && s.value instanceof Name && hoistList(((Name) s.value).id)
+                    && !(s.index instanceof Slice)) {
+                lists.add(((Name) s.value).id);
+                hoistScan(s.index, false, lists, ok);
+                return;
+            }
+            if (!store && s.value instanceof Name && hoistScalar(((Name) s.value).id)
+                    && localType(((Name) s.value).id).k == Ty.K.STR && !(s.index instanceof Slice)) {
+                hoistScan(s.index, false, lists, ok);
+                return;
+            }
+            ok[0] = false;
+            return;
+        }
+        if (o instanceof Assign) {
+            Assign a = (Assign) o;
+            for (Expr t : a.targets) {
+                if (!(t instanceof Name || t instanceof Subscript)) {
+                    ok[0] = false;
+                    return;
+                }
+                hoistScan(t, true, lists, ok);
+            }
+            hoistScan(a.value, false, lists, ok);
+            return;
+        }
+        if (o instanceof AugAssign) {
+            AugAssign a = (AugAssign) o;
+            if (!(a.target instanceof Name)) {
+                ok[0] = false;
+                return;
+            }
+            hoistScan(a.target, true, lists, ok);
+            hoistScan(a.value, false, lists, ok);
+            return;
+        }
+        if (o instanceof BinOp || o instanceof UnaryOp || o instanceof BoolOp || o instanceof Compare
+                || o instanceof IfExp || o instanceof If || o instanceof While || o instanceof ExprStmt
+                || o instanceof Break || o instanceof Continue || o instanceof Pass) {
+            Infer.children(o, x -> hoistScan(x, false, lists, ok));
+            return;
+        }
+        ok[0] = false;
+    }
+
     private String[] boundsGuard(E l, String field, String arr, String lc, StringBuilder b, int ind) {
         String a = fresh();
         String k = fresh();
