@@ -16,13 +16,14 @@ image you have not opened and looked at.
 |---|---|---|
 | Facts | you, the user, `StoreAudit.java` | `store/brief.md` |
 | Storyboard | you, then **user approval** | `store/storyboard.json` |
-| Capture | `Sim.java` (simulator, hidden) | `store/shots/<locale>/*.png` |
+| Capture | `cn1:agent -Dcn1.agent.locale=<tag>` + `Sim.java` (simulator, hidden) | `store/shots/<locale>/*.png` |
 | Compose | `PromoImage.java storyboard` | `cn1-metadata/<store>/<locale>/screenshots/...` |
 | Review | contact sheet + search preview, then **user approval** | `store/previews/*.png` |
 | Copy | you + `aso-copy.md`, then `ListingCopy.java`, then **user approval** | `cn1-metadata/<store>/<locale>/*.txt` |
 | Pages | `templates/store-pages/` | privacy, support, account deletion |
 | Gate | `StoreAudit.java --checklist`, `ListingCopy.java` | zero errors |
-| Push | `mvn cn1:metadata-push` (Gradle: `./gradlew cn1MetadataPush` if present) | only after the user types an explicit yes |
+| Push | `mvn cn1:metadata-push` (Gradle: `./gradlew cn1MetadataPush`) | only after the user types an explicit yes |
+| Ship | cloud release build, then Beta submission (BuildCloud MCP or console) | the listing applied to the new version; production only on an explicit yes |
 
 Keep `store/` (brief, storyboard, captures, previews) in git next to
 `cn1-metadata/`, so the next release changes one screen and re-renders the rest.
@@ -99,24 +100,25 @@ java tools/Sim.java screenshot store/shots/en-US/ride-quote.png
   for the App Store set, a Pixel-class phone for Play, a tablet if the app
   adapts, a foldable (`devices --foldable`) for a fold slide. The simulator
   keeps downloaded skins in `~/.codenameone`; `PromoImage` looks there too.
-- **Per locale**: the simulator speaks the JVM's default locale, so restart it
-  in each language and capture the same screens into `store/shots/<locale>/`.
-  Give each run a **fresh home directory** as well: the simulator keeps app
-  storage under `~/.cn1`, shared by every app on the machine, and an app that
-  remembers a language picked in its own settings ignores the device locale.
-  A fresh home also means first-run screens and no leftover accounts:
+- **Per locale**: run the simulator in each language with `-Dcn1.agent.locale`
+  and capture the same screens into `store/shots/<locale>/`. The run also starts
+  with **empty app storage**, as on a fresh install: the app shows its first-run
+  screens, no account is left signed in, and a language the app remembered from
+  its own settings cannot override the one asked for. The simulator's storage
+  (`~/.cn1`, shared by every app and every simulator on the machine) is not
+  moved or changed; the run gets a directory of its own, deleted when it ends.
+  Stop one language's run before starting the next:
 
   ```bash
-  JAVA_TOOL_OPTIONS="-Duser.language=he -Duser.country=IL -Duser.home=$PWD/store/simhome-he" \
   CN1_SIMULATOR_SKIN=$PWD/store/skins/iphone.skin \
-      ./mvnw -Dmaven.repo.local=$HOME/.m2/repository cn1:agent -Dcn1.agent.hidden=true > store/agent-he.log 2>&1 &
-  # with user.home moved, read the port from the log rather than the port file
-  P=$(grep -o 'MCP socket server on 127.0.0.1:[0-9]*' store/agent-he.log | grep -o '[0-9]*$')
-  java tools/Sim.java --port $P wait
+      ./mvnw cn1:agent -Dcn1.agent.hidden=true -Dcn1.agent.locale=he > store/agent-he.log 2>&1 &
+  java tools/Sim.java wait
+  java tools/Sim.java screenshot store/shots/he/welcome.png
   ```
 
-  Unset `JAVA_TOOL_OPTIONS` for the `Sim.java` calls, and add `store/simhome-*`
-  to `.gitignore`. Paths in the storyboard use `{locale}`; a missing localized
+  `-Dcn1.agent.freshStorage=false` keeps the developer's storage for a run that
+  needs data already in it (a signed-in demo account). The language is a tag
+  such as `he`, `he_IL` or `pt-BR`. Paths in the storyboard use `{locale}`; a missing localized
   capture falls back to `default/` with a note. A slide whose screen exists in
   only some languages takes `"locales": ["he"]` and is left out of the others.
 - **Match the frame to the capture**: a capture taken with no notch or camera
@@ -274,11 +276,49 @@ push". Only then:
 ./mvnw cn1:metadata-push            # both stores; -Dstore=apple or -Dstore=google for one
 ```
 
-`metadata-push` stores the listing; the next *submission* applies it (see
-`cloud-agent.md` for submitting). It never publishes anything by itself.
+`metadata-push` stores the listing; the next *submission* applies it. It never
+publishes anything by itself.
+
+## 10. Build and submit through the build cloud
+
+The listing reaches the stores with a build, and Codename One's build cloud does
+both without a Mac or store API keys on this machine (details in
+`cloud-agent.md`):
+
+1. **Credentials, once.** iOS signing and the App Store Connect key come from
+   `mvn cn1:certificatewizard`; the Google Play service account and the
+   AppGallery client go on the build console's submission credentials page.
+   The app record must already exist in each store console; no API creates it.
+2. **Release builds in the cloud**, at the version the listing describes:
+
+   ```bash
+   ./mvnw package -Dcodename1.platform=ios -Dcodename1.buildTarget=ios-device-release
+   ./mvnw package -Dcodename1.platform=android -Dcodename1.buildTarget=android-device
+   ```
+
+   (Gradle: `./gradlew buildIosRelease` / `buildAndroid`.) Follow them with the
+   BuildCloud MCP server's `list_builds` / `get_build` until `done`; a failed
+   one has its log in `get_build_log`.
+3. **Ask the cloud too.** With the BuildCloud MCP server connected,
+   `call_api POST /api/v2/console/apps/{package}/metadata/validate` checks the
+   pushed listing with the store's own rules before anything is submitted.
+4. **Submit to Beta first** (TestFlight, the Play internal track): the console's
+   *Submit* action on the build, or `POST /api/v2/console/builds/{id}/submit`
+   with `"destination": "BETA"` and the release notes from `whats_new.txt`.
+   The submission applies the pushed listing and screenshots to the new
+   version. Look at the listing in App Store Connect and the Play Console.
+5. **Production only with an explicit yes** for that destination. For Apple,
+   `GET /api/v2/console/submissions` follows review (processing, in review,
+   approved, rejected); after a rejection go to `store-review.md` before
+   changing anything.
+
+Every later release is the same loop: re-capture what changed, render,
+`ListingCopy`, `metadata-push`, build, submit. The storyboard and the listing
+text are files in the project, so the next set is a diff, not a redo.
 
 ## Don't
 
+- Don't submit to production without the user's explicit yes for that destination.
 - Don't skip the two approval gates (storyboard, images and copy) or push without an explicit yes.
 - Don't stretch, repaint or fake a screen. Re-capture.
 - Don't use another app's name, a trademark you don't own, or a price claim

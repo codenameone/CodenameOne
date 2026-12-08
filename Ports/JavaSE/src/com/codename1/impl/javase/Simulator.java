@@ -158,6 +158,9 @@ public class Simulator {
         if(argv.length > 0) {
             System.setProperty("MainClass", argv[0]);
         }
+        // Another language and an app home of its own, deleted on exit
+        // (cn1:agent -Dcn1.agent.locale); must run before the port reads cn1.app.home.
+        SimulatorSandbox.apply();
         List<File> files = new ArrayList<File>();
         // Support for instant reload:
         // If running with HotswapAgent (https://github.com/HotswapProjects/HotswapAgent) in debug mode

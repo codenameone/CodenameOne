@@ -114,9 +114,11 @@ slide while you work on it.
 === Languages and right-to-left
 
 Each language gets its own captures of the running app, not the English screens
-with a translated caption. The agent restarts the simulator in each language,
-with a fresh home directory so that a language chosen earlier in the app's own
-settings doesn't override the device locale. Captions in a right-to-left
+with a translated caption. The agent starts the simulator once per language
+with `mvn cn1:agent -Dcn1.agent.locale=he`. Each of those runs starts with
+empty app storage of its own, so a language chosen earlier in the app's own
+settings doesn't override the device locale, and your simulator storage is left
+as it was. Captions in a right-to-left
 language are laid out right to left and the composition mirrors:
 
 image::img/store-assets-rtl-set.png["Three Hebrew App Store screenshots of Wayline with right to left captions over screens captured in Hebrew",scaledwidth=60%]

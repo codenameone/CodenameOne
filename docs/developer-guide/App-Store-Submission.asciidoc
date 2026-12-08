@@ -208,6 +208,10 @@ store's limits before storing it, so an over-long name or a malformed URL fails
 fast with a clear message. Wire it into CI to keep the stored listing in sync with
 your repo.
 
+A Gradle project has the same two steps as `./gradlew cn1MetadataInit` and
+`./gradlew cn1MetadataPush`, with the options as Gradle properties
+(`-Pstore=apple`, `-Plocale=fr-FR`, `-PmetadataDir=...`, `-Ppackage=...`).
+
 NOTE: `metadata-push` uploads the descriptor and screenshots to Codename One; it
 does *not* submit. The stored metadata is applied to the store the next time you
 *submit* a build for that package.

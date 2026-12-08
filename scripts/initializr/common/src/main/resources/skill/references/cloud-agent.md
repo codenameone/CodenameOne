@@ -165,8 +165,10 @@ Play**: tell the developer where it is and that they must back it up and keep it
 
 ## Store listing and screenshots
 
-Make the screenshots from the running app (`tools/Sim.java screenshot`, one per screen, in
-store order), then size them for each store slot:
+For a complete listing (storyboard, framed and localized screenshots, the feature graphic,
+checked copy, `metadata-push`) follow `store-launch.md`; it ends with the build and submission
+below. For a quick set straight from the running app (`tools/Sim.java screenshot`, one per
+screen, in store order), size them for each store slot:
 
 ```
 java tools/StoreScreenshots.java --in shots --out store --captions captions.txt --bg 1f5eff [--ipad]
