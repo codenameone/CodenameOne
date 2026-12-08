@@ -2587,7 +2587,7 @@ public final class HttpServer {
 
     private static void trace(String message) {
         if (TRACE) {
-            System.err.println("[http] " + message);
+            System.err.println("[http] " + (System.currentTimeMillis() % 100000) + " " + message);
         }
     }
 
@@ -4969,6 +4969,8 @@ public final class HttpServer {
                 continue;
             }
             long handle = me.handleFor(fd);
+            trace("deadline fd=" + fd + " handle=" + handle + " ws=" + me.isWebSocket(fd)
+                    + " late=" + (now - at) + "ms");
             me.setDeadline(fd, 0);
             if (handle != 0) {
                 me.setHandle(fd, 0);
@@ -5116,8 +5118,10 @@ public final class HttpServer {
     /// removal is what decides which call owns the teardown.
     private void drop(int fd) {
         if (liveConnections.remove(Integer.valueOf(fd)) == null) {
+            trace("drop fd=" + fd + " (not live)");
             return;
         }
+        trace("drop fd=" + fd);
         // Before anything else: a descriptor number is reused as soon as it is
         // closed, so an entry left behind here would time out the NEXT connection
         // to be handed that number.
@@ -5134,6 +5138,7 @@ public final class HttpServer {
         // freeing a number that thread is about to write into.
         Object socket = webSockets.remove(Integer.valueOf(fd));
         if (socket != null && !((WebSocketSession) socket).retire()) {
+            trace("drop fd=" + fd + " deferred: a writer is inside");
             deferredCloses.put(Integer.valueOf(fd), socket);
             // The TLS session goes with it, or this early return skips the
             // Tls.closeSession below and the sweep -- which only closes the
@@ -5538,6 +5543,7 @@ public final class HttpServer {
                     webSocketTurns.decrementAndGet();
                 }
                 if (socket.isFinished()) {
+                    trace("ws fd=" + fd + " finished");
                     break;
                 }
                 boolean more;
@@ -5549,10 +5555,12 @@ public final class HttpServer {
                     // too, and WebSocket.onError promises to name I/O failures.
                     // Without this an application cannot tell a broken connection
                     // from a clean EOF.
+                    trace("ws fd=" + fd + " fill threw " + err);
                     reportWebSocketError(socket, err);
                     break;
                 }
                 if (!more) {
+                    trace("ws fd=" + fd + " fill: end of stream");
                     break;
                 }
                 armWebSocketDeadline(fd);      // re-armed from the last activity
@@ -5761,6 +5769,7 @@ public final class HttpServer {
         for (Object item : done) {
             Integer key = (Integer) item;
             int fd = key.intValue();
+            trace("deferred close fd=" + fd);
             Object tls = deferredTlsSessions.remove(key);
             if (tls != null) {
                 Tls.closeSession(((Long) tls).longValue());

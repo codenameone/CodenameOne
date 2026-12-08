@@ -25,12 +25,16 @@ def get():
         r+=c
     s.close(); assert b" 200 " in r and r.endswith(b"ok"), r[:80]; return time.time()-t
 def threads():
+    # Linux: one /proc entry per thread; macOS: ps -M. RSS in MB alongside.
+    if os.path.isdir(f"/proc/{pid}/task"):
+        rss=[l for l in open(f"/proc/{pid}/status") if l.startswith("VmRSS")][0].split()[1]
+        return "%d rss %dMB"%(len(os.listdir(f"/proc/{pid}/task")), int(rss)//1024)
     return int(subprocess.run(["sh","-c",f"ps -M -p {pid} | tail -n +2 | wc -l"],capture_output=True,text=True).stdout)
-print("baseline get %.3fs threads %d"%(get(),threads()))
+print("baseline get %.3fs threads %s"%(get(),threads()))
 socks=[ws() for _ in range(N)]
 silent=[tls() for _ in range(SILENT)]           # handshake done, never send a byte
 raw=[socket.create_connection(("127.0.0.1",port)) for _ in range(SILENT)]  # no handshake at all
-print("opened %d ws + %d silent TLS + %d silent TCP, threads %d"%(N,SILENT,SILENT,threads()))
+print("opened %d ws + %d silent TLS + %d silent TCP, threads %s"%(N,SILENT,SILENT,threads()),flush=True)
 # pipelined: two requests in ONE TLS record -> second is decrypted-but-pending
 s=tls(); s.sendall(b"GET /a HTTP/1.1\r\nHost: x\r\n\r\nGET /b HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
 s.settimeout(5); r=b""
@@ -48,9 +52,22 @@ while time.time()<end:
         socks[i].sendall(frame("p%d"%i))
         if recvframe(socks[i])!="p%d"%i: bad+=1
     rounds+=1; time.sleep(1)
-print("soak %ds: %d rounds, worst get %.3fs, echo mismatches %d, threads %d"%(DUR,rounds,worst,bad,threads()))
-alive=0
+    if rounds%300==0: print("t=%ds worst get %.3fs mismatches %d threads %s"%(rounds,worst,bad,threads()),flush=True)
+print("soak %ds: %d rounds, worst get %.3fs, echo mismatches %d, threads %s"%(DUR,rounds,worst,bad,threads()))
+# Only the pinged sockets must survive: an idle one is closed by the server's
+# CN1_WS_IDLE_TIMEOUT_MS (default 5 min) by design, as Spring would with one set.
+# Each probe on its OWN thread: OpenSSL's error queue is per thread, and in
+# CPython a write failing on one closed socket poisons this thread's next
+# write on a healthy one -- measured: probing in one loop reported 21 of 22
+# live sockets dead, every one of them answering when probed first.
+import threading
+pinged=set(range(0,N,max(1,N//20))); alive={True:0,False:0}; why={}
+def probe(i,x):
+    try:
+        x.sendall(frame("z")); r=recvframe(x)
+        if r=="z": alive[i in pinged]+=1
+        else: why[repr(r)[:30]]=why.get(repr(r)[:30],0)+1
+    except Exception as e: why[type(e).__name__]=why.get(type(e).__name__,0)+1
 for i,x in enumerate(socks):
-    try: x.sendall(frame("z")); alive+= recvframe(x)=="z"
-    except Exception: pass
-print("ws still alive after soak: %d/%d"%(alive,N))
+    t=threading.Thread(target=probe,args=(i,x)); t.start(); t.join()
+print("ws alive after soak: pinged %d/%d, idle %d/%d; failures %r"%(alive[True],len(pinged),alive[False],N-len(pinged),why))
