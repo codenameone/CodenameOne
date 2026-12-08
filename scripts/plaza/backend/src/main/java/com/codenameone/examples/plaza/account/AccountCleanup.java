@@ -120,6 +120,10 @@ public class AccountCleanup {
                 answer.setState("deleted");
                 comments.save(answer);
                 posts.addComments(answer.getPostId(), -1);
+                String key = FeedCaching.key(answer.getPostId());
+                if (!purge.contains(key)) {
+                    purge.add(key);
+                }
             }
         }
         // Their reactions leave the numbers of other people's posts too.

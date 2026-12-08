@@ -91,26 +91,26 @@
 
 /* ---------------------------------------------------------------- surfaces */
 
-WlForm {
+PzForm {
     background-color: var(--surface);
     padding: 0;
     margin: 0;
 }
 
-WlPage {
+PzPage {
     background-color: var(--surface);
     padding: 3mm 3.6mm 4mm 3.6mm;
     margin: 0;
 }
 
 /* The coloured top of the welcome screen. */
-WlHero {
+PzHero {
     background-color: var(--brand);
     padding: 14mm 4.4mm 8mm 4.4mm;
     margin: 0;
 }
 
-WlHeroTitle {
+PzHeroTitle {
     color: var(--brand-contrast);
     font-family: "native:MainBold";
     font-size: 7mm;
@@ -119,7 +119,7 @@ WlHeroTitle {
     background-color: transparent;
 }
 
-WlHeroText {
+PzHeroText {
     color: var(--brand-contrast);
     font-family: "native:MainRegular";
     font-size: 2.9mm;
@@ -128,7 +128,7 @@ WlHeroText {
     background-color: transparent;
 }
 
-WlHeroIcon {
+PzHeroIcon {
     color: var(--brand-contrast);
     padding: 0;
     margin: 0;
@@ -136,7 +136,7 @@ WlHeroIcon {
 }
 
 /* The panel that rises from the bottom of a screen. */
-WlCard {
+PzCard {
     background-color: var(--surface);
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     padding: 3.6mm 3.6mm 4mm 3.6mm;
@@ -144,7 +144,7 @@ WlCard {
 }
 
 /* A panel set in the page with a gap around it. */
-WlPanel {
+PzPanel {
     background-color: var(--surface-alt);
     border-radius: var(--radius);
     padding: 2.8mm 3mm 2.8mm 3mm;
@@ -154,7 +154,7 @@ WlPanel {
 
 /* -------------------------------------------------------------------- text */
 
-WlTitle {
+PzTitle {
     color: var(--text);
     font-family: "native:MainBold";
     font-size: 4.4mm;
@@ -163,7 +163,7 @@ WlTitle {
     background-color: transparent;
 }
 
-WlHeading {
+PzHeading {
     color: var(--text);
     font-family: "native:MainBold";
     font-size: 3.5mm;
@@ -172,7 +172,7 @@ WlHeading {
     background-color: transparent;
 }
 
-WlText {
+PzText {
     color: var(--text);
     font-family: "native:MainRegular";
     font-size: 2.75mm;
@@ -181,7 +181,7 @@ WlText {
     background-color: transparent;
 }
 
-WlMuted {
+PzMuted {
     color: var(--text-muted);
     font-family: "native:MainRegular";
     font-size: 2.5mm;
@@ -190,7 +190,7 @@ WlMuted {
     background-color: transparent;
 }
 
-WlLabel {
+PzLabel {
     color: var(--text-muted);
     font-family: "native:MainBold";
     font-size: 2.1mm;
@@ -201,7 +201,7 @@ WlLabel {
 
 
 
-WlError {
+PzError {
     color: var(--danger);
     font-family: "native:MainRegular";
     font-size: 2.5mm;
@@ -210,7 +210,7 @@ WlError {
     background-color: transparent;
 }
 
-WlNotice {
+PzNotice {
     color: var(--text);
     background-color: var(--surface-alt);
     border-radius: var(--radius);
@@ -222,7 +222,7 @@ WlNotice {
 
 /* ----------------------------------------------------------------- buttons */
 
-WlPrimary {
+PzPrimary {
     color: var(--brand-contrast);
     background-color: var(--brand);
     border-radius: var(--radius);
@@ -233,16 +233,16 @@ WlPrimary {
     margin: 1.6mm 0 0.8mm 0;
 }
 
-WlPrimary.pressed {
+PzPrimary.pressed {
     background-color: var(--brand-pressed);
 }
 
-WlPrimary.disabled {
+PzPrimary.disabled {
     color: var(--text-muted);
     background-color: var(--surface-press);
 }
 
-WlSecondary {
+PzSecondary {
     color: var(--text);
     background-color: var(--surface-alt);
     border-radius: var(--radius);
@@ -253,11 +253,11 @@ WlSecondary {
     margin: 1.6mm 0 0.8mm 0;
 }
 
-WlSecondary.pressed {
+PzSecondary.pressed {
     background-color: var(--surface-press);
 }
 
-WlDanger {
+PzDanger {
     color: var(--danger);
     background-color: var(--danger-tint);
     border-radius: var(--radius);
@@ -268,11 +268,11 @@ WlDanger {
     margin: 1.6mm 0 0.8mm 0;
 }
 
-WlDanger.pressed {
+PzDanger.pressed {
     background-color: var(--surface-press);
 }
 
-WlLink {
+PzLink {
     color: var(--brand);
     background-color: transparent;
     border-radius: var(--radius);
@@ -283,17 +283,17 @@ WlLink {
     margin: 0;
 }
 
-WlSecondary.disabled, WlDanger.disabled, WlLink.disabled {
+PzSecondary.disabled, PzDanger.disabled, PzLink.disabled {
     color: var(--line-strong);
 }
 
-WlLink.pressed {
+PzLink.pressed {
     color: var(--brand-pressed);
     background-color: var(--brand-tint);
 }
 
 /* The round buttons that float over the feed. */
-WlMapButton {
+PzMapButton {
     color: var(--text);
     background: cn1-round-border;
     background-color: var(--surface);
@@ -306,12 +306,12 @@ WlMapButton {
     margin: 1.2mm 2.4mm 1.2mm 2.4mm;
 }
 
-WlMapButton.pressed {
+PzMapButton.pressed {
     background-color: var(--surface-alt);
 }
 
 /* The same button on a bar: flat, because nothing on a bar floats. */
-WlBarButton {
+PzBarButton {
     color: var(--text);
     background: cn1-round-border;
     background-color: var(--surface);
@@ -319,7 +319,7 @@ WlBarButton {
     margin: 0.6mm 0.6mm 0.6mm 1.2mm;
 }
 
-WlBarButton.pressed {
+PzBarButton.pressed {
     background-color: var(--surface-alt);
 }
 
@@ -327,7 +327,7 @@ WlBarButton.pressed {
 
 /* ------------------------------------------------------------------ fields */
 
-WlField {
+PzField {
     color: var(--text);
     background-color: var(--surface-alt);
     border-radius: var(--radius);
@@ -338,15 +338,15 @@ WlField {
 }
 
 /* The field being typed in says so. */
-WlField.selected {
+PzField.selected {
     background-color: var(--brand-tint);
 }
 
-WlField.disabled {
+PzField.disabled {
     color: var(--text-muted);
 }
 
-WlFieldHint {
+PzFieldHint {
     color: var(--text-muted);
     font-family: "native:MainRegular";
     font-size: 2.9mm;
@@ -357,25 +357,25 @@ WlFieldHint {
 
 /* ------------------------------------------------------------------- lists */
 
-WlRow {
+PzRow {
     background-color: var(--surface);
     border-bottom: 1px solid var(--line);
     padding: 2.6mm 0 2.6mm 0;
     margin: 0;
 }
 
-WlRow.pressed {
+PzRow.pressed {
     background-color: var(--surface-alt);
 }
 
-WlRowIcon {
+PzRowIcon {
     color: var(--text-muted);
     padding: 0 3mm 0 0.4mm;
     margin: 0;
     background-color: transparent;
 }
 
-WlRowTitle {
+PzRowTitle {
     color: var(--text);
     font-family: "native:MainBold";
     font-size: 2.75mm;
@@ -384,7 +384,7 @@ WlRowTitle {
     background-color: transparent;
 }
 
-WlRowDetail {
+PzRowDetail {
     color: var(--text-muted);
     font-family: "native:MainRegular";
     font-size: 2.4mm;
@@ -396,7 +396,7 @@ WlRowDetail {
 
 /* ------------------------------------------------------------------ badges */
 
-WlBadge {
+PzBadge {
     color: var(--text-muted);
     background: cn1-pill-border;
     background-color: var(--surface-alt);
@@ -406,34 +406,34 @@ WlBadge {
     margin: 0 0 0 2mm;
 }
 
-WlBadgeGood {
-    cn1-derive: WlBadge;
+PzBadgeGood {
+    cn1-derive: PzBadge;
     color: var(--success);
     background-color: var(--success-tint);
 }
 
-WlBadgeWarn {
-    cn1-derive: WlBadge;
+PzBadgeWarn {
+    cn1-derive: PzBadge;
     color: var(--warning);
     background-color: var(--warning-tint);
 }
 
-WlBadgeBad {
-    cn1-derive: WlBadge;
+PzBadgeBad {
+    cn1-derive: PzBadge;
     color: var(--danger);
     background-color: var(--danger-tint);
 }
 
 /* ------------------------------------------------------------------- admin */
 
-WlStat {
+PzStat {
     background-color: var(--surface-alt);
     border-radius: var(--radius);
     padding: 2.6mm 2.6mm 2.6mm 2.6mm;
     margin: 0.8mm;
 }
 
-WlStatValue {
+PzStatValue {
     color: var(--text);
     font-family: "native:MainBold";
     font-size: 3.9mm;
@@ -442,7 +442,7 @@ WlStatValue {
     background-color: transparent;
 }
 
-WlStatLabel {
+PzStatLabel {
     color: var(--text-muted);
     font-family: "native:MainRegular";
     font-size: 2.3mm;
@@ -507,7 +507,7 @@ Switch.disabled {
 /* ------------------------------------------------------------------- chips */
 
 /* One short fact, in a pill. */
-WlChip {
+PzChip {
     color: var(--text);
     background: cn1-pill-border;
     background-color: var(--surface);
@@ -526,18 +526,18 @@ WlChip {
 
 /* A list that fills a screen: rows from edge to edge, each with the page's
    margin inside it. */
-WlList {
+PzList {
     background-color: var(--surface);
     padding: 0 3.6mm 3.2mm 3.6mm;
     margin: 0;
 }
 /* One line of a receipt: what, and how much. */
-WlFact {
+PzFact {
     background-color: transparent;
     padding: 1.1mm 0 1.1mm 0;
     margin: 0;
 }
-WlFactLabel {
+PzFactLabel {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -546,7 +546,7 @@ WlFactLabel {
     padding: 0;
     margin: 0;
 }
-WlFactValue {
+PzFactValue {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -557,24 +557,24 @@ WlFactValue {
 }
 /* The line the others add up to. */
 /* The one thing a screen is about, said large at its top. */
-WlBanner {
+PzBanner {
     background-color: transparent;
     padding: 5mm 3mm 3mm 3mm;
     margin: 0;
 }
-WlBannerIcon {
+PzBannerIcon {
     color: var(--brand);
     background: cn1-round-border;
     background-color: var(--brand-tint);
     padding: 3.4mm;
     margin: 0 0 2.4mm 0;
 }
-WlBannerIconBad {
-    cn1-derive: WlBannerIcon;
+PzBannerIconBad {
+    cn1-derive: PzBannerIcon;
     color: var(--danger);
     background-color: var(--danger-tint);
 }
-WlBannerTitle {
+PzBannerTitle {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -583,7 +583,7 @@ WlBannerTitle {
     padding: 0.4mm 0 0.4mm 0;
     margin: 0;
 }
-WlBannerText {
+PzBannerText {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -594,13 +594,13 @@ WlBannerText {
 }
 /* The amount a receipt is for. */
 /* A group of rows under one heading. */
-WlGroup {
+PzGroup {
     background-color: transparent;
     padding: 0;
     margin: 0 0 0.8mm 0;
 }
 /* A chart or a breakdown, boxed with its title. */
-WlTile {
+PzTile {
     background-color: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius);
@@ -608,21 +608,21 @@ WlTile {
     margin: 0.8mm 0.8mm 1.6mm 0.8mm;
 }
 /* A bar chart: the colour is the bars'. */
-WlChart {
+PzChart {
     color: var(--brand);
     background-color: transparent;
     padding: 1.6mm 0 0 0;
     margin: 0;
 }
-WlChartPeak {
+PzChartPeak {
     color: var(--brand-pressed);
     background-color: transparent;
 }
-WlChartGrid {
+PzChartGrid {
     color: var(--line);
     background-color: transparent;
 }
-WlChartAxis {
+PzChartAxis {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -631,7 +631,7 @@ WlChartAxis {
     margin: 0;
 }
 /* The number a chart adds up to, over the chart. */
-WlChartValue {
+PzChartValue {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -641,14 +641,14 @@ WlChartValue {
     margin: 0;
 }
 /* A share along a track: the colour is the share, the background the track. */
-WlMeter {
+PzMeter {
     color: var(--brand);
     background-color: transparent;
     padding: 0.8mm 0 1.6mm 0;
     margin: 0;
 }
 /* Something waiting for the admin, at the top of the dashboard. */
-WlAlert {
+PzAlert {
     color: var(--warning);
     background-color: var(--warning-tint);
     border-radius: var(--radius);
@@ -658,19 +658,19 @@ WlAlert {
     padding: 2.6mm 3mm 2.6mm 3mm;
     margin: 0.8mm;
 }
-WlAlert.pressed {
+PzAlert.pressed {
     background-color: var(--surface-press);
 }
 
 /* -------------------------------------------------------------- side by side */
 
 /* Two fields side by side: the space between them is theirs. */
-WlPairLeft {
+PzPairLeft {
     background-color: transparent;
     padding: 0 1.2mm 0 0;
     margin: 0;
 }
-WlPairRight {
+PzPairRight {
     background-color: transparent;
     padding: 0 0 0 1.2mm;
     margin: 0;
@@ -683,26 +683,26 @@ WlPairRight {
    opacity fades what a component draws over its background, and the
    background itself is filled at the background's transparency -- so an opaque
    black with an opacity is still a black screen. */
-WlScrim {
+PzScrim {
     background-color: rgba(0, 0, 0, 0.45);
     padding: 0;
     margin: 0;
 }
 
-WlMenu {
+PzMenu {
     background-color: var(--surface);
     padding: 0;
     margin: 0;
 }
 
-WlMenuTop {
+PzMenuTop {
     background-color: var(--surface);
     border-bottom: 1px solid var(--line);
     padding: 5mm 4mm 3.6mm 4mm;
     margin: 0;
 }
 
-WlMenuName {
+PzMenuName {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -712,7 +712,7 @@ WlMenuName {
     margin: 0;
 }
 
-WlMenuDetail {
+PzMenuDetail {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -723,7 +723,7 @@ WlMenuDetail {
 }
 
 /* Which of the three apps this is. */
-WlModeBadge {
+PzModeBadge {
     color: var(--brand);
     background: cn1-pill-border;
     background-color: var(--brand-tint);
@@ -734,7 +734,7 @@ WlModeBadge {
     margin: 2.4mm 0 0 0;
 }
 
-WlMenuLabel {
+PzMenuLabel {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -744,7 +744,7 @@ WlMenuLabel {
     margin: 0;
 }
 
-WlMenuItem {
+PzMenuItem {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -754,11 +754,11 @@ WlMenuItem {
     margin: 0;
 }
 
-WlMenuItem.pressed {
+PzMenuItem.pressed {
     background-color: var(--surface-alt);
 }
 
-WlMenuBottom {
+PzMenuBottom {
     background-color: transparent;
     border-top: 1px solid var(--line);
     padding: 0.8mm 0 1.6mm 0;
@@ -766,7 +766,7 @@ WlMenuBottom {
 }
 
 /* The top of a home screen: the menu, and what this is. */
-WlHomeBar {
+PzHomeBar {
     background-color: var(--surface);
     border-bottom: 1px solid var(--line);
     padding: 0.4mm 1.2mm 1.4mm 1.2mm;
@@ -774,13 +774,13 @@ WlHomeBar {
 }
 
 /* The first row of it: menu, the network's name, the bell. */
-WlHomeTitle {
+PzHomeTitle {
     background-color: transparent;
     padding: 0;
     margin: 0;
 }
 
-WlHomeBrand {
+PzHomeBrand {
     color: var(--brand);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -791,7 +791,7 @@ WlHomeBrand {
 }
 
 /* The count drawn on the bell. */
-WlUnread {
+PzUnread {
     color: #ffffff;
     background: cn1-pill-border;
     background-color: var(--danger);
@@ -803,20 +803,20 @@ WlUnread {
 }
 
 /* The feeds under the title: a compact pill of choices. */
-WlFeedTabs {
-    cn1-derive: WlSegments;
+PzFeedTabs {
+    cn1-derive: PzSegments;
     margin: 0;
 }
 
 /* The 3D medals on a profile. */
-WlBadgeShelf {
+PzBadgeShelf {
     background-color: var(--surface-alt);
     border-radius: var(--radius);
     padding: 2mm 1mm 2mm 1mm;
     margin: 2mm 0 2mm 0;
 }
 
-WlBadgeTitle {
+PzBadgeTitle {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -825,7 +825,7 @@ WlBadgeTitle {
     margin: 0;
 }
 
-WlBadgeName {
+PzBadgeName {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -835,14 +835,14 @@ WlBadgeName {
     margin: 0;
 }
 
-WlBadgeNameLocked {
-    cn1-derive: WlBadgeName;
+PzBadgeNameLocked {
+    cn1-derive: PzBadgeName;
     color: var(--text-muted);
 }
 
 /* ---------------------------------------------------------------- settings */
 
-WlSection {
+PzSection {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -853,14 +853,14 @@ WlSection {
 }
 
 /* A few options side by side, one of them chosen. */
-WlSegments {
+PzSegments {
     background-color: var(--surface-alt);
     border-radius: var(--radius);
     padding: 0.5mm;
     margin: 0.8mm 0 1.6mm 0;
 }
 
-WlSegment {
+PzSegment {
     color: var(--text-muted);
     background-color: transparent;
     border-radius: 1.9mm;
@@ -871,24 +871,24 @@ WlSegment {
     margin: 0.3mm;
 }
 
-WlSegment.selected {
+PzSegment.selected {
     color: var(--text);
     background-color: var(--surface);
 }
 
 /* A toggle that is on wears the pressed style, so the two say the same. */
-WlSegment.pressed {
+PzSegment.pressed {
     color: var(--text);
     background-color: var(--surface);
 }
 
 
-WlSegment.disabled {
+PzSegment.disabled {
     color: var(--line-strong);
 }
 
 /* The outline of rows that are on their way: the colour is the bars'. */
-WlSkeleton {
+PzSkeleton {
     color: var(--surface-alt);
     background-color: transparent;
     padding: 1mm 0 0 0;
@@ -927,14 +927,14 @@ ToastBarMessage {
 
 /* On a tablet on its side, a desktop or a browser the console is three
    columns: where to go, a list, and what was picked from it. */
-WlSide {
+PzSide {
     background-color: var(--surface-alt);
     border-right: 1px solid var(--line);
     padding: 2.4mm 1.6mm 2.4mm 1.6mm;
     margin: 0;
 }
 
-WlSideName {
+PzSideName {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -943,7 +943,7 @@ WlSideName {
     margin: 0;
 }
 
-WlSideDetail {
+PzSideDetail {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -952,7 +952,7 @@ WlSideDetail {
     margin: 0;
 }
 
-WlSideLabel {
+PzSideLabel {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -961,7 +961,7 @@ WlSideLabel {
     margin: 0;
 }
 
-WlSideItem {
+PzSideItem {
     color: var(--text);
     background-color: transparent;
     border-radius: var(--radius-small);
@@ -972,32 +972,32 @@ WlSideItem {
     margin: 0.2mm 0 0.2mm 0;
 }
 
-WlSideItem.pressed {
+PzSideItem.pressed {
     background-color: var(--line);
 }
 
-WlSidePicked {
-    cn1-derive: WlSideItem;
+PzSidePicked {
+    cn1-derive: PzSideItem;
     color: var(--brand-contrast);
     background-color: var(--brand);
     font-family: "native:MainBold";
 }
 
-WlMaster {
+PzMaster {
     background-color: var(--surface);
     border-right: 1px solid var(--line);
     padding: 0;
     margin: 0;
 }
 
-WlPaneBar {
+PzPaneBar {
     background-color: var(--surface);
     border-bottom: 1px solid var(--line);
     padding: 1.2mm 4mm 1.2mm 4mm;
     margin: 0;
 }
 
-WlPaneTitle {
+PzPaneTitle {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -1007,8 +1007,8 @@ WlPaneTitle {
 }
 
 /* The row of a list whose detail is open beside it. */
-WlRowPicked {
-    cn1-derive: WlRow;
+PzRowPicked {
+    cn1-derive: PzRow;
     background-color: var(--surface-alt);
 }
 
@@ -1016,18 +1016,18 @@ WlRowPicked {
  * THE DESKTOP'S OWN LOOK. On macOS, Windows and Linux, and in a desktop
  * browser, the platform's theme is under this one (the nativeTheme=native build
  * hint), and the admin console wears it: Layouts.dress() gives each component
- * the WlDesk twin of its style. A twin derives from the platform's control
+ * the PzDesk twin of its style. A twin derives from the platform's control
  * where there is one -- a button, a field, a segmented control, a group box --
  * and takes its colours from the palette every desktop theme declares, so the
  * same rules are Aqua on a Mac, Fluent on Windows and Adwaita on Linux. Nothing
  * here names the brand; the accent is the platform's.
  *
- * The values in WlDeskPalette are only what the compiler needs to resolve
+ * The values in PzDeskPalette are only what the compiler needs to resolve
  * var(): each use is bound to the name, and the installed theme's own value
  * replaces it when the app runs. They are declared outside #Constants so that
  * they are not exported over the theme's.
  */
-WlDeskPalette {
+PzDeskPalette {
     --window-bg-color: #ececec;
     --window-bg-color-dark: #1e1e1e;
     --view-bg-color: #ffffff;
@@ -1051,66 +1051,66 @@ WlDeskPalette {
     margin: 0;
 }
 
-WlDeskForm { background-color: var(--window-bg-color); padding: 0; margin: 0; }
-WlDeskPage { background-color: var(--window-bg-color); padding: 3mm 5mm 4mm 5mm; margin: 0; }
-WlDeskList { background-color: var(--view-bg-color); padding: 0 3mm 2mm 3mm; margin: 0; }
-WlDeskMaster { background-color: var(--view-bg-color); border-right: 1px solid #c6c6c8; padding: 0; margin: 0; }
-WlDeskHomeBar { background-color: var(--headerbar-bg-color); border-bottom: 1px solid #c6c6c8; padding: 1mm 4mm 1mm 0; margin: 0; }
-WlDeskPaneBar { background-color: var(--window-bg-color); border-bottom: 1px solid #c6c6c8; padding: 1mm 5mm 1mm 5mm; margin: 0; }
-WlDeskPaneTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 3.2mm; padding: 1.6mm 0 1.6mm 0; margin: 0; }
+PzDeskForm { background-color: var(--window-bg-color); padding: 0; margin: 0; }
+PzDeskPage { background-color: var(--window-bg-color); padding: 3mm 5mm 4mm 5mm; margin: 0; }
+PzDeskList { background-color: var(--view-bg-color); padding: 0 3mm 2mm 3mm; margin: 0; }
+PzDeskMaster { background-color: var(--view-bg-color); border-right: 1px solid #c6c6c8; padding: 0; margin: 0; }
+PzDeskHomeBar { background-color: var(--headerbar-bg-color); border-bottom: 1px solid #c6c6c8; padding: 1mm 4mm 1mm 0; margin: 0; }
+PzDeskPaneBar { background-color: var(--window-bg-color); border-bottom: 1px solid #c6c6c8; padding: 1mm 5mm 1mm 5mm; margin: 0; }
+PzDeskPaneTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 3.2mm; padding: 1.6mm 0 1.6mm 0; margin: 0; }
 /* The platform button's own font drew "Back" at half the size of the bar. */
-WlDeskBarButton { cn1-derive: Button; font-family: "native:MainRegular"; font-size: 2.6mm; padding: 1.2mm; margin: 0 2mm 0 0; }
+PzDeskBarButton { cn1-derive: Button; font-family: "native:MainRegular"; font-size: 2.6mm; padding: 1.2mm; margin: 0 2mm 0 0; }
 
-WlDeskSide { background-color: var(--headerbar-bg-color); border-right: 1px solid #c6c6c8; padding: 2.5mm 2mm 2.5mm 2mm; margin: 0; }
-WlDeskSideName { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.7mm; padding: 1mm 2.6mm 0 2.6mm; margin: 0; }
-WlDeskSideDetail { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.25mm; padding: 0 2.6mm 2mm 2.6mm; margin: 0; }
-WlDeskSideLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.15mm; padding: 3mm 2.6mm 1mm 2.6mm; margin: 0; }
-WlDeskSideItem { color: var(--text-color); background-color: transparent; border-radius: 1.4mm; font-family: "native:MainRegular"; font-size: 2.65mm; text-align: left; padding: 1.6mm 2.6mm 1.6mm 2.6mm; margin: 0.2mm 0 0.2mm 0; }
-WlDeskSideItem.pressed { background-color: var(--separator-color); }
-WlDeskSidePicked { cn1-derive: WlDeskSideItem; color: var(--accent-fg-color); background-color: var(--accent-color); }
+PzDeskSide { background-color: var(--headerbar-bg-color); border-right: 1px solid #c6c6c8; padding: 2.5mm 2mm 2.5mm 2mm; margin: 0; }
+PzDeskSideName { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.7mm; padding: 1mm 2.6mm 0 2.6mm; margin: 0; }
+PzDeskSideDetail { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.25mm; padding: 0 2.6mm 2mm 2.6mm; margin: 0; }
+PzDeskSideLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.15mm; padding: 3mm 2.6mm 1mm 2.6mm; margin: 0; }
+PzDeskSideItem { color: var(--text-color); background-color: transparent; border-radius: 1.4mm; font-family: "native:MainRegular"; font-size: 2.65mm; text-align: left; padding: 1.6mm 2.6mm 1.6mm 2.6mm; margin: 0.2mm 0 0.2mm 0; }
+PzDeskSideItem.pressed { background-color: var(--separator-color); }
+PzDeskSidePicked { cn1-derive: PzDeskSideItem; color: var(--accent-fg-color); background-color: var(--accent-color); }
 
-WlDeskPrimary { cn1-derive: RaisedButton; text-align: center; margin: 2mm 0 1mm 0; }
-WlDeskSecondary { cn1-derive: Button; text-align: center; margin: 1.5mm 0 1mm 0; }
-WlDeskDanger { cn1-derive: Button; color: var(--danger); text-align: center; margin: 1.5mm 0 1mm 0; }
-WlDeskLink { cn1-derive: Link; padding: 1.6mm 0 1.6mm 0; }
-WlDeskField { cn1-derive: TextField; margin: 0; }
-WlDeskFieldHint { cn1-derive: TextHint; }
+PzDeskPrimary { cn1-derive: RaisedButton; text-align: center; margin: 2mm 0 1mm 0; }
+PzDeskSecondary { cn1-derive: Button; text-align: center; margin: 1.5mm 0 1mm 0; }
+PzDeskDanger { cn1-derive: Button; color: var(--danger); text-align: center; margin: 1.5mm 0 1mm 0; }
+PzDeskLink { cn1-derive: Link; padding: 1.6mm 0 1.6mm 0; }
+PzDeskField { cn1-derive: TextField; margin: 0; }
+PzDeskFieldHint { cn1-derive: TextHint; }
 /* Something waiting is the one thing on the console that is not the
    platform's grey: it wears the warning tint the phone's does. */
-WlDeskAlert { color: var(--warning); background-color: var(--warning-tint); border-radius: 1.6mm; font-family: "native:MainBold"; font-size: 2.6mm; text-align: left; padding: 2mm 3mm 2mm 3mm; margin: 1mm 0 1mm 0; }
-WlDeskAlert.pressed { color: var(--warning); background-color: var(--warning-tint); border-radius: 1.6mm; font-family: "native:MainBold"; font-size: 2.6mm; text-align: left; padding: 2mm 3mm 2mm 3mm; margin: 1mm 0 1mm 0; }
+PzDeskAlert { color: var(--warning); background-color: var(--warning-tint); border-radius: 1.6mm; font-family: "native:MainBold"; font-size: 2.6mm; text-align: left; padding: 2mm 3mm 2mm 3mm; margin: 1mm 0 1mm 0; }
+PzDeskAlert.pressed { color: var(--warning); background-color: var(--warning-tint); border-radius: 1.6mm; font-family: "native:MainBold"; font-size: 2.6mm; text-align: left; padding: 2mm 3mm 2mm 3mm; margin: 1mm 0 1mm 0; }
 
-WlDeskRow { background-color: transparent; border-bottom: 1px solid #d8d8d8; padding: 2mm 1mm 2mm 1mm; margin: 0; }
-WlDeskRow.pressed { background-color: var(--separator-color); }
-WlDeskRowPicked { background-color: var(--separator-color); border-bottom: 1px solid #d8d8d8; border-radius: 1.4mm; padding: 2mm 1mm 2mm 1mm; margin: 0; }
-WlDeskRowIcon { color: var(--text-secondary-color); background-color: transparent; padding: 0 2.6mm 0 0; margin: 0; }
-WlDeskRowTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.7mm; padding: 0; margin: 0; }
-WlDeskRowDetail { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.3mm; padding: 0.4mm 0 0 0; margin: 0; }
+PzDeskRow { background-color: transparent; border-bottom: 1px solid #d8d8d8; padding: 2mm 1mm 2mm 1mm; margin: 0; }
+PzDeskRow.pressed { background-color: var(--separator-color); }
+PzDeskRowPicked { background-color: var(--separator-color); border-bottom: 1px solid #d8d8d8; border-radius: 1.4mm; padding: 2mm 1mm 2mm 1mm; margin: 0; }
+PzDeskRowIcon { color: var(--text-secondary-color); background-color: transparent; padding: 0 2.6mm 0 0; margin: 0; }
+PzDeskRowTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.7mm; padding: 0; margin: 0; }
+PzDeskRowDetail { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.3mm; padding: 0.4mm 0 0 0; margin: 0; }
 
-WlDeskSection { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.8mm; text-align: left; padding: 4mm 0 1.2mm 0; margin: 0; }
-WlDeskTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 4.4mm; padding: 0 0 2mm 0; margin: 0; }
-WlDeskHeading { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 3.2mm; padding: 0; margin: 0; }
-WlDeskText { color: var(--text-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.65mm; padding: 1mm 0 1mm 0; margin: 0; }
-WlDeskMuted { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.4mm; padding: 0.5mm 0 0.5mm 0; margin: 0; }
-WlDeskLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.4mm; padding: 2.4mm 0 0.8mm 0; margin: 0; }
-WlDeskError { color: var(--danger); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.5mm; padding: 1mm 0 1mm 0; margin: 0; }
-WlDeskNotice { cn1-derive: GroupBox; color: var(--text-color); font-family: "native:MainRegular"; font-size: 2.55mm; padding: 2.4mm; margin: 2mm 0 1mm 0; }
-WlDeskPanel { cn1-derive: GroupBox; padding: 2.6mm 3mm 2.6mm 3mm; margin: 1mm 0 1mm 0; }
-WlDeskFact { background-color: transparent; padding: 1.2mm 0 1.2mm 0; margin: 0; }
-WlDeskFactLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.55mm; padding: 0; margin: 0; }
-WlDeskFactValue { color: var(--text-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.55mm; text-align: right; padding: 0; margin: 0; }
-WlDeskBannerIcon { color: var(--text-secondary-color); background-color: transparent; padding: 6mm 0 2mm 0; margin: 0; }
-WlDeskBannerTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 3.05mm; text-align: center; padding: 0; margin: 0; }
-WlDeskBannerText { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.5mm; text-align: center; padding: 1mm 0 0 0; margin: 0; }
+PzDeskSection { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.8mm; text-align: left; padding: 4mm 0 1.2mm 0; margin: 0; }
+PzDeskTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 4.4mm; padding: 0 0 2mm 0; margin: 0; }
+PzDeskHeading { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 3.2mm; padding: 0; margin: 0; }
+PzDeskText { color: var(--text-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.65mm; padding: 1mm 0 1mm 0; margin: 0; }
+PzDeskMuted { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.4mm; padding: 0.5mm 0 0.5mm 0; margin: 0; }
+PzDeskLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.4mm; padding: 2.4mm 0 0.8mm 0; margin: 0; }
+PzDeskError { color: var(--danger); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.5mm; padding: 1mm 0 1mm 0; margin: 0; }
+PzDeskNotice { cn1-derive: GroupBox; color: var(--text-color); font-family: "native:MainRegular"; font-size: 2.55mm; padding: 2.4mm; margin: 2mm 0 1mm 0; }
+PzDeskPanel { cn1-derive: GroupBox; padding: 2.6mm 3mm 2.6mm 3mm; margin: 1mm 0 1mm 0; }
+PzDeskFact { background-color: transparent; padding: 1.2mm 0 1.2mm 0; margin: 0; }
+PzDeskFactLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.55mm; padding: 0; margin: 0; }
+PzDeskFactValue { color: var(--text-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.55mm; text-align: right; padding: 0; margin: 0; }
+PzDeskBannerIcon { color: var(--text-secondary-color); background-color: transparent; padding: 6mm 0 2mm 0; margin: 0; }
+PzDeskBannerTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 3.05mm; text-align: center; padding: 0; margin: 0; }
+PzDeskBannerText { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.5mm; text-align: center; padding: 1mm 0 0 0; margin: 0; }
 
 /* The numbers and the charts have no control on any desktop: they keep their
    shape, in a group box, in the platform's colours. */
-WlDeskTile { cn1-derive: GroupBox; padding: 3mm 3.4mm 3mm 3.4mm; margin: 1.2mm; }
-WlDeskStat { cn1-derive: GroupBox; padding: 2.6mm 3mm 2.6mm 3mm; margin: 1.2mm; }
-WlDeskStatValue { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 4.3mm; padding: 0; margin: 0; }
-WlDeskStatLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.3mm; padding: 0.6mm 0 0 0; margin: 0; }
-WlDeskChartValue { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 4.3mm; padding: 0.6mm 0 0 0; margin: 0; }
-WlDeskChartAxis { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.1mm; padding: 0.6mm 0 0 0; margin: 0; }
+PzDeskTile { cn1-derive: GroupBox; padding: 3mm 3.4mm 3mm 3.4mm; margin: 1.2mm; }
+PzDeskStat { cn1-derive: GroupBox; padding: 2.6mm 3mm 2.6mm 3mm; margin: 1.2mm; }
+PzDeskStatValue { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 4.3mm; padding: 0; margin: 0; }
+PzDeskStatLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.3mm; padding: 0.6mm 0 0 0; margin: 0; }
+PzDeskChartValue { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 4.3mm; padding: 0.6mm 0 0 0; margin: 0; }
+PzDeskChartAxis { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.1mm; padding: 0.6mm 0 0 0; margin: 0; }
 
 
 /*
@@ -1118,7 +1118,7 @@ WlDeskChartAxis { color: var(--text-secondary-color); background-color: transpar
  * above that names a colour needs its line here.
  */
 /* ---- The feed: posts as the network's settings lay them out. ---- */
-WlPost {
+PzPost {
     background-color: var(--surface);
     border-bottom: 1px solid var(--line);
     padding: 3.4mm 1mm 2mm 1mm;
@@ -1127,7 +1127,7 @@ WlPost {
 
 /* A gap on every side, so cards in a column or side by side never touch,
    and room inside so no line runs to the card's edge. */
-WlPostCard {
+PzPostCard {
     background-color: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius);
@@ -1135,7 +1135,7 @@ WlPostCard {
     margin: 1.4mm 1.2mm 2.2mm 1.2mm;
 }
 
-WlPostTitle {
+PzPostTitle {
     color: var(--text);
     font-family: "native:MainBold";
     font-size: 3.5mm;
@@ -1144,14 +1144,14 @@ WlPostTitle {
     background-color: transparent;
 }
 
-WlTile {
+PzTile {
     background-color: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius);
     padding: 1.8mm 2mm 1mm 2mm;
     margin: 1mm 0.8mm 1.6mm 0.8mm;
 }
-WlTileName {
+PzTileName {
     color: var(--text);
     font-family: "native:MainBold";
     font-size: 2.2mm;
@@ -1159,7 +1159,7 @@ WlTileName {
     margin: 0;
     background-color: transparent;
 }
-WlTileMeta {
+PzTileMeta {
     color: var(--text-muted);
     font-family: "native:MainRegular";
     font-size: 1.9mm;
@@ -1167,7 +1167,7 @@ WlTileMeta {
     margin: 0;
     background-color: transparent;
 }
-WlTileText {
+PzTileText {
     color: var(--text);
     font-family: "native:MainRegular";
     font-size: 2.2mm;
@@ -1175,7 +1175,7 @@ WlTileText {
     margin: 0;
     background-color: transparent;
 }
-WlPostText {
+PzPostText {
     color: var(--text);
     font-family: "native:MainRegular";
     font-size: 2.9mm;
@@ -1184,13 +1184,13 @@ WlPostText {
     background-color: transparent;
 }
 
-WlPostBar {
+PzPostBar {
     background-color: transparent;
     padding: 0;
     margin: 0.6mm 0 0 0;
 }
 
-WlPostAction {
+PzPostAction {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -1199,14 +1199,14 @@ WlPostAction {
     margin: 0;
 }
 
-WlPostAction.pressed {
+PzPostAction.pressed {
     color: var(--brand);
     background-color: transparent;
 }
 
-/* The same metrics as WlPostAction: only the colour changes, so a tap never
+/* The same metrics as PzPostAction: only the colour changes, so a tap never
    moves the buttons beside it. */
-WlPostActionOn {
+PzPostActionOn {
     color: var(--brand);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -1215,7 +1215,7 @@ WlPostActionOn {
     margin: 0;
 }
 
-WlSheetRow {
+PzSheetRow {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -1226,11 +1226,11 @@ WlSheetRow {
     border-bottom: 1px solid var(--line);
 }
 
-WlSheetRow.pressed {
+PzSheetRow.pressed {
     background-color: var(--surface-alt);
 }
 
-WlSheetCancel {
+PzSheetCancel {
     color: var(--brand);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -1240,7 +1240,7 @@ WlSheetCancel {
     margin: 1mm 0 0 0;
 }
 
-WlPostScore {
+PzPostScore {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -1249,7 +1249,7 @@ WlPostScore {
     margin: 0;
 }
 
-WlTag {
+PzTag {
     color: var(--brand);
     background-color: var(--brand-tint);
     border-radius: var(--radius-small);
@@ -1259,7 +1259,7 @@ WlTag {
     margin: 0.6mm 1mm 0.6mm 0;
 }
 
-WlPostLink {
+PzPostLink {
     color: var(--brand);
     background-color: var(--surface-alt);
     border-radius: var(--radius-small);
@@ -1270,14 +1270,14 @@ WlPostLink {
     margin: 0.8mm 0 0.8mm 0;
 }
 
-WlMedia {
+PzMedia {
     background-color: var(--surface-alt);
     border-radius: var(--radius-small);
     padding: 0;
     margin: 1mm 0 1mm 0;
 }
 
-WlPlay {
+PzPlay {
     color: var(--brand);
     background-color: var(--surface-alt);
     border-radius: var(--radius-small);
@@ -1288,13 +1288,13 @@ WlPlay {
     margin: 1mm 0 1mm 0;
 }
 
-WlGridCell {
+PzGridCell {
     background-color: var(--surface-alt);
     padding: 0;
     margin: 0.4mm;
 }
 
-WlThumbText {
+PzThumbText {
     color: var(--text);
     font-family: "native:MainRegular";
     font-size: 2.5mm;
@@ -1303,14 +1303,14 @@ WlThumbText {
     background-color: var(--surface-alt);
 }
 
-WlComment {
+PzComment {
     background-color: transparent;
     padding: 1.4mm 0 0.6mm 0;
     margin: 0;
 }
 
 /* A reply, set in under its parent with a line down its side. */
-WlThread {
+PzThread {
     background-color: transparent;
     border-left: 0.5mm solid var(--line);
     padding: 0 0 0 2.4mm;
@@ -1318,7 +1318,7 @@ WlThread {
 }
 
 /* Live activity and the level bar (the home screen's second pane). */
-WlXp {
+PzXp {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -1327,26 +1327,26 @@ WlXp {
     margin: 0;
 }
 
-WlSide {
+PzSide {
     background-color: var(--surface-alt);
     border-left: 1px solid var(--line);
     padding: 0;
     margin: 0;
 }
 
-WlActivity {
+PzActivity {
     background-color: transparent;
     padding: 0;
     margin: 0;
 }
 
-WlActivityHead {
+PzActivityHead {
     background-color: transparent;
     padding: 3mm 3mm 1.5mm 3mm;
     margin: 0;
 }
 
-WlActivityTitle {
+PzActivityTitle {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -1355,7 +1355,7 @@ WlActivityTitle {
     margin: 0;
 }
 
-WlActivityScore {
+PzActivityScore {
     color: var(--text-muted);
     background-color: transparent;
     font-size: 2.3mm;
@@ -1363,21 +1363,21 @@ WlActivityScore {
     margin: 0;
 }
 
-WlActivityRow {
+PzActivityRow {
     background-color: var(--surface);
     border-radius: var(--radius);
     padding: 2mm 2.4mm 2mm 2.4mm;
     margin: 0.8mm 2.4mm 0.8mm 2.4mm;
 }
 
-WlActivityChip {
+PzActivityChip {
     background: cn1-pill-border;
     background-color: var(--surface);
     padding: 1.6mm 3mm 1.6mm 1.6mm;
     margin: 0 4mm 1.2mm 4mm;
 }
 
-WlActivityBadge {
+PzActivityBadge {
     color: #ffffff;
     background: cn1-pill-border;
     background-color: #e11d48;
@@ -1385,7 +1385,7 @@ WlActivityBadge {
     margin: 0;
 }
 
-WlActivityText {
+PzActivityText {
     color: var(--text);
     background-color: transparent;
     font-size: 2.6mm;
@@ -1393,7 +1393,7 @@ WlActivityText {
     margin: 0;
 }
 
-WlActivityXp {
+PzActivityXp {
     color: #16a34a;
     background-color: transparent;
     font-family: "native:MainBold";
@@ -1402,14 +1402,14 @@ WlActivityXp {
     margin: 0;
 }
 
-WlBubble {
+PzBubble {
     background-color: var(--surface-alt);
     border-radius: var(--radius);
     padding: 1.8mm 2.8mm 2mm 2.8mm;
     margin: 0;
 }
 
-WlBubbleName {
+PzBubbleName {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -1418,7 +1418,7 @@ WlBubbleName {
     margin: 0;
 }
 
-WlBubbleText {
+PzBubbleText {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -1427,13 +1427,13 @@ WlBubbleText {
     margin: 0;
 }
 
-WlBubbleActions {
+PzBubbleActions {
     background-color: transparent;
     padding: 0 0 0 2mm;
     margin: 0;
 }
 
-WlBubbleMeta {
+PzBubbleMeta {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -1442,7 +1442,7 @@ WlBubbleMeta {
     margin: 0;
 }
 
-WlBubbleLink {
+PzBubbleLink {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -1451,12 +1451,12 @@ WlBubbleLink {
     margin: 0;
 }
 
-WlBubbleLink.pressed {
+PzBubbleLink.pressed {
     color: var(--brand);
     background-color: transparent;
 }
 
-WlReposted {
+PzReposted {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -1466,20 +1466,20 @@ WlReposted {
 }
 
 /* The conversation under a post in a feed. */
-WlTalk {
+PzTalk {
     background-color: transparent;
     border-top: 1px solid var(--line);
     padding: 1.6mm 0 0.4mm 0;
     margin: 0.6mm 0 0 0;
 }
 
-WlSnippet {
+PzSnippet {
     background-color: transparent;
     padding: 0.4mm 0 0.4mm 0;
     margin: 0;
 }
 
-WlSnippetName {
+PzSnippetName {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -1488,7 +1488,7 @@ WlSnippetName {
     margin: 0;
 }
 
-WlSnippetText {
+PzSnippetText {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -1497,7 +1497,7 @@ WlSnippetText {
     margin: 0;
 }
 
-WlTalkMore {
+PzTalkMore {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -1507,7 +1507,7 @@ WlTalkMore {
     margin: 0;
 }
 
-WlTalkField {
+PzTalkField {
     color: var(--text-muted);
     background-color: var(--surface-alt);
     border-radius: 4mm;
@@ -1520,192 +1520,192 @@ WlTalkField {
 
 
 @media (prefers-color-scheme: dark) {
-    WlForm { background-color: var(--surface-dark); }
-    WlPage { background-color: var(--surface-dark); }
-    WlHero { background-color: var(--brand-dark); }
-    WlHeroTitle { color: var(--brand-contrast-dark); }
-    WlHeroText { color: var(--brand-contrast-dark); }
-    WlHeroIcon { color: var(--brand-contrast-dark); }
-    WlCard { background-color: var(--surface-dark); }
-    WlPanel { background-color: var(--surface-alt-dark); }
-    WlTitle { color: var(--text-dark); }
-    WlHeading { color: var(--text-dark); }
-    WlText { color: var(--text-dark); }
-    WlMuted { color: var(--text-muted-dark); }
-    WlLabel { color: var(--text-muted-dark); }
-    WlError { color: var(--danger-dark); }
-    WlNotice { color: var(--text-dark); background-color: var(--surface-alt-dark); }
-    WlPrimary { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
-    WlPrimary.pressed { background-color: var(--brand-pressed-dark); }
-    WlPrimary.disabled { color: var(--text-muted-dark); background-color: var(--surface-press-dark); }
-    WlSecondary { color: var(--text-dark); background-color: var(--surface-alt-dark); }
-    WlSecondary.pressed { background-color: var(--surface-press-dark); }
-    WlDanger { color: var(--danger-dark); background-color: var(--danger-tint-dark); }
-    WlDanger.pressed { background-color: var(--surface-press-dark); }
-    WlLink { color: var(--brand-dark); }
-    WlLink.pressed { color: var(--brand-pressed-dark); background-color: var(--brand-tint-dark); }
-    WlMapButton { background: cn1-round-border; color: var(--text-dark); background-color: var(--surface-dark); }
-    WlMapButton.pressed { background: cn1-round-border; background-color: var(--surface-alt-dark); }
-    WlBarButton { background: cn1-round-border; color: var(--text-dark); background-color: var(--surface-dark); }
-    WlBarButton.pressed { background: cn1-round-border; background-color: var(--surface-alt-dark); }
-    WlField { color: var(--text-dark); background-color: var(--surface-alt-dark); }
-    WlFieldHint { color: var(--text-muted-dark); }
-    WlRow { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
-    WlRow.pressed { background-color: var(--surface-alt-dark); }
-    WlRowIcon { color: var(--text-muted-dark); }
-    WlRowTitle { color: var(--text-dark); }
-    WlRowDetail { color: var(--text-muted-dark); }
-    WlBadge { background: cn1-pill-border; color: var(--text-muted-dark); background-color: var(--surface-alt-dark); }
-    WlBadgeGood { background: cn1-pill-border; color: var(--success-dark); background-color: var(--success-tint-dark); }
-    WlBadgeWarn { background: cn1-pill-border; color: var(--warning-dark); background-color: var(--warning-tint-dark); }
-    WlBadgeBad { background: cn1-pill-border; color: var(--danger-dark); background-color: var(--danger-tint-dark); }
-    WlStat { background-color: var(--surface-alt-dark); }
-    WlStatValue { color: var(--text-dark); }
-    WlStatLabel { color: var(--text-muted-dark); }
+    PzForm { background-color: var(--surface-dark); }
+    PzPage { background-color: var(--surface-dark); }
+    PzHero { background-color: var(--brand-dark); }
+    PzHeroTitle { color: var(--brand-contrast-dark); }
+    PzHeroText { color: var(--brand-contrast-dark); }
+    PzHeroIcon { color: var(--brand-contrast-dark); }
+    PzCard { background-color: var(--surface-dark); }
+    PzPanel { background-color: var(--surface-alt-dark); }
+    PzTitle { color: var(--text-dark); }
+    PzHeading { color: var(--text-dark); }
+    PzText { color: var(--text-dark); }
+    PzMuted { color: var(--text-muted-dark); }
+    PzLabel { color: var(--text-muted-dark); }
+    PzError { color: var(--danger-dark); }
+    PzNotice { color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    PzPrimary { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
+    PzPrimary.pressed { background-color: var(--brand-pressed-dark); }
+    PzPrimary.disabled { color: var(--text-muted-dark); background-color: var(--surface-press-dark); }
+    PzSecondary { color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    PzSecondary.pressed { background-color: var(--surface-press-dark); }
+    PzDanger { color: var(--danger-dark); background-color: var(--danger-tint-dark); }
+    PzDanger.pressed { background-color: var(--surface-press-dark); }
+    PzLink { color: var(--brand-dark); }
+    PzLink.pressed { color: var(--brand-pressed-dark); background-color: var(--brand-tint-dark); }
+    PzMapButton { background: cn1-round-border; color: var(--text-dark); background-color: var(--surface-dark); }
+    PzMapButton.pressed { background: cn1-round-border; background-color: var(--surface-alt-dark); }
+    PzBarButton { background: cn1-round-border; color: var(--text-dark); background-color: var(--surface-dark); }
+    PzBarButton.pressed { background: cn1-round-border; background-color: var(--surface-alt-dark); }
+    PzField { color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    PzFieldHint { color: var(--text-muted-dark); }
+    PzRow { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    PzRow.pressed { background-color: var(--surface-alt-dark); }
+    PzRowIcon { color: var(--text-muted-dark); }
+    PzRowTitle { color: var(--text-dark); }
+    PzRowDetail { color: var(--text-muted-dark); }
+    PzBadge { background: cn1-pill-border; color: var(--text-muted-dark); background-color: var(--surface-alt-dark); }
+    PzBadgeGood { background: cn1-pill-border; color: var(--success-dark); background-color: var(--success-tint-dark); }
+    PzBadgeWarn { background: cn1-pill-border; color: var(--warning-dark); background-color: var(--warning-tint-dark); }
+    PzBadgeBad { background: cn1-pill-border; color: var(--danger-dark); background-color: var(--danger-tint-dark); }
+    PzStat { background-color: var(--surface-alt-dark); }
+    PzStatValue { color: var(--text-dark); }
+    PzStatLabel { color: var(--text-muted-dark); }
     StatusBar { background-color: var(--surface-dark); }
     Toolbar { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
     Title { color: var(--text-dark); }
     TitleCommand { color: var(--text-dark); }
     BackCommand { color: var(--text-dark); }
-    WlChip { background: cn1-pill-border; color: var(--text-dark); background-color: var(--surface-alt-dark); }
-    WlMenu { background-color: var(--surface-dark); }
-    WlMenuTop { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
-    WlMenuName { color: var(--text-dark); }
-    WlMenuDetail { color: var(--text-muted-dark); }
-    WlModeBadge { background: cn1-pill-border; color: var(--brand-dark); background-color: var(--brand-tint-dark); }
-    WlMenuLabel { color: var(--text-muted-dark); }
-    WlMenuItem { color: var(--text-dark); }
-    WlMenuItem.pressed { background-color: var(--surface-alt-dark); }
-    WlMenuBottom { border-top: 1px solid var(--line-dark); }
-    WlHomeBar { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
-    WlHomeBrand { color: var(--brand-dark); }
-    WlBadgeShelf { background-color: var(--surface-alt-dark); }
-    WlBadgeTitle { color: var(--text-dark); }
-    WlBadgeName { color: var(--text-dark); }
-    WlBadgeNameLocked { color: var(--text-muted-dark); }
-    WlUnread { background-color: var(--danger-dark); }
-    WlSection { color: var(--text-dark); }
-    WlSegments { background-color: var(--surface-alt-dark); }
-    WlSegment { color: var(--text-muted-dark); }
-    WlSegment.selected { color: var(--text-dark); background-color: var(--surface-press-dark); }
-    WlSegment.pressed { color: var(--text-dark); background-color: var(--surface-press-dark); }
-    WlList { background-color: var(--surface-dark); }
-    WlFactLabel { color: var(--text-muted-dark); }
-    WlFactValue { color: var(--text-dark); }
-    WlBannerIcon { background: cn1-round-border; color: var(--brand-dark); background-color: var(--brand-tint-dark); }
-    WlBannerIconBad { background: cn1-round-border; color: var(--danger-dark); background-color: var(--danger-tint-dark); }
-    WlBannerTitle { color: var(--text-dark); }
-    WlBannerText { color: var(--text-muted-dark); }
-    WlTile { background-color: var(--surface-dark); border: 1px solid var(--line-dark); }
-    WlChart { color: var(--brand-dark); }
-    WlChartPeak { color: var(--brand-pressed-dark); }
-    WlChartGrid { color: var(--line-dark); }
-    WlChartAxis { color: var(--text-muted-dark); }
-    WlChartValue { color: var(--text-dark); }
-    WlMeter { color: var(--brand-dark); }
-    WlAlert { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
-    WlAlert.pressed { background-color: var(--surface-press-dark); }
-    WlSide { background-color: var(--surface-alt-dark); border-right: 1px solid var(--line-dark); }
-    WlSideName { color: var(--text-dark); }
-    WlSideDetail { color: var(--text-muted-dark); }
-    WlSideLabel { color: var(--text-muted-dark); }
-    WlSideItem { color: var(--text-dark); }
-    WlSideItem.pressed { background-color: var(--line-dark); }
-    WlSidePicked { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
-    WlMaster { background-color: var(--surface-dark); border-right: 1px solid var(--line-dark); }
-    WlPaneBar { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
-    WlPaneTitle { color: var(--text-dark); }
-    WlRowPicked { background-color: var(--surface-alt-dark); }
-    WlSecondary.disabled, WlDanger.disabled, WlLink.disabled { color: var(--line-strong-dark); }
-    WlField.selected { background-color: var(--brand-tint-dark); }
-    WlField.disabled { color: var(--text-muted-dark); }
+    PzChip { background: cn1-pill-border; color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    PzMenu { background-color: var(--surface-dark); }
+    PzMenuTop { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    PzMenuName { color: var(--text-dark); }
+    PzMenuDetail { color: var(--text-muted-dark); }
+    PzModeBadge { background: cn1-pill-border; color: var(--brand-dark); background-color: var(--brand-tint-dark); }
+    PzMenuLabel { color: var(--text-muted-dark); }
+    PzMenuItem { color: var(--text-dark); }
+    PzMenuItem.pressed { background-color: var(--surface-alt-dark); }
+    PzMenuBottom { border-top: 1px solid var(--line-dark); }
+    PzHomeBar { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    PzHomeBrand { color: var(--brand-dark); }
+    PzBadgeShelf { background-color: var(--surface-alt-dark); }
+    PzBadgeTitle { color: var(--text-dark); }
+    PzBadgeName { color: var(--text-dark); }
+    PzBadgeNameLocked { color: var(--text-muted-dark); }
+    PzUnread { background-color: var(--danger-dark); }
+    PzSection { color: var(--text-dark); }
+    PzSegments { background-color: var(--surface-alt-dark); }
+    PzSegment { color: var(--text-muted-dark); }
+    PzSegment.selected { color: var(--text-dark); background-color: var(--surface-press-dark); }
+    PzSegment.pressed { color: var(--text-dark); background-color: var(--surface-press-dark); }
+    PzList { background-color: var(--surface-dark); }
+    PzFactLabel { color: var(--text-muted-dark); }
+    PzFactValue { color: var(--text-dark); }
+    PzBannerIcon { background: cn1-round-border; color: var(--brand-dark); background-color: var(--brand-tint-dark); }
+    PzBannerIconBad { background: cn1-round-border; color: var(--danger-dark); background-color: var(--danger-tint-dark); }
+    PzBannerTitle { color: var(--text-dark); }
+    PzBannerText { color: var(--text-muted-dark); }
+    PzTile { background-color: var(--surface-dark); border: 1px solid var(--line-dark); }
+    PzChart { color: var(--brand-dark); }
+    PzChartPeak { color: var(--brand-pressed-dark); }
+    PzChartGrid { color: var(--line-dark); }
+    PzChartAxis { color: var(--text-muted-dark); }
+    PzChartValue { color: var(--text-dark); }
+    PzMeter { color: var(--brand-dark); }
+    PzAlert { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
+    PzAlert.pressed { background-color: var(--surface-press-dark); }
+    PzSide { background-color: var(--surface-alt-dark); border-right: 1px solid var(--line-dark); }
+    PzSideName { color: var(--text-dark); }
+    PzSideDetail { color: var(--text-muted-dark); }
+    PzSideLabel { color: var(--text-muted-dark); }
+    PzSideItem { color: var(--text-dark); }
+    PzSideItem.pressed { background-color: var(--line-dark); }
+    PzSidePicked { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
+    PzMaster { background-color: var(--surface-dark); border-right: 1px solid var(--line-dark); }
+    PzPaneBar { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    PzPaneTitle { color: var(--text-dark); }
+    PzRowPicked { background-color: var(--surface-alt-dark); }
+    PzSecondary.disabled, PzDanger.disabled, PzLink.disabled { color: var(--line-strong-dark); }
+    PzField.selected { background-color: var(--brand-tint-dark); }
+    PzField.disabled { color: var(--text-muted-dark); }
     Switch { color: #ffffff; background-color: var(--line-strong-dark); }
     Switch.selected { color: #ffffff; background-color: var(--brand-dark); }
     Switch.disabled { color: var(--text-muted-dark); background-color: var(--line-dark); }
-    WlSegment.disabled { color: var(--line-strong-dark); }
-    WlSkeleton { color: var(--surface-alt-dark); }
+    PzSegment.disabled { color: var(--line-strong-dark); }
+    PzSkeleton { color: var(--surface-alt-dark); }
     PullToRefresh { color: var(--text-muted-dark); }
     ToastBar { background-color: var(--text-dark); }
     ToastBarMessage { color: var(--surface-dark); }
-    WlDeskForm { background-color: var(--window-bg-color-dark); }
-    WlDeskPage { background-color: var(--window-bg-color-dark); }
-    WlDeskList { background-color: var(--view-bg-color-dark); }
-    WlDeskMaster { background-color: var(--view-bg-color-dark); border-right: 1px solid #3a3a3a; }
-    WlDeskHomeBar { background-color: var(--headerbar-bg-color-dark); border-bottom: 1px solid #3a3a3a; }
-    WlDeskPaneBar { background-color: var(--window-bg-color-dark); border-bottom: 1px solid #3a3a3a; }
-    WlDeskPaneTitle { color: var(--text-color-dark); }
-    WlDeskSide { background-color: var(--headerbar-bg-color-dark); border-right: 1px solid #3a3a3a; }
-    WlDeskSideName { color: var(--text-color-dark); }
-    WlDeskSideDetail { color: var(--text-secondary-color-dark); }
-    WlDeskSideLabel { color: var(--text-secondary-color-dark); }
-    WlDeskSideItem { color: var(--text-color-dark); }
-    WlDeskSideItem.pressed { background-color: var(--separator-color-dark); }
-    WlDeskSidePicked { color: var(--accent-fg-color-dark); background-color: var(--accent-color-dark); }
-    WlDeskDanger { color: var(--danger-dark); }
-    WlDeskRow { border-bottom: 1px solid #3a3a3a; }
-    WlDeskRow.pressed { background-color: var(--separator-color-dark); }
-    WlDeskRowPicked { background-color: var(--separator-color-dark); border-bottom: 1px solid #3a3a3a; }
-    WlDeskAlert { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
-    WlDeskAlert.pressed { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
-    WlDeskRowIcon { color: var(--text-secondary-color-dark); }
-    WlDeskRowTitle { color: var(--text-color-dark); }
-    WlDeskRowDetail { color: var(--text-secondary-color-dark); }
-    WlDeskSection { color: var(--text-color-dark); }
-    WlDeskTitle { color: var(--text-color-dark); }
-    WlDeskHeading { color: var(--text-color-dark); }
-    WlDeskText { color: var(--text-color-dark); }
-    WlDeskMuted { color: var(--text-secondary-color-dark); }
-    WlDeskLabel { color: var(--text-secondary-color-dark); }
-    WlDeskError { color: var(--danger-dark); }
-    WlDeskNotice { color: var(--text-color-dark); }
-    WlDeskFactLabel { color: var(--text-secondary-color-dark); }
-    WlDeskFactValue { color: var(--text-color-dark); }
-    WlDeskBannerIcon { color: var(--text-secondary-color-dark); }
-    WlDeskBannerTitle { color: var(--text-color-dark); }
-    WlDeskBannerText { color: var(--text-secondary-color-dark); }
-    WlDeskStatValue { color: var(--text-color-dark); }
-    WlDeskStatLabel { color: var(--text-secondary-color-dark); }
-    WlDeskChartValue { color: var(--text-color-dark); }
-    WlDeskChartAxis { color: var(--text-secondary-color-dark); }
-    WlPost { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
-    WlPostCard { background-color: var(--surface-dark); border: 1px solid var(--line-dark); }
-    WlPostTitle { color: var(--text-dark); }
-    WlPostText { color: var(--text-dark); }
-    WlTile { background-color: var(--surface-dark); border: 1px solid var(--line-dark); }
-    WlTileText { color: var(--text-dark); }
-    WlTileName { color: var(--text-dark); }
-    WlTileMeta { color: var(--text-muted-dark); }
-    WlPostAction { color: var(--text-muted-dark); }
-    WlPostAction.pressed { color: var(--brand-dark); }
-    WlPostActionOn { color: var(--brand-dark); }
-    WlPostScore { color: var(--text-dark); }
-    WlSheetRow { color: var(--text-dark); border-bottom: 1px solid var(--line-dark); }
-    WlSheetRow.pressed { background-color: var(--surface-alt-dark); }
-    WlSheetCancel { color: var(--brand-dark); }
-    WlTag { color: var(--brand-dark); background-color: var(--brand-tint-dark); }
-    WlPostLink { color: var(--brand-dark); background-color: var(--surface-alt-dark); }
-    WlMedia { background-color: var(--surface-alt-dark); }
-    WlPlay { color: var(--brand-dark); background-color: var(--surface-alt-dark); }
-    WlGridCell { background-color: var(--surface-alt-dark); }
-    WlThumbText { color: var(--text-dark); background-color: var(--surface-alt-dark); }
-    WlThread { border-left: 0.5mm solid var(--line-dark); }
-    WlXp { color: var(--text-dark); }
-    WlSide { background-color: var(--surface-alt-dark); border-left: 1px solid var(--line-dark); }
-    WlActivityTitle { color: var(--text-dark); }
-    WlActivityScore { color: var(--text-muted-dark); }
-    WlActivityRow { background-color: var(--surface-dark); }
-    WlActivityChip { background: cn1-pill-border; background-color: var(--surface-dark); }
-    WlActivityText { color: var(--text-dark); }
-    WlBubble { background-color: var(--surface-alt-dark); }
-    WlBubbleName { color: var(--text-dark); }
-    WlBubbleText { color: var(--text-dark); }
-    WlBubbleMeta { color: var(--text-muted-dark); }
-    WlBubbleLink { color: var(--text-muted-dark); }
-    WlBubbleLink.pressed { color: var(--brand-dark); }
-    WlReposted { color: var(--text-muted-dark); }
-    WlTalk { border-top: 1px solid var(--line-dark); }
-    WlSnippetName { color: var(--text-dark); }
-    WlSnippetText { color: var(--text-dark); }
-    WlTalkMore { color: var(--text-muted-dark); }
-    WlTalkField { color: var(--text-muted-dark); background-color: var(--surface-alt-dark); }
+    PzDeskForm { background-color: var(--window-bg-color-dark); }
+    PzDeskPage { background-color: var(--window-bg-color-dark); }
+    PzDeskList { background-color: var(--view-bg-color-dark); }
+    PzDeskMaster { background-color: var(--view-bg-color-dark); border-right: 1px solid #3a3a3a; }
+    PzDeskHomeBar { background-color: var(--headerbar-bg-color-dark); border-bottom: 1px solid #3a3a3a; }
+    PzDeskPaneBar { background-color: var(--window-bg-color-dark); border-bottom: 1px solid #3a3a3a; }
+    PzDeskPaneTitle { color: var(--text-color-dark); }
+    PzDeskSide { background-color: var(--headerbar-bg-color-dark); border-right: 1px solid #3a3a3a; }
+    PzDeskSideName { color: var(--text-color-dark); }
+    PzDeskSideDetail { color: var(--text-secondary-color-dark); }
+    PzDeskSideLabel { color: var(--text-secondary-color-dark); }
+    PzDeskSideItem { color: var(--text-color-dark); }
+    PzDeskSideItem.pressed { background-color: var(--separator-color-dark); }
+    PzDeskSidePicked { color: var(--accent-fg-color-dark); background-color: var(--accent-color-dark); }
+    PzDeskDanger { color: var(--danger-dark); }
+    PzDeskRow { border-bottom: 1px solid #3a3a3a; }
+    PzDeskRow.pressed { background-color: var(--separator-color-dark); }
+    PzDeskRowPicked { background-color: var(--separator-color-dark); border-bottom: 1px solid #3a3a3a; }
+    PzDeskAlert { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
+    PzDeskAlert.pressed { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
+    PzDeskRowIcon { color: var(--text-secondary-color-dark); }
+    PzDeskRowTitle { color: var(--text-color-dark); }
+    PzDeskRowDetail { color: var(--text-secondary-color-dark); }
+    PzDeskSection { color: var(--text-color-dark); }
+    PzDeskTitle { color: var(--text-color-dark); }
+    PzDeskHeading { color: var(--text-color-dark); }
+    PzDeskText { color: var(--text-color-dark); }
+    PzDeskMuted { color: var(--text-secondary-color-dark); }
+    PzDeskLabel { color: var(--text-secondary-color-dark); }
+    PzDeskError { color: var(--danger-dark); }
+    PzDeskNotice { color: var(--text-color-dark); }
+    PzDeskFactLabel { color: var(--text-secondary-color-dark); }
+    PzDeskFactValue { color: var(--text-color-dark); }
+    PzDeskBannerIcon { color: var(--text-secondary-color-dark); }
+    PzDeskBannerTitle { color: var(--text-color-dark); }
+    PzDeskBannerText { color: var(--text-secondary-color-dark); }
+    PzDeskStatValue { color: var(--text-color-dark); }
+    PzDeskStatLabel { color: var(--text-secondary-color-dark); }
+    PzDeskChartValue { color: var(--text-color-dark); }
+    PzDeskChartAxis { color: var(--text-secondary-color-dark); }
+    PzPost { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    PzPostCard { background-color: var(--surface-dark); border: 1px solid var(--line-dark); }
+    PzPostTitle { color: var(--text-dark); }
+    PzPostText { color: var(--text-dark); }
+    PzTile { background-color: var(--surface-dark); border: 1px solid var(--line-dark); }
+    PzTileText { color: var(--text-dark); }
+    PzTileName { color: var(--text-dark); }
+    PzTileMeta { color: var(--text-muted-dark); }
+    PzPostAction { color: var(--text-muted-dark); }
+    PzPostAction.pressed { color: var(--brand-dark); }
+    PzPostActionOn { color: var(--brand-dark); }
+    PzPostScore { color: var(--text-dark); }
+    PzSheetRow { color: var(--text-dark); border-bottom: 1px solid var(--line-dark); }
+    PzSheetRow.pressed { background-color: var(--surface-alt-dark); }
+    PzSheetCancel { color: var(--brand-dark); }
+    PzTag { color: var(--brand-dark); background-color: var(--brand-tint-dark); }
+    PzPostLink { color: var(--brand-dark); background-color: var(--surface-alt-dark); }
+    PzMedia { background-color: var(--surface-alt-dark); }
+    PzPlay { color: var(--brand-dark); background-color: var(--surface-alt-dark); }
+    PzGridCell { background-color: var(--surface-alt-dark); }
+    PzThumbText { color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    PzThread { border-left: 0.5mm solid var(--line-dark); }
+    PzXp { color: var(--text-dark); }
+    PzSide { background-color: var(--surface-alt-dark); border-left: 1px solid var(--line-dark); }
+    PzActivityTitle { color: var(--text-dark); }
+    PzActivityScore { color: var(--text-muted-dark); }
+    PzActivityRow { background-color: var(--surface-dark); }
+    PzActivityChip { background: cn1-pill-border; background-color: var(--surface-dark); }
+    PzActivityText { color: var(--text-dark); }
+    PzBubble { background-color: var(--surface-alt-dark); }
+    PzBubbleName { color: var(--text-dark); }
+    PzBubbleText { color: var(--text-dark); }
+    PzBubbleMeta { color: var(--text-muted-dark); }
+    PzBubbleLink { color: var(--text-muted-dark); }
+    PzBubbleLink.pressed { color: var(--brand-dark); }
+    PzReposted { color: var(--text-muted-dark); }
+    PzTalk { border-top: 1px solid var(--line-dark); }
+    PzSnippetName { color: var(--text-dark); }
+    PzSnippetText { color: var(--text-dark); }
+    PzTalkMore { color: var(--text-muted-dark); }
+    PzTalkField { color: var(--text-muted-dark); background-color: var(--surface-alt-dark); }
 }

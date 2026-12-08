@@ -630,10 +630,19 @@ public class Posts {
             row.setState(Access.DELETED);
             comments.save(row);
             counters.commented(row.getPostId(), -1);
+            answersChanged(row.getPostId());
         }
         List<PostComment> one = new ArrayList<PostComment>();
         one.add(row);
         return views.comments(one).get(0);
+    }
+
+    /// Purges a post's answers from the CDN, which keeps them a few minutes
+    /// under the post's key: a removed answer must not outlive its removal.
+    public void answersChanged(String postId) {
+        List<String> keys = new ArrayList<String>();
+        keys.add(FeedCaching.key(postId));
+        purger.purge(keys);
     }
 
     // ---- reports ----

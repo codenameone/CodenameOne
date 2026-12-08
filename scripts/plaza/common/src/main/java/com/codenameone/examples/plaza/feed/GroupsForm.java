@@ -43,7 +43,7 @@ public final class GroupsForm {
         form = Ui.form(Network.groupName(), "Groups");
         Ui.back(form, previous);
         Container top = new Container(BoxLayout.y());
-        top.setUIID("WlPage");
+        top.setUIID("PzPage");
         top.add(Ui.secondary("New", "new-group", e -> create()));
         form.add(BorderLayout.NORTH, top);
         form.add(BorderLayout.CENTER, list);

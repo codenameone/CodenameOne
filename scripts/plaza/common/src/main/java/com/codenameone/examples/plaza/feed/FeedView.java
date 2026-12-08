@@ -303,7 +303,7 @@ public final class FeedView implements PostView.Host {
     /// A square of a grid: the first picture, or the start of the text.
     private Component thumb(final PostDto post, int side) {
         Container cell = new Container(BoxLayout.y());
-        cell.setUIID("WlGridCell");
+        cell.setUIID("PzGridCell");
         MediaDto picture = post.media() == null || post.media().isEmpty() ? null : post.media().get(0);
         if (picture != null && !"video".equals(picture.kind())) {
             MediaDto square = new MediaDto(picture.id(), picture.kind(), picture.contentType(), 1, 1,
@@ -312,7 +312,7 @@ public final class FeedView implements PostView.Host {
         } else {
             String text = post.title() != null && post.title().length() > 0 ? post.title()
                     : post.text() == null ? "" : post.text();
-            cell.add(Ui.text(text.length() > 90 ? text.substring(0, 90) + "..." : text, "WlThumbText"));
+            cell.add(Ui.text(text.length() > 90 ? text.substring(0, 90) + "..." : text, "PzThumbText"));
         }
         return Ui.tap(wrap(cell), "thumb-" + post.id(), e -> Links.post(post));
     }

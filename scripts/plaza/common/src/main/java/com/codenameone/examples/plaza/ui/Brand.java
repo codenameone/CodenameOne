@@ -32,23 +32,23 @@ import java.util.Hashtable;
 public final class Brand {
     /// Styles whose background is the brand colour.
     private static final String[] FILLED = {
-        "WlHero", "WlPrimary", "WlSidePicked", "Switch.sel#"
+        "PzHero", "PzPrimary", "PzSidePicked", "Switch.sel#"
     };
 
     /// Styles whose text or icon is the brand colour.
     private static final String[] INKED = {
-        "WlLink", "WlBannerIcon", "WlChart", "WlMeter",
-        "WlModeBadge", "WlPostActionOn", "WlTag", "WlPostLink", "WlPlay",
-        "WlPostAction.press#"
+        "PzLink", "PzBannerIcon", "PzChart", "PzMeter",
+        "PzModeBadge", "PzPostActionOn", "PzTag", "PzPostLink", "PzPlay",
+        "PzPostAction.press#"
     };
 
     /// Styles whose background is a pale tint of the brand colour.
     private static final String[] TINTED = {
-        "WlBannerIcon", "WlModeBadge", "WlTag", "WlOptionPicked", "WlField.sel#", "WlLink.press#"
+        "PzBannerIcon", "PzModeBadge", "PzTag", "PzField.sel#", "PzLink.press#"
     };
 
     /// Styles that darken when pressed.
-    private static final String[] PRESSED = {"WlPrimary.press#"};
+    private static final String[] PRESSED = {"PzPrimary.press#"};
 
     private static int applied = -1;
 
@@ -71,8 +71,8 @@ public final class Brand {
         // which a new background colour does not reach.
         int tint = mix(primary, 0xffffff, 0.9f);
         int darkTint = mix(primary, 0x000000, 0.75f);
-        round(props, "WlBannerIcon.", tint, darkTint, false);
-        round(props, "WlModeBadge.", tint, darkTint, true);
+        round(props, "PzBannerIcon.", tint, darkTint, false);
+        round(props, "PzModeBadge.", tint, darkTint, true);
         UIManager.getInstance().addThemeProps(props);
         return true;
     }

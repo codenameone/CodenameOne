@@ -51,11 +51,11 @@ public final class PeopleForm {
         form = Ui.form(title, name);
         Ui.back(form, previous);
         Container top = new Container(BoxLayout.y());
-        top.setUIID("WlPage");
+        top.setUIID("PzPage");
         if (search) {
             final TextField field = new TextField("", Lang.tr("Search people, or #tags"), 24, TextField.ANY);
-            field.setUIID("WlField");
-            field.getHintLabel().setUIID("WlFieldHint");
+            field.setUIID("PzField");
+            field.getHintLabel().setUIID("PzFieldHint");
             field.setName("search");
             field.addDataChangedListener((type, index) -> find(field.getText().trim()));
             field.addActionListener(e -> {

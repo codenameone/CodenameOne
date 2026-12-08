@@ -94,7 +94,7 @@ public final class PostView extends Container {
         // the words are a short caption under it, in a smaller face. At full
         // size they broke a word a line beside a column of padding.
         tile = mode == Mode.CARD && width <= CN.convertToPixels(40f);
-        setUIID(tile ? "WlTile" : mode == Mode.CARD ? "WlPostCard" : "WlPost");
+        setUIID(tile ? "PzTile" : mode == Mode.CARD ? "PzPostCard" : "PzPost");
         NetworkDto shape = settings();
         if (mode == Mode.CARD && shape != null && shape.cornerRadius() > 0) {
             // The network's corner radius, in sixths of a millimetre.
@@ -107,7 +107,7 @@ public final class PostView extends Container {
             media(width);
         }
         if (post.title() != null && post.title().length() > 0) {
-            add(Ui.text(post.title(), "WlPostTitle"));
+            add(Ui.text(post.title(), "PzPostTitle"));
         }
         if (post.text() != null && post.text().length() > 0) {
             String shown = post.text();
@@ -115,7 +115,7 @@ public final class PostView extends Container {
             if (mode != Mode.DETAIL && shown.length() > excerpt) {
                 shown = shown.substring(0, excerpt) + "...";
             }
-            SpanLabel text = Ui.text(shown, tile ? "WlTileText" : "WlPostText");
+            SpanLabel text = Ui.text(shown, tile ? "PzTileText" : "PzPostText");
             text.setShouldLocalize(false);
             if (mode == Mode.DETAIL) {
                 add(text);
@@ -135,7 +135,7 @@ public final class PostView extends Container {
             add(link(post.link()));
         }
         if (post.repostOf() != null && post.repostOf().length() > 0) {
-            Label repost = Ui.label("Reposted", "WlMuted");
+            Label repost = Ui.label("Reposted", "PzMuted");
             Ui.icon(repost, FontImage.MATERIAL_REPEAT, 3f);
             add(repost);
         }
@@ -143,7 +143,7 @@ public final class PostView extends Container {
             media(width);
         }
         add(bar);
-        bar.setUIID("WlPostBar");
+        bar.setUIID("PzPostBar");
         bar();
         if (mode == Mode.CARD && width > CN.convertToPixels(40f) || mode == Mode.ROW) {
             add(talk);
@@ -187,7 +187,7 @@ public final class PostView extends Container {
         }
         talked = count;
         talk.removeAll();
-        talk.setUIID("WlTalk");
+        talk.setUIID("PzTalk");
         if (count > 0) {
             final Container lines = new Container(BoxLayout.y());
             talk.add(lines);
@@ -210,7 +210,7 @@ public final class PostView extends Container {
             if (count > 2) {
                 Button all = Ui.link(Lang.tr("View all {0} answers", String.valueOf(count)), "answers-" + post.id(),
                         e -> Links.post(post));
-                all.setUIID("WlTalkMore");
+                all.setUIID("PzTalkMore");
                 talk.add(all);
             }
         }
@@ -218,7 +218,7 @@ public final class PostView extends Container {
         if (me != null) {
             Avatar mine = new Avatar(me.displayName() == null ? me.username() : me.displayName(), null);
             mine.setSize(6f);
-            Button write = new Button(Lang.tr("Add an answer..."), "WlTalkField");
+            Button write = new Button(Lang.tr("Add an answer..."), "PzTalkField");
             write.setName("answer-" + post.id());
             write.addActionListener(e -> PostForm.show(CN.getCurrentForm(), post, true));
             Container row = new Container(new BorderLayout());
@@ -235,12 +235,12 @@ public final class PostView extends Container {
             text = text.substring(0, 120) + "...";
         }
         Container row = new Container(new BorderLayout());
-        row.setUIID("WlSnippet");
-        Button who = new Button(c.authorName() == null ? "" : c.authorName(), "WlSnippetName");
+        row.setUIID("PzSnippet");
+        Button who = new Button(c.authorName() == null ? "" : c.authorName(), "PzSnippetName");
         who.setShouldLocalize(false);
         who.addActionListener(e -> Links.person(c.author()));
         row.add(BorderLayout.WEST, who);
-        SpanLabel words = Ui.text(text, "WlSnippetText");
+        SpanLabel words = Ui.text(text, "PzSnippetText");
         words.setShouldLocalize(false);
         // The words open the whole conversation; the name opens the person.
         Container open = new Container(new BorderLayout());
@@ -256,7 +256,7 @@ public final class PostView extends Container {
     /// Names who reposted this post into the feed, above it; nothing for null.
     public PostView repostedBy(String name) {
         if (name != null) {
-            Label line = new Label(Lang.tr("{0} reposted", name), "WlReposted");
+            Label line = new Label(Lang.tr("{0} reposted", name), "PzReposted");
             line.setShouldLocalize(false);
             Ui.icon(line, FontImage.MATERIAL_REPEAT, 3f);
             addComponent(0, line);
@@ -281,7 +281,7 @@ public final class PostView extends Container {
             bar.add(action(FontImage.MATERIAL_ARROW_UPWARD, null, "up", PostCache.reacted(id, "up"),
                     () -> react("up")));
             CountsDto counts = PostCache.counts(id);
-            Label score = new Label(String.valueOf(counts == null ? 0 : counts.score()), "WlPostScore");
+            Label score = new Label(String.valueOf(counts == null ? 0 : counts.score()), "PzPostScore");
             score.setShouldLocalize(false);
             score.setName("score-" + id);
             bar.add(score);
@@ -327,6 +327,11 @@ public final class PostView extends Container {
                     "save", saved, () -> react("save")));
         }
         bar.revalidate();
+        // A recount rebuilds the buttons of a bar whose size does not change,
+        // and the form's pass then skips it: lay the new buttons out here, or
+        // they keep a size of nothing and the bar goes blank.
+        bar.layoutContainer();
+        bar.repaint();
         if (talked >= 0) {
             talk();
         }
@@ -351,7 +356,7 @@ public final class PostView extends Container {
     }
 
     private Button action(char icon, String count, String name, boolean on, final Runnable run) {
-        Button button = new Button(count == null ? "" : count, on ? "WlPostActionOn" : "WlPostAction");
+        Button button = new Button(count == null ? "" : count, on ? "PzPostActionOn" : "PzPostAction");
         button.setShouldLocalize(false);
         button.setName(name + "-" + post.id());
         if (on) {
@@ -528,16 +533,16 @@ public final class PostView extends Container {
         Container who = new Container(new BorderLayout());
         who.add(BorderLayout.WEST, avatar());
         Container lines = new Container(BoxLayout.y());
-        Label name = new Label(post.authorName() == null ? "" : post.authorName(), "WlRowTitle");
+        Label name = new Label(post.authorName() == null ? "" : post.authorName(), "PzRowTitle");
         name.setShouldLocalize(false);
         lines.add(name);
-        Label when = new Label(ago(post.createdAt()), "WlMuted");
+        Label when = new Label(ago(post.createdAt()), "PzMuted");
         when.setShouldLocalize(false);
         lines.add(when);
         if (tile) {
             // The full-size face left a tile's name one letter wide.
-            name.setUIID("WlTileName");
-            when.setUIID("WlTileMeta");
+            name.setUIID("PzTileName");
+            when.setUIID("PzTileMeta");
         }
         who.add(BorderLayout.CENTER, lines);
         Ui.tap(who, "author-" + post.id(), e -> Links.person(post.author()));
@@ -657,7 +662,7 @@ public final class PostView extends Container {
             return;
         }
         seen.add(mark + name);
-        Button chip = new Button(mark + name, "WlTag");
+        Button chip = new Button(mark + name, "PzTag");
         chip.setShouldLocalize(false);
         chip.setName("tag-" + mark + name);
         chip.getAllStyles().setFgColor(Network.color(settings().primaryColor(), Network.primary()));
@@ -681,7 +686,7 @@ public final class PostView extends Container {
         if (slash > 0) {
             host = host.substring(0, slash);
         }
-        Button button = new Button(host, "WlPostLink");
+        Button button = new Button(host, "PzPostLink");
         button.setShouldLocalize(false);
         Ui.icon(button, FontImage.MATERIAL_LINK, 3.4f);
         button.addActionListener(e -> {
@@ -713,7 +718,7 @@ public final class PostView extends Container {
                 : width * 3 / 4;
         height = Math.max(width / 4, Math.min(height, width * maxPct / 100));
         if ("video".equals(media.kind())) {
-            Button play = new Button("Play video", "WlPlay");
+            Button play = new Button("Play video", "PzPlay");
             Ui.icon(play, FontImage.MATERIAL_PLAY_CIRCLE_FILLED, 6f);
             play.setName("play-" + media.id());
             play.addActionListener(e -> CN.execute(url(media)));
@@ -783,7 +788,7 @@ public final class PostView extends Container {
                 return super.animate();
             }
         };
-        scaled.setUIID("WlMedia");
+        scaled.setUIID("PzMedia");
         scaled.setName("media-" + owner);
         scaled.setBackgroundType(Style.BACKGROUND_IMAGE_SCALED_FILL);
         if (tap == null) {

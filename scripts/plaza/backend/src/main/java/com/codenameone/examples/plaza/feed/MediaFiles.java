@@ -51,10 +51,12 @@ public class MediaFiles {
             throw new ResponseStatusException(404, "No such media");
         }
         return new HttpServer.Response(200, row.getContentType(), bytes)
-                // The id is the digest of the bytes, so the URL is unguessable
-                // and its answer never changes. The CDN keeps it for a year and
-                // a takedown purges it by its key; a browser keeps it a day, so
-                // a taken-down picture does not outlive the purge for long.
+                // The id is the digest of the bytes, so its answer never
+                // changes. The CDN keeps it for a year and hiding a post purges
+                // it by its key; a browser keeps it a day. The bytes stay
+                // here and the URL still answers: whoever has the picture can
+                // compute its digest, so a takedown that must make it
+                // unreachable deletes the blob as well.
                 .header("Cache-Control", "public, max-age=86400, s-maxage=31536000")
                 .header("Surrogate-Key", com.codenameone.examples.plaza.web.FeedCaching.mediaKey(id))
                 .header("Cache-Tag", com.codenameone.examples.plaza.web.FeedCaching.mediaKey(id))

@@ -73,7 +73,7 @@ class WebPagesTest {
         assertTrue(html.contains("Hello from the web feed"), feed.getStatus() + " " + html.substring(0, Math.min(600, html.length())));
         assertTrue(html.contains("/web/theme.css"));
         assertEquals(FeedCaching.HEAD, feed.getHeader("Cache-Control"));
-        assertEquals("Cookie", feed.getHeader("Vary"));
+        assertEquals("Cookie, HX-Request", feed.getHeader("Vary"));
         // The same bytes for every visitor: no session, no token, no form.
         assertNull(feed.getCookie("CN1SESSION"));
         assertTrue(html.indexOf("_csrf") < 0, "a shared page carries a CSRF token");
@@ -94,7 +94,7 @@ class WebPagesTest {
         assertEquals(200, visitor.getStatus());
         assertTrue(visitor.getContentAsString().contains("A post with a thread"));
         assertTrue(visitor.getContentAsString().contains("First comment here"));
-        assertEquals(FeedCaching.BODIES, visitor.getHeader("Cache-Control"));
+        assertEquals(FeedCaching.HEAD, visitor.getHeader("Cache-Control"));
         assertEquals(404, page("/web/p/no-such-post", null).getStatus());
     }
 

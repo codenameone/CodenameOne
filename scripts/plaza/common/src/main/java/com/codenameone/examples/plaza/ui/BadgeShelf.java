@@ -91,7 +91,7 @@ public final class BadgeShelf extends Container {
 
     public BadgeShelf(List<Badge> badges, final boolean mine) {
         super(new BorderLayout());
-        setUIID("WlBadgeShelf");
+        setUIID("PzBadgeShelf");
         setName("badges");
         this.badges = badges;
         faces = new Image[badges.size()];
@@ -104,7 +104,7 @@ public final class BadgeShelf extends Container {
                 count++;
             }
         }
-        Label title = new Label(count + " of " + badges.size() + " badges", "WlBadgeTitle");
+        Label title = new Label(count + " of " + badges.size() + " badges", "PzBadgeTitle");
         title.setShouldLocalize(false);
         add(BorderLayout.NORTH, title);
         final RenderView view = new RenderView(new Coins());
@@ -123,7 +123,7 @@ public final class BadgeShelf extends Container {
         add(BorderLayout.CENTER, stage);
         Container names = new Container(new GridLayout(1, badges.size()));
         for (Badge b : badges) {
-            Label name = new Label(b.name, b.earned ? "WlBadgeName" : "WlBadgeNameLocked");
+            Label name = new Label(b.name, b.earned ? "PzBadgeName" : "PzBadgeNameLocked");
             name.setShouldLocalize(false);
             names.add(name);
         }

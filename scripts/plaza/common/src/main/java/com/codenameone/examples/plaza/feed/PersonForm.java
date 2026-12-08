@@ -43,7 +43,7 @@ public final class PersonForm {
         this.username = username;
         form = Ui.form("Profile", "Person");
         Ui.back(form, previous);
-        head.setUIID("WlPage");
+        head.setUIID("PzPage");
     }
 
     public static void show(Form previous, String username) {
@@ -64,7 +64,7 @@ public final class PersonForm {
         head.removeAll();
         head.add(Ui.person(card.displayName(), card.username(), null));
         if (card.bio() != null && card.bio().length() > 0) {
-            head.add(Ui.text(card.bio(), "WlText"));
+            head.add(Ui.text(card.bio(), "PzText"));
         }
         if (card.website() != null && card.website().length() > 0) {
             final String site = card.website();

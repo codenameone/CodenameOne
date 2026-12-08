@@ -50,13 +50,13 @@ public final class ActivityPane {
     private int shared;
 
     public ActivityPane() {
-        pane.setUIID("WlActivity");
+        pane.setUIID("PzActivity");
         pane.setName("activity");
         Container head = new Container(BoxLayout.y());
-        head.setUIID("WlActivityHead");
-        Label title = new Label(Lang.tr("Live activity"), "WlActivityTitle");
+        head.setUIID("PzActivityHead");
+        Label title = new Label(Lang.tr("Live activity"), "PzActivityTitle");
         head.add(title);
-        score = new Label("", "WlActivityScore");
+        score = new Label("", "PzActivityScore");
         score.setShouldLocalize(false);
         score.setName("activity-score");
         head.add(score);
@@ -139,20 +139,20 @@ public final class ActivityPane {
 
     private static Container row(String who, char icon, int colour, String said, int points) {
         Container row = new Container(new BorderLayout());
-        row.setUIID("WlActivityRow");
+        row.setUIID("PzActivityRow");
         Avatar face = Ui.avatar(who);
         face.setSize(6.4f);
         Container faceBox = new Container(new com.codename1.ui.layouts.LayeredLayout());
         faceBox.add(face);
-        Label badge = new Label("", "WlActivityBadge");
+        Label badge = new Label("", "PzActivityBadge");
         badge.getAllStyles().setBgColor(colour);
         FontImage.setMaterialIcon(badge, icon, 2.2f);
         faceBox.add(badge);
         ((com.codename1.ui.layouts.LayeredLayout) faceBox.getLayout()).setInsets(badge, "auto 0 0 auto");
         row.add(BorderLayout.WEST, faceBox);
-        com.codename1.components.SpanLabel text = Ui.text(said, "WlActivityText");
+        com.codename1.components.SpanLabel text = Ui.text(said, "PzActivityText");
         text.setShouldLocalize(false);
-        Label plus = new Label("+" + points + " XP", "WlActivityXp");
+        Label plus = new Label("+" + points + " XP", "PzActivityXp");
         plus.setShouldLocalize(false);
         // The points go under the words, not beside them: beside, the two
         // competed for one line and a long notice was cut off under the badge.
@@ -176,7 +176,7 @@ public final class ActivityPane {
             layer.getAllStyles().setPaddingTop(26);
         }
         final Container chip = row(who, icon, colour, said, points);
-        chip.setUIID("WlActivityChip");
+        chip.setUIID("PzActivityChip");
         chip.setName("activity-chip");
         layer.add(chip);
         chip.setY(-chip.getPreferredH() * 2);

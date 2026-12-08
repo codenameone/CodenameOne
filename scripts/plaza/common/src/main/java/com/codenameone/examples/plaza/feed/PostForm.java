@@ -52,7 +52,7 @@ public final class PostForm {
     private final PostDto post;
     private final Container answers = new Container(BoxLayout.y());
     private final TextField field;
-    private final Label replying = Ui.label("", "WlMuted");
+    private final Label replying = Ui.label("", "PzMuted");
     private String parent = "";
     private Button sendButton;
     private Container replyBar;
@@ -74,12 +74,12 @@ public final class PostForm {
         }
         host.add(BorderLayout.CENTER, page);
         field = new TextField("", Lang.tr("Write an answer"), 40, TextField.ANY);
-        field.setUIID("WlField");
-        field.getHintLabel().setUIID("WlFieldHint");
+        field.setUIID("PzField");
+        field.getHintLabel().setUIID("PzFieldHint");
         field.setName("answer");
         if (Network.comments()) {
             Container write = new Container(new BorderLayout());
-            write.setUIID("WlHomeBar");
+            write.setUIID("PzHomeBar");
             replying.setHidden(true);
             replying.setName("replying");
             replying.setShouldLocalize(false);
@@ -93,7 +93,7 @@ public final class PostForm {
                 face.setSize(7f);
                 write.add(BorderLayout.WEST, FlowLayout.encloseCenterMiddle(face));
             }
-            Button cancel = new Button("", "WlBubbleLink");
+            Button cancel = new Button("", "PzBubbleLink");
             Ui.icon(cancel, FontImage.MATERIAL_CLOSE, 3f);
             cancel.setName("cancel-reply");
             cancel.addActionListener(e -> {
@@ -174,7 +174,7 @@ public final class PostForm {
                 answers.add(row);
             } else {
                 Container wrap = new Container(new BorderLayout());
-                wrap.setUIID("WlThread");
+                wrap.setUIID("PzThread");
                 wrap.getAllStyles().setMarginLeft(com.codename1.ui.CN.convertToPixels(3.4f * (indent - 1)));
                 wrap.add(BorderLayout.CENTER, row);
                 answers.add(wrap);
@@ -222,7 +222,7 @@ public final class PostForm {
     /// the bubble, the age and what may be done with it under it.
     private Container bubble(final CommentDto comment, NetworkDto network, UserDto me, boolean staff) {
         Container row = new Container(new BorderLayout());
-        row.setUIID("WlComment");
+        row.setUIID("PzComment");
         row.setName("comment-" + comment.id());
         com.codename1.components.Avatar face = Ui.avatar(comment.authorName());
         face.setSize(7.4f);
@@ -231,28 +231,28 @@ public final class PostForm {
         Ui.tap(faceBox, "commenter-" + comment.id(), e -> Links.person(comment.author()));
         row.add(BorderLayout.WEST, faceBox);
         Container bubble = new Container(BoxLayout.y());
-        bubble.setUIID("WlBubble");
-        Label who = new Label(comment.authorName() == null ? "" : comment.authorName(), "WlBubbleName");
+        bubble.setUIID("PzBubble");
+        Label who = new Label(comment.authorName() == null ? "" : comment.authorName(), "PzBubbleName");
         who.setShouldLocalize(false);
         bubble.add(who);
-        com.codename1.components.SpanLabel words = Ui.text(comment.text(), "WlBubbleText");
+        com.codename1.components.SpanLabel words = Ui.text(comment.text(), "PzBubbleText");
         words.setShouldLocalize(false);
         bubble.add(words);
         Container body = new Container(BoxLayout.y());
         body.add(bubble);
         Container actions = new Container(new FlowLayout());
-        actions.setUIID("WlBubbleActions");
-        Label when = new Label(PostView.ago(comment.createdAt()), "WlBubbleMeta");
+        actions.setUIID("PzBubbleActions");
+        Label when = new Label(PostView.ago(comment.createdAt()), "PzBubbleMeta");
         when.setShouldLocalize(false);
         actions.add(when);
         if (Network.threaded() && comment.depth() < network.commentDepth()) {
-            Button reply = new Button(Lang.tr("Reply"), "WlBubbleLink");
+            Button reply = new Button(Lang.tr("Reply"), "PzBubbleLink");
             reply.setName("reply-" + comment.id());
             reply.addActionListener(e -> reply(comment));
             actions.add(reply);
         }
         if (me != null && (me.username().equals(comment.author()) || staff)) {
-            Button delete = new Button(Lang.tr("Delete"), "WlBubbleLink");
+            Button delete = new Button(Lang.tr("Delete"), "PzBubbleLink");
             delete.setName("delete-" + comment.id());
             delete.addActionListener(e -> Api.post().removeComment(comment.id(),
                     Net.to(gone -> load(), Ui::fail)));

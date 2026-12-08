@@ -53,7 +53,7 @@ public final class ProfileForm {
                 TextArea.URL);
         website.setText(profile == null ? "" : nonNull(profile.website()));
 
-        final SpanLabel error = Ui.text("", "WlError");
+        final SpanLabel error = Ui.text("", "PzError");
         error.setName("error");
         final Button save = Ui.primary("Save", "submit", null);
         save.addActionListener(e -> {

@@ -67,7 +67,7 @@ public final class SettingsForm {
                 e -> ProfileForm.show(form, () -> show(previous))));
         account.add(Ui.row(FontImage.MATERIAL_PHONE, user.phone(),
                 user.phoneVerified() ? null : "Needed before you can post",
-                user.phoneVerified() ? Ui.badge("Verified", "WlBadgeGood")
+                user.phoneVerified() ? Ui.badge("Verified", "PzBadgeGood")
                         : Ui.link("Verify", "verify",
                                 e -> VerifyPhoneForm.show(() -> show(previous)))));
         account.add(Ui.tap(Ui.row(FontImage.MATERIAL_LOCK, "Password",
@@ -93,19 +93,19 @@ public final class SettingsForm {
 
         Ui.section(page, "Appearance");
         Container look = group();
-        look.add(Ui.label("Language", "WlLabel"));
+        look.add(Ui.label("Language", "PzLabel"));
         String speaking = Lang.current();
         for (int iter = 0; iter < Lang.CODES.length; iter++) {
             final String code = Lang.CODES[iter];
-            Label tick = new Label("", "WlRowIcon");
+            Label tick = new Label("", "PzRowIcon");
             if (code.equals(speaking)) {
                 Ui.icon(tick, FontImage.MATERIAL_CHECK, 3.4f);
             }
             Container row = new Container(new BorderLayout());
-            row.setUIID("WlRow");
+            row.setUIID("PzRow");
             // A language is called what its speakers call it, whatever
             // language the rest of the screen is in.
-            row.add(BorderLayout.CENTER, Ui.plain(Lang.name(code), "WlRowTitle"));
+            row.add(BorderLayout.CENTER, Ui.plain(Lang.name(code), "PzRowTitle"));
             row.add(BorderLayout.EAST, tick);
             look.add(Ui.tap(row, "language-" + code, e -> {
                 boolean other = !code.equals(Lang.current());
@@ -116,7 +116,7 @@ public final class SettingsForm {
                 again(previous);
             }));
         }
-        look.add(Ui.label("Theme", "WlLabel"));
+        look.add(Ui.label("Theme", "PzLabel"));
         look.add(Ui.choice("theme", new String[] {"System", "Light", "Dark"},
                 new String[] {Prefs.THEME_SYSTEM, Prefs.THEME_LIGHT, Prefs.THEME_DARK},
                 Prefs.theme(), value -> {
@@ -186,13 +186,13 @@ public final class SettingsForm {
 
     static Container group() {
         Container group = new Container(BoxLayout.y());
-        group.setUIID("WlGroup");
+        group.setUIID("PzGroup");
         return group;
     }
 
     /// The mark at the end of a row that leads somewhere.
     static Label chevron() {
-        Label chevron = new Label("", "WlRowIcon");
+        Label chevron = new Label("", "PzRowIcon");
         Ui.icon(chevron, FontImage.MATERIAL_CHEVRON_RIGHT, 3.4f);
         return chevron;
     }
@@ -209,7 +209,7 @@ public final class SettingsForm {
                 "At least 8 characters", TextArea.PASSWORD);
         final TextField again = Ui.field(page, "New password, again", "again", "",
                 TextArea.PASSWORD);
-        final SpanLabel error = Ui.text("", "WlError");
+        final SpanLabel error = Ui.text("", "PzError");
         error.setName("error");
         final Button save = Ui.primary("Change password", "submit", null);
         save.addActionListener(e -> {
@@ -245,12 +245,12 @@ public final class SettingsForm {
         page.add(Ui.banner(FontImage.MATERIAL_DELETE_FOREVER, "Delete your account?",
                 "Your sign-in, your profile, your posts and your settings are removed "
                 + "for good.",
-                "WlBannerIconBad"));
+                "PzBannerIconBad"));
         // Asked for again, as changing the password asks: being signed in is
         // what a borrowed phone is, too, and the server refuses without it.
         final TextField password = Ui.field(page, "Current password", "password", "",
                 TextArea.PASSWORD);
-        final SpanLabel error = Ui.text("", "WlError");
+        final SpanLabel error = Ui.text("", "PzError");
         error.setName("error");
         page.add(error);
         final Button go = Ui.danger("Delete my account", "confirmDelete", null);
@@ -273,9 +273,9 @@ public final class SettingsForm {
         Form form = Ui.form(title, "Legal");
         Ui.back(form, previous);
         Container page = Ui.page();
-        page.add(Ui.text(text, "WlText"));
+        page.add(Ui.text(text, "PzText"));
         if (more != null) {
-            page.add(Ui.text(more, "WlText"));
+            page.add(Ui.text(more, "PzText"));
         }
         form.add(BorderLayout.CENTER, page);
         form.show();

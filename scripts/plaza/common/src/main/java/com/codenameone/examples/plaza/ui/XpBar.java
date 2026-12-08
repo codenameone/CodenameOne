@@ -48,7 +48,7 @@ public final class XpBar extends Component implements Xp.Listener {
     private long glowing;
 
     public XpBar() {
-        setUIID("WlXp");
+        setUIID("PzXp");
         setName("xp");
     }
 

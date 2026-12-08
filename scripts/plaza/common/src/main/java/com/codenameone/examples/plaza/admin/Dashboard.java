@@ -79,7 +79,7 @@ final class Dashboard extends LiveChannel.Adapter {
             // Not Ui.page(): that keeps to a column, and this is the one page
             // that is meant to use the width.
             page = new Container(BoxLayout.y());
-            page.setUIID("WlPage");
+            page.setUIID("PzPage");
             page.setScrollableY(true);
             page.setScrollVisible(false);
         } else {
@@ -244,13 +244,13 @@ final class Dashboard extends LiveChannel.Adapter {
         String to = Lang.tr("Today");
         column[next++ % columns].add(tile("Posts", String.valueOf(written), "seriesPosts",
                 Lang.tr("{0} comments", String.valueOf(commented)),
-                Chart.of("Wl", "chartPosts", posts, from, to)));
+                Chart.of("Pz", "chartPosts", posts, from, to)));
         column[next++ % columns].add(tile("Reactions", String.valueOf(reacted),
                 "seriesReactions", Lang.tr("{0} new accounts", String.valueOf(joined)),
-                Chart.of("Wl", "chartReactions", reactions, from, to)));
+                Chart.of("Pz", "chartReactions", reactions, from, to)));
         column[next++ % columns].add(tile("New accounts", String.valueOf(joined),
                 "seriesNewUsers", "People who signed up",
-                Chart.of("Wl", "chartNewUsers", joiners, from, to)));
+                Chart.of("Pz", "chartNewUsers", joiners, from, to)));
         if (columns == 1) {
             series.add(rates);
         }
@@ -262,13 +262,13 @@ final class Dashboard extends LiveChannel.Adapter {
             hourly[iter] = value == null ? 0 : value.intValue();
         }
         column[next++ % columns].add(tile("Posts by hour", null, null,
-                "The busy hours, in UTC", Chart.of("Wl", "chartHours", hourly, "00:00", "23:00")));
+                "The busy hours, in UTC", Chart.of("Pz", "chartHours", hourly, "00:00", "23:00")));
         refresh();
     }
 
     /// Something that wants the admin's attention, as a button that goes to it.
     private static Button alert(char icon, String text, String name, final Runnable go) {
-        Button alert = new Button("", "WlAlert");
+        Button alert = new Button("", "PzAlert");
         alert.setShouldLocalize(false);
         alert.setText(text);
         alert.setName(name);
@@ -279,8 +279,8 @@ final class Dashboard extends LiveChannel.Adapter {
 
     private static Container box(String title) {
         Container box = new Container(BoxLayout.y());
-        box.setUIID("WlTile");
-        box.add(Ui.label(title, "WlStatLabel"));
+        box.setUIID("PzTile");
+        box.add(Ui.label(title, "PzStatLabel"));
         return box;
     }
 
@@ -289,11 +289,11 @@ final class Dashboard extends LiveChannel.Adapter {
             Container chart) {
         Container tile = box(title);
         if (value != null) {
-            Label total = Ui.plain(value, "WlChartValue");
+            Label total = Ui.plain(value, "PzChartValue");
             total.setName(name);
             tile.add(total);
         }
-        tile.add(Ui.plain(Lang.tr(detail), "WlMuted"));
+        tile.add(Ui.plain(Lang.tr(detail), "PzMuted"));
         tile.add(chart);
         return tile;
     }

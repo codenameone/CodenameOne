@@ -91,7 +91,7 @@ public class FeedForm implements Nav.Home {
                 folded();
             }
         };
-        form.setUIID("WlForm");
+        form.setUIID("PzForm");
         form.setName("Feed");
         Ui.watch(form);
         form.getToolbar().hideToolbar();
@@ -100,7 +100,7 @@ public class FeedForm implements Nav.Home {
         menu = new Menu(form, Nav.FEED);
         body.add(BorderLayout.CENTER, Ui.empty(FontImage.MATERIAL_DYNAMIC_FEED, "Loading", null));
         Container screen = new Container(new BorderLayout());
-        screen.setUIID("WlForm");
+        screen.setUIID("PzForm");
         screen.setSafeArea(true);
         // A desktop window or a tablet always has room for both panes; a phone
         // has it only when it unfolds.
@@ -112,7 +112,7 @@ public class FeedForm implements Nav.Home {
         fold.setFoldAnimationDuration(650);
         Container panes = new Container(fold);
         panes.setName("panes");
-        side.setUIID("WlSide");
+        side.setUIID("PzSide");
         side.setName("side");
         side.add(BorderLayout.CENTER, activity.view());
         center.add(BorderLayout.CENTER, body);
@@ -295,21 +295,21 @@ public class FeedForm implements Nav.Home {
         // centred under them. The unread count is drawn on the bell itself, so
         // it never pushes the bell aside as it comes and goes.
         Container title = new Container(new BorderLayout());
-        title.setUIID("WlHomeTitle");
+        title.setUIID("PzHomeTitle");
         title.add(BorderLayout.WEST, menu.flatButton());
-        Label brand = new Label(network.name() == null ? "" : network.name(), "WlHomeBrand");
+        Label brand = new Label(network.name() == null ? "" : network.name(), "PzHomeBrand");
         brand.setShouldLocalize(false);
         brand.getAllStyles().setFgColor(Network.primary());
         title.add(BorderLayout.CENTER, brand);
         bell = Ui.flat(FontImage.MATERIAL_NOTIFICATIONS_NONE, "notifications",
                 e -> NotificationsForm.show(form));
-        bell.setBadgeUIID("WlUnread");
+        bell.setBadgeUIID("PzUnread");
         title.add(BorderLayout.EAST, bell);
         Container choices = Ui.choice("feeds", labels.toArray(new String[0]), values.toArray(new String[0]),
                 feed, value -> show(value));
-        choices.setUIID("WlFeedTabs");
+        choices.setUIID("PzFeedTabs");
         Container top = BoxLayout.encloseY(title, FlowLayout.encloseCenter(new com.codenameone.examples.plaza.ui.XpBar()));
-        top.setUIID("WlHomeBar");
+        top.setUIID("PzHomeBar");
         if (values.size() > 1) {
             top.add(FlowLayout.encloseCenter(choices));
         }

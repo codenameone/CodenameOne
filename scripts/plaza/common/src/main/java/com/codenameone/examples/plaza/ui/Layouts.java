@@ -65,17 +65,17 @@ public final class Layouts {
     private static final Map<String, String> DESKTOP = new HashMap<String, String>();
 
     static {
-        String[] dressed = {"WlForm", "WlPage", "WlList", "WlPrimary", "WlSecondary", "WlDanger",
-            "WlLink", "WlField", "WlFieldHint", "WlRow", "WlRowPicked", "WlRowIcon", "WlRowTitle",
-            "WlRowDetail", "WlSection", "WlHeading", "WlText", "WlMuted", "WlLabel",
-            "WlTitle", "WlError", "WlNotice", "WlPanel", "WlFact", "WlFactLabel", "WlFactValue",
-            "WlTile", "WlStat", "WlStatValue",
-            "WlStatLabel", "WlChartValue", "WlChartAxis", "WlBannerIcon",
-            "WlBannerTitle", "WlBannerText", "WlAlert", "WlSide", "WlSideItem", "WlSidePicked",
-            "WlSideLabel", "WlSideName", "WlSideDetail", "WlPaneBar", "WlPaneTitle", "WlMaster",
-            "WlBarButton", "WlHomeBar"};
+        String[] dressed = {"PzForm", "PzPage", "PzList", "PzPrimary", "PzSecondary", "PzDanger",
+            "PzLink", "PzField", "PzFieldHint", "PzRow", "PzRowPicked", "PzRowIcon", "PzRowTitle",
+            "PzRowDetail", "PzSection", "PzHeading", "PzText", "PzMuted", "PzLabel",
+            "PzTitle", "PzError", "PzNotice", "PzPanel", "PzFact", "PzFactLabel", "PzFactValue",
+            "PzTile", "PzStat", "PzStatValue",
+            "PzStatLabel", "PzChartValue", "PzChartAxis", "PzBannerIcon",
+            "PzBannerTitle", "PzBannerText", "PzAlert", "PzSide", "PzSideItem", "PzSidePicked",
+            "PzSideLabel", "PzSideName", "PzSideDetail", "PzPaneBar", "PzPaneTitle", "PzMaster",
+            "PzBarButton", "PzHomeBar"};
         for (int iter = 0; iter < dressed.length; iter++) {
-            DESKTOP.put(dressed[iter], "WlDesk" + dressed[iter].substring(2));
+            DESKTOP.put(dressed[iter], "PzDesk" + dressed[iter].substring(2));
         }
     }
 

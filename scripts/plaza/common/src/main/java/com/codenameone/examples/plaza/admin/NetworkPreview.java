@@ -57,8 +57,8 @@ final class NetworkPreview {
             Container grid = new Container(new GridLayout(2, 2));
             for (PostDto post : samples) {
                 Container cell = new Container(BoxLayout.y());
-                cell.setUIID("WlGridCell");
-                cell.add(Ui.text(post.text(), "WlThumbText"));
+                cell.setUIID("PzGridCell");
+                cell.add(Ui.text(post.text(), "PzThumbText"));
                 grid.add(cell);
             }
             posts.add(grid);

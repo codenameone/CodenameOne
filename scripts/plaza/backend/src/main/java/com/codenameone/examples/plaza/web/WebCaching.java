@@ -41,12 +41,21 @@ public class WebCaching implements HandlerInterceptor {
             response.header("Cache-Control", FeedCaching.MINE);
             return;
         }
-        response.header("Vary", "Cookie");
-        response.header("Cache-Control", policy(target, Viewer.name().length() > 0,
-                System.currentTimeMillis()));
+        // A "load more" request asks for the same URL as the page and gets
+        // only the cards: the header it sends must key the cache too, or a
+        // visitor opening the link could be handed the bare fragment.
+        response.header("Vary", "Cookie, HX-Request");
+        response.header("Cache-Control", policy(target, Viewer.name().length() > 0));
+        // A post's own page holds its text, so a takedown must reach it: it
+        // carries the same purge key as the post's body in the API.
+        String post = postId(target);
+        if (post != null) {
+            response.header("Surrogate-Key", FeedCaching.key(post));
+            response.header("Cache-Tag", FeedCaching.key(post));
+        }
     }
 
-    static String policy(String target, boolean signedIn, long now) {
+    static String policy(String target, boolean signedIn) {
         int question = target.indexOf('?');
         String path = question < 0 ? target : target.substring(0, question);
         if (path.startsWith(WebSecurity.SIGN_IN)) {
@@ -55,23 +64,27 @@ public class WebCaching implements HandlerInterceptor {
         if (signedIn) {
             return FeedCaching.PERSONAL;
         }
-        if (path.startsWith("/web/hot")) {
-            return FeedCaching.RANKED;
+        // Every visitor page shows posts' text: the latest posts, a tag, hot,
+        // a profile, a group, and a post -- whose page, for a repost, shows the
+        // original, which a purge of the repost's key does not reach. So every
+        // one is kept only as long as the newest page; the purge key a post's
+        // own page carries clears it sooner still.
+        return FeedCaching.HEAD;
+    }
+
+    /// The post a `/web/p/<id>` page shows, or null for any other page.
+    static String postId(String target) {
+        if (!target.startsWith("/web/p/")) {
+            return null;
         }
-        if (path.startsWith("/web/p/")) {
-            return FeedCaching.BODIES;
+        int end = target.length();
+        for (int iter = 7; iter < target.length(); iter++) {
+            char c = target.charAt(iter);
+            if (c == '?' || c == '/' || c == '#') {
+                end = iter;
+                break;
+            }
         }
-        if (path.startsWith("/web/u/") || path.startsWith("/web/g/")) {
-            return FeedCaching.SETTINGS;
-        }
-        // The latest posts and a tag: an old page never changes, the newest
-        // one changes all the time.
-        String before = null;
-        int at = target.indexOf("before=");
-        if (at > 0) {
-            int end = target.indexOf('&', at);
-            before = target.substring(at + 7, end < 0 ? target.length() : end);
-        }
-        return FeedCaching.settled(before, now) ? FeedCaching.NEVER_CHANGES : FeedCaching.HEAD;
+        return end > 7 ? target.substring(7, end) : null;
     }
 }

@@ -62,7 +62,7 @@ public final class NotificationsForm {
         for (final NotificationDto notice : found) {
             String who = notice.actorName() == null ? "" : notice.actorName();
             String text = notice.text() != null && notice.text().length() > 0 ? notice.text() : sentence(notice.kind(), who);
-            Label when = new Label(PostView.ago(notice.createdAt()), "WlMuted");
+            Label when = new Label(PostView.ago(notice.createdAt()), "PzMuted");
             when.setShouldLocalize(false);
             Container row = Ui.row(icon(notice.kind()), who.length() == 0 ? text : who, who.length() == 0 ? "" : text, when);
             list.add(Ui.tap(row, "notice-" + notice.id(), e -> {

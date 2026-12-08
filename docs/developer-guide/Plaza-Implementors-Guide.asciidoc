@@ -40,13 +40,13 @@ include::../../scripts/plaza/backend/src/main/java/com/codenameone/examples/plaz
 
 === One home screen for every shape
 
-`FeedForm` puts the feed and a side pane in one `FoldLayout` (see <<foldable-devices>>). The feed is the primary pane and `ActivityPane`, the live activity list, the secondary one. A tablet or a desktop window always shows both. A phone shows the side pane when its hinge separates the screen, or when it is unfolded flat and wider than it is tall, which is how a book-style foldable reports itself. While the pane is hidden it's also excluded from focus and taps.
+`FeedForm` puts the feed and a side pane in one `FoldLayout` (see <<foldable-devices>>). The feed is the primary pane and `ActivityPane`, the live activity list, the secondary one. A tablet or a desktop window always shows both. A phone shows the side pane when its hinge separates the screen, or when it lies unfolded flat in landscape, which is how a book-style foldable reports itself. While the pane is hidden it's also excluded from focus and taps.
 
 `FeedForm.openBeside` is the one decision about where a post opens. With the side pane on screen, `PostForm.embed` builds the post and its answers inside it; otherwise `PostForm.show` opens a screen of its own. Notices, the feed and the activity list all go through it, so a tap opens the conversation beside the feed on a wide screen and on top of it on a narrow one.
 
 === Live activity
 
-The live channel carries three frames: `notification`, for one member; `report`, for the staff; and `network`, for everyone after a publish. A frame says what changed and no more, and the app reads the details from the API, so a client that missed a frame is put right by its next read. A notice that arrives updates the bell's count and the feed's counters. On a wide screen it's added to the activity pane, otherwise it shows as a chip under the level bar for a few seconds, and only on the home screen.
+The live channel carries three frames: `notification`, for one member; `report`, for the staff; and `network`, for everyone when the administrator publishes. A frame says what changed and no more, and the app reads the details from the API, so a client that missed a frame is put right by its next read. A notice that arrives updates the bell's count and the feed's counters. On a wide screen it's added to the activity pane, otherwise it shows as a chip under the level bar for a few seconds, and only on the home screen.
 
 `Xp` keeps the member's points on the device and `XpBar` draws them. Points come from the member's own acts and from notices about their posts, so the bar moves while the demo crowd is busy.
 
@@ -54,11 +54,11 @@ The live channel carries three frames: `notification`, for one member; `report`,
 
 === Reposts
 
-A repost is a post of its own whose `repostOf` names the original, so it pages, caches and is deleted like any other. The app draws it as the original under a line naming who reposted it, and fetches originals that aren't in its cache before it shows the page. Fan-out sends a repost to the reposter's followers but not into the original author's inbox: that author already has the post, and the repost reaches them as a notice instead.
+A repost is a post of its own whose `repostOf` names the original, so it pages, caches and is deleted like any other. The app draws it as the original under a line naming who reposted it, and fetches originals that aren't in its cache before it shows the page. Fan-out sends a repost to the followers of whoever reposted it but not into the original author's inbox: that author already has the post, and the repost reaches them as a notice instead.
 
 === Media
 
-An upload is stored under the SHA-256 of its bytes, through the `BlobStore` interface. `MediaFiles` serves it at `/api/media/<digest>` with a year in the CDN and a day in the browser, because the URL can never answer different bytes. It still carries a surrogate key, so taking a picture down purges it from the CDN, and the shorter browser lifetime bounds how long a device keeps showing it. The app keeps downloaded pictures in its own cache, keyed by the same digest.
+An upload is stored under the SHA-256 of its bytes, through the `BlobStore` interface. `MediaFiles` serves it at `/api/media/<digest>` with a year in the CDN and a day in the browser, because the URL can never answer different bytes. It still carries a surrogate key, so hiding or deleting a post purges its pictures from the CDN, and the shorter browser lifetime bounds how long a device keeps showing them. The server itself still answers the URL afterward: the digest isn't secret from anyone who already has the picture, and a takedown that must make it unreachable has to delete the bytes too. The app keeps downloaded pictures in its own cache, keyed by the same digest.
 
 [[plaza-scaling]]
 === Serving millions from small hardware
@@ -88,7 +88,7 @@ include::../../scripts/plaza/backend/src/main/java/com/codenameone/examples/plaz
 * `BODIES` and `COUNTS`: post bodies and counters.
 * `MINE` and `PERSONAL`: anything that depends on the caller -- the home feed, notifications, viewer state. These are never shared.
 
-Only public content is shared-cacheable. A post for followers or friends is fetched with the reader's token and answered `private`. Every shared response also carries `Surrogate-Key` and `Cache-Tag` headers naming its posts (`post-<id>`), which is what lets a purge reach exactly the responses that held a post.
+Only public content is shared-cacheable. A post for followers or friends is fetched with the reader's token and answered `private`. The shared responses that hold a post's content -- its body, its answers and its web page -- carry `Surrogate-Key` and `Cache-Tag` headers naming it (`post-<id>`), which is what lets a purge reach exactly those. Pages of ids need no tag, because a takedown never changes them.
 
 ==== The home feed
 
@@ -116,11 +116,13 @@ Set the Cloudflare zone and a token with cache purge permission and `Services` u
 include::../demos/common/src/main/snippets/developer-guide/plaza.sh[tag=plaza-sh-cdn,indent=0]
 ----
 
+Cloudflare ignores `Vary: Authorization` and `Vary: Cookie`. Nothing private leaks, since a signed-in answer is `private`, but a member could be handed a visitor's copy of a public page. Add a cache rule that bypasses the cache when a request carries an `Authorization` header or the session cookie.
+
 The server holds no session state apart from the database, so more than one copy can run behind a load balancer.
 
 ==== The web version
 
-The website under `/web` is the package `web` of the server: a controller that calls the same `Feeds`, `Posts` and `Social` services as the API, flat view classes with public fields for the templates, and compiled templates in `backend/src/main/resources/templates` (see <<backend-views>>). It keeps the API's cache policies. A visitor's page has no form, no CSRF token and no session, so a CDN may keep it for every visitor; a signed-in member's page is private, and both carry `Vary: Cookie`. Sign-in is a cookie session with its own filter chain and CSRF protection, apart from the chains of the app's sign-in and the token API. The colours come from `/web/theme.css`, built from the published settings, because a template may not write dynamic style content. The app's browser build keeps `/`.
+The website under `/web` is the package `web` of the server: a controller that calls the same `Feeds`, `Posts` and `Social` services as the API, flat view classes with public fields for the templates, and compiled templates in `backend/src/main/resources/templates` (see <<backend-views>>). Its cache policies are stricter than the API's: every page holds posts' text, not just their ids, so any page changes when a moderator takes down one of its posts. A visitor's page -- the latest posts, a tag, hot, a profile, a group or a post -- is therefore kept only as long as the API's newest page. A visitor's page has no form, no CSRF token and no session, so a CDN may keep it for every visitor; a signed-in member's page is private, and both carry `Vary: Cookie, HX-Request`, because a request from htmx gets only the cards of the same URL. Sign-in is a cookie session with its own filter chain and CSRF protection, apart from the chains of the app's sign-in and the token API. The colours come from `/web/theme.css`, built from the published settings, because a template may not write dynamic style content. The app's browser build keeps `/`.
 
 === Tests
 
@@ -139,4 +141,5 @@ Plaza is a sample. Before real people rely on it:
 * Put media in an object store and serve it from the CDN, and transcode uploaded video to the sizes you serve; the sample keeps video as uploaded.
 * Load test the home feed with your real follower distribution and tune `celebrityThreshold` from what you measure.
 * Add the moderation your audience needs: image classification, appeals, legal takedown records.
+* Translate the web version: its templates are in English, while the app ships five languages.
 * Decide what deleting an account does to its posts, comments and media, and to the copies the CDN holds.

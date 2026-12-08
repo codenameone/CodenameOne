@@ -126,12 +126,12 @@ public final class ComposeForm {
             title = Ui.field(fields, "Title", "title", "");
         }
         if (type.text()) {
-            fields.add(Ui.label("Text", "WlLabel"));
+            fields.add(Ui.label("Text", "PzLabel"));
             text = new TextArea("", 4, 40);
-            text.setUIID("WlField");
+            text.setUIID("PzField");
             text.setName("text");
             text.setGrowByContent(true);
-            counter = Ui.label("0 / " + type.textMax(), "WlMuted");
+            counter = Ui.label("0 / " + type.textMax(), "PzMuted");
             counter.setShouldLocalize(false);
             counter.setName("counter");
             text.addDataChangedListener((kind, index) -> counter.setText(text.getText().length() + " / "
@@ -145,11 +145,11 @@ public final class ComposeForm {
             tags = Ui.field(fields, "Tags", "tags", "photo travel");
         }
         if (type.images() > 0) {
-            fields.add(Ui.label(type.images() == 1 ? "Picture" : "Pictures", "WlLabel"));
+            fields.add(Ui.label(type.images() == 1 ? "Picture" : "Pictures", "PzLabel"));
             fields.add(strip());
         }
         if (type.video()) {
-            fields.add(Ui.label("Video", "WlLabel"));
+            fields.add(Ui.label("Video", "PzLabel"));
             fields.add(Ui.secondary(video == null ? "Choose a video" : "Video chosen", "pick-video",
                     e -> chooseVideo()));
         }
@@ -157,7 +157,7 @@ public final class ComposeForm {
             fields.add(groupChoice());
         }
         if (Network.get().visibilityChoice() && Network.graph()) {
-            fields.add(Ui.label("Who can see it", "WlLabel"));
+            fields.add(Ui.label("Who can see it", "PzLabel"));
             String second = "FRIEND".equals(Network.get().relationship()) ? "FRIENDS" : "FOLLOWERS";
             fields.add(Ui.choice("visibility", new String[] {"Everyone", "FRIENDS".equals(second) ? "Friends"
                     : "Followers"}, new String[] {"PUBLIC", second}, visibility, value -> visibility = value));
@@ -169,7 +169,7 @@ public final class ComposeForm {
         Container strip = new Container(new FlowLayout());
         strip.setName("pictures");
         for (final Image picture : pictures) {
-            Button thumb = new Button(picture.scaledWidth(CN.convertToPixels(18f)), "WlGridCell");
+            Button thumb = new Button(picture.scaledWidth(CN.convertToPixels(18f)), "PzGridCell");
             thumb.setName("picture-" + pictures.indexOf(picture));
             thumb.addActionListener(e -> {
                 int at = pictures.indexOf(picture);
@@ -241,7 +241,7 @@ public final class ComposeForm {
 
     private Container groupChoice() {
         Container box = new Container(BoxLayout.y());
-        box.add(Ui.label(Network.groupName(), "WlLabel"));
+        box.add(Ui.label(Network.groupName(), "PzLabel"));
         final String[] values = new String[groupNames.length];
         values[0] = "";
         for (int iter = 1; iter < values.length; iter++) {

@@ -69,19 +69,19 @@ class PushDevicesTest {
 
     @Test
     void aDeviceIsRegisteredInTheProvidersOwnSpelling() throws Exception {
-        String rider = People.member(accounts, "push-reg-rider");
+        String member = People.member(accounts, "push-reg-member");
         mvc.perform(People.asMember(body(post("/api/account/push"),
-                device("gcm", "reg-token-1")), rider))
+                device("gcm", "reg-token-1")), member))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.provider").value("fcm"))
                 .andExpect(jsonPath("$.token").value("reg-token-1"));
         // An alias is the same device, not a second one.
         mvc.perform(People.asMember(body(post("/api/account/push"),
-                device("fcm", "reg-token-1")), rider)).andExpect(status().isOk());
+                device("fcm", "reg-token-1")), member)).andExpect(status().isOk());
         mvc.perform(People.asMember(body(post("/api/account/push"),
-                device("pigeon", "reg-token-2")), rider)).andExpect(status().isBadRequest());
+                device("pigeon", "reg-token-2")), member)).andExpect(status().isBadRequest());
         mvc.perform(People.asMember(body(post("/api/account/push"),
-                device("apns", " ")), rider)).andExpect(status().isBadRequest());
+                device("apns", " ")), member)).andExpect(status().isBadRequest());
     }
 
     @Test
@@ -109,16 +109,16 @@ class PushDevicesTest {
     /// closure and run just after it would see.
     @Test
     void aClosedAccountRegistersNoDevice() throws Exception {
-        String rider = People.member(accounts, "push-gone-rider");
-        accounts.close(rider, People.PASSWORD);
+        String member = People.member(accounts, "push-gone-member");
+        accounts.close(member, People.PASSWORD);
         try {
-            pushDevices.register(rider, new PushDeviceDto("fcm", "gone-rider-phone", "and"));
+            pushDevices.register(member, new PushDeviceDto("fcm", "gone-member-phone", "and"));
             fail("a device was registered for a closed account");
         } catch (ResponseStatusException refused) {
             assertEquals(404, refused.getStatus());
         }
-        assertEquals(0L, tokens("gone-rider-phone"));
-        assertEquals(0L, devices(rider));
+        assertEquals(0L, tokens("gone-member-phone"));
+        assertEquals(0L, devices(member));
     }
 
     /// Registrations one after another for a full account each make their

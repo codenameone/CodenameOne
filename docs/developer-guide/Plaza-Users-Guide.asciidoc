@@ -57,9 +57,9 @@ image::img/plaza-compose.png["The composer for a short post: a text field with a
 
 ==== Levels and live activity
 
-Every act earns experience points: posting, answering, reacting, and being reacted to. The bar at the top of the feed shows the member's level and how far it is to the next, and a level up flashes it gold. When someone reacts to, answers or reposts a member's post, a notice slides in under the bar for a few seconds with the points it brought.
+Every act earns experience points: posting, answering, reacting, and being reacted to. The bar at the top of the feed shows the member's level and the distance to the next, and a level up flashes it gold. When someone reacts to, answers or reposts a member's post, a notice slides in under the bar for a few seconds with the points it brought.
 
-On a development server the demonstration members are awake: while somebody has the app open, they like, answer and repost that person's newest posts every few seconds. A demo therefore shows what a lively network feels like without a second phone. A production profile turns this off.
+On a development server the demonstration members are awake: while somebody has the app open, they like, answer and repost that person's newest posts every few seconds. A demo therefore shows what a busy network feels like without a second phone. A production profile turns this off.
 
 ==== Foldable and wide screens
 
@@ -83,7 +83,7 @@ The People screen lists the people a member follows and finds others by name. Ty
 
 image::img/plaza-people.png["The People screen with a search field and a You follow section listing three members with their bios",scaledwidth=40%]
 
-A profile shows the counts of posts, followers and following, the badges earned so far and the member's posts. *See the circle* draws who follows whom around the member as a graph; tapping a face opens that profile.
+A profile shows the counts of posts, followers and following, the badges earned so far and the member's posts. The *See the circle* button opens a graph of who follows whom around the member; tapping a face opens that profile.
 
 image::img/plaza-profile.png["A member's profile with counts of posts, followers and following, a shelf of earned badges, and buttons to see the circle and edit the profile",scaledwidth=40%]
 

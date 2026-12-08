@@ -194,6 +194,7 @@ public class ReportQueue {
             row.setState(to);
             comments.save(row);
             posts.addComments(row.getPostId(), delta);
+            postService.answersChanged(row.getPostId());
         }
     }
 

@@ -91,9 +91,9 @@ public final class ReportsForm {
             final ReportItemDto item = found.get(iter);
             Container marks = new Container(new FlowLayout(Label.RIGHT, Label.CENTER));
             if (item.hidden()) {
-                marks.add(Ui.badge("Hidden", "WlBadgeWarn"));
+                marks.add(Ui.badge("Hidden", "PzBadgeWarn"));
             }
-            marks.add(Ui.badge(String.valueOf(item.reports()), "WlBadgeBad"));
+            marks.add(Ui.badge(String.valueOf(item.reports()), "PzBadgeBad"));
             Container row = Ui.row(FontImage.MATERIAL_FLAG, preview(item),
                     Lang.tr("by {0}", item.author() == null ? "" : item.author()), marks);
             final Container picked = row;
@@ -117,8 +117,8 @@ public final class ReportsForm {
     private void open(final ReportItemDto item) {
         Container page = Ui.page();
         page.add(Ui.person(item.author() == null ? "" : item.author(), item.targetKind(),
-                item.hidden() ? Ui.badge("Hidden", "WlBadgeWarn") : null));
-        page.add(Ui.text(item.preview() == null ? "" : item.preview(), "WlText"));
+                item.hidden() ? Ui.badge("Hidden", "PzBadgeWarn") : null));
+        page.add(Ui.text(item.preview() == null ? "" : item.preview(), "PzText"));
         Ui.section(page, "Reasons");
         Container chips = new Container(new FlowLayout());
         List<NameCountDto> reasons = item.reasons();
@@ -129,15 +129,15 @@ public final class ReportsForm {
         Ui.section(page, "Decide");
         Container actions = new Container(new GridLayout(1, 2));
         if (item.hidden()) {
-            actions.add(pair("WlPairLeft", Ui.secondary("Restore", "restore", e -> panes.reason(
+            actions.add(pair("PzPairLeft", Ui.secondary("Restore", "restore", e -> panes.reason(
                     "Restore", Lang.tr("Put {0}'s post back for everyone to see.", item.author()),
                     "Restore", why -> act(item, "restore", why)))));
         } else {
-            actions.add(pair("WlPairLeft", Ui.danger("Hide", "hide", e -> panes.reason("Hide",
+            actions.add(pair("PzPairLeft", Ui.danger("Hide", "hide", e -> panes.reason("Hide",
                     Lang.tr("{0}'s post is hidden from everyone until it is restored.",
                             item.author()), "Hide", why -> act(item, "hide", why)))));
         }
-        actions.add(pair("WlPairRight", Ui.secondary("Dismiss", "dismiss", e -> panes.reason(
+        actions.add(pair("PzPairRight", Ui.secondary("Dismiss", "dismiss", e -> panes.reason(
                 "Dismiss", "Keep it up and close the reports.", "Dismiss",
                 why -> act(item, "dismiss", why)))));
         page.add(actions);

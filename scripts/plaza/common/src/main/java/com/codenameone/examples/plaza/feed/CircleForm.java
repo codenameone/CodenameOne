@@ -81,7 +81,7 @@ public final class CircleForm {
                 }
             }
         });
-        Label hint = new Label("Tap a face to open the profile", "WlMuted");
+        Label hint = new Label("Tap a face to open the profile", "PzMuted");
         hint.setName("circleHint");
         form.add(BorderLayout.NORTH, hint);
         form.add(BorderLayout.CENTER, graph);

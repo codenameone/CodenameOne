@@ -36,13 +36,13 @@ public final class WelcomeForm {
         form.getToolbar().hideToolbar();
 
         Container hero = new Container(BoxLayout.y());
-        hero.setUIID("WlHero");
+        hero.setUIID("PzHero");
         hero.setSafeArea(true);
-        Label icon = new Label("", "WlHeroIcon");
+        Label icon = new Label("", "PzHeroIcon");
         Ui.icon(icon, FontImage.MATERIAL_FORUM, 10f);
         hero.add(icon);
-        hero.add(Ui.label("Plaza", "WlHeroTitle"));
-        hero.add(Ui.text("What your people are up to, in one place.", "WlHeroText"));
+        hero.add(Ui.label("Plaza", "PzHeroTitle"));
+        hero.add(Ui.text("What your people are up to, in one place.", "PzHeroText"));
 
         Container actions = Ui.page();
         actions.setScrollableY(false);

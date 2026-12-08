@@ -80,8 +80,8 @@ public final class NetworkForm {
     private final boolean wide = Layouts.wide();
     private final Container editor = Ui.page();
     private final Container previewHolder = new Container(new BorderLayout());
-    private final SpanLabel error = Ui.text("", "WlError");
-    private final Label published = new Label("", "WlMuted");
+    private final SpanLabel error = Ui.text("", "PzError");
+    private final Label published = new Label("", "PzMuted");
     private NetworkDraft draft;
     private List<PresetDto> presets = new ArrayList<PresetDto>();
 
@@ -101,9 +101,9 @@ public final class NetworkForm {
                     return size;
                 }
             };
-            side.setUIID("WlPage");
+            side.setUIID("PzPage");
             side.setScrollableY(true);
-            side.add(BorderLayout.NORTH, Ui.label("Preview", "WlLabel"));
+            side.add(BorderLayout.NORTH, Ui.label("Preview", "PzLabel"));
             side.add(BorderLayout.CENTER, previewHolder);
             content.add(BorderLayout.EAST, side);
         }
@@ -181,7 +181,7 @@ public final class NetworkForm {
     private void confirm(final PresetDto preset) {
         Container page = Ui.page();
         page.add(Ui.text(Lang.tr("Replace the draft with {0}? What you changed is lost.",
-                preset.name()), "WlText"));
+                preset.name()), "PzText"));
         page.add(Ui.primary("Replace", "confirm", e -> {
             NetworkDraft fresh = NetworkDraft.from(preset.network());
             fresh.version = draft.version;
@@ -232,7 +232,7 @@ public final class NetworkForm {
 
     private void relationships() {
         Ui.section(editor, "Relationships");
-        editor.add(Ui.label("How people connect", "WlLabel"));
+        editor.add(Ui.label("How people connect", "PzLabel"));
         editor.add(Ui.choice("relationship", RELATIONSHIP_NAMES, RELATIONSHIPS, draft.relationship,
                 v -> chose(() -> draft.relationship = v)));
         toggle("Groups", "People can gather in groups", "net-groups", draft.groups,
@@ -240,7 +240,7 @@ public final class NetworkForm {
         if (draft.groups) {
             text("What a group is called", "net-groupNoun", draft.groupNoun, v -> draft.groupNoun = v);
         }
-        editor.add(Ui.label("A new post is seen by", "WlLabel"));
+        editor.add(Ui.label("A new post is seen by", "PzLabel"));
         editor.add(Ui.choice("visibility", VISIBILITY_NAMES, VISIBILITIES, draft.defaultVisibility,
                 v -> chose(() -> draft.defaultVisibility = v)));
         toggle("Choice of visibility", "The author picks who sees a post", "net-visibilityChoice",
@@ -268,7 +268,7 @@ public final class NetworkForm {
         final String prefix = "type-" + index + "-";
         Container card = Ui.card();
         Container bar = new Container(new BorderLayout());
-        bar.add(BorderLayout.CENTER, Ui.plain(type.name, "WlRowTitle"));
+        bar.add(BorderLayout.CENTER, Ui.plain(type.name, "PzRowTitle"));
         Container moves = new Container(new FlowLayout());
         moves.add(Ui.flat(FontImage.MATERIAL_ARROW_UPWARD, prefix + "up", e -> move(index, -1)));
         moves.add(Ui.flat(FontImage.MATERIAL_ARROW_DOWNWARD, prefix + "down", e -> move(index, 1)));
@@ -309,18 +309,18 @@ public final class NetworkForm {
 
     private void interactions() {
         Ui.section(editor, "Interactions");
-        editor.add(Ui.label("Reactions", "WlLabel"));
+        editor.add(Ui.label("Reactions", "PzLabel"));
         editor.add(Ui.choice("reactionStyle", STYLE_NAMES, STYLES, draft.reactionStyle,
                 v -> chose(() -> draft.reactionStyle = v)));
         if ("SET".equals(draft.reactionStyle)) {
             text("Reactions, separated by commas", "net-reactions", draft.reactions,
                     v -> draft.reactions = v);
         } else if ("VOTE".equals(draft.reactionStyle)) {
-            editor.add(Ui.text("Members vote up or down; the votes add to a score.", "WlMuted"));
+            editor.add(Ui.text("Members vote up or down; the votes add to a score.", "PzMuted"));
         } else {
-            editor.add(Ui.text("Members like a post.", "WlMuted"));
+            editor.add(Ui.text("Members like a post.", "PzMuted"));
         }
-        editor.add(Ui.label("Comments", "WlLabel"));
+        editor.add(Ui.label("Comments", "PzLabel"));
         editor.add(Ui.choice("comments", COMMENT_NAMES, COMMENTS, draft.comments,
                 v -> chose(() -> draft.comments = v)));
         if ("THREADED".equals(draft.comments)) {
@@ -334,10 +334,10 @@ public final class NetworkForm {
 
     private void feed() {
         Ui.section(editor, "Feed");
-        editor.add(Ui.label("Layout", "WlLabel"));
+        editor.add(Ui.label("Layout", "PzLabel"));
         editor.add(Ui.choice("layout", LAYOUT_NAMES, LAYOUTS, draft.layout,
                 v -> chose(() -> draft.layout = v), 2));
-        editor.add(Ui.label("Ordering", "WlLabel"));
+        editor.add(Ui.label("Ordering", "PzLabel"));
         editor.add(Ui.choice("ordering", ORDERING_NAMES, ORDERINGS, draft.ordering,
                 v -> chose(() -> draft.ordering = v)));
         if ("TOP".equals(draft.ordering)) {
@@ -376,14 +376,14 @@ public final class NetworkForm {
     }
 
     private void text(Container to, String caption, String name, String value, Setter setter) {
-        to.add(Ui.label(caption, "WlLabel"));
+        to.add(Ui.label(caption, "PzLabel"));
         to.add(field(name, value, TextArea.ANY, setter));
     }
 
     private TextField field(String name, String value, int constraint, final Setter setter) {
         final TextField field = new TextField(value == null ? "" : value, "", 24, constraint);
-        field.setUIID("WlField");
-        field.getHintLabel().setUIID("WlFieldHint");
+        field.setUIID("PzField");
+        field.getHintLabel().setUIID("PzFieldHint");
         field.setName(name);
         field.addDataChangedListener((type, index) -> {
             setter.set(field.getText());
@@ -397,7 +397,7 @@ public final class NetworkForm {
     }
 
     private void number(Container to, String caption, String name, int value, final IntSetter setter) {
-        to.add(Ui.label(caption, "WlLabel"));
+        to.add(Ui.label(caption, "PzLabel"));
         to.add(field(name, String.valueOf(value), TextArea.NUMERIC, text -> setter.set(parse(text))));
     }
 
@@ -415,8 +415,8 @@ public final class NetworkForm {
     }
 
     private void color(String caption, String name, String value, final Setter setter) {
-        editor.add(Ui.label(caption, "WlLabel"));
-        final Label swatch = new Label("      ", "WlLabel");
+        editor.add(Ui.label(caption, "PzLabel"));
+        final Label swatch = new Label("      ", "PzLabel");
         swatch.setShouldLocalize(false);
         swatch.getAllStyles().setBgTransparency(255);
         swatch.getAllStyles().setBgColor(Network.color(value, 0xcccccc));

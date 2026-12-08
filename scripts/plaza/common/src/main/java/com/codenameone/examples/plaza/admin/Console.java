@@ -82,7 +82,7 @@ final class Console {
     private String place = HOME;
 
     Console() {
-        form.setUIID("WlForm");
+        form.setUIID("PzForm");
         form.setName("Admin");
         Ui.watch(form);
         form.setScrollable(false);
@@ -183,7 +183,7 @@ final class Console {
     private void mark(String id) {
         place = id;
         for (int iter = 0; iter < items.length; iter++) {
-            items[iter].setUIID(PLACES[iter][0].equals(id) ? "WlSidePicked" : "WlSideItem");
+            items[iter].setUIID(PLACES[iter][0].equals(id) ? "PzSidePicked" : "PzSideItem");
         }
         Layouts.dress(side);
         // An icon is drawn in the colour of the style it was made for.
@@ -207,12 +207,12 @@ final class Console {
                 return size;
             }
         };
-        panel.setUIID("WlSide");
+        panel.setUIID("PzSide");
         panel.setName("side");
         UserDto user = Session.user();
         Container who = new Container(BoxLayout.y());
-        who.add(Ui.plain(user.displayName(), "WlSideName"));
-        who.add(Ui.plain(user.username(), "WlSideDetail"));
+        who.add(Ui.plain(user.displayName(), "PzSideName"));
+        who.add(Ui.plain(user.username(), "PzSideDetail"));
 
         Container list = new Container(BoxLayout.y());
         list.setScrollableY(true);
@@ -223,7 +223,7 @@ final class Console {
             list.add(items[iter]);
         }
         // The other mode this account's roles open.
-        list.add(Ui.label("Switch to", "WlSideLabel"));
+        list.add(Ui.label("Switch to", "PzSideLabel"));
         list.add(entry(FontImage.MATERIAL_FORUM, "Feed", "switch-" + Nav.FEED,
                 () -> Nav.switchTo(Nav.FEED)));
 
@@ -239,7 +239,7 @@ final class Console {
     }
 
     private static Button entry(char icon, String text, String name, final Runnable go) {
-        Button entry = new Button(text, "WlSideItem");
+        Button entry = new Button(text, "PzSideItem");
         entry.setName(name);
         Ui.icon(entry, icon, 3.4f);
         entry.addActionListener(e -> go.run());
@@ -309,7 +309,7 @@ final class Console {
                     return size;
                 }
             };
-            master.setUIID("WlMaster");
+            master.setUIID("PzMaster");
             master.setName(name);
             master.add(BorderLayout.CENTER, content);
             body.removeAll();
@@ -375,10 +375,10 @@ final class Console {
         @Override
         void picked(Component row) {
             if (picked != null) {
-                picked.setUIID("WlRow");
+                picked.setUIID("PzRow");
             }
             picked = row;
-            row.setUIID("WlRowPicked");
+            row.setUIID("PzRowPicked");
         }
 
         /// Puts what is on top in the detail's place, or says that nothing is
@@ -394,7 +394,7 @@ final class Console {
                 Shown top = open.get(open.size() - 1);
                 Ui.viewed(top.name);
                 Container bar = new Container(new BorderLayout());
-                bar.setUIID("WlPaneBar");
+                bar.setUIID("PzPaneBar");
                 // Something shown over the detail is left the way it is on a
                 // phone: back. The detail itself has nowhere to go back to.
                 if (open.size() > 1) {
@@ -402,7 +402,7 @@ final class Console {
                             e -> back());
                     bar.add(BorderLayout.WEST, back);
                 }
-                bar.add(BorderLayout.CENTER, Ui.label(top.title, "WlPaneTitle"));
+                bar.add(BorderLayout.CENTER, Ui.label(top.title, "PzPaneTitle"));
                 Container holder = new Container(new BorderLayout());
                 holder.setName(top.name);
                 // It may still be in the holder it was shown in before

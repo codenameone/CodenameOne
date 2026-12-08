@@ -52,7 +52,7 @@ public final class RegisterForm {
         final TextField password = Ui.field(page, "Password", "password",
                 "At least 8 characters", TextArea.PASSWORD);
 
-        final SpanLabel error = Ui.text("", "WlError");
+        final SpanLabel error = Ui.text("", "PzError");
         error.setName("error");
         final Button create = Ui.primary("Create account", "submit", null);
         create.addActionListener(e -> {
