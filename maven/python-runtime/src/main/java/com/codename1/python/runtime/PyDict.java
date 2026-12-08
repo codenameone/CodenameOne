@@ -1233,16 +1233,20 @@ public class PyDict extends PyObject {
     public final int walkNext(int i, int n, int c) {
         Object[] ks = keys;
         int u = used;
-        int j = i;
-        while (j < u && ks[j] == null) {
-            j++;
+        if (getClass() != PyDict.class) {
+            // A view brings the step up to date first; a plain dict's sync
+            // does nothing.
+            int j = i;
+            while (j < u && ks[j] == null) {
+                j++;
+            }
+            syncStep(j >= u);
+            ks = keys;
+            u = used;
         }
-        syncStep(j >= u);
         if (size != n) {
             throw Py.runtimeError("dictionary changed size during iteration");
         }
-        ks = keys;
-        u = used;
         while (i < u && ks[i] == null) {
             i++;
         }
@@ -1263,7 +1267,7 @@ public class PyDict extends PyObject {
 
     /// The value of live entry `e`, for a transpiled loop's step.
     public final Object walkValue(int e) {
-        return valueAt(e);
+        return getClass() == PyDict.class ? values[e] : valueAt(e);
     }
 
     /// `d[k]` inside a loop over `t` at entry `i` whose key was `k`: the
