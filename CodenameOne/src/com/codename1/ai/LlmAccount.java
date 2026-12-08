@@ -131,6 +131,9 @@ public class LlmAccount extends MessagingAccount {
             reply.setStatus(DeliveryStatus.PENDING);
             request = LlmChatBinding.mergeOutgoing(new ArrayList<ChatMessage>(history), baseRequest);
         }
+        // The question first: a view adds entries in the order they arrive, and
+        // send() itself resolves only after the whole reply has streamed.
+        fireMessageReceived(conversation, sent);
         fireMessageReceived(conversation, reply);
         final StringBuilder text = new StringBuilder();
         ChatRequest req = (baseRequest == null ? ChatRequest.builder() : baseRequest.toBuilder())

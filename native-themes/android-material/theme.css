@@ -801,6 +801,10 @@ ChatBubbleSystem {
     margin: 0.5mm 0;
 }
 ChatBubbleText { cn1-derive: Label; background-color: transparent; padding: 0; margin: 0; }
+ChatBubbleMeta { background-color: transparent; color: #79747e; padding: 0.5mm 0 0 0; margin: 0; font-size: 2mm; text-align: right; }
+ChatBubbleReactions { background-color: transparent; padding: 0.5mm 0 0 0; margin: 0; }
+ChatReaction { cn1-derive: Label; background-color: #e8def8; color: #79747e; padding: 0.3mm 1.5mm; margin: 0 0.5mm 0 0; border-radius: 2mm; font-size: 2.2mm; }
+ChatReactionMine { cn1-derive: ChatReaction; background-color: #d0bcff; }
 ChatTypingIndicator { background-color: transparent; color: #79747e; padding: 1mm 3mm; margin: 0; }
 ChatInput { background-color: #fffbfe; padding: 1mm 2mm; margin: 0; }
 ChatInputField {
@@ -1192,6 +1196,9 @@ PickerMaterialTab.pressed { color: var(--accent-color, #6750a4); background-colo
     ChatBubbleSystem { color: #938f99; }
     ChatBubbleText { color: var(--text-color-dark, #e6e0e9); background-color: transparent; }
     ChatTypingIndicator { color: #938f99; }
+    ChatBubbleMeta { color: #938f99; }
+    ChatReaction { background-color: #3a3a3c; color: #938f99; }
+    ChatReactionMine { background-color: #4a4458; }
     ChatInput { background-color: var(--window-bg-color-dark, #141218); }
     ChatInputField { background-color: #1d1b20; color: var(--text-color-dark, #e6e0e9); border-radius: 3mm; }
 
