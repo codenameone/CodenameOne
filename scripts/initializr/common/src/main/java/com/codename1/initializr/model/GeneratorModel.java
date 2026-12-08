@@ -101,6 +101,14 @@ public class GeneratorModel {
     /// is neither offered nor generated before then.
     static final String LEDGE_SINCE = "7.0.286";
 
+    /// The first release the poker template's app compiles against. Its table is
+    /// drawn with the same 3D engine Splat's field is -- `GameView`, `Model`,
+    /// `ParticleEmitter` and the `com.codename1.gpu` meshes, materials and
+    /// textures -- and Splat is the most recent sample built on those APIs, so it
+    /// shares Splat's gate. Before it the template is neither offered nor
+    /// generated.
+    static final String TELLS_SINCE = SPLAT_SINCE;
+
     /// The first release whose framework has what the banking template's app calls:
     /// timed clipboard clearing, the P-256 key and signature API it signs requests
     /// with, and the `BigDecimal` arithmetic its ledger rounds with. Against an
@@ -150,6 +158,7 @@ public class GeneratorModel {
                 : template == Template.SPLAT ? SPLAT_SINCE
                 : template == Template.PAPERCUT ? PAPERCUT_SINCE
                 : template == Template.LEDGE ? LEDGE_SINCE
+                : template == Template.TELLS ? TELLS_SINCE
                 : template == Template.SLATE ? SLATE_SINCE
                 : template == Template.FIELDLINE ? FIELDLINE_SINCE
                 : template == Template.LINGO ? LINGO_SINCE
@@ -182,6 +191,10 @@ public class GeneratorModel {
 
     /// The platformer template's accent, used for its icon: it has no `--brand`.
     public static final int LEDGE_BRAND = 0xff7648;
+
+    /// The poker template's accent, used for its icon: it has no `--brand`, so this
+    /// is the `--gold` its theme.css declares.
+    public static final int TELLS_BRAND = 0xd6b46a;
 
     /// The messaging template's `--brand`, held to its theme.css the same way.
     public static final int PARLEY_BRAND = 0x0a7d6b;
@@ -242,7 +255,8 @@ public class GeneratorModel {
                 : template == Template.DASH ? DASH_BRAND
                 : template == Template.SPLAT ? SPLAT_BRAND
                 : template == Template.PAPERCUT ? PAPERCUT_BRAND
-                : template == Template.LEDGE ? LEDGE_BRAND : FULL_STACK_BRAND;
+                : template == Template.LEDGE ? LEDGE_BRAND
+                : template == Template.TELLS ? TELLS_BRAND : FULL_STACK_BRAND;
     }
 
     /// Whether `template` can be generated at [CN1_PLUGIN_VERSION]: the UI offers
@@ -2230,6 +2244,8 @@ public class GeneratorModel {
                     .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
                     .append("\"Run Server\" and the simulator.\n\n")
                     .append("`./mvnw -pl backend -am -Dcodename1.platform=backend test` runs the server's tests.\n\n");
+        } else if (template == Template.TELLS) {
+            appendTellsSection(out, toLowerCaseInvariant(appName));
         } else if (template == Template.SKIRMISH) {
             out.append("## The game and its server\n\n")
                     .append("This project is a working real-time card battler: a 3D arena, matchmaking, replays, ")
@@ -2414,9 +2430,9 @@ public class GeneratorModel {
     private void appendBuildProgressReportingSection(StringBuilder out) {
         out.append("## Build progress reporting\n\n")
                 .append(options.isGradle()
-                        ? "This project tells Codename One when a Gradle build starts and how it ended -- "
+                        ? "This project lets Codename One know when a Gradle build starts and how it ended -- "
                                 + "from your IDE or from `./gradlew` -- "
-                        : "This project tells Codename One when a build starts and how it ended -- from "
+                        : "This project lets Codename One know when a build starts and how it ended -- from "
                                 + "`build.sh` and `build.bat`, and from Maven when your IDE runs the build -- ")
                 .append("so we can see where first builds get stuck. It sends only a one-way hash of the ")
                 .append("package name (never the name itself), the build target, the OS family, the Java ")
@@ -2491,6 +2507,30 @@ public class GeneratorModel {
                 .append(".example` and `member2@").append(lower).append(".example`, members with some posts, ")
                 .append("`moderator@").append(lower).append(".example`, who works the moderation queue, and ")
                 .append("`admin@").append(lower).append(".example`, who designs the network.\n\n")
+                .append("`./mvnw -pl backend -am -Dcodename1.platform=backend test` runs the server's tests.\n\n");
+    }
+
+    /// The README chapter of the poker template: what the game is, its modules and
+    /// the demonstration accounts its server creates.
+    private static void appendTellsSection(StringBuilder out, String lower) {
+        out.append("## The game and its server\n\n")
+                .append("This project is a working poker game: a Texas Hold'em battle royale you play with ")
+                .append("friends for virtual coins, at a 3D table, with a poker face trainer that reads your ")
+                .append("expression through the camera, and the server it talks to.\n\n")
+                .append("- `shared/` is the poker engine and the contract: the dealing and hand judging both ")
+                .append("halves run, the REST interfaces and the objects they carry.\n")
+                .append("- `backend/` is the server: accounts, the coin wallet, the shop, private tables and ")
+                .append("the royale, played live over a WebSocket.\n")
+                .append("- `common/` is the app, and the table.\n\n")
+                .append("Start the server, then, in a second terminal, the app:\n\n```\n")
+                .append("./run-server.sh\n")
+                .append("./run.sh\n```\n\n")
+                .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
+                .append("\"Run Server\" and the simulator.\n\n")
+                .append("On the `dev` profile the server creates demonstration accounts, all with the ")
+                .append("password `").append(lower).append("-demo`: `player@").append(lower)
+                .append(".example` and `rival@").append(lower).append(".example`, two players to share a ")
+                .append("table, and `admin@").append(lower).append(".example`.\n\n")
                 .append("`./mvnw -pl backend -am -Dcodename1.platform=backend test` runs the server's tests.\n\n");
     }
 

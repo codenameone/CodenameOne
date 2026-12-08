@@ -52,7 +52,11 @@ Choose an Initializr full-stack template or explore Brickyard, a complete game-p
 
 | [Plaza — Social network](https://www.codenameone.com/developer-guide/plaza-users-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=plaza) |
 | --- |
-| <a href="https://www.codenameone.com/developer-guide/plaza-users-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=plaza"><img src="docs/developer-guide/img/plaza-feed-latest.png" alt="Plaza feed with latest and hot tabs and posts with votes, comments and tags" width="200"></a><br><br>A social network an admin composes without code (microblog, friends feed, pin board or forum) with a CDN-friendly Java backend built to serve a large audience from small hardware. |
+| <a href="https://www.codenameone.com/developer-guide/plaza-users-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=plaza"><img src="docs/developer-guide/img/plaza-feed-latest.png" alt="Plaza microblog feed with a level bar, a live notice and a photo post" width="200"></a><br><br>A social network an admin composes without code (microblog, friends feed, pin board or forum) with a CDN-friendly Java backend built to serve a large audience from small hardware. |
+
+| [Tells — Poker battle royale](https://www.codenameone.com/developer-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=tells) |
+| --- |
+| <a href="https://www.codenameone.com/developer-guide/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=tells"><img src="scripts/initializr/common/src/main/resources/tells-preview.jpg" alt="Tells Texas Hold'em table with six players and the cards dealt" width="200"></a><br><br>A Texas Hold'em battle royale with friends for virtual coins: a 3D table, a poker face trainer on the camera, and a Java backend for accounts, the wallet, the shop, private tables and live play over WebSocket. |
 
 [Generate your application](https://www.codenameone.com/initializr/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=template-start) · [Explore the complete templates](https://www.codenameone.com/demos/?utm_source=github&utm_medium=oss&utm_campaign=repo-readme&utm_content=fullstack-samples)
 
