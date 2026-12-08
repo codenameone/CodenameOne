@@ -128,6 +128,7 @@ public final class JavaSourceCompiler {
     public static void compile(Map<String, String> sources, File outputClassDir,
             List<File> extraClasspath, String sourceLevel)
             throws IOException {
+        saveGeneratedSources(sources, outputClassDir);
         File forkedJdk = FORKED_JDK.get();
         if (forkedJdk != null) {
             compileForked(forkedJdk, sources, outputClassDir, extraClasspath, sourceLevel);
@@ -261,6 +262,42 @@ public final class JavaSourceCompiler {
             }
         } finally {
             org.apache.commons.io.FileUtils.deleteDirectory(temporary.toFile());
+        }
+    }
+
+    /// Where the generated sources for `outputClassDir` are kept:
+    /// `cn1-processor-sources/<classes dir name>` beside it, one directory per
+    /// output so test wiring never sits with main classes. Never under
+    /// `generated-sources/cn1-annotations`: the stubs goal adds that as a
+    /// compile source root, and copies kept there were compiled again by javac
+    /// (test wiring into main, models without the field access they rely on).
+    /// `DevicePush` (vm/ByteCodeTranslator) reads the same place and must
+    /// agree.
+    public static File generatedSourcesDir(File outputClassDir) {
+        File abs = outputClassDir.getAbsoluteFile();
+        return new File(abs.getParentFile(),
+                "cn1-processor-sources" + File.separator + abs.getName());
+    }
+
+    /// Keeps a copy of what was generated. Nothing compiles from it; it is for
+    /// a reader -- above all `cn1:push`, whose device runtime refuses to run a
+    /// class it cannot show the source of, and refused every project with a
+    /// `@RestClient`, a mapper or a route because the sources were compiled
+    /// from memory and never existed on disk.
+    private static void saveGeneratedSources(Map<String, String> sources, File outputClassDir)
+            throws IOException {
+        if (outputClassDir == null) {
+            return;
+        }
+        File root = generatedSourcesDir(outputClassDir);
+        for (Map.Entry<String, String> e : sources.entrySet()) {
+            File f = new File(root, e.getKey().replace('.', File.separatorChar) + ".java");
+            File dir = f.getParentFile();
+            if (!dir.isDirectory() && !dir.mkdirs()) {
+                throw new IOException("cannot create " + dir);
+            }
+            java.nio.file.Files.write(f.toPath(),
+                    e.getValue().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
     }
 
