@@ -72,8 +72,13 @@ final class SimulatorSandbox {
         // (user.home + separator + name), so a relative base must stay relative.
         System.setProperty("cn1.app.home", new File(base).isAbsolute()
                 ? sandbox.getAbsolutePath() : sandboxFor(new File(base), pid()).getPath());
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteTree(sandbox),
-                "cn1-simulator-sandbox-cleanup"));
+        Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
+            // The Ant build compiles this port at -source 1.7: no lambdas.
+            @Override
+            public void run() {
+                deleteTree(sandbox);
+            }
+        }, "cn1-simulator-sandbox-cleanup"));
         System.out.println("[cn1] app storage starts empty in " + sandbox
                 + " for this run and is deleted on exit; " + baseDir + " is not touched");
     }
