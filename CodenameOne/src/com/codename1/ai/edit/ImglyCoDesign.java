@@ -170,15 +170,19 @@ public final class ImglyCoDesign {
                         .ready(new SuccessCallback<Map<String, Object>>() {
                             @Override
                             public void onSucess(Map<String, Object> result) {
+                                String reply;
                                 try {
-                                    record(result);
+                                    reply = record(result);
                                 } catch (RuntimeException err) {
                                     errors.add(line + " -> " + EditSession.message(err));
-                                    r.complete(ToolLoop.errorJson(err));
+                                    reply = ToolLoop.errorJson(err);
                                 }
+                                // Outside the try, so a failure in the loop's own continuation
+                                // cannot complete this call a second time.
+                                r.complete(reply);
                             }
 
-                            private void record(Map<String, Object> result) {
+                            private String record(Map<String, Object> result) {
                                 Image img = firstImage(result);
                                 if (img != null) {
                                     lastImage = img;
@@ -189,7 +193,7 @@ public final class ImglyCoDesign {
                                     applied.add(line);
                                 }
                                 // Images are not sent back to the model; the text says what happened.
-                                r.complete("{\"isError\":" + Boolean.TRUE.equals(result.get("isError"))
+                                return ("{\"isError\":" + Boolean.TRUE.equals(result.get("isError"))
                                         + ",\"text\":" + EditJson.quote(MCPHttpClient.textOf(result))
                                         + (img == null ? "" : ",\"image\":\"received\"") + "}");
                             }

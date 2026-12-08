@@ -120,13 +120,18 @@ public class MediaEditor extends Container implements ArtListener {
         undoButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
-                getModel().undo();
+                // A running request is one undo group; undoing into it would split it.
+                if (!getModel().isGroupOpen()) {
+                    getModel().undo();
+                }
             }
         });
         redoButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
-                getModel().redo();
+                if (!getModel().isGroupOpen()) {
+                    getModel().redo();
+                }
             }
         });
         Button fit = new Button("", "MediaEditorTool");
@@ -235,6 +240,7 @@ public class MediaEditor extends Container implements ArtListener {
             throw new IllegalStateException("No agent is set");
         }
         busy = true;
+        updateUndo();
         prompt.setEnabled(false);
         AsyncResource<EditResult> r = agent.edit(session, text);
         r.ready(new SuccessCallback<EditResult>() {
@@ -254,6 +260,7 @@ public class MediaEditor extends Container implements ArtListener {
 
     private void done() {
         busy = false;
+        updateUndo();
         prompt.setEnabled(true);
         refreshPanel();
     }
@@ -562,8 +569,8 @@ public class MediaEditor extends Container implements ArtListener {
     }
 
     private void updateUndo() {
-        undoButton.setEnabled(getModel().canUndo());
-        redoButton.setEnabled(getModel().canRedo());
+        undoButton.setEnabled(!busy && getModel().canUndo());
+        redoButton.setEnabled(!busy && getModel().canRedo());
     }
 
     @Override

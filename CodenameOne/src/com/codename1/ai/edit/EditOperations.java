@@ -858,10 +858,11 @@ public final class EditOperations {
                                                     layer.setImage(r);
                                                 }
                                             });
-                                            out.complete("background removed");
                                         } catch (RuntimeException err) {
                                             out.error(err);
+                                            return;
                                         }
+                                        out.complete("background removed");
                                     }
                                 }).except(new SuccessCallback<Throwable>() {
                                     @Override
@@ -903,11 +904,16 @@ public final class EditOperations {
                                 .ready(new SuccessCallback<Image>() {
                                     @Override
                                     public void onSucess(Image img) {
+                                        String id;
                                         try {
-                                            addGenerated(s, a, img, out);
+                                            id = addGenerated(s, a, img);
                                         } catch (RuntimeException err) {
                                             out.error(err);
+                                            return;
                                         }
+                                        // Outside the try: complete() runs the caller's chain
+                                        // synchronously, and its failures must not re-settle out.
+                                        out.complete("id=" + id);
                                     }
                                 }).except(new SuccessCallback<Throwable>() {
                                     @Override
@@ -924,7 +930,7 @@ public final class EditOperations {
                 .param("height", EditOperation.NUMBER, "height, keeps the aspect ratio by default", false);
     }
 
-    private static void addGenerated(EditSession s, EditArguments a, Image img, AsyncResource<String> out) {
+    private static String addGenerated(EditSession s, EditArguments a, Image img) {
         if (img == null || img.getWidth() <= 0 || img.getHeight() <= 0) {
             throw new IllegalStateException("The image generator returned an empty image");
         }
@@ -937,7 +943,7 @@ public final class EditOperations {
         n.setTransform(Matrix.translate(a.getNumber("x", 0), a.getNumber("y", 0))
                 .multiply(Matrix.scale(w / img.getWidth(), h / img.getHeight())));
         s.getModel().add(n);
-        out.complete("id=" + n.getId());
+        return n.getId();
     }
 
     // ---- video ----

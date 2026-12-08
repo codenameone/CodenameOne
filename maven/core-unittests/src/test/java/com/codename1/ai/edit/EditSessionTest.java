@@ -325,4 +325,35 @@ class EditSessionTest {
         VideoExporter.seek(s.getDocument(), 0);
         assertFalse(clip.isVisible());
     }
+
+    @Test
+    void chunkedMixMatchesOneBuffer() {
+        int rate = 44100;
+        float[] src = new float[rate * 2];
+        for (int i = 0; i < src.length; i++) {
+            src[i] = (i % 97) / 97f;
+        }
+        float[] whole = new float[rate * 2];
+        VideoExporter.mixClip(whole, rate, 1, src, rate, 1, 0, 1900, 1, 1f, 0);
+        int chunk = 4410;
+        for (int first = 0; first < whole.length; first += chunk) {
+            float[] part = new float[chunk];
+            VideoExporter.mixClip(part, rate, 1, src, rate, 1, 0, 1900, 1, 1f, first);
+            for (int k = 0; k < chunk; k++) {
+                assertEquals(whole[first + k], part[k], 0f, "frame " + (first + k));
+            }
+        }
+    }
+
+    @Test
+    void formatQuotesValuesParseWouldReadAsJson() {
+        for (String v : new String[] {"[draft]", "'hi'", "{x", "a\"b"}) {
+            java.util.Map<String, Object> m = new java.util.LinkedHashMap<String, Object>();
+            m.put("text", v);
+            m.put("x", "4");
+            EditScript.Command c = EditScript.parse(EditScript.format("add_text", m)).get(0);
+            assertEquals(v, c.getArguments().getString("text", null));
+            assertEquals(4, c.getArguments().getNumber("x", 0), 0);
+        }
+    }
 }

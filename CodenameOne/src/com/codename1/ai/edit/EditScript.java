@@ -115,6 +115,11 @@ public final class EditScript {
         if (v.length() == 0) {
             return true;
         }
+        char lead = v.charAt(0);
+        if (lead == '\'' || lead == '{' || lead == '[') {
+            // parse reads these as a single-quoted string or as JSON
+            return true;
+        }
         for (int i = 0; i < v.length(); i++) {
             char c = v.charAt(i);
             if (c <= ' ' || c == '"' || c == '=') {

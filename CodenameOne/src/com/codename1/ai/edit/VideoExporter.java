@@ -280,7 +280,7 @@ public final class VideoExporter {
                 AudioBuffer buf = buffers.get(c);
                 mixClip(mix, rate, channels, decoded.get(VideoClips.getSource(n)), buf.getSampleRate(),
                         buf.getNumChannels(), VideoClips.getIn(n), VideoClips.getOut(n),
-                        VideoClips.getStart(n) - chunkMillis, VideoClips.getVolume(n));
+                        VideoClips.getStart(n), VideoClips.getVolume(n), first);
             }
             short[] out = count * channels == pcm.length ? pcm : new short[count * channels];
             for (int i = 0; i < out.length; i++) {
@@ -295,12 +295,20 @@ public final class VideoExporter {
     /// linearly and mapping channels (mono is copied to every output channel).
     static void mixClip(float[] mix, int rate, int channels, float[] src, int srcRate, int srcChannels,
                         long in, long out, long start, float volume) {
+        mixClip(mix, rate, channels, src, srcRate, srcChannels, in, out, start, volume, 0);
+    }
+
+    /// As above, for a mix buffer whose first frame is timeline frame `mixFirst`. The clip's
+    /// position is converted to frames once, in absolute terms, so every chunk rounds it the
+    /// same way and no source frame is repeated or dropped at a chunk boundary.
+    static void mixClip(float[] mix, int rate, int channels, float[] src, int srcRate, int srcChannels,
+                        long in, long out, long start, float volume, long mixFirst) {
         if (srcRate <= 0 || srcChannels <= 0) {
             return;
         }
         int srcFrames = src.length / srcChannels;
         int mixFrames = mix.length / channels;
-        long first = start * rate / 1000;
+        long first = start * rate / 1000 - mixFirst;
         long count = (out - in) * rate / 1000;
         double ratio = srcRate / (double) rate;
         double srcStart = in * (double) srcRate / 1000.0;
