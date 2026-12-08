@@ -83,6 +83,8 @@ public class ArtView extends Component implements ArtListener {
     private int lastY;
     private boolean panning;
     private double pinchStartZoom;
+    // True between the handler's pressed and its released; a pinch ends the gesture early.
+    private boolean handlerActive;
     private boolean showSelection = true;
     private static final int DESK = 0x9e9e9e;
     private int selectionColor = 0x1e88e5;
@@ -471,11 +473,14 @@ public class ArtView extends Component implements ArtListener {
     @Override
     public void pointerPressed(int x, int y) {
         super.pointerPressed(x, y);
+        // a release that never came (a lost trackpad event) still ends the last gesture
+        endHandlerGesture();
         lastX = x;
         lastY = y;
         pinchStartZoom = 0;
         if (handler != null) {
             panning = false;
+            handlerActive = true;
             handler.pressed(this, toDocumentX(x), toDocumentY(y));
         } else {
             panning = true;
@@ -496,6 +501,8 @@ public class ArtView extends Component implements ArtListener {
             invalidateCache();
             return;
         }
+        lastX = x;
+        lastY = y;
         handler.dragged(this, toDocumentX(x), toDocumentY(y));
     }
 
@@ -506,15 +513,28 @@ public class ArtView extends Component implements ArtListener {
             pinchStartZoom = 0;
             return;
         }
-        if (!panning && handler != null) {
+        if (handlerActive && handler != null) {
             handler.released(this, toDocumentX(x), toDocumentY(y));
         }
+        handlerActive = false;
         panning = false;
+    }
+
+    // A second finger turns a tool's drag into a pinch, and the release that follows belongs
+    // to the pinch. The tool still has to hear its gesture end, where it last was, or it
+    // keeps its undo group open and every later edit is folded into it.
+    private void endHandlerGesture() {
+        if (handlerActive && handler != null) {
+            handlerActive = false;
+            handler.released(this, toDocumentX(lastX), toDocumentY(lastY));
+        }
+        handlerActive = false;
     }
 
     @Override
     protected boolean pinch(float scale) {
         if (pinchStartZoom <= 0) {
+            endHandlerGesture();
             pinchStartZoom = zoom;
         }
         setZoom(pinchStartZoom * scale);

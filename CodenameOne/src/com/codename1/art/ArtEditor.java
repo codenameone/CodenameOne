@@ -1042,8 +1042,12 @@ public class ArtEditor extends Container implements ArtListener {
                     double r = Display.getInstance().convertToPixels(2.5f);
                     double[] cx = {b[0], b[0] + b[2], b[0] + b[2], b[0]};
                     double[] cy = {b[1], b[1], b[1] + b[3], b[1] + b[3]};
+                    // Inside the box a handle reaches only a quarter of the smaller side, so a
+                    // shape smaller than two handle reaches can still be grabbed and moved.
+                    boolean inside = px > b[0] && py > b[1] && px < b[0] + b[2] && py < b[1] + b[3];
+                    double ri = inside ? Math.min(r, Math.min(b[2], b[3]) / 4) : r;
                     for (int i = 0; i < 4; i++) {
-                        if (Math.abs(px - cx[i]) <= r && Math.abs(py - cy[i]) <= r) {
+                        if (Math.abs(px - cx[i]) <= ri && Math.abs(py - cy[i]) <= ri) {
                             resizeCorner = i;
                             resizeStart = sel.getTransform();
                             Matrix toDoc = model.toDocument(sel);
