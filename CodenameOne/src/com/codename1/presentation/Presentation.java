@@ -560,16 +560,36 @@ public final class Presentation {
         if (data[0] != 'P' || data[1] != 'K') {
             throw new IOException("Not a presentation");
         }
-        if (contains(data, "ppt/presentation.xml")) {
-            return Format.PPTX;
+        // Decided by the package's entry names, not by scanning the bytes for them: the
+        // scan named an eleven-megabyte PowerPoint file a Keynote package on the device.
+        java.util.List<String> names = com.codename1.impl.office.ZipParts.entryNames(data);
+        if (names == null) {
+            throw new IOException("Not a presentation: the file is not a readable ZIP package");
         }
-        if (contains(data, "application/vnd.oasis.opendocument.presentation")) {
+        boolean odp = false;
+        boolean iwa = false;
+        boolean nativeDeck = false;
+        for (String n : names) {
+            if ("ppt/presentation.xml".equals(n)) {
+                return Format.PPTX;
+            }
+            if ("content.xml".equals(n) || "mimetype".equals(n)) {
+                odp = true;
+            }
+            if (n.endsWith(".iwa")) {
+                iwa = true;
+            }
+            if ("presentation.xml".equals(n)) {
+                nativeDeck = true;
+            }
+        }
+        if (odp && contains(data, "application/vnd.oasis.opendocument.presentation")) {
             return Format.ODP;
         }
-        if (contains(data, "Index/Document.iwa") || contains(data, ".iwa")) {
+        if (iwa) {
             return Format.KEY;
         }
-        if (contains(data, "presentation.xml")) {
+        if (nativeDeck) {
             return Format.NATIVE;
         }
         throw new IOException("Not a presentation");

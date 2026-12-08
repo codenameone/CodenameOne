@@ -211,6 +211,48 @@ public final class ZipParts {
         return (u16(d, p) | ((long) u16(d, p + 2) << 16)) & 0xffffffffL;
     }
 
+    /// The entry names a ZIP package's central directory lists, without reading any entry.
+    ///
+    /// #### Parameters
+    ///
+    /// - `d`: the whole package
+    ///
+    /// #### Returns
+    ///
+    /// the names, or null when the bytes are not a readable ZIP package
+    public static java.util.List<String> entryNames(byte[] d) {
+        java.util.List<String> names = new java.util.ArrayList<String>();
+        if (d == null || d.length < 22) {
+            return null;
+        }
+        int end = findEndOfCentralDirectory(d);
+        if (end < 0) {
+            return null;
+        }
+        int count = u16(d, end + 10);
+        long offset = u32(d, end + 16);
+        if (count > MAX_ENTRIES || offset > d.length) {
+            return null;
+        }
+        int p = (int) offset;
+        try {
+            for (int i = 0; i < count; i++) {
+                if (p + 46 > d.length || u32(d, p) != 0x02014b50L) {
+                    return null;
+                }
+                int nameLen = u16(d, p + 28);
+                if (p + 46 + nameLen > d.length) {
+                    return null;
+                }
+                names.add(new String(d, p + 46, nameLen, "UTF-8"));
+                p += 46 + nameLen + u16(d, p + 30) + u16(d, p + 32);
+            }
+        } catch (IOException e) {
+            return null;
+        }
+        return names;
+    }
+
     /// Reads the entries through the central directory, which records every size up front.
     /// Package-private for the regression test.
     static Map<String, byte[]> readCentral(byte[] d, String kind, long maxTotal) throws IOException {
