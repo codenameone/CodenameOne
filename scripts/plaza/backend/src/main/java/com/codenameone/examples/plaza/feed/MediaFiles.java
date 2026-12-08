@@ -31,7 +31,7 @@ import com.codenameone.examples.plaza.repository.MediaRepository;
 import java.io.IOException;
 
 /// The bytes of an upload, at `/api/media/{id}`. The id is the digest of the
-/// bytes, so what it answers never changes and is cached for good.
+/// bytes, so what it answers never changes; see the comment on its caching.
 @RestController
 public class MediaFiles {
     private final MediaRepository media;
@@ -51,7 +51,13 @@ public class MediaFiles {
             throw new ResponseStatusException(404, "No such media");
         }
         return new HttpServer.Response(200, row.getContentType(), bytes)
-                .header("Cache-Control", "public, max-age=31536000, immutable")
+                // The id is the digest of the bytes, so the URL is unguessable
+                // and its answer never changes. The CDN keeps it for a year and
+                // a takedown purges it by its key; a browser keeps it a day, so
+                // a taken-down picture does not outlive the purge for long.
+                .header("Cache-Control", "public, max-age=86400, s-maxage=31536000")
+                .header("Surrogate-Key", com.codenameone.examples.plaza.web.FeedCaching.mediaKey(id))
+                .header("Cache-Tag", com.codenameone.examples.plaza.web.FeedCaching.mediaKey(id))
                 .header("X-Content-Type-Options", "nosniff");
     }
 }

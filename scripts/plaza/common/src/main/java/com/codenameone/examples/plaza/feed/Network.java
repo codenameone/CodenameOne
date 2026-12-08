@@ -18,7 +18,6 @@
  */
 package com.codenameone.examples.plaza.feed;
 
-import com.codename1.ui.Component;
 import com.codename1.ui.plaf.UIManager;
 import com.codenameone.examples.plaza.api.NetworkDto;
 import com.codenameone.examples.plaza.api.PostTypeDto;
@@ -188,15 +187,5 @@ public final class Network {
 
     public static int accent() {
         return color(current == null ? null : current.accentColor(), 0xe0245e);
-    }
-
-    /// Paints `target` in the network's primary colour (its text or icon).
-    public static void primaryText(Component target) {
-        target.getAllStyles().setFgColor(primary());
-    }
-
-    /// Paints `target` in the network's accent colour (its text or icon).
-    public static void accentText(Component target) {
-        target.getAllStyles().setFgColor(accent());
     }
 }

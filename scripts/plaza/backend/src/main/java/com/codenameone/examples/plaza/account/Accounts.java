@@ -51,12 +51,8 @@ import java.util.List;
 ///
 /// An account is two things kept under one name. Its sign-in -- password hash,
 /// roles, whether it is enabled -- is the backend's own user store. Its profile
-/// -- display name, phone, car -- is this application's table. The name is the
+/// -- display name, phone, bio -- is this application's table. The name is the
 /// e-mail address, in lower case.
-///
-/// Driving is not something an account is opened with. Asking to drive opens
-/// an application ([Applications]), and the DRIVER role arrives when an admin
-/// approves it.
 @Component
 public class Accounts {
     private final ProfileRepository profiles;

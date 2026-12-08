@@ -72,7 +72,7 @@ CREATE TABLE live_ticket (
 );
 
 -- What the admins did to an account and why: flagged it, blocked it, approved
--- or rejected its driving application. Never changed once written.
+-- or lifted a block, or changed its roles. Never changed once written.
 CREATE TABLE moderation_event (
     id NVARCHAR(32) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY,
     username NVARCHAR(190) COLLATE Latin1_General_100_BIN2 NOT NULL,

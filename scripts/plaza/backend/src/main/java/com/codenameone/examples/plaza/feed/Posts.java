@@ -290,7 +290,7 @@ public class Posts {
         }
         if (original != null) {
             counters.reposted(original.getId(), 1);
-            notices.add(original.getAuthor(), "reply", author, original.getId(), "reposted your post");
+            notices.add(original.getAuthor(), "repost", author, original.getId(), "");
         }
         fanOut(cfg, post);
         List<Post> one = new ArrayList<Post>();
@@ -370,6 +370,15 @@ public class Posts {
                 }
             }
         }
+        if (post.getRepostOf().length() > 0) {
+            // Not into the home of whoever wrote the original: they have it
+            // already, and they hear of the repost as a notice. A popular post
+            // otherwise came back to its author once per person who shared it.
+            Post original = posts.findById(post.getRepostOf());
+            if (original != null && !original.getAuthor().equals(post.getAuthor())) {
+                to.remove(original.getAuthor());
+            }
+        }
         for (String name : to) {
             InboxEntry entry = new InboxEntry();
             entry.setId(InboxEntry.key(name, post.getId()));
@@ -434,6 +443,14 @@ public class Posts {
         }
         List<String> keys = new ArrayList<String>();
         keys.add(FeedCaching.key(post.getId()));
+        if (!Access.LIVE.equals(state)) {
+            // A hidden or deleted post's pictures leave the CDN with it.
+            for (String media : Text.split(post.getMedia())) {
+                if (media.length() > 0) {
+                    keys.add(FeedCaching.mediaKey(media));
+                }
+            }
+        }
         purger.purge(keys);
     }
 

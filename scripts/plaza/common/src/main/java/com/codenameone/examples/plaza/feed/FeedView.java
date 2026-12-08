@@ -247,6 +247,16 @@ public final class FeedView implements PostView.Host {
         list.add(more);
     }
 
+    /// How tall a masonry column has grown, summed from its tiles.
+    private static int height(Container column) {
+        int high = 0;
+        for (int iter = 0; iter < column.getComponentCount(); iter++) {
+            com.codename1.ui.Component tile = column.getComponentAt(iter);
+            high += tile.getPreferredH() + tile.getStyle().getVerticalMargins();
+        }
+        return high;
+    }
+
     private static int columnCount(float millimetres, int most) {
         return Layouts.columns(Math.min(CN.getDisplayWidth(), Layouts.column()), millimetres, most);
     }
@@ -268,9 +278,16 @@ public final class FeedView implements PostView.Host {
             int width = PostView.width() / columns.size();
             PostView view = new PostView(post, PostView.Mode.CARD, width, this).repostedBy(reposter);
             views.put(post.id(), view);
+            // The shortest column, and on a tie the one with fewer tiles: a
+            // page measured before its tiles had a size reads every column as
+            // equally tall, and every tile went to the first.
             Container shortest = columns.get(0);
+            int least = Integer.MAX_VALUE;
             for (Container column : columns) {
-                if (column.getPreferredH() < shortest.getPreferredH()) {
+                int high = height(column);
+                if (high < least || high == least
+                        && column.getComponentCount() < shortest.getComponentCount()) {
+                    least = high;
                     shortest = column;
                 }
             }

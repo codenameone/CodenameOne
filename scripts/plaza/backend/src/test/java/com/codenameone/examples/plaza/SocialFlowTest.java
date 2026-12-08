@@ -75,6 +75,22 @@ class SocialFlowTest {
     private static final String NOTE = "{\"type\":\"post\",\"text\":\"note\"}";
 
     @Test
+    void aRepostReachesTheReposterFollowersButNotTheOriginalAuthor() throws Exception {
+        network("microblog");
+        String author = People.member(accounts, "sf-original");
+        String sharer = People.member(accounts, "sf-sharer");
+        String fan = People.member(accounts, "sf-sharer-fan");
+        act(author, "follow", sharer);
+        act(fan, "follow", sharer);
+        String original = publish(author, NOTE);
+        String repost = publish(sharer, "{\"type\":\"post\",\"repostOf\":\"" + original + "\"}");
+        assertTrue(home(fan).contains(repost), home(fan));
+        String own = home(author);
+        assertTrue(own.contains(original), own);
+        assertFalse(own.contains(repost), own);
+    }
+
+    @Test
     void followingPutsPostsInTheHomeFeedAndUnfollowingTakesThemOut() throws Exception {
         network("microblog");
         String a = People.member(accounts, "sf-reader");

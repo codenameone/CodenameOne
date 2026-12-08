@@ -121,7 +121,7 @@ public class Services {
     ///
     /// Unset, it is `recording` on the `test` profile, `console` on the other
     /// development profiles and `cloud` otherwise. A server whose push settings
-    /// are missing still starts and still serves rides: it logs a configuration
+    /// are missing still starts and still serves the feed: it logs a configuration
     /// error at start-up and again for every notification it could not send.
     @Bean
     public PushSender pushSender(Config config,

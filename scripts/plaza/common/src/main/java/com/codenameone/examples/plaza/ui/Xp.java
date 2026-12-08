@@ -99,7 +99,7 @@ public final class Xp {
     }
 
     public static String name(int level) {
-        return NAMES[Math.max(0, Math.min(NAMES.length, level) - 1)];
+        return Lang.tr(NAMES[Math.max(0, Math.min(NAMES.length, level) - 1)]);
     }
 
     /// Where `points` are between the start of their level and the next, from 0

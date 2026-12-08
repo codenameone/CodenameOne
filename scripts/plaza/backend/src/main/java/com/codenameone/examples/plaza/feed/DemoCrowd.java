@@ -114,7 +114,9 @@ public class DemoCrowd {
                     like(theirs, cfg);
                     break;
                 case 'R':
-                    if (cfg.reposts() && post.getRepostOf().length() == 0) {
+                    // Once a post: a crowd sharing one post over and over
+                    // filled the network's newest posts with copies of it.
+                    if (cfg.reposts() && post.getRepostOf().length() == 0 && post.getReposts() == 0) {
                         posts.publish(who, new NewPostDto(cfg.postTypes().get(0).id(), "", "", "",
                                 new ArrayList<String>(), new ArrayList<String>(), "", "",
                                 post.getId()));

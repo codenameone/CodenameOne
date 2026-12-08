@@ -139,8 +139,7 @@ public final class SettingsForm {
         // Kept on this device and not with the account: it is this
         // installation that reports or does not.
         safe.add(Ui.row(FontImage.MATERIAL_INSIGHTS, "Usage statistics",
-                "Share which screens and features are used. Never your name, places or "
-                + "payment details.",
+                "Share which screens and features are used. Never your name or what you post.",
                 Ui.toggle("usageStatistics", Telemetry.allowed(), Telemetry::allow)));
         page.add(safe);
 

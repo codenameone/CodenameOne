@@ -47,7 +47,7 @@ public final class ConsentForm {
         banner.getAllStyles().setPaddingTop(0);
         page.add(banner);
         page.add(Ui.row(FontImage.MATERIAL_VISIBILITY_OFF, "No personal details",
-                "Never your name, e-mail, phone number, places or card details", null));
+                "Never your name, e-mail, phone number or what you post", null));
         // The two answers stay in view however much there is to read.
         Container answers = new Container(BoxLayout.y());
         answers.setUIID("WlPage");

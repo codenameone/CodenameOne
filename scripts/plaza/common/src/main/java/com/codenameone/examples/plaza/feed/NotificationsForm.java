@@ -82,6 +82,8 @@ public final class NotificationsForm {
     private static String sentence(String kind, String who) {
         if ("reply".equals(kind)) {
             return Lang.tr("answered you");
+        } else if ("repost".equals(kind)) {
+            return Lang.tr("reposted your post");
         } else if ("reaction".equals(kind)) {
             return Lang.tr("reacted to your post");
         } else if ("follow".equals(kind)) {
@@ -97,6 +99,8 @@ public final class NotificationsForm {
     private static char icon(String kind) {
         if ("reply".equals(kind)) {
             return FontImage.MATERIAL_CHAT_BUBBLE_OUTLINE;
+        } else if ("repost".equals(kind)) {
+            return FontImage.MATERIAL_REPEAT;
         } else if ("reaction".equals(kind)) {
             return FontImage.MATERIAL_FAVORITE;
         } else if ("follow".equals(kind) || "request".equals(kind)) {

@@ -98,7 +98,7 @@ public class Notices {
         if ("reaction".equals(kind)) {
             return p.isNotifyReactions();
         }
-        if ("reply".equals(kind)) {
+        if ("reply".equals(kind) || "repost".equals(kind)) {
             return p.isNotifyReplies();
         }
         if ("mention".equals(kind)) {

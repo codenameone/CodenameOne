@@ -29,7 +29,7 @@ import com.codename1.util.OnComplete;
 
 import java.util.List;
 
-/// Admin mode: the numbers, the fleet, who may drive, and who may do what.
+/// Admin mode: the numbers, the members, and who may do what.
 @RestClient
 public interface AdminApi {
     @GET("/api/admin/stats")

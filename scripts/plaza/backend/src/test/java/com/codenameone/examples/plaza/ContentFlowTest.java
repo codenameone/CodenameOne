@@ -26,6 +26,7 @@ import com.codename1.backend.test.MockRequestBuilder;
 import com.codename1.backend.test.MockResponse;
 import com.codenameone.examples.plaza.account.Accounts;
 import com.codenameone.examples.plaza.network.Presets;
+import com.codenameone.examples.plaza.web.FeedCaching;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -96,7 +97,9 @@ class ContentFlowTest {
         MockResponse served = mvc.perform(get(url)).andReturn().getResponse();
         assertEquals(200, served.getStatus());
         assertTrue(Arrays.equals(PNG, served.getContentAsByteArray()));
-        assertTrue(served.getHeader("Cache-Control").contains("immutable"));
+        assertTrue(served.getHeader("Cache-Control").contains("s-maxage=31536000"));
+        assertEquals(FeedCaching.mediaKey(url.substring("/api/media/".length())),
+                served.getHeader("Surrogate-Key"));
         assertEquals("image/png", served.getContentType());
         assertEquals(415, Calls.statusOf(mvc, People.asMember(Calls.body(post("/api/media"),
                 "{\"contentType\":\"text/html\",\"dataBase64\":\"AAAA\"}"), who)));

@@ -67,10 +67,10 @@ public final class Layouts {
     static {
         String[] dressed = {"WlForm", "WlPage", "WlList", "WlPrimary", "WlSecondary", "WlDanger",
             "WlLink", "WlField", "WlFieldHint", "WlRow", "WlRowPicked", "WlRowIcon", "WlRowTitle",
-            "WlRowDetail", "WlRowValue", "WlSection", "WlHeading", "WlText", "WlMuted", "WlLabel",
+            "WlRowDetail", "WlSection", "WlHeading", "WlText", "WlMuted", "WlLabel",
             "WlTitle", "WlError", "WlNotice", "WlPanel", "WlFact", "WlFactLabel", "WlFactValue",
-            "WlFactTotal", "WlTile", "WlStat", "WlStatValue",
-            "WlStatLabel", "WlChartValue", "WlChartAxis", "WlAmount", "WlBannerIcon",
+            "WlTile", "WlStat", "WlStatValue",
+            "WlStatLabel", "WlChartValue", "WlChartAxis", "WlBannerIcon",
             "WlBannerTitle", "WlBannerText", "WlAlert", "WlSide", "WlSideItem", "WlSidePicked",
             "WlSideLabel", "WlSideName", "WlSideDetail", "WlPaneBar", "WlPaneTitle", "WlMaster",
             "WlBarButton", "WlHomeBar"};

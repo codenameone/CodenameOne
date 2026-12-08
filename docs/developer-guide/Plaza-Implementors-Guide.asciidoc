@@ -38,6 +38,28 @@ A post is public, for followers or for friends, and may belong to a group. `Acce
 include::../../scripts/plaza/backend/src/main/java/com/codenameone/examples/plaza/feed/Access.java[tag=plaza-can-see,indent=0]
 ----
 
+=== One home screen for every shape
+
+`FeedForm` puts the feed and a side pane in one `FoldLayout` (see <<foldable-devices>>). The feed is the primary pane and `ActivityPane`, the live activity list, the secondary one. A tablet or a desktop window always shows both. A phone shows the side pane when its hinge separates the screen, or when it is unfolded flat and wider than it is tall, which is how a book-style foldable reports itself. While the pane is hidden it's also excluded from focus and taps.
+
+`FeedForm.openBeside` is the one decision about where a post opens. With the side pane on screen, `PostForm.embed` builds the post and its answers inside it; otherwise `PostForm.show` opens a screen of its own. Notices, the feed and the activity list all go through it, so a tap opens the conversation beside the feed on a wide screen and on top of it on a narrow one.
+
+=== Live activity
+
+The live channel carries three frames: `notification`, for one member; `report`, for the staff; and `network`, for everyone after a publish. A frame says what changed and no more, and the app reads the details from the API, so a client that missed a frame is put right by its next read. A notice that arrives updates the bell's count and the feed's counters. On a wide screen it's added to the activity pane, otherwise it shows as a chip under the level bar for a few seconds, and only on the home screen.
+
+`Xp` keeps the member's points on the device and `XpBar` draws them. Points come from the member's own acts and from notices about their posts, so the bar moves while the demo crowd is busy.
+
+`DemoCrowd` is a scheduled bean on the server that, on a development profile only, picks a connected member every few seconds and acts on one of their newest posts as one of the demonstration accounts: mostly likes, an answer every few ticks, and a repost of a post nobody has reposted yet. It goes through `Posts` like a real member, so every act sends its real notice and live frame. It does nothing while nobody is connected.
+
+=== Reposts
+
+A repost is a post of its own whose `repostOf` names the original, so it pages, caches and is deleted like any other. The app draws it as the original under a line naming who reposted it, and fetches originals that aren't in its cache before it shows the page. Fan-out sends a repost to the reposter's followers but not into the original author's inbox: that author already has the post, and the repost reaches them as a notice instead.
+
+=== Media
+
+An upload is stored under the SHA-256 of its bytes, through the `BlobStore` interface. `MediaFiles` serves it at `/api/media/<digest>` with a year in the CDN and a day in the browser, because the URL can never answer different bytes. It still carries a surrogate key, so taking a picture down purges it from the CDN, and the shorter browser lifetime bounds how long a device keeps showing it. The app keeps downloaded pictures in its own cache, keyed by the same digest.
+
 [[plaza-scaling]]
 === Serving millions from small hardware
 

@@ -26,7 +26,6 @@ import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
-import com.codename1.ui.layouts.FlowLayout;
 import com.codename1.ui.util.UITimer;
 import com.codenameone.examples.plaza.ui.Lang;
 import com.codenameone.examples.plaza.ui.Ui;
@@ -74,15 +73,9 @@ public final class ActivityPane {
         return pane;
     }
 
-    /// The kind of a live notice, as the app tells it apart: a repost arrives
-    /// as a `reply` saying so.
+    /// The kind of a live notice: reaction, reply, mention, repost, follow...
     static String kind(Map<String, Object> frame) {
-        String kind = String.valueOf(frame.get("kind"));
-        String body = frame.get("body") == null ? "" : String.valueOf(frame.get("body"));
-        if ("reply".equals(kind) && body.startsWith("reposted")) {
-            return "repost";
-        }
-        return kind;
+        return String.valueOf(frame.get("kind"));
     }
 
     /// Records a live notice and returns the points it earned.
@@ -104,7 +97,7 @@ public final class ActivityPane {
             points = Xp.REPOST_RECEIVED;
             icon = FontImage.MATERIAL_REPEAT;
             colour = 0x16a34a;
-            said = Lang.tr("{0} reposted you", who);
+            said = Lang.tr("{0} reposted your post", who);
             shared++;
         } else if ("reply".equals(kind) || "mention".equals(kind)) {
             points = Xp.ANSWER_RECEIVED;
@@ -159,10 +152,14 @@ public final class ActivityPane {
         row.add(BorderLayout.WEST, faceBox);
         com.codename1.components.SpanLabel text = Ui.text(said, "WlActivityText");
         text.setShouldLocalize(false);
-        row.add(BorderLayout.CENTER, text);
         Label plus = new Label("+" + points + " XP", "WlActivityXp");
         plus.setShouldLocalize(false);
-        row.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(plus));
+        // The points go under the words, not beside them: beside, the two
+        // competed for one line and a long notice was cut off under the badge.
+        Container words = new Container(BoxLayout.y());
+        words.add(text);
+        words.add(plus);
+        row.add(BorderLayout.CENTER, words);
         return row;
     }
 

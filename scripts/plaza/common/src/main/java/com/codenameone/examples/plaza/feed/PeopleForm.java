@@ -78,7 +78,7 @@ public final class PeopleForm {
         PeopleForm screen = new PeopleForm(previous, "People", "People", true, null);
         screen.form.show();
         screen.requests();
-        screen.fill(new java.util.ArrayList<ProfileCardDto>());
+        screen.idle();
     }
 
     /// Whoever follows `username`.
@@ -118,7 +118,7 @@ public final class PeopleForm {
     private void find(final String text) {
         final int mine = ++asked;
         if (text.length() < 2 || text.startsWith("#")) {
-            fill(new java.util.ArrayList<ProfileCardDto>());
+            idle();
             return;
         }
         Api.social().search(text, Net.to(found -> {
@@ -126,6 +126,39 @@ public final class PeopleForm {
                 fill(found);
             }
         }, Ui::fail));
+    }
+
+    /// Before a search: the people the reader follows, a step from their
+    /// profiles, rather than an empty screen saying nobody is here.
+    private void idle() {
+        final int mine = ++asked;
+        com.codenameone.examples.plaza.api.UserDto me = com.codenameone.examples.plaza.net.Session.user();
+        if (me == null) {
+            hint();
+            return;
+        }
+        Api.social().following(me.username(), Net.to(found -> {
+            if (mine != asked) {
+                return;
+            }
+            if (found.isEmpty()) {
+                hint();
+                return;
+            }
+            list.removeAll();
+            Ui.section(list, "You follow");
+            for (ProfileCardDto card : found) {
+                list.add(row(card, null));
+            }
+            list.revalidate();
+        }, (status, message) -> hint()));
+    }
+
+    private void hint() {
+        list.removeAll();
+        list.add(Ui.empty(FontImage.MATERIAL_PERSON_SEARCH, "Find your people",
+                "Search by name, or a #tag for posts."));
+        list.revalidate();
     }
 
     private void fill(List<ProfileCardDto> found) {

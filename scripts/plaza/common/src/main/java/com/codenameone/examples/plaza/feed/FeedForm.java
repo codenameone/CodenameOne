@@ -184,7 +184,10 @@ public class FeedForm implements Nav.Home {
     /// the feed when the pane is folded away), the bell rings, the post it is
     /// about cheers on screen, and the points go to the reader's level.
     private void arrived(Map<String, Object> frame) {
-        int points = activity.arrived(frame, !beside());
+        // A chip only over the home screen itself: dropping in over the
+        // composer or a post it covered what the member was reading or typing.
+        // The notice is still counted, and waits in the pane and the bell.
+        int points = activity.arrived(frame, !beside() && com.codename1.ui.CN.getCurrentForm() == form);
         String kind = ActivityPane.kind(frame);
         Object postId = frame.get("postId");
         if (view != null && postId != null) {
@@ -201,6 +204,11 @@ public class FeedForm implements Nav.Home {
 
     @Override
     public void start() {
+        // A new home replaces the old one; the old one's listener must not keep
+        // it, and its whole screen, alive in the static list.
+        if (shown != null && shown != this) {
+            Xp.forget(shown.levels);
+        }
         shown = this;
         folded();
         Xp.listen(levels);
@@ -217,9 +225,6 @@ public class FeedForm implements Nav.Home {
                     if (view != null) {
                         view.recount();
                     }
-                } else if (view != null && ("post".equals(type) || "reaction".equals(type)
-                        || "comment".equals(type))) {
-                    view.recount();
                 }
             }
         });

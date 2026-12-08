@@ -147,37 +147,47 @@ public final class XpBar extends Component implements Xp.Listener {
         Font font = style.getFont();
         g.setFont(font);
 
-        // The chip: the level number in a disc of the network's colour.
+        // The chip: the level number in a disc of the network's colour, at the
+        // start of the line -- the right in Hebrew, where the track fills
+        // from the right as well.
+        boolean rtl = isRTL();
         int chip = h;
+        int chipX = rtl ? x + w - chip : x;
         float glow = glowing == 0 ? 0f : Math.max(0f, 1f - (now - glowing) / 1600f);
         if (glow > 0f) {
             int halo = (int) (chip * (1f + 0.5f * glow));
             g.setColor(0xffc83d);
             g.setAlpha((int) (160 * glow));
-            g.fillArc(x + chip / 2 - halo / 2, y + chip / 2 - halo / 2, halo, halo, 0, 360);
+            g.fillArc(chipX + chip / 2 - halo / 2, y + chip / 2 - halo / 2, halo, halo, 0, 360);
             g.setAlpha(alpha);
         }
         g.setColor(glow > 0f ? 0xf5a400 : primary);
-        g.fillArc(x, y, chip, chip, 0, 360);
+        g.fillArc(chipX, y, chip, chip, 0, 360);
         g.setColor(0xffffff);
         String number = String.valueOf(level);
-        g.drawString(number, x + (chip - font.stringWidth(number)) / 2, y + (chip - font.getHeight()) / 2);
+        g.drawString(number, chipX + (chip - font.stringWidth(number)) / 2, y + (chip - font.getHeight()) / 2);
 
         // The name and the points, over a track that fills.
-        int left = x + chip + CN.convertToPixels(1.6f);
-        int width = Math.max(1, x + w - left);
+        int gap = chip + CN.convertToPixels(1.6f);
+        int left = rtl ? x : x + gap;
+        int width = Math.max(1, w - gap);
         int track = Math.max(4, CN.convertToPixels(1.4f));
         int trackY = y + h - track - CN.convertToPixels(0.6f);
         String words = glow > 0f ? Lang.tr("Level up!") + " " + Xp.name(level)
+                : Xp.next(points) <= points
+                // The top level has no next one to count towards.
+                ? Xp.name(level) + "  " + points + " XP"
                 : Xp.name(level) + "  " + points + " / " + Xp.next(points) + " XP";
         g.setColor(style.getFgColor());
-        g.drawString(words, left, trackY - font.getHeight() - CN.convertToPixels(0.4f));
+        g.drawString(words, rtl ? left + width - font.stringWidth(words) : left,
+                trackY - font.getHeight() - CN.convertToPixels(0.4f));
         g.setColor(0xe2e8f0);
         g.fillRoundRect(left, trackY, width, track, track, track);
         int filled = (int) (width * Math.max(0f, Math.min(1f, shown)));
         if (filled > 0) {
             g.setColor(glow > 0f ? 0xf5a400 : primary);
-            g.fillRoundRect(left, trackY, Math.max(track, filled), track, track, track);
+            int bar = Math.max(track, filled);
+            g.fillRoundRect(rtl ? left + width - bar : left, trackY, bar, track, track, track);
         }
 
         // The points just earned, rising from the end of the fill and fading.
@@ -186,7 +196,8 @@ public final class XpBar extends Component implements Xp.Listener {
             String plus = "+" + risen;
             g.setColor(0x16a34a);
             g.setAlpha((int) (255 * (1f - t)));
-            int px = Math.min(left + filled, x + w - font.stringWidth(plus));
+            int px = rtl ? Math.max(left, left + width - filled - font.stringWidth(plus))
+                    : Math.min(left + filled, x + w - font.stringWidth(plus));
             g.drawString(plus, px, trackY - font.getHeight() - (int) (CN.convertToPixels(4f) * t));
             g.setAlpha(alpha);
         }

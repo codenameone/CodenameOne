@@ -32,14 +32,16 @@ import java.util.Map;
 ///
 /// Three frames, each a small JSON object:
 ///
-/// - `{"type":"ride","id":...,"state":...}` -- a ride changed. Sent to its
-///   rider, its driver and the admins, who then read the ride from the API.
-///   The frame carries no more than that on purpose: the API is the one account
-///   of a ride, and a client that missed a frame is put right by its next read.
-/// - `{"type":"driver","rideId":...,"lat":...,"lng":...,"heading":...}` -- the
-///   driver of a ride moved. Sent to its rider.
-/// - `{"type":"fleet","username":...,"online":...,"lat":...}` -- a driver's
-///   status or position changed. Sent to the admins.
+/// - `{"type":"notification","kind":...,"actor":...,"postId":...}` -- a notice
+///   for one member: a reaction, an answer, a repost, a follower. It carries
+///   the actor's display name so the app can show it without another request.
+/// - `{"type":"report","targetKind":...,"targetId":...}` -- a post was
+///   reported. Sent to the staff, who then read the queue from the API.
+/// - `{"type":"network","version":...}` -- the administrator published a new
+///   version of the network. Sent to everyone, who then fetch it.
+///
+/// A frame says what changed and no more: the API is the one account of the
+/// data, and a client that missed a frame is put right by its next read.
 ///
 /// The connections are those of this process. Two instances of the server
 /// would each know only their own, and a change made on one would not reach a
@@ -75,12 +77,12 @@ public class LiveHub {
         admins.remove(session);
     }
 
-    /// How many connections are open, for the tests.
     /// Who has a live channel open now.
     public synchronized List<String> online() {
         return new ArrayList<String>(byUser.keySet());
     }
 
+    /// How many connections are open, for the tests.
     public synchronized int connections() {
         int total = 0;
         for (List<WebSocketSession> open : byUser.values()) {

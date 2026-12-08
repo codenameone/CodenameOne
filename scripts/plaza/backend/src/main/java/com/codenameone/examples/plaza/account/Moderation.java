@@ -32,7 +32,7 @@ import java.util.List;
 
 /// The record of what the admins did to an account, and why.
 ///
-/// Flagging, blocking, approving and rejecting all change an account's state,
+/// Flagging, blocking and changing roles all change an account's state,
 /// and the state alone does not say who decided it or on what grounds. This
 /// does. A row is written with the change and never altered afterwards.
 @Component
@@ -41,8 +41,6 @@ public class Moderation {
     public static final String UNFLAG = "unflag";
     public static final String BLOCK = "block";
     public static final String UNBLOCK = "unblock";
-    public static final String APPROVE = "approve";
-    public static final String REJECT = "reject";
     public static final String ROLES = "roles";
 
     private final ModerationEventRepository events;

@@ -236,7 +236,7 @@ public final class Ui {
         return button(text, name, "WlLink", onClick);
     }
 
-    /// A round button that floats over the map.
+    /// A round button that floats over the feed.
     public static Button round(char icon, String name, ActionListener<ActionEvent> onClick) {
         Button button = button("", name, "WlMapButton", onClick);
         icon(button, icon, 4f);
@@ -251,17 +251,7 @@ public final class Ui {
         return button;
     }
 
-    /// One of a row of things to do: an icon with a word under it.
-    public static Button action(char icon, String text, String name,
-            ActionListener<ActionEvent> onClick) {
-        Button button = button(text, name, "WlAction", onClick);
-        icon(button, icon, 4f);
-        button.setTextPosition(Component.BOTTOM);
-        button.setGap(CN.convertToPixels(0.6f));
-        return button;
-    }
-
-    /// A short fact in a pill: how far, how long. The icon may be 0.
+    /// A short fact in a pill, such as a count. The icon may be 0.
     public static Label chip(String text, char icon) {
         Label chip = new Label(text == null ? "" : text, "WlChip");
         if (icon != 0) {
@@ -495,20 +485,12 @@ public final class Ui {
         void given(String reason);
     }
 
-    /// Asks why, before something an admin does to someone else's account or
-    /// post. The reason is kept with what was done, so it is not optional.
+    /// The page that asks why, before something an admin does to someone
+    /// else's account or post. The reason is kept with what was done, so it is
+    /// not optional. The admin console shows it beside the list on a wide
+    /// screen.
     ///
     /// @param action what the button says, which is what will be done
-    public static void reason(final Form previous, String title, String text, String action,
-            final Reason reason) {
-        final Form form = form(title, "Reason");
-        back(form, previous);
-        form.add(BorderLayout.CENTER, reasonPage(text, action, reason));
-        form.show();
-    }
-
-    /// What [#reason] asks with, for a caller that has its own place to put
-    /// it: the admin console shows it beside the list on a wide screen.
     public static Container reasonPage(String text, String action, final Reason reason) {
         final Container page = page();
         page.add(text(text, "WlText"));
@@ -647,11 +629,5 @@ public final class Ui {
 
     public static void say(String message) {
         ToastBar.showInfoMessage(Lang.tr(message));
-    }
-
-    /// `value` with one digit after the point.
-    public static String tenths(double value) {
-        long tenths = Math.round(value * 10d);
-        return (tenths / 10) + "." + (tenths % 10);
     }
 }

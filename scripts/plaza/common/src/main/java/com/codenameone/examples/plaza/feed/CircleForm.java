@@ -24,7 +24,6 @@ import com.codename1.graph.DefaultGraphModel;
 import com.codename1.graph.GraphEdge;
 import com.codename1.graph.GraphNode;
 import com.codename1.graph.arrange.RadialArrangement;
-import com.codename1.ui.CN;
 import com.codename1.ui.Font;
 import com.codename1.ui.Form;
 import com.codename1.ui.Graphics;
@@ -127,7 +126,10 @@ public final class CircleForm {
         rings.setRingGap(SIDE * 2.2);
         graph.arrange(rings, true);
         if (pending == 0) {
-            CN.callSerially(graph::fitToView);
+            // After the glide, not at once: fitted at once, the view framed
+            // where the nodes started and left the finished rings cut off at
+            // both edges. The graph's arrangement glide takes 450 ms.
+            com.codename1.ui.util.UITimer.timer(520, false, form, graph::fitToView);
         }
     }
 

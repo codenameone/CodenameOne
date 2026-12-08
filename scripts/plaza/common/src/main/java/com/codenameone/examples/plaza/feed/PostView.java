@@ -69,6 +69,7 @@ public final class PostView extends Container {
     }
 
     private static final int EXCERPT = 280;
+    private static final int TILE_EXCERPT = 90;
 
     private final PostDto post;
     private final Mode mode;
@@ -89,7 +90,11 @@ public final class PostView extends Container {
         this.mode = mode;
         this.host = host;
         this.settings = settings;
-        setUIID(mode == Mode.CARD ? "WlPostCard" : "WlPost");
+        // A narrow card is a tile on a pin board wall: the picture leads and
+        // the words are a short caption under it, in a smaller face. At full
+        // size they broke a word a line beside a column of padding.
+        tile = mode == Mode.CARD && width <= CN.convertToPixels(40f);
+        setUIID(tile ? "WlTile" : mode == Mode.CARD ? "WlPostCard" : "WlPost");
         NetworkDto shape = settings();
         if (mode == Mode.CARD && shape != null && shape.cornerRadius() > 0) {
             // The network's corner radius, in sixths of a millimetre.
@@ -98,15 +103,19 @@ public final class PostView extends Container {
         }
         setName("post-" + post.id());
         add(header());
+        if (tile) {
+            media(width);
+        }
         if (post.title() != null && post.title().length() > 0) {
             add(Ui.text(post.title(), "WlPostTitle"));
         }
         if (post.text() != null && post.text().length() > 0) {
             String shown = post.text();
-            if (mode != Mode.DETAIL && shown.length() > EXCERPT) {
-                shown = shown.substring(0, EXCERPT) + "...";
+            int excerpt = tile ? TILE_EXCERPT : EXCERPT;
+            if (mode != Mode.DETAIL && shown.length() > excerpt) {
+                shown = shown.substring(0, excerpt) + "...";
             }
-            SpanLabel text = Ui.text(shown, "WlPostText");
+            SpanLabel text = Ui.text(shown, tile ? "WlTileText" : "WlPostText");
             text.setShouldLocalize(false);
             if (mode == Mode.DETAIL) {
                 add(text);
@@ -118,7 +127,10 @@ public final class PostView extends Container {
                 add(Ui.tap(words, "open-" + post.id(), e -> Links.post(post)));
             }
         }
-        add(entities());
+        if (!tile) {
+            // On a tile each tag chip took a line of its own.
+            add(entities());
+        }
         if (post.link() != null && post.link().length() > 0) {
             add(link(post.link()));
         }
@@ -127,14 +139,8 @@ public final class PostView extends Container {
             Ui.icon(repost, FontImage.MATERIAL_REPEAT, 3f);
             add(repost);
         }
-        if (post.media() != null) {
-            int limit = mode == Mode.DETAIL ? post.media().size() : Math.min(1, post.media().size());
-            for (int iter = 0; iter < limit; iter++) {
-                final Component[] picture = new Component[1];
-                picture[0] = media(post.media().get(iter), width, mode == Mode.CARD ? 125 : 90, post.id(),
-                        taps(mode == Mode.DETAIL ? null : () -> Links.post(post), picture));
-                add(picture[0]);
-            }
+        if (!tile) {
+            media(width);
         }
         add(bar);
         bar.setUIID("WlPostBar");
@@ -144,6 +150,22 @@ public final class PostView extends Container {
             talk();
         }
     }
+
+    private void media(int width) {
+        if (post.media() == null) {
+            return;
+        }
+        int limit = mode == Mode.DETAIL ? post.media().size() : Math.min(1, post.media().size());
+        for (int iter = 0; iter < limit; iter++) {
+            final Component[] picture = new Component[1];
+            picture[0] = media(post.media().get(iter), width, mode == Mode.CARD ? 125 : 90, post.id(),
+                    taps(mode == Mode.DETAIL ? null : () -> Links.post(post), picture));
+            add(picture[0]);
+        }
+    }
+
+    /// A narrow card on a pin board wall; see the constructor.
+    private final boolean tile;
 
     private final Container talk = new Container(BoxLayout.y());
     private int talked = -1;
@@ -282,7 +304,10 @@ public final class PostView extends Container {
             bar.add(action(on ? FontImage.MATERIAL_FAVORITE : FontImage.MATERIAL_FAVORITE_BORDER,
                     String.valueOf(PostCache.count(id, null)), "react", on, () -> react(kind)));
         }
-        if (!"OFF".equals(network.comments())) {
+        // A tile keeps the reaction and the save, a wall's own two acts; the
+        // conversation is a tap away on the post, and a third button wrapped
+        // the bar onto a second line in a column this narrow.
+        if (!"OFF".equals(network.comments()) && !tile) {
             CountsDto counts = PostCache.counts(id);
             bar.add(action(FontImage.MATERIAL_CHAT_BUBBLE_OUTLINE,
                     String.valueOf(counts == null ? 0 : counts.comments()), "comments", false, () -> {
@@ -291,7 +316,7 @@ public final class PostView extends Container {
                         }
                     }));
         }
-        if (network.reposts() && (post.repostOf() == null || post.repostOf().length() == 0)) {
+        if (network.reposts() && !tile && (post.repostOf() == null || post.repostOf().length() == 0)) {
             CountsDto counts = PostCache.counts(id);
             bar.add(action(FontImage.MATERIAL_REPEAT, String.valueOf(counts == null ? 0 : counts.reposts()),
                     "repost", false, this::repost));
@@ -509,12 +534,21 @@ public final class PostView extends Container {
         Label when = new Label(ago(post.createdAt()), "WlMuted");
         when.setShouldLocalize(false);
         lines.add(when);
+        if (tile) {
+            // The full-size face left a tile's name one letter wide.
+            name.setUIID("WlTileName");
+            when.setUIID("WlTileMeta");
+        }
         who.add(BorderLayout.CENTER, lines);
         Ui.tap(who, "author-" + post.id(), e -> Links.person(post.author()));
         Container head = new Container(new BorderLayout());
         head.add(BorderLayout.CENTER, who);
-        Button more = Ui.flat(FontImage.MATERIAL_MORE_HORIZ, "more-" + post.id(), e -> overflow());
-        head.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(more));
+        if (!tile) {
+            // A tile gives the button's width to the name; what it offers is
+            // on the post, a tap away.
+            Button more = Ui.flat(FontImage.MATERIAL_MORE_HORIZ, "more-" + post.id(), e -> overflow());
+            head.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(more));
+        }
         return head;
     }
 
@@ -524,11 +558,11 @@ public final class PostView extends Container {
     private Component avatar() {
         String address = post.authorAvatar();
         Avatar avatar = new Avatar(post.authorName() == null ? "" : post.authorName(), null);
-        avatar.setSize(9f);
+        avatar.setSize(tile ? 6f : 9f);
         avatar.getAllStyles().setMargin(0, 0, 0, CN.convertToPixels(1.6f));
         avatar.setName("avatar-" + post.id());
         if (address != null && address.length() > 0) {
-            int side = Math.max(1, CN.convertToPixels(9f));
+            int side = Math.max(1, CN.convertToPixels(tile ? 6f : 9f));
             Image holder = Image.createImage(side, side, 0xffe6e9ee);
             StringBuilder file = new StringBuilder("plaza-avatar-");
             for (int iter = 0; iter < address.length(); iter++) {

@@ -76,6 +76,11 @@ public class FeedCaching implements HandlerInterceptor {
             return;
         }
         response.header("Cache-Control", policy);
+        if (policy.startsWith("public")) {
+            // A visitor and a member get different answers on one URL; a cache
+            // that ignored the token would hand a member the visitor's copy.
+            response.header("Vary", "Authorization");
+        }
         String tags = tags(request.getTarget());
         if (tags != null) {
             response.header("Surrogate-Key", tags);
@@ -169,6 +174,11 @@ public class FeedCaching implements HandlerInterceptor {
     /// The purge key of one post.
     public static String key(String postId) {
         return "post-" + postId;
+    }
+
+    /// The purge key of one upload.
+    public static String mediaKey(String mediaId) {
+        return "media-" + mediaId;
     }
 
     private static String path(String target) {

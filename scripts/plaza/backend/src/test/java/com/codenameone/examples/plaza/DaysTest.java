@@ -20,32 +20,24 @@ package com.codenameone.examples.plaza;
 
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/// Time on line cut at midnight, which is how a driver's hours are credited.
+/// The UTC day arithmetic the statistics and the demo data count in.
 class DaysTest {
     /// 2026-03-01 00:00:00 UTC.
     private static final long MIDNIGHT = 20513L * Days.MILLIS;
 
     @Test
-    void aStretchAcrossMidnightIsCreditedHalfToEachDay() {
-        // 23:59:40 to 00:00:20: twenty seconds on each side. Credited whole to
-        // the day it ended in, the new day had all forty.
-        long day = Days.number(MIDNIGHT);
-        assertArrayEquals(new long[] {day - 1, 20000L, day, 20000L},
-                Days.split(MIDNIGHT - 20000L, MIDNIGHT + 20000L));
+    void aMomentIsReadAsItsDay() {
+        assertEquals(20513L, Days.number(MIDNIGHT + 86399999L));
+        assertEquals(MIDNIGHT, Days.start(MIDNIGHT + 40000L));
+        assertEquals(MIDNIGHT, Days.start(MIDNIGHT));
     }
 
     @Test
-    void aStretchWithinOneDayIsThatDays() {
-        long day = Days.number(MIDNIGHT);
-        assertArrayEquals(new long[] {day, 40000L},
-                Days.split(MIDNIGHT + 1000L, MIDNIGHT + 41000L));
-        // Ending exactly at midnight is all the old day's.
-        assertArrayEquals(new long[] {day - 1, 40000L},
-                Days.split(MIDNIGHT - 40000L, MIDNIGHT));
-        // Starting exactly at it is all the new one's.
-        assertArrayEquals(new long[] {day, 40000L}, Days.split(MIDNIGHT, MIDNIGHT + 40000L));
-        assertArrayEquals(new long[0], Days.split(MIDNIGHT, MIDNIGHT));
+    void aDayIsSpelledAsADate() {
+        assertEquals("2026-03-01", Days.iso(MIDNIGHT));
+        assertEquals("2026-02-28", Days.iso(MIDNIGHT - 1L));
+        assertEquals("2024-02-29", Days.iso(19782L * Days.MILLIS));
     }
 }

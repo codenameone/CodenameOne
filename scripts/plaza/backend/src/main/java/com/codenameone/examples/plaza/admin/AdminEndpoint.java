@@ -35,10 +35,10 @@ import com.codenameone.examples.plaza.live.LiveHub;
 import java.util.List;
 
 /// The server's half of `AdminApi`. Guarded by path in the filter chain and by
-/// role here, as `DriverEndpoint` is.
+/// role here.
 ///
 /// This is the one place a name in the path chooses whose data is read: an
-/// applicant's documents, a rider's receipts. Everywhere else the caller is
+/// member's reports, a member's flags. Everywhere else the caller is
 /// the subject, and only an admin gets to name somebody else.
 @Component
 @PreAuthorize("hasRole('ADMIN')")
