@@ -448,7 +448,8 @@ public final class HomeScreen {
         icon.setMaterialIcon(kind.getIcon(), 3.4f);
         icon.getAllStyles().setFgColor(KindArt.colorOf(kind));
         Container text = BoxLayout.encloseY(Shell.label(fe.getTitle(), "CardTitle"),
-                Shell.label(Shell.ago(fe.getModified(), now), "CardMeta"));
+                Shell.label(fe.getNativeSuite() == null ? Shell.ago(fe.getModified(), now)
+                        : fe.getNativeSuite() + " file - " + Shell.ago(fe.getModified(), now), "CardMeta"));
         info.add(BorderLayout.WEST, icon);
         info.add(BorderLayout.CENTER, text);
         card.add(info);

@@ -299,7 +299,21 @@ public final class SaveTarget {
         if (password != null && password.length() > 0) {
             data = Imports.protect(data, format, password);
         }
-        id = provider.saveAs(id, title + "." + ext, data);
+        try {
+            id = provider.saveAs(id, title + "." + ext, data);
+        } catch (com.codenameone.office.storage.RevisionConflictException conflict) {
+            // changed in Google Docs, Office for the web or on another device since it was
+            // opened: keep this copy, or cancel and reopen the file to take theirs (an
+            // office file has no operation log to merge from, so reopening is the merge)
+            if (!(provider instanceof com.codenameone.office.storage.CloudProvider)
+                    || !com.codename1.ui.Dialog.show("Changed elsewhere", "\"" + title
+                    + "\" was changed since you opened it. Replace that version with yours, or "
+                    + "cancel and reopen it to see the other changes.", "Replace", "Cancel")) {
+                throw conflict;
+            }
+            ((com.codenameone.office.storage.CloudProvider) provider).overwriteNextSave(id);
+            id = provider.saveAs(id, title + "." + ext, data);
+        }
         saveBib(editor, data);
     }
 

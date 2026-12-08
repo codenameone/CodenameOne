@@ -27,12 +27,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /// Files in the user's OneDrive or SharePoint library, through Microsoft Graph. The
-/// suite keeps its files in the app's own folder (`special/approot`), which the
-/// `Files.ReadWrite.AppFolder` permission reaches without access to the rest of the
-/// drive.
+/// suite keeps its own files in the app folder (`special/approot`) and also lists the
+/// Office files the user recently worked on anywhere, which needs `Files.ReadWrite.All`
+/// (user consent, no admin approval).
 public final class OneDriveProvider extends CloudProvider {
     /// The OAuth scopes to ask for.
-    public static final String SCOPE = "Files.ReadWrite.AppFolder offline_access";
+    public static final String SCOPE = "Files.ReadWrite.All offline_access";
     private static final String DRIVE = "https://graph.microsoft.com/v1.0/me/drive";
     // the name each listed or written item has, so a save renames only when the title changed
     private final java.util.Map<String, String> names = new java.util.HashMap<String, String>();
@@ -68,13 +68,115 @@ public final class OneDriveProvider extends CloudProvider {
             }
             url = str(page, "@odata.nextLink");
         }
+        // Office files the user worked on anywhere: their OneDrive, files shared with
+        // them and SharePoint libraries. A shared item lives in another drive, so its id
+        // here is "driveId|itemId".
+        for (Object f : list(json(call("GET", ROOT + "/me/drive/recent?$top=200", null, null)), "value")) {
+            Object remote = f instanceof java.util.Map ? ((java.util.Map<?, ?>) f).get("remoteItem") : null;
+            String name = str(f, "name");
+            String id = str(f, "id");
+            if (remote != null) {
+                Object parent = ((java.util.Map<?, ?>) remote).get("parentReference");
+                String driveId = str(parent, "driveId");
+                id = driveId == null ? str(remote, "id") : driveId + "|" + str(remote, "id");
+            }
+            if (name != null && id != null && format(name) != null && !names.containsKey(id)) {
+                names.put(id, name);
+                out.add(new FileEntry(id, title(name), time(str(f, "lastModifiedDateTime"))).format(format(name)));
+            }
+        }
         java.util.Collections.sort(out, new LocalStorageProvider.NewestFirst());
         return out;
     }
 
+    private static final String ROOT = "https://graph.microsoft.com/v1.0";
+
+    // the Graph path of an item, in this user's drive or, for "driveId|itemId", in
+    // another drive (a shared file, a SharePoint library)
+    private static String item(String id) {
+        int bar = id.indexOf('|');
+        if (bar > 0) {
+            return ROOT + "/drives/" + enc(id.substring(0, bar)) + "/items/" + enc(id.substring(bar + 1));
+        }
+        return DRIVE + "/items/" + enc(id);
+    }
+
+    // If-Match with the eTag the file was loaded at; Graph answers 412 when it moved on
+    private java.util.Map<String, String> ifMatch(String id) {
+        String etag = getRevision(id);
+        if (etag == null) {
+            return null;
+        }
+        java.util.Map<String, String> h = new java.util.HashMap<String, String>();
+        h.put("If-Match", etag);
+        return h;
+    }
+
+    private String putContent(String id, String type, byte[] data) throws IOException {
+        byte[] reply = call("PUT", item(id) + "/content", type, data, ifMatch(id));
+        setRevision(id, str(json(reply), "eTag"));
+        return id;
+    }
+
+    /// A folder (by item id) as a relay for encrypted shared editing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `folderId`: the folder's item id, "driveId|itemId" for a shared folder
+    ///
+    /// #### Returns
+    ///
+    /// the folder
+    public BlobFolder folder(final String folderId) {
+        return new BlobFolder() {
+            @Override
+            public List<Blob> list() throws IOException {
+                List<Blob> out = new ArrayList<Blob>();
+                String url = item(folderId) + "/children?$select=id,name&$top=999";
+                while (url != null) {
+                    java.util.Map<String, Object> page = json(call("GET", url, null, null));
+                    for (Object f : CloudProvider.list(page, "value")) {
+                        String id = str(f, "id");
+                        String name = str(f, "name");
+                        if (id != null && name != null) {
+                            int bar = folderId.indexOf('|');
+                            out.add(new Blob(bar > 0 ? folderId.substring(0, bar) + "|" + id : id, name));
+                        }
+                    }
+                    url = str(page, "@odata.nextLink");
+                }
+                return out;
+            }
+
+            @Override
+            public byte[] read(Blob blob) throws IOException {
+                return call("GET", item(blob.getId()) + "/content", null, null);
+            }
+
+            @Override
+            public void put(String name, byte[] data) throws IOException {
+                // the path form creates or replaces by name in one request
+                call("PUT", item(folderId) + ":/" + enc(name) + ":/content", "application/octet-stream", data);
+            }
+
+            @Override
+            public void delete(Blob blob) throws IOException {
+                try {
+                    call("DELETE", item(blob.getId()), null, null);
+                } catch (CloudException e) {
+                    if (e.getStatus() != 404) {
+                        throw e;
+                    }
+                }
+            }
+        };
+    }
+
+    /// Loads a file and keeps its eTag, which the next save sends as `If-Match`.
     @Override
     public byte[] load(String id) throws IOException {
-        return call("GET", DRIVE + "/items/" + enc(id) + "/content", null, null);
+        setRevision(id, str(json(call("GET", item(id) + "?$select=id,eTag", null, null)), "eTag"));
+        return call("GET", item(id) + "/content", null, null);
     }
 
     @Override
@@ -90,7 +192,7 @@ public final class OneDriveProvider extends CloudProvider {
             }
             return created;
         }
-        call("PUT", DRIVE + "/items/" + enc(id) + "/content", type, data);
+        putContent(id, type, data);
         return id;
     }
 
@@ -108,19 +210,20 @@ public final class OneDriveProvider extends CloudProvider {
             names.put(created, safe);
             return created;
         }
-        call("PUT", DRIVE + "/items/" + enc(id) + "/content", type, data);
+        putContent(id, type, data);
         if (!safe.equals(names.get(id))) {
             // the title changed: the item follows it
-            call("PATCH", DRIVE + "/items/" + enc(id), "application/json",
+            byte[] renamed = call("PATCH", item(id), "application/json",
                     ("{\"name\":\"" + GoogleDriveProvider.jsonText(safe) + "\"}").getBytes("UTF-8"));
             names.put(id, safe);
+            setRevision(id, str(json(renamed), "eTag"));
         }
         return id;
     }
 
     @Override
     public void delete(String id) throws IOException {
-        call("DELETE", DRIVE + "/items/" + enc(id), null, null);
+        call("DELETE", item(id), null, null);
         com.codenameone.office.search.LocalSearch.get().remove(id);
     }
 

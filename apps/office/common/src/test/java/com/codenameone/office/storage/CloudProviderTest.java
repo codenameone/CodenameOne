@@ -96,6 +96,7 @@ public class CloudProviderTest {
                 .answer(200, "{\"value\":[{\"id\":\"1\",\"name\":\"Old.cn1office\",\"lastModifiedDateTime\":\"2026-01-01T00:00:00Z\"},"
                         + "{\"id\":\"2\",\"name\":\"notes.txt\"}],\"@odata.nextLink\":\"https://graph.microsoft.com/next\"}")
                 .answer(200, "{\"value\":[{\"id\":\"3\",\"name\":\"New.cn1office\",\"lastModifiedDateTime\":\"2026-06-01T00:00:00Z\"}]}");
+        f.answer(200, "{\"value\":[]}");
         List<FileEntry> l = new OneDriveProvider(f, TOKEN).list();
         assertEquals(2, l.size());
         assertEquals("New", l.get(0).getTitle());

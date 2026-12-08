@@ -82,6 +82,30 @@ public abstract class CloudProvider implements StorageProvider {
     ///
     /// - `IOException`: on a network error, a missing sign-in or an error status
     protected byte[] call(String method, String url, String contentType, byte[] body) throws IOException {
+        return call(method, url, contentType, body, null);
+    }
+
+    /// Sends a request with extra headers, such as `If-Match`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `method`: the HTTP method
+    /// - `url`: the URL
+    /// - `contentType`: the body's type, or null
+    /// - `body`: the body, or null
+    /// - `extra`: more headers, or null
+    ///
+    /// #### Returns
+    ///
+    /// the response body
+    ///
+    /// #### Throws
+    ///
+    /// - `RevisionConflictException`: on 412 Precondition Failed
+    /// - `CloudException`: on any other error status
+    /// - `IOException`: on a network error or a missing sign-in
+    protected byte[] call(String method, String url, String contentType, byte[] body, Map<String, String> extra)
+            throws IOException {
         String t = tokens.token();
         if (t == null) {
             throw new IOException("Not signed in to " + getName());
@@ -91,11 +115,62 @@ public abstract class CloudProvider implements StorageProvider {
         if (contentType != null) {
             h.put("Content-Type", contentType);
         }
+        if (extra != null) {
+            h.putAll(extra);
+        }
         Http.Reply r = http.send(method, url, h, body);
         if (!r.ok()) {
-            throw new IOException(getName() + " answered " + r.getStatus() + " for " + method + " " + url);
+            String msg = getName() + " answered " + r.getStatus() + " for " + method + " " + url;
+            if (r.getStatus() == 412) {
+                throw new RevisionConflictException(msg);
+            }
+            throw new CloudException(r.getStatus(), msg);
         }
         return r.getBody();
+    }
+
+    // the revision each file had when it was loaded or last saved here: an eTag, a
+    // Drive version number. Saving checks it, so a file changed elsewhere since is a
+    // RevisionConflictException rather than a silent overwrite.
+    private final Map<String, String> revisions = new java.util.HashMap<String, String>();
+
+    /// The revision a file had when this provider last loaded or saved it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the file id
+    ///
+    /// #### Returns
+    ///
+    /// the service's revision token, or null when none is known
+    public String getRevision(String id) {
+        return revisions.get(id);
+    }
+
+    /// Forgets the known revision so the next save overwrites whatever the service
+    /// holds: the "keep mine" answer to a `RevisionConflictException`. Loading the file
+    /// again is the "take theirs" answer, and merging is loading it and applying the
+    /// local edits to it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the file id
+    public void overwriteNextSave(String id) {
+        revisions.remove(id);
+    }
+
+    /// Records a file's revision.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the file id
+    /// - `revision`: the revision, null to forget it
+    protected void setRevision(String id, String revision) {
+        if (revision == null) {
+            revisions.remove(id);
+        } else {
+            revisions.put(id, revision);
+        }
     }
 
     /// Parses a JSON object.

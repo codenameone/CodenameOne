@@ -63,23 +63,98 @@ public final class GoogleDriveProvider extends CloudProvider {
         for (String m : mimes()) {
             types.append(" or mimeType='").append(m).append('\'');
         }
+        for (String[] n : NATIVE) {
+            types.append(" or mimeType='").append(n[0]).append('\'');
+        }
         String q = "(" + types + ") and trashed=false";
         byte[] b = call("GET", API + "?q=" + enc(q) + "&orderBy=modifiedTime%20desc"
-                + "&fields=" + enc("files(id,name,modifiedTime)") + "&pageSize=1000", null, null);
+                + "&fields=" + enc("files(id,name,mimeType,modifiedTime)") + "&pageSize=1000", null, null);
         List<FileEntry> out = new ArrayList<FileEntry>();
         for (Object f : list(json(b), "files")) {
             String id = str(f, "id");
             if (id != null) {
                 String name = str(f, "name");
-                out.add(new FileEntry(id, title(name), time(str(f, "modifiedTime"))).format(format(name)));
+                String[] n = nativeType(str(f, "mimeType"));
+                FileEntry e = new FileEntry(id, n == null ? title(name) : name, time(str(f, "modifiedTime")));
+                if (n == null) {
+                    e.format(format(name));
+                } else {
+                    natives.put(id, n);
+                    e.format(n[1]).nativeSuite("Google");
+                }
+                out.add(e);
             }
         }
         return out;
     }
 
+    // Google's own types and the office format each is exported to and imported from
+    private static final String[][] NATIVE = {
+        {"application/vnd.google-apps.document", "docx"},
+        {"application/vnd.google-apps.spreadsheet", "xlsx"},
+        {"application/vnd.google-apps.presentation", "pptx"}
+    };
+    // the native files seen, by id, so a save goes back into the same Google file
+    private final java.util.Map<String, String[]> natives = new java.util.HashMap<String, String[]>();
+
+    private static String[] nativeType(String mimeType) {
+        for (String[] n : NATIVE) {
+            if (n[0].equals(mimeType)) {
+                return n;
+            }
+        }
+        return null;
+    }
+
+    /// Whether a file is a Google Doc, Sheet or Slides file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the file id, as listed or loaded
+    ///
+    /// #### Returns
+    ///
+    /// true for a native Google file
+    public boolean isNative(String id) {
+        return natives.containsKey(id);
+    }
+
+    /// Loads a file. A Google Doc, Sheet or Slides file is exported as DOCX, XLSX or
+    /// PPTX (Drive caps an export at 10 MB). The file's `version` is kept: Drive bumps
+    /// it on every change, native files included, which `headRevisionId` does not cover.
     @Override
     public byte[] load(String id) throws IOException {
-        return call("GET", API + "/" + enc(id) + "?alt=media", null, null);
+        java.util.Map<String, Object> meta = json(call("GET", API + "/" + enc(id) + "?fields=id,mimeType,version",
+                null, null));
+        String[] n = nativeType(str(meta, "mimeType"));
+        byte[] data;
+        if (n == null) {
+            data = call("GET", API + "/" + enc(id) + "?alt=media", null, null);
+        } else {
+            natives.put(id, n);
+            data = call("GET", API + "/" + enc(id) + "/export?mimeType=" + enc(mime("x." + n[1])), null, null);
+        }
+        setRevision(id, str(meta, "version"));
+        return data;
+    }
+
+    // Drive's v3 update honours no If-Match, so the version is compared just before the
+    // write. The window between the check and the write is a real race, narrow next to
+    // an editing session; Graph, which has If-Match, closes it.
+    private void checkRevision(String id) throws IOException {
+        String known = getRevision(id);
+        if (known == null) {
+            return;
+        }
+        String now = str(json(call("GET", API + "/" + enc(id) + "?fields=version", null, null)), "version");
+        if (now != null && !now.equals(known)) {
+            throw new RevisionConflictException("Google Drive file " + id + " is at version " + now
+                    + ", loaded at " + known);
+        }
+    }
+
+    private void recordVersion(String id, byte[] reply) throws IOException {
+        setRevision(id, str(json(reply), "version"));
     }
 
     @Override
@@ -95,7 +170,8 @@ public final class GoogleDriveProvider extends CloudProvider {
             }
             return created;
         }
-        call("PATCH", UPLOAD + "/" + enc(id) + "?uploadType=multipart&fields=id", type, body);
+        checkRevision(id);
+        recordVersion(id, call("PATCH", UPLOAD + "/" + enc(id) + "?uploadType=multipart&fields=id,version", type, body));
         return id;
     }
 
@@ -108,6 +184,16 @@ public final class GoogleDriveProvider extends CloudProvider {
     @Override
     public String saveAs(String id, String name, byte[] data) throws IOException {
         String type = mime(name);
+        if (id != null && natives.containsKey(id)) {
+            // back into the same Google file: no mimeType in the metadata, so Drive keeps
+            // the native type and converts the uploaded OOXML into it; the id, the sharing
+            // and the revision history stay the file's own
+            checkRevision(id);
+            String nativeMeta = "{\"name\":\"" + jsonText(title(name)) + "\"}";
+            recordVersion(id, call("PATCH", UPLOAD + "/" + enc(id) + "?uploadType=multipart&fields=id,version",
+                    "multipart/related; boundary=" + BOUNDARY, multipart(nativeMeta, type, data)));
+            return id;
+        }
         String meta = "{\"name\":\"" + jsonText(name) + "\",\"mimeType\":\"" + type + "\"}";
         byte[] body = multipart(meta, type, data);
         String related = "multipart/related; boundary=" + BOUNDARY;
@@ -119,8 +205,81 @@ public final class GoogleDriveProvider extends CloudProvider {
             return created;
         }
         // the name in the metadata renames the file when the title changed
-        call("PATCH", UPLOAD + "/" + enc(id) + "?uploadType=multipart&fields=id", related, body);
+        checkRevision(id);
+        recordVersion(id, call("PATCH", UPLOAD + "/" + enc(id) + "?uploadType=multipart&fields=id,version", related,
+                body));
         return id;
+    }
+
+    /// A Drive folder as a relay for encrypted shared editing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `folderId`: the folder's id
+    ///
+    /// #### Returns
+    ///
+    /// the folder
+    public BlobFolder folder(final String folderId) {
+        return new BlobFolder() {
+            // name to id, from the last listing, so put replaces rather than duplicates
+            private final java.util.Map<String, String> ids = new java.util.HashMap<String, String>();
+
+            @Override
+            public List<Blob> list() throws IOException {
+                List<Blob> out = new ArrayList<Blob>();
+                String q = "'" + folderId + "' in parents and trashed=false";
+                String page = null;
+                do {
+                    java.util.Map<String, Object> m = json(call("GET", API + "?q=" + enc(q) + "&pageSize=1000&fields="
+                            + enc("nextPageToken,files(id,name)") + (page == null ? "" : "&pageToken=" + enc(page)),
+                            null, null));
+                    for (Object f : CloudProvider.list(m, "files")) {
+                        String id = str(f, "id");
+                        String name = str(f, "name");
+                        if (id != null && name != null) {
+                            ids.put(name, id);
+                            out.add(new Blob(id, name));
+                        }
+                    }
+                    page = str(m, "nextPageToken");
+                } while (page != null);
+                return out;
+            }
+
+            @Override
+            public byte[] read(Blob blob) throws IOException {
+                return call("GET", API + "/" + enc(blob.getId()) + "?alt=media", null, null);
+            }
+
+            @Override
+            public void put(String name, byte[] data) throws IOException {
+                String id = ids.get(name);
+                String type = "application/octet-stream";
+                if (id != null) {
+                    call("PATCH", UPLOAD + "/" + enc(id) + "?uploadType=media&fields=id", type, data);
+                    return;
+                }
+                String meta = "{\"name\":\"" + jsonText(name) + "\",\"parents\":[\"" + jsonText(folderId) + "\"]}";
+                String created = str(json(call("POST", UPLOAD + "?uploadType=multipart&fields=id",
+                        "multipart/related; boundary=" + BOUNDARY, multipart(meta, type, data))), "id");
+                if (created != null) {
+                    ids.put(name, created);
+                }
+            }
+
+            @Override
+            public void delete(Blob blob) throws IOException {
+                try {
+                    call("DELETE", API + "/" + enc(blob.getId()), null, null);
+                } catch (CloudException e) {
+                    if (e.getStatus() != 404) {
+                        throw e;
+                    }
+                }
+                ids.remove(blob.getName());
+            }
+        };
     }
 
     private static byte[] multipart(String meta, String type, byte[] data) throws IOException {

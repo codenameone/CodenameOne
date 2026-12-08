@@ -132,4 +132,31 @@ public final class FileEntry {
         this.format = ext;
         return this;
     }
+
+    private String nativeSuite;
+
+    /// The suite whose own file this is (`"Google"` for a Google Doc, Sheet or Slides
+    /// file), which the file browser marks; it opens through an export and saves back
+    /// into the same native file.
+    ///
+    /// #### Returns
+    ///
+    /// the suite's name, or null for an ordinary file
+    public String getNativeSuite() {
+        return nativeSuite;
+    }
+
+    /// Marks the entry as another suite's own file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `suite`: the suite's name
+    ///
+    /// #### Returns
+    ///
+    /// this entry
+    public FileEntry nativeSuite(String suite) {
+        this.nativeSuite = suite;
+        return this;
+    }
 }

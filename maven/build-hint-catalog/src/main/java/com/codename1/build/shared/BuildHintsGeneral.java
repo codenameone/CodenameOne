@@ -98,6 +98,30 @@ final class BuildHintsGeneral {
                         + "the service signs with its own key; a response that fails the check "
                         + "is ignored and the app falls back to the store's receipts."));
 
+        h.add(new Hint("office.google.clientId")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The OAuth client id Codename One Office signs in to Google Drive with. "
+                        + "Register a public client (PKCE, no client secret) in the Google Cloud "
+                        + "console; unset, Google Drive is not offered."));
+
+        h.add(new Hint("office.microsoft.clientId")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The Microsoft Entra application id Codename One Office signs in to "
+                        + "OneDrive and SharePoint with, registered as a public client (PKCE, no "
+                        + "client secret); unset, OneDrive is not offered."));
+
+        h.add(new Hint("office.oauth.redirect")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .def("http://localhost")
+                .platform("general")
+                .doc("The OAuth redirect URI Codename One Office registers with Google and "
+                        + "Microsoft for its sign-in."));
+
         h.add(new Hint("invite.domain")
                 .group(HintGroup.GENERAL)
                 .type(HintType.STRING)
