@@ -28,6 +28,7 @@ import com.codename1.impl.backend.StrictBase64;
 import com.codename1.mail.MailAuthenticationException;
 import com.codename1.mail.MailException;
 import com.codename1.mail.MailSendException;
+import com.codename1.mail.MailServerSettings;
 import com.codename1.impl.backend.WireBuffer;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -78,6 +79,44 @@ public final class SmtpConnection {
     private SmtpConnection(StreamConnection tcp) {
         this.tcp = tcp;
         this.wire = new WireBuffer(tcp);
+    }
+
+    /// Connects, secures the connection and signs in as `settings` describes:
+    /// TLS from the first byte on port 465, STARTTLS on 587 (required), or
+    /// neither. An access token signs in with XOAUTH2, a password with the
+    /// settings' mechanism. A password or token over an unencrypted connection
+    /// is refused unless [MailServerSettings#isAllowInsecureAuth()].
+    ///
+    /// #### Parameters
+    ///
+    /// - `settings`: the server
+    ///
+    /// - `helo`: the name this client gives for itself
+    ///
+    /// #### Returns
+    ///
+    /// the connection
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if the server cannot be reached, refuses TLS or the sign-in
+    public static SmtpConnection open(MailServerSettings settings, String helo)
+            throws IOException {
+        MailServerSettings.Security security = settings.getSecurity();
+        String user = settings.getUsername();
+        String secret = settings.getAccessToken() != null ? settings.getAccessToken()
+                : settings.getPassword();
+        if (user != null && security == MailServerSettings.Security.NONE
+                && !settings.isAllowInsecureAuth()) {
+            throw new MailAuthenticationException("Refusing to send a mail password over an "
+                    + "unencrypted connection; use TLS or STARTTLS", 0);
+        }
+        String mechanism = settings.getAccessToken() != null ? "xoauth2"
+                : settings.getAuthMechanism();
+        return open(settings.getHost(), settings.getPort(465, 587),
+                security == MailServerSettings.Security.TLS,
+                security == MailServerSettings.Security.STARTTLS, settings.getConnector(), helo,
+                user, secret, mechanism, settings.getConnectTimeout(), settings.getReadTimeout());
     }
 
     /// Connects, secures the connection and signs in.

@@ -33,7 +33,7 @@ import java.util.List;
 
 /// An IMAP server in memory: each line the client writes must equal the next
 /// expected line, and the reply scripted for it is then queued for reading.
-final class ScriptedImapConnection implements StreamConnection, StreamConnector {
+public final class ScriptedImapConnection implements StreamConnection, StreamConnector {
     private final String[] script;
     private int next;
     private final StringBuilder pending = new StringBuilder();
@@ -44,12 +44,12 @@ final class ScriptedImapConnection implements StreamConnection, StreamConnector 
 
     /// `greeting`, then pairs of an expected client line and the reply to it
     /// (CR LF separated lines, or "" for none).
-    ScriptedImapConnection(String greeting, String... script) {
+    public ScriptedImapConnection(String greeting, String... script) {
         this.script = script;
         pending.append(greeting).append("\r\n");
     }
 
-    MailServerSettings settings() {
+    public MailServerSettings settings() {
         return new MailServerSettings("imap.example.com", this)
                 .setSecurity(MailServerSettings.Security.NONE)
                 .setAllowInsecureAuth(true)
@@ -67,7 +67,7 @@ final class ScriptedImapConnection implements StreamConnection, StreamConnector 
         notifyAll();
     }
 
-    synchronized List<String> mismatches() {
+    public synchronized List<String> mismatches() {
         if (next < script.length) {
             mismatches.add("unused script from: " + script[next]);
         }
