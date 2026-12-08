@@ -187,7 +187,8 @@ class KeynoteReaderTest extends UITestBase {
         a.add(10, 4, new Pb().ref(1, 11).ref(1, 12));
         a.add(11, 4, new Pb().ref(2, 21));
         a.add(12, 4, new Pb().ref(2, 22).v(4, 1));
-        a.add(21, 5, new Pb().ref(5, 31).ref(7, 32).ref(7, 33).ref(27, 40));
+        // field 7 lists every drawable that shows, the visible title placeholder included
+        a.add(21, 5, new Pb().ref(5, 31).ref(7, 31).ref(7, 32).ref(7, 33).ref(27, 40));
         a.add(31, 7, new Pb().m(1, new Pb().m(1, new Pb().m(1, drawable(10, 20, 300, 50)))
                 .ref(2, 51)));
         a.add(51, 2001, new Pb().s(3, "Hello Keynote").m(8,
@@ -336,5 +337,85 @@ class KeynoteReaderTest extends UITestBase {
         final byte[] enc = zip(e);
         x = assertThrows(IOException.class, () -> read(enc));
         assertTrue(x.getMessage().contains("encrypted"));
+    }
+
+    /// A deck of one slide (id 21) with the given payload, plus pic.png as data 900.
+    static Archive oneSlide(Pb slide) {
+        Archive a = new Archive();
+        a.add(1, 1, new Pb().ref(2, 2));
+        a.add(2, 2, new Pb().m(3, new Pb().ref(2, 11)).m(4, pair(1920, 1080)));
+        a.add(11, 4, new Pb().ref(2, 21));
+        a.add(21, 5, slide);
+        a.add(80, 11006, new Pb().m(3, new Pb().v(1, 900).s(3, "pic.png")));
+        return a;
+    }
+
+    static Pb placeholder(float y, long storage) {
+        return new Pb().m(1, new Pb().m(1, new Pb().m(1, drawable(10, y, 300, 50)))
+                .ref(2, storage));
+    }
+
+    @Test
+    void drawablesFollowFieldSevenAndHiddenPlaceholdersAreSkipped() throws IOException {
+        // title 31 and body 35 are the slide's placeholders, but only the title is listed in
+        // field 7, after the full-bleed picture 33: the body is hidden, the title on top
+        Archive a = oneSlide(new Pb().ref(5, 31).ref(6, 35).ref(7, 33).ref(7, 31));
+        a.add(31, 7, placeholder(20, 51));
+        a.add(35, 7, placeholder(200, 52));
+        a.add(51, 2001, new Pb().s(3, "Title"));
+        a.add(52, 2001, new Pb().s(3, "Body"));
+        a.add(33, 3005, new Pb().m(1, drawable(0, 0, 1920, 1080)).ref(11, 900));
+        Slide s = read(pack(a, false)).getSlides().get(0);
+        assertEquals(2, s.elements.size());
+        assertTrue(s.elements.get(0) instanceof PictureElement);
+        ShapeElement title = (ShapeElement) s.elements.get(1);
+        assertEquals(ShapeElement.TITLE, title.placeholder);
+        assertEquals("Title", title.text.plainText().trim());
+    }
+
+    @Test
+    void masterArtworkAndBackgroundAreInherited() throws IOException {
+        // the slide sets no style; its master (90) has a dark background, a decoration (92)
+        // and a placeholder (93) that the slide does not show
+        Archive a = oneSlide(new Pb().ref(7, 32).ref(17, 90));
+        a.add(32, 3004, new Pb().m(1, drawable(100, 200, 50, 60)));
+        a.add(90, 5, new Pb().ref(1, 91).ref(5, 93).ref(7, 92).ref(7, 93));
+        a.add(91, 9, new Pb().m(11, new Pb().m(1, new Pb().m(1, color(0.2f, 0.2f, 0.2f)))));
+        a.add(92, 3004, new Pb().m(1, drawable(0, 900, 1920, 180)));
+        a.add(93, 7, placeholder(20, 51));
+        a.add(51, 2001, new Pb().s(3, "Master title"));
+        Slide s = read(pack(a, false)).getSlides().get(0);
+        assertEquals(0x333333, s.background.color);
+        assertEquals(2, s.elements.size());
+        assertEquals(900f, s.elements.get(0).y);
+        assertEquals(200f, s.elements.get(1).y);
+    }
+
+    @Test
+    void emptyStrokePatternMeansNoOutline() throws IOException {
+        Archive a = oneSlide(new Pb().ref(7, 32));
+        a.add(32, 3004, new Pb().m(1, drawable(100, 200, 50, 60)).ref(2, 71));
+        a.add(71, 3016, new Pb().m(11, new Pb().m(2, new Pb().m(1, color(0, 0, 0)).f(2, 2)
+                .m(6, new Pb().v(1, 2)))));
+        ShapeElement box = (ShapeElement) read(pack(a, false)).getSlides().get(0)
+                .elements.get(0);
+        assertTrue(box.line == null || box.line.width == 0);
+    }
+
+    @Test
+    void imageMaskCropsToTheVisibleBox() throws IOException {
+        // a 2000x1000 image at (-100, 0) masked to its (100, 0, 1000, 500) part
+        Archive a = oneSlide(new Pb().ref(7, 33));
+        a.add(33, 3005, new Pb().m(1, drawable(-100, 0, 2000, 1000)).ref(5, 95)
+                .ref(11, 900));
+        a.add(95, 3006, new Pb().m(1, drawable(100, 0, 1000, 500)));
+        PictureElement pic = (PictureElement) read(pack(a, false)).getSlides().get(0)
+                .elements.get(0);
+        assertEquals(0f, pic.x);
+        assertEquals(1000f, pic.width);
+        assertEquals(500f, pic.height);
+        assertEquals(0.05f, pic.cropLeft, 0.0001f);
+        assertEquals(0.45f, pic.cropRight, 0.0001f);
+        assertEquals(0.5f, pic.cropBottom, 0.0001f);
     }
 }

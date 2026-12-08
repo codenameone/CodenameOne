@@ -64,6 +64,7 @@ final class KeynoteReader {
     private static final int T_SLIDE_NODE = 4;
     private static final int T_SLIDE = 5;
     private static final int T_PLACEHOLDER = 7;
+    private static final int T_SLIDE_STYLE = 9;
     private static final int T_NOTE = 15;
     private static final int T_STORAGE = 2001;
     private static final int T_SHAPE_INFO = 2011;
@@ -71,6 +72,7 @@ final class KeynoteReader {
     private static final int T_SHAPE = 3004;
     private static final int T_IMAGE = 3005;
     private static final int T_SHAPE_STYLE = 3016;
+    private static final int T_MASK = 3006;
     private static final int T_TEXT_SHAPE_STYLE = 2025;
     private static final int T_CONNECTION_LINE = 3009;
     private static final int T_PACKAGE_METADATA = 11006;
@@ -389,45 +391,165 @@ final class KeynoteReader {
         String sid = nextId("s");
         List<SlideElement> elements = new ArrayList<SlideElement>();
         List<Block> notes = null;
+        Fill background = null;
         Protobuf s = object(slideId, T_SLIDE);
         if (s != null) {
-            List<long[]> refs = new ArrayList<long[]>();
-            long note = -1;
-            while (s.next()) {
-                int f = s.field();
-                // 5 title placeholder, 6 body placeholder, 7 the slide's own drawables (42
-                // repeats them in z-order)
-                if (f == 5 || f == 6 || f == 7) {
-                    long r = ref(s);
-                    if (r >= 0) {
-                        refs.add(new long[] {r, f});
-                    }
-                } else if (f == 27) {
-                    note = ref(s);
+            SlideParts own = slideParts(s);
+            SlideParts master = null;
+            if (own.template >= 0 && own.template != slideId) {
+                Protobuf m = object(own.template, T_SLIDE);
+                if (m != null) {
+                    master = slideParts(m);
                 }
             }
             Set<Long> done = new HashSet<Long>();
-            for (long[] r : refs) {
-                if (done.add(Long.valueOf(r[0]))) {
+            if (master != null) {
+                // the master's own artwork paints under the slide; its placeholders are only
+                // templates for the slide's, which the slide lists itself when they show
+                for (Long r : master.drawables) {
+                    if (typeOf(r.longValue()) != T_PLACEHOLDER && done.add(r)) {
+                        SlideElement e = drawable(r.longValue(), null);
+                        if (e != null) {
+                            elements.add(e);
+                        }
+                    }
+                }
+            }
+            for (Long r : own.drawables) {
+                if (done.add(r)) {
                     String role = null;
-                    if (r[1] == 5) {
+                    if (r.longValue() == own.title) {
                         role = ShapeElement.TITLE;
-                    } else if (r[1] == 6) {
+                    } else if (r.longValue() == own.body) {
                         role = ShapeElement.BODY;
                     }
-                    SlideElement e = drawable(r[0], role);
+                    SlideElement e = drawable(r.longValue(), role);
                     if (e != null) {
                         elements.add(e);
                     }
                 }
             }
-            notes = readNote(note);
+            background = slideFill(own.style, 0);
+            if (background == null && master != null) {
+                background = slideFill(master.style, 0);
+            }
+            notes = readNote(own.note);
         }
-        Slide slide = new Slide(sid, null, null, elements, notes, null, null, hidden);
+        Slide slide = new Slide(sid, null, background, elements, notes, null, null, hidden);
         if (elements.isEmpty()) {
             slide = fallback(slide, index, width, height, thumbs);
         }
         return slide;
+    }
+
+    /// The references of a `KN.SlideArchive` this reader uses.
+    private static final class SlideParts {
+        long style = -1;
+        long title = -1;
+        long body = -1;
+        long template = -1;
+        long note = -1;
+        final List<Long> drawables = new ArrayList<Long>();
+    }
+
+    /// Field 1 the slide style, 5 and 6 the title and body placeholders, 7 the drawables
+    /// that show, bottom first, 17 the master slide, 27 the note. A placeholder that is
+    /// listed in 5 or 6 but not in 7 is hidden on this slide; only a slide with no field 7
+    /// at all falls back to drawing its placeholders.
+    private static SlideParts slideParts(Protobuf s) throws IOException {
+        SlideParts p = new SlideParts();
+        while (s.next()) {
+            int f = s.field();
+            if (s.wireType() != Protobuf.BYTES) {
+                continue;
+            }
+            if (f == 1) {
+                p.style = ref(s);
+            } else if (f == 5) {
+                p.title = ref(s);
+            } else if (f == 6) {
+                p.body = ref(s);
+            } else if (f == 7) {
+                long r = ref(s);
+                if (r >= 0) {
+                    p.drawables.add(Long.valueOf(r));
+                }
+            } else if (f == 17) {
+                p.template = ref(s);
+            } else if (f == 27) {
+                p.note = ref(s);
+            }
+        }
+        if (p.drawables.isEmpty()) {
+            if (p.title >= 0) {
+                p.drawables.add(Long.valueOf(p.title));
+            }
+            if (p.body >= 0) {
+                p.drawables.add(Long.valueOf(p.body));
+            }
+        }
+        return p;
+    }
+
+    /// The background of a `KN.SlideStyleArchive` (9): the fill in field 1 of its
+    /// properties (field 11), from its parent style (field 3 of field 1) when it sets none.
+    /// A fill is a color (1) or an image (3, its data in field 6 and its fallback color in
+    /// field 9); null when neither the style nor its parents set one.
+    private Fill slideFill(long style, int depth) throws IOException {
+        Protobuf st = object(style, T_SLIDE_STYLE);
+        if (st == null || depth > 16) {
+            return null;
+        }
+        long parent = -1;
+        while (st.next()) {
+            if (st.field() == 1 && st.wireType() == Protobuf.BYTES) {
+                Protobuf base = st.message();
+                while (base.next()) {
+                    if (base.field() == 3 && base.wireType() == Protobuf.BYTES) {
+                        parent = ref(base);
+                    }
+                }
+            } else if (st.field() == 11 && st.wireType() == Protobuf.BYTES) {
+                Protobuf fill = sub(st.message(), 1);
+                if (fill != null) {
+                    Fill f = fill(fill);
+                    if (f != null) {
+                        return f;
+                    }
+                }
+            }
+        }
+        return parent == style ? null : slideFill(parent, depth + 1);
+    }
+
+    private Fill fill(Protobuf f) throws IOException {
+        while (f.next()) {
+            if (f.wireType() != Protobuf.BYTES) {
+                continue;
+            }
+            if (f.field() == 1) {
+                return Fill.solid(color(f.message()));
+            }
+            if (f.field() == 3) {
+                Protobuf img = f.message();
+                long data = -1;
+                Fill tint = null;
+                while (img.next()) {
+                    if (img.field() == 6 && img.wireType() == Protobuf.BYTES) {
+                        data = ref(img);
+                    } else if (img.field() == 9 && img.wireType() == Protobuf.BYTES) {
+                        tint = Fill.solid(color(img.message()));
+                    }
+                }
+                String name = dataFile(data);
+                if (name != null) {
+                    return Fill.picture(new Picture(nextId("e") + "p", parts.get(name),
+                            mime(name), 1, 1, null));
+                }
+                return tint;
+            }
+        }
+        return null;
     }
 
     private List<Block> readNote(long noteId) throws IOException {
@@ -611,6 +733,9 @@ final class KeynoteReader {
         shapeStyle(style, fl, 0);
         Fill fill = (Fill) fl[0];
         LineStyle line = (LineStyle) fl[1];
+        if (line == LineStyle.NONE) {
+            line = null;
+        }
         return new ShapeElement(nextId("e"), null, geometry, g[0], g[1], g[2], g[3], g[4],
                 false, flipV, fill, line, text, role, null);
     }
@@ -704,9 +829,19 @@ final class KeynoteReader {
                 if (v >= 0 && v < 1000) {
                     w = v;
                 }
+            } else if (s.field() == 6 && s.wireType() == Protobuf.BYTES) {
+                // TSD.StrokePatternArchive: type 2 is the empty pattern, a stroke that is
+                // switched off (what every text box and placeholder carries)
+                Protobuf pat = s.message();
+                while (pat.next()) {
+                    if (pat.field() == 1 && pat.wireType() == Protobuf.VARINT
+                            && pat.varint() == 2) {
+                        return LineStyle.NONE;
+                    }
+                }
             }
         }
-        return w > 0 ? new LineStyle(c, w) : null;
+        return w > 0 ? new LineStyle(c, w) : LineStyle.NONE;
     }
 
     /// A `TSD.PathSourceArchive`. A scalar path of type 0 is a (rounded) rectangle, 1 a
@@ -777,14 +912,41 @@ final class KeynoteReader {
     private SlideElement image(Protobuf p) throws IOException {
         Protobuf drawable = empty();
         long data = -1;
+        long mask = -1;
         while (p.next()) {
             if (p.field() == 1 && p.wireType() == Protobuf.BYTES) {
                 drawable = p.message();
             } else if (p.field() == 11) {
                 data = ref(p);
+            } else if (p.field() == 5 && p.wireType() == Protobuf.BYTES) {
+                mask = ref(p);
             }
         }
         float[] g = geometry(drawable);
+        float[] crop = new float[4];
+        Protobuf m = object(mask, T_MASK);
+        if (m != null && g[2] > 0 && g[3] > 0) {
+            // TSD.MaskArchive: its drawable's box is the visible part of the image, in the
+            // image's own coordinates; the picture becomes that box, the rest cut away
+            Protobuf md = sub(m, 1);
+            float[] k = md == null ? null : geometry(md);
+            if (k != null && k[2] > 0 && k[3] > 0) {
+                float l = Math.max(0, k[0]);
+                float t = Math.max(0, k[1]);
+                float r = Math.min(g[2], k[0] + k[2]);
+                float b = Math.min(g[3], k[1] + k[3]);
+                if (r > l && b > t) {
+                    crop[0] = l / g[2];
+                    crop[1] = t / g[3];
+                    crop[2] = (g[2] - r) / g[2];
+                    crop[3] = (g[3] - b) / g[3];
+                    g[0] += l;
+                    g[1] += t;
+                    g[2] = r - l;
+                    g[3] = b - t;
+                }
+            }
+        }
         String name = dataFile(data);
         if (name == null) {
             warn("An image's data file is missing from the Keynote package");
@@ -793,7 +955,7 @@ final class KeynoteReader {
         String id = nextId("e");
         Picture pic = new Picture(id + "p", parts.get(name), mime(name), g[2], g[3], null);
         return new PictureElement(id, null, pic, g[0], g[1], g[2], g[3], g[4], false, false,
-                0, 0, 0, 0, null);
+                crop[0], crop[1], crop[2], crop[3], null);
     }
 
     private String dataFile(long id) {
