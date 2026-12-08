@@ -3330,6 +3330,8 @@ final class TypedEmit {
     /// where CPython's iterator checks it, so a store that grows or shrinks
     /// the dict raises as there; the arrays are re-read each step, since a
     /// store may replace them.
+    private final Map<String, String[]> dictAt = new HashMap<String, String[]>();
+
     private boolean dictLoop(For f, StringBuilder b, int ind) {
         if (!f.orelse.isEmpty() || inGen) {
             return false;
@@ -3352,7 +3354,7 @@ final class TypedEmit {
             return false;
         }
         Ty dt = localType(((Name) dx).id);
-        if (dt.k != Ty.K.DICT || dt.opt) {
+        if (dt.k != Ty.K.DICT || dt.opt || dt.sites.length == 0) {
             return false;
         }
         List<Expr> targets = new ArrayList<Expr>();
@@ -3379,50 +3381,50 @@ final class TypedEmit {
         String d = fresh();
         String n = fresh();
         String i = fresh();
-        String k = fresh();
         indent(b, ind);
         b.append("{\n");
         indent(b, ind + 1);
         b.append("PyDict ").append(d).append(" = (PyDict) ").append(expr(dx).c).append(";\n");
         indent(b, ind + 1);
-        b.append("int ").append(n).append(" = ").append(d).append(".size;\n");
+        b.append("int ").append(n).append(" = ").append(d).append(".walkStart();\n");
         indent(b, ind + 1);
-        b.append("for (int ").append(i).append(" = 0; ; ").append(i).append("++) {\n");
-        indent(b, ind + 2);
-        b.append("if (").append(d).append(".size != ").append(n).append(") {\n");
-        indent(b, ind + 3);
-        b.append("throw Typed.dictChanged();\n");
-        indent(b, ind + 2);
-        b.append("}\n");
-        indent(b, ind + 2);
-        b.append("Object[] ").append(k).append(" = ").append(d).append(".keys;\n");
-        indent(b, ind + 2);
-        b.append("while (").append(i).append(" < ").append(d).append(".used && ").append(k).append('[').append(i)
-                .append("] == null) {\n");
-        indent(b, ind + 3);
-        b.append(i).append("++;\n");
-        indent(b, ind + 2);
-        b.append("}\n");
-        indent(b, ind + 2);
-        b.append("if (").append(i).append(" >= ").append(d).append(".used) {\n");
-        indent(b, ind + 3);
-        b.append("break;\n");
-        indent(b, ind + 2);
-        b.append("}\n");
-        String key = k + "[" + i + "]";
-        String val = d + ".values[" + i + "]";
+        String c = fresh();
+        b.append("for (int ").append(i).append(" = 0, ").append(c).append(" = 0; (").append(i).append(" = ").append(d)
+                .append(".walkNext(").append(i).append(", ").append(n).append(", ").append(c).append(")) >= 0; ")
+                .append(i).append("++, ").append(c).append("++) {\n");
+        String key = d + ".keys[" + i + "]";
+        String val = d + ".walkValue(" + i + ")";
         if (kind == 2) {
             store(targets.get(0), new E(key, Ty.OBJECT), b, ind + 2);
             store(targets.get(1), new E(val, Ty.OBJECT), b, ind + 2);
         } else {
             store(targets.get(0), new E(kind == 1 ? val : key, Ty.OBJECT), b, ind + 2);
         }
+        String atKey = kind == 1 ? null : ((Name) dx).id + "\0" + ((Name) targets.get(0)).id;
+        String[] prev = atKey == null ? null : dictAt.put(atKey, new String[] {d, i});
         block(f.body, b, ind + 2);
+        if (atKey != null) {
+            if (prev != null) {
+                dictAt.put(atKey, prev);
+            } else {
+                dictAt.remove(atKey);
+            }
+        }
         indent(b, ind + 1);
         b.append("}\n");
         indent(b, ind);
         b.append("}\n");
         return true;
+    }
+
+    /// The loop [#dictLoop] is walking for `d[k]`, when `d` is its dict and
+    /// `k` its key name: `{dict variable, entry index}`, else null. Used only
+    /// through PyDict.getAt/setAt, which check the entry still holds `k`.
+    private String[] dictAtOf(Subscript s) {
+        if (dictAt.isEmpty() || !(s.value instanceof Name) || !(s.index instanceof Name)) {
+            return null;
+        }
+        return dictAt.get(((Name) s.value).id + "\0" + ((Name) s.index).id);
     }
 
     /// Whether every read of `n` in `o` is the argument of the builtin `ord`.
@@ -4427,6 +4429,12 @@ final class TypedEmit {
                 String k = l.t.k == Ty.K.LIST ? null : intKey(i);
                 if (k != null) {
                     b.append("Typed.dset(").append(box(l)).append(", ").append(k).append(", ").append(box(v)).append(");\n");
+                    return;
+                }
+                String[] at = l.t.k == Ty.K.DICT ? dictAtOf(s) : null;
+                if (at != null) {
+                    b.append("PyDict.setAt(").append(box(l)).append(", ").append(at[0]).append(", ").append(at[1])
+                            .append(", ").append(box(i)).append(", ").append(box(v)).append(");\n");
                     return;
                 }
                 b.append("Py.setitem(").append(box(l)).append(", ").append(box(i)).append(", ").append(box(v))
@@ -6694,6 +6702,10 @@ final class TypedEmit {
             E l = expr(s.value);
             E i = expr(s.index);
             if (l.t.k == Ty.K.DICT) {
+                String[] at = dictAtOf(s);
+                if (at != null) {
+                    return dictRead("PyDict.getAt(" + l.c + ", " + at[0] + ", " + at[1] + ", " + box(i) + ")", l.t);
+                }
                 return dictRead("Typed.dgetv(" + l.c + ", " + box(i) + ")", l.t);
             }
             if (l.t.k == Ty.K.BYTES && (i.t.k == Ty.K.INT || i.t.k == Ty.K.BOOL)) {

@@ -39,6 +39,8 @@ public final class ItemWalk extends PyObject {
     Object[] current;
     private final PyDict dict;
     private final int startSize;
+    /// Entries still to yield; one more found past them means keys changed.
+    private int left;
     private final PyObject it;
     /// A dict that is a view of something else (an instance's `__dict__`),
     /// walked through its iteration hooks as its own items() would be.
@@ -50,6 +52,7 @@ public final class ItemWalk extends PyObject {
         this.it = it;
         this.view = view;
         this.startSize = dict != null ? dict.size : 0;
+        this.left = startSize;
     }
 
     /// The walk over `o.items()`.
@@ -110,6 +113,9 @@ public final class ItemWalk extends PyObject {
         }
         if (i >= used) {
             return null;
+        }
+        if (left-- == 0) {
+            throw Py.runtimeError("dictionary keys changed during iteration");
         }
         at = i + 1;
         Object[] p = pair;

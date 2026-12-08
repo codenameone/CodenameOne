@@ -1226,6 +1226,71 @@ public class PyDict extends PyObject {
         return false;
     }
 
+    /// The first live entry at or after `i` for a loop the transpiler wrote
+    /// over this dict (TypedEmit.dictLoop), or -1 at the end; raises when the
+    /// size is no longer `n`, or when an entry turns up after `c` = `n` were
+    /// yielded, as [#iterate] does at the same step.
+    public final int walkNext(int i, int n, int c) {
+        Object[] ks = keys;
+        int u = used;
+        int j = i;
+        while (j < u && ks[j] == null) {
+            j++;
+        }
+        syncStep(j >= u);
+        if (size != n) {
+            throw Py.runtimeError("dictionary changed size during iteration");
+        }
+        ks = keys;
+        u = used;
+        while (i < u && ks[i] == null) {
+            i++;
+        }
+        if (i >= u) {
+            return -1;
+        }
+        if (c >= n) {
+            throw Py.runtimeError("dictionary keys changed during iteration");
+        }
+        return i;
+    }
+
+    /// The size a transpiled loop starts from, after the walk's sync.
+    public final int walkStart() {
+        syncForWalk();
+        return size;
+    }
+
+    /// The value of live entry `e`, for a transpiled loop's step.
+    public final Object walkValue(int e) {
+        return valueAt(e);
+    }
+
+    /// `d[k]` inside a loop over `t` at entry `i` whose key was `k`: the
+    /// entry itself while `d` is still `t`, a plain dict, and the entry still
+    /// holds that very key; the lookup otherwise.
+    public static Object getAt(Object d, PyDict t, int i, Object k) {
+        if (d == t && t.getClass() == PyDict.class && t.type() == Py.DICT_TYPE) { //NOPMD CompareObjectsWithEquals - identity is meant
+            Object[] ks = t.keys;
+            if (i < ks.length && ks[i] == k) { //NOPMD CompareObjectsWithEquals - the same key object
+                return t.values[i];
+            }
+        }
+        return Typed.dgetv(d, k);
+    }
+
+    /// `d[k] = v`, as [#getAt] finds the entry.
+    public static void setAt(Object d, PyDict t, int i, Object k, Object v) {
+        if (d == t && t.getClass() == PyDict.class && t.type() == Py.DICT_TYPE) { //NOPMD CompareObjectsWithEquals - identity is meant
+            Object[] ks = t.keys;
+            if (i < ks.length && ks[i] == k) { //NOPMD CompareObjectsWithEquals - the same key object
+                t.values[i] = v;
+                return;
+            }
+        }
+        Py.setitem(d, k, v);
+    }
+
     /// The value of live entry `e`, for an iteration step.
     Object valueAt(int e) {
         return values[e];
@@ -1237,6 +1302,7 @@ public class PyDict extends PyObject {
         final int startSize = size;
         return new PyJavaIter(new PyJavaIter.Source() {
             int i;
+            int left = startSize;
 
             @Override
             public Object next() {
@@ -1257,6 +1323,9 @@ public class PyDict extends PyObject {
                 }
                 if (i >= used) {
                     return null;
+                }
+                if (left-- == 0) {
+                    throw Py.runtimeError("dictionary keys changed during iteration");
                 }
                 int e = i++;
                 if (kind == 0) {
