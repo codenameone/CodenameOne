@@ -22,6 +22,13 @@
  */
 package com.codename1.ai;
 
+import com.codename1.messaging.Attachment;
+import com.codename1.messaging.ChatEntry;
+import com.codename1.messaging.DeliveryStatus;
+import com.codename1.messaging.Direction;
+import com.codename1.messaging.Participant;
+import com.codename1.messaging.Reaction;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -32,12 +39,17 @@ import java.util.List;
 /// produced. Construct via the static helpers ([#user(String)],
 /// [#system(String)], etc.) for the common case, or pass parts
 /// directly for multi-modal messages.
-public final class ChatMessage {
+///
+/// It is a [ChatEntry], so `ChatView` shows it like any other conversation
+/// entry: user turns as outgoing, assistant turns as incoming, system and
+/// tool turns as system notices.
+public final class ChatMessage implements ChatEntry {
     private final Role role;
     private final List<MessagePart> parts;
     private final List<ToolCall> toolCalls;
     private final String name;
     private final String toolCallId;
+    private final long timestamp = System.currentTimeMillis();
 
     /// Creates a message with no assistant tool calls or provider name.
     /// @param role speaker role; required
@@ -154,5 +166,88 @@ public final class ChatMessage {
             }
         }
         return sb.toString();
+    }
+
+    @Override
+    public String getId() {
+        return null;
+    }
+
+    /// The participant named by [#getName()], if the provider set one.
+    ///
+    /// #### Returns
+    ///
+    /// the sender, or null
+    @Override
+    public Participant getSender() {
+        return name == null ? null : new Participant(name, name);
+    }
+
+    /// [Direction#OUTGOING] for user turns, [Direction#INCOMING] for assistant
+    /// turns, [Direction#SYSTEM] otherwise.
+    ///
+    /// #### Returns
+    ///
+    /// the direction
+    @Override
+    public Direction getDirection() {
+        if (role == Role.USER) {
+            return Direction.OUTGOING;
+        }
+        if (role == Role.ASSISTANT) {
+            return Direction.INCOMING;
+        }
+        return Direction.SYSTEM;
+    }
+
+    /// The image parts, as attachments.
+    ///
+    /// #### Returns
+    ///
+    /// the attachments, never null
+    @Override
+    public List<Attachment> getAttachments() {
+        List<Attachment> out = new ArrayList<Attachment>();
+        for (MessagePart p : parts) {
+            if (p instanceof ImagePart) {
+                ImagePart ip = (ImagePart) p;
+                if (ip.isUrl()) {
+                    out.add(new Attachment(null, "image/*", -1, ip.getUrl()));
+                } else {
+                    out.add(new Attachment(null, ip.getMimeType(), ip.getData()));
+                }
+            }
+        }
+        return out;
+    }
+
+    /// When this message object was created.
+    ///
+    /// #### Returns
+    ///
+    /// milliseconds since the epoch
+    @Override
+    public long getTimestamp() {
+        return timestamp;
+    }
+
+    @Override
+    public DeliveryStatus getStatus() {
+        return DeliveryStatus.SENT;
+    }
+
+    @Override
+    public String getReplyToId() {
+        return null;
+    }
+
+    @Override
+    public List<Reaction> getReactions() {
+        return Collections.emptyList();
+    }
+
+    @Override
+    public boolean isEdited() {
+        return false;
     }
 }

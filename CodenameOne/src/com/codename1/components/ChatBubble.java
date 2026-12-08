@@ -24,12 +24,23 @@ package com.codename1.components;
 
 import com.codename1.ai.ChatMessage;
 import com.codename1.ai.Role;
+import com.codename1.l10n.SimpleDateFormat;
+import com.codename1.messaging.ChatEntry;
+import com.codename1.messaging.DeliveryStatus;
+import com.codename1.messaging.Direction;
+import com.codename1.messaging.Reaction;
+import com.codename1.ui.Label;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.FlowLayout;
+
+import java.util.Date;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.layouts.BorderLayout;
 
-/// One row in a [ChatView]. Renders a [ChatMessage] as a styled
+/// One row in a [ChatView]. Renders a [ChatEntry] (an AI [ChatMessage], or a
+/// `com.codename1.messaging.ConversationMessage`) as a styled
 /// container holding a `TextArea` for the body text. Defaults the
 /// UIID based on the message [Role]: `ChatBubbleUser`,
 /// `ChatBubbleAssistant`, `ChatBubbleSystem`.
@@ -50,12 +61,25 @@ public class ChatBubble extends Container {
     private final TextArea body;
     /// Not final: when the bubble's conversational text changes, the owning
     /// view replaces this so getMessage() and ChatView#getHistory agree.
-    private ChatMessage message;
+    private ChatEntry message;
 
     public ChatBubble(ChatMessage message) {
+        this((ChatEntry) message);
+    }
+
+    /// Creates a bubble for any conversation entry. Entries that are not AI
+    /// turns also show a footer with the time, an edited mark and the
+    /// delivery state, and a row of reactions.
+    ///
+    /// #### Parameters
+    ///
+    /// - `message`: the entry to show
+    public ChatBubble(ChatEntry message) {
         super(new BorderLayout());
         this.message = message;
-        setUIID(defaultUiidFor(message.getRole()));
+        setUIID(message instanceof ChatMessage
+                ? defaultUiidFor(((ChatMessage) message).getRole())
+                : defaultUiidFor(message.getDirection()));
         this.body = new TextArea(message.getText());
         // The bubble starts out showing the message's text, so that text is
         // already conversation. Leaving this empty would make the first append
@@ -68,6 +92,99 @@ public class ChatBubble extends Container {
         body.setActAsLabel(true);
         body.getAllStyles().setBgTransparency(0);
         add(BorderLayout.CENTER, body);
+        if (!(message instanceof ChatMessage)) {
+            addEntryDecorations(message);
+        }
+    }
+
+    private Label footer;
+    private Container reactionsRow;
+
+    private void addEntryDecorations(ChatEntry e) {
+        footer = new Label(footerText(e));
+        footer.setUIID("ChatBubbleMeta");
+        reactionsRow = new Container(new FlowLayout());
+        reactionsRow.setUIID("ChatBubbleReactions");
+        fillReactions(e);
+        Container south = new Container(new BoxLayout(BoxLayout.Y_AXIS));
+        south.add(reactionsRow);
+        south.add(footer);
+        add(BorderLayout.SOUTH, south);
+    }
+
+    private void fillReactions(ChatEntry e) {
+        reactionsRow.removeAll();
+        for (Reaction r : e.getReactions()) {
+            Label l = new Label(r.getCount() > 1 ? r.getEmoji() + " " + r.getCount() : r.getEmoji());
+            l.setUIID(r.isMine() ? "ChatReactionMine" : "ChatReaction");
+            reactionsRow.add(l);
+        }
+        reactionsRow.setHidden(e.getReactions().isEmpty());
+    }
+
+    /// The footer line under a non-AI entry: time, an edited mark, and for an
+    /// outgoing entry its delivery state. Override to change the format.
+    ///
+    /// #### Parameters
+    ///
+    /// - `e`: the entry
+    ///
+    /// #### Returns
+    ///
+    /// the footer text
+    protected String footerText(ChatEntry e) {
+        StringBuilder sb = new StringBuilder();
+        if (e.getTimestamp() > 0) {
+            sb.append(new SimpleDateFormat("HH:mm").format(new Date(e.getTimestamp())));
+        }
+        if (e.isEdited()) {
+            sb.append(sb.length() > 0 ? " " : "").append("edited");
+        }
+        if (e.getDirection() == Direction.OUTGOING) {
+            sb.append(sb.length() > 0 ? " " : "").append(statusMark(e.getStatus()));
+        }
+        return sb.toString();
+    }
+
+    private static String statusMark(DeliveryStatus s) {
+        switch (s) {
+            case PENDING:
+                return "\u23f1";
+            case DELIVERED:
+                return "\u2713\u2713";
+            case READ:
+                return "\u2713\u2713 read";
+            case FAILED:
+                return "!";
+            default:
+                return "\u2713";
+        }
+    }
+
+    /// Shows a newer state of the same entry: its text, footer and reactions.
+    ///
+    /// #### Parameters
+    ///
+    /// - `entry`: the updated entry
+    public void updateEntry(final ChatEntry entry) {
+        Runnable r = new Runnable() {
+            @Override
+            public void run() {
+                message = entry;
+                conversation = entry.getText();
+                body.setText(entry.getText());
+                if (footer != null) {
+                    footer.setText(footerText(entry));
+                    fillReactions(entry);
+                }
+                revalidateLater();
+            }
+        };
+        if (Display.getInstance().isEdt()) {
+            r.run();
+        } else {
+            Display.getInstance().callSerially(r);
+        }
     }
 
     /// Replace the bubble's body text and re-render. Safe to call
@@ -164,12 +281,21 @@ public class ChatBubble extends Container {
     }
 
     public ChatMessage getMessage() {
+        return message instanceof ChatMessage ? (ChatMessage) message : null;
+    }
+
+    /// The entry this bubble shows.
+    ///
+    /// #### Returns
+    ///
+    /// the entry
+    public ChatEntry getEntry() {
         return message;
     }
 
     /// Called by [ChatView] when it rebuilds this bubble's message after the
     /// text changed, so the accessor never answers a stale one.
-    void setMessage(ChatMessage message) {
+    void setMessage(ChatEntry message) {
         this.message = message;
     }
 
@@ -194,6 +320,16 @@ public class ChatBubble extends Container {
             return "ChatBubbleSystem";
         }
         return "ChatBubble";
+    }
+
+    private static String defaultUiidFor(Direction d) {
+        if (d == Direction.OUTGOING) {
+            return "ChatBubbleUser";
+        }
+        if (d == Direction.INCOMING) {
+            return "ChatBubbleAssistant";
+        }
+        return "ChatBubbleSystem";
     }
 
     /// Subclass hook for custom rendering of the body. Default

@@ -4,6 +4,28 @@
     Author     : Chen Fishbein
 */
 
+/// Messaging: one API for mail, chat services and AI conversations, plus the
+/// platform mail composer.
+///
+/// #### Accounts and conversations
+///
+/// A `MessagingAccount` is one signed-in account on a service. Every service
+/// is driven through the same asynchronous calls -- `connect`,
+/// `listConversations`, `loadMessages`, `send`, `markRead`, `react`, `edit`,
+/// `delete` -- and reports what arrives as `MessagingEvent`s on the EDT.
+/// `getCapabilities()` says which optional features the service has.
+///
+/// The model is service neutral: a `Conversation` (direct chat, group,
+/// channel, mail thread or AI session) holds `Participant`s and
+/// `ConversationMessage`s; outgoing content is a `Draft`; files are
+/// `Attachment`s. `ChatEntry` is what `com.codename1.components.ChatView`
+/// renders, and both `ConversationMessage` and `com.codename1.ai.ChatMessage`
+/// implement it. `com.codename1.components.MessagingBinding` wires a chat view
+/// to a conversation of any account, and `com.codename1.ai.LlmAccount` makes
+/// an AI model one more account.
+///
+/// #### The platform mail composer
+///
 /// Send e-mail messages through underlying platforms e-mail clients or thru the Codename One cloud.
 ///
 /// You can send messages and include attachments by using the platform native email client like this:

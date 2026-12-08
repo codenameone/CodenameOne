@@ -1,0 +1,202 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.ai.ChatMessage;
+import com.codename1.junit.FormTest;
+import com.codename1.junit.UITestBase;
+import com.codename1.messaging.Capability;
+import com.codename1.messaging.ChatEntry;
+import com.codename1.messaging.Conversation;
+import com.codename1.messaging.ConversationKind;
+import com.codename1.messaging.ConversationMessage;
+import com.codename1.messaging.DeliveryStatus;
+import com.codename1.messaging.Direction;
+import com.codename1.messaging.Draft;
+import com.codename1.messaging.Folder;
+import com.codename1.messaging.MessagePage;
+import com.codename1.messaging.MessagingAccount;
+import com.codename1.messaging.Participant;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class MessagingBindingTest extends UITestBase {
+
+    static final class FakeAccount extends MessagingAccount {
+        final Conversation conv = new Conversation("c", ConversationKind.DIRECT, "Ann");
+        final Participant ann = new Participant("ann", "Ann");
+        final List<ConversationMessage> stored = new ArrayList<ConversationMessage>();
+        int sent;
+
+        FakeAccount() {
+            super("fake", Capability.HISTORY, Capability.EDIT);
+            for (int i = 0; i < 5; i++) {
+                stored.add(msg("h" + i, "old " + i));
+            }
+        }
+
+        ConversationMessage msg(String id, String text) {
+            return new ConversationMessage(id, "c", ann, Direction.INCOMING, text);
+        }
+
+        @Override
+        protected void doConnect() {
+        }
+
+        @Override
+        protected void doDisconnect() {
+        }
+
+        @Override
+        protected List<Conversation> doListConversations(Folder folder) {
+            return Collections.singletonList(conv);
+        }
+
+        @Override
+        protected MessagePage doLoadMessages(Conversation c, String cursor, int limit) {
+            int end = cursor == null ? stored.size() : Integer.parseInt(cursor);
+            int start = Math.max(0, end - limit);
+            return new MessagePage(new ArrayList<ConversationMessage>(stored.subList(start, end)),
+                    start > 0 ? String.valueOf(start) : null);
+        }
+
+        @Override
+        protected ConversationMessage doSend(Conversation c, Draft d) {
+            ConversationMessage m = new ConversationMessage("s" + (sent++), "c", getSelf(),
+                    Direction.OUTGOING, d.getText());
+            m.setStatus(DeliveryStatus.SENT);
+            return m;
+        }
+
+        @Override
+        protected void doEdit(ConversationMessage m, String text) {
+        }
+
+        void push(ConversationMessage m) {
+            fireMessageReceived(conv, m);
+        }
+
+        void pushTo(Conversation c, ConversationMessage m) {
+            fireMessageReceived(c, m);
+        }
+
+        void update(ConversationMessage m) {
+            fireMessageUpdated(conv, m);
+        }
+
+        void remove(ConversationMessage m) {
+            fireMessageDeleted(conv, m);
+        }
+    }
+
+    private void until(BooleanSupplier cond) {
+        long end = System.currentTimeMillis() + 5000;
+        while (!cond.getAsBoolean()) {
+            assertTrue(System.currentTimeMillis() < end, "timed out");
+            flushSerialCalls();
+            try {
+                Thread.sleep(5);
+            } catch (InterruptedException e) {
+                throw new RuntimeException(e);
+            }
+        }
+    }
+
+    @FormTest
+    void loadsHistoryPagesOldestFirst() {
+        final ChatView v = new ChatView();
+        final FakeAccount a = new FakeAccount();
+        final MessagingBinding b = MessagingBinding.bind(v, a, a.conv, 3);
+        until(() -> v.getEntries().size() == 3);
+        assertEquals("h2", v.getEntries().get(0).getId());
+        assertTrue(b.hasOlder());
+        b.loadOlder(3);
+        until(() -> v.getEntries().size() == 5);
+        assertEquals("h0", v.getEntries().get(0).getId());
+        assertEquals("h4", v.getEntries().get(4).getId());
+        assertFalse(b.hasOlder());
+        b.unbind();
+    }
+
+    @FormTest
+    void liveEventsAddUpdateAndRemove() {
+        final ChatView v = new ChatView();
+        final FakeAccount a = new FakeAccount();
+        a.stored.clear();
+        MessagingBinding.bind(v, a, a.conv);
+        flushSerialCalls();
+        ConversationMessage m = a.msg("x", "hello");
+        a.push(m);
+        until(() -> v.getEntries().size() == 1);
+        m.setText("hello again");
+        m.setEdited(true);
+        a.update(m);
+        until(() -> "hello again".equals(v.getEntries().get(0).getText()));
+        a.remove(m);
+        until(() -> v.getEntries().isEmpty());
+        ConversationMessage other = new ConversationMessage("y", "elsewhere", a.ann,
+                Direction.INCOMING, "not here");
+        a.pushTo(new Conversation("elsewhere", ConversationKind.DIRECT, null), other);
+        flushSerialCalls();
+        assertTrue(v.getEntries().isEmpty());
+    }
+
+    @FormTest
+    void sendingAddsTheSentMessage() {
+        final ChatView v = new ChatView();
+        final FakeAccount a = new FakeAccount();
+        a.stored.clear();
+        MessagingBinding.bind(v, a, a.conv);
+        v.getInput().setText("hi Ann");
+        v.getInput().getSendButton().pressed();
+        v.getInput().getSendButton().released();
+        until(() -> v.getEntries().size() == 1);
+        ChatEntry e = v.getEntries().get(0);
+        assertEquals(Direction.OUTGOING, e.getDirection());
+        assertEquals("hi Ann", e.getText());
+    }
+
+    @FormTest
+    void aiHistoryIgnoresMessagingEntries() {
+        ChatView v = new ChatView();
+        v.addMessage(ChatMessage.user("to the model"));
+        v.addMessage(new ConversationMessage("1", "c", null, Direction.INCOMING, "from Ann"));
+        assertEquals(2, v.getEntries().size());
+        assertEquals(1, v.getHistory().size());
+        assertEquals("to the model", v.getHistory().get(0).getText());
+    }
+
+    @FormTest
+    void unsupportedOperationFails() {
+        FakeAccount a = new FakeAccount();
+        final Throwable[] err = new Throwable[1];
+        a.react(a.msg("1", "x"), "+1", true).except(t -> err[0] = t);
+        until(() -> err[0] != null);
+        assertTrue(err[0] instanceof UnsupportedOperationException);
+    }
+}

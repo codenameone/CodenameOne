@@ -1,0 +1,202 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.messaging.Conversation;
+import com.codename1.messaging.ConversationMessage;
+import com.codename1.messaging.Draft;
+import com.codename1.messaging.MessagePage;
+import com.codename1.messaging.MessagingAccount;
+import com.codename1.messaging.MessagingEvent;
+import com.codename1.messaging.MessagingListener;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.util.SuccessCallback;
+
+/// Wires a [ChatView] to one conversation of a
+/// `com.codename1.messaging.MessagingAccount`: it loads the newest history,
+/// shows messages as they arrive and change, sends what the user types, and
+/// shows the typing indicator. It works the same for every account -- mail,
+/// chat services, or an `com.codename1.ai.LlmAccount`.
+///
+/// ```java
+/// MessagingBinding b = MessagingBinding.bind(chatView, account, conversation);
+/// // later, when leaving the screen
+/// b.unbind();
+/// ```
+public final class MessagingBinding {
+    private final ChatView view;
+    private final MessagingAccount account;
+    private final Conversation conversation;
+    private final MessagingListener listener;
+    private String olderCursor;
+    private boolean bound = true;
+
+    private MessagingBinding(ChatView view, MessagingAccount account, Conversation conversation) {
+        this.view = view;
+        this.account = account;
+        this.conversation = conversation;
+        this.listener = new MessagingListener() {
+            @Override
+            public void messagingEvent(MessagingEvent e) {
+                onEvent(e);
+            }
+        };
+    }
+
+    /// Binds `view` to `conversation`. The account should be connected.
+    ///
+    /// #### Parameters
+    ///
+    /// - `view`: the chat view
+    ///
+    /// - `account`: the account
+    ///
+    /// - `conversation`: the conversation to show
+    ///
+    /// #### Returns
+    ///
+    /// the binding, to [#unbind()] later
+    public static MessagingBinding bind(ChatView view, MessagingAccount account,
+            Conversation conversation) {
+        return bind(view, account, conversation, 30);
+    }
+
+    /// Binds `view` to `conversation`, loading `pageSize` messages of history
+    /// first. The account should be connected.
+    ///
+    /// #### Parameters
+    ///
+    /// - `view`: the chat view
+    ///
+    /// - `account`: the account
+    ///
+    /// - `conversation`: the conversation to show
+    ///
+    /// - `pageSize`: how many messages of history to load first
+    ///
+    /// #### Returns
+    ///
+    /// the binding, to [#unbind()] later
+    public static MessagingBinding bind(ChatView view, MessagingAccount account,
+            Conversation conversation, int pageSize) {
+        final MessagingBinding b = new MessagingBinding(view, account, conversation);
+        account.addListener(b.listener);
+        view.setOnSend(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                b.sendInput();
+            }
+        });
+        b.loadOlder(pageSize);
+        return b;
+    }
+
+    /// Loads the page of history before what is shown and puts it above.
+    ///
+    /// #### Parameters
+    ///
+    /// - `limit`: the most messages to load
+    public void loadOlder(int limit) {
+        final boolean first = olderCursor == null && view.getEntries().isEmpty();
+        if (!first && olderCursor == null) {
+            return;
+        }
+        account.loadMessages(conversation, olderCursor, limit).ready(
+                new SuccessCallback<MessagePage>() {
+                    @Override
+                    public void onSucess(MessagePage page) {
+                        if (!bound) {
+                            return;
+                        }
+                        olderCursor = page.getOlderCursor();
+                        view.prependMessages(page.getMessages());
+                        if (first && !page.getMessages().isEmpty()) {
+                            account.markRead(conversation, null);
+                        }
+                    }
+                });
+    }
+
+    /// True if older history can be loaded.
+    ///
+    /// #### Returns
+    ///
+    /// whether [#loadOlder(int)] has more to fetch
+    public boolean hasOlder() {
+        return olderCursor != null;
+    }
+
+    /// Stops following the conversation and releases the view's send action.
+    public void unbind() {
+        bound = false;
+        account.removeListener(listener);
+        view.setOnSend(null);
+    }
+
+    private void sendInput() {
+        String text = view.getInput().getText();
+        if (text == null || text.length() == 0) {
+            return;
+        }
+        view.getInput().clear();
+        account.setTyping(conversation, false);
+        account.send(conversation, new Draft(text)).ready(
+                new SuccessCallback<ConversationMessage>() {
+                    @Override
+                    public void onSucess(ConversationMessage sent) {
+                        if (bound && sent != null && !view.updateMessage(sent)) {
+                            view.addMessage(sent);
+                        }
+                    }
+                });
+    }
+
+    private void onEvent(MessagingEvent e) {
+        Conversation c = e.getConversation();
+        ConversationMessage m = e.getMessage();
+        boolean ours = c != null ? c.getId().equals(conversation.getId())
+                : m != null && conversation.getId().equals(m.getConversationId());
+        if (!ours) {
+            return;
+        }
+        switch (e.getType()) {
+            case MESSAGE_RECEIVED:
+                if (!view.updateMessage(m)) {
+                    view.addMessage(m);
+                }
+                break;
+            case MESSAGE_UPDATED:
+                view.updateMessage(m);
+                break;
+            case MESSAGE_DELETED:
+                view.removeMessage(m.getId());
+                break;
+            case TYPING:
+                view.setTypingIndicatorVisible(e.isTyping());
+                break;
+            default:
+                break;
+        }
+    }
+}

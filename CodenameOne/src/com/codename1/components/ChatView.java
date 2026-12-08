@@ -26,6 +26,8 @@ import com.codename1.ai.ChatMessage;
 import com.codename1.ai.MessagePart;
 import com.codename1.ai.Role;
 import com.codename1.ai.TextPart;
+import com.codename1.messaging.ChatEntry;
+import com.codename1.messaging.Direction;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.Label;
@@ -84,7 +86,7 @@ public class ChatView extends Container {
     private final Container messages;
     private final ChatInput input;
     private final Label typing;
-    private final List<ChatMessage> history = new ArrayList<ChatMessage>();
+    private final List<ChatEntry> history = new ArrayList<ChatEntry>();
     private final List<ChatBubble> bubbles = new ArrayList<ChatBubble>();
 
     public ChatView() {
@@ -116,20 +118,132 @@ public class ChatView extends Container {
     /// rather than stretching across the full chat surface, which is
     /// what makes a chat bubble actually look like a bubble.
     public ChatBubble addMessage(final ChatMessage message) {
+        return insert(message, -1);
+    }
+
+    /// Appends any conversation entry -- a chat message or mail from a
+    /// `com.codename1.messaging.MessagingAccount`, or an AI turn -- and
+    /// scrolls to it. Safe from any thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `entry`: the entry
+    ///
+    /// #### Returns
+    ///
+    /// the bubble created for it
+    public ChatBubble addMessage(ChatEntry entry) {
+        return insert(entry, -1);
+    }
+
+    /// Inserts older entries above everything shown, as a history page loads,
+    /// without scrolling. Safe from any thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `older`: the entries, oldest first
+    public void prependMessages(final List<? extends ChatEntry> older) {
+        for (int i = older.size() - 1; i >= 0; i--) {
+            insert(older.get(i), 0);
+        }
+    }
+
+    /// Replaces the shown entry with the same id by `entry`: an edit, a
+    /// receipt, a reaction. Safe from any thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `entry`: the updated entry
+    ///
+    /// #### Returns
+    ///
+    /// true if an entry with that id was shown
+    public boolean updateMessage(final ChatEntry entry) {
+        final boolean[] found = new boolean[1];
+        onEdt(new Runnable() {
+            @Override
+            public void run() {
+                int i = indexOfId(entry.getId());
+                if (i >= 0) {
+                    history.set(i, entry);
+                    bubbles.get(i).updateEntry(entry);
+                    found[0] = true;
+                }
+            }
+        });
+        return found[0];
+    }
+
+    /// Removes the shown entry with this id. Safe from any thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the entry id
+    ///
+    /// #### Returns
+    ///
+    /// true if one was removed
+    public boolean removeMessage(final String id) {
+        final boolean[] found = new boolean[1];
+        onEdt(new Runnable() {
+            @Override
+            public void run() {
+                int i = indexOfId(id);
+                if (i >= 0) {
+                    ChatBubble b = bubbles.remove(i);
+                    history.remove(i);
+                    b.getParent().remove();
+                    messages.revalidateLater();
+                    found[0] = true;
+                }
+            }
+        });
+        return found[0];
+    }
+
+    private int indexOfId(String id) {
+        if (id == null) {
+            return -1;
+        }
+        for (int i = history.size() - 1; i >= 0; i--) {
+            if (id.equals(history.get(i).getId())) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static void onEdt(Runnable r) {
+        if (Display.getInstance().isEdt()) {
+            r.run();
+        } else {
+            Display.getInstance().callSeriallyAndWait(r);
+        }
+    }
+
+    private ChatBubble insert(final ChatEntry message, final int index) {
         final ChatBubble[] out = new ChatBubble[1];
         Runnable r = new Runnable() {
             @Override
             public void run() {
-                ChatBubble b = createBubble(message);
-                Container row = new Container(new FlowLayout(alignmentFor(message.getRole())));
+                ChatBubble b = message instanceof ChatMessage
+                        ? createBubble((ChatMessage) message) : createBubble(message);
+                Container row = new Container(new FlowLayout(alignmentFor(message)));
                 row.setUIID("ChatBubbleRow");
                 row.add(b);
-                history.add(message);
-                bubbles.add(b);
                 b.owner = ChatView.this;
-                messages.add(row);
-                messages.revalidateLater();
-                messages.scrollComponentToVisible(b);
+                if (index < 0) {
+                    history.add(message);
+                    bubbles.add(b);
+                    messages.add(row);
+                    messages.revalidateLater();
+                    messages.scrollComponentToVisible(b);
+                } else {
+                    history.add(index, message);
+                    bubbles.add(index, b);
+                    messages.addComponent(index, row);
+                    messages.revalidateLater();
+                }
                 out[0] = b;
             }
         };
@@ -176,7 +290,10 @@ public class ChatView extends Container {
         if (i < 0 || i >= history.size()) {
             return;
         }
-        ChatMessage existing = history.get(i);
+        if (!(history.get(i) instanceof ChatMessage)) {
+            return;
+        }
+        ChatMessage existing = (ChatMessage) history.get(i);
         List<MessagePart> parts = existing.getParts();
         if (parts == null || parts.size() != 1 || !(parts.get(0) instanceof TextPart)) {
             return;
@@ -224,7 +341,22 @@ public class ChatView extends Container {
     }
 
     public List<ChatMessage> getHistory() {
-        return Collections.unmodifiableList(history);
+        List<ChatMessage> out = new ArrayList<ChatMessage>();
+        for (ChatEntry e : history) {
+            if (e instanceof ChatMessage) {
+                out.add((ChatMessage) e);
+            }
+        }
+        return Collections.unmodifiableList(out);
+    }
+
+    /// Every entry shown, oldest first, AI turns and messaging entries alike.
+    ///
+    /// #### Returns
+    ///
+    /// the entries
+    public List<ChatEntry> getEntries() {
+        return Collections.unmodifiableList(new ArrayList<ChatEntry>(history));
     }
 
     /// Override to swap in a custom bubble renderer (e.g. one that
@@ -233,6 +365,33 @@ public class ChatView extends Container {
     /// to [ChatBubble].
     protected ChatBubble createBubble(ChatMessage message) {
         return new ChatBubble(message);
+    }
+
+    /// Creates the bubble for an entry that is not an AI turn. Override for
+    /// custom rendering.
+    ///
+    /// #### Parameters
+    ///
+    /// - `entry`: the entry
+    ///
+    /// #### Returns
+    ///
+    /// the bubble
+    protected ChatBubble createBubble(ChatEntry entry) {
+        return new ChatBubble(entry);
+    }
+
+    private static int alignmentFor(ChatEntry e) {
+        if (e instanceof ChatMessage) {
+            return alignmentFor(((ChatMessage) e).getRole());
+        }
+        if (e.getDirection() == Direction.OUTGOING) {
+            return com.codename1.ui.Component.RIGHT;
+        }
+        if (e.getDirection() == Direction.SYSTEM) {
+            return com.codename1.ui.Component.CENTER;
+        }
+        return com.codename1.ui.Component.LEFT;
     }
 
     private static int alignmentFor(Role role) {
