@@ -39,6 +39,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /// The typed half of a closed program: a second, statically typed Java
 /// method for every function `Infer` typed whose body this class can lower.
@@ -1760,8 +1762,49 @@ final class TypedEmit {
                 throw new Unsupported("falls off the end returning " + f.ret);
             }
         }
+        localSingletons(b, at);
         b.append("    }\n");
         return b.toString();
+    }
+
+    private static final Pattern SINGLETON_READ = Pattern.compile("(?<![\\w.$])Py\\.(TRUE|FALSE)(?![\\w$])");
+
+    /// A body that compares against `Py.TRUE` or `Py.FALSE` more than once
+    /// reads each into a local at its start. ParparVM guards every static
+    /// read with an acquire load of the owning class's initialized flag
+    /// (`ByteCodeClass`, needed on arm64), and that load was a tenth of
+    /// AWFY Queens' `get_row_column`; a local is a register.
+    private static void localSingletons(StringBuilder b, int at) {
+        String body = b.substring(at);
+        Matcher m = SINGLETON_READ.matcher(body);
+        int t = 0;
+        int f = 0;
+        while (m.find()) {
+            if ("TRUE".equals(m.group(1))) {
+                t++;
+            } else {
+                f++;
+            }
+        }
+        if (t < 2 && f < 2) {
+            return;
+        }
+        StringBuilder out = new StringBuilder();
+        if (t >= 2) {
+            out.append("        final Object $pyT = Py.TRUE;\n");
+        }
+        if (f >= 2) {
+            out.append("        final Object $pyF = Py.FALSE;\n");
+        }
+        m.reset();
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            boolean isT = "TRUE".equals(m.group(1));
+            m.appendReplacement(sb, isT ? (t >= 2 ? "\\$pyT" : "Py.TRUE") : (f >= 2 ? "\\$pyF" : "Py.FALSE"));
+        }
+        m.appendTail(sb);
+        b.setLength(at);
+        b.append(out).append(sb);
     }
 
     /// Whether the body being emitted is a generator's step (see `generator`).
