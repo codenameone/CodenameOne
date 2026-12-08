@@ -7989,6 +7989,11 @@ final class Infer {
             // A str yields one-character strs.
             return Ty.STR;
         }
+        if (t.k == Ty.K.DICT && !t.opt && t.sites.length > 0 && dictOwner(it, sc) == null) {
+            // A dict yields its keys, as d.keys() does; iterating reads the
+            // dict and lets nothing out of it.
+            return dictKeyOf(t);
+        }
         if (t.k == Ty.K.BOT) {
             // Nothing reaches the iterable yet; a later pass decides.
             return Ty.BOT;
