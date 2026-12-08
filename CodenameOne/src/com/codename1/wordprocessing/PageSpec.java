@@ -109,7 +109,7 @@ public final class PageSpec {
             int lineNumbers, int verticalAlign, int linesPerPage, int charsPerLine, int textFlags,
             float minimum) {
         if (!ok(width) || !ok(height) || !ok(top) || !ok(right) || !ok(bottom) || !ok(left)
-                || !(width > minimum - 0.0001f) || !(height > minimum - 0.0001f) || !(width > 0) || !(height > 0)
+                || width < minimum || height < minimum || width <= 0 || height <= 0
                 || top + bottom >= height || left + right >= width) {
             throw new IllegalArgumentException("Invalid page geometry");
         }
