@@ -1226,6 +1226,25 @@ public final class Py {
     /// int or float element keeps the specialised storage `PyList.mul`
     /// picks, so it goes the long way, as does anything but a small count.
     public static Object repeat1(Object x, Object n) {
+        return repeatList(x, n);
+    }
+
+    /// [#repeat1] typed as the list it always makes, for a site the
+    /// inference proved is a list: no `Typed.asList` test after the call.
+    /// `[None] * n` (Storage's tree nodes) skips the type tests of the
+    /// general path.
+    public static PyList repeatList(Object x, Object n) {
+        if (x == NONE && n instanceof Long) { //NOPMD CompareObjectsWithEquals - identity is meant
+            long c = ((Long) n).longValue();
+            if (c >= 0 && c <= 16) {
+                int k = (int) c;
+                Object[] r = new Object[k];
+                for (int j = 0; j < k; j++) {
+                    r[j] = x;
+                }
+                return new PyList(r);
+            }
+        }
         if (x instanceof PyBool && n instanceof Long) {
             // `[True] * n`: a byte per item, filled with no write barrier.
             long c = ((Long) n).longValue();
@@ -1251,7 +1270,7 @@ public final class Py {
                 return new PyList(r);
             }
         }
-        return mul(PyList.of(new Object[] {x}), n);
+        return Typed.asList(mul(PyList.of(new Object[] {x}), n));
     }
 
     public static Object mul(Object a, Object b) {

@@ -6691,9 +6691,9 @@ final class TypedEmit {
                 // `[x] * n` makes the product alone (Py.repeat1), never the
                 // one-element list it repeats.
                 Ty pt = in.type(e, cur, sc);
-                String c = "Py.repeat1(" + box(expr(rep1)) + ", " + box(expr(b.right)) + ")";
-                return pt != null && pt.k == Ty.K.LIST ? new E("Typed.asList(" + c + ")", Ty.list(pt.sites, false))
-                        : new E(c, Ty.OBJECT);
+                String args = "(" + box(expr(rep1)) + ", " + box(expr(b.right)) + ")";
+                return pt != null && pt.k == Ty.K.LIST ? new E("Py.repeatList" + args, Ty.list(pt.sites, false))
+                        : new E("Py.repeat1" + args, Ty.OBJECT);
             }
             E pc = percentConcat(b);
             if (pc != null) {
