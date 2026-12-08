@@ -40,9 +40,12 @@ import com.codename1.util.SuccessCallback;
 /// chat services, or an `com.codename1.ai.LlmAccount`.
 ///
 /// ```java
-/// MessagingBinding b = MessagingBinding.bind(chatView, account, conversation);
-/// // later, when leaving the screen
-/// b.unbind();
+/// void showConversation(ChatView chatView, MessagingAccount account,
+///         Conversation conversation) {
+///     MessagingBinding b = MessagingBinding.bind(chatView, account, conversation);
+///     // later, when leaving the screen
+///     b.unbind();
+/// }
 /// ```
 public final class MessagingBinding {
     private final ChatView view;
