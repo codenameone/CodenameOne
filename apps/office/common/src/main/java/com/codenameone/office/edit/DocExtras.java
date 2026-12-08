@@ -50,7 +50,7 @@ final class DocExtras {
     }
 
     void register(CommandSet set) {
-        set.add(new OfficeCommand("file.info", FILE, INFO, INFO,
+        set.add(new OfficeCommand("file.stats", FILE, INFO, "Document statistics",
                 FontImage.MATERIAL_INFO, a -> Ask.tell(INFO, info())));
         set.add(new OfficeCommand("file.inspect", FILE, INFO, "Inspect document",
                 FontImage.MATERIAL_MANAGE_SEARCH, a -> Ask.tell("Inspect document", inspect())));

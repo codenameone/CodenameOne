@@ -814,6 +814,9 @@ Merges the changes from another copy into this document. It asks for the path of
 Limits what readers can do to the document. It asks for none, readOnly, comments or trackedChanges.
 
 ## file.info
+Shows the file's name, kind, full path (with a button to copy it), size, dates and location, with counts of its pages, words, slides, cells or dimensions.
+
+## file.stats
 Shows summary facts about the document, such as its paragraph, word and character counts.
 
 ## file.inspect

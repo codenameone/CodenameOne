@@ -99,6 +99,17 @@ public class FileInfoTest {
         assertNull(info.get("Words"));
     }
 
+    /// A document's own commands and Get Info share one set; the older statistics dialog
+    /// once held the id file.info too, and opening any document threw.
+    @Test
+    public void getInfoFitsBesideTheDocumentCommands() throws Exception {
+        CommandSet set = new CommandSet();
+        CN.callSeriallyAndWait(() -> new DocExtras(new com.codename1.wordprocessing.DocumentView(
+                new com.codename1.wordprocessing.DocumentModel())).register(set));
+        set.add(new OfficeCommand("file.info", "File", "File", "Get Info", 'a', a -> { }));
+        assertEquals("Get Info", set.get("file.info").getLabel());
+    }
+
     @Test
     public void topBarChoiceRoundTripsThroughPreferences() throws Exception {
         assertTrue(TopBarCommands.ids("DOCUMENT").isEmpty());
