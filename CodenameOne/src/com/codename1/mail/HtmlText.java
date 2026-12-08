@@ -20,7 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail;
+package com.codename1.mail;
 
 /// Derives the plain text alternative of an HTML body.
 ///
@@ -29,7 +29,8 @@ package com.codename1.backend.mail;
 /// mail whose plain part has no link in it is of no use to the reader who
 /// sees that part. A mail whose plain text matters is given one with
 /// [Mail.Builder#text].
-final class HtmlText {
+@com.codename1.impl.SharedWithBackend
+public final class HtmlText {
     private HtmlText() {
     }
 
@@ -43,7 +44,7 @@ final class HtmlText {
         return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '/' || c == '!' || c == '?';
     }
 
-    static String strip(String html) {
+    public static String strip(String html) {
         StringBuilder out = new StringBuilder(html.length() / 2 + 16);
         int n = html.length();
         int i = 0;

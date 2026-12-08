@@ -20,9 +20,9 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail;
+package com.codename1.mail;
 
-import com.codename1.backend.ByteSink;
+import com.codename1.io.ByteSink;
 import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +42,7 @@ import java.util.List;
 /// ReceivedMessage m = MimeParser.parse(bytes);
 /// String subject = m.getSubject();
 /// ```
+@com.codename1.impl.SharedWithBackend
 public final class MimeParser {
     /// Deeper nesting than this is read as an attachment, not walked.
     private static final int MAX_DEPTH = 16;
@@ -70,7 +71,7 @@ public final class MimeParser {
 
     private void entity(byte[] m, List<String[]> headers, int start, int end, int depth) {
         String[] ct = parameters(find(headers, "Content-Type"));
-        String type = ct[0].length() == 0 ? "text/plain" : DkimSigner.asciiLower(ct[0]);
+        String type = ct[0].length() == 0 ? "text/plain" : asciiLower(ct[0]);
         String boundary = param(ct, "boundary");
         if (type.startsWith("multipart/") && boundary != null && depth < MAX_DEPTH) {
             List<int[]> parts = split(m, start, end, boundary);
@@ -87,7 +88,7 @@ public final class MimeParser {
         if (filename == null) {
             filename = param(ct, "name");
         }
-        boolean attached = "attachment".equals(DkimSigner.asciiLower(cd[0])) || filename != null;
+        boolean attached = "attachment".equals(asciiLower(cd[0])) || filename != null;
         if (!attached && "text/plain".equals(type) && text == null) {
             text = decodeText(data, 0, data.length, param(ct, "charset"));
         } else if (!attached && "text/html".equals(type) && html == null) {
@@ -215,7 +216,7 @@ public final class MimeParser {
     }
 
     private static byte[] decodeBody(byte[] m, int start, int end, String encoding) {
-        String e = encoding == null ? "" : DkimSigner.asciiLower(encoding.trim());
+        String e = encoding == null ? "" : asciiLower(encoding.trim());
         if ("base64".equals(e)) {
             return base64(m, start, end);
         }
@@ -407,7 +408,7 @@ public final class MimeParser {
     /// `data` in `charset`. Only UTF-8 and ISO-8859-1 (with US-ASCII) are
     /// supported; any other charset is read as UTF-8.
     static String decodeText(byte[] data, int start, int end, String charset) {
-        String cs = charset == null ? "" : DkimSigner.asciiLower(charset.trim());
+        String cs = charset == null ? "" : asciiLower(charset.trim());
         if ("iso-8859-1".equals(cs) || "latin1".equals(cs) || "iso8859-1".equals(cs)
                 || "latin-1".equals(cs) || "us-ascii".equals(cs) || "ascii".equals(cs)) {
             StringBuilder sb = new StringBuilder(end - start);
@@ -453,7 +454,7 @@ public final class MimeParser {
             if (eq < 0) {
                 break;
             }
-            String name = DkimSigner.asciiLower(header.substring(i, eq).trim());
+            String name = asciiLower(header.substring(i, eq).trim());
             int v = eq + 1;
             while (v < header.length() && (header.charAt(v) == ' ' || header.charAt(v) == '\t')) {
                 v++;
@@ -521,5 +522,25 @@ public final class MimeParser {
             }
         }
         return null;
+    }
+
+    // Locale independent: String.toLowerCase folds the I of a MIME token to a
+    // dotless i on a Turkish device, and the comparison against a constant fails.
+    static String asciiLower(String s) {
+        int n = s.length();
+        for (int i = 0; i < n; i++) {
+            char c = s.charAt(i);
+            if (c >= 'A' && c <= 'Z') {
+                char[] out = s.toCharArray();
+                for (int j = i; j < n; j++) {
+                    char d = out[j];
+                    if (d >= 'A' && d <= 'Z') {
+                        out[j] = (char) (d + 32);
+                    }
+                }
+                return new String(out);
+            }
+        }
+        return s;
     }
 }

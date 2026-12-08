@@ -22,6 +22,9 @@
  */
 package com.codename1.backend.mail;
 
+import com.codename1.mail.FetchedMail;
+import com.codename1.mail.MailAuthenticationException;
+import com.codename1.mail.MailReceiver;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;

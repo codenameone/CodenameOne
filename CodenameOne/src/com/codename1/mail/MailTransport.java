@@ -20,7 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail;
+package com.codename1.mail;
 
 import java.io.IOException;
 
@@ -32,6 +32,7 @@ import java.io.IOException;
 /// it, the same way for every transport. It is called from the mail thread
 /// and from any thread that calls [MailSender#sendNow], so it is safe to call
 /// from several at once.
+@com.codename1.impl.SharedWithBackend
 public abstract class MailTransport {
     /// What this transport is: `smtp`, `ses`, `memory`, `log`.
     public abstract String getName();

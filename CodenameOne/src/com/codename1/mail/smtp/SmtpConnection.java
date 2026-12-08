@@ -20,13 +20,14 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail.smtp;
+package com.codename1.mail.smtp;
 
-import com.codename1.backend.Base64;
-import com.codename1.backend.Tcp;
-import com.codename1.backend.mail.MailAuthenticationException;
-import com.codename1.backend.mail.MailException;
-import com.codename1.backend.mail.MailSendException;
+import com.codename1.io.StreamConnection;
+import com.codename1.mail.StreamConnector;
+import com.codename1.impl.backend.StrictBase64;
+import com.codename1.mail.MailAuthenticationException;
+import com.codename1.mail.MailException;
+import com.codename1.mail.MailSendException;
 import com.codename1.impl.backend.WireBuffer;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -50,12 +51,13 @@ import java.util.List;
 ///   needs it.
 ///
 /// Not thread safe; [SmtpTransport] lends one to a thread at a time.
-final class SmtpConnection {
+@com.codename1.impl.SharedWithBackend
+public final class SmtpConnection {
     /// The most staged before a write: the body leaves in pieces this size
     /// rather than being copied whole into the buffer first.
     private static final int CHUNK = 32768;
 
-    private final Tcp tcp;
+    private final StreamConnection tcp;
     private WireBuffer wire;
     private boolean broken;
     private boolean pipelining;
@@ -73,7 +75,7 @@ final class SmtpConnection {
     /// The lines of the last reply, each without its code.
     private final List<String> lines = new ArrayList<String>();
 
-    private SmtpConnection(Tcp tcp) {
+    private SmtpConnection(StreamConnection tcp) {
         this.tcp = tcp;
         this.wire = new WireBuffer(tcp);
     }
@@ -83,21 +85,21 @@ final class SmtpConnection {
     /// - `implicitTls`: TLS from the first byte, as port 465 speaks it
     /// - `requireTls`: fail when the server offers no STARTTLS, rather than
     ///   carry on in the clear
-    /// - `caFile`: a certificate file to trust instead of the system's, or null
+    /// - `connector`: what opens the connection
     /// - `helo`: the name this client gives for itself
     /// - `mechanism`: `plain`, `login`, `xoauth2`, or null to take the first
     ///   of plain and login the server offers
-    static SmtpConnection open(String host, int port, boolean implicitTls, boolean requireTls,
-                               String caFile, String helo, String user, String password,
+    public static SmtpConnection open(String host, int port, boolean implicitTls,
+                               boolean requireTls, StreamConnector connector, String helo, String user, String password,
                                String mechanism, int connectTimeoutMillis,
                                int readTimeoutMillis) throws IOException {
-        Tcp tcp = Tcp.connect(host, port, connectTimeoutMillis);
+        StreamConnection tcp = connector.connect(host, port, connectTimeoutMillis);
         try {
             if (readTimeoutMillis > 0) {
                 tcp.setReadTimeout(readTimeoutMillis);
             }
             if (implicitTls) {
-                secure(tcp, host, caFile);
+                tcp.startTls(host);
             }
             SmtpConnection c = new SmtpConnection(tcp);
             c.expect(c.reply(), 220, "greeting");
@@ -111,14 +113,13 @@ final class SmtpConnection {
                                 + "STARTTLS and before the handshake; that is a response "
                                 + "injected in the clear, and the connection was dropped");
                     }
-                    secure(tcp, host, caFile);
+                    tcp.startTls(host);
                     c.wire = new WireBuffer(tcp);
                     c.ehlo(helo);
                 } else if (requireTls) {
                     throw new MailException("The mail server at " + host + ":" + port
                             + " offers no STARTTLS. Use smtps:// for a port that speaks TLS "
-                            + "from the start, or set cn1.mail.smtp.starttls=false to send in "
-                            + "the clear");
+                            + "from the start, or set plain SMTP to send in the clear");
                 }
             }
             if (user != null) {
@@ -135,20 +136,12 @@ final class SmtpConnection {
         }
     }
 
-    private static void secure(Tcp tcp, String host, String caFile) throws IOException {
-        if (caFile != null) {
-            tcp.startTls(host, caFile);
-        } else {
-            tcp.startTls(host);
-        }
-    }
-
-    boolean isBroken() {
+    public boolean isBroken() {
         return broken;
     }
 
     /// When this connection last finished an exchange.
-    long lastUsed() {
+    public long lastUsed() {
         return lastUsed;
     }
 
@@ -313,13 +306,13 @@ final class SmtpConnection {
             chosen = offers("PLAIN") ? "plain" : offers("LOGIN") ? "login" : null;
             if (chosen == null) {
                 throw new MailAuthenticationException("The mail server offers none of the "
-                        + "sign-in mechanisms PLAIN and LOGIN; set cn1.mail.smtp.auth=xoauth2 "
+                        + "sign-in mechanisms PLAIN and LOGIN; use the xoauth2 mechanism "
                         + "when the password is an OAuth 2 access token", 0);
             }
         }
         int code;
         if ("xoauth2".equalsIgnoreCase(chosen)) {
-            command("AUTH XOAUTH2 " + Base64.encode(WireBuffer.utf8("user=" + user
+            command("AUTH XOAUTH2 " + StrictBase64.encode(WireBuffer.utf8("user=" + user
                     + "\001auth=Bearer " + password + "\001\001")));
             code = reply();
             if (code == 334) {
@@ -332,19 +325,19 @@ final class SmtpConnection {
             command("AUTH LOGIN");
             code = reply();
             if (code == 334) {
-                command(Base64.encode(WireBuffer.utf8(user)));
+                command(StrictBase64.encode(WireBuffer.utf8(user)));
                 code = reply();
             }
             if (code == 334) {
-                command(Base64.encode(WireBuffer.utf8(password)));
+                command(StrictBase64.encode(WireBuffer.utf8(password)));
                 code = reply();
             }
         } else if ("plain".equalsIgnoreCase(chosen)) {
-            command("AUTH PLAIN " + Base64.encode(WireBuffer.utf8("\000" + user + "\000"
+            command("AUTH PLAIN " + StrictBase64.encode(WireBuffer.utf8("\000" + user + "\000"
                     + password)));
             code = reply();
         } else {
-            throw new MailAuthenticationException("cn1.mail.smtp.auth=" + chosen + " is not a "
+            throw new MailAuthenticationException("The sign-in mechanism " + chosen + " is not a "
                     + "mechanism this client has; it has plain, login and xoauth2", 0);
         }
         if (code != 235) {
@@ -368,7 +361,7 @@ final class SmtpConnection {
     /// was sent to anyone; one that is permanent means the server will not
     /// take the mail, or took it for some recipients and refused the others
     /// for good.
-    void send(String from, String[] recipients, byte[] mime) throws IOException {
+    public void send(String from, String[] recipients, byte[] mime) throws IOException {
         if (maxSize > 0 && mime.length > maxSize) {
             throw new MailSendException("The mail is " + mime.length + " bytes and the mail "
                     + "server accepts " + maxSize, 552, true);
@@ -528,7 +521,7 @@ final class SmtpConnection {
 
     /// Whether the server still answers; a connection that sat idle may have
     /// been closed from the other side.
-    boolean alive() {
+    public boolean alive() {
         if (broken) {
             return false;
         }
@@ -545,7 +538,7 @@ final class SmtpConnection {
 
     /// Says goodbye when the session is in a state to, and closes the socket.
     /// Never throws.
-    void close() {
+    public void close() {
         if (!broken) {
             broken = true;
             try {

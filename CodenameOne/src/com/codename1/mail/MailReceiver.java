@@ -20,7 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail;
+package com.codename1.mail;
 
 import java.io.IOException;
 import java.util.List;
@@ -32,6 +32,7 @@ import java.util.List;
 ///
 /// A uid names a message within the folder it was fetched from, and stays
 /// valid for as long as the session that fetched it is open.
+@com.codename1.impl.SharedWithBackend
 public interface MailReceiver {
     /// The messages of `folder` (`INBOX` for POP3, which has no other), in the
     /// server's order. With `unseenOnly`, only those not yet marked seen; POP3

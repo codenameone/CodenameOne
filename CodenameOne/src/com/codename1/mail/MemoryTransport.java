@@ -20,31 +20,25 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail;
+package com.codename1.mail;
 
-/// A mail the server refused, with the reply it gave.
-public class MailSendException extends MailException {
-    private final int code;
-    private final boolean permanent;
-
-    /// - `code`: the three-digit SMTP reply code, an HTTP status from a
-    ///   provider's API, or 0 when there was none
-    /// - `permanent`: whether the server will give the same answer next time.
-    ///   The transport decides: an SMTP 4xx means "later" and an HTTP 4xx
-    ///   mostly means "never", so the number alone does not say.
-    public MailSendException(String message, int code, boolean permanent) {
-        super(message);
-        this.code = code;
-        this.permanent = permanent;
-    }
-
-    /// The server's reply code, or 0.
-    public int getCode() {
-        return code;
+/// Sends nothing: the transport of a server with no `cn1.mail.url`, and of
+/// every test. The server's [Mailer] keeps what was sent through it, for
+/// [MailSender#sent] to answer.
+@com.codename1.impl.SharedWithBackend
+public final class MemoryTransport extends MailTransport {
+    @Override
+    public String getName() {
+        return "memory";
     }
 
     @Override
-    public boolean isPermanent() {
-        return permanent;
+    public void send(String from, String[] recipients, byte[] mime) {
+        // Kept by the Mailer, as a Mail, which is what a test asserts on.
+    }
+
+    @Override
+    public void close() {
+        // Holds nothing.
     }
 }

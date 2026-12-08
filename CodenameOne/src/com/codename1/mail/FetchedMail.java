@@ -20,7 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail;
+package com.codename1.mail;
 
 /// A message a [MailReceiver] fetched: its uid, which [MailReceiver#markSeen]
 /// and [MailReceiver#delete] take, and the parsed message.
@@ -30,6 +30,7 @@ package com.codename1.backend.mail;
 /// [#getMessage] and the reason in [#getSkipped], so that one oversized message
 /// neither hides the rest of the folder nor goes unnoticed. Its uid works with
 /// [MailReceiver#delete] like any other.
+@com.codename1.impl.SharedWithBackend
 public final class FetchedMail {
     private final String uid;
     private final ReceivedMessage message;

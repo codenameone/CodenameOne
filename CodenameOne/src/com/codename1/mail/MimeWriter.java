@@ -20,12 +20,12 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail;
+package com.codename1.mail;
 
-import com.codename1.backend.ByteSink;
-import com.codename1.backend.Http1Date;
+import com.codename1.io.ByteSink;
+import com.codename1.impl.backend.CivilTime;
 
-/// Writes a [Mail] as the bytes a mail server takes: RFC 5322 headers and a
+/// Writes a [MimeMessage] as the bytes a mail server takes: RFC 5322 headers and a
 /// MIME body.
 ///
 /// The message is encoded once, into one buffer, and those bytes are what
@@ -49,7 +49,8 @@ import com.codename1.backend.Http1Date;
 /// doubling a leading dot is SMTP's transparency, done by the SMTP transport
 /// while it copies these bytes, since a provider's HTTP API takes them as they
 /// are.
-final class MimeWriter {
+@com.codename1.impl.SharedWithBackend
+public final class MimeWriter {
     private static final String BASE64 =
             "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     private static final String HEX = "0123456789ABCDEF";
@@ -66,14 +67,21 @@ final class MimeWriter {
         this.out = out;
     }
 
-    /// Encodes `mail`, which must be resolved: it has a sender and no
-    /// template left to render.
+    /// Encodes `mail`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `mail`: the message
     ///
     /// - `messageId`: without the angle brackets
     /// - `boundary`: a string that cannot occur in the mail, which random
     ///   bytes make certain enough; each level adds a letter to it
     /// - `millis`: the time for the Date header
-    static byte[] write(Mail mail, String messageId, String boundary, long millis) {
+    ///
+    /// #### Returns
+    ///
+    /// the message bytes
+    public static byte[] write(MimeMessage mail, String messageId, String boundary, long millis) {
         int size = 1024;
         if (mail.text != null) {
             size += mail.text.length() * 2;
@@ -81,11 +89,11 @@ final class MimeWriter {
         if (mail.html != null) {
             size += mail.html.length() * 2;
         }
-        for (Mail.Part p : mail.attachments) {
-            size += p.data.length / 3 * 4 + p.data.length / 28 + 512;
+        for (MimePart p : mail.attachments) {
+            size += p.getData().length / 3 * 4 + p.getData().length / 28 + 512;
         }
-        for (Mail.Part p : mail.inlines) {
-            size += p.data.length / 3 * 4 + p.data.length / 28 + 512;
+        for (MimePart p : mail.inlines) {
+            size += p.getData().length / 3 * 4 + p.getData().length / 28 + 512;
         }
         ByteSink sink = new ByteSink(size);
         new MimeWriter(sink).message(mail, messageId, boundary, millis);
@@ -94,8 +102,8 @@ final class MimeWriter {
         return exact;
     }
 
-    private void message(Mail m, String messageId, String boundary, long millis) {
-        String date = Http1Date.format(millis);
+    private void message(MimeMessage m, String messageId, String boundary, long millis) {
+        String date = CivilTime.formatRfc1123(millis);
         // "Sun, 06 Nov 1994 08:49:37 GMT": RFC 5322 wants a numeric zone.
         raw("Date: " + date.substring(0, date.length() - 3) + "+0000");
         addresses("From", new Address[] {m.from});
@@ -125,7 +133,7 @@ final class MimeWriter {
         multipart("mixed", null, b);
         open(b);
         content(m, boundary);
-        for (Mail.Part p : m.attachments) {
+        for (MimePart p : m.attachments) {
             open(b);
             part(p);
         }
@@ -133,7 +141,7 @@ final class MimeWriter {
     }
 
     /// The text, the HTML, or both as alternatives.
-    private void content(Mail m, String boundary) {
+    private void content(MimeMessage m, String boundary) {
         if (m.html == null) {
             textPart("plain", m.text == null ? "" : m.text);
             return;
@@ -153,7 +161,7 @@ final class MimeWriter {
     }
 
     /// The HTML, with the images it shows beside it when it has any.
-    private void htmlContent(Mail m, String boundary) {
+    private void htmlContent(MimeMessage m, String boundary) {
         if (m.inlines.length == 0) {
             textPart("html", m.html);
             return;
@@ -162,7 +170,7 @@ final class MimeWriter {
         multipart("related", "text/html", b);
         open(b);
         textPart("html", m.html);
-        for (Mail.Part p : m.inlines) {
+        for (MimePart p : m.inlines) {
             open(b);
             part(p);
         }
@@ -247,7 +255,7 @@ final class MimeWriter {
 
     /// Whether `value` has a run without a space that no folding could keep
     /// inside the 998 bytes a line may be; a server refuses a longer one.
-    static boolean longWord(String value) {
+    public static boolean longWord(String value) {
         int run = 0;
         for (int i = 0; i < value.length(); i++) {
             run = value.charAt(i) == ' ' ? 0 : run + 1;
@@ -472,30 +480,30 @@ final class MimeWriter {
         }
     }
 
-    private void part(Mail.Part p) {
-        boolean asciiName = p.name != null && !needsEncoding(p.name);
+    private void part(MimePart p) {
+        boolean asciiName = p.getName() != null && !needsEncoding(p.getName());
         out.putAscii("Content-Type: ");
-        out.putAscii(p.type);
+        out.putAscii(p.getType());
         if (asciiName) {
             out.putAscii(";\r\n name=");
-            out.putAscii(quoted(p.name));
+            out.putAscii(quoted(p.getName()));
         }
         out.putAscii("\r\nContent-Transfer-Encoding: base64\r\n");
-        if (p.contentId != null) {
+        if (p.getContentId() != null) {
             out.putAscii("Content-ID: <");
-            out.putAscii(p.contentId);
+            out.putAscii(p.getContentId());
             out.putAscii(">\r\nContent-Disposition: inline\r\n\r\n");
         } else {
             out.putAscii("Content-Disposition: attachment;\r\n filename");
             if (asciiName) {
                 out.put('=');
-                out.putAscii(quoted(p.name));
+                out.putAscii(quoted(p.getName()));
             } else {
                 // RFC 2231: the only form of a parameter that says which
                 // charset its bytes are in.
                 out.putAscii("*=UTF-8''");
                 scratch.reset();
-                scratch.putUtf8(p.name);
+                scratch.putUtf8(p.getName());
                 byte[] raw = scratch.bytes();
                 for (int i = 0; i < scratch.length(); i++) {
                     int b = raw[i] & 0xff;
@@ -511,7 +519,7 @@ final class MimeWriter {
             }
             out.putAscii("\r\n\r\n");
         }
-        base64(p.data, 0, p.data.length, true);
+        base64(p.getData(), 0, p.getData().length, true);
     }
 
     /// Base64 of `data` into the output; `wrap` breaks it into 76 character

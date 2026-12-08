@@ -20,7 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail;
+package com.codename1.mail;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,11 +37,12 @@ class MimeParserTest {
         for (int i = 0; i < png.length; i++) {
             png[i] = (byte) (i * 7);
         }
-        Mail mail = Mail.builder().from("Shop <shop@example.com>").to("bob@example.org")
-                .cc("carol@example.org").subject("Caf\u00e9 order")
-                .text("Thanks \u00e9 for your order, it is a long line that will need to be wrapped by the quoted printable encoder ok")
-                .html("<p>Thanks</p>")
-                .attach("logo.png", "image/png", png).build();
+        MimeMessage mail = new MimeMessage(Address.parse("Shop <shop@example.com>"), null,
+                new Address[] {Address.parse("bob@example.org")},
+                new Address[] {Address.parse("carol@example.org")}, "Caf\u00e9 order",
+                "Thanks \u00e9 for your order, it is a long line that will need to be wrapped by the quoted printable encoder ok",
+                "<p>Thanks</p>", new MimePart[] {new MimePart("logo.png", "image/png", png, null)},
+                null, null);
         byte[] raw = MimeWriter.write(mail, "abc@example.com", "=_cn1_boundary", 0L);
         ReceivedMessage m = MimeParser.parse(raw);
         assertEquals("Caf\u00e9 order", m.getSubject());

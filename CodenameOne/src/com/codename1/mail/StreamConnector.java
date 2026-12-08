@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  * This code is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License version 2 only, as
@@ -20,24 +20,36 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail;
+package com.codename1.mail;
 
-/// Sends nothing: the transport of a server with no `cn1.mail.url`, and of
-/// every test. The server's [Mailer] keeps what was sent through it, for
-/// [MailSender#sent] to answer.
-final class MemoryTransport extends MailTransport {
-    @Override
-    public String getName() {
-        return "memory";
-    }
+import com.codename1.io.StreamConnection;
 
-    @Override
-    public void send(String from, String[] recipients, byte[] mime) {
-        // Kept by the Mailer, as a Mail, which is what a test asserts on.
-    }
+import java.io.IOException;
 
-    @Override
-    public void close() {
-        // Holds nothing.
-    }
+/// Opens the plain TCP connection a mail protocol runs over. The protocol code
+/// upgrades it to TLS itself, through [StreamConnection#startTls(String)], so
+/// implicit TLS and STARTTLS share one path.
+///
+/// On a device, [SocketConnector] opens a `com.codename1.io.Socket`. The server
+/// supplies its own, which also honours a custom certificate authority.
+@com.codename1.impl.SharedWithBackend
+public interface StreamConnector {
+    /// Opens a connection. Blocking.
+    ///
+    /// #### Parameters
+    ///
+    /// - `host`: the server
+    ///
+    /// - `port`: the port
+    ///
+    /// - `connectTimeoutMillis`: how long to wait for the connection
+    ///
+    /// #### Returns
+    ///
+    /// the open, unencrypted connection
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if it cannot connect
+    StreamConnection connect(String host, int port, int connectTimeoutMillis) throws IOException;
 }

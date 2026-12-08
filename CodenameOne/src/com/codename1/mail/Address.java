@@ -20,7 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail;
+package com.codename1.mail;
 
 /// One mailbox: an optional display name and the address itself.
 ///
@@ -28,7 +28,8 @@ package com.codename1.backend.mail;
 /// local part, a comment and a group are valid RFC 5322 and are refused here:
 /// no application sends to one on purpose, and each is a way to smuggle a
 /// second recipient past a check that reads the string by eye.
-final class Address {
+@com.codename1.impl.SharedWithBackend
+public final class Address {
     /// The display name, or null.
     final String name;
     /// The address: `local@domain`.
@@ -44,7 +45,7 @@ final class Address {
 
     /// Parses one mailbox, or throws IllegalArgumentException naming what is
     /// wrong with it.
-    static Address parse(String value) {
+    public static Address parse(String value) {
         if (value == null) {
             throw new IllegalArgumentException("An email address is null");
         }
@@ -76,7 +77,7 @@ final class Address {
     }
 
     /// Whether `spec` is a usable `local@domain`; answers without throwing.
-    static boolean isValid(String spec) {
+    public static boolean isValid(String spec) {
         if (spec == null) {
             return false;
         }
@@ -131,12 +132,40 @@ final class Address {
     }
 
     /// The domain of the address.
-    String domain() {
+    public String domain() {
         return spec.substring(spec.indexOf('@') + 1);
     }
 
     @Override
     public String toString() {
         return name == null ? spec : name + " <" + spec + ">";
+    }
+
+    /// The display name.
+    ///
+    /// #### Returns
+    ///
+    /// the name, or null
+    public String getName() {
+        return name;
+    }
+
+    /// The bare address, `local@domain`.
+    ///
+    /// #### Returns
+    ///
+    /// the address
+    public String getSpec() {
+        return spec;
+    }
+
+    /// Whether the address is plain ASCII, so any server takes it without
+    /// SMTPUTF8.
+    ///
+    /// #### Returns
+    ///
+    /// true for ASCII
+    public boolean isAscii() {
+        return ascii;
     }
 }

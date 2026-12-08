@@ -20,17 +20,28 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail;
+package com.codename1.mail;
 
-/// The mail server refused the credentials it was given, or offers no way to
-/// present them that is safe to use.
-///
-/// Not permanent: the mail is as good as it was and the configuration is what
-/// is wrong, so a queued mail is tried again -- a rotated password must not
-/// cost every mail sent before it was corrected.
-public class MailAuthenticationException extends MailSendException {
-    /// - `code`: the server's reply code, or 0
-    public MailAuthenticationException(String message, int code) {
-        super(message, code, false);
+import java.io.IOException;
+
+/// A mail that could not be sent: the server could not be reached, refused
+/// the sender, or refused the message.
+@com.codename1.impl.SharedWithBackend
+public class MailException extends IOException {
+    /// A failure with a description of what was being done.
+    public MailException(String message) {
+        super(message);
+    }
+
+    /// A failure caused by another.
+    public MailException(String message, Throwable cause) {
+        super(message, cause);
+    }
+
+    /// Whether sending the same mail again can never succeed: the server
+    /// answered with a permanent refusal. A failure that is not permanent --
+    /// a timeout, a dropped connection, a "try again later" -- is retried.
+    public boolean isPermanent() {
+        return false;
     }
 }

@@ -20,27 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail;
-
-import java.io.IOException;
-
-/// A mail that could not be sent: the server could not be reached, refused
-/// the sender, or refused the message.
-public class MailException extends IOException {
-    /// A failure with a description of what was being done.
-    public MailException(String message) {
-        super(message);
-    }
-
-    /// A failure caused by another.
-    public MailException(String message, Throwable cause) {
-        super(message, cause);
-    }
-
-    /// Whether sending the same mail again can never succeed: the server
-    /// answered with a permanent refusal. A failure that is not permanent --
-    /// a timeout, a dropped connection, a "try again later" -- is retried.
-    public boolean isPermanent() {
-        return false;
-    }
-}
+/// Sending mail over SMTP: [SmtpConnection] speaks RFC 5321 with STARTTLS or
+/// implicit TLS, pipelining, SMTPUTF8 and the PLAIN, LOGIN and XOAUTH2 sign-in
+/// mechanisms.
+package com.codename1.mail.smtp;

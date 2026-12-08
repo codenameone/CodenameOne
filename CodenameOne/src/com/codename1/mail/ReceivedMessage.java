@@ -20,7 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail;
+package com.codename1.mail;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -28,6 +28,7 @@ import java.util.List;
 
 /// A mail as [MimeParser] read it: the decoded headers, the text and HTML
 /// bodies and the attachments.
+@com.codename1.impl.SharedWithBackend
 public final class ReceivedMessage {
     private final byte[] raw;
     private final List<String[]> headers;

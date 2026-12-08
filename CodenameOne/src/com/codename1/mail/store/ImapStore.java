@@ -20,16 +20,16 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail.store;
+package com.codename1.mail.store;
 
-import com.codename1.backend.Base64;
-import com.codename1.backend.Config;
-import com.codename1.backend.Tcp;
-import com.codename1.backend.mail.FetchedMail;
-import com.codename1.backend.mail.MailAuthenticationException;
-import com.codename1.backend.mail.MailException;
-import com.codename1.backend.mail.MailReceiver;
-import com.codename1.backend.mail.MimeParser;
+import com.codename1.io.StreamConnection;
+import com.codename1.mail.MailServerSettings;
+import com.codename1.impl.backend.StrictBase64;
+import com.codename1.mail.FetchedMail;
+import com.codename1.mail.MailAuthenticationException;
+import com.codename1.mail.MailException;
+import com.codename1.mail.MailReceiver;
+import com.codename1.mail.MimeParser;
 import com.codename1.impl.backend.WireBuffer;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -38,7 +38,7 @@ import java.util.List;
 /// An IMAP4rev1 mailbox (RFC 3501): the small part of it a reader needs.
 ///
 /// - Sign-in with `LOGIN`, `AUTHENTICATE PLAIN` or `AUTHENTICATE XOAUTH2`
-///   (when `cn1.mail.store.accessToken` is set), and only over TLS unless
+///   (when [com.codename1.mail.MailServerSettings#setAccessToken(String, String)] was used), and only over TLS unless
 ///   `allowInsecureAuth` is set.
 /// - `STARTTLS`, with injected cleartext refused as in SMTP.
 /// - [#fetch] selects the folder, runs `UID SEARCH UNSEEN NOT DELETED` or
@@ -54,11 +54,12 @@ import java.util.List;
 ///   the session (IMAP `CLOSE`), when a [#fetch] of another folder closes this
 ///   one, or when [#expunge] is called, and each removes every flagged message
 ///   in the folder. A flagged message is not fetched again meanwhile.
-/// - A message larger than `cn1.mail.store.maxMessageSize` is drained from
+/// - A message larger than [com.codename1.mail.MailServerSettings#getMaxMessageSize()] is drained from
 ///   the connection without being kept and listed as skipped
 ///   ([FetchedMail#getSkipped]); the rest of the folder is still read.
 ///
 /// A `NO` or `BAD` reply is a [MailException] carrying the server's text.
+@com.codename1.impl.SharedWithBackend
 public final class ImapStore extends StoreConnection implements MailReceiver {
     private int tag;
     private String selected;
@@ -88,22 +89,31 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
         }
     }
 
-    private ImapStore(Tcp tcp, String host, String caFile, boolean allowInsecureAuth,
+    private ImapStore(StreamConnection tcp, String host, boolean allowInsecureAuth,
             int maxMessageSize) {
-        super(tcp, host, caFile, allowInsecureAuth, maxMessageSize);
+        super(tcp, host, allowInsecureAuth, maxMessageSize);
     }
 
-    /// Connects and signs in with the `cn1.mail.store.*` settings
-    /// [com.codename1.backend.mail.MailReceivers] documents.
-    public static ImapStore open(Config config) throws IOException {
-        String host = host(config);
-        String security = security(config);
-        int port = config.getInt("cn1.mail.store.port",
-                "tls".equalsIgnoreCase(security) ? 993 : 143);
-        Tcp tcp = connect(config, host, port, security);
-        ImapStore s = new ImapStore(tcp, host, config.get("cn1.mail.store.caFile"),
-                config.getBoolean("cn1.mail.store.allowInsecureAuth", false),
-                config.getInt("cn1.mail.store.maxMessageSize", 52428800));
+    /// Connects and signs in as the settings describe.
+    ///
+    /// #### Parameters
+    ///
+    /// - `settings`: the server and credentials
+    ///
+    /// #### Returns
+    ///
+    /// the signed-in store
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if it cannot connect or sign in
+    ///
+    /// On the server, `com.codename1.backend.mail.MailReceivers` builds the
+    /// settings from the `cn1.mail.store.*` configuration.
+    public static ImapStore open(MailServerSettings settings) throws IOException {
+        StreamConnection tcp = connect(settings, settings.getPort(993, 143));
+        ImapStore s = new ImapStore(tcp, settings.getHost(), settings.isAllowInsecureAuth(),
+                settings.getMaxMessageSize());
         try {
             String greeting = s.readLine();
             boolean preauth = greeting.regionMatches(true, 0, "* PREAUTH", 0, 9);
@@ -111,14 +121,14 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
                 throw new MailException("The mail server refused the connection: "
                         + quote(greeting));
             }
-            if ("starttls".equalsIgnoreCase(security) && !preauth) {
+            if (settings.getSecurity() == MailServerSettings.Security.STARTTLS && !preauth) {
                 s.run("STARTTLS", "STARTTLS", null, false);
                 s.upgrade();
             }
-            String user = config.get("cn1.mail.store.username");
+            String user = settings.getUsername();
             if (user != null && !preauth) {
                 s.checkAuthAllowed();
-                s.signIn(config, user);
+                s.signIn(settings, user);
             }
             return s;
         } catch (IOException err) {
@@ -127,22 +137,22 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
         }
     }
 
-    private void signIn(Config config, String user) throws IOException {
-        String token = config.get("cn1.mail.store.accessToken");
-        String password = config.get("cn1.mail.store.password", "");
+    private void signIn(MailServerSettings settings, String user) throws IOException {
+        String token = settings.getAccessToken();
+        String password = settings.getPassword() == null ? "" : settings.getPassword();
         if (token != null) {
-            run("AUTHENTICATE XOAUTH2", "the sign-in", Base64.encode(WireBuffer.utf8("user="
+            run("AUTHENTICATE XOAUTH2", "the sign-in", StrictBase64.encode(WireBuffer.utf8("user="
                     + user + "\001auth=Bearer " + token + "\001\001")), true);
             return;
         }
-        String mechanism = config.get("cn1.mail.store.auth", "login");
+        String mechanism = settings.getAuthMechanism() == null ? "login" : settings.getAuthMechanism();
         if ("plain".equalsIgnoreCase(mechanism)) {
-            run("AUTHENTICATE PLAIN", "the sign-in", Base64.encode(WireBuffer.utf8("\000"
+            run("AUTHENTICATE PLAIN", "the sign-in", StrictBase64.encode(WireBuffer.utf8("\000"
                     + user + "\000" + password)), true);
         } else if ("login".equalsIgnoreCase(mechanism)) {
             run("LOGIN " + quoted(user) + " " + quoted(password), "the sign-in", null, true);
         } else {
-            throw new MailAuthenticationException("cn1.mail.store.auth=" + mechanism
+            throw new MailAuthenticationException("The sign-in mechanism " + mechanism
                     + " is not a mechanism this client has; it has login and plain", 0);
         }
     }
@@ -231,7 +241,7 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
             if (n > maxMessageSize) {
                 if (drained || !body) {
                     throw new MailException("The mail server sent more than "
-                            + "cn1.mail.store.maxMessageSize in one reply");
+                            + "the maximum message size in one reply");
                 }
                 drained = true;
                 drain(n);
@@ -241,7 +251,7 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
                 literalBytes += n;
                 if (literalBytes > maxMessageSize) {
                     throw new MailException("The mail server sent more than "
-                            + "cn1.mail.store.maxMessageSize in one reply");
+                            + "the maximum message size in one reply");
                 }
                 byte[] data = wire.readFully((int) n);
                 if (body) {

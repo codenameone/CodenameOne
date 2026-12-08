@@ -20,16 +20,16 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail.store;
+package com.codename1.mail.store;
 
-import com.codename1.backend.ByteSink;
-import com.codename1.backend.Config;
-import com.codename1.backend.Tcp;
-import com.codename1.backend.mail.FetchedMail;
-import com.codename1.backend.mail.MailAuthenticationException;
-import com.codename1.backend.mail.MailException;
-import com.codename1.backend.mail.MailReceiver;
-import com.codename1.backend.mail.MimeParser;
+import com.codename1.io.ByteSink;
+import com.codename1.io.StreamConnection;
+import com.codename1.mail.MailServerSettings;
+import com.codename1.mail.FetchedMail;
+import com.codename1.mail.MailAuthenticationException;
+import com.codename1.mail.MailException;
+import com.codename1.mail.MailReceiver;
+import com.codename1.mail.MimeParser;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -43,39 +43,49 @@ import java.util.Map;
 /// twice deletes it or remembers its uid. A [#delete] takes effect when the
 /// session ends with QUIT in [#close]; a dropped connection deletes nothing.
 ///
-/// A message larger than `cn1.mail.store.maxMessageSize` is read through
+/// A message larger than [com.codename1.mail.MailServerSettings#getMaxMessageSize()] is read through
 /// without being kept and listed as skipped ([FetchedMail#getSkipped]).
+@com.codename1.impl.SharedWithBackend
 public final class Pop3Store extends StoreConnection implements MailReceiver {
     private final Map<String, Integer> numbers = new HashMap<String, Integer>();
     private final ByteSink line = new ByteSink(256);
-    static final String TOO_LARGE = "larger than cn1.mail.store.maxMessageSize";
+    static final String TOO_LARGE = "larger than the maximum message size";
 
-    private Pop3Store(Tcp tcp, String host, String caFile, boolean allowInsecureAuth,
+    private Pop3Store(StreamConnection tcp, String host, boolean allowInsecureAuth,
             int maxMessageSize) {
-        super(tcp, host, caFile, allowInsecureAuth, maxMessageSize);
+        super(tcp, host, allowInsecureAuth, maxMessageSize);
     }
 
-    /// Connects and signs in with the `cn1.mail.store.*` settings
-    /// [com.codename1.backend.mail.MailReceivers] documents.
-    public static Pop3Store open(Config config) throws IOException {
-        String host = host(config);
-        String security = security(config);
-        int port = config.getInt("cn1.mail.store.port",
-                "tls".equalsIgnoreCase(security) ? 995 : 110);
-        Tcp tcp = connect(config, host, port, security);
-        Pop3Store s = new Pop3Store(tcp, host, config.get("cn1.mail.store.caFile"),
-                config.getBoolean("cn1.mail.store.allowInsecureAuth", false),
-                config.getInt("cn1.mail.store.maxMessageSize", 52428800));
+    /// Connects and signs in as the settings describe.
+    ///
+    /// #### Parameters
+    ///
+    /// - `settings`: the server and credentials
+    ///
+    /// #### Returns
+    ///
+    /// the signed-in store
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if it cannot connect or sign in
+    ///
+    /// On the server, `com.codename1.backend.mail.MailReceivers` builds the
+    /// settings from the `cn1.mail.store.*` configuration.
+    public static Pop3Store open(MailServerSettings settings) throws IOException {
+        StreamConnection tcp = connect(settings, settings.getPort(995, 110));
+        Pop3Store s = new Pop3Store(tcp, settings.getHost(), settings.isAllowInsecureAuth(),
+                settings.getMaxMessageSize());
         try {
             s.ok(s.readLine(), "the connection");
-            if ("starttls".equalsIgnoreCase(security)) {
+            if (settings.getSecurity() == MailServerSettings.Security.STARTTLS) {
                 s.ok(s.call("STLS"), "STLS");
                 s.upgrade();
             }
-            String user = config.get("cn1.mail.store.username");
+            String user = settings.getUsername();
             if (user != null) {
                 s.checkAuthAllowed();
-                String pass = config.get("cn1.mail.store.password", "");
+                String pass = settings.getPassword() == null ? "" : settings.getPassword();
                 String r = s.call("USER " + user);
                 if (isOk(r)) {
                     r = s.call("PASS " + pass);

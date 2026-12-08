@@ -20,70 +20,48 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.mail.store;
+package com.codename1.mail.store;
 
-import com.codename1.backend.ByteSink;
-import com.codename1.backend.Config;
-import com.codename1.backend.Tcp;
-import com.codename1.backend.mail.MailAuthenticationException;
-import com.codename1.backend.mail.MailException;
+import com.codename1.io.ByteSink;
+import com.codename1.io.StreamConnection;
+import com.codename1.mail.MailServerSettings;
+import com.codename1.mail.MailAuthenticationException;
+import com.codename1.mail.MailException;
 import com.codename1.impl.backend.WireBuffer;
 import java.io.IOException;
 
 /// What POP3 and IMAP share: the settings, the socket, CR LF lines, the
 /// STARTTLS upgrade and the refusal to sign in over a connection that is not
 /// encrypted.
+@com.codename1.impl.SharedWithBackend
 abstract class StoreConnection {
-    final Tcp tcp;
+    final StreamConnection tcp;
     WireBuffer wire;
     final String host;
-    final String caFile;
     final boolean allowInsecureAuth;
     final int maxMessageSize;
     boolean closed;
 
-    StoreConnection(Tcp tcp, String host, String caFile, boolean allowInsecureAuth,
+    StoreConnection(StreamConnection tcp, String host, boolean allowInsecureAuth,
             int maxMessageSize) {
         this.tcp = tcp;
         this.wire = new WireBuffer(tcp);
         this.host = host;
-        this.caFile = caFile;
         this.allowInsecureAuth = allowInsecureAuth;
         this.maxMessageSize = maxMessageSize;
     }
 
-    /// The `cn1.mail.store.security` setting, checked: `tls`, `starttls` or
-    /// `none`.
-    static String security(Config config) throws IOException {
-        String s = config.get("cn1.mail.store.security", "tls");
-        if ("tls".equalsIgnoreCase(s) || "starttls".equalsIgnoreCase(s)
-                || "none".equalsIgnoreCase(s)) {
-            return s;
-        }
-        throw new MailException("cn1.mail.store.security=" + s + " is not one of tls, "
-                + "starttls and none");
-    }
-
-    static String host(Config config) throws IOException {
-        String host = config.get("cn1.mail.store.host");
-        if (host == null || host.length() == 0) {
-            throw new MailException("cn1.mail.store.host is not set");
-        }
-        return host;
-    }
-
-    /// Connects, with TLS from the first byte when `security` is `tls`.
-    static Tcp connect(Config config, String host, int port, String security)
-            throws IOException {
-        Tcp tcp = Tcp.connect(host, port, config.getInt("cn1.mail.store.connectTimeout",
-                10000));
+    /// Opens the connection the settings describe, encrypted from the start
+    /// when they ask for [MailServerSettings.Security#TLS].
+    static StreamConnection connect(MailServerSettings settings, int port) throws IOException {
+        StreamConnection tcp = settings.getConnector().connect(settings.getHost(), port,
+                settings.getConnectTimeout());
         try {
-            int read = config.getInt("cn1.mail.store.readTimeout", 60000);
-            if (read > 0) {
-                tcp.setReadTimeout(read);
+            if (settings.getReadTimeout() > 0) {
+                tcp.setReadTimeout(settings.getReadTimeout());
             }
-            if ("tls".equalsIgnoreCase(security)) {
-                secure(tcp, host, config.get("cn1.mail.store.caFile"));
+            if (settings.getSecurity() == MailServerSettings.Security.TLS) {
+                tcp.startTls(settings.getHost());
             }
             return tcp;
         } catch (IOException err) {
@@ -92,23 +70,13 @@ abstract class StoreConnection {
         }
     }
 
-    private static void secure(Tcp tcp, String host, String caFile) throws IOException {
-        if (caFile != null) {
-            tcp.startTls(host, caFile);
-        } else {
-            tcp.startTls(host);
-        }
-    }
-
-    /// Upgrades after the server agreed to STARTTLS / STLS. Bytes already
-    /// waiting are a response injected in the clear, and end the session.
     final void upgrade() throws IOException {
         if (wire.hasBuffered()) {
             throw new MailException("The mail server sent data after agreeing to STARTTLS "
                     + "and before the handshake; that is a response injected in the clear, "
                     + "and the connection was dropped");
         }
-        secure(tcp, host, caFile);
+        tcp.startTls(host);
         wire = new WireBuffer(tcp);
     }
 
@@ -116,9 +84,8 @@ abstract class StoreConnection {
     final void checkAuthAllowed() throws IOException {
         if (!tcp.isSecure() && !allowInsecureAuth) {
             throw new MailAuthenticationException("The connection to the mail server is not "
-                    + "encrypted, and credentials are not sent over one that is not. Set "
-                    + "cn1.mail.store.security to tls or starttls, or "
-                    + "cn1.mail.store.allowInsecureAuth=true", 0);
+                    + "encrypted, and credentials are not sent over one that is not. Use TLS or "
+                    + "STARTTLS, or allow insecure authentication explicitly", 0);
         }
     }
 
@@ -151,7 +118,7 @@ abstract class StoreConnection {
             }
             if (out.length() > maxMessageSize) {
                 throw new MailException("A line from the mail server is longer than "
-                        + "cn1.mail.store.maxMessageSize");
+                        + "the maximum message size");
             }
             out.put(b);
         }

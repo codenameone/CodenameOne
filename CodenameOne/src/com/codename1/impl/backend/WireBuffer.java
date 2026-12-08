@@ -22,11 +22,11 @@
  */
 package com.codename1.impl.backend;
 
-import com.codename1.backend.Tcp;
+import com.codename1.io.StreamConnection;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 
-/// Buffered framing over a [Tcp] connection, for the binary and line protocols
+/// Buffered framing over a [StreamConnection], for the binary and line protocols
 /// the messaging and key/value clients speak: Redis's RESP, AMQP 0-9-1 and
 /// Kafka's.
 ///
@@ -37,8 +37,9 @@ import java.io.UnsupportedEncodingException;
 /// staging array is reused: steady traffic allocates nothing here.
 ///
 /// Not thread safe; a connection belongs to one caller at a time.
+@com.codename1.impl.SharedWithBackend
 public final class WireBuffer {
-    private final Tcp connection;
+    private final StreamConnection connection;
     private final byte[] in;
     private int position;
     private int limit;
@@ -46,18 +47,18 @@ public final class WireBuffer {
     private int outLength;
 
     /// A buffer over `connection` with a 16 KiB read buffer.
-    public WireBuffer(Tcp connection) {
+    public WireBuffer(StreamConnection connection) {
         this(connection, 16384);
     }
 
     /// A buffer over `connection` reading `readBuffer` bytes at a time.
-    public WireBuffer(Tcp connection, int readBuffer) {
+    public WireBuffer(StreamConnection connection, int readBuffer) {
         this.connection = connection;
         this.in = new byte[readBuffer];
     }
 
     /// The connection underneath.
-    public Tcp getConnection() {
+    public StreamConnection getConnection() {
         return connection;
     }
 

@@ -30,6 +30,7 @@ package com.codename1.impl.backend;
 /// parsing is locale-aware, and the log path must not allocate. Nothing here
 /// parses or validates a format; each caller keeps its own separators and
 /// error behaviour and takes only the arithmetic from this class.
+@com.codename1.impl.SharedWithBackend
 public final class CivilTime {
     private CivilTime() {
     }
@@ -139,5 +140,79 @@ public final class CivilTime {
             out.append((char) ('0' + (v / div) % 10));
         }
         return out;
+    }
+
+    private static final String[] RFC_DAYS = {"Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"};
+    private static final String[] RFC_MONTHS = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+
+    private static long floorModRfc(long x, long y) {
+        return x - floorDiv(x, y) * y;
+    }
+
+    private static StringBuilder twoDigits(StringBuilder out, int v) {
+        if (v < 10) {
+            out.append('0');
+        }
+        return out.append(v);
+    }
+
+    /// The fixed RFC 1123 date HTTP and mail headers use ("Sun, 06 Nov 1994
+    /// 08:49:37 GMT"), computed in GMT without consulting a time zone.
+    ///
+    /// #### Parameters
+    ///
+    /// - `millis`: epoch milliseconds
+    ///
+    /// #### Returns
+    ///
+    /// the formatted date
+    public static String formatRfc1123(long millis) {
+        long seconds = floorDiv(millis, 1000L);
+        long days = floorDiv(seconds, 86400L);
+        int secondOfDay = (int) floorModRfc(seconds, 86400L);
+        // 1970-01-01 was a Thursday, which is why DAYS starts there.
+        int dayOfWeek = (int) floorModRfc(days, 7L);
+        int[] civil = new int[3];
+        civilFromDays(days, civil);
+        StringBuilder out = new StringBuilder(29);
+        out.append(RFC_DAYS[dayOfWeek]).append(", ");
+        twoDigits(out, civil[2]).append(' ').append(RFC_MONTHS[civil[1] - 1]).append(' ');
+        out.append(civil[0]).append(' ');
+        twoDigits(out, secondOfDay / 3600).append(':');
+        twoDigits(out, (secondOfDay / 60) % 60).append(':');
+        twoDigits(out, secondOfDay % 60).append(" GMT");
+        return out.toString();
+    }
+
+    /// The RFC 1123 abbreviation of a day's weekday ("Thu" for day 0).
+    ///
+    /// #### Parameters
+    ///
+    /// - `days`: days since 1970-01-01
+    ///
+    /// #### Returns
+    ///
+    /// the three-letter day name
+    public static String rfc1123DayName(long days) {
+        return RFC_DAYS[(int) floorModRfc(days, 7L)];
+    }
+
+    /// The month number of an RFC 1123 month abbreviation, matched exactly.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: "Jan" to "Dec"
+    ///
+    /// #### Returns
+    ///
+    /// 1 to 12, or -1 when it is not a month
+    public static int rfc1123Month(String name) {
+        for (int i = 0; i < RFC_MONTHS.length; i++) {
+            if (RFC_MONTHS[i].equals(name)) {
+                return i + 1;
+            }
+        }
+        return -1;
     }
 }

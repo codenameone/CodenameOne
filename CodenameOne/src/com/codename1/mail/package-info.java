@@ -20,8 +20,18 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-/// Receiving mail: [com.codename1.backend.mail.store.ImapStore] and
-/// [com.codename1.backend.mail.store.Pop3Store], the two
-/// [com.codename1.backend.mail.MailReceiver] implementations that
-/// [com.codename1.backend.mail.MailReceivers] opens from configuration.
-package com.codename1.backend.mail.store;
+/// Email, shared by the device and the server: [MimeWriter] and [MimeParser]
+/// for the message format, [Address] for RFC 5322 addresses, [HtmlText] for the
+/// plain text alternative of an HTML body, and [MailServerSettings] for the
+/// server a [com.codename1.mail.store.ImapStore],
+/// [com.codename1.mail.store.Pop3Store] or
+/// [com.codename1.mail.smtp.SmtpConnection] talks to.
+///
+/// The protocol classes read and write through a [StreamConnector]. On a
+/// device that is [SocketConnector], a [com.codename1.io.Socket] that can
+/// switch to TLS; on the server it is a TCP connection. The same code runs on
+/// both, so a fix to the IMAP client reaches both.
+///
+/// This package is not the operating system mail composer; that is
+/// `com.codename1.messaging.Message`.
+package com.codename1.mail;
