@@ -889,6 +889,64 @@ public class BackendBeansTest {
         }
     }
 
+    /// @RequestParam binding as Spring MVC does it -- the expected answers were
+    /// read off Spring 6.2's own converters: an empty value is null for a boxed
+    /// number (and so missing when required), a blank one is a 400; a List
+    /// splits ONE value on commas and trims, but takes repeated values as sent.
+    @Test
+    public void requestParamsBindAsSpringDoes() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Api", PKG + "@RestController public class Api {\n"
+                + "    @GetMapping(\"/n\") public String n(@RequestParam(value = \"n\", required = false) Long n) {\n"
+                + "        return String.valueOf(n);\n"
+                + "    }\n"
+                + "    @GetMapping(\"/i\") public String i(@RequestParam(value = \"i\", required = false) Integer i) {\n"
+                + "        return String.valueOf(i);\n"
+                + "    }\n"
+                + "    @GetMapping(\"/r\") public String r(@RequestParam(\"n\") Long n) { return String.valueOf(n); }\n"
+                + "    @GetMapping(\"/l\") public String l(@RequestParam(\"d\") List<String> d) { return d.toString(); }\n"
+                + "}\n");
+        File classes = compile(s);
+        assertNoErrors(process(classes));
+        int port = freePort();
+        Backend backend = start(classes, port, new Properties());
+        try {
+            String[][] cases = {
+                {"/n?n=", "200", "null"}, {"/n", "200", "null"}, {"/n?n=5", "200", "5"},
+                {"/n?n=%20%20", "400", null}, {"/i?i=", "200", "null"},
+                {"/r?n=", "400", null}, {"/r?n=7", "200", "7"},
+                {"/l?d=a,b", "200", "[a, b]"}, {"/l?d=a,%20b", "200", "[a, b]"},
+                {"/l?d=a,b&d=c", "200", "[a,b, c]"}, {"/l?d=x", "200", "[x]"},
+            };
+            for (String[] c : cases) {
+                HttpURLConnection h = (HttpURLConnection) new URL("http://127.0.0.1:" + port
+                        + c[0]).openConnection();
+                int code = h.getResponseCode();
+                String err = code >= 400 && h.getErrorStream() != null
+                        ? new String(readAll(h.getErrorStream()), "UTF-8") : "";
+                assertEquals(c[0] + " " + err, Integer.parseInt(c[1]), code);
+                if (c[2] != null) {
+                    java.io.InputStream in = h.getInputStream();
+                    String body = new String(readAll(in), "UTF-8");
+                    assertEquals(c[0], c[2], body);
+                }
+                h.disconnect();
+            }
+        } finally {
+            backend.stop();
+        }
+    }
+
+    private static byte[] readAll(java.io.InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        for (int n; (n = in.read(buf)) > 0; ) {
+            out.write(buf, 0, n);
+        }
+        in.close();
+        return out.toByteArray();
+    }
+
     /// The top-level members of a flat JSON object, sorted (values hold no commas).
     private static java.util.List<String> members(String json) {
         java.util.List<String> out = new java.util.ArrayList<String>(

@@ -341,6 +341,31 @@ public final class Wiring {
         return out;
     }
 
+    /// A multi-value @RequestParam as Spring MVC binds it: ONE value is split on
+    /// commas and each piece trimmed (`d=a, b` is [a, b]), as its String-to-
+    /// collection converter does; repeated values are taken as sent (`d=a,b&d=c`
+    /// is [a,b, c]). The CN1 client's Push sends several devices either way.
+    public static java.util.List<String> springValues(java.util.List<String> values) {
+        if (values == null || values.size() != 1) {
+            return values;
+        }
+        String one = values.get(0);
+        if (one == null || one.indexOf(',') < 0) {
+            return values;
+        }
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        int start = 0;
+        while (true) {
+            int comma = one.indexOf(',', start);
+            String piece = (comma < 0 ? one.substring(start) : one.substring(start, comma)).trim();
+            out.add(piece);
+            if (comma < 0) {
+                return out;
+            }
+            start = comma + 1;
+        }
+    }
+
     public static int toInt(String value, String where) {
         try {
             return Integer.parseInt(value.trim());

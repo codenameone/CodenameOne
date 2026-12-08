@@ -2529,7 +2529,11 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 test = "request.params(" + quote(p.name) + ").isEmpty()";
                 what = "query parameter " + p.name;
             } else if ("QUERY".equals(p.kind)) {
-                test = "request.param(" + quote(p.name) + ") == null";
+                // A required wrapper sent empty converts to null, which Spring
+                // reports as the parameter missing; a String keeps "".
+                test = "request.param(" + quote(p.name) + ") == null"
+                        + (!unboxed(p.javaType).equals(p.javaType)
+                        ? " || request.param(" + quote(p.name) + ").length() == 0" : "");
                 what = "query parameter " + p.name;
             } else if ("HEADER".equals(p.kind)) {
                 test = "request.getHeader(" + quote(p.name) + ") == null";
@@ -2603,7 +2607,10 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             } else {
                 continue;
             }
-            sb.append(pad).append("if (!").append(checker).append('(').append(raw)
+            // An empty value is null for a wrapper (see convert), not a bad number.
+            String empty = unboxed(p.javaType).equals(p.javaType) ? ""
+                    : "!(" + raw + " != null && " + raw + ".length() == 0) && ";
+            sb.append(pad).append("if (").append(empty).append('!').append(checker).append('(').append(raw)
               .append(")) {\n");
             sb.append(pad).append("    return request.frameworkError(400, \"text/plain; charset=utf-8\",\n");
             sb.append(pad).append("            utf8(").append(quote("The " + what + " is not a valid "
@@ -3134,7 +3141,8 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         if ("PATH".equals(p.kind)) {
             raw = "bound[" + p.variableIndex + "]";
         } else if ("QUERY".equals(p.kind) && isMultiValue(p.javaType)) {
-            String all = "request.params(" + quote(p.name) + ")";
+            String all = "com.codename1.impl.backend.Wiring.springValues(request.params("
+                    + quote(p.name) + "))";
             if (p.defaultValue != null && p.defaultValue.length() > 0) {
                 all = "(" + all + ".isEmpty() ? java.util.Collections.singletonList("
                         + quote(p.defaultValue) + ") : " + all + ")";
@@ -3186,12 +3194,13 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         String fallback = defaultValue == null ? "" : defaultValue;
         String primitive = unboxed(javaType);
         if (!primitive.equals(javaType)) {
-            // A wrapper is null when the request omits the value and has no
-            // default, as Spring binds it.
+            // A wrapper is null when the request omits the value OR sends it
+            // empty (?limit=) and there is no default, as Spring's converters
+            // bind it; a blank value still fails to parse, as there.
             String value = javaType.replace("java.lang.", "") + ".valueOf("
                     + convert(primitive, raw, defaultValue) + ")";
             return fallback.length() > 0 ? value
-                    : "(" + raw + " == null ? null : " + value + ")";
+                    : "(" + raw + " == null || " + raw + ".length() == 0 ? null : " + value + ")";
         }
         if ("java.lang.String".equals(javaType)) {
             return fallback.length() == 0 ? raw
