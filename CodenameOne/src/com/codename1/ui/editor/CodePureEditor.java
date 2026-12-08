@@ -87,6 +87,16 @@ public class CodePureEditor extends PureEditor {
             codeView.setLineHighlights(parseLineHighlights(arg));
             return;
         }
+        if ("ghostCaret".equals(name)) {
+            int comma = arg == null ? -1 : arg.indexOf(',');
+            codeView.setGhostCaret(parseInt(comma < 0 ? arg : arg.substring(0, comma), -1),
+                    comma < 0 ? 0 : parseInt(arg.substring(comma + 1), 0));
+            return;
+        }
+        if ("revealOffset".equals(name)) {
+            codeView.revealOffset(parseInt(arg, 0));
+            return;
+        }
         if ("scrollToLine".equals(name)) {
             codeView.scrollToLine(parseInt(arg, 1));
             return;
@@ -128,6 +138,12 @@ public class CodePureEditor extends PureEditor {
 
     @Override
     public String query(String name, String arg) {
+        if ("ghostCaret".equals(name)) {
+            return String.valueOf(codeView.getGhostCaret());
+        }
+        if ("scrollY".equals(name)) {
+            return String.valueOf(codeView.getEditorScrollY());
+        }
         if ("getSelection".equals(name)) {
             int start = codeView.getSelectionStart();
             int end = codeView.getSelectionEnd();

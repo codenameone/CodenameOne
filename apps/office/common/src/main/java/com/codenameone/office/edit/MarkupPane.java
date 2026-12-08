@@ -23,9 +23,12 @@
 package com.codenameone.office.edit;
 
 import com.codename1.components.SplitPane;
+import com.codename1.ui.CN;
 import com.codename1.ui.CodeDiagnostic;
 import com.codename1.ui.CodeEditor;
+import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.Form;
 import com.codename1.ui.editor.LatexSyntax;
 import com.codename1.ui.editor.MarkupSyntax;
 import com.codename1.ui.layouts.BorderLayout;
@@ -36,6 +39,7 @@ import com.codename1.wordprocessing.DocumentModel;
 import com.codename1.wordprocessing.DocumentReconciler;
 import com.codename1.wordprocessing.DocumentView;
 import com.codename1.wordprocessing.Source;
+import com.codename1.wordprocessing.TextPosition;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -76,6 +80,9 @@ public final class MarkupPane extends Container {
     private boolean stale;
     private UITimer pending;
     private Runnable modeListener;
+    private MarkupPositions map;
+    private Document mapDoc;
+    private String mapText;
 
     static {
         MarkupSyntax.register();
@@ -95,13 +102,22 @@ public final class MarkupPane extends Container {
         super(new BorderLayout());
         this.model = model;
         this.view = view;
-        source = new CodeEditor(language(format), "");
+        // No initial text. The editor's backend starts on the next EDT cycle and replays its
+        // queued commands then; a setText("") among them reported a change outside the
+        // settingText guard, which read as typing in the source. That marked the source
+        // dirty, every page edit for the next PARSE_DELAY (forever, when the timer was bound
+        // to the screen being left) was parked as "stale" and never written to the source,
+        // and the next real keystroke in the source parsed those page edits away again.
+        source = new CodeEditor();
+        source.setLanguage(language(format));
         source.setShowLineNumbers(true);
         source.setUIID("MarkupSource");
         // the code view's own style is the default font, far smaller than the page's text
         source.setFontSizeDips(3);
         followTheme();
         source.addChangeListener(e -> sourceChanged());
+        source.addCaretListener(e -> sourceCaretMoved());
+        view.addCaretListener(e -> pageCaretMoved());
         model.addDocumentListener(new DocumentListener() {
             @Override
             public void documentChanged(DocumentModel m, Document before, Document after) {
@@ -109,7 +125,33 @@ public final class MarkupPane extends Container {
             }
         });
         setFormat(format);
-        setMode(Mode.PAGE);
+        setMode(defaultMode(format, isWide()));
+    }
+
+    /// The panes a markup document opens with: the source beside the page wherever there is
+    /// room for both, the page alone on a phone (the mode toggle switches).
+    ///
+    /// #### Parameters
+    ///
+    /// - `f`: the markup format
+    ///
+    /// - `wide`: whether the screen is a desktop or a wide tablet
+    ///
+    /// #### Returns
+    ///
+    /// the mode
+    static Mode defaultMode(Document.Format f, boolean wide) {
+        boolean markup = f == Document.Format.MARKDOWN || f == Document.Format.ASCIIDOC
+                || f == Document.Format.TEX;
+        return markup && wide ? Mode.SPLIT : Mode.PAGE;
+    }
+
+    // a desktop, or a tablet at least 15 cm across as it is held now
+    private static boolean isWide() {
+        if (CN.isDesktop()) {
+            return true;
+        }
+        return CN.isTablet() && CN.getDisplayWidth() >= CN.convertToPixels(150);
     }
 
     private static String language(Document.Format f) {
@@ -237,7 +279,11 @@ public final class MarkupPane extends Container {
         if (pending != null) {
             pending.cancel();
         }
-        pending = UITimer.timer(PARSE_DELAY, false, () -> flush());
+        // bound to the pane's own screen when it has one: the current top level may be a
+        // screen that is about to be left, and a timer on it would never fire
+        Form f = getComponentForm();
+        pending = f != null ? UITimer.timer(PARSE_DELAY, false, f, () -> flush())
+                : UITimer.timer(PARSE_DELAY, false, () -> flush());
     }
 
     /// Parses the source now and brings the document in line with it.
@@ -259,6 +305,12 @@ public final class MarkupPane extends Container {
         dirty = false;
         source.setDiagnostics(diagnostics(text, format, model.getDocument()));
         if (text.equals(lastText)) {
+            // nothing typed after all; page edits parked meanwhile still go to the source
+            if (stale) {
+                stale = false;
+                regenerate();
+            }
+            syncFromSource();
             return;
         }
         lastText = text;
@@ -281,6 +333,7 @@ public final class MarkupPane extends Container {
             stale = false;
             regenerate();
         }
+        syncFromSource();
     }
 
     private void modelChanged() {
@@ -310,7 +363,87 @@ public final class MarkupPane extends Container {
                 settingText = false;
             }
             source.setDiagnostics(diagnostics(text, format, model.getDocument()));
+            syncFromPage();
         });
+    }
+
+    // ---- the ghost caret and scroll sync ----
+
+    /// The position map between the source as it stands and the document, rebuilt only when
+    /// either changed.
+    MarkupPositions positions() {
+        Document d = model.getDocument();
+        String text = lastText == null ? "" : lastText;
+        if (map == null || mapDoc != d || !text.equals(mapText)) {
+            map = MarkupPositions.build(model, text, format);
+            mapDoc = d;
+            mapText = text;
+        }
+        return map;
+    }
+
+    private boolean sourceActive() {
+        Form f = getComponentForm();
+        Component c = f == null ? null : f.getFocused();
+        while (c != null) {
+            if (c == source) {
+                return true;
+            }
+            c = c.getParent();
+        }
+        return false;
+    }
+
+    private void pageCaretMoved() {
+        // the page moving its caret because the source was parsed into it is not the page
+        // leading; nor is anything while the source has the keyboard
+        if (fromSource || mode != Mode.SPLIT || sourceActive()) {
+            return;
+        }
+        syncFromPage();
+    }
+
+    private void sourceCaretMoved() {
+        // the source's caret moved by regenerate() follows the page, it does not lead it
+        if (settingText || mode != Mode.SPLIT || view.hasFocus()) {
+            return;
+        }
+        syncFromSource();
+    }
+
+    /// The page leads: its caret is mirrored as a ghost in the source, which scrolls only if
+    /// that ghost left its view.
+    void syncFromPage() {
+        if (mode != Mode.SPLIT || sourceActive() || dirty) {
+            return;
+        }
+        int at = positions().toSource(view.getCaret());
+        source.setGhostCaret(at, accent());
+        view.setGhostCaret(null, 0);
+        if (at >= 0) {
+            source.revealOffset(at);
+        }
+    }
+
+    /// The source leads: its caret is mirrored as a ghost on the page, which scrolls only if
+    /// that ghost left its view.
+    void syncFromSource() {
+        if (mode != Mode.SPLIT || view.hasFocus() || dirty) {
+            return;
+        }
+        source.getCursorPosition(pos -> {
+            TextPosition at = positions().toDocument(pos == null ? 0 : pos.intValue());
+            view.setGhostCaret(at, accent());
+            source.setGhostCaret(-1, 0);
+            if (at != null) {
+                view.revealPosition(at);
+            }
+        });
+    }
+
+    // the theme's accent: the raised button is what the branding paints with it
+    private int accent() {
+        return getUIManager().getComponentStyle("RaisedButton").getBgColor();
     }
 
     /// Where a caret at `pos` in `before` belongs in `after`: it stays put before the

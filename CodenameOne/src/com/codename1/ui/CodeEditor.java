@@ -71,6 +71,7 @@ public class CodeEditor extends AbstractEditorComponent {
     private CodeSignatureHelpProvider signatureHelpProvider;
     private final EventDispatcher protectedEditListeners = new EventDispatcher();
     private final EventDispatcher keyListeners = new EventDispatcher();
+    private final EventDispatcher caretListeners = new EventDispatcher();
     private final EventDispatcher breakpointListeners = new EventDispatcher();
     private boolean singleLine;
 
@@ -362,6 +363,68 @@ public class CodeEditor extends AbstractEditorComponent {
         command("scrollToLine", String.valueOf(Math.max(1, line)));
     }
 
+    /// Scrolls the least distance that brings a character offset into view, and not at all
+    /// while it is already in view. Unlike `#scrollToLine(int)` the caret stays where it is,
+    /// so a view kept in step with another one can follow it without taking its place.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: the character offset
+    public void revealOffset(int offset) {
+        command("revealOffset", String.valueOf(Math.max(0, offset)));
+    }
+
+    /// Shows a passive second caret: a thin translucent bar that does not blink, marking
+    /// where another view of the same text is, such as the page beside a markup source.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: the character offset, or -1 to hide it
+    ///
+    /// - `color`: the bar's RGB colour
+    public void setGhostCaret(int offset, int color) {
+        command("ghostCaret", offset + "," + (color & 0xffffff));
+    }
+
+    /// Retrieves the offset of the passive caret, -1 when none shows. The callback is
+    /// invoked on the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `callback`: receives the offset
+    public void getGhostCaret(SuccessCallback<Integer> callback) {
+        query("ghostCaret", null, new StringToIntCallback(callback));
+    }
+
+    /// Retrieves the vertical scroll position in pixels. The callback is invoked on the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `callback`: receives the position
+    public void getScrollY(SuccessCallback<Integer> callback) {
+        query("scrollY", null, new StringToIntCallback(callback));
+    }
+
+    /// Adds a listener told whenever the caret moves, by the user, by an edit or by code.
+    /// The event's source is this editor; `#getCursorPosition(SuccessCallback)` answers
+    /// where it went.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addCaretListener(ActionListener l) {
+        caretListeners.addListener(l);
+    }
+
+    /// Removes a listener added with `#addCaretListener(ActionListener)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeCaretListener(ActionListener l) {
+        caretListeners.removeListener(l);
+    }
+
     private static String diagnosticsJson(List<CodeDiagnostic> diagnostics) {
         StringBuilder sb = new StringBuilder("[");
         if (diagnostics != null) {
@@ -542,6 +605,10 @@ public class CodeEditor extends AbstractEditorComponent {
         }
         if ("hover".equals(type) || "signature".equals(type)) {
             handleDocRequest("hover".equals(type), value);
+            return;
+        }
+        if ("caret".equals(type)) {
+            caretListeners.fireActionEvent(new ActionEvent(this));
             return;
         }
         if ("key".equals(type)) {

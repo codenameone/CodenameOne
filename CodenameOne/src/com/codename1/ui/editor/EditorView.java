@@ -681,7 +681,100 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             paintComposingUnderline(g, ln, text, lineStart, lineEnd, tx, ly, lh, f);
         }
         paintCaret(g, tx, originY, f);
+        paintGhostCaret(g, tx, originY, f);
         g.popClip();
+    }
+
+    // the mirrored caret of another view of the same text, or -1
+    private int ghostCaret = -1;
+    private int ghostColor;
+    // the caret offset last reported through the host, so moves are reported once
+    private int reportedCaret = -1;
+
+    /// Shows a second, passive caret at `offset`: a thin translucent bar that does not blink,
+    /// for the position another view of the same text is at.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: the character offset, or -1 to hide it
+    ///
+    /// - `color`: the bar's RGB colour
+    public void setGhostCaret(int offset, int color) {
+        if (offset != ghostCaret || color != ghostColor) {
+            ghostCaret = offset;
+            ghostColor = color;
+            repaint();
+        }
+    }
+
+    /// The offset of the passive caret, or -1 when none shows.
+    ///
+    /// #### Returns
+    ///
+    /// the offset
+    public int getGhostCaret() {
+        return ghostCaret;
+    }
+
+    private void paintGhostCaret(Graphics g, int originX, int originY, Font f) {
+        if (ghostCaret < 0) {
+            return;
+        }
+        int at = doc.clamp(ghostCaret);
+        int cl = doc.lineOfOffset(at);
+        String line = doc.getLineText(cl);
+        int col = Math.min(line.length(), at - doc.getLineStart(cl));
+        int cx = originX + lineContentOffsetX(cl) + measureColumnX(cl, line, col, f);
+        int cy = originY + lineTopContent(cl);
+        int alpha = g.getAlpha();
+        g.setColor(ghostColor);
+        g.setAlpha(alpha * 140 / 255);
+        g.fillRect(cx, cy, Math.max(2, f.getHeight() / 10), lineHeightAt(cl));
+        g.setAlpha(alpha);
+    }
+
+    /// Scrolls the least distance that brings `offset` into view with a line of margin, and
+    /// not at all while it is already in view. The caret does not move.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: the character offset
+    public void revealOffset(int offset) {
+        if (contentHeight() <= 0) {
+            return;
+        }
+        int cl = doc.lineOfOffset(doc.clamp(offset));
+        int lh = lineHeightAt(cl);
+        int margin = Math.min(lh, contentHeight() / 4);
+        int top = lineTopContent(cl);
+        int bottom = top + lh;
+        int y = scrollY;
+        if (top < scrollY) {
+            y = top - margin;
+        } else if (bottom > scrollY + contentHeight()) {
+            y = bottom - contentHeight() + margin;
+        }
+        y = clampInt(y, 0, maxScroll());
+        if (y != scrollY) {
+            scrollY = y;
+            repaint();
+        }
+    }
+
+    /// The vertical scroll position, in pixels.
+    ///
+    /// #### Returns
+    ///
+    /// the scroll
+    public int getEditorScrollY() {
+        return scrollY;
+    }
+
+    private void reportCaret() {
+        if (host != null && caret != reportedCaret) {
+            reportedCaret = caret;
+            host.fireEditorEvent("caret", String.valueOf(caret));
+        }
     }
 
     /// Draws the IME composition (marked text) underline for the portion of the active composing range
@@ -1501,6 +1594,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
     }
 
     private void pushInputState() {
+        reportCaret();
         if (host != null && inputActive) {
             host.updateTextInputState(inputHandle, getEditingState());
         }

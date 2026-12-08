@@ -185,6 +185,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private LayoutPainter painter;
     private boolean gridlines;
     private String markup = MARKUP_ALL;
+    // the passive caret mirrored from another view of the document, or null
+    private TextPosition ghostCaret;
+    private int ghostColor;
     private boolean showComments = true;
     private boolean chromeless;
     /// Text reflowed to the view's width, on one continuous sheet: a phone's view.
@@ -617,23 +620,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// Scrolls the least distance that brings the caret into view, so arrow keys, typing
     /// and a jump to a found place never leave it off screen.
     public void revealCaret() {
-        if (caret == null || getHeight() <= 0) {
-            return;
-        }
-        float[] r = getLayout().caretRect(caret);
-        if (r == null) {
-            return;
-        }
-        float scale = getScale();
-        int margin = getHeight() / 8;
-        int top = pageTop((int) r[0]) + Math.round(r[2] * scale);
-        int bottom = top + Math.max(1, Math.round(r[3] * scale));
-        int y = getOffsetY();
-        if (top < y) {
-            scrollTo(getOffsetX(), Math.max(0, top - margin));
-        } else if (bottom > y + getHeight()) {
-            scrollTo(getOffsetX(), Math.min(getMaxOffsetY(), bottom - getHeight() + margin));
-        }
+        revealPosition(caret);
     }
 
     /// The selection, earlier end first, or null when nothing is selected.
@@ -2554,6 +2541,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     public void paint(Graphics g) {
         super.paint(g);
         paintShapeSelection(g);
+        paintGhostCaret(g);
         float[] sc = getShapeCaretLine();
         if (sc != null) {
             int oldColor = g.getColor();
@@ -4804,6 +4792,68 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         Paragraph p = caretParagraph();
         int[] r = p == null ? null : rectForPosition(new TextPosition(p.id, offset));
         return r == null ? new int[] {getAbsoluteX(), getAbsoluteY(), 1, 1} : r;
+    }
+
+    /// Shows a passive second caret at `at`: a thin translucent bar that does not blink, for
+    /// where another view of the same document is, such as the source beside a markup page.
+    ///
+    /// #### Parameters
+    ///
+    /// - `at`: the position, or null to hide it
+    ///
+    /// - `color`: the bar's RGB colour
+    public void setGhostCaret(TextPosition at, int color) {
+        ghostCaret = at;
+        ghostColor = color;
+        repaint();
+    }
+
+    /// The position of the passive caret, or null when none shows.
+    ///
+    /// #### Returns
+    ///
+    /// the position
+    public TextPosition getGhostCaret() {
+        return ghostCaret;
+    }
+
+    private void paintGhostCaret(Graphics g) {
+        int[] r = rectForPosition(ghostCaret);
+        if (r == null) {
+            return;
+        }
+        int alpha = g.getAlpha();
+        g.setColor(ghostColor);
+        g.setAlpha(alpha * 140 / 255);
+        g.fillRect(r[0] - getAbsoluteX() + getX(), r[1] - getAbsoluteY() + getY(),
+                Math.max(2, Math.round(2 * getScale())), r[3]);
+        g.setAlpha(alpha);
+    }
+
+    /// Scrolls the least distance that brings `position` into view with a margin, and not at
+    /// all while it is already in view. The caret does not move.
+    ///
+    /// #### Parameters
+    ///
+    /// - `position`: a position in this document
+    public void revealPosition(TextPosition position) {
+        if (position == null || getHeight() <= 0) {
+            return;
+        }
+        float[] r = getLayout().caretRect(position);
+        if (r == null) {
+            return;
+        }
+        float scale = getScale();
+        int margin = getHeight() / 8;
+        int top = pageTop((int) r[0]) + Math.round(r[2] * scale);
+        int bottom = top + Math.max(1, Math.round(r[3] * scale));
+        int y = getOffsetY();
+        if (top < y) {
+            scrollTo(getOffsetX(), Math.max(0, top - margin));
+        } else if (bottom > y + getHeight()) {
+            scrollTo(getOffsetX(), Math.min(getMaxOffsetY(), bottom - getHeight() + margin));
+        }
     }
 
     /// Where a caret at any position would be drawn, in screen coordinates. Editors
