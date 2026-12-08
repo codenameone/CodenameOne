@@ -327,11 +327,23 @@ public class ListingCopy {
 
     static void images(String where, Path locale, String store) throws Exception {
         // metadata-push uploads images/<type>/ as well as screenshots/<type>/.
-        imagesUnder(where, locale.resolve("images"), store);
-        imagesUnder(where, locale.resolve("screenshots"), store);
+        Map<String, Integer> counts = new java.util.TreeMap<>();
+        imagesUnder(where, locale.resolve("images"), store, counts);
+        imagesUnder(where, locale.resolve("screenshots"), store, counts);
+        // The two folders upload as one set per type, so the limits apply to the total.
+        for (Map.Entry<String, Integer> c : counts.entrySet()) {
+            int n = c.getValue();
+            int max = c.getKey().equals("featureGraphic") ? 1 : store.equals("google") ? 8 : 10;
+            if (n > max) {
+                error(where, c.getKey() + " has " + n + " images; the store takes " + max);
+            }
+            if (store.equals("google") && c.getKey().equals("phoneScreenshots") && n < 2) {
+                error(where, "phoneScreenshots needs at least 2 images");
+            }
+        }
     }
 
-    static void imagesUnder(String where, Path shots, String store) throws Exception {
+    static void imagesUnder(String where, Path shots, String store, Map<String, Integer> counts) throws Exception {
         if (!Files.isDirectory(shots)) {
             return;
         }
@@ -344,13 +356,7 @@ public class ListingCopy {
             if (files == null || files.length == 0) {
                 continue;
             }
-            int max = type.getName().equals("featureGraphic") ? 1 : store.equals("google") ? 8 : 10;
-            if (files.length > max) {
-                error(where, type.getName() + " has " + files.length + " images; the store takes " + max);
-            }
-            if (store.equals("google") && type.getName().equals("phoneScreenshots") && files.length < 2) {
-                error(where, "phoneScreenshots needs at least 2 images");
-            }
+            counts.merge(type.getName(), files.length, Integer::sum);
             for (File f : files) {
                 BufferedImage img = ImageIO.read(f);
                 String name = type.getName() + "/" + f.getName();

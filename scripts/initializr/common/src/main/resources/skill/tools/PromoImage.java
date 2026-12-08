@@ -1251,17 +1251,6 @@ public class PromoImage {
                 }
                 Path dir = metadata.resolve(sz.store()).resolve(locale).resolve("screenshots").resolve(sz.type());
                 Files.createDirectories(dir);
-                if (only < 0) {
-                    // A full render replaces the set: numbered images left from a longer one
-                    // would otherwise be pushed with it. Only this tool's own N.png names go.
-                    try (var old = Files.list(dir)) {
-                        for (Path f : (Iterable<Path>) old::iterator) {
-                            if (f.getFileName().toString().matches("[0-9]+\\.png")) {
-                                Files.delete(f);
-                            }
-                        }
-                    }
-                }
                 List<Path> written = new ArrayList<>();
                 // A slide with "only": [size names] belongs to those slots alone, so a
                 // tablet set and a phone set can tell different stories.
@@ -1316,6 +1305,18 @@ public class PromoImage {
                     }
                     if (r.failed) {
                         status = 1;
+                    }
+                }
+                if (only < 0) {
+                    // A full render replaces the set: numbered images left from a longer one
+                    // would otherwise be pushed with it. Done after the new set is written, so
+                    // a render that fails part way leaves the old images rather than none.
+                    try (var old = Files.list(dir)) {
+                        for (Path f : (Iterable<Path>) old::iterator) {
+                            if (f.getFileName().toString().matches("[0-9]+\\.png") && !written.contains(f)) {
+                                Files.delete(f);
+                            }
+                        }
                     }
                 }
                 System.out.println(locale + " " + sz.store() + "/" + sz.type() + ": " + written.size() + " image(s) in " + base.relativize(dir));
