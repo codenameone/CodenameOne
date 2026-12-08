@@ -32,6 +32,7 @@ import com.codename1.wordprocessing.RichText;
 import com.codename1.wordprocessing.TabStop;
 import com.codename1.wordprocessing.Table;
 import com.codename1.wordprocessing.TextStyle;
+import com.codename1.ui.chart.View3D;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -71,7 +72,8 @@ final class OdpReader {
         "style:font-name", "fo:font-size", "fo:color", "fo:font-weight", "fo:font-style",
         "style:text-underline-style", "style:text-line-through-style",
         "fo:background-color", "style:text-position", "style:column-width",
-        "chart:vertical", "chart:stacked", "fo:page-width", "fo:page-height"};
+        "chart:vertical", "chart:stacked", "chart:percentage", "chart:three-dimensional",
+        "fo:page-width", "fo:page-height"};
 
     /// One named style: its parent and its own property attributes.
     private static final class Style {
@@ -2090,6 +2092,8 @@ final class OdpReader {
         String title = null;
         boolean legend = false;
         String plotStyle = null;
+        String transform = null;
+        boolean parallel = true;
         List<String> seriesStyles = new ArrayList<String>();
         List<List<String[]>> rows = new ArrayList<List<String[]>>();
         int headerRows = -1;
@@ -2120,6 +2124,8 @@ final class OdpReader {
                 legend = true;
             } else if ("plot-area".equals(n)) {
                 plotStyle = x.attr("chart:style-name");
+                transform = x.attr("dr3d:transform");
+                parallel = !"perspective".equals(x.attr("dr3d:projection"));
             } else if ("series".equals(n)) {
                 seriesStyles.add(x.attr("chart:style-name"));
             } else if ("table-row".equals(n)) {
@@ -2191,7 +2197,49 @@ final class OdpReader {
         }
         return new ChartElement(id, name, kind, b[0], b[1], b[2], b[3], b[4],
                 title == null || title.length() == 0 ? null : title, stacked, legend, categories,
-                names, values, anyColor ? colors : null);
+                names, values, anyColor ? colors : null,
+                plot != null && "true".equals(plot.get("chart:three-dimensional"))
+                        ? view3D(transform, parallel) : null,
+                plot != null && "true".equals(plot.get("chart:percentage")));
+    }
+
+    /// The view of a 3D chart from its plot area's `dr3d:transform`, read as a rotation
+    /// about y and then about x; the default view when there is none.
+    static View3D view3D(String transform, boolean parallel) {
+        View3D d = new View3D();
+        double[] m = new double[12];
+        int n = 0;
+        if (transform != null && transform.startsWith("matrix(")) {
+            int i = 7;
+            int len = transform.length();
+            while (n < 12 && i < len) {
+                while (i < len && (transform.charAt(i) == ' ' || transform.charAt(i) == ',')) {
+                    i++;
+                }
+                int s = i;
+                while (i < len && transform.charAt(i) != ' ' && transform.charAt(i) != ','
+                        && transform.charAt(i) != ')') {
+                    i++;
+                }
+                if (i == s) {
+                    break;
+                }
+                try {
+                    m[n++] = Double.parseDouble(transform.substring(s, i));
+                } catch (NumberFormatException e) {
+                    return new View3D(d.rotX, d.rotY, d.depthPercent, parallel, d.perspective,
+                            d.gapDepth, null);
+                }
+            }
+        }
+        if (n < 9) {
+            return new View3D(d.rotX, d.rotY, d.depthPercent, parallel, d.perspective,
+                    d.gapDepth, null);
+        }
+        int rotY = (int) Math.round(Math.toDegrees(Math.atan2(m[2], m[0])));
+        int rotX = (int) Math.round(Math.toDegrees(Math.atan2(m[7], m[4])));
+        return new View3D(rotX, rotY, d.depthPercent, parallel, d.perspective, d.gapDepth,
+                null);
     }
 
     private static double number(String[] cell) {

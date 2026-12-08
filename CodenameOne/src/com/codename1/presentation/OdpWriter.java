@@ -67,6 +67,7 @@ final class OdpWriter {
             + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\""
             + " xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\""
             + " xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\""
+            + " xmlns:dr3d=\"urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0\""
             + " xmlns:chart=\"urn:oasis:names:tc:opendocument:xmlns:chart:1.0\""
             + " xmlns:presentation=\"urn:oasis:names:tc:opendocument:xmlns:presentation:1.0\""
             + " xmlns:smil=\"urn:oasis:names:tc:opendocument:xmlns:smil-compatible:1.0\""
@@ -1331,7 +1332,11 @@ final class OdpWriter {
         o.raw(XML).raw("<office:document-content").raw(NS).raw("><office:automatic-styles>")
                 .raw("<style:style style:name=\"P\" style:family=\"chart\"><style:chart-properties")
                 .attr("chart:vertical", ChartElement.BAR.equals(c.kind) ? "true" : "false")
-                .attr("chart:stacked", c.stacked ? "true" : null).raw("/></style:style>")
+                .attr("chart:stacked", c.stacked ? "true" : null)
+                .attr("chart:percentage", c.percent ? "true" : null)
+                .attr("chart:three-dimensional", c.view3D != null ? "true" : null)
+                .attr("chart:deep", c.view3D != null && !pie ? "true" : null)
+                .raw("/></style:style>")
                 // LibreOffice shows no tick labels on an axis without a style saying so: the
                 // categories and the value scale vanished from every chart it opened.
                 .raw("<style:style style:name=\"AX\" style:family=\"chart\"><style:chart-properties")
@@ -1357,7 +1362,25 @@ final class OdpWriter {
         String last = String.valueOf(cats + 1);
         o.raw("<chart:plot-area chart:style-name=\"P\" chart:data-source-has-labels=\"both\"")
                 .attr("table:cell-range-address", "local-table.$A$1:.$" + column(series) + "$"
-                        + last).raw(">");
+                        + last);
+        if (c.view3D != null) {
+            // the view as the rotation dr3d:transform carries: about y, then about x
+            double ry = Math.toRadians(c.view3D.rotY);
+            double rx = Math.toRadians(c.view3D.rotX);
+            double cy = Math.cos(ry);
+            double sy = Math.sin(ry);
+            double cx = Math.cos(rx);
+            double sx = Math.sin(rx);
+            double[] m = {cy, 0, sy, sx * sy, cx, -sx * cy, -cx * sy, sx, cx * cy};
+            StringBuilder t = new StringBuilder("matrix(");
+            for (double v : m) {
+                t.append(Math.round(v * 1e6) / 1e6).append(' ');
+            }
+            t.append("0 0 0)");
+            o.attr("dr3d:transform", t.toString()).attr("dr3d:projection",
+                    c.view3D.rightAngleAxes ? "parallel" : "perspective");
+        }
+        o.raw(">");
         o.raw("<chart:axis chart:style-name=\"AX\" chart:dimension=\"x\" chart:name=\"primary-x\"><chart:categories")
                 .attr("table:cell-range-address", "local-table.$A$2:.$A$" + last)
                 .raw("/></chart:axis>");

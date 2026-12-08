@@ -246,4 +246,23 @@ class Chart3DTest extends UITestBase {
         assertFalse(first(Presentation.read(deck(c.withPercent(false))
                 .toBytes(Presentation.Format.NATIVE))).percent);
     }
+
+    @Test
+    void odpKeepsTheViewAndPercentage() throws Exception {
+        View3D v = new View3D(25, 40, 100, false, 30, 150, null);
+        ChartElement c = Decks.chart("c", ChartElement.COLUMN).withStacked(true)
+                .withPercent(true).withView3D(v);
+        byte[] b = deck(c).toBytes(Presentation.Format.ODP);
+        ChartElement back = first(Presentation.read(b));
+        assertNotNull(back);
+        assertNotNull(back.view3D);
+        assertEquals(25, back.view3D.rotX);
+        assertEquals(40, back.view3D.rotY);
+        assertFalse(back.view3D.rightAngleAxes);
+        assertTrue(back.percent);
+        ChartElement flat = first(Presentation.read(deck(Decks.chart("c", ChartElement.COLUMN))
+                .toBytes(Presentation.Format.ODP)));
+        assertNull(flat.view3D);
+        assertFalse(flat.percent);
+    }
 }
