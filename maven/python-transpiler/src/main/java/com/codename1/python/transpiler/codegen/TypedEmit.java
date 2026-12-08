@@ -8235,7 +8235,7 @@ final class TypedEmit {
     /// fast path inline, so the common case costs no call into the runtime.
     private final Set<String> intHelpers = new TreeSet<String>();
 
-    private static final Set<String> INT_HELPED = new HashSet<String>(Arrays.asList("add", "sub", "mul", "and", "or",
+    private static final Set<String> INT_HELPED = new HashSet<String>(Arrays.asList("add", "sub", "mul", "mod", "and", "or",
             "xor", "rshift", "lt", "le", "gt", "ge", "eq"));
 
     /// `f` (a `Py` operation, or a comparison) of two boxed ints.
@@ -8281,6 +8281,13 @@ final class TypedEmit {
                 // Exact when both fit 31 bits; otherwise the runtime decides.
                 o.append("            if (((x + 0x80000000L) | (y + 0x80000000L)) >>> 32 == 0) {\n")
                         .append("                return Long.valueOf(x * y);\n            }\n");
+                break;
+            case "mod":
+                // Python's remainder takes the divisor's sign; a zero divisor
+                // goes to the runtime, which raises ZeroDivisionError.
+                o.append("            if (y != 0L) {\n                long m = x % y;\n")
+                        .append("                return Long.valueOf(m != 0L && (m ^ y) < 0L ? m + y : m);\n")
+                        .append("            }\n");
                 break;
             case "and":
                 o.append("            return Long.valueOf(x & y);\n");
