@@ -791,6 +791,66 @@ public class BackendBeansTest {
         }
     }
 
+    /// cn1.json.getterProperties and cn1.json.isoDates are what a Spring Boot
+    /// application's Jackson does by default. The expected members are what
+    /// Jackson 2.17 (WRITE_DATES_AS_TIMESTAMPS off, as Spring Boot sets it) wrote
+    /// for the same class: getters with no field are written under their bean
+    /// name (URL -> url), an inherited one too; a transient field's getter is
+    /// written; @JsonIgnore on the getter or on its field leaves it out;
+    /// @JsonProperty renames it; a Date is ISO-8601 with a +00:00 offset.
+    /// Compared as a set: Jackson's order follows reflection and means nothing.
+    @Test
+    public void getterPropertiesAndIsoDatesMatchSpringJackson() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Base", PKG + "public class Base {\n"
+                + "    public String getInherited() { return \"i\"; }\n"
+                + "}\n");
+        s.put("com.example.D", PKG + "public class D extends Base {\n"
+                + "    public String first = \"Ada\"; public String last = \"L\";\n"
+                + "    public transient String t = \"T\";\n"
+                + "    @com.codename1.annotations.JsonIgnore public String hidden = \"h\";\n"
+                + "    public java.util.Date when = new java.util.Date(1761381000000L);\n"
+                + "    public String getFullName() { return first + \" \" + last; }\n"
+                + "    public boolean isActive() { return true; }\n"
+                + "    public String getURL() { return \"u\"; }\n"
+                + "    public String getT() { return t; }\n"
+                + "    public String getHidden() { return \"H\"; }\n"
+                + "    @com.codename1.annotations.JsonIgnore public String getSecret() { return \"s\"; }\n"
+                + "    @com.codename1.annotations.JsonProperty(\"nick\") public String getNickname() { return \"n\"; }\n"
+                + "    public String getNothing() { return null; }\n"
+                + "}\n");
+        s.put("com.example.Api", PKG + "@RestController public class Api {\n"
+                + "    @GetMapping(\"/d\") public D d() { return new D(); }\n"
+                + "}\n");
+        String[][] cases = {
+            {"cn1.json.getterProperties=true\ncn1.json.isoDates=true\n",
+                "{\"first\":\"Ada\",\"last\":\"L\",\"when\":\"2025-10-25T08:30:00.000+00:00\","
+                + "\"active\":true,\"url\":\"u\",\"t\":\"T\",\"nothing\":null,"
+                + "\"fullName\":\"Ada L\",\"inherited\":\"i\",\"nick\":\"n\"}"},
+            {"", "{\"first\":\"Ada\",\"last\":\"L\",\"when\":1761381000000}"},
+        };
+        for (String[] c : cases) {
+            File classes = compile(s);
+            writeProperties(classes, "application.properties", c[0]);
+            assertNoErrors(process(classes));
+            int port = freePort();
+            Backend backend = start(classes, port, new Properties());
+            try {
+                assertEquals(c[0], members(c[1]), members(get(port, "/d")));
+            } finally {
+                backend.stop();
+            }
+        }
+    }
+
+    /// The top-level members of a flat JSON object, sorted (values hold no commas).
+    private static java.util.List<String> members(String json) {
+        java.util.List<String> out = new java.util.ArrayList<String>(
+                Arrays.asList(json.substring(1, json.length() - 1).split(",")));
+        java.util.Collections.sort(out);
+        return out;
+    }
+
     @Test
     public void aServerWithOnlyManagementStillGetsAnEntryPoint() throws Exception {
         Map<String, String> s = new LinkedHashMap<String, String>();
