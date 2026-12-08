@@ -134,6 +134,7 @@ public abstract class SlideElement {
         }
         SlideElement c = withId(id);
         c.locked = value;
+        c.opacity = opacity;
         return c;
     }
 
@@ -164,12 +165,49 @@ public abstract class SlideElement {
         SlideElement c = withId(id);
         c.link = value == null || value.length() == 0 ? null : value;
         c.locked = locked;
+        c.opacity = opacity;
         return c;
     }
 
-    // a copy made from this element keeps its click target
+    // a copy made from this element keeps its click target and its opacity
     final <T extends SlideElement> T keepLink(T c) {
         ((SlideElement) c).link = link;
+        ((SlideElement) c).opacity = opacity;
+        return c;
+    }
+
+    // set only on a fresh copy, by withOpacity and keepLink, before anyone else holds it
+    private float opacity = 1;
+
+    /// How opaque the whole element is, from 0 (invisible) to 1, multiplied into its fill,
+    /// line, picture and text as they are painted. Keynote and PowerPoint both keep it on
+    /// a picture; a reader folds a shape's into this too. Saved with the deck.
+    ///
+    /// #### Returns
+    ///
+    /// the opacity, 1 for a fully opaque element
+    public float getOpacity() {
+        return opacity;
+    }
+
+    /// This element at another opacity; it is kept through every other edit.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: from 0 to 1; anything outside is clamped, and NaN is 1
+    ///
+    /// #### Returns
+    ///
+    /// the element, this one when it already is so
+    public SlideElement withOpacity(float value) {
+        float v = value != value ? 1 : Math.max(0, Math.min(1, value));
+        if (Float.floatToIntBits(v) == Float.floatToIntBits(opacity)) {
+            return this;
+        }
+        SlideElement c = withId(id);
+        c.link = link;
+        c.locked = locked;
+        c.opacity = v;
         return c;
     }
 
@@ -288,7 +326,8 @@ public abstract class SlideElement {
         return id.equals(e.id) && (name == null ? e.name == null : name.equals(e.name))
                 && Float.floatToIntBits(x) == Float.floatToIntBits(e.x) && Float.floatToIntBits(y) == Float.floatToIntBits(e.y) && Float.floatToIntBits(width) == Float.floatToIntBits(e.width) && Float.floatToIntBits(height) == Float.floatToIntBits(e.height)
                 && Float.floatToIntBits(rotation) == Float.floatToIntBits(e.rotation) && flipH == e.flipH && flipV == e.flipV
-                && locked == e.locked;
+                && locked == e.locked
+                && Float.floatToIntBits(opacity) == Float.floatToIntBits(e.opacity);
     }
 
     /// A hash of the base fields.
@@ -298,6 +337,7 @@ public abstract class SlideElement {
     /// the hash
     protected final int frameHash() {
         return ((id.hashCode() * 31 + Float.floatToIntBits(x)) * 31 + Float.floatToIntBits(y))
-                * 31 + Float.floatToIntBits(width) * 7 + Float.floatToIntBits(height);
+                * 31 + Float.floatToIntBits(width) * 7 + Float.floatToIntBits(height)
+                + Float.floatToIntBits(opacity) * 13;
     }
 }

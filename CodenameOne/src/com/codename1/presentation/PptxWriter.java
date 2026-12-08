@@ -933,7 +933,9 @@ final class PptxWriter {
         if (s.isLine()) {
             x.raw("<a:noFill/>");
         } else {
-            fill(x, s.fill);
+            // PowerPoint has no opacity for a whole shape; its fill carries it
+            Fill f = s.fill;
+            fill(x, f != null && s.getOpacity() < 1 ? f.withAlpha(f.alpha * s.getOpacity()) : f);
         }
         line(x, s.line);
         if (s.isShadow()) {
@@ -1129,7 +1131,7 @@ final class PptxWriter {
                     .attr("r:embed", embed).raw("/></p:ext></p:extLst></p:nvPr>");
         }
         x.raw("</p:nvPicPr><p:blipFill>");
-        blip(x, p.picture);
+        blip(x, p.picture, p.getOpacity());
         if (p.isCropped()) {
             x.raw("<a:srcRect").attr("l", pct(p.cropLeft)).attr("t", pct(p.cropTop))
                     .attr("r", pct(p.cropRight)).attr("b", pct(p.cropBottom)).raw("/>");

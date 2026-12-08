@@ -177,6 +177,9 @@ final class NativeSlidesFormat {
         if (e.isLocked()) {
             x.attr("locked", "true");
         }
+        if (e.getOpacity() < 1) {
+            x.attr("opacity", fmt(e.getOpacity()));
+        }
         if (e instanceof ShapeElement && ((ShapeElement) e).isShadow()) {
             x.attr("shadow", "true");
         }
@@ -486,7 +489,11 @@ final class NativeSlidesFormat {
             int depth) throws IOException {
         boolean locked = x.boolAttr("locked");
         boolean shadow = x.boolAttr("shadow");
+        float opacity = f(x, "opacity", 1);
         SlideElement e = readUnlocked(x, ids, blockIds, depth);
+        if (e != null && opacity < 1) {
+            e = e.withOpacity(opacity);
+        }
         if (shadow && e instanceof ShapeElement) {
             e = ((ShapeElement) e).withShadow(true);
         }

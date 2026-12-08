@@ -55,7 +55,7 @@ final class OdpReader {
 
     /// Every property attribute the reader understands, from any `style:*-properties`.
     private static final String[] PROPS = {"draw:fill", "draw:fill-color", "draw:shadow",
-        "draw:fill-gradient-name", "draw:fill-image-name", "draw:opacity", "draw:stroke",
+        "draw:fill-gradient-name", "draw:fill-image-name", "draw:opacity", "draw:image-opacity", "draw:stroke",
         "draw:stroke-dash", "svg:stroke-width", "svg:stroke-color", "svg:stroke-opacity",
         "draw:marker-start", "draw:marker-end", "draw:textarea-vertical-align",
         "fo:padding", "fo:padding-left", "fo:padding-top", "fo:padding-right",
@@ -1734,7 +1734,8 @@ final class OdpReader {
                     pe = pe.withOdfObject(kept);
                 }
             }
-            return pe;
+            String opacity = p.get("draw:image-opacity");
+            return opacity == null ? pe : pe.withOpacity(percent(opacity, 1));
         }
         if (blocks == null && cls == null) {
             warn(where() + "an empty frame was skipped");

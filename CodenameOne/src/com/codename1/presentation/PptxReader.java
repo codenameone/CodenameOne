@@ -887,7 +887,11 @@ final class PptxReader {
         PictureElement pe = new PictureElement(id(cNvPr, c), name(cNvPr), p, at[0], at[1], at[2], at[3],
                 at[4], at[5] > 0, at[6] > 0, crop[0], crop[1], crop[2], crop[3], line);
         Picture clip = nv == null ? null : clip(nv.child("nvPr"), c, at);
-        return clip == null ? pe : pe.withMedia(clip);
+        SlideElement out = clip == null ? pe : pe.withMedia(clip);
+        // the blip's alphaModFix is the whole picture's opacity
+        PptxNode amf = blipFill.path("blip", "alphaModFix");
+        double amt = amf == null ? 100000 : amf.num("amt", 100000);
+        return amt >= 100000 ? out : out.withOpacity((float) Math.max(0, amt / 100000.0));
     }
 
     // the video or sound a picture is the poster of: the embedded media PowerPoint 2010 writes,

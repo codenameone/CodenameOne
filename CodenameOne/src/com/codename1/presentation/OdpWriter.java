@@ -1076,6 +1076,9 @@ final class OdpWriter {
     private void pictureElement(XmlOut x, PictureElement p) throws IOException {
         StringBuilder g = new StringBuilder(" draw:fill=\"none\"");
         stroke(g, p.line);
+        if (p.getOpacity() < 1) {
+            g.append(attr("draw:image-opacity", percent(p.getOpacity())));
+        }
         Picture pic = p.picture;
         // fo:clip is measured against the image's intrinsic size, which LibreOffice and
         // OdpReader take from the image header; the declared size is only the fallback.

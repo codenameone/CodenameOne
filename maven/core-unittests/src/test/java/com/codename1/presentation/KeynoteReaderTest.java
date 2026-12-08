@@ -418,4 +418,42 @@ class KeynoteReaderTest extends UITestBase {
         assertEquals(0.45f, pic.cropRight, 0.0001f);
         assertEquals(0.5f, pic.cropBottom, 0.0001f);
     }
+
+    @Test
+    void imageStyleOpacityIsInheritedAndApplied() throws IOException {
+        // the image's style (field 3) sets none; its parent media style says 0.27
+        Archive a = oneSlide(new Pb().ref(7, 33));
+        a.add(33, 3005, new Pb().m(1, drawable(0, 0, 960, 540)).ref(3, 72).ref(11, 900));
+        a.add(72, 3016, new Pb().m(1, new Pb().ref(3, 73)).m(11, new Pb()));
+        a.add(73, 3016, new Pb().m(11, new Pb().f(2, 0.27f)));
+        SlideElement pic = read(pack(a, false)).getSlides().get(0).elements.get(0);
+        assertTrue(pic instanceof PictureElement);
+        assertEquals(0.27f, pic.getOpacity(), 0.0001f);
+    }
+
+    @Test
+    void paragraphStylesGiveAlignmentAndTheTextsStartingStyle() throws IOException {
+        // the title's paragraph style 81 centres and inherits Produkt 120pt white from 82;
+        // its character run only turns bold on
+        Archive a = oneSlide(new Pb().ref(5, 31).ref(7, 31));
+        a.add(31, 7, placeholder(20, 51));
+        a.add(51, 2001, new Pb().s(3, "Centred").m(5,
+                new Pb().m(1, new Pb().v(1, 0).ref(2, 81))).m(8,
+                new Pb().m(1, new Pb().v(1, 0).ref(2, 61))));
+        a.add(81, 2022, new Pb().m(1, new Pb().s(1, "Title").ref(3, 82))
+                .m(12, new Pb().v(1, 2)));
+        a.add(82, 2022, new Pb().m(11, new Pb().f(3, 120).s(5, "Produkt")
+                .m(7, color(1, 1, 1))).m(12, new Pb().v(1, 4)));
+        a.add(61, 2021, new Pb().m(11, new Pb().v(1, 1)));
+        ShapeElement title = (ShapeElement) read(pack(a, false)).getSlides().get(0)
+                .elements.get(0);
+        com.codename1.wordprocessing.Paragraph para =
+                (com.codename1.wordprocessing.Paragraph) title.text.blocks.get(0);
+        assertEquals(com.codename1.wordprocessing.Paragraph.CENTER, para.align);
+        com.codename1.wordprocessing.TextStyle ts = para.text.runStyle(0);
+        assertEquals(120f, ts.size);
+        assertEquals("Produkt", ts.font);
+        assertEquals(0xffffff, ts.color & 0xffffff);
+        assertTrue(ts.bold);
+    }
 }

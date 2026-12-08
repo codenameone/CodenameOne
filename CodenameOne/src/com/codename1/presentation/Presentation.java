@@ -562,7 +562,7 @@ public final class Presentation {
         }
         // Decided by the package's entry names, not by scanning the bytes for them: the
         // scan named an eleven-megabyte PowerPoint file a Keynote package on the device.
-        java.util.List<String> names = com.codename1.impl.office.ZipParts.entryNames(data);
+        List<String> names = com.codename1.impl.office.ZipParts.entryNames(data);
         if (names == null) {
             throw new IOException("Not a presentation: the file is not a readable ZIP package");
         }

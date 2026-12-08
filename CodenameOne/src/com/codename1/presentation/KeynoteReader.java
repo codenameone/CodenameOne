@@ -69,6 +69,7 @@ final class KeynoteReader {
     private static final int T_STORAGE = 2001;
     private static final int T_SHAPE_INFO = 2011;
     private static final int T_CHAR_STYLE = 2021;
+    private static final int T_PARA_STYLE = 2022;
     private static final int T_SHAPE = 3004;
     private static final int T_IMAGE = 3005;
     private static final int T_SHAPE_STYLE = 3016;
@@ -733,7 +734,7 @@ final class KeynoteReader {
         shapeStyle(style, fl, 0);
         Fill fill = (Fill) fl[0];
         LineStyle line = (LineStyle) fl[1];
-        if (line == LineStyle.NONE) {
+        if (LineStyle.NONE.equals(line)) {
             line = null;
         }
         return new ShapeElement(nextId("e"), null, geometry, g[0], g[1], g[2], g[3], g[4],
@@ -913,9 +914,12 @@ final class KeynoteReader {
         Protobuf drawable = empty();
         long data = -1;
         long mask = -1;
+        long style = -1;
         while (p.next()) {
             if (p.field() == 1 && p.wireType() == Protobuf.BYTES) {
                 drawable = p.message();
+            } else if (p.field() == 3 && p.wireType() == Protobuf.BYTES) {
+                style = ref(p);
             } else if (p.field() == 11) {
                 data = ref(p);
             } else if (p.field() == 5 && p.wireType() == Protobuf.BYTES) {
@@ -954,8 +958,43 @@ final class KeynoteReader {
         }
         String id = nextId("e");
         Picture pic = new Picture(id + "p", parts.get(name), mime(name), g[2], g[3], null);
-        return new PictureElement(id, null, pic, g[0], g[1], g[2], g[3], g[4], false, false,
-                crop[0], crop[1], crop[2], crop[3], null);
+        PictureElement pe = new PictureElement(id, null, pic, g[0], g[1], g[2], g[3], g[4],
+                false, false, crop[0], crop[1], crop[2], crop[3], null);
+        float opacity = mediaOpacity(style, 0);
+        return opacity < 1 ? pe.withOpacity(opacity) : pe;
+    }
+
+    /// The opacity of a `TSD.MediaStyleArchive` (3016), an image's style: field 2 of its
+    /// properties (field 11), from its parent style (field 3 of its `TSS.StyleArchive`,
+    /// field 1) when it sets none; 1 when no style in the chain sets one.
+    private float mediaOpacity(long style, int depth) throws IOException {
+        if (style < 0 || depth > 16 || typeOf(style) != T_SHAPE_STYLE) {
+            return 1;
+        }
+        Protobuf st = object(style, T_SHAPE_STYLE);
+        if (st == null) {
+            return 1;
+        }
+        long parent = -1;
+        while (st.next()) {
+            if (st.field() == 1 && st.wireType() == Protobuf.BYTES) {
+                Protobuf base = st.message();
+                while (base.next()) {
+                    if (base.field() == 3 && base.wireType() == Protobuf.BYTES) {
+                        parent = ref(base);
+                    }
+                }
+            } else if (st.field() == 11 && st.wireType() == Protobuf.BYTES) {
+                Protobuf props = st.message();
+                while (props.next()) {
+                    if (props.field() == 2 && props.wireType() == Protobuf.FIXED32) {
+                        float o = props.float32();
+                        return o != o ? 1 : Math.max(0, Math.min(1, o));
+                    }
+                }
+            }
+        }
+        return parent == style ? 1 : mediaOpacity(parent, depth + 1);
     }
 
     private String dataFile(long id) {
@@ -978,7 +1017,10 @@ final class KeynoteReader {
     }
 
     /// A `TSWP.StorageArchive`: the text in field 3, paragraphs broken at U+2029 or a line
-    /// break, character style runs from the attribute table in field 8.
+    /// break, paragraph style runs from the attribute table in field 5 and character style
+    /// runs from the one in field 8. A paragraph style gives its paragraphs their alignment
+    /// and the font, size and colour its characters start from; a character style overrides
+    /// only what it sets.
     private TextFrame storage(long id) throws IOException {
         Protobuf s = object(id, T_STORAGE);
         if (s == null) {
@@ -986,10 +1028,14 @@ final class KeynoteReader {
         }
         StringBuilder text = new StringBuilder();
         List<int[]> runs = new ArrayList<int[]>();
-        List<TextStyle> styles = new ArrayList<TextStyle>();
+        List<Long> styles = new ArrayList<Long>();
+        List<int[]> paraRuns = new ArrayList<int[]>();
+        List<Long> paraStyles = new ArrayList<Long>();
         while (s.next()) {
             if (s.field() == 3 && s.wireType() == Protobuf.BYTES) {
                 text.append(s.string());
+            } else if (s.field() == 5 && s.wireType() == Protobuf.BYTES) {
+                readRuns(s.message(), paraRuns, paraStyles);
             } else if (s.field() == 8 && s.wireType() == Protobuf.BYTES) {
                 readRuns(s.message(), runs, styles);
             }
@@ -1001,6 +1047,12 @@ final class KeynoteReader {
         for (int i = 0; i <= len; i++) {
             char c = i < len ? all.charAt(i) : '\n';
             if (c == '\n' || c == PARAGRAPH_SEPARATOR || c == '\r') {
+                int pk = styleIndex(paraRuns, start);
+                Object[] para = new Object[] {TextStyle.DEFAULT, null};
+                if (pk >= 0) {
+                    paraStyle(paraStyles.get(pk).longValue(), para, 0);
+                }
+                TextStyle base = (TextStyle) para[0];
                 RichText.Builder b = new RichText.Builder();
                 int pos = start;
                 while (pos < i) {
@@ -1009,18 +1061,19 @@ final class KeynoteReader {
                     if (k + 1 < runs.size() && runs.get(k + 1)[0] < next) {
                         next = runs.get(k + 1)[0];
                     }
-                    TextStyle ts = k < 0 ? TextStyle.DEFAULT : styles.get(k);
+                    TextStyle ts = k < 0 ? base : charStyle(styles.get(k).longValue(), base, 0);
                     b.append(all.substring(pos, next), ts);
                     pos = next;
                 }
-                blocks.add(new Paragraph(nextId("p"), b.build()));
+                Paragraph para0 = new Paragraph(nextId("p"), b.build());
+                blocks.add(para[1] == null ? para0 : para0.withAlign((String) para[1]));
                 start = i + 1;
             }
         }
         return new TextFrame(blocks);
     }
 
-    private void readRuns(Protobuf table, List<int[]> runs, List<TextStyle> styles)
+    private void readRuns(Protobuf table, List<int[]> runs, List<Long> styles)
             throws IOException {
         while (table.next()) {
             if (table.field() == 1 && table.wireType() == Protobuf.BYTES) {
@@ -1038,7 +1091,7 @@ final class KeynoteReader {
                 // runs must ascend; an out of order or absurd entry is dropped
                 if (at > last && at < Integer.MAX_VALUE) {
                     runs.add(new int[] {(int) at});
-                    styles.add(charStyle(styleId));
+                    styles.add(Long.valueOf(styleId));
                 }
             }
         }
@@ -1062,15 +1115,70 @@ final class KeynoteReader {
         return k;
     }
 
-    /// A `TSWP.CharacterStyleArchive`: properties in field 11 -- bold 1, italic 2, size 3,
-    /// font name 5, colour 7.
-    private TextStyle charStyle(long id) throws IOException {
-        TextStyle t = TextStyle.DEFAULT;
-        Protobuf s = object(id, T_CHAR_STYLE);
-        Protobuf props = s == null ? null : sub(s, 11);
-        if (props == null) {
-            return t;
+    /// A `TSWP.ParagraphStyleArchive` (2022) resolved into `out`: the character style its
+    /// text starts from in `out[0]`, its alignment in `out[1]` (null for natural). Its parent
+    /// (field 3 of its `TSS.StyleArchive`, field 1) applies first; then its character
+    /// properties (field 11) and the alignment of its paragraph properties (field 12, field 1:
+    /// 0 left, 1 right, 2 centre, 3 justified, 4 natural).
+    private void paraStyle(long id, Object[] out, int depth) throws IOException {
+        Protobuf st = depth > 16 ? null : object(id, T_PARA_STYLE);
+        if (st == null) {
+            return;
         }
+        long parent = parentStyle(st);
+        if (parent >= 0 && parent != id) {
+            paraStyle(parent, out, depth + 1);
+        }
+        st = object(id, T_PARA_STYLE);
+        while (st.next()) {
+            if (st.field() == 11 && st.wireType() == Protobuf.BYTES) {
+                out[0] = charProps(st.message(), (TextStyle) out[0]);
+            } else if (st.field() == 12 && st.wireType() == Protobuf.BYTES) {
+                Protobuf pp = st.message();
+                while (pp.next()) {
+                    if (pp.field() == 1 && pp.wireType() == Protobuf.VARINT) {
+                        long a = pp.varint();
+                        out[1] = a == 1 ? Paragraph.RIGHT : a == 2 ? Paragraph.CENTER
+                                : a == 3 ? Paragraph.JUSTIFY : a == 0 ? Paragraph.LEFT : null;
+                    }
+                }
+            }
+        }
+    }
+
+    // field 3 of a style's TSS.StyleArchive (its field 1): the parent style, or -1
+    private long parentStyle(Protobuf st) throws IOException {
+        long parent = -1;
+        while (st.next()) {
+            if (st.field() == 1 && st.wireType() == Protobuf.BYTES) {
+                Protobuf base = st.message();
+                while (base.next()) {
+                    if (base.field() == 3 && base.wireType() == Protobuf.BYTES) {
+                        parent = ref(base);
+                    }
+                }
+            }
+        }
+        return parent;
+    }
+
+    /// A `TSWP.CharacterStyleArchive` over `base`: its parent first, then its properties
+    /// (field 11).
+    private TextStyle charStyle(long id, TextStyle base, int depth) throws IOException {
+        Protobuf s = depth > 16 ? null : object(id, T_CHAR_STYLE);
+        if (s == null) {
+            return base;
+        }
+        long parent = parentStyle(s);
+        TextStyle t = parent >= 0 && parent != id ? charStyle(parent, base, depth + 1) : base;
+        Protobuf props = sub(object(id, T_CHAR_STYLE), 11);
+        return props == null ? t : charProps(props, t);
+    }
+
+    /// Character style properties (a `TSWP.CharacterStyleArchive` field 11) over `base` -- bold 1, italic 2, size 3,
+    /// font name 5, colour 7.
+    private TextStyle charProps(Protobuf props, TextStyle base) throws IOException {
+        TextStyle t = base;
         while (props.next()) {
             int f = props.field();
             int w = props.wireType();

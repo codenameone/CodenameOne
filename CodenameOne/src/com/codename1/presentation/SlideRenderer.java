@@ -329,7 +329,7 @@ public class SlideRenderer {
                 e.height + 4};
         }
         p.push(cx, cy, e.rotation, st == null ? 0 : st.dx, st == null ? 0 : st.dy,
-                st == null ? 1 : st.scale, st == null ? 1 : st.alpha, clip);
+                st == null ? 1 : st.scale, (st == null ? 1 : st.alpha) * e.getOpacity(), clip);
         try {
             if (e instanceof ShapeElement) {
                 shape(p, (ShapeElement) e, cache);
