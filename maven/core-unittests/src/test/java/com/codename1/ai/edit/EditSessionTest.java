@@ -356,4 +356,26 @@ class EditSessionTest {
             assertEquals(4, c.getArguments().getNumber("x", 0), 0);
         }
     }
+
+    @Test
+    void newLayersGoOnTheCanvasNotIntoTheSelectedGroup() {
+        EditSession s = photo(8, 8, 0xff808080);
+        com.codename1.art.GroupNode g = new com.codename1.art.GroupNode();
+        s.getModel().add(g);
+        s.getModel().select(g, false);
+        get(s.runScript("add_text text=Hi x=1 y=2"));
+        assertEquals(3, s.getDocument().getRoot().getChildren().size());
+        assertTrue(g.getChildren().isEmpty());
+    }
+
+    @Test
+    void hiddenClipsDoNotExtendTheTimeline() {
+        EditSession s = photo(8, 8, 0xff808080);
+        RasterNode clip = (RasterNode) s.getDocument().getRoot().getChildren().get(0);
+        clip.setAttribute(VideoClips.SOURCE, "missing.mp4");
+        clip.setAttribute(VideoClips.OUT, "3000");
+        assertEquals(3000, VideoClips.duration(s.getDocument()));
+        VideoClips.setHidden(clip, true);
+        assertEquals(0, VideoClips.duration(s.getDocument()));
+    }
 }

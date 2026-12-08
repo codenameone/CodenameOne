@@ -97,6 +97,18 @@ public final class EditSession {
         return new EditSession(doc);
     }
 
+    /// Adds a layer on top of the canvas and selects it. Unlike `ArtModel.add` it never goes
+    /// into the selected group: operations place layers in document units, which a group's
+    /// transform would move and scale.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the new layer
+    public void addLayer(ArtNode n) {
+        model.insert(null, -1, n);
+        model.select(n, false);
+    }
+
     /// The model: document, undo and selection.
     public ArtModel getModel() {
         return model;

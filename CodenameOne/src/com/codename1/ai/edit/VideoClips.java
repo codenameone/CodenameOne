@@ -253,7 +253,9 @@ public final class VideoClips {
     public static long duration(ArtDocument doc) {
         long d = 0;
         for (RasterNode n : clips(doc)) {
-            d = Math.max(d, getEnd(n));
+            if (!isHidden(n)) {
+                d = Math.max(d, getEnd(n));
+            }
         }
         return d;
     }

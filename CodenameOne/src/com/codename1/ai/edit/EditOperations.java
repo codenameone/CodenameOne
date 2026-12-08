@@ -731,7 +731,7 @@ public final class EditOperations {
                 t.setAlign("center".equals(align) ? TextNode.ALIGN_CENTER
                         : "right".equals(align) ? TextNode.ALIGN_RIGHT : TextNode.ALIGN_LEFT);
                 t.setName("text");
-                s.getModel().add(t);
+                s.addLayer(t);
                 if (a.has("shadow") && a.getBoolean("shadow", false)) {
                     t.getEffects().add(Effects.dropShadow(0x99000000, 0, 2, 6, 0));
                 }
@@ -801,7 +801,7 @@ public final class EditOperations {
                                 : ShapeNode.rect(x, y, w, h, a.getNumber("radius", 0));
                         n.fill(new SolidPaint(a.getColor("color", 0xff000000)));
                         n.setName(a.getString("shape", "rectangle"));
-                        s.getModel().add(n);
+                        s.addLayer(n);
                         return EditSession.done("id=" + n.getId());
                     }
                 }).param("shape", EditOperation.STRING, "rectangle or ellipse", false)
@@ -845,7 +845,6 @@ public final class EditOperations {
                         pending.ready(new SuccessCallback<SegmentationMask>() {
                                     @Override
                                     public void onSucess(SegmentationMask mask) {
-                                        seg.close();
                                         try {
                                             Image img = Image.createImage(src.getPixels(), src.getWidth(),
                                                     src.getHeight());
@@ -861,6 +860,9 @@ public final class EditOperations {
                                         } catch (RuntimeException err) {
                                             out.error(err);
                                             return;
+                                        } finally {
+                                            // after cutOut: a mask may be backed by the segmenter
+                                            seg.close();
                                         }
                                         out.complete("background removed");
                                     }
@@ -942,7 +944,7 @@ public final class EditOperations {
         double h = a.getNumber("height", w * img.getHeight() / img.getWidth());
         n.setTransform(Matrix.translate(a.getNumber("x", 0), a.getNumber("y", 0))
                 .multiply(Matrix.scale(w / img.getWidth(), h / img.getHeight())));
-        s.getModel().add(n);
+        s.addLayer(n);
         return n.getId();
     }
 

@@ -267,7 +267,7 @@ public final class ImglyCoDesign {
         double sy = session.getDocument().getHeight() / lastImage.getHeight();
         double s = Math.min(sx, sy);
         n.setTransform(com.codename1.art.Matrix.scale(s, s));
-        session.getModel().add(n);
+        session.addLayer(n);
         return n.getId();
     }
 }
