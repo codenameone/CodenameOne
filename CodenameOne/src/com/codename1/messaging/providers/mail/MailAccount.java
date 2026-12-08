@@ -82,7 +82,6 @@ public class MailAccount extends MessagingAccount {
     private final MailServerSettings smtp;
     private final String address;
     private final String displayName;
-    private final Participant self;
     private final Random random = new Random();
     private int pageSize = 50;
     private ImapStore store;
@@ -115,8 +114,6 @@ public class MailAccount extends MessagingAccount {
         this.smtp = smtp;
         this.address = address;
         this.displayName = displayName;
-        self = new Participant(address, displayName == null ? address : displayName);
-        self.setSelf(true);
     }
 
     /// How many of the newest messages a folder listing reads. 50 by default.
@@ -131,17 +128,9 @@ public class MailAccount extends MessagingAccount {
         pageSize = messages;
     }
 
-    /// The account's own participant.
-    ///
-    /// #### Returns
-    ///
-    /// the user, marked as self
-    public Participant getSelf() {
-        return self;
-    }
-
     @Override
     protected void doConnect() throws Exception {
+        setSelf(new Participant(address, displayName == null ? address : displayName));
         store = ImapStore.open(imap);
     }
 
@@ -299,7 +288,7 @@ public class MailAccount extends MessagingAccount {
         Participant from = participant(h.getFrom());
         boolean mine = from != null && address.equalsIgnoreCase(from.getId());
         ConversationMessage out = new ConversationMessage(m.getUid(), conversationId,
-                mine ? self : from, mine ? Direction.OUTGOING : Direction.INCOMING, "");
+                mine ? getSelf() : from, mine ? Direction.OUTGOING : Direction.INCOMING, "");
         out.setSubject(h.getSubject());
         out.setUnread(!m.isSeen());
         out.setFlagged(m.hasFlag("\\Flagged"));
@@ -362,7 +351,7 @@ public class MailAccount extends MessagingAccount {
     private ConversationMessage message(String conversationId, String uid, ReceivedMessage r) {
         Participant from = participant(r.getFrom());
         boolean mine = from != null && address.equalsIgnoreCase(from.getId());
-        ConversationMessage m = new ConversationMessage(uid, conversationId, mine ? self : from,
+        ConversationMessage m = new ConversationMessage(uid, conversationId, mine ? getSelf() : from,
                 mine ? Direction.OUTGOING : Direction.INCOMING, r.getText());
         m.setSubject(r.getSubject());
         m.setHtml(r.getHtml());
@@ -464,7 +453,7 @@ public class MailAccount extends MessagingAccount {
             }
         }
         ConversationMessage m = new ConversationMessage("<" + messageId + ">",
-                conversation == null ? "" : conversation.getId(), self, Direction.OUTGOING,
+                conversation == null ? "" : conversation.getId(), getSelf(), Direction.OUTGOING,
                 draft.getText());
         m.setClientId(draft.getClientId());
         m.setSubject(draft.getSubject());
