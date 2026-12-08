@@ -85,9 +85,26 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private final DocumentListener listener = new DocumentListener() {
         @Override
         public void documentChanged(DocumentModel m, Document before, Document after) {
+            // An undo, a redo or an edit made through the model replaces the text under
+            // the caret without moving it, and the next cut or paste indexed past the end
+            // of a paragraph that had just become shorter.
+            caret = inDocument(caret);
+            anchor = inDocument(anchor);
             relayout();
         }
     };
+
+    // the position kept inside its paragraph's text; one whose paragraph is gone is left for
+    // relayout, which drops it
+    private TextPosition inDocument(TextPosition t) {
+        Paragraph p = t == null ? null : model.findParagraph(t.paragraphId);
+        if (p == null) {
+            return t;
+        }
+        int len = p.text.length();
+        return t.offset >= 0 && t.offset <= len ? t
+                : new TextPosition(p.id, Math.max(0, Math.min(len, t.offset)));
+    }
     private boolean listening;
     private Measurer measurer = new ScreenMeasurer();
     private DocumentLayout layout;
@@ -2314,6 +2331,12 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             inkPoints = null;
             inkAdd(x, y);
             return true;
+        }
+        if (trigger == EditTrigger.LONG_PRESS && isDragEdits()) {
+            // With a mouse, holding the button before moving is still a drag: the touch
+            // handles and their Copy/Cut popup belong to a finger, and showed up on the
+            // desktop whenever the press happened to outlast the long-press delay.
+            trigger = EditTrigger.DRAG;
         }
         touchEdit = trigger != EditTrigger.DRAG;
         shapeDrag = false;

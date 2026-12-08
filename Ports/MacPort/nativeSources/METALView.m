@@ -2815,6 +2815,14 @@ static BOOL cn1PasteBlocked(NSView *view, CN1MacTextInputSession *session) {
     if (action == @selector(selectAll:)) {
         return cn1OwnsSession(self, session) && session.text.length > 0;
     }
+    if ((action == @selector(cut:) || action == @selector(copy:))
+            && session.pureEditor && cn1OwnsSession(self, session)) {
+        // The Java editor owns the selection. Its shadow text is one paragraph, so a
+        // selection across paragraphs reads as empty here, and Cut and Copy were dead
+        // over exactly the selections people make most. A Cut with nothing selected
+        // does nothing on the Java side.
+        return YES;
+    }
     if (action == @selector(cut:) || action == @selector(delete:)) {
         // Editing commands, so they need an editing session. A lightweight
         // selection is a selectable Label -- there is nothing to cut out of it.
@@ -2913,14 +2921,15 @@ static BOOL cn1PasteBlocked(NSView *view, CN1MacTextInputSession *session) {
         CN1MacCopyTextSelection(self.cn1WindowId);
         return;
     }
-    NSRange sel = [self cn1SelectionForEditing];
-    if (sel.length == 0) {
+    if ([CN1MacTextInputSession sharedSession].pureEditor) {
+        // The Java editor owns the selection and the rich clipboard
+        // representations. Asked before the shadow's selection, which covers one
+        // paragraph and so reads as empty for a selection across several.
+        [self cn1SendEditorKeyCommand:12]; // TextInputClient.KEY_COPY
         return;
     }
-    if ([CN1MacTextInputSession sharedSession].pureEditor) {
-        // The Java editor owns rich clipboard representations, not just the
-        // plain-text shadow used by AppKit for IME and selection queries.
-        [self cn1SendEditorKeyCommand:12]; // TextInputClient.KEY_COPY
+    NSRange sel = [self cn1SelectionForEditing];
+    if (sel.length == 0) {
         return;
     }
     NSPasteboard *pb = [NSPasteboard generalPasteboard];
@@ -2934,13 +2943,14 @@ static BOOL cn1PasteBlocked(NSView *view, CN1MacTextInputSession *session) {
     if (cn1CutBlocked(self, [CN1MacTextInputSession sharedSession])) {
         return;
     }
-    NSRange sel = [self cn1SelectionForEditing];
-    if (sel.length == 0) {
-        return;
-    }
     if ([CN1MacTextInputSession sharedSession].pureEditor
             && cn1OwnsSession(self, [CN1MacTextInputSession sharedSession])) {
+        // before the shadow's one-paragraph selection, as in -copy:
         [self cn1SendEditorKeyCommand:13]; // TextInputClient.KEY_CUT
+        return;
+    }
+    NSRange sel = [self cn1SelectionForEditing];
+    if (sel.length == 0) {
         return;
     }
     [self copy:sender];
