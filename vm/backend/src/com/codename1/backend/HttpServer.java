@@ -2729,17 +2729,12 @@ public final class HttpServer {
     /// Whether THIS server runs on virtual threads, which is not the same question as
     /// whether the build supports them.
     ///
-    /// A TLS server does not, however POLL_MODE is set. Tls.readImpl maps
-    /// SSL_ERROR_WANT_READ to a hard error rather than parking, so a TLS descriptor
-    /// has to stay blocking -- and a blocking descriptor on a virtual thread holds
-    /// its host OS thread for the whole read. With one host per core, one idle TLS
-    /// client per core occupies every host and unrelated connections stop being
-    /// served. A thread pool has a worse ceiling and an honest one; virtual threads
-    /// here have a better ceiling that a single slow client removes.
-    ///
-    /// So TLS falls back to the pool until the TLS layer can park. This is decided
-    /// once, here, rather than tested at each use, because half a server in each mode
-    /// is neither.
+    /// TLS servers included. A TLS descriptor is non-blocking for the session's
+    /// life and Tls.readImpl parks on SSL_ERROR_WANT_READ the way a plaintext read
+    /// parks on EAGAIN, so an idle TLS client costs a parked virtual thread, not a
+    /// host. (It once forced the pool, whose ceiling is workerCount open
+    /// websockets; past that nothing was accepted -- the 2026-12-08 BuildCloud
+    /// outage.) Decided once, here, because half a server in each mode is neither.
     private final boolean virtualThreads;
 
     private HttpServer(ServerSocket listener, Reactor reactor, ExecutorService workers,
@@ -2886,7 +2881,12 @@ public final class HttpServer {
         // size was the only variable -- WORKERS=64 segfaulted 2 runs in 6 and
         // WORKERS=4 survived 6 of 6. Throughput was unaffected when it did not
         // crash (265k either way), so this buys robustness rather than speed.
-        boolean useVirtualThreads = VIRTUAL_THREADS && tls == null;
+        // TLS included: Tls.readImpl parks on WANT_READ exactly as a plaintext recv
+        // parks on EAGAIN, so a TLS connection costs a parked virtual thread like
+        // any other. It used to force the pool, and a pool is a hard ceiling: a
+        // websocket holds a worker for its whole life, so a server with as many
+        // open websockets as workers stopped accepting anything at all.
+        boolean useVirtualThreads = VIRTUAL_THREADS;
         // The native virtual thread carries the accepted descriptor and nothing
         // else, so the Java side finds its server through one process-global. A
         // second virtual-thread server would replace it, and every connection the
@@ -2902,12 +2902,6 @@ public final class HttpServer {
                     + "descriptor is all a virtual thread carries, and it cannot say "
                     + "which server to hand it to.");
             useVirtualThreads = false;
-        }
-        if (VIRTUAL_THREADS && tls != null) {
-            System.out.println("TLS is configured, so this server runs on a thread "
-                    + "pool rather than virtual threads: the TLS layer cannot park a "
-                    + "read yet, and a blocking read on a virtual thread holds its "
-                    + "host for the duration.");
         }
         final HttpServer server = new HttpServer(listener, reactor,
                 useVirtualThreads ? null : Executors.newFixedThreadPool(workerCount),
@@ -6875,10 +6869,10 @@ public final class HttpServer {
             // are always already there; a client sending one byte per timeout pins a
             // host and starves every connection scheduled on it.
             //
-            // TLS is the exception, and stays blocking below: Tls.readImpl maps
-            // SSL_ERROR_WANT_READ to a hard error rather than parking, so a
-            // non-blocking descriptor would break TLS reads outright. Giving the TLS
-            // layer a park path is the real fix and is not this change.
+            // A TLS session leaves the descriptor non-blocking in either mode once
+            // the handshake is done (Tls.acceptImpl): its reads and writes wait
+            // outside OpenSSL, parking on a virtual thread and polling against the
+            // socket's own timeouts on a pool worker.
             boolean parking = virtualThreads;
             if (!parking) {
                 ServerSocket.setBlocking(fd, true);
@@ -7206,7 +7200,7 @@ public final class HttpServer {
             // virtual thread costing a stack and nothing else, which is exactly
             // the resource an idle keep-alive connection should cost.
             int linger = virtualThreads ? -1 : KEEPALIVE_LINGER_MILLIS;
-            if (virtualThreads || linger > 0) {
+            if (virtualThreads || linger > 0 || Tls.pending(session) > 0) {
                 boolean more;
                 // BEFORE THE WAIT, not after it. Under virtual threads this parks
                 // until the client sends something, which may be never, and an
@@ -7222,7 +7216,12 @@ public final class HttpServer {
                     // Not on a virtual thread: there fill() reads straight away and
                     // parks only when nothing has arrived, so asking first would be
                     // a syscall per request spent learning what the read learns.
-                    if (!virtualThreads && !ServerSocket.awaitReadable(fd, linger)) {
+                    // Decrypted bytes OpenSSL already holds never make the socket
+                    // readable, so a TLS connection asks the session first: a
+                    // pipelined request in the same record would otherwise wait
+                    // here, or on the poller, until the client sent something else.
+                    if (!virtualThreads && Tls.pending(session) == 0
+                            && !ServerSocket.awaitReadable(fd, linger)) {
                         break;                  // quiet client; the poller can have it
                     }
                     // The request this buffer was parsed from has been ANSWERED,
