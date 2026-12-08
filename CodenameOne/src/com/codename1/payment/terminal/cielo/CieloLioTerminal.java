@@ -42,6 +42,7 @@ import java.io.UnsupportedEncodingException;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import com.codename1.io.JSONWriter;
 
 /// A Cielo LIO terminal, driven by an app that runs on the LIO itself
 /// through the LIO deep link integration.
@@ -188,21 +189,21 @@ public class CieloLioTerminal extends PaymentTerminal {
         String reference = request.getReference() != null ? request.getReference() : newReference();
         String amount = String.valueOf(request.getAmount());
         StringBuilder b = new StringBuilder();
-        b.append("{\"accessToken\":").append(quote(accessToken))
-                .append(",\"clientID\":").append(quote(clientId))
-                .append(",\"reference\":").append(quote(reference))
-                .append(",\"value\":").append(quote(amount));
+        b.append("{\"accessToken\":").append(JSONWriter.toJson(accessToken))
+                .append(",\"clientID\":").append(JSONWriter.toJson(clientId))
+                .append(",\"reference\":").append(JSONWriter.toJson(reference))
+                .append(",\"value\":").append(JSONWriter.toJson(amount));
         if (merchantCode != null) {
-            b.append(",\"merchantCode\":").append(quote(merchantCode));
+            b.append(",\"merchantCode\":").append(JSONWriter.toJson(merchantCode));
         }
         if (paymentCode != null) {
-            b.append(",\"paymentCode\":").append(quote(paymentCode));
+            b.append(",\"paymentCode\":").append(JSONWriter.toJson(paymentCode));
         }
         // Cielo's field table gives unitPrice in cents while one example
         // shows reais; the order total ("value") is in cents either way, so
         // the single item carries the same cents value.
-        b.append(",\"items\":[{\"sku\":").append(quote(reference))
-                .append(",\"name\":").append(quote(reference))
+        b.append(",\"items\":[{\"sku\":").append(JSONWriter.toJson(reference))
+                .append(",\"name\":").append(JSONWriter.toJson(reference))
                 .append(",\"unitPrice\":").append(amount)
                 .append(",\"quantity\":1,\"unitOfMeasure\":\"UNIDADE\"}]}");
         return start("lio://payment", b.toString(), reference, false);
@@ -215,11 +216,11 @@ public class CieloLioTerminal extends PaymentTerminal {
             return failed(new IllegalArgumentException("transactionId"));
         }
         StringBuilder b = new StringBuilder();
-        b.append("{\"id\":").append(quote(parts[0]))
-                .append(",\"clientID\":").append(quote(clientId))
-                .append(",\"accessToken\":").append(quote(accessToken))
-                .append(",\"cieloCode\":").append(quote(parts[1]))
-                .append(",\"authCode\":").append(quote(parts[2]))
+        b.append("{\"id\":").append(JSONWriter.toJson(parts[0]))
+                .append(",\"clientID\":").append(JSONWriter.toJson(clientId))
+                .append(",\"accessToken\":").append(JSONWriter.toJson(accessToken))
+                .append(",\"cieloCode\":").append(JSONWriter.toJson(parts[1]))
+                .append(",\"authCode\":").append(JSONWriter.toJson(parts[2]))
                 .append(",\"value\":").append(parts[3]).append('}');
         return start("lio://payment-reversal", b.toString(), parts[0], true);
     }
@@ -461,27 +462,6 @@ public class CieloLioTerminal extends PaymentTerminal {
         return -1;
     }
 
-    /// A JSON string literal.
-    static String quote(String s) {
-        StringBuilder b = new StringBuilder(s.length() + 2);
-        b.append('"');
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                b.append('\\').append(c);
-            } else if (c < 0x20) {
-                String hex = Integer.toHexString(c);
-                b.append("\\u");
-                for (int k = hex.length(); k < 4; k++) {
-                    b.append('0');
-                }
-                b.append(hex);
-            } else {
-                b.append(c);
-            }
-        }
-        return b.append('"').toString();
-    }
 
     private static String string(Object o) {
         if (o instanceof String) {

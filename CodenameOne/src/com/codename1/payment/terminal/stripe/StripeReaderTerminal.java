@@ -39,6 +39,9 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.number;
+import static com.codename1.payment.terminal.ProviderSupport.asciiUpper;
 
 /// A Stripe smart reader (WisePOS E, S700, S710) on the counter, driven
 /// through Stripe's server-driven integration.
@@ -620,7 +623,7 @@ public class StripeReaderTerminal extends PaymentTerminal {
                 .message(string(refund.get("failure_reason")) != null ? string(refund.get("failure_reason")) : status);
         long amount = number(refund.get("amount"));
         if (amount >= 0) {
-            b.amount(amount, upper(string(refund.get("currency"))));
+            b.amount(amount, asciiUpper(string(refund.get("currency"))));
         }
         Object metadata = refund.get("metadata");
         if (metadata instanceof Map) {
@@ -667,7 +670,7 @@ public class StripeReaderTerminal extends PaymentTerminal {
         if (amount <= 0) {
             amount = number(pi.get("amount"));
         }
-        b.amount(amount, upper(string(pi.get("currency"))));
+        b.amount(amount, asciiUpper(string(pi.get("currency"))));
         Object details = pi.get("amount_details");
         if (details instanceof Map) {
             Object tip = ((Map<?, ?>) details).get("tip");
@@ -748,22 +751,7 @@ public class StripeReaderTerminal extends PaymentTerminal {
         return "Stripe answered HTTP " + status;
     }
 
-    private static long number(Object o) {
-        return o instanceof Number ? ((Number) o).longValue() : -1;
-    }
 
-    /// Upper-cases an ASCII token without consulting the locale.
-    private static String upper(String s) {
-        if (s == null) {
-            return null;
-        }
-        StringBuilder b = new StringBuilder(s.length());
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            b.append(c >= 'a' && c <= 'z' ? (char) (c - ('a' - 'A')) : c);
-        }
-        return b.toString();
-    }
 
     /// Parses a 2xx JSON answer into `ok`; anything else fails `out`.
     private abstract static class JsonCallback implements TerminalTransport.Callback {
@@ -857,9 +845,6 @@ public class StripeReaderTerminal extends PaymentTerminal {
                 .tip(r.getTipAmount()).receipt(r.getReceipt()).reference(reference).build();
     }
 
-    private static String string(Object o) {
-        return o instanceof String ? (String) o : null;
-    }
 
     /// Lower-cases an ASCII token without consulting the locale.
     private static String asciiLower(String s) {

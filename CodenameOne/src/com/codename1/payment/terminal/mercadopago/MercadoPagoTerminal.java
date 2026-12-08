@@ -42,6 +42,13 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+import static com.codename1.payment.terminal.ProviderSupport.idempotencyKey;
+import static com.codename1.payment.terminal.ProviderSupport.parseJson;
+import static com.codename1.payment.terminal.ProviderSupport.fromDecimal;
+import static com.codename1.payment.terminal.ProviderSupport.toDecimal;
 
 /// A Mercado Pago Point terminal, driven through Mercado Pago's Orders API.
 ///
@@ -82,7 +89,6 @@ public class MercadoPagoTerminal extends PaymentTerminal {
     private static final String API = "https://api.mercadopago.com";
     /// Retries of a request whose answer was lost, with the same key.
     private static final int RETRIES = 3;
-    private static int keyCounter;
 
     private final String terminalId;
     private final String accessToken;
@@ -174,16 +180,16 @@ public class MercadoPagoTerminal extends PaymentTerminal {
             out.error(new IllegalStateException("A payment is already in progress on " + terminalId));
             return out;
         }
-        String key = nextKey();
+        String key = idempotencyKey();
         // external_reference is required and limited to 64 characters.
         String reference = request.getReference() != null ? request.getReference() : key;
         final Sale s = new Sale(out, reference);
         s.giveUpAt = System.currentTimeMillis() + maxWait;
         current = s;
-        String body = "{\"type\":\"point\",\"external_reference\":" + quote(reference)
+        String body = "{\"type\":\"point\",\"external_reference\":" + JSONWriter.toJson(reference)
                 + ",\"transactions\":{\"payments\":[{\"amount\":"
-                + quote(decimal(request.getAmount(), request.getCurrency())) + "}]}"
-                + ",\"config\":{\"point\":{\"terminal_id\":" + quote(terminalId) + "}}}";
+                + JSONWriter.toJson(toDecimal(request.getAmount(), request.getCurrency())) + "}]}"
+                + ",\"config\":{\"point\":{\"terminal_id\":" + JSONWriter.toJson(terminalId) + "}}}";
         send("POST", "/v1/orders", body, key, 0, new CreateAnswer(this, s));
         return out;
     }
@@ -221,7 +227,7 @@ public class MercadoPagoTerminal extends PaymentTerminal {
         // the terminal agrees (the header asks for that), and a refusal
         // (409) means it is too late. Either way the next poll reads the
         // outcome.
-        Map<String, String> h = headers(nextKey());
+        Map<String, String> h = headers(idempotencyKey());
         h.put("x-allow-cancelable-status", "at_terminal");
         transport.send("POST", apiBase + "/v1/orders/" + Util.encodeUrl(s.orderId) + "/cancel", h,
                 null, null, TerminalTransport.IGNORE);
@@ -252,7 +258,7 @@ public class MercadoPagoTerminal extends PaymentTerminal {
                         if (s.done) {
                             return;
                         }
-                        Map<String, Object> json = status >= 200 && status < 300 ? parse(body) : null;
+                        Map<String, Object> json = status >= 200 && status < 300 ? parseJson(body) : null;
                         if (json == null || !evaluate(s, json)) {
                             // Keep polling through errors until a final
                             // state or the deadline.
@@ -300,17 +306,17 @@ public class MercadoPagoTerminal extends PaymentTerminal {
                 Map<String, Object> payment = firstPayment(json);
                 String paymentId = payment == null ? null : string(payment.get("id"));
                 String currency = string(json.get("currency"));
-                long paid = payment == null ? -1 : minorUnits(amountString(payment), currency);
+                long paid = payment == null ? -1 : fromDecimal(amountString(payment), currency);
                 String body = null;
                 if (request.getAmount() > 0 && request.getAmount() != paid) {
                     if (paymentId == null) {
                         out.error(new IOException("Mercado Pago answered no payment in order " + orderId));
                         return;
                     }
-                    body = "{\"transactions\":[{\"id\":" + quote(paymentId) + ",\"amount\":"
-                            + quote(decimal(request.getAmount(), request.getCurrency())) + "}]}";
+                    body = "{\"transactions\":[{\"id\":" + JSONWriter.toJson(paymentId) + ",\"amount\":"
+                            + JSONWriter.toJson(toDecimal(request.getAmount(), request.getCurrency())) + "}]}";
                 }
-                send("POST", "/v1/orders/" + Util.encodeUrl(orderId) + "/refund", body, nextKey(), 0,
+                send("POST", "/v1/orders/" + Util.encodeUrl(orderId) + "/refund", body, idempotencyKey(), 0,
                         new RefundAnswer(out, orderId));
             }
 
@@ -369,7 +375,7 @@ public class MercadoPagoTerminal extends PaymentTerminal {
                     @Override
                     public void onResponse(int status, String text) {
                         boolean transientStatus = status == 429 || status >= 500;
-                        Map<String, Object> json = parse(text);
+                        Map<String, Object> json = parseJson(text);
                         if (transientStatus || (json == null && status >= 200 && status < 300)) {
                             if (attempt < RETRIES) {
                                 retry(method, path, body, key, attempt, answer);
@@ -455,7 +461,7 @@ public class MercadoPagoTerminal extends PaymentTerminal {
                 .message(detail != null ? detail : status);
         if (payment != null) {
             String currency = string(order.get("currency"));
-            long minor = minorUnits(amountString(payment), currency);
+            long minor = fromDecimal(amountString(payment), currency);
             if (minor >= 0 && currency != null) {
                 b.amount(minor, currency);
             }
@@ -529,101 +535,18 @@ public class MercadoPagoTerminal extends PaymentTerminal {
         return h;
     }
 
-    /// Digits after the decimal point for a currency. Mercado Pago's
-    /// documentation shows amounts as decimal strings with two digits and
-    /// does not list exceptions; Chilean pesos have no minor unit, so they
-    /// are sent whole and every other currency takes two.
-    private static int decimals(String currency) {
-        return "CLP".equalsIgnoreCase(currency) ? 0 : 2;
-    }
 
-    /// Formats minor units as a decimal string. Package-private for the
-    /// tests.
-    static String decimal(long amount, String currency) {
-        if (decimals(currency) == 0) {
-            return Long.toString(amount);
-        }
-        long abs = Math.abs(amount);
-        long cents = abs % 100;
-        return (amount < 0 ? "-" : "") + abs / 100 + "." + (cents < 10 ? "0" : "") + cents;
-    }
 
-    /// Parses a decimal string to minor units; -1 when unreadable.
-    static long minorUnits(String value, String currency) {
-        if (value == null || value.length() == 0) {
-            return -1;
-        }
-        int d = decimals(currency);
-        int dot = value.indexOf('.');
-        String whole = dot < 0 ? value : value.substring(0, dot);
-        StringBuilder frac = new StringBuilder(dot < 0 ? "" : value.substring(dot + 1));
-        while (frac.length() < d) {
-            frac.append('0');
-        }
-        if (frac.length() > d) {
-            return -1;
-        }
-        try {
-            return Long.parseLong(whole + frac);
-        } catch (NumberFormatException e) {
-            return -1;
-        }
-    }
 
-    /// A key unique to this request: the clock, a counter and a random
-    /// part, so two tills started in the same millisecond differ.
-    private static String nextKey() {
-        keyCounter++;
-        return Long.toString(System.currentTimeMillis(), 36) + "-" + keyCounter + "-"
-                + Long.toString((long) (Math.random() * Long.MAX_VALUE), 36);
-    }
 
-    private static Map<String, Object> parse(String text) {
-        if (text == null || text.length() == 0) {
-            return null;
-        }
-        try {
-            return JSONParser.parseJSON(text);
-        } catch (IOException e) {
-            return null;
-        }
-    }
 
     private static String errorMessage(Map<String, Object> json, int status) {
         String m = json == null ? null : string(json.get("message"));
         return m != null ? m : "Mercado Pago answered HTTP " + status;
     }
 
-    /// A JSON string literal.
-    static String quote(String s) {
-        StringBuilder b = new StringBuilder(s.length() + 2);
-        b.append('"');
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                b.append('\\').append(c);
-            } else if (c < 0x20) {
-                String hex = Integer.toHexString(c);
-                b.append("\\u");
-                for (int k = hex.length(); k < 4; k++) {
-                    b.append('0');
-                }
-                b.append(hex);
-            } else {
-                b.append(c);
-            }
-        }
-        return b.append('"').toString();
-    }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> map(Object o) {
-        return o instanceof Map ? (Map<String, Object>) o : null;
-    }
 
-    private static String string(Object o) {
-        return o instanceof String ? (String) o : null;
-    }
 
     /// One sale's state.
     static final class Sale {

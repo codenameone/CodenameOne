@@ -34,6 +34,9 @@ import java.util.Enumeration;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+import com.codename1.payment.terminal.ProviderSupport;
 
 /// Reads nexo Retailer answers.
 ///
@@ -135,32 +138,7 @@ public final class NexoResponse {
         return (List<Object>) o;
     }
 
-    /// The value as a node, or null.
-    ///
-    /// #### Parameters
-    ///
-    /// - `o`: a tree value
-    ///
-    /// #### Returns
-    ///
-    /// the node, or null when it is not one
-    @SuppressWarnings("unchecked")
-    public static Map<String, Object> map(Object o) {
-        return o instanceof Map ? (Map<String, Object>) o : null;
-    }
 
-    /// The value as a string, or null.
-    ///
-    /// #### Parameters
-    ///
-    /// - `o`: a tree value
-    ///
-    /// #### Returns
-    ///
-    /// the string, or null when it is not one
-    public static String string(Object o) {
-        return o instanceof String ? (String) o : null;
-    }
 
     /// Walks down a path of node names.
     ///
@@ -198,12 +176,12 @@ public final class NexoResponse {
     public static long amount(Object amount, String currency) {
         if (amount instanceof String) {
             try {
-                return NexoMessages.minorUnits(Double.valueOf(Double.parseDouble((String) amount)), currency);
+                return ProviderSupport.minorUnits(Double.valueOf(Double.parseDouble((String) amount)), currency);
             } catch (NumberFormatException e) {
                 return -1;
             }
         }
-        return NexoMessages.minorUnits(amount, currency);
+        return ProviderSupport.minorUnits(amount, currency);
     }
 
     /// Maps a failed `Response` to a status. The terminal's own condition

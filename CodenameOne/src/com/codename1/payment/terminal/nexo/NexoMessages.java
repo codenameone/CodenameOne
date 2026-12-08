@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
+import com.codename1.io.JSONWriter;
 
 /// Builds nexo Retailer requests.
 ///
@@ -124,7 +125,7 @@ public final class NexoMessages {
                     b.append(',');
                 }
                 first = false;
-                b.append(quote(String.valueOf(e.getKey()))).append(':');
+                b.append(JSONWriter.toJson(String.valueOf(e.getKey()))).append(':');
                 appendJson(b, e.getValue());
             }
             b.append('}');
@@ -140,7 +141,7 @@ public final class NexoMessages {
             }
             b.append(']');
         } else {
-            b.append(quote(String.valueOf(value)));
+            b.append(JSONWriter.toJson(String.valueOf(value)));
         }
     }
 
@@ -254,10 +255,10 @@ public final class NexoMessages {
     /// `"MessageHeader":{...}`
     public static String jsonHeader(String protocolVersion, String category, String saleId, String serviceId,
             String poiId) {
-        return "\"MessageHeader\":{\"ProtocolVersion\":" + quote(protocolVersion) + ",\"MessageClass\":\"Service\","
-                + "\"MessageCategory\":" + quote(category) + ",\"MessageType\":\"Request\","
-                + "\"SaleID\":" + quote(saleId) + ",\"ServiceID\":" + quote(serviceId)
-                + ",\"POIID\":" + quote(poiId) + "}";
+        return "\"MessageHeader\":{\"ProtocolVersion\":" + JSONWriter.toJson(protocolVersion) + ",\"MessageClass\":\"Service\","
+                + "\"MessageCategory\":" + JSONWriter.toJson(category) + ",\"MessageType\":\"Request\","
+                + "\"SaleID\":" + JSONWriter.toJson(saleId) + ",\"ServiceID\":" + JSONWriter.toJson(serviceId)
+                + ",\"POIID\":" + JSONWriter.toJson(poiId) + "}";
     }
 
     /// A JSON `SaleData` member stamped with the current time.
@@ -272,9 +273,9 @@ public final class NexoMessages {
     ///
     /// `"SaleData":{...}`
     public static String jsonSaleData(String reference, String acquirerData) {
-        return "\"SaleData\":{\"SaleTransactionID\":{\"TransactionID\":" + quote(reference)
-                + ",\"TimeStamp\":" + quote(timestamp()) + "}"
-                + (acquirerData.length() > 0 ? ",\"SaleToAcquirerData\":" + quote(acquirerData) : "")
+        return "\"SaleData\":{\"SaleTransactionID\":{\"TransactionID\":" + JSONWriter.toJson(reference)
+                + ",\"TimeStamp\":" + JSONWriter.toJson(timestamp()) + "}"
+                + (acquirerData.length() > 0 ? ",\"SaleToAcquirerData\":" + JSONWriter.toJson(acquirerData) : "")
                 + "}";
     }
 
@@ -296,9 +297,9 @@ public final class NexoMessages {
     /// `"OriginalPOITransaction":{...}`
     public static String jsonOriginalTransaction(String saleId, String poiId, String transactionId,
             String timeStamp) {
-        return "\"OriginalPOITransaction\":{\"SaleID\":" + quote(saleId) + ",\"POIID\":" + quote(poiId)
-                + ",\"POITransactionID\":{\"TransactionID\":" + quote(transactionId)
-                + ",\"TimeStamp\":" + quote(timeStamp) + "}}";
+        return "\"OriginalPOITransaction\":{\"SaleID\":" + JSONWriter.toJson(saleId) + ",\"POIID\":" + JSONWriter.toJson(poiId)
+                + ",\"POITransactionID\":{\"TransactionID\":" + JSONWriter.toJson(transactionId)
+                + ",\"TimeStamp\":" + JSONWriter.toJson(timeStamp) + "}}";
     }
 
     /// A JSON `MessageReference` member pointing at an earlier request.
@@ -315,89 +316,13 @@ public final class NexoMessages {
     ///
     /// `"MessageReference":{...}`
     public static String jsonMessageReference(String category, String saleId, String serviceId) {
-        return "\"MessageReference\":{\"MessageCategory\":" + quote(category) + ",\"SaleID\":" + quote(saleId)
-                + ",\"ServiceID\":" + quote(serviceId) + "}";
+        return "\"MessageReference\":{\"MessageCategory\":" + JSONWriter.toJson(category) + ",\"SaleID\":" + JSONWriter.toJson(saleId)
+                + ",\"ServiceID\":" + JSONWriter.toJson(serviceId) + "}";
     }
 
-    /// Reads a decimal amount given as a JSON number as minor units. For
-    /// dialects that send amounts as text use [NexoResponse#amount(Object, String)].
-    ///
-    /// #### Parameters
-    ///
-    /// - `amount`: the amount as the message carried it
-    ///
-    /// - `currency`: the ISO 4217 code
-    ///
-    /// #### Returns
-    ///
-    /// the amount in minor units, or -1 when absent or not a number
-    public static long minorUnits(Object amount, String currency) {
-        if (!(amount instanceof Number) || currency == null) {
-            return -1;
-        }
-        int exponent = exponent(currency);
-        double scale = exponent == 0 ? 1 : exponent == 3 ? 1000 : 100;
-        double v = ((Number) amount).doubleValue() * scale;
-        return (long) Math.floor(v + 0.5);
-    }
 
-    /// Formats a minor-unit amount as the decimal nexo expects, by the
-    /// currency's ISO 4217 exponent.
-    ///
-    /// #### Parameters
-    ///
-    /// - `minor`: the amount in minor units
-    ///
-    /// - `currency`: the ISO 4217 code
-    ///
-    /// #### Returns
-    ///
-    /// the decimal text, such as 10.50
-    public static String majorUnits(long minor, String currency) {
-        int exponent = exponent(currency);
-        if (exponent == 0) {
-            return Long.toString(minor);
-        }
-        long div = exponent == 3 ? 1000L : 100L;
-        String frac = Long.toString(minor % div);
-        while (frac.length() < exponent) {
-            frac = "0" + frac;
-        }
-        return (minor / div) + "." + frac;
-    }
 
-    private static int exponent(String currency) {
-        String c = upperCurrency(currency);
-        String zero = ",BIF,CLP,DJF,GNF,ISK,JPY,KMF,KRW,PYG,RWF,UGX,UYI,VND,VUV,XAF,XOF,XPF,";
-        String three = ",BHD,IQD,JOD,KWD,LYD,OMR,TND,";
-        if (zero.indexOf("," + c + ",") >= 0) {
-            return 0;
-        }
-        if (three.indexOf("," + c + ",") >= 0) {
-            return 3;
-        }
-        return 2;
-    }
 
-    /// The currency code folded to upper case by hand (locale independent).
-    ///
-    /// #### Parameters
-    ///
-    /// - `currency`: an ISO 4217 code in any case
-    ///
-    /// #### Returns
-    ///
-    /// the upper-case code
-    public static String upperCurrency(String currency) {
-        // Folded by hand: toUpperCase() is locale sensitive, and a Turkish
-        // device would turn the i of an ISO code into a dotted capital.
-        StringBuilder u = new StringBuilder(currency.length());
-        for (int i = 0; i < currency.length(); i++) {
-            char ch = currency.charAt(i);
-            u.append(ch >= 'a' && ch <= 'z' ? (char) (ch - ('a' - 'A')) : ch);
-        }
-        return u.toString();
-    }
 
     /// A ServiceID: at most ten characters and unique per sale within a
     /// day. The low digits of the clock plus a counter satisfy both.
@@ -437,33 +362,5 @@ public final class NexoMessages {
         return s;
     }
 
-    /// A JSON string literal.
-    ///
-    /// #### Parameters
-    ///
-    /// - `s`: the text
-    ///
-    /// #### Returns
-    ///
-    /// the quoted, escaped literal
-    public static String quote(String s) {
-        StringBuilder b = new StringBuilder(s.length() + 2);
-        b.append('"');
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                b.append('\\').append(c);
-            } else if (c < 0x20) {
-                String hex = Integer.toHexString(c);
-                b.append("\\u");
-                for (int k = hex.length(); k < 4; k++) {
-                    b.append('0');
-                }
-                b.append(hex);
-            } else {
-                b.append(c);
-            }
-        }
-        return b.append('"').toString();
-    }
+
 }

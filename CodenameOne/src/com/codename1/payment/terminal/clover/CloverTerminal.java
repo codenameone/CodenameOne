@@ -40,6 +40,11 @@ import com.codename1.util.AsyncResource;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+import static com.codename1.payment.terminal.ProviderSupport.idempotencyKey;
+import static com.codename1.payment.terminal.ProviderSupport.parseJson;
 
 /// A Clover Flex, Mini or Compact, driven through Clover's REST Pay Display
 /// API.
@@ -83,7 +88,6 @@ import java.util.Map;
 /// production goes through [#setApiBase(String)].
 public class CloverTerminal extends PaymentTerminal {
     private static final String SANDBOX = "https://apisandbox.dev.clover.com/connect";
-    private static int keyCounter;
 
     private final String deviceId;
     private final String posId;
@@ -174,7 +178,7 @@ public class CloverTerminal extends PaymentTerminal {
         current = s;
         StringBuilder body = new StringBuilder();
         body.append("{\"amount\":").append(request.getAmount())
-                .append(",\"externalPaymentId\":").append(quote(s.externalId));
+                .append(",\"externalPaymentId\":").append(JSONWriter.toJson(s.externalId));
         if (request.isPreAuthorization()) {
             body.append(",\"capture\":false,\"final\":false");
         } else if (request.getTipAmount() > 0) {
@@ -193,7 +197,7 @@ public class CloverTerminal extends PaymentTerminal {
                                     .reference(s.reference).message("Canceled").build());
                             return;
                         }
-                        Map<String, Object> json = parse(text);
+                        Map<String, Object> json = parseJson(text);
                         if (status == 200) {
                             TerminalResult r = json == null ? null
                                     : paymentResult(map(json.get("payment")), s.reference);
@@ -232,7 +236,7 @@ public class CloverTerminal extends PaymentTerminal {
                 null, null, new TerminalTransport.Callback() {
                     @Override
                     public void onResponse(int status, String text) {
-                        Map<String, Object> json = status == 200 ? parse(text) : null;
+                        Map<String, Object> json = status == 200 ? parseJson(text) : null;
                         TerminalResult r = json == null ? null : paymentResult(map(json.get("payment")), s.reference);
                         if (r != null) {
                             finish(s, r);
@@ -306,7 +310,7 @@ public class CloverTerminal extends PaymentTerminal {
                 null, null, new TerminalTransport.Callback() {
                     @Override
                     public void onResponse(int status, String text) {
-                        Map<String, Object> json = parse(text);
+                        Map<String, Object> json = parseJson(text);
                         TerminalResult r = status == 200 && json != null
                                 ? paymentResult(map(json.get("payment")), null) : null;
                         if (r != null) {
@@ -333,7 +337,7 @@ public class CloverTerminal extends PaymentTerminal {
                 new TerminalTransport.Callback() {
                     @Override
                     public void onResponse(int status, String text) {
-                        Map<String, Object> json = parse(text);
+                        Map<String, Object> json = parseJson(text);
                         if (status == 200 && json != null) {
                             TerminalResult r = answer(kind, json, paymentId);
                             if (r == null) {
@@ -494,7 +498,7 @@ public class CloverTerminal extends PaymentTerminal {
         h.put("X-Clover-Device-Id", deviceId);
         h.put("X-POS-Id", posId);
         if (idempotent) {
-            h.put("Idempotency-Key", nextKey());
+            h.put("Idempotency-Key", idempotencyKey());
         }
         return h;
     }
@@ -510,64 +514,18 @@ public class CloverTerminal extends PaymentTerminal {
         if (id != null && id.length() > 0 && id.length() <= 32) {
             return id;
         }
-        return nextKey();
+        return idempotencyKey();
     }
 
-    /// A unique alphanumeric key of at least 13 characters, as Clover's
-    /// idempotency guide asks: the clock, a counter and a random part.
-    static String nextKey() {
-        keyCounter++;
-        String k = Long.toString(System.currentTimeMillis(), 36) + keyCounter
-                + Long.toString((long) (Math.random() * Long.MAX_VALUE), 36);
-        return k.length() > 32 ? k.substring(0, 32) : k;
-    }
 
-    private static Map<String, Object> parse(String text) {
-        if (text == null || text.length() == 0) {
-            return null;
-        }
-        try {
-            return JSONParser.parseJSON(text);
-        } catch (IOException e) {
-            return null;
-        }
-    }
 
     private static String errorMessage(Map<String, Object> json, int status) {
         String m = json == null ? null : string(json.get("message"));
         return m != null ? m : "Clover answered HTTP " + status;
     }
 
-    /// A JSON string literal.
-    static String quote(String s) {
-        StringBuilder b = new StringBuilder(s.length() + 2);
-        b.append('"');
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                b.append('\\').append(c);
-            } else if (c < 0x20) {
-                String hex = Integer.toHexString(c);
-                b.append("\\u");
-                for (int k = hex.length(); k < 4; k++) {
-                    b.append('0');
-                }
-                b.append(hex);
-            } else {
-                b.append(c);
-            }
-        }
-        return b.append('"').toString();
-    }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> map(Object o) {
-        return o instanceof Map ? (Map<String, Object>) o : null;
-    }
 
-    private static String string(Object o) {
-        return o instanceof String ? (String) o : null;
-    }
 
     /// The follow-up calls on a payment. Package-private for the tests.
     enum Kind {

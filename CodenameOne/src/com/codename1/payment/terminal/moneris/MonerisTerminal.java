@@ -44,6 +44,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.number;
+import static com.codename1.payment.terminal.ProviderSupport.parseJson;
 
 /// A Moneris Go terminal, driven through the Moneris Go Cloud API (version
 /// 3.0).
@@ -203,9 +206,9 @@ public class MonerisTerminal extends PaymentTerminal {
         }
         String orderId = request.getReference() != null ? request.getReference() : newId();
         StringBuilder item = item(request.isPreAuthorization() ? "preAuthorization" : "purchase", orderId);
-        item.append(",\"totalAmount\":").append(quote(String.valueOf(request.getAmount())));
+        item.append(",\"totalAmount\":").append(JSONWriter.toJson(String.valueOf(request.getAmount())));
         if (request.getTipAmount() > 0) {
-            item.append(",\"tipAmount\":").append(quote(String.valueOf(request.getTipAmount())));
+            item.append(",\"tipAmount\":").append(JSONWriter.toJson(String.valueOf(request.getTipAmount())));
         }
         return run(orderId, item, request.getReference());
     }
@@ -217,8 +220,8 @@ public class MonerisTerminal extends PaymentTerminal {
             return failed(new IllegalArgumentException("transactionId"));
         }
         StringBuilder item = item("completion", ids[0]);
-        item.append(",\"transactionId\":").append(quote(ids[1]))
-                .append(",\"totalAmount\":").append(quote(String.valueOf(amount)));
+        item.append(",\"transactionId\":").append(JSONWriter.toJson(ids[1]))
+                .append(",\"totalAmount\":").append(JSONWriter.toJson(String.valueOf(amount)));
         return run(ids[0], item, null);
     }
 
@@ -229,7 +232,7 @@ public class MonerisTerminal extends PaymentTerminal {
             return failed(new IllegalArgumentException("transactionId"));
         }
         StringBuilder item = item("void", ids[0]);
-        item.append(",\"transactionId\":").append(quote(ids[1]));
+        item.append(",\"transactionId\":").append(JSONWriter.toJson(ids[1]));
         return run(ids[0], item, null);
     }
 
@@ -243,7 +246,7 @@ public class MonerisTerminal extends PaymentTerminal {
         }
         String orderId = request.getReference() != null ? request.getReference() : newId();
         StringBuilder item = item("independentRefund", orderId);
-        item.append(",\"totalAmount\":").append(quote(String.valueOf(request.getAmount())));
+        item.append(",\"totalAmount\":").append(JSONWriter.toJson(String.valueOf(request.getAmount())));
         return run(orderId, item, request.getReference());
     }
 
@@ -256,10 +259,10 @@ public class MonerisTerminal extends PaymentTerminal {
 
     private StringBuilder item(String action, String orderId) {
         StringBuilder b = new StringBuilder();
-        b.append("{\"orderId\":").append(quote(orderId))
-                .append(",\"idempotencyKey\":").append(quote(newId()))
-                .append(",\"terminalId\":").append(quote(terminalId))
-                .append(",\"action\":").append(quote(action));
+        b.append("{\"orderId\":").append(JSONWriter.toJson(orderId))
+                .append(",\"idempotencyKey\":").append(JSONWriter.toJson(newId()))
+                .append(",\"terminalId\":").append(JSONWriter.toJson(terminalId))
+                .append(",\"action\":").append(JSONWriter.toJson(action));
         return b;
     }
 
@@ -267,13 +270,13 @@ public class MonerisTerminal extends PaymentTerminal {
         StringBuilder b = new StringBuilder();
         b.append("{\"apiVersion\":\"3.0\"");
         if (apiToken != null) {
-            b.append(",\"apiToken\":").append(quote(apiToken));
+            b.append(",\"apiToken\":").append(JSONWriter.toJson(apiToken));
         }
-        b.append(",\"storeId\":").append(quote(storeId))
-                .append(",\"istConfigCode\":").append(quote(istConfigCode))
+        b.append(",\"storeId\":").append(JSONWriter.toJson(storeId))
+                .append(",\"istConfigCode\":").append(JSONWriter.toJson(istConfigCode))
                 .append(",\"polling\":\"true\"")
-                .append(",\"dataId\":").append(quote(newId()))
-                .append(",\"dataTimestamp\":").append(quote(timestamp()))
+                .append(",\"dataId\":").append(JSONWriter.toJson(newId()))
+                .append(",\"dataTimestamp\":").append(JSONWriter.toJson(timestamp()))
                 .append(",\"data\":{\"request\":[").append(item).append("}]}}");
         return b.toString();
     }
@@ -302,7 +305,7 @@ public class MonerisTerminal extends PaymentTerminal {
                             lost(op, body, attempt, new IOException("Moneris answered HTTP " + status));
                             return;
                         }
-                        accepted(op, attempt, status, parse(text));
+                        accepted(op, attempt, status, parseJson(text));
                     }
 
                     @Override
@@ -381,7 +384,7 @@ public class MonerisTerminal extends PaymentTerminal {
                         if (op.done) {
                             return;
                         }
-                        Map<String, Object> json = status == 200 ? parse(text) : null;
+                        Map<String, Object> json = status == 200 ? parseJson(text) : null;
                         Map<String, Object> r = json == null ? null : response(json);
                         if (r != null && "true".equals(string(r.get("completed")))) {
                             complete(op, r, json);
@@ -588,55 +591,8 @@ public class MonerisTerminal extends PaymentTerminal {
         op.out.error(t);
     }
 
-    private static Map<String, Object> parse(String text) {
-        if (text == null || text.length() == 0) {
-            return null;
-        }
-        try {
-            return JSONParser.parseJSON(text);
-        } catch (IOException e) {
-            return null;
-        }
-    }
 
-    /// Moneris sends amounts as strings of cents; -1 when absent or not a number.
-    private static long number(Object o) {
-        if (o instanceof Number) {
-            return ((Number) o).longValue();
-        }
-        if (!(o instanceof String) || ((String) o).length() == 0 || ((String) o).length() > 18) {
-            return -1;
-        }
-        String s = (String) o;
-        for (int i = 0; i < s.length(); i++) {
-            if (s.charAt(i) < '0' || s.charAt(i) > '9') {
-                return -1;
-            }
-        }
-        return Long.parseLong(s);
-    }
 
-    /// A JSON string literal.
-    static String quote(String s) {
-        StringBuilder b = new StringBuilder(s.length() + 2);
-        b.append('"');
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                b.append('\\').append(c);
-            } else if (c < 0x20) {
-                String hex = Integer.toHexString(c);
-                b.append("\\u");
-                for (int k = hex.length(); k < 4; k++) {
-                    b.append('0');
-                }
-                b.append(hex);
-            } else {
-                b.append(c);
-            }
-        }
-        return b.append('"').toString();
-    }
 
     private static String string(Object o) {
         if (o instanceof String) {

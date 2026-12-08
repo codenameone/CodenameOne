@@ -41,6 +41,10 @@ import com.codename1.util.AsyncResource;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+import static com.codename1.payment.terminal.ProviderSupport.asciiUpper;
 
 /// A SumUp Solo reader, driven through SumUp's Cloud API.
 ///
@@ -230,27 +234,27 @@ public class SumUpTerminal extends PaymentTerminal {
             return out;
         }
         Checkout c = new Checkout(out, request.getReference(), request.getAmount(),
-                upper(request.getCurrency()));
+                asciiUpper(request.getCurrency()));
         c.giveUpAt = System.currentTimeMillis() + maxWait;
         current = c;
         StringBuilder body = new StringBuilder();
-        body.append("{\"total_amount\":{\"currency\":").append(quote(c.currency))
+        body.append("{\"total_amount\":{\"currency\":").append(JSONWriter.toJson(c.currency))
                 .append(",\"value\":").append(request.getAmount()).append('}');
         if (request.getReference() != null) {
-            body.append(",\"description\":").append(quote(request.getReference()));
+            body.append(",\"description\":").append(JSONWriter.toJson(request.getReference()));
         }
         if (returnUrl != null) {
-            body.append(",\"return_url\":").append(quote(returnUrl));
+            body.append(",\"return_url\":").append(JSONWriter.toJson(returnUrl));
         }
         if (request.isAskForTip()) {
             body.append(",\"tip_rates\":[").append(tipRates[0]).append(',').append(tipRates[1]).append(',')
                     .append(tipRates[2]).append(']');
         }
         if (affiliateAppId != null && affiliateKey != null) {
-            body.append(",\"affiliate\":{\"app_id\":").append(quote(affiliateAppId))
-                    .append(",\"key\":").append(quote(affiliateKey));
+            body.append(",\"affiliate\":{\"app_id\":").append(JSONWriter.toJson(affiliateAppId))
+                    .append(",\"key\":").append(JSONWriter.toJson(affiliateKey));
             if (request.getReference() != null) {
-                body.append(",\"foreign_transaction_id\":").append(quote(request.getReference()));
+                body.append(",\"foreign_transaction_id\":").append(JSONWriter.toJson(request.getReference()));
             }
             body.append('}');
         }
@@ -436,7 +440,7 @@ public class SumUpTerminal extends PaymentTerminal {
         String txn = request.getOriginalTransactionId();
         send("POST", "/v1.0" + merchantPath() + "/payments/" + Util.encodeUrl(txn) + "/refunds",
                 "{\"amount\":" + request.getAmount() + "}", 0,
-                new RefundAnswer(out, txn, request.getAmount(), upper(request.getCurrency())));
+                new RefundAnswer(out, txn, request.getAmount(), asciiUpper(request.getCurrency())));
         return out;
     }
 
@@ -591,46 +595,9 @@ public class SumUpTerminal extends PaymentTerminal {
         return "SumUp answered HTTP " + status;
     }
 
-    /// A JSON string literal.
-    static String quote(String s) {
-        StringBuilder b = new StringBuilder(s.length() + 2);
-        b.append('"');
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                b.append('\\').append(c);
-            } else if (c < 0x20) {
-                String hex = Integer.toHexString(c);
-                b.append("\\u");
-                for (int k = hex.length(); k < 4; k++) {
-                    b.append('0');
-                }
-                b.append(hex);
-            } else {
-                b.append(c);
-            }
-        }
-        return b.append('"').toString();
-    }
 
-    /// Upper-cases an ASCII token without consulting the locale.
-    private static String upper(String s) {
-        StringBuilder b = new StringBuilder(s.length());
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            b.append(c >= 'a' && c <= 'z' ? (char) (c - ('a' - 'A')) : c);
-        }
-        return b.toString();
-    }
 
-    @SuppressWarnings("unchecked")
-    static Map<String, Object> map(Object o) {
-        return o instanceof Map ? (Map<String, Object>) o : null;
-    }
 
-    static String string(Object o) {
-        return o instanceof String ? (String) o : null;
-    }
 
     /// One checkout's state. Package-private for the tests.
     static final class Checkout {

@@ -34,6 +34,7 @@ import com.codename1.util.Base64;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.util.Map;
+import com.codename1.io.JSONWriter;
 
 /// Any Adyen payment terminal, reached directly over the shop's network
 /// with Adyen's local Terminal API -- no internet round trip, so a sale
@@ -127,12 +128,12 @@ public class AdyenLocalTerminal extends AdyenCloudTerminal {
         byte[] mac = Hmac.sha256(hmacKey, plain);
         Map<String, Object> root = JSONParser.parseJSON(message);
         String category = root.containsKey("SaleToPOIResponse") ? "SaleToPOIResponse" : "SaleToPOIRequest";
-        return "{" + quote(category) + ":{\"MessageHeader\":" + headerOf(message)
-                + ",\"NexoBlob\":" + quote(Base64.encodeNoNewline(cipher))
-                + ",\"SecurityTrailer\":{\"AdyenCryptoVersion\":1,\"KeyIdentifier\":" + quote(keyIdentifier)
+        return "{" + JSONWriter.toJson(category) + ":{\"MessageHeader\":" + headerOf(message)
+                + ",\"NexoBlob\":" + JSONWriter.toJson(Base64.encodeNoNewline(cipher))
+                + ",\"SecurityTrailer\":{\"AdyenCryptoVersion\":1,\"KeyIdentifier\":" + JSONWriter.toJson(keyIdentifier)
                 + ",\"KeyVersion\":" + keyVersion
-                + ",\"Nonce\":" + quote(Base64.encodeNoNewline(nonce))
-                + ",\"Hmac\":" + quote(Base64.encodeNoNewline(mac)) + "}}}";
+                + ",\"Nonce\":" + JSONWriter.toJson(Base64.encodeNoNewline(nonce))
+                + ",\"Hmac\":" + JSONWriter.toJson(Base64.encodeNoNewline(mac)) + "}}}";
     }
 
     /// Decrypts and authenticates one message; throws when the HMAC does not

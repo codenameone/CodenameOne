@@ -41,6 +41,11 @@ import com.codename1.util.AsyncResource;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+import static com.codename1.payment.terminal.ProviderSupport.idempotencyKey;
+import static com.codename1.payment.terminal.ProviderSupport.asciiUpper;
 
 /// A Dojo card machine, driven through Dojo's Pay at Counter API.
 ///
@@ -90,7 +95,6 @@ public class DojoTerminal extends PaymentTerminal {
     private static final String VERSION = "2024-02-05";
     /// Retries of a request whose answer was lost, where repeating it is safe.
     private static final int RETRIES = 3;
-    private static int keyCounter;
 
     private final String terminalId;
     private final String secretKey;
@@ -198,9 +202,9 @@ public class DojoTerminal extends PaymentTerminal {
         s.giveUpAt = System.currentTimeMillis() + maxWait;
         current = s;
         // Dojo requires a reference on every payment intent.
-        String reference = request.getReference() != null ? request.getReference() : nextKey();
+        String reference = request.getReference() != null ? request.getReference() : idempotencyKey();
         String body = "{\"amount\":" + money(request.getAmount(), request.getCurrency())
-                + ",\"reference\":" + quote(reference)
+                + ",\"reference\":" + JSONWriter.toJson(reference)
                 + ",\"captureMode\":\"" + (request.isPreAuthorization() ? "Manual" : "Auto") + "\"}";
         // A payment intent moves no money by itself, so creating one may be
         // repeated, and losing it for good is a plain error.
@@ -220,8 +224,8 @@ public class DojoTerminal extends PaymentTerminal {
                     .reference(s.reference).build());
             return;
         }
-        String body = "{\"terminalId\":" + quote(terminalId) + ",\"details\":{\"sale\":{\"paymentIntentId\":"
-                + quote(id) + "},\"sessionType\":\"Sale\"}}";
+        String body = "{\"terminalId\":" + JSONWriter.toJson(terminalId) + ",\"details\":{\"sale\":{\"paymentIntentId\":"
+                + JSONWriter.toJson(id) + "},\"sessionType\":\"Sale\"}}";
         send("POST", "/terminal-sessions", body, null, 0, new SessionAnswer(this, s));
     }
 
@@ -385,11 +389,11 @@ public class DojoTerminal extends PaymentTerminal {
         StringBuilder body = new StringBuilder();
         body.append("{\"amount\":").append(request.getAmount());
         if (request.getReference() != null) {
-            body.append(",\"refundReason\":").append(quote(request.getReference()));
+            body.append(",\"refundReason\":").append(JSONWriter.toJson(request.getReference()));
         }
         body.append('}');
-        return intentCall("/payment-intents/" + Util.encodeUrl(id) + "/refunds", body.toString(), nextKey(), id,
-                request.getAmount(), upper(request.getCurrency()));
+        return intentCall("/payment-intents/" + Util.encodeUrl(id) + "/refunds", body.toString(), idempotencyKey(), id,
+                request.getAmount(), asciiUpper(request.getCurrency()));
     }
 
     @Override
@@ -538,16 +542,9 @@ public class DojoTerminal extends PaymentTerminal {
     }
 
     private static String money(long amount, String currency) {
-        return "{\"value\":" + amount + ",\"currencyCode\":" + quote(upper(currency)) + "}";
+        return "{\"value\":" + amount + ",\"currencyCode\":" + JSONWriter.toJson(asciiUpper(currency)) + "}";
     }
 
-    /// A key unique to this request: the clock, a counter and a random
-    /// part, so two tills started in the same millisecond differ.
-    private static String nextKey() {
-        keyCounter++;
-        return Long.toString(System.currentTimeMillis(), 36) + "-" + keyCounter + "-"
-                + Long.toString((long) (Math.random() * Long.MAX_VALUE), 36);
-    }
 
     /// Dojo's error bodies are not specified for these endpoints, so the
     /// common fields are tried before the HTTP status.
@@ -561,46 +558,9 @@ public class DojoTerminal extends PaymentTerminal {
         return "Dojo answered HTTP " + status;
     }
 
-    /// A JSON string literal.
-    static String quote(String s) {
-        StringBuilder b = new StringBuilder(s.length() + 2);
-        b.append('"');
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                b.append('\\').append(c);
-            } else if (c < 0x20) {
-                String hex = Integer.toHexString(c);
-                b.append("\\u");
-                for (int k = hex.length(); k < 4; k++) {
-                    b.append('0');
-                }
-                b.append(hex);
-            } else {
-                b.append(c);
-            }
-        }
-        return b.append('"').toString();
-    }
 
-    /// Upper-cases an ASCII token without consulting the locale.
-    private static String upper(String s) {
-        StringBuilder b = new StringBuilder(s.length());
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            b.append(c >= 'a' && c <= 'z' ? (char) (c - ('a' - 'A')) : c);
-        }
-        return b.toString();
-    }
 
-    @SuppressWarnings("unchecked")
-    static Map<String, Object> map(Object o) {
-        return o instanceof Map ? (Map<String, Object>) o : null;
-    }
 
-    static String string(Object o) {
-        return o instanceof String ? (String) o : null;
-    }
 
     /// One sale's state. Package-private for the tests.
     static final class Sale {

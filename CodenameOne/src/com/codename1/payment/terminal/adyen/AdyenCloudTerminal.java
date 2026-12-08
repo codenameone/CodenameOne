@@ -42,6 +42,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+import static com.codename1.payment.terminal.ProviderSupport.minorUnits;
+import static com.codename1.payment.terminal.ProviderSupport.toDecimal;
 
 /// Any Adyen payment terminal, through Adyen's cloud Terminal API.
 ///
@@ -184,14 +189,14 @@ public class AdyenCloudTerminal extends PaymentTerminal {
             acquirer.append(acquirer.length() > 0 ? "&" : "").append("tenderOption=AskGratuity");
         }
         StringBuilder amounts = new StringBuilder();
-        amounts.append("{\"Currency\":").append(quote(request.getCurrency()))
-                .append(",\"RequestedAmount\":").append(majorUnits(request.getAmount(), request.getCurrency()));
+        amounts.append("{\"Currency\":").append(JSONWriter.toJson(request.getCurrency()))
+                .append(",\"RequestedAmount\":").append(toDecimal(request.getAmount(), request.getCurrency()));
         if (request.getTipAmount() > 0) {
-            amounts.append(",\"TipAmount\":").append(majorUnits(request.getTipAmount(), request.getCurrency()));
+            amounts.append(",\"TipAmount\":").append(toDecimal(request.getTipAmount(), request.getCurrency()));
         }
         if (request.getCashbackAmount() > 0) {
             amounts.append(",\"CashBackAmount\":")
-                    .append(majorUnits(request.getCashbackAmount(), request.getCurrency()));
+                    .append(toDecimal(request.getCashbackAmount(), request.getCurrency()));
         }
         amounts.append('}');
         String body = "\"PaymentRequest\":{" + saleData(reference, acquirer.toString()) + ","
@@ -207,12 +212,12 @@ public class AdyenCloudTerminal extends PaymentTerminal {
             // A referenced refund is a reversal with an amount; it needs no card.
             String body = "\"ReversalRequest\":{" + original(request.getOriginalTransactionId()) + ","
                     + "\"ReversalReason\":\"MerchantCancel\",\"ReversedAmount\":"
-                    + majorUnits(request.getAmount(), request.getCurrency()) + "}";
+                    + toDecimal(request.getAmount(), request.getCurrency()) + "}";
             return run("Reversal", serviceId, null, body);
         }
         String body = "\"PaymentRequest\":{" + saleData(reference, "") + ","
-                + "\"PaymentTransaction\":{\"AmountsReq\":{\"Currency\":" + quote(request.getCurrency())
-                + ",\"RequestedAmount\":" + majorUnits(request.getAmount(), request.getCurrency()) + "}},"
+                + "\"PaymentTransaction\":{\"AmountsReq\":{\"Currency\":" + JSONWriter.toJson(request.getCurrency())
+                + ",\"RequestedAmount\":" + toDecimal(request.getAmount(), request.getCurrency()) + "}},"
                 + "\"PaymentData\":{\"PaymentType\":\"Refund\"}}";
         return run("Payment", serviceId, reference, body);
     }
@@ -593,16 +598,7 @@ public class AdyenCloudTerminal extends PaymentTerminal {
         return out.toArray(new String[out.size()]);
     }
 
-    /// Reads a decimal amount as minor units; -1 when absent.
-    static long minorUnits(Object amount, String currency) {
-        return NexoMessages.minorUnits(amount, currency);
-    }
 
-    /// Formats a minor-unit amount as the decimal Adyen expects, by the
-    /// currency's ISO 4217 exponent. Package-private for the tests.
-    static String majorUnits(long minor, String currency) {
-        return NexoMessages.majorUnits(minor, currency);
-    }
 
     private String header(String category, String serviceId) {
         return NexoMessages.jsonHeader("3.0", category, saleId, serviceId, poiId);
@@ -632,10 +628,6 @@ public class AdyenCloudTerminal extends PaymentTerminal {
         return NexoMessages.nextServiceId();
     }
 
-    /// A JSON string literal.
-    static String quote(String s) {
-        return NexoMessages.quote(s);
-    }
 
     /// Reads one key out of Adyen's `AdditionalResponse`, a URL-encoded
     /// `k=v&k=v` string.
@@ -680,13 +672,7 @@ public class AdyenCloudTerminal extends PaymentTerminal {
         return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
     }
 
-    private static Map<String, Object> map(Object o) {
-        return NexoResponse.map(o);
-    }
 
-    private static String string(Object o) {
-        return NexoResponse.string(o);
-    }
 
     /// Delivers a lookup's status answer.
     private static final class LookupCallback implements TerminalTransport.Callback {

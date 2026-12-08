@@ -39,6 +39,9 @@ import com.codename1.util.AsyncResource;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.parseJson;
 
 /// A Paystack Terminal, driven through Paystack's REST API.
 ///
@@ -170,12 +173,12 @@ public class PaystackTerminal extends PaymentTerminal {
         Sale s = new Sale(out, request.getReference());
         current = s;
         StringBuilder body = new StringBuilder();
-        body.append("{\"customer\":").append(quote(customer))
+        body.append("{\"customer\":").append(JSONWriter.toJson(customer))
                 .append(",\"amount\":").append(request.getAmount())
-                .append(",\"currency\":").append(quote(request.getCurrency()))
+                .append(",\"currency\":").append(JSONWriter.toJson(request.getCurrency()))
                 .append(",\"send_notification\":false");
         if (request.getReference() != null) {
-            body.append(",\"description\":").append(quote(request.getReference()));
+            body.append(",\"description\":").append(JSONWriter.toJson(request.getReference()));
         }
         body.append('}');
         checkPresence(s, body.toString());
@@ -236,9 +239,9 @@ public class PaystackTerminal extends PaymentTerminal {
 
     private void push(final Sale s, Object id, String offlineReference) {
         StringBuilder body = new StringBuilder("{\"type\":\"invoice\",\"action\":\"process\",\"data\":{\"id\":");
-        body.append(id instanceof Number ? Long.toString(((Number) id).longValue()) : quote(String.valueOf(id)));
+        body.append(id instanceof Number ? Long.toString(((Number) id).longValue()) : JSONWriter.toJson(String.valueOf(id)));
         if (offlineReference != null) {
-            body.append(",\"reference\":").append(quote(offlineReference));
+            body.append(",\"reference\":").append(JSONWriter.toJson(offlineReference));
         }
         body.append("}}");
         transport.send("POST", apiBase + "/terminal/" + Util.encodeUrl(terminalId) + "/event", headers(),
@@ -416,7 +419,7 @@ public class PaystackTerminal extends PaymentTerminal {
         if (status < 200 || status >= 300) {
             return null;
         }
-        Map<String, Object> json = parse(text);
+        Map<String, Object> json = parseJson(text);
         if (json == null || !isTrue(json.get("status"))) {
             return null;
         }
@@ -424,19 +427,9 @@ public class PaystackTerminal extends PaymentTerminal {
         return d instanceof Map ? (Map<String, Object>) d : null;
     }
 
-    private static Map<String, Object> parse(String text) {
-        if (text == null || text.length() == 0) {
-            return null;
-        }
-        try {
-            return JSONParser.parseJSON(text);
-        } catch (IOException e) {
-            return null;
-        }
-    }
 
     private static String errorMessage(String text, int status) {
-        Map<String, Object> json = parse(text);
+        Map<String, Object> json = parseJson(text);
         String m = json == null ? null : string(json.get("message"));
         return m != null ? m : "Paystack answered HTTP " + status;
     }
@@ -449,27 +442,6 @@ public class PaystackTerminal extends PaymentTerminal {
         return string(o);
     }
 
-    /// A JSON string literal.
-    static String quote(String s) {
-        StringBuilder b = new StringBuilder(s.length() + 2);
-        b.append('"');
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                b.append('\\').append(c);
-            } else if (c < 0x20) {
-                String hex = Integer.toHexString(c);
-                b.append("\\u");
-                for (int k = hex.length(); k < 4; k++) {
-                    b.append('0');
-                }
-                b.append(hex);
-            } else {
-                b.append(c);
-            }
-        }
-        return b.append('"').toString();
-    }
 
     /// A JSON true, which the parser reports as a Boolean or as the string
     /// "true" depending on its settings.
@@ -477,9 +449,6 @@ public class PaystackTerminal extends PaymentTerminal {
         return Boolean.TRUE.equals(o) || "true".equals(o);
     }
 
-    private static String string(Object o) {
-        return o instanceof String ? (String) o : null;
-    }
 
     /// One sale's state.
     static final class Sale {

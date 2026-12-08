@@ -33,6 +33,7 @@ import com.codename1.payment.terminal.TerminalResult;
 import com.codename1.payment.terminal.TerminalSettings;
 import com.codename1.util.AsyncResource;
 import org.junit.jupiter.api.Test;
+import com.codename1.payment.terminal.ProviderSupport;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -197,9 +198,9 @@ class MercadoPagoTerminalTest extends UITestBase {
 
     @Test
     void amountsFollowTheCurrency() {
-        assertEquals("500", MercadoPagoTerminal.decimal(500, "clp"));
-        assertEquals("0.07", MercadoPagoTerminal.decimal(7, "BRL"));
-        assertEquals(1050, MercadoPagoTerminal.minorUnits("10.5", "ARS"));
+        assertEquals("500", ProviderSupport.toDecimal(500, "clp"));
+        assertEquals("0.07", ProviderSupport.toDecimal(7, "BRL"));
+        assertEquals(1050, ProviderSupport.fromDecimal("10.5", "ARS"));
     }
 
     @Test

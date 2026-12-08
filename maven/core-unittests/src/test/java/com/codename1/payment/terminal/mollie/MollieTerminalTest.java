@@ -33,6 +33,7 @@ import com.codename1.payment.terminal.TerminalResult;
 import com.codename1.payment.terminal.TerminalSettings;
 import com.codename1.util.AsyncResource;
 import org.junit.jupiter.api.Test;
+import com.codename1.payment.terminal.ProviderSupport;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -180,8 +181,8 @@ class MollieTerminalTest extends UITestBase {
     void amountsFollowTheCurrency() {
         assertEquals("{\"currency\":\"JPY\",\"value\":\"500\"}", MollieTerminal.money(500, "jpy"));
         assertEquals("{\"currency\":\"EUR\",\"value\":\"0.07\"}", MollieTerminal.money(7, "EUR"));
-        assertEquals(1000, MollieTerminal.minorUnits("10.00", "EUR"));
-        assertEquals(1050, MollieTerminal.minorUnits("10.5", "EUR"));
+        assertEquals(1000, ProviderSupport.fromDecimal("10.00", "EUR"));
+        assertEquals(1050, ProviderSupport.fromDecimal("10.5", "EUR"));
     }
 
     @Test

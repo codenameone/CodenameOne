@@ -41,6 +41,11 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.codename1.io.JSONWriter;
+import com.codename1.payment.terminal.ProviderSupport;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+import static com.codename1.payment.terminal.ProviderSupport.idempotencyKey;
 
 /// A Helcim Smart Terminal, driven through Helcim's Payment Hardware API.
 ///
@@ -81,7 +86,6 @@ import java.util.Map;
 /// and are not supported.
 public class HelcimTerminal extends PaymentTerminal {
     private static final String API = "https://api.helcim.com";
-    private static int keyCounter;
 
     private final String deviceCode;
     private final String apiToken;
@@ -175,11 +179,11 @@ public class HelcimTerminal extends PaymentTerminal {
             out.error(new IllegalStateException("A payment is already in progress on " + deviceCode));
             return out;
         }
-        String invoice = request.getReference() != null ? request.getReference() : nextKey();
+        String invoice = request.getReference() != null ? request.getReference() : idempotencyKey();
         final Sale s = new Sale(out, invoice);
         current = s;
-        String body = "{\"currency\":" + quote(request.getCurrency()) + ",\"transactionAmount\":"
-                + decimal(request.getAmount()) + ",\"invoiceNumber\":" + quote(invoice) + "}";
+        String body = "{\"currency\":" + JSONWriter.toJson(request.getCurrency()) + ",\"transactionAmount\":"
+                + decimal(request.getAmount()) + ",\"invoiceNumber\":" + JSONWriter.toJson(invoice) + "}";
         transport.send("POST", apiBase + "/v2/devices/" + Util.encodeUrl(deviceCode) + "/payment/purchase",
                 headers(), "application/json", body, new TerminalTransport.Callback() {
                     @Override
@@ -523,17 +527,9 @@ public class HelcimTerminal extends PaymentTerminal {
     /// Helcim documents for `transactionAmount` (CAD and USD only).
     /// Package-private for the tests.
     static String decimal(long amount) {
-        long abs = Math.abs(amount);
-        long cents = abs % 100;
-        return (amount < 0 ? "-" : "") + abs / 100 + "." + (cents < 10 ? "0" : "") + cents;
+        return ProviderSupport.toDecimal(amount, "USD");
     }
 
-    /// A unique invoice number for a sale with no reference.
-    private static String nextKey() {
-        keyCounter++;
-        return "cn1-" + Long.toString(System.currentTimeMillis(), 36) + "-" + keyCounter + "-"
-                + Long.toString((long) (Math.random() * Integer.MAX_VALUE), 36);
-    }
 
     /// Parses a JSON object or array; null when unreadable.
     static Object parseAny(String text) {
@@ -557,36 +553,8 @@ public class HelcimTerminal extends PaymentTerminal {
         return e != null ? e : "Helcim answered HTTP " + status;
     }
 
-    /// A JSON string literal.
-    static String quote(String s) {
-        StringBuilder b = new StringBuilder(s.length() + 2);
-        b.append('"');
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                b.append('\\').append(c);
-            } else if (c < 0x20) {
-                String hex = Integer.toHexString(c);
-                b.append("\\u");
-                for (int k = hex.length(); k < 4; k++) {
-                    b.append('0');
-                }
-                b.append(hex);
-            } else {
-                b.append(c);
-            }
-        }
-        return b.append('"').toString();
-    }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> map(Object o) {
-        return o instanceof Map ? (Map<String, Object>) o : null;
-    }
 
-    private static String string(Object o) {
-        return o instanceof String ? (String) o : null;
-    }
 
     /// A string or a whole number as text; Helcim's examples show IDs and
     /// card digits both ways.

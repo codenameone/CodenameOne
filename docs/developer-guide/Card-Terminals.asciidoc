@@ -132,7 +132,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/g
 
 === Links and peripherals
 
-`com.codename1.io.link` gives the protocol drivers one blocking interface over a serial port (`SerialLink`, on the desktop ports), a TCP socket (`TcpLink`), a USB device's bulk endpoints (`UsbLink`, on Android) and an existing pair of streams (`StreamLink`). `MemoryLink.pair()` joins two links back to back for tests and simulated devices. Links block, so use them from a thread of your own; they refuse to run on the EDT. `UsbLink` sends no control requests, so a USB serial chip that must be told its baud rate, such as FTDI, works only on a desktop, where the operating system drives it.
+`com.codename1.io.link` gives the protocol drivers one blocking interface over a serial port (`SerialLink`, on the desktop ports), a TCP socket (`TcpLink`), a USB device's bulk endpoints (`UsbLink`, on Android), a paired Bluetooth serial device such as a portable receipt printer (`BluetoothLink`, on Android) and an existing pair of streams (`StreamLink`). `MemoryLink.pair()` joins two links back to back for tests and simulated devices. Links block, so use them from a thread of your own; they refuse to run on the EDT. `UsbLink` sends no control requests, so a USB serial chip that must be told its baud rate, such as FTDI, works only on a desktop, where the operating system drives it.
 
 `com.codename1.pos` builds on the links. `EscPosPrinter` prints to almost any thermal receipt printer and kicks the cash drawer connected to it. `CustomerDisplay` drives a pole display, and `LinkScanner` reads a barcode scanner that sends each code as a line. A scanner in keyboard mode needs nothing: it types into the focused text field.
 

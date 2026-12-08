@@ -36,6 +36,7 @@ import com.codename1.util.AsyncResource;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import com.codename1.payment.terminal.ProviderSupport;
 
 /// A terminal that speaks nexo Retailer over HTTP request/response: the
 /// POS posts each request and the terminal answers it in the HTTP response.
@@ -183,7 +184,7 @@ public abstract class NexoTerminal extends PaymentTerminal {
     /// the PaymentRequest node
     protected Map<String, Object> paymentRequest(String reference, String paymentType, long amount,
             String currency, long cashback, TerminalPaymentRequest request) {
-        String code = NexoMessages.upperCurrency(currency);
+        String code = ProviderSupport.asciiUpper(currency);
         Map<String, Object> saleTx = NexoMessages.node();
         saleTx.put("TransactionID", reference);
         saleTx.put("TimeStamp", NexoMessages.timestamp());
@@ -191,9 +192,9 @@ public abstract class NexoTerminal extends PaymentTerminal {
         saleData.put("SaleTransactionID", saleTx);
         Map<String, Object> amounts = NexoMessages.node();
         amounts.put("Currency", code);
-        amounts.put("RequestedAmount", NexoMessages.majorUnits(amount, code));
+        amounts.put("RequestedAmount", ProviderSupport.toDecimal(amount, code));
         if (cashback > 0) {
-            amounts.put("CashBackAmount", NexoMessages.majorUnits(cashback, code));
+            amounts.put("CashBackAmount", ProviderSupport.toDecimal(cashback, code));
         }
         Map<String, Object> tx = NexoMessages.node();
         tx.put("AmountsReq", amounts);
@@ -384,8 +385,8 @@ public abstract class NexoTerminal extends PaymentTerminal {
             try {
                 Map<String, Object> r = NexoResponse.path(parse(body), "SaleToPOIResponse", "LoginResponse",
                         "Response");
-                if (r == null || !NexoResponse.isSuccess(NexoResponse.string(r.get("Result")))) {
-                    String detail = r == null ? null : NexoResponse.string(r.get("AdditionalResponse"));
+                if (r == null || !NexoResponse.isSuccess(ProviderSupport.string(r.get("Result")))) {
+                    String detail = r == null ? null : ProviderSupport.string(r.get("AdditionalResponse"));
                     problem = "The terminal refused the login" + (detail != null ? ": " + detail : "");
                 }
             } catch (IOException e) {
@@ -468,12 +469,12 @@ public abstract class NexoTerminal extends PaymentTerminal {
 
     // False when the answer carries no verdict yet; the caller asks again.
     private boolean deliver(Map<String, Object> payment) {
-        Map<String, Object> response = NexoResponse.map(payment.get("Response"));
-        if (response != null && "LoggedOut".equals(NexoResponse.string(response.get("ErrorCondition")))) {
+        Map<String, Object> response = ProviderSupport.map(payment.get("Response"));
+        if (response != null && "LoggedOut".equals(ProviderSupport.string(response.get("ErrorCondition")))) {
             loggedIn = false;
         }
-        String result = response == null ? null : NexoResponse.string(response.get("Result"));
-        if (result == null || "InProgress".equals(NexoResponse.string(response.get("ErrorCondition")))) {
+        String result = response == null ? null : ProviderSupport.string(response.get("Result"));
+        if (result == null || "InProgress".equals(ProviderSupport.string(response.get("ErrorCondition")))) {
             // No verdict, or the terminal is still working on it: the payment
             // may yet be charged, so it is never reported failed or canceled.
             return false;

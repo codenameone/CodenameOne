@@ -29,6 +29,7 @@ import com.codename1.payment.terminal.nexo.NexoResponse;
 import com.codename1.payment.terminal.nexo.NexoTerminal;
 import java.io.IOException;
 import java.util.Map;
+import com.codename1.payment.terminal.ProviderSupport;
 
 /// A Westpay payment terminal on the local network, through Westpay's nexo
 /// HTTPS interface: JSON nexo Retailer 3.1 messages posted to
@@ -140,11 +141,11 @@ public class WestpayTerminal extends NexoTerminal {
         Map<String, Object> body = super.paymentRequest(reference, paymentType, amount, currency, cashback,
                 request);
         if (request != null) {
-            Map<String, Object> tx = NexoResponse.map(body.get("PaymentTransaction"));
-            Map<String, Object> amounts = NexoResponse.map(tx.get("AmountsReq"));
+            Map<String, Object> tx = ProviderSupport.map(body.get("PaymentTransaction"));
+            Map<String, Object> amounts = ProviderSupport.map(tx.get("AmountsReq"));
             if (request.getTipAmount() > 0) {
-                amounts.put("TipAmount", NexoMessages.majorUnits(request.getTipAmount(),
-                        NexoMessages.upperCurrency(currency)));
+                amounts.put("TipAmount", ProviderSupport.toDecimal(request.getTipAmount(),
+                        ProviderSupport.asciiUpper(currency)));
             }
             Map<String, Object> conditions = NexoMessages.node();
             conditions.put("DisableTip", request.isAskForTip() ? "false" : "true");

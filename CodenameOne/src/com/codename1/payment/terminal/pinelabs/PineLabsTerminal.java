@@ -40,6 +40,9 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
 
 /// A Pine Labs Plutus terminal, driven through Pine Labs' Plutus Cloud
 /// integration.
@@ -223,12 +226,12 @@ public class PineLabsTerminal extends PaymentTerminal {
         final Sale s = new Sale(out, number, request.getAmount());
         current = s;
         StringBuilder b = new StringBuilder();
-        b.append("{\"TransactionNumber\":").append(quote(number))
-                .append(",\"SequenceNumber\":1,\"AllowedPaymentMode\":").append(quote(allowedPaymentMode))
+        b.append("{\"TransactionNumber\":").append(JSONWriter.toJson(number))
+                .append(",\"SequenceNumber\":1,\"AllowedPaymentMode\":").append(JSONWriter.toJson(allowedPaymentMode))
                 .append(",\"Amount\":").append(request.getAmount())
                 .append(",\"AutoCancelDurationInMinutes\":").append(autoCancelMinutes);
         if (userId != null) {
-            b.append(",\"UserID\":").append(quote(userId));
+            b.append(",\"UserID\":").append(JSONWriter.toJson(userId));
         }
         credentials(b);
         b.append('}');
@@ -412,7 +415,7 @@ public class PineLabsTerminal extends PaymentTerminal {
     private void credentials(StringBuilder b) {
         b.append(",\"MerchantID\":").append(numberOrString(merchantId));
         if (securityToken != null) {
-            b.append(",\"SecurityToken\":").append(quote(securityToken));
+            b.append(",\"SecurityToken\":").append(JSONWriter.toJson(securityToken));
         }
         b.append(",\"StoreID\":").append(numberOrString(storeId));
         if (clientId != null) {
@@ -527,7 +530,7 @@ public class PineLabsTerminal extends PaymentTerminal {
     /// Plutus documents its IDs as numeric; send them as JSON numbers when
     /// they are, as strings otherwise.
     private static String numberOrString(String s) {
-        return isDigits(s) && (s.length() == 1 || s.charAt(0) != '0') ? s : quote(s);
+        return isDigits(s) && (s.length() == 1 || s.charAt(0) != '0') ? s : JSONWriter.toJson(s);
     }
 
     /// Parses a JSON object; null when unreadable. Package-private for the
@@ -543,36 +546,8 @@ public class PineLabsTerminal extends PaymentTerminal {
         }
     }
 
-    /// A JSON string literal.
-    static String quote(String s) {
-        StringBuilder b = new StringBuilder(s.length() + 2);
-        b.append('"');
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                b.append('\\').append(c);
-            } else if (c < 0x20) {
-                String hex = Integer.toHexString(c);
-                b.append("\\u");
-                for (int k = hex.length(); k < 4; k++) {
-                    b.append('0');
-                }
-                b.append(hex);
-            } else {
-                b.append(c);
-            }
-        }
-        return b.append('"').toString();
-    }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> map(Object o) {
-        return o instanceof Map ? (Map<String, Object>) o : null;
-    }
 
-    private static String string(Object o) {
-        return o instanceof String ? (String) o : null;
-    }
 
     private static Integer integer(Object o) {
         if (o instanceof Number) {

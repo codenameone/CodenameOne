@@ -39,6 +39,11 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+import static com.codename1.payment.terminal.ProviderSupport.idempotencyKey;
+import static com.codename1.payment.terminal.ProviderSupport.asciiUpper;
 
 /// A Square Terminal, driven through Square's Terminal API.
 ///
@@ -82,7 +87,6 @@ public class SquareTerminal extends PaymentTerminal {
     private static final String VERSION = "2024-07-17";
     /// Retries of a request whose answer was lost, with the same key.
     private static final int RETRIES = 3;
-    private static int keyCounter;
 
     private final String deviceId;
     private final String accessToken;
@@ -189,14 +193,14 @@ public class SquareTerminal extends PaymentTerminal {
         current = c;
         long seconds = Math.max(60, Math.min(300, maxWait / 1000));
         StringBuilder body = new StringBuilder();
-        body.append("{\"idempotency_key\":").append(quote(nextKey()))
+        body.append("{\"idempotency_key\":").append(JSONWriter.toJson(idempotencyKey()))
                 .append(",\"checkout\":{\"amount_money\":").append(money(request.getAmount(), request.getCurrency()))
                 .append(",\"deadline_duration\":\"PT").append(seconds).append("S\"")
-                .append(",\"device_options\":{\"device_id\":").append(quote(deviceId))
+                .append(",\"device_options\":{\"device_id\":").append(JSONWriter.toJson(deviceId))
                 .append(",\"skip_receipt_screen\":true")
                 .append(",\"tip_settings\":{\"allow_tipping\":").append(request.isAskForTip()).append("}}");
         if (request.getReference() != null) {
-            body.append(",\"reference_id\":").append(quote(request.getReference()));
+            body.append(",\"reference_id\":").append(JSONWriter.toJson(request.getReference()));
         }
         if (request.isPreAuthorization()) {
             body.append(",\"payment_options\":{\"autocomplete\":false}");
@@ -383,11 +387,11 @@ public class SquareTerminal extends PaymentTerminal {
         final AsyncResource<TerminalResult> out = new AsyncResource<TerminalResult>();
         final String paymentId = request.getOriginalTransactionId();
         StringBuilder body = new StringBuilder();
-        body.append("{\"idempotency_key\":").append(quote(nextKey()))
-                .append(",\"payment_id\":").append(quote(paymentId))
+        body.append("{\"idempotency_key\":").append(JSONWriter.toJson(idempotencyKey()))
+                .append(",\"payment_id\":").append(JSONWriter.toJson(paymentId))
                 .append(",\"amount_money\":").append(money(request.getAmount(), request.getCurrency()));
         if (request.getReference() != null) {
-            body.append(",\"reason\":").append(quote(request.getReference()));
+            body.append(",\"reason\":").append(JSONWriter.toJson(request.getReference()));
         }
         body.append('}');
         send("POST", "/v2/refunds", body.toString(), 0, new Answer() {
@@ -682,16 +686,9 @@ public class SquareTerminal extends PaymentTerminal {
     }
 
     private static String money(long amount, String currency) {
-        return "{\"amount\":" + amount + ",\"currency\":" + quote(upper(currency)) + "}";
+        return "{\"amount\":" + amount + ",\"currency\":" + JSONWriter.toJson(asciiUpper(currency)) + "}";
     }
 
-    /// A key unique to this request: the clock, a counter and a random
-    /// part, so two tills started in the same millisecond differ.
-    private static String nextKey() {
-        keyCounter++;
-        return Long.toString(System.currentTimeMillis(), 36) + "-" + keyCounter + "-"
-                + Long.toString((long) (Math.random() * Long.MAX_VALUE), 36);
-    }
 
     private static String errorMessage(Map<String, Object> json, int status) {
         Object errors = json.get("errors");
@@ -705,46 +702,9 @@ public class SquareTerminal extends PaymentTerminal {
         return "Square answered HTTP " + status;
     }
 
-    /// A JSON string literal.
-    static String quote(String s) {
-        StringBuilder b = new StringBuilder(s.length() + 2);
-        b.append('"');
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                b.append('\\').append(c);
-            } else if (c < 0x20) {
-                String hex = Integer.toHexString(c);
-                b.append("\\u");
-                for (int k = hex.length(); k < 4; k++) {
-                    b.append('0');
-                }
-                b.append(hex);
-            } else {
-                b.append(c);
-            }
-        }
-        return b.append('"').toString();
-    }
 
-    /// Upper-cases an ASCII token without consulting the locale.
-    private static String upper(String s) {
-        StringBuilder b = new StringBuilder(s.length());
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            b.append(c >= 'a' && c <= 'z' ? (char) (c - ('a' - 'A')) : c);
-        }
-        return b.toString();
-    }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> map(Object o) {
-        return o instanceof Map ? (Map<String, Object>) o : null;
-    }
 
-    private static String string(Object o) {
-        return o instanceof String ? (String) o : null;
-    }
 
     /// One checkout's state. Package-private for the tests.
     static final class Checkout {

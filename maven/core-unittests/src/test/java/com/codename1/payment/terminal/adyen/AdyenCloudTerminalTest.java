@@ -28,6 +28,7 @@ import com.codename1.payment.terminal.TerminalPaymentRequest;
 import com.codename1.payment.terminal.TerminalResult;
 import com.codename1.util.AsyncResource;
 import org.junit.jupiter.api.Test;
+import com.codename1.payment.terminal.ProviderSupport;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -74,10 +75,10 @@ class AdyenCloudTerminalTest extends UITestBase {
 
     @Test
     void amountsUseTheCurrencyExponent() {
-        assertEquals("4.50", AdyenCloudTerminal.majorUnits(450, "USD"));
-        assertEquals("0.05", AdyenCloudTerminal.majorUnits(5, "eur"));
-        assertEquals("450", AdyenCloudTerminal.majorUnits(450, "JPY"));
-        assertEquals("1.500", AdyenCloudTerminal.majorUnits(1500, "KWD"));
+        assertEquals("4.50", ProviderSupport.toDecimal(450, "USD"));
+        assertEquals("0.05", ProviderSupport.toDecimal(5, "eur"));
+        assertEquals("450", ProviderSupport.toDecimal(450, "JPY"));
+        assertEquals("1.500", ProviderSupport.toDecimal(1500, "KWD"));
     }
 
     @Test
@@ -98,11 +99,6 @@ class AdyenCloudTerminalTest extends UITestBase {
         assertTrue(s.body.contains("\"RequestedAmount\":12.50"), s.body);
         assertTrue(s.body.contains("\"POIID\":\"V400m-123\""), s.body);
         assertTrue(s.body.contains("order-7"), s.body);
-    }
-
-    @Test
-    void quoteEscapesJson() {
-        assertEquals("\"a\\\"b\\\\c\\u000a\"", AdyenCloudTerminal.quote("a\"b\\c\n"));
     }
 
     private static TerminalResult await(AsyncResource<TerminalResult> r) {

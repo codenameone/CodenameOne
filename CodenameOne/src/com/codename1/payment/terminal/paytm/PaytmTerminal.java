@@ -42,6 +42,9 @@ import java.util.Calendar;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
 
 /// A Paytm EDC terminal, driven through Paytm's cloud "payment request"
 /// integration.
@@ -210,8 +213,8 @@ public class PaytmTerminal extends PaymentTerminal {
         fields.put("txnAmount", Long.toString(request.getAmount()));
         fields.put("txnDate", s.txnDate);
         String body = "{\"head\":" + head("payment/request", fields) + ",\"body\":{\"txnDate\":"
-                + quote(s.txnDate) + ",\"merchantTxnId\":" + quote(txnId) + ",\"txnAmount\":"
-                + quote(Long.toString(request.getAmount())) + ",\"mid\":" + quote(mid) + "}}";
+                + JSONWriter.toJson(s.txnDate) + ",\"merchantTxnId\":" + JSONWriter.toJson(txnId) + ",\"txnAmount\":"
+                + JSONWriter.toJson(Long.toString(request.getAmount())) + ",\"mid\":" + JSONWriter.toJson(mid) + "}}";
         transport.send("POST", apiBase + "/edc-integration-service/payment/request", headers(),
                 "application/json", body, new TerminalTransport.Callback() {
                     @Override
@@ -375,14 +378,14 @@ public class PaytmTerminal extends PaymentTerminal {
     private String head(String api, Map<String, String> fields) {
         StringBuilder b = new StringBuilder("{");
         if (clientId != null) {
-            b.append("\"clientId\":").append(quote(clientId));
+            b.append("\"clientId\":").append(JSONWriter.toJson(clientId));
         }
         String hash = signer == null ? null : signer.sign(api, fields);
         if (hash != null) {
             if (clientId != null) {
                 b.append(',');
             }
-            b.append("\"reqHash\":").append(quote(hash));
+            b.append("\"reqHash\":").append(JSONWriter.toJson(hash));
         }
         return b.append('}').toString();
     }
@@ -459,36 +462,8 @@ public class PaytmTerminal extends PaymentTerminal {
         }
     }
 
-    /// A JSON string literal.
-    static String quote(String s) {
-        StringBuilder b = new StringBuilder(s.length() + 2);
-        b.append('"');
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                b.append('\\').append(c);
-            } else if (c < 0x20) {
-                String hex = Integer.toHexString(c);
-                b.append("\\u");
-                for (int k = hex.length(); k < 4; k++) {
-                    b.append('0');
-                }
-                b.append(hex);
-            } else {
-                b.append(c);
-            }
-        }
-        return b.append('"').toString();
-    }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> map(Object o) {
-        return o instanceof Map ? (Map<String, Object>) o : null;
-    }
 
-    private static String string(Object o) {
-        return o instanceof String ? (String) o : null;
-    }
 
     /// A string or a whole number as text.
     private static String text(Object o) {

@@ -42,6 +42,9 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.parseJson;
 
 /// A Viva.com card terminal, driven through Viva's Cloud Terminal API.
 ///
@@ -217,7 +220,7 @@ public class VivaTerminal extends PaymentTerminal {
         }
         String sessionId = newSessionId();
         StringBuilder body = start(sessionId, amount, code, transactionId);
-        body.append(",\"parentSessionId\":").append(quote(transactionId)).append('}');
+        body.append(",\"parentSessionId\":").append(JSONWriter.toJson(transactionId)).append('}');
         return run("/ecr/v1/transactions:preauth-completion", sessionId, body.toString(), null);
     }
 
@@ -238,7 +241,7 @@ public class VivaTerminal extends PaymentTerminal {
             path = "/ecr/v1/transactions:unreferenced-refund";
         } else {
             path = "/ecr/v1/transactions:refund";
-            body.append(",\"parentSessionId\":").append(quote(request.getOriginalTransactionId()));
+            body.append(",\"parentSessionId\":").append(JSONWriter.toJson(request.getOriginalTransactionId()));
         }
         body.append('}');
         return run(path, sessionId, body.toString(), request.getReference());
@@ -254,7 +257,7 @@ public class VivaTerminal extends PaymentTerminal {
         transport.send("GET", sessionUrl(reference), headers(), null, null, new TerminalTransport.Callback() {
             @Override
             public void onResponse(int status, String body) {
-                Map<String, Object> json = status == 200 ? parse(body) : null;
+                Map<String, Object> json = status == 200 ? parseJson(body) : null;
                 if (json == null || !isFinished(json)) {
                     out.error(new IOException("Viva has no finished session " + reference + " (HTTP " + status + ")"));
                 } else {
@@ -291,12 +294,12 @@ public class VivaTerminal extends PaymentTerminal {
 
     private StringBuilder start(String sessionId, long amount, String currencyCode, String merchantReference) {
         StringBuilder b = new StringBuilder();
-        b.append("{\"sessionId\":").append(quote(sessionId))
-                .append(",\"terminalId\":").append(quote(terminalId))
-                .append(",\"cashRegisterId\":").append(quote(cashRegisterId))
+        b.append("{\"sessionId\":").append(JSONWriter.toJson(sessionId))
+                .append(",\"terminalId\":").append(JSONWriter.toJson(terminalId))
+                .append(",\"cashRegisterId\":").append(JSONWriter.toJson(cashRegisterId))
                 .append(",\"amount\":").append(amount)
-                .append(",\"currencyCode\":").append(quote(currencyCode))
-                .append(",\"merchantReference\":").append(quote(merchantReference));
+                .append(",\"currencyCode\":").append(JSONWriter.toJson(currencyCode))
+                .append(",\"merchantReference\":").append(JSONWriter.toJson(merchantReference));
         return b;
     }
 
@@ -332,7 +335,7 @@ public class VivaTerminal extends PaymentTerminal {
                     fail(s, new TerminalOutcomeUnknownException("Viva answered HTTP " + status
                             + " to a retried sale; check session " + s.sessionId + " before charging again", s.sessionId));
                 } else {
-                    fail(s, new IOException(errorMessage(parse(text), status)));
+                    fail(s, new IOException(errorMessage(parseJson(text), status)));
                 }
             }
 
@@ -396,7 +399,7 @@ public class VivaTerminal extends PaymentTerminal {
                 // 200 is a finished session. 202 is still processing, and a
                 // 404 can mean the session is not readable yet; neither
                 // proves anything, so polling goes on until the deadline.
-                Map<String, Object> json = status == 200 ? parse(body) : null;
+                Map<String, Object> json = status == 200 ? parseJson(body) : null;
                 if (json == null || !isFinished(json)) {
                     // Also a 200 without a verdict (an error object, a proxy
                     // page): not a decline.
@@ -553,16 +556,6 @@ public class VivaTerminal extends PaymentTerminal {
         return h;
     }
 
-    private static Map<String, Object> parse(String text) {
-        if (text == null || text.length() == 0) {
-            return null;
-        }
-        try {
-            return JSONParser.parseJSON(text);
-        } catch (IOException e) {
-            return null;
-        }
-    }
 
     private static String errorMessage(Map<String, Object> json, int status) {
         String m = json == null ? null : string(json.get("Message"));
@@ -576,27 +569,6 @@ public class VivaTerminal extends PaymentTerminal {
         return s == null ? null : s.trim();
     }
 
-    /// A JSON string literal.
-    static String quote(String s) {
-        StringBuilder b = new StringBuilder(s.length() + 2);
-        b.append('"');
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                b.append('\\').append(c);
-            } else if (c < 0x20) {
-                String hex = Integer.toHexString(c);
-                b.append("\\u");
-                for (int k = hex.length(); k < 4; k++) {
-                    b.append('0');
-                }
-                b.append(hex);
-            } else {
-                b.append(c);
-            }
-        }
-        return b.append('"').toString();
-    }
 
     /// A JSON true, which the parser reports as a Boolean or as the string
     /// "true" depending on its settings.
@@ -604,9 +576,6 @@ public class VivaTerminal extends PaymentTerminal {
         return Boolean.TRUE.equals(o) || "true".equals(o);
     }
 
-    private static String string(Object o) {
-        return o instanceof String ? (String) o : null;
-    }
 
     /// One session's state.
     static final class Session {

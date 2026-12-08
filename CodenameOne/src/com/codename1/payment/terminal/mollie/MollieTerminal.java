@@ -41,6 +41,14 @@ import com.codename1.util.AsyncResource;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import com.codename1.io.JSONWriter;
+import static com.codename1.payment.terminal.ProviderSupport.string;
+import static com.codename1.payment.terminal.ProviderSupport.map;
+import static com.codename1.payment.terminal.ProviderSupport.idempotencyKey;
+import static com.codename1.payment.terminal.ProviderSupport.parseJson;
+import static com.codename1.payment.terminal.ProviderSupport.fromDecimal;
+import static com.codename1.payment.terminal.ProviderSupport.toDecimal;
+import static com.codename1.payment.terminal.ProviderSupport.asciiUpper;
 
 /// A Mollie point-of-sale terminal, driven through Mollie's Payments API.
 ///
@@ -78,7 +86,6 @@ public class MollieTerminal extends PaymentTerminal {
     private static final String API = "https://api.mollie.com";
     /// Retries of a request whose answer was lost, with the same key.
     private static final int RETRIES = 3;
-    private static int keyCounter;
 
     private final String terminalId;
     private final String apiKey;
@@ -174,9 +181,9 @@ public class MollieTerminal extends PaymentTerminal {
         current = s;
         String description = request.getReference() != null ? request.getReference() : "Payment";
         String body = "{\"amount\":" + money(request.getAmount(), request.getCurrency())
-                + ",\"description\":" + quote(description)
-                + ",\"method\":\"pointofsale\",\"terminalId\":" + quote(terminalId) + "}";
-        send("POST", "/v2/payments", body, nextKey(), 0, new Answer() {
+                + ",\"description\":" + JSONWriter.toJson(description)
+                + ",\"method\":\"pointofsale\",\"terminalId\":" + JSONWriter.toJson(terminalId) + "}";
+        send("POST", "/v2/payments", body, idempotencyKey(), 0, new Answer() {
             @Override
             void ok(Map<String, Object> json) {
                 String id = string(json.get("id"));
@@ -252,7 +259,7 @@ public class MollieTerminal extends PaymentTerminal {
                         if (s.done) {
                             return;
                         }
-                        Map<String, Object> json = status >= 200 && status < 300 ? parse(body) : null;
+                        Map<String, Object> json = status >= 200 && status < 300 ? parseJson(body) : null;
                         if (json == null || !evaluate(s, json)) {
                             // Keep polling through errors until a final
                             // state or the deadline.
@@ -289,10 +296,10 @@ public class MollieTerminal extends PaymentTerminal {
         StringBuilder body = new StringBuilder();
         body.append("{\"amount\":").append(money(request.getAmount(), request.getCurrency()));
         if (request.getReference() != null) {
-            body.append(",\"description\":").append(quote(request.getReference()));
+            body.append(",\"description\":").append(JSONWriter.toJson(request.getReference()));
         }
         body.append('}');
-        send("POST", "/v2/payments/" + Util.encodeUrl(paymentId) + "/refunds", body.toString(), nextKey(), 0,
+        send("POST", "/v2/payments/" + Util.encodeUrl(paymentId) + "/refunds", body.toString(), idempotencyKey(), 0,
                 new Answer() {
                     @Override
                     void ok(Map<String, Object> json) {
@@ -361,7 +368,7 @@ public class MollieTerminal extends PaymentTerminal {
                     @Override
                     public void onResponse(int status, String text) {
                         boolean transientStatus = status == 429 || status >= 500 || (status == 409 && key != null);
-                        Map<String, Object> json = parse(text);
+                        Map<String, Object> json = parseJson(text);
                         if (transientStatus || (json == null && status >= 200 && status < 300)) {
                             if (attempt < RETRIES) {
                                 retry(method, path, body, key, attempt, answer);
@@ -437,7 +444,7 @@ public class MollieTerminal extends PaymentTerminal {
         Map<String, Object> amount = map(payment.get("amount"));
         if (amount != null) {
             String currency = string(amount.get("currency"));
-            long minor = minorUnits(string(amount.get("value")), currency);
+            long minor = fromDecimal(string(amount.get("value")), currency);
             if (minor >= 0) {
                 b.amount(minor, currency);
             }
@@ -477,7 +484,7 @@ public class MollieTerminal extends PaymentTerminal {
         Map<String, Object> amount = map(refund.get("amount"));
         if (amount != null) {
             String currency = string(amount.get("currency"));
-            long minor = minorUnits(string(amount.get("value")), currency);
+            long minor = fromDecimal(string(amount.get("value")), currency);
             if (minor >= 0) {
                 b.amount(minor, currency);
             }
@@ -518,116 +525,25 @@ public class MollieTerminal extends PaymentTerminal {
         return h;
     }
 
-    /// Digits after the decimal point Mollie uses for a currency. Mollie
-    /// formats amounts as decimal strings; the zero-decimal currencies are
-    /// listed here and every other one takes two.
-    private static int decimals(String currency) {
-        return "JPY".equalsIgnoreCase(currency) || "ISK".equalsIgnoreCase(currency)
-                || "KRW".equalsIgnoreCase(currency) ? 0 : 2;
-    }
 
     /// Formats minor units as Mollie's amount object. Package-private for
     /// the tests.
     static String money(long amount, String currency) {
-        String cur = upper(currency);
-        int d = decimals(cur);
-        String value;
-        if (d == 0) {
-            value = Long.toString(amount);
-        } else {
-            long abs = Math.abs(amount);
-            long cents = abs % 100;
-            value = (amount < 0 ? "-" : "") + abs / 100 + "." + (cents < 10 ? "0" : "") + cents;
-        }
-        return "{\"currency\":" + quote(cur) + ",\"value\":" + quote(value) + "}";
+        String cur = asciiUpper(currency);
+        return JSONWriter.object().put("currency", cur).put("value", toDecimal(amount, cur)).toJson();
     }
 
-    /// Parses Mollie's decimal string to minor units; -1 when unreadable.
-    static long minorUnits(String value, String currency) {
-        if (value == null || value.length() == 0) {
-            return -1;
-        }
-        int d = decimals(currency);
-        int dot = value.indexOf('.');
-        String whole = dot < 0 ? value : value.substring(0, dot);
-        StringBuilder frac = new StringBuilder(dot < 0 ? "" : value.substring(dot + 1));
-        while (frac.length() < d) {
-            frac.append('0');
-        }
-        if (frac.length() > d) {
-            return -1;
-        }
-        try {
-            return Long.parseLong(whole + frac);
-        } catch (NumberFormatException e) {
-            return -1;
-        }
-    }
 
-    /// A key unique to this request: the clock, a counter and a random
-    /// part, so two tills started in the same millisecond differ.
-    private static String nextKey() {
-        keyCounter++;
-        return Long.toString(System.currentTimeMillis(), 36) + "-" + keyCounter + "-"
-                + Long.toString((long) (Math.random() * Long.MAX_VALUE), 36);
-    }
 
-    private static Map<String, Object> parse(String text) {
-        if (text == null || text.length() == 0) {
-            return null;
-        }
-        try {
-            return JSONParser.parseJSON(text);
-        } catch (IOException e) {
-            return null;
-        }
-    }
 
     private static String errorMessage(Map<String, Object> json, int status) {
         String m = json == null ? null : string(json.get("detail"));
         return m != null ? m : "Mollie answered HTTP " + status;
     }
 
-    /// A JSON string literal.
-    static String quote(String s) {
-        StringBuilder b = new StringBuilder(s.length() + 2);
-        b.append('"');
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                b.append('\\').append(c);
-            } else if (c < 0x20) {
-                String hex = Integer.toHexString(c);
-                b.append("\\u");
-                for (int k = hex.length(); k < 4; k++) {
-                    b.append('0');
-                }
-                b.append(hex);
-            } else {
-                b.append(c);
-            }
-        }
-        return b.append('"').toString();
-    }
 
-    /// Upper-cases an ASCII token without consulting the locale.
-    private static String upper(String s) {
-        StringBuilder b = new StringBuilder(s.length());
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            b.append(c >= 'a' && c <= 'z' ? (char) (c - ('a' - 'A')) : c);
-        }
-        return b.toString();
-    }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> map(Object o) {
-        return o instanceof Map ? (Map<String, Object>) o : null;
-    }
 
-    private static String string(Object o) {
-        return o instanceof String ? (String) o : null;
-    }
 
     /// One sale's state.
     static final class Sale {
