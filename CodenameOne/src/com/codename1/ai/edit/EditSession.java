@@ -23,6 +23,8 @@
 package com.codename1.ai.edit;
 
 import com.codename1.ai.ImageGenerator;
+import com.codename1.ai.Tool;
+import com.codename1.ai.ToolHandler;
 import com.codename1.art.ArtDocument;
 import com.codename1.art.ArtModel;
 import com.codename1.art.ArtNode;
@@ -30,6 +32,7 @@ import com.codename1.art.GroupNode;
 import com.codename1.art.RasterNode;
 import com.codename1.art.TextNode;
 import com.codename1.art.effects.Effect;
+import com.codename1.ui.Display;
 import com.codename1.util.AsyncResource;
 import com.codename1.util.SuccessCallback;
 
@@ -180,6 +183,52 @@ public final class EditSession {
         } catch (Throwable t) {
             return failed(t);
         }
+    }
+
+    /// The operations as `Tool`s whose handlers run them, for `MCPServer.addTool` or any code
+    /// that calls `Tool.invoke`. A handler may be called from any thread: the operation runs
+    /// on the EDT and the caller waits for it.
+    ///
+    /// ```java
+    /// MCPServer server = new MCPServer();
+    /// for (Tool t : session.toTools()) {
+    ///     server.addTool(t);
+    /// }
+    /// ```
+    public List<Tool> toTools() {
+        List<Tool> out = new ArrayList<Tool>();
+        for (final EditOperation op : operations) {
+            out.add(new Tool(op.getName(), op.getDescription(), op.toJsonSchema(), new ToolHandler() {
+                @Override
+                public String invoke(String argumentsJson) {
+                    final EditArguments args = new EditArguments(EditJson.parseObject(argumentsJson));
+                    final AsyncResource<String> r = new AsyncResource<String>();
+                    Runnable run = new Runnable() {
+                        @Override
+                        public void run() {
+                            execute(op.getName(), args).ready(new SuccessCallback<String>() {
+                                @Override
+                                public void onSucess(String v) {
+                                    r.complete(v);
+                                }
+                            }).except(new SuccessCallback<Throwable>() {
+                                @Override
+                                public void onSucess(Throwable t) {
+                                    r.error(t);
+                                }
+                            });
+                        }
+                    };
+                    if (Display.getInstance().isEdt()) {
+                        run.run();
+                    } else {
+                        Display.getInstance().callSerially(run);
+                    }
+                    return r.get();
+                }
+            }));
+        }
+        return out;
     }
 
     /// Runs a script as one undoable change. Operations run in order; one that fails is
