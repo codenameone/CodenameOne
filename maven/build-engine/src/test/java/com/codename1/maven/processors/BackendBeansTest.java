@@ -2212,6 +2212,14 @@ public class BackendBeansTest {
                 + "    @com.codename1.backend.annotations.Transactional\n"
                 + "    @Modifying @Query(\"update Trip t set t.rider = :to where t.rider = :from\")\n"
                 + "    int renameTx(@Param(\"from\") String from, @Param(\"to\") String to);\n"
+                // Spring Data keywords BuildCloud's port had to rewrite as @Query.
+                + "    List<Trip> findAllByOrderByIdDesc();\n"
+                + "    List<Trip> findByRiderStartingWith(String prefix);\n"
+                + "    List<Trip> findByRiderContainingIgnoreCase(String part);\n"
+                + "    long countByRiderNotNull();\n"
+                + "    long countByRiderIsNot(String rider);\n"
+                + "    List<Trip> findByRiderNotIn(Collection<String> riders);\n"
+                + "    long deleteByRiderEndingWith(String suffix);\n"
                 + "}\n");
         s.put("com.example.TripService", PKG
                 + "@Component public class TripService {\n"
@@ -2234,6 +2242,14 @@ public class BackendBeansTest {
                 + "        trips.renameTx(a, b); throw new IllegalStateException(\"boom\");\n"
                 + "    }\n"
                 + "    @Transactional(readOnly = true) public long count(String r) { return trips.countByRider(r); }\n"
+                + "    @Transactional public String derived() {\n"
+                + "        return trips.findAllByOrderByIdDesc().size() + \":\" + trips.findByRiderStartingWith(\"a_\").size()\n"
+                + "            + \":\" + trips.findByRiderContainingIgnoreCase(\"N\").size() + \":\" + trips.countByRiderNotNull()\n"
+                + "            + \":\" + trips.countByRiderIsNot(\"ann\")\n"
+                + "            + \":\" + trips.findByRiderNotIn(Arrays.asList(\"ann\", \"ben\")).size()\n"
+                + "            + \":\" + trips.deleteByRiderEndingWith(\"ve\") + \":\" + trips.count()\n"
+                + "            + \":\" + trips.findAllByOrderByIdDesc().get(0).rider();\n"
+                + "    }\n"
                 + "    public String outside() {\n"
                 + "        try { trips.count(); Trip t = new Trip(); t.rider(\"eve\"); trips.insert(t);\n"
                 + "              return trips.countByRider(\"eve\") == 1 ? \"ran\" : \"lost\"; }\n"
@@ -2259,6 +2275,7 @@ public class BackendBeansTest {
                 + "            @PathVariable(\"b\") String b) {\n"
                 + "        return service.renameTxOutside(a, b) + \":\" + service.count(b);\n"
                 + "    }\n"
+                + "    @PostMapping(\"/derived\") public String derived() { return service.derived(); }\n"
                 + "    @PostMapping(\"/renamefail/{a}/{b}\") public String renameFail(@PathVariable(\"a\") String a,\n"
                 + "            @PathVariable(\"b\") String b) {\n"
                 + "        try { service.renameThenFail(a, b); return \"no-throw\"; }\n"
@@ -2314,7 +2331,12 @@ public class BackendBeansTest {
             assertEquals("2:2", http("POST", port, "/rename/ada/ann"));
             assertEquals("1:1", http("POST", port, "/renametx/bob/ben"));
             assertEquals("2:0", http("POST", port, "/renamefail/ann/zed"));
-            assertEquals(4, loader.loadClass("com.example.Trip").getField("committed").getInt(null));
+            // Riders now: ann, ann, ben, eve, and a_n -- which "a_" must match
+            // alone: the derived pattern escapes _ and %, as Spring Data does.
+            assertEquals("1", http("POST", port, "/trips/a_n"));
+            assertEquals("5:1:4:5:3:2:1:4:a_n", http("POST", port, "/derived"));
+            // Five inserts committed: ada, ada, bob, eve and a_n.
+            assertEquals(5, loader.loadClass("com.example.Trip").getField("committed").getInt(null));
         } finally {
             backend.stop();
             loader.close();

@@ -67,6 +67,37 @@ public final class SqlPatterns {
         }
         return result.toString();
     }
+    /// The LIKE pattern a derived `StartingWith`/`EndingWith`/`Containing`
+    /// binds: the argument with `\\`, `%` and `_` escaped by a backslash, then
+    /// a `%` after it (mode 0), before it (1) or on both sides (2) -- as Spring
+    /// Data escapes the value, so a search for "50%" matches that text and not
+    /// everything that starts with "50". Mode bit 4 lower-cases the value too,
+    /// for an IgnoreCase keyword compared against LOWER(column). Null stays null.
+    public static String derived(String value, int mode) {
+        if (value == null) {
+            return null;
+        }
+        if ((mode & 4) != 0) {
+            value = value.toLowerCase();
+        }
+        mode &= 3;
+        StringBuilder sb = new StringBuilder(value.length() + 4);
+        if (mode != 0) {
+            sb.append('%');
+        }
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '\\' || c == '%' || c == '_') {
+                sb.append('\\');
+            }
+            sb.append(c);
+        }
+        if (mode != 1) {
+            sb.append('%');
+        }
+        return sb.toString();
+    }
+
     /// Converts an unescaped SQL pattern expression to SQLite GLOB syntax.
     public static String globExpression(String expression) {
         return "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(" + expression

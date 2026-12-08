@@ -246,6 +246,9 @@ final class RepositoryGenerator {
             scalar = Type.getType(item).getClassName();
         }
         int page = -1;
+        // Arguments a derived StartingWith/EndingWith/Containing turns into an
+        // escaped LIKE pattern: argument index -> SqlPatterns.derived mode.
+        java.util.Map<Integer, Integer> likeModes = new java.util.HashMap<Integer, Integer>();
         int values = args.length;
         for (int i = 0; i < args.length; i++) if (args[i].getClassName().equals(PAGE)) {
             if (page >= 0 || i != args.length - 1 || !list || modifying) throw invalid("PageRequest must be the last parameter of a list select");
@@ -281,6 +284,7 @@ final class RepositoryGenerator {
             String tail;
             if (count || exists || delete) tail = name.substring(name.indexOf("By") + 2);
             else if (name.startsWith("findBy")) tail = name.substring(6);
+            else if (name.startsWith("findAllBy")) tail = name.substring(9);
             else if (name.matches("find(First|Top)[0-9]*By.+")) {
                 int by = name.indexOf("By");
                 String digits = name.substring(name.startsWith("findFirst") ? 9 : 7, by);
@@ -295,9 +299,12 @@ final class RepositoryGenerator {
                 if (count || exists || delete) throw invalid("Only find methods support OrderBy");
                 ordering = order(tail.substring(order + 7)); tail = tail.substring(0, order);
             }
-            if (tail.length() == 0) throw invalid("Derived query needs a field predicate");
+            // findAllByOrderByCreatedAtDesc: every row, ordered -- Spring Data's
+            // form for a sorted findAll.
+            boolean everyRow = tail.length() == 0 && ordering.length() > 0 && !count && !exists && !delete;
+            if (tail.length() == 0 && !everyRow) throw invalid("Derived query needs a field predicate");
             StringBuilder where = new StringBuilder();
-            for (String or : tail.split("Or(?=[A-Z])", -1)) {
+            for (String or : everyRow ? new String[0] : tail.split("Or(?=[A-Z])", -1)) {
                 if (where.length() > 0) where.append(" OR ");
                 where.append('(');
                 int begin = where.length();
@@ -308,11 +315,34 @@ final class RepositoryGenerator {
                     // renders per dialect; it applies to = , <> and LIKE on text.
                     boolean ignoreCase = term.endsWith("IgnoreCase") && term.length() > 10;
                     if (ignoreCase) term = term.substring(0, term.length() - 10);
-                    String[][] operations = {{"IsNotNull","IS NOT NULL"},{"IsNull","IS NULL"},{"GreaterThanEqual",">="},{"LessThanEqual","<="},
-                        {"GreaterThan",">"},{"LessThan","<"},{"Before","<"},{"After",">"},{"Between","BETWEEN"},
-                        {"Not","<>"},{"Like","LIKE"},{"In","IN"},{"True","= TRUE"},{"False","= FALSE"}};
-                    for (String[] operation : operations) if (term.endsWith(operation[0])) { suffix=operation[0];operator=operation[1];break; }
-                    String field = field(term.substring(0, term.length() - suffix.length()));
+                    // Spring Data's keywords, longest first where one ends another.
+                    // The third column is the canonical keyword the checks below
+                    // know; the fourth a LIKE pattern mode (SqlPatterns.derived).
+                    String[][] operations = {{"IsNotNull","IS NOT NULL","IsNotNull"},{"NotNull","IS NOT NULL","IsNotNull"},
+                        {"IsNull","IS NULL","IsNull"},{"Null","IS NULL","IsNull"},
+                        {"GreaterThanEqual",">=","GreaterThanEqual"},{"LessThanEqual","<=","LessThanEqual"},
+                        {"GreaterThan",">","GreaterThan"},{"LessThan","<","LessThan"},{"Before","<","Before"},{"After",">","After"},
+                        {"Between","BETWEEN","Between"},{"NotLike","NOT LIKE","Like"},{"Like","LIKE","Like"},
+                        {"NotIn","NOT IN","In"},{"In","IN","In"},
+                        {"StartingWith","LIKE","Like","0"},{"StartsWith","LIKE","Like","0"},
+                        {"EndingWith","LIKE","Like","1"},{"EndsWith","LIKE","Like","1"},
+                        {"NotContaining","NOT LIKE","Like","2"},{"Containing","LIKE","Like","2"},{"Contains","LIKE","Like","2"},
+                        {"True","= TRUE","True"},{"False","= FALSE","False"},{"Not","<>","Not"},{"Equals","=",""}};
+                    int likeMode = -1;
+                    String keyword = "";
+                    for (String[] operation : operations) if (term.endsWith(operation[0])) {
+                        keyword=operation[0];operator=operation[1];suffix=operation[2];
+                        if (operation.length > 3) likeMode = Integer.parseInt(operation[3]);
+                        break;
+                    }
+                    String base = term.substring(0, term.length() - keyword.length());
+                    // AgeIsLessThan, ActiveIsTrue, StatusIsNot: "Is" is optional.
+                    if (base.endsWith("Is") && base.length() > 2) base = base.substring(0, base.length() - 2);
+                    String field = field(base);
+                    // The escape a derived pattern was built with; a LIKE written by
+                    // the caller keeps its own wildcards and needs none.
+                    String escape = likeMode >= 0 ? " ESCAPE '\\'" : "";
+                    if (likeMode >= 0) likeModes.put(Integer.valueOf(names.size()), Integer.valueOf(likeMode));
                     if (ignoreCase) {
                         OrmAnnotationProcessor.PersistedField property = property(field);
                         if (!suffix.equals("") && !suffix.equals("Not") && !suffix.equals("Like")) {
@@ -325,8 +355,16 @@ final class RepositoryGenerator {
                         if (names.size() >= values) throw invalid("Missing argument for " + field);
                         checkArgument(field, suffix, args[names.size()], method, names.size());
                         String binding = "p" + names.size(); names.add(binding);
-                        where.append("LOWER(e.").append(field).append(") ").append(operator)
-                                .append(" LOWER(:").append(binding).append(')');
+                        if (likeMode >= 0) {
+                            // The JPQL layer takes no function around an ESCAPE
+                            // pattern, so the bound pattern is lower-cased instead.
+                            likeModes.put(Integer.valueOf(names.size() - 1), Integer.valueOf(likeMode | 4));
+                            where.append("LOWER(e.").append(field).append(") ").append(operator)
+                                    .append(" :").append(binding).append(escape);
+                        } else {
+                            where.append("LOWER(e.").append(field).append(") ").append(operator)
+                                    .append(" LOWER(:").append(binding).append(')');
+                        }
                         continue;
                     }
                     if (suffix.equals("Between")) {
@@ -351,22 +389,23 @@ final class RepositoryGenerator {
                         if (names.size() >= values) throw invalid("Missing argument for " + field);
                         checkArgument(field, suffix, args[names.size()], method, names.size());
                         String binding = "p" + names.size(); names.add(binding);
-                        where.append(" :").append(binding);
+                        where.append(" :").append(binding).append(escape);
                     }
                 }
                 where.append(')');
             }
             statement = (delete ? "DELETE FROM " : count || exists ? "SELECT COUNT(e) FROM " : "SELECT e FROM ")
-                    + entityType + " e WHERE " + where + ordering;
+                    + entityType + " e" + (everyRow ? "" : " WHERE " + where) + ordering;
             if (names.size() != values) throw invalid("Derived predicate expects " + names.size() + " value arguments, got " + values);
-            if (delete && (page >= 0 || !scalar.equals("int") && !scalar.equals("void"))) throw invalid("Derived delete returns int or void and cannot be paged");
+            // long as well: Spring Data's derived delete returns the count as one.
+            if (delete && (page >= 0 || !scalar.equals("int") && !scalar.equals("long") && !scalar.equals("void"))) throw invalid("Derived delete returns int, long or void and cannot be paged");
             if (count && !scalar.equals("long") || exists && !scalar.equals("boolean")) throw invalid("countBy returns long; existsBy returns boolean");
             if (!delete && !count && !exists && !scalar.equals(entityType)) throw invalid("Derived find returns entity or List<entity>");
         }
         boolean row = scalar.equals("java.lang.Object[]");
         if (row && (query == null || nativeSql)) throw invalid("Object[] rows come from a declared JPQL @Query select");
         boolean mutation = modifying || delete;
-        if (mutation && (!scalar.equals("int") && !scalar.equals("void") || list || optional || page >= 0)) throw invalid("Modifying queries return int or void without pagination");
+        if (mutation && (!scalar.equals("int") && !scalar.equals("void") && !(delete && scalar.equals("long")) || list || optional || page >= 0)) throw invalid("Modifying queries return int or void without pagination");
         if (optional && (count || exists)) throw invalid("countBy returns long; existsBy returns boolean");
         if (!mutation && result.getSort() != Type.OBJECT && !row && !count && !exists) throw invalid("Declared scalar selects must use boxed return types for SQL NULL");
         if (page >= 0 && limit > 0) throw invalid("Do not combine PageRequest with Top/First");
@@ -389,7 +428,12 @@ final class RepositoryGenerator {
         String returned = list ? "java.util.List<" + scalar + ">" : optional ? "java.util.Optional<" + scalar + ">" : scalar;
         StringBuilder body = new StringBuilder();
         body.append("com.codename1.orm.session.JpqlQuery<").append(valueType).append("> q=").append(create).append(';');
-        for (int i = 0; i < names.size(); i++) body.append("q.setParameter(").append(quote(names.get(i))).append(",p").append(i).append(");");
+        for (int i = 0; i < names.size(); i++) {
+            Integer mode = likeModes.get(Integer.valueOf(i));
+            body.append("q.setParameter(").append(quote(names.get(i))).append(',')
+                    .append(mode == null ? "p" + i : "com.codename1.impl.orm.SqlPatterns.derived(p" + i + "," + mode + ")")
+                    .append(");");
+        }
         if (page >= 0) body.append("q.offset(p").append(page).append(".getOffset()).limit(p").append(page).append(".getSize());");
         if (limit > 0) body.append("q.limit(").append(limit).append(");");
         if (lockMode != null) body.append("q.lockMode(com.codename1.orm.session.LockMode.").append(lockMode).append(");");
