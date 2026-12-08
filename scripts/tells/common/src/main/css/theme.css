@@ -1,0 +1,540 @@
+/*
+ * The whole look of Tells: a high-stakes card room after midnight.
+ *
+ * Near-black slate surfaces, hairline borders instead of shadows, one
+ * accent -- champagne gold -- for whatever you should press next, and the
+ * platform's own system face (San Francisco, Roboto) for every word. The
+ * table itself is not styled here: play/TableView.java draws it with
+ * com.codename1.gaming and play/Hud.java writes over it, from the same
+ * palette (play/Art.java). Change the palette below to re-skin the game.
+ */
+#Constants {
+    includeNativeBool: true;
+    defaultSourceDPIInt: "0";
+    transitionSpeedInt: "220";
+    dialogTransitionIn: "fade";
+    dialogTransitionOut: "fade";
+    dlgCommandGridBool: false;
+    dlgButtonCommandUIID: "DialogAction";
+    tintColor: "b0000000";
+    scrollVisibleBool: false;
+    tabsSelectionCapsuleBool: false;
+    tabsAnimatedIndicatorBool: false;
+    /* tag::tells-palette[] */
+    --bg: #0b0e13;
+    --surface: #141922;
+    --surface-2: #1c2330;
+    --surface-3: #252e3d;
+    --line: #2a3342;
+    --text: #f3f1ec;
+    --muted: #8b95a5;
+    --gold: #d6b46a;
+    --gold-light: #e8cd8f;
+    --gold-dark: #a8894a;
+    --on-gold: #17130a;
+    --good: #2fbf86;
+    --danger: #e5484d;
+    /* end::tells-palette[] */
+}
+Default {
+    font-family: "native:MainRegular";
+    font-size: 3.3mm;
+    color: var(--text);
+}
+Form {
+    background-color: var(--bg);
+}
+StatusBar {
+    background-color: var(--bg);
+}
+Container {
+    background-color: transparent;
+}
+ContentPane {
+    background-color: transparent;
+}
+Toolbar {
+    background-color: var(--bg);
+    border-bottom: 0.15mm solid var(--line);
+    padding: 1mm 2mm 1mm 2mm;
+}
+Title {
+    font-family: "native:MainBold";
+    font-size: 4mm;
+    color: var(--text);
+    background-color: transparent;
+}
+TitleCommand, BackCommand {
+    font-family: "native:MainRegular";
+    font-size: 3.4mm;
+    color: var(--gold);
+    background-color: transparent;
+    border: none;
+    padding: 1.5mm;
+}
+Label {
+    font-family: "native:MainRegular";
+    font-size: 3.4mm;
+    color: var(--text);
+    background-color: transparent;
+}
+SpanLabel, SpanLabelText {
+    color: var(--text);
+    background-color: transparent;
+}
+Logo {
+    font-family: "native:MainLight";
+    font-size: 10mm;
+    color: var(--text);
+    text-align: center;
+    background-color: transparent;
+}
+Tagline {
+    font-family: "native:MainRegular";
+    font-size: 3.2mm;
+    color: var(--muted);
+    text-align: center;
+    background-color: transparent;
+}
+/* A panel: one step lighter than the room, a hairline edge, rounded. */
+Card {
+    background-color: var(--surface);
+    border: 0.15mm solid var(--line);
+    border-radius: 3mm;
+    padding: 4mm;
+    margin: 1.5mm 3mm 1.5mm 3mm;
+}
+CardTitle {
+    font-family: "native:MainBold";
+    font-size: 5.2mm;
+    color: var(--text);
+    background-color: transparent;
+    margin: 0 0 1mm 0;
+}
+CardText {
+    font-size: 3.3mm;
+    color: var(--muted);
+    background-color: transparent;
+}
+/* The one thing to press: gold. */
+Button, RaisedButton {
+    font-family: "native:MainBold";
+    font-size: 3.6mm;
+    color: var(--on-gold);
+    background-color: var(--gold);
+    border-radius: 2.2mm;
+    padding: 2.6mm 4mm 2.6mm 4mm;
+    margin: 1mm 0 1mm 0;
+    text-align: center;
+}
+Button.pressed, RaisedButton.pressed {
+    background-color: var(--gold-dark);
+}
+Button.disabled, RaisedButton.disabled {
+    color: var(--muted);
+    background-color: var(--surface-2);
+}
+/* Everything else: a quiet slate button with a hairline. */
+Secondary {
+    font-family: "native:MainRegular";
+    font-size: 3.5mm;
+    color: var(--text);
+    background-color: var(--surface-2);
+    border: 0.15mm solid var(--line);
+    border-radius: 2.2mm;
+    padding: 2.4mm 4mm 2.4mm 4mm;
+    margin: 1mm 0 1mm 0;
+    text-align: center;
+}
+Secondary.pressed {
+    background-color: var(--surface-3);
+}
+Secondary.disabled {
+    color: var(--gold);
+    background-color: transparent;
+    border: none;
+}
+Plain {
+    font-family: "native:MainRegular";
+    font-size: 3.3mm;
+    color: var(--gold);
+    background-color: transparent;
+    padding: 1.5mm 2mm 1.5mm 2mm;
+    margin: 0;
+    text-align: center;
+}
+Plain.pressed {
+    color: var(--gold-light);
+}
+/* Round glass buttons over the table: pause, and the lobby's icon row. */
+HudButton {
+    font-size: 4mm;
+    color: var(--text);
+    background-color: rgba(20, 25, 34, 0.72);
+    border: 0.15mm solid var(--line);
+    border-radius: 50%;
+    padding: 1.8mm;
+    margin: 1.5mm;
+}
+HudButton.pressed {
+    color: var(--gold);
+}
+Scrim {
+    background-color: rgba(5, 7, 10, 0.72);
+}
+BigScore {
+    font-family: "native:MainLight";
+    font-size: 11mm;
+    color: var(--gold);
+    text-align: left;
+    background-color: transparent;
+}
+Accent {
+    font-family: "native:MainBold";
+    font-size: 3.4mm;
+    color: var(--gold);
+    background-color: transparent;
+}
+Muted {
+    font-size: 3mm;
+    color: var(--muted);
+    background-color: transparent;
+}
+OnDesk {
+    color: var(--text);
+    background-color: transparent;
+}
+TextField, TextHint {
+    font-family: "native:MainRegular";
+    font-size: 3.6mm;
+    color: var(--text);
+    background-color: var(--surface-2);
+    border: 0.15mm solid var(--line);
+    border-radius: 2mm;
+    padding: 2.2mm;
+    margin: 1mm 0 1mm 0;
+}
+TextHint {
+    color: var(--muted);
+    border: none;
+    background-color: transparent;
+}
+Dialog {
+    background-color: var(--surface);
+    border: 0.15mm solid var(--line);
+    border-radius: 3mm;
+    padding: 4mm;
+}
+DialogTitle {
+    font-family: "native:MainBold";
+    font-size: 4.6mm;
+    color: var(--text);
+    background-color: transparent;
+}
+DialogBody {
+    color: var(--muted);
+    background-color: transparent;
+}
+DialogAction {
+    font-family: "native:MainBold";
+    font-size: 3.6mm;
+    color: var(--gold);
+    background-color: transparent;
+    padding: 2mm 3mm 2mm 3mm;
+}
+AdDialog {
+    background-color: var(--surface);
+    border-radius: 3mm;
+}
+/* Segmented tabs. */
+Tab, TabSelected {
+    font-family: "native:MainRegular";
+    font-size: 3.2mm;
+    color: var(--muted);
+    background-color: transparent;
+    text-align: center;
+    padding: 2mm 0.4mm 2mm 0.4mm;
+}
+TabSelected {
+    font-family: "native:MainBold";
+    color: var(--text);
+    border-bottom: 0.5mm solid var(--gold);
+}
+Tabs, TabsContainer, TabsContainerHost, TabbedPane {
+    background-color: transparent;
+    border: none;
+}
+/* List rows (boards, shop, console). */
+Row {
+    background-color: transparent;
+    border-bottom: 0.15mm solid var(--line);
+    padding: 2.4mm 3mm 2.4mm 3mm;
+}
+RowMe {
+    background-color: rgba(214, 180, 106, 0.10);
+    border-bottom: 0.15mm solid var(--line);
+    padding: 2.4mm 3mm 2.4mm 3mm;
+}
+Rank {
+    font-family: "native:MainBold";
+    font-size: 3.6mm;
+    color: var(--gold);
+    background-color: transparent;
+}
+/* The action bar at your turn: a frosted strip along the bottom. */
+ActionBar {
+    background-color: rgba(11, 14, 19, 0.62);
+    border: none;
+    padding: 1.5mm 3mm 3mm 3mm;
+}
+ActFold, ActCall, ActRaise {
+    font-family: "native:MainBold";
+    font-size: 3.6mm;
+    border-radius: 2.2mm;
+    padding: 3mm 1mm 3mm 1mm;
+    margin: 0.8mm;
+    text-align: center;
+}
+ActFold {
+    color: var(--text);
+    background-color: var(--surface-2);
+    border: 0.15mm solid var(--line);
+}
+ActCall {
+    color: var(--text);
+    background-color: var(--surface-3);
+    border: 0.15mm solid var(--line);
+}
+ActRaise {
+    color: var(--on-gold);
+    background-color: var(--gold);
+}
+ActFold.pressed, ActCall.pressed {
+    background-color: var(--line);
+}
+ActRaise.pressed {
+    background-color: var(--gold-dark);
+}
+ActSize {
+    font-family: "native:MainRegular";
+    font-size: 3mm;
+    color: var(--muted);
+    background-color: transparent;
+    border: 0.15mm solid var(--line);
+    border-radius: 4mm;
+    padding: 1.2mm 1mm 1.2mm 1mm;
+    margin: 0.8mm;
+    text-align: center;
+}
+ActSize.pressed {
+    color: var(--gold);
+}
+Slider {
+    background-color: var(--surface-3);
+    border-radius: 1mm;
+    padding: 0.6mm;
+    margin: 1.5mm 1mm 1.5mm 1mm;
+}
+SliderFull {
+    background-color: var(--gold);
+    border-radius: 1mm;
+    padding: 0.6mm;
+}
+FacePreview {
+    border: 0.4mm solid var(--gold);
+    border-radius: 3mm;
+    margin: 2mm;
+}
+/* The sheets over the table: result and pause. Centered, airy, one action. */
+Sheet {
+    background-color: var(--surface);
+    border: 0.15mm solid var(--line);
+    border-radius: 4mm;
+    padding: 6mm 5mm 4mm 5mm;
+    margin: 0 5mm 0 5mm;
+}
+Eyebrow {
+    font-family: "native:MainBold";
+    font-size: 2.4mm;
+    color: var(--gold);
+    text-align: center;
+    background-color: transparent;
+    margin: 0 0 1mm 0;
+}
+SheetTitle {
+    font-family: "native:MainBold";
+    font-size: 5.6mm;
+    color: var(--text);
+    text-align: center;
+    background-color: transparent;
+    margin: 0 0 4mm 0;
+}
+ResultNumber {
+    font-family: "native:MainLight";
+    font-size: 14mm;
+    color: var(--text);
+    text-align: center;
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+RoomCode {
+    font-family: "native:MainLight";
+    font-size: 9mm;
+    color: var(--gold);
+    text-align: center;
+    background-color: transparent;
+    padding: 2mm 0 0 0;
+    margin: 0;
+}
+ResultUnit {
+    font-size: 3mm;
+    color: var(--muted);
+    text-align: center;
+    background-color: transparent;
+    margin: 0 0 2mm 0;
+}
+DeltaUp, DeltaDown, DeltaEven {
+    font-family: "native:MainBold";
+    font-size: 2.8mm;
+    border-radius: 3mm;
+    padding: 1mm 2.6mm 1mm 2.6mm;
+}
+DeltaUp {
+    color: var(--good);
+    background-color: rgba(47, 191, 134, 0.14);
+}
+DeltaEven {
+    color: var(--muted);
+    background-color: var(--surface-2);
+}
+DeltaDown {
+    color: var(--danger);
+    background-color: rgba(229, 72, 77, 0.14);
+}
+StatRow {
+    background-color: transparent;
+    border-top: 0.15mm solid var(--line);
+    border-bottom: 0.15mm solid var(--line);
+    padding: 3mm 0 3mm 0;
+    margin: 5mm 0 4mm 0;
+}
+StatValue {
+    font-family: "native:MainBold";
+    font-size: 4.6mm;
+    color: var(--text);
+    text-align: center;
+    background-color: transparent;
+}
+StatLabel {
+    font-family: "native:MainBold";
+    font-size: 2.2mm;
+    color: var(--muted);
+    text-align: center;
+    background-color: transparent;
+}
+/* The shop's buy and use buttons: a compact pill, so the item's name keeps the room. */
+PriceTag {
+    font-family: "native:MainBold";
+    font-size: 3mm;
+    color: var(--on-gold);
+    background-color: var(--gold);
+    border-radius: 4mm;
+    padding: 1.6mm 3mm 1.6mm 3mm;
+    margin: 0 0 0 2mm;
+    text-align: center;
+}
+PriceTag.pressed {
+    background-color: var(--gold-dark);
+}
+PriceTag.disabled {
+    color: var(--muted);
+    background-color: var(--surface-3);
+}
+PriceTagQuiet {
+    font-size: 3mm;
+    color: var(--muted);
+    background-color: transparent;
+    border: 0.15mm solid var(--line);
+    border-radius: 4mm;
+    padding: 1.6mm 3mm 1.6mm 3mm;
+    margin: 0 0 0 2mm;
+    text-align: center;
+}
+SheetNote, SheetNoteText {
+    font-size: 3.1mm;
+    color: var(--muted);
+    text-align: center;
+    background-color: transparent;
+    margin: 0 0 3mm 0;
+}
+SheetPrimary {
+    font-family: "native:MainBold";
+    font-size: 3.7mm;
+    color: var(--on-gold);
+    background-color: var(--gold);
+    border-radius: 2.6mm;
+    padding: 3.2mm;
+    margin: 1mm 0 1mm 0;
+    text-align: center;
+}
+SheetPrimary.pressed {
+    background-color: var(--gold-dark);
+}
+SheetSecondary {
+    font-size: 3.5mm;
+    color: var(--text);
+    background-color: var(--surface-2);
+    border: 0.15mm solid var(--line);
+    border-radius: 2.6mm;
+    padding: 3mm;
+    margin: 1mm 0 1mm 0;
+    text-align: center;
+}
+SheetLink {
+    font-size: 3.4mm;
+    color: var(--muted);
+    background-color: transparent;
+    padding: 2.6mm;
+    margin: 0;
+    text-align: center;
+}
+SheetLink.pressed {
+    color: var(--text);
+}
+/* Console figures: six to a screen, two across, so a four-digit count fits. */
+StatScore {
+    font-family: "native:MainLight";
+    font-size: 7mm;
+    color: var(--gold);
+    text-align: left;
+    background-color: transparent;
+}
+/* Shop item names wrap; the right padding keeps the last letter clear of the
+   price tag where a measured width rounds down. */
+ShopName {
+    font-family: "native:MainRegular";
+    font-size: 3.4mm;
+    color: var(--text);
+    background-color: transparent;
+    padding: 0 2mm 0 0;
+}
+/* Toasts: the default theme drew light text on a light pill. */
+ToastBar {
+    background-color: var(--surface-3);
+    border: 0.15mm solid var(--line);
+    border-radius: 2.2mm;
+    padding: 2mm 3mm 2mm 3mm;
+    margin: 0 4mm 4mm 4mm;
+}
+ToastBarMessage {
+    font-family: "native:MainRegular";
+    font-size: 3.3mm;
+    color: var(--text);
+    background-color: transparent;
+}
+/* A console page: the side gutter every other screen has. */
+ConsolePage {
+    background-color: transparent;
+    padding: 2mm 3mm 2mm 3mm;
+}

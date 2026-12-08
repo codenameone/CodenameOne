@@ -1011,3 +1011,6 @@ Westpay
 Epson
 Mettler
 Sunmi
+royale
+throwables
+Royale
