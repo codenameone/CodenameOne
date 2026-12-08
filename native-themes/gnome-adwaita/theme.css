@@ -763,6 +763,13 @@ ChatBubbleMeta { background-color: transparent; color: #5e5c64; padding: 0.5mm 0
 ChatBubbleReactions { background-color: transparent; padding: 0.5mm 0 0 0; margin: 0; }
 ChatReaction { cn1-derive: Label; background-color: #ebebed; color: #5e5c64; padding: 0.3mm 1.5mm; margin: 0 0.5mm 0 0; border-radius: 2mm; font-size: 2.2mm; }
 ChatReactionMine { cn1-derive: ChatReaction; background-color: #c0bfbc; }
+ConversationList { background-color: transparent; padding: 0; margin: 0; }
+ConversationRow { background-color: transparent; padding: 2mm 3mm 2mm 3mm; margin: 0; border-bottom: 1px solid #deddda; }
+ConversationTitle { background-color: transparent; color: #241f31; padding: 0 0 0 2mm; margin: 0; font-size: 3mm; text-align: left; border: none; }
+ConversationTitleUnread { cn1-derive: ConversationTitle; font-weight: bold; }
+ConversationPreview { background-color: transparent; color: #5e5c64; padding: 0.5mm 0 0 2mm; margin: 0; font-size: 2.5mm; }
+ConversationTime { background-color: transparent; color: #5e5c64; padding: 0; margin: 0; font-size: 2mm; text-align: right; }
+ConversationUnread { background-color: #3584e4; color: #ffffff; padding: 0.3mm 1.2mm 0.3mm 1.2mm; margin: 0.5mm 0 0 0; font-size: 2mm; font-weight: bold; text-align: center; border-radius: 2mm; }
 ChatTypingIndicator { background-color: transparent; color: #5e5c64; padding: 1mm 3mm; margin: 0; }
 ChatInput { background-color: var(--window-bg-color, #fafafa); padding: 1mm 2mm; margin: 0; }
 ChatInputField { cn1-derive: TextField; background-color: #ffffff; padding: 2mm 3mm; margin: 0.5mm; }
@@ -950,6 +957,11 @@ RightSideCommand.hover { color: var(--text-color, #2e3436); background-color: #d
     ChatBubbleMeta { color: #9a9996; }
     ChatReaction { background-color: #3a3a3c; color: #9a9996; }
     ChatReactionMine { background-color: #4a4458; }
+    ConversationRow { border-bottom: 1px solid #3d3846; }
+    ConversationTitle { color: #ffffff; }
+    ConversationPreview { color: #9a9996; }
+    ConversationTime { color: #9a9996; }
+    ConversationUnread { background-color: #78aeed; color: #241f31; }
     ChatInput { background-color: var(--window-bg-color-dark, #242424); }
     ChatInputField { cn1-derive: TextField; background-color: #2a2a2a; color: var(--text-color-dark, #ffffff); }
     /* The derives are REPEATED here, not inherited. cn1-derive is flattened against the
