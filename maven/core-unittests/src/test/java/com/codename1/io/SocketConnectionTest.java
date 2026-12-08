@@ -128,6 +128,10 @@ class SocketConnectionTest {
     }
 
     private static class TestSocketConnection extends SocketConnection {
+        // SocketConnection's own fields hold the platform's socket streams
+        // (they carry the TLS upgrade); this test double records plain ones.
+        InputStream input;
+        OutputStream output;
         private boolean connectionEstablishedCalled;
         private boolean connectionErrorCalled;
         private InputStream lastInputStream;
