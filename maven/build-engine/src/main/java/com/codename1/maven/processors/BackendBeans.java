@@ -240,6 +240,10 @@ final class BackendBeans {
         String builtin;
         /// Whether the point takes every bean of its element type, as a List.
         boolean list;
+        /// For a list point: the generated repositories of its element type,
+        /// after the declared candidates. Spring Data's repositories are beans, so
+        /// a List<FooRepository> holds Foo's; they are not declared beans here.
+        final List<String> repositoryTypes = new ArrayList<String>();
         /// Whether several conditional candidates are chosen between at start-up.
         boolean choice;
         /// The first candidate is a CONDITIONAL @Primary: used when it exists, the
@@ -1592,6 +1596,12 @@ final class BackendBeans {
 
     /// Whether a configuration value can be converted to this type.
     boolean bindable(Type t) {
+        // String[] as Spring's StringToArrayConverter makes one: split on commas,
+        // each piece trimmed.
+        if (t.getSort() == Type.ARRAY && t.getDimensions() == 1
+                && "java/lang/String".equals(t.getElementType().getInternalName())) {
+            return true;
+        }
         switch (t.getSort()) {
             case Type.BOOLEAN:
             case Type.CHAR:
@@ -2861,8 +2871,8 @@ final class BackendBeans {
         if (p.value != null) {
             if (!bindable(p.type)) {
                 ctx.error(where, "@Value on " + p.where + " cannot convert text to "
-                        + p.type.getClassName() + "; use a String, a number, a boolean or an "
-                        + "enum.");
+                        + p.type.getClassName() + "; use a String, a String[], a number, a "
+                        + "boolean or an enum.");
             }
             warnIfUnset(p, where);
             return;
@@ -2968,6 +2978,9 @@ final class BackendBeans {
                     }
                 }
                 sortByOrder(p.candidates);
+                if (p.qualifier == null) {
+                    addRepositories(p, element);
+                }
                 return;
             }
         }
@@ -3076,6 +3089,57 @@ final class BackendBeans {
         // is on. Proving at build time that every combination of profiles and
         // properties is covered is not attempted -- Spring does not either.
         p.candidates.addAll(matches);
+    }
+
+    /// Every repository interface assignable to `element`, onto a list point,
+    /// sorted by name so the order is stable between builds. Resolved empty, a
+    /// List<McpConnectionRepository> left BuildCloud's token decoder with no
+    /// connection store, and every MCP sign-in was refused (2026-11-28).
+    private void addRepositories(Point p, String element) {
+        java.util.Set<String> found = new java.util.TreeSet<String>();
+        for (Map<String, AnnotatedClass> index : java.util.Arrays.asList(ctx.getClassIndex(),
+                ctx.getDependencyIndex())) {
+            if (index == null) {
+                continue;
+            }
+            for (String name : index.keySet()) {
+                if (isRepository(name) && extendsType(name, element, 0)) {
+                    found.add(name);
+                }
+            }
+        }
+        for (String type : found) {
+            p.repositoryTypes.add(type);
+            needsDatabase = true;
+            needsEntities = true;
+            needsSession = true;
+            if (!repositories.containsKey(type)) {
+                repositories.put(type, "repository" + repositories.size());
+            }
+        }
+    }
+
+    /// Whether internal name `type` is `target` or extends or implements it.
+    private boolean extendsType(String type, String target, int depth) {
+        if (type == null || depth > 64) {
+            return false;
+        }
+        if (type.equals(target)) {
+            return true;
+        }
+        AnnotatedClass c = ctx.lookupWithDependencies(type);
+        if (c == null) {
+            return false;
+        }
+        if (extendsType(c.getSuperInternalName(), target, depth + 1)) {
+            return true;
+        }
+        for (String i : c.getInterfaceInternalNames()) {
+            if (extendsType(i, target, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Whether `type` is an interface annotated `@Repository`, in this module

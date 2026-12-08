@@ -105,6 +105,7 @@ public final class OAuth2AuthorizationServer {
     private final AuthorizationServerSettings settings;
     private final String fixedIssuer;
     private final String defaultAudience;
+    private volatile RedirectUriValidator redirectUriValidator;
     private final RegisteredClientRepository clients;
     private final OAuth2AuthorizationService authorizations;
     private final JwkSource keys;
@@ -242,6 +243,12 @@ public final class OAuth2AuthorizationServer {
     /// @param policy which authorizations to ask about; null for only the
     /// clients that require it
     /// @param page the consent page; null for the built-in one
+    /// Replaces the check of an authorization request's `redirect_uri`; see
+    /// [RedirectUriValidator]. Null restores the built-in one.
+    public void redirectUriValidator(RedirectUriValidator validator) {
+        this.redirectUriValidator = validator;
+    }
+
     public void authorizationConsent(AuthorizationConsentPolicy policy, String page) {
         // The ticket travels to the page in its query string, so the page is
         // this server's own path or an https address: never plain http, where
@@ -675,7 +682,7 @@ public final class OAuth2AuthorizationServer {
         if (redirectUri == null && client.getRedirectUris().size() == 1) {
             redirectUri = client.getRedirectUris().iterator().next();
         }
-        if (redirectUri == null || !registered(client, redirectUri)) {
+        if (redirectUri == null || !redirectAllowed(client, redirectUri)) {
             throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
                     "The redirect_uri is not one the client registered");
         }
@@ -1234,6 +1241,16 @@ public final class OAuth2AuthorizationServer {
             out.add(authority.getAuthority());
         }
         return out;
+    }
+
+    /// Whether the request's `uri` may be used for `client`: never with a
+    /// fragment, and otherwise as the [RedirectUriValidator] says.
+    private boolean redirectAllowed(RegisteredClient client, String uri) {
+        if (uri.indexOf('#') >= 0) {
+            return false;
+        }
+        RedirectUriValidator v = redirectUriValidator;
+        return v == null ? registered(client, uri) : v.isAllowed(client, uri);
     }
 
     /// Whether `uri` is one of the client's redirect addresses: the same text,
@@ -2183,7 +2200,8 @@ public final class OAuth2AuthorizationServer {
                     "The client may not use the authorization code grant");
         }
         String redirectUri = sent.get("redirect_uri");
-        if (redirectUri == null ? client.getRedirectUris().size() != 1 : !registered(client, redirectUri)) {
+        if (redirectUri == null ? client.getRedirectUris().size() != 1
+                : !redirectAllowed(client, redirectUri)) {
             throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
                     "The redirect_uri is not one the client registered");
         }

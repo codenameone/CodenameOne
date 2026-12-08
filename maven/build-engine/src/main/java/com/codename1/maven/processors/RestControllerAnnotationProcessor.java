@@ -101,6 +101,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
     private static final String REQUEST_BODY = PKG + "RequestBody;";
     private static final String RESPONSE_STATUS = PKG + "ResponseStatus;";
     private static final String WEBSOCKET_MAPPING = PKG + "WebSocketMapping;";
+    private static final String REQUEST_BODY_LIMIT = PKG + "RequestBodyLimit;";
     private static final String WEBSOCKET_INTERFACE = "com/codename1/backend/WebSocket";
     static final String OPEN_TELEMETRY = PKG + "OpenTelemetry;";
     static final String VIRTUAL_THREAD_STACK = PKG + "VirtualThreadStack;";
@@ -214,6 +215,8 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         String sourceName;
         String packageName;
         String path;
+        /// @WebSocketMapping maxMessageBytes; 0 for the server's cap.
+        long maxMessageBytes;
     }
 
     /**
@@ -302,6 +305,11 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         boolean greedyLast;
         /// `{name:.*}` and `{*name}`: the catch-all may also be empty.
         boolean emptyLast;
+        /// Spring's trailing `/**`: the remainder is empty or starts at a `/`, so
+        /// `/w/**` takes `/w`, `/w/` and `/w/x/y` but never `/wx`.
+        boolean slashed;
+        /// @RequestBodyLimit of the method, else of its class; -1 for none.
+        long bodyLimit = -1;
         /**
          * The statements that write `result` through the generated codecs, when the
          * return type is one of the application's own classes or holds one; null
@@ -351,6 +359,10 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
 
     /// The @ControllerAdvice classes: binary name to the resolver source.
     private final Map<String, String> adviceSources = new LinkedHashMap<String, String>();
+    /// {AnnotatedClass, handlers, advice} of advice selecting controllers by type
+    /// or annotation, generated once every controller has been seen.
+    private final List<Object[]> pendingAdvice = new ArrayList<Object[]>();
+    private final List<AnnotatedClass> controllerClasses = new ArrayList<AnnotatedClass>();
 
     /// The validation checks, created with the first constrained parameter.
     private BackendValidation validation;
@@ -406,12 +418,18 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             if (handlers == null) {
                 return;
             }
-            adviceSources.put(BackendExceptionHandlers.adapterName(cls.getBinaryName()),
-                    BackendExceptionHandlers.adapter(cls, handlers, advice));
+            if (BackendExceptionHandlers.selectsByType(advice)) {
+                // Needs every controller; written in finish().
+                pendingAdvice.add(new Object[] {cls, handlers, advice});
+            } else {
+                adviceSources.put(BackendExceptionHandlers.adapterName(cls.getBinaryName()),
+                        BackendExceptionHandlers.adapter(cls, handlers, advice));
+            }
         }
         if (cls.getClassAnnotation(CONTROLLER) == null && cls.getClassAnnotation(MVC_CONTROLLER) == null) {
             return;
         }
+        controllerClasses.add(cls);
         // A CLASS WHOSE SOURCE IS GONE is not a controller any more. Maven leaves
         // the old .class in target/classes when a source file is deleted or moved
         // and the module is rebuilt without clean, so a controller that no longer
@@ -892,6 +910,27 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             return null;
         }
 
+        // Spring's `/**` at the end: any number of segments, none included. An
+        // anonymous catch-all from the slash on, which the matcher bounds at a
+        // segment. Any other `*` outside a variable used to be matched as the
+        // literal character -- a route that compiles and never answers -- so it
+        // is refused where it is written.
+        if (route.pattern.endsWith("/**")) {
+            route.pattern = route.pattern.substring(0, route.pattern.length() - 3) + "{*cn1Rest}";
+            route.slashed = true;
+        }
+        int depth = 0;
+        for (int c = 0; c < route.pattern.length(); c++) {
+            char ch = route.pattern.charAt(c);
+            depth += ch == '{' ? 1 : ch == '}' ? -1 : 0;
+            if (ch == '*' && depth == 0) {
+                ctx.error(cls, "The route " + route.pattern + " on " + cls.getBinaryName() + "."
+                        + m.getName() + " uses '*' outside a variable. Only a trailing /** "
+                        + "(any remaining segments) or a {*name} catch-all is supported; name "
+                        + "single segments as {variable}s");
+                return null;
+            }
+        }
         int firstVar = route.pattern.indexOf('{');
         route.prefix = firstVar < 0 ? route.pattern : route.pattern.substring(0, firstVar);
         List<String> variableNames = new ArrayList<String>();
@@ -1017,6 +1056,16 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             if (form != null) {
                 p.kind = "FORM";
                 p.name = form.getStringOrDefault("value", "");
+                if (p.name.length() == 0) {
+                    p.name = form.getStringOrDefault("name", "");
+                }
+                if (p.name.length() == 0) {
+                    // Spring's convention: the simple type name, first letter lowered.
+                    String simple = p.javaType.substring(Math.max(p.javaType.lastIndexOf('.'),
+                            p.javaType.lastIndexOf('$')) + 1);
+                    p.name = simple.length() == 0 ? simple
+                            : Character.toLowerCase(simple.charAt(0)) + simple.substring(1);
+                }
                 p.local = "cn1Form" + i;
                 if (!p.name.matches("[A-Za-z][A-Za-z0-9_]*")) { ctx.error(cls, "@ModelAttribute requires a simple nonempty name"); return null; }
                 if (!formNames.add(p.name)) {
@@ -1253,6 +1302,19 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                     + "value itself -- the request already runs on its own thread -- or "
                     + "start the work and return an id to ask about it by.");
             return null;
+        }
+        AnnotationValues limit = m.getAnnotation(REQUEST_BODY_LIMIT);
+        if (limit == null) {
+            limit = cls.getClassAnnotation(REQUEST_BODY_LIMIT);
+        }
+        if (limit != null) {
+            Object bytes = limit.get("value");
+            route.bodyLimit = bytes instanceof Number ? ((Number) bytes).longValue() : -1;
+            if (route.bodyLimit < 0) {
+                ctx.error(cls, "@RequestBodyLimit must be 0 or more bytes: " + cls.getBinaryName()
+                        + "." + m.getName());
+                return null;
+            }
         }
         route.view = cls.getClassAnnotation(MVC_CONTROLLER) != null
                 && cls.getClassAnnotation(PKG + "ResponseBody;") == null
@@ -1502,6 +1564,13 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 endpoint.packageName =
                         RestClientAnnotationProcessor.packageOf(endpoint.binaryName);
                 endpoint.path = full;
+                Object limit = cls.getClassAnnotation(WEBSOCKET_MAPPING).get("maxMessageBytes");
+                endpoint.maxMessageBytes = limit instanceof Number ? ((Number) limit).longValue() : 0;
+                if (endpoint.maxMessageBytes < 0) {
+                    ctx.error(cls, "@WebSocketMapping maxMessageBytes must be positive, or 0 for "
+                            + "the server's cap: " + cls.getBinaryName());
+                    return;
+                }
                 webSockets.put(full, endpoint);
             }
         }
@@ -1923,6 +1992,16 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         } else {
             openApiHolder = null;
         }
+        for (Object[] pending : pendingAdvice) {
+            AnnotatedClass cls = (AnnotatedClass) pending[0];
+            @SuppressWarnings("unchecked")
+            List<BackendExceptionHandlers.Handler> handlers = (List<BackendExceptionHandlers.Handler>) pending[1];
+            AnnotationValues advice = (AnnotationValues) pending[2];
+            adviceSources.put(BackendExceptionHandlers.adapterName(cls.getBinaryName()),
+                    BackendExceptionHandlers.adapter(cls, handlers, advice,
+                            BackendExceptionHandlers.selected(ctx, advice, controllerClasses)));
+        }
+        pendingAdvice.clear();
         Map<String, String> extra = new LinkedHashMap<String, String>(adviceSources);
         if (validation != null) {
             extra.putAll(validation.sources());
@@ -2033,7 +2112,8 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
           .append(" implements com.codename1.backend.HttpServer.Handler,\n")
           .append("        com.codename1.backend.web.ControllerHooks.Invocation")
           .append(local ? ", com.codename1.backend.web.ExceptionResolver" : "")
-          .append(crossOrigin ? ", com.codename1.backend.web.CorsRoutes" : "").append(" {\n\n");
+          .append(crossOrigin ? ", com.codename1.backend.web.CorsRoutes" : "")
+          .append(", com.codename1.backend.web.RouteMatcher").append(" {\n\n");
 
         List<Route> ordered = new ArrayList<Route>(c.routes);
         Collections.sort(ordered, new java.util.Comparator<Route>() {
@@ -2085,7 +2165,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             sb.append("    private static final com.codename1.backend.web.HandlerMethod H").append(i)
               .append(" = new com.codename1.backend.web.HandlerMethod(").append(quote(c.binaryName))
               .append(", ").append(quote(route.javaMethod)).append(", ")
-              .append(quote(route.httpMethod)).append(", ").append(quote(route.pattern))
+              .append(quote(route.httpMethod)).append(", ").append(quote(shown(route)))
               .append(");\n");
         }
 
@@ -2125,12 +2205,49 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 } else {
                     sb.append("request.pathStartsWith(P").append(i).append(") && bindPath(request.pathFrom(P")
                       .append(i).append(".length), A").append(i).append(", ").append(route.greedyLast)
-                      .append(", ").append(route.emptyLast).append(") != null");
+                      .append(", ").append(route.emptyLast).append(", ").append(route.slashed).append(") != null");
                 }
                 sb.append(") return C").append(i).append(";\n");
             }
             sb.append("        return null;\n    }\n\n");
         }
+        // The route handle() would pick, matched as handle() matches -- the same
+        // order, HEAD taking a GET route, a malformed escape matching nothing --
+        // and nothing run: for a caller that must judge a call before making it,
+        // and for the server, which reads the route's body limit from the head.
+        sb.append("    private int cn1MatchIndex(com.codename1.backend.HttpServer.Request request) {\n");
+        sb.append("        if (!wellFormedEscapes(request.getTarget()) || !targetIsUtf8(request.getTarget())) return -1;\n");
+        sb.append("        String httpMethod = request.getMethod();\n");
+        for (int i = 0; i < ordered.size(); i++) {
+            Route route = ordered.get(i);
+            sb.append("        if ((\"").append(route.httpMethod).append("\".equals(httpMethod)")
+              .append("GET".equals(route.httpMethod) ? " || \"HEAD\".equals(httpMethod)" : "").append(") && ");
+            if (route.after.isEmpty()) {
+                sb.append("request.pathIs(P").append(i).append(")");
+            } else {
+                sb.append("request.pathStartsWith(P").append(i).append(") && bindPath(request.pathFrom(P")
+                  .append(i).append(".length), A").append(i).append(", ").append(route.greedyLast)
+                  .append(", ").append(route.emptyLast).append(", ").append(route.slashed).append(") != null");
+            }
+            sb.append(") return ").append(i).append(";\n");
+        }
+        sb.append("        return -1;\n    }\n\n");
+        sb.append("    private static final String[] CN1_TEMPLATES = {");
+        for (int i = 0; i < ordered.size(); i++) {
+            sb.append(i == 0 ? "" : ", ").append(quote(shown(ordered.get(i))));
+        }
+        sb.append("};\n");
+        sb.append("    private static final long[] CN1_BODY_LIMITS = {");
+        for (int i = 0; i < ordered.size(); i++) {
+            sb.append(i == 0 ? "" : ", ").append(ordered.get(i).bodyLimit).append('L');
+        }
+        sb.append("};\n\n");
+        sb.append("    public String matchRoute(com.codename1.backend.HttpServer.Request request) {\n")
+          .append("        int i = cn1MatchIndex(request);\n")
+          .append("        return i < 0 ? null : CN1_TEMPLATES[i];\n    }\n\n");
+        sb.append("    public long bodyLimit(com.codename1.backend.HttpServer.Request request) {\n")
+          .append("        int i = cn1MatchIndex(request);\n")
+          .append("        return i < 0 ? -2L : CN1_BODY_LIMITS[i];\n    }\n\n");
         sb.append("    public com.codename1.backend.HttpServer.Response handle(\n")
           .append("            com.codename1.backend.HttpServer.Request request) throws Exception {\n");
         sb.append("        String httpMethod = request.getMethod();\n");
@@ -2225,7 +2342,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             sb.append("            if (request.pathStartsWith(P").append(index).append(")) {\n");
             sb.append(pad).append("String[] bound = bindPath(request.pathFrom(P").append(index)
               .append(".length), A").append(index).append(", ").append(route.greedyLast)
-              .append(", ").append(route.emptyLast).append(");\n");
+              .append(", ").append(route.emptyLast).append(", ").append(route.slashed).append(");\n");
             sb.append(pad).append("if (bound != null) {\n");
             pad = "                    ";
             bound = "bound";
@@ -2256,7 +2373,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         // regardless -- and it is the OTLP tracer, not this hook, that a build
         // without @OpenTelemetry leaves out.
         sb.append(pad).append("com.codename1.backend.Tracing.route(")
-          .append(quote(route.pattern)).append(");\n");
+          .append(quote(shown(route))).append(");\n");
 
         if (route.consumes != null) {
             sb.append(pad).append("if (!com.codename1.backend.web.MediaTypes.consumable(request.getHeader(\"Content-Type\"), ")
@@ -3326,7 +3443,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         sb.append("     * to the server's header limit. The same path now fails on the suffix\n");
         sb.append("     * check, before anything is searched at all.\n");
         sb.append("     */\n");
-        sb.append("    private static String[] bindPath(String rest, String[] after, boolean greedyLast,\n            boolean emptyLast) {\n");
+        sb.append("    private static String[] bindPath(String rest, String[] after, boolean greedyLast,\n            boolean emptyLast, boolean slashed) {\n");
         sb.append("        int last = after.length - 1;\n");
         sb.append("        int end = rest.length();\n");
         sb.append("        if (after[last].length() > 0) {\n");
@@ -3359,6 +3476,10 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         sb.append("        // {name:.*} and {*name} also take nothing at all: /static/ binds \"\".\n");
         sb.append("        if ((pos >= end && !(emptyLast && pos == end))\n");
         sb.append("                || (!greedyLast && crossesASlash(rest, pos, end))) {\n");
+        sb.append("            return null;\n");
+        sb.append("        }\n");
+        sb.append("        // A trailing /** begins at a segment: /w/** never takes /wx.\n");
+        sb.append("        if (slashed && pos < end && rest.charAt(pos) != '/') {\n");
         sb.append("            return null;\n");
         sb.append("        }\n");
         sb.append("        bounds[last * 2] = pos;\n");
@@ -3847,7 +3968,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             for (Route r : c.routes) {
                 OpenApiWriter.Operation op = new OpenApiWriter.Operation();
                 op.method = r.httpMethod;
-                op.path = r.pattern;
+                op.path = shown(r);
                 op.tag = tag;
                 op.operationId = c.routes.size() > 1 && sameMethodTwice(c, r)
                         ? r.javaMethod + "_" + r.httpMethod.toLowerCase(java.util.Locale.ROOT)
@@ -4004,7 +4125,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             sb.append("router\t").append(c.binaryName).append('\t')
               .append(qualify(c.packageName, c.routerSimpleName)).append('\n');
             for (Route r : c.routes) {
-                sb.append("route\t").append(r.httpMethod).append('\t').append(r.pattern)
+                sb.append("route\t").append(r.httpMethod).append('\t').append(shown(r))
                   .append('\t').append(c.binaryName).append('.').append(r.javaMethod)
                   .append('\t').append(c.binaryName).append('\n');
             }
@@ -4026,7 +4147,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             routers.add(new BackendWiringWriter.Router(c.binaryName,
                     qualify(c.packageName, c.routerSimpleName)));
             for (Route r : c.routes) {
-                routes.add(new String[] {r.httpMethod, r.pattern,
+                routes.add(new String[] {r.httpMethod, shown(r),
                         c.binaryName + "." + r.javaMethod, c.binaryName});
             }
         }
@@ -4035,7 +4156,13 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             sockets.put(e.path, e.binaryName);
             routes.add(new String[] {"WEBSOCKET", e.path, e.binaryName, e.binaryName});
         }
-        return new BackendWiringWriter(beans).write(packageName, routers, sockets, routes);
+        BackendWiringWriter writer = new BackendWiringWriter(beans);
+        for (WebSocketEndpoint e : webSockets.values()) {
+            if (e.maxMessageBytes > 0) {
+                writer.socketLimits.put(e.path, Long.valueOf(e.maxMessageBytes));
+            }
+        }
+        return writer.write(packageName, routers, sockets, routes);
     }
 
     /// Whether this module asked for tracing, and under what service name.
@@ -4417,6 +4544,13 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
     }
 
     /** A route as a byte[] constant, which is what the request is compared against. */
+    /// The route's template as it was written, for everything a person or
+    /// another program reads -- the matched route, trace spans, OpenAPI, the
+    /// route table: `/files/**` and not the `{*cn1Rest}` it is matched as.
+    static String shown(Route route) {
+        return route.slashed ? route.pattern.replace("{cn1Rest}", "/**") : route.pattern;
+    }
+
     /** Where a route pattern stops being ASCII, or -1. See buildRoute. */
     private static int firstNonAscii(String pattern) {
         for (int i = 0; i < pattern.length(); i++) {

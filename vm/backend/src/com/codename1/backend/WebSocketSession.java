@@ -64,6 +64,9 @@ public final class WebSocketSession {
     private final int fd;
     private final long tlsSession;
     private final WebSocket endpoint;
+    /// The largest message this session reassembles before refusing it with
+    /// 1009: the server cap, or its route's smaller limit, set before any read.
+    long messageLimit = HttpServer.MAX_WS_MESSAGE_BYTES;
     private final String path;
     private final String query;
     private final Map handshakeHeaders;
@@ -578,7 +581,7 @@ public final class WebSocketSession {
 
         if (!WebSocketFrames.isControl(opcode)) {
             long total = messageLength + length;
-            if (total > server.getMaxWebSocketMessageBytes()) {
+            if (total > messageLimit) {
                 return fail(WebSocketFrames.CLOSE_TOO_BIG, "message larger than the configured limit");
             }
         }

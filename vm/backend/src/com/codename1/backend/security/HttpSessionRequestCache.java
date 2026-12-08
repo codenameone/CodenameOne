@@ -35,6 +35,26 @@ public final class HttpSessionRequestCache implements RequestCache {
     public static final String SAVED_REQUEST = "SPRING_SECURITY_SAVED_REQUEST";
 
     private boolean createSessionAllowed = true;
+    private String sessionAttrName = SAVED_REQUEST;
+    private RequestMatcher requestMatcher;
+
+    /// The session attribute the request is kept under, as Spring's
+    /// setSessionAttrName: two caches on one session need two names, or the
+    /// second save overwrites the first.
+    public void setSessionAttrName(String sessionAttrName) {
+        if (sessionAttrName == null || sessionAttrName.length() == 0) {
+            throw new IllegalArgumentException("sessionAttrName cannot be empty");
+        }
+        this.sessionAttrName = sessionAttrName;
+    }
+
+    /// Which requests are saved, replacing the built-in rules (GET, not a
+    /// favicon, not XMLHttpRequest, not a JSON-only Accept) as Spring's
+    /// setRequestMatcher replaces its default. A saved target must still be a
+    /// local path either way.
+    public void setRequestMatcher(RequestMatcher requestMatcher) {
+        this.requestMatcher = requestMatcher;
+    }
 
     /// Whether remembering may start a session; true unless changed.
     public void setCreateSessionAllowed(boolean createSessionAllowed) {
@@ -43,11 +63,20 @@ public final class HttpSessionRequestCache implements RequestCache {
 
     @Override
     public void saveRequest(HttpServer.Request request) {
-        if (!"GET".equals(request.getMethod())) {
-            return;
-        }
         String target = request.getTarget();
         if (!localTarget(target)) {
+            return;
+        }
+        if (requestMatcher != null) {
+            if (requestMatcher.matches(request)) {
+                HttpSession session = request.getSession(createSessionAllowed);
+                if (session != null) {
+                    session.setAttribute(sessionAttrName, target);
+                }
+            }
+            return;
+        }
+        if (!"GET".equals(request.getMethod())) {
             return;
         }
         String path = SecurityExchange.path(request);
@@ -62,14 +91,14 @@ public final class HttpSessionRequestCache implements RequestCache {
         }
         HttpSession session = request.getSession(createSessionAllowed);
         if (session != null) {
-            session.setAttribute(SAVED_REQUEST, target);
+            session.setAttribute(sessionAttrName, target);
         }
     }
 
     @Override
     public String getRequest(HttpServer.Request request) {
         HttpSession session = request.getSession(false);
-        Object saved = session == null ? null : session.getAttribute(SAVED_REQUEST);
+        Object saved = session == null ? null : session.getAttribute(sessionAttrName);
         if (!(saved instanceof String)) {
             return null;
         }
@@ -94,8 +123,8 @@ public final class HttpSessionRequestCache implements RequestCache {
     @Override
     public void removeRequest(HttpServer.Request request) {
         HttpSession session = request.getSession(false);
-        if (session != null && session.getAttribute(SAVED_REQUEST) != null) {
-            session.removeAttribute(SAVED_REQUEST);
+        if (session != null && session.getAttribute(sessionAttrName) != null) {
+            session.removeAttribute(sessionAttrName);
         }
     }
 }

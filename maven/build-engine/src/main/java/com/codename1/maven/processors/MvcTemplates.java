@@ -165,6 +165,10 @@ final class MvcTemplates {
                         "if(view.startsWith(\"redirect:\")) return Html.redirect(request,"
                                 + " view.substring(9));\n")
                 .append(
+                        "if(view.startsWith(\"forward:\")) { try { return request.forward("
+                                + "view.substring(8)); } catch (RuntimeException e) { throw e; }"
+                                + " catch (Exception e) { throw new IllegalStateException(e); } }\n")
+                .append(
                         "return new HttpServer.Response(status, \"text/html; charset=utf-8\","
                                 + " render(view, model)).header(\"Vary\", \"HX-Request,"
                                 + " HX-History-Restore-Request\");\n"

@@ -1034,6 +1034,67 @@ public final class HttpServer {
             return attributes == null ? null : attributes.get(name);
         }
 
+        /// The body limit of the route this request is for, from its head, or
+        /// -1 for the server's own; see [BodyLimits].
+        long bodyLimit = -1;
+
+        /// The chain serving this request, set when it starts to; null for a
+        /// request no Backend serves.
+        Dispatching dispatching;
+
+        /// Answers this request as the application would answer it at `path`
+        /// -- a route, a static file -- as a servlet forward does: the same
+        /// request object, so its session, attributes and scoped beans carry
+        /// over, and the method and query kept. Spring's `forward:` view and
+        /// view controller (`/console/` -> `forward:/console/index.html`).
+        ///
+        /// The security filters ran for the request as it arrived and are not
+        /// run again for `path`: the target is the application's choice, never
+        /// the client's, so forward only to what the arriving path may see.
+        /// [com.codename1.backend.web.RequestDispatcher#FORWARD_REQUEST_URI]
+        /// carries the path the request arrived at.
+        ///
+        /// @param path where to dispatch, starting with `/`; a query on it
+        ///        replaces the request's own
+        /// @return the answer there, or a 404 when nothing serves `path`
+        /// @throws IllegalStateException off a served request, or forwarding
+        ///         more than 8 deep (a forward loop)
+        public Response forward(String path) throws Exception {
+            if (path == null || !path.startsWith("/") || path.startsWith("//")) {
+                throw new IllegalArgumentException("a forward needs a path on this server, "
+                        + "starting with a single '/': " + path);
+            }
+            Dispatching chain = dispatching;
+            if (chain == null) {
+                throw new IllegalStateException("this request is not being served by a Backend");
+            }
+            Object depth = getAttribute(FORWARD_DEPTH);
+            int deep = depth instanceof Integer ? ((Integer) depth).intValue() : 0;
+            if (deep >= 8) {
+                throw new IllegalStateException("forwarded more than 8 times; a forward loop "
+                        + "ending at " + path);
+            }
+            String arrived = getTarget();
+            int query = arrived == null ? -1 : arrived.indexOf('?');
+            String newTarget = path.indexOf('?') >= 0 || query < 0 ? path
+                    : path + arrived.substring(query);
+            if (getAttribute(com.codename1.backend.web.RequestDispatcher.FORWARD_REQUEST_URI) == null) {
+                setAttribute(com.codename1.backend.web.RequestDispatcher.FORWARD_REQUEST_URI,
+                        query < 0 ? arrived : arrived.substring(0, query));
+            }
+            setAttribute(FORWARD_DEPTH, Integer.valueOf(deep + 1));
+            Object[] saved = retarget(newTarget);
+            try {
+                Response answer = chain.forward(this, newTarget);
+                return answer != null ? answer : Response.text(404, "Not Found");
+            } finally {
+                restoreTarget(saved);
+                setAttribute(FORWARD_DEPTH, deep == 0 ? null : Integer.valueOf(deep));
+            }
+        }
+
+        private static final String FORWARD_DEPTH = "cn1.forward.depth";
+
         /// Attaches `value` under `name`; null removes it.
         public void setAttribute(String name, Object value) {
             if (value == null) {
@@ -2022,6 +2083,28 @@ public final class HttpServer {
         ForwardedHeaders forwardedHeaders();
     }
 
+    /// A handler that knows, from a request's head alone, the most body the
+    /// route it is for accepts -- `@RequestBodyLimit` -- so the server refuses
+    /// a larger one before reading it. Package-private: only Backend's chain.
+    interface BodyLimits {
+        /// The route's limit in bytes, or -1 for the server's own.
+        long bodyLimit(Request head);
+    }
+
+    /// The most body `head`'s route accepts, or `cap` when that is the smaller
+    /// or the route sets none.
+    private long bodyCap(Request head, long cap) {
+        long route = head.bodyLimit;
+        return route >= 0 && route < cap ? route : cap;
+    }
+
+    /// The chain a request is being served by, for [Request#forward].
+    /// Package-private: only Backend's chain is one.
+    interface Dispatching {
+        /// The chain's answer for `request` re-pointed at `path`, or null.
+        Response forward(Request request, String path) throws Exception;
+    }
+
     /// The status-only answer for `request`, decorated by the handler when it asks.
     private Response fallback(Request request, int status, String text) {
         Response response = Response.text(status, text);
@@ -2119,6 +2202,14 @@ public final class HttpServer {
         /// left unreachable.
         void route(String path, WebSocket endpoint);
 
+        /// Serves `path` with `endpoint`, refusing with 1009 any message larger
+        /// than `maxMessageBytes` -- Spring's per-container text and binary
+        /// buffer size (8192 by default there). The server-wide cap still
+        /// applies when it is the smaller.
+        ///
+        /// @param maxMessageBytes the largest message, at least 1
+        void route(String path, WebSocket endpoint, long maxMessageBytes);
+
         /// Consulted for any upgrade [#route] did not claim.
         void fallback(WebSocketHandler router);
     }
@@ -2144,17 +2235,23 @@ public final class HttpServer {
                         + "its query string, so register the path alone, not: " + path);
             }
             webSocketRoutes.put(path, endpoint);
+            webSocketLimits.remove(path);
+        }
+
+        @Override
+        public void route(String path, WebSocket endpoint, long maxMessageBytes) {
+            if (maxMessageBytes < 1) {
+                throw new IllegalArgumentException("a websocket message limit must be at least "
+                        + "1 byte, not " + maxMessageBytes);
+            }
+            route(path, endpoint);
+            webSocketLimits.put(path, Long.valueOf(maxMessageBytes));
         }
 
         @Override
         public void fallback(WebSocketHandler router) {
             webSocketRouter = router;
         }
-    }
-
-    /// How large a single websocket message may be before it is refused with 1009.
-    long getMaxWebSocketMessageBytes() {
-        return MAX_WS_MESSAGE_BYTES;
     }
 
     /// How long stop() waits, after closing the sockets, for workers to unwind before
@@ -2171,7 +2268,7 @@ public final class HttpServer {
     /// grows a buffer to match. 8MB is generous for a control protocol and small
     /// enough that a few hundred connections cannot exhaust the machine between
     /// them.
-    private static final long MAX_WS_MESSAGE_BYTES =
+    static final long MAX_WS_MESSAGE_BYTES =
             (long) envIntAtLeast("CN1_WS_MAX_MESSAGE_MB", 8, 1) * 1024L * 1024L;
 
     /// How long a websocket may be idle before it is shed, or 0 for never.
@@ -2615,6 +2712,9 @@ public final class HttpServer {
     /// Path to WebSocket endpoint. Written at startup, read on every upgrade.
     private final Map webSocketRoutes =
             java.util.Collections.synchronizedMap(new LinkedHashMap());
+    /// Path to the message limit its route was registered with, when it has one.
+    private final Map webSocketLimits =
+            java.util.Collections.synchronizedMap(new java.util.HashMap());
     /// Held across the part of a websocket turn that touches shared state, and
     /// NEVER across a park -- the same rule http2Turns follows, and for the same
     /// reason: stop() must not free a session under a thread inside it, but it also
@@ -5386,6 +5486,12 @@ public final class HttpServer {
         WebSocketSession socket = new WebSocketSession(this, fd, session, endpoint, path, query,
                 handshakeHeaders, subprotocol, webSocketIds.incrementAndGet(),
                 pending, pendingLength);
+        // The route's own limit, when the endpoint is the one registered at this
+        // exact path (a fallback router's endpoint is under the server cap).
+        Long routeLimit = (Long) webSocketLimits.get(path);
+        if (routeLimit != null && webSocketRoutes.get(path) == endpoint) {
+            socket.messageLimit = Math.min(routeLimit.longValue(), MAX_WS_MESSAGE_BYTES);
+        }
         webSockets.put(Integer.valueOf(fd), socket);
         armWebSocketDeadline(fd);
         applyWebSocketReadTimeout(fd);
@@ -7438,6 +7544,27 @@ public final class HttpServer {
                         h2RequestBody = loaded;
                     }
                 }
+                // The route's @RequestBodyLimit. The native receiver has already
+                // taken the body under the server's own limits -- so memory is
+                // bounded by those, not by the route's -- and this refuses what
+                // the route would not accept, as HTTP/1 refuses it before reading.
+                long h2Length = h2Spool != null ? h2Spool.length()
+                        : h2RequestBody == null ? 0 : h2RequestBody.length;
+                if (h2Length > 0 && handler instanceof BodyLimits) {
+                    long routeLimit = ((BodyLimits) handler).bodyLimit(new Request(
+                            stream.getMethod(), stream.getPath(), "HTTP/2", headers, null));
+                    if (routeLimit >= 0 && h2Length > routeLimit) {
+                        if (h2Spool != null) {
+                            h2Spool.close();
+                        }
+                        if (!h2.respond(stream.getId(), 413, "text/plain", new ArrayList(),
+                                asciiBytes("request body too large"))) {
+                            h2.respond(stream.getId(), 413, "text/plain", new ArrayList(), null);
+                        }
+                        requestsServed.incrementAndGet();
+                        continue;
+                    }
+                }
                 // The body read through the same decision HTTP/1 makes -- gzip,
                 // then text or bytes by Content-Type -- so a handler cannot tell
                 // which protocol carried it. Decided here rather than in
@@ -9323,6 +9450,12 @@ public final class HttpServer {
         // The body read below relies on these having run; they used to sit there
         // instead, which is why a request with no Expect behaved correctly and
         // one that politely asked first did not.
+        // The route's own limit, from the head, so a body past it is refused
+        // before a byte of it is read -- what Spring's readNBytes(LIMIT + 1)
+        // bounded. Only when there is a body to bound.
+        if ((chunked || contentLength != null) && handler instanceof BodyLimits) {
+            request.bodyLimit = ((BodyLimits) handler).bodyLimit(request);
+        }
         if (contentLength != null) {
             // sliceToInt returns -1 for anything that is not a plain non-negative
             // decimal, which covers the malformed and the negative cases the two
@@ -9330,7 +9463,8 @@ public final class HttpServer {
             if (declaredLength < 0) {
                 throw new ProtocolException(400, "malformed Content-Length");
             }
-            if (declaredLength > (spoolable ? MAX_SPOOLED_BODY_BYTES : MAX_BODY_BYTES)) {
+            if (declaredLength > bodyCap(request,
+                    spoolable ? MAX_SPOOLED_BODY_BYTES : MAX_BODY_BYTES)) {
                 throw new ProtocolException(413, "request body too large");
             }
         }
@@ -9368,10 +9502,12 @@ public final class HttpServer {
             // worth whatever the client declared. Closed here on every way out
             // but success; on success the Request owns it and the serving loop
             // closes it when the exchange ends.
-            Spool spool = new Spool(SPOOL_THRESHOLD, MAX_SPOOLED_BODY_BYTES, SPOOL_DIRECTORY);
+            Spool spool = new Spool(SPOOL_THRESHOLD, bodyCap(request, MAX_SPOOLED_BODY_BYTES),
+                    SPOOL_DIRECTORY);
             boolean kept = false;
             try {
-                boolean complete = chunked ? readChunked(conn, spool) != null
+                boolean complete = chunked
+                        ? readChunked(conn, spool, bodyCap(request, MAX_SPOOLED_BODY_BYTES)) != null
                         : conn.spoolTo(spool, declaredLength);
                 if (!complete) {
                     return null;
@@ -9389,7 +9525,7 @@ public final class HttpServer {
             }
         }
         if (chunked) {
-            byte[] decoded = readChunked(conn, null);
+            byte[] decoded = readChunked(conn, null, bodyCap(request, MAX_BODY_BYTES));
             if (decoded == null) {
                 return null;
             }
@@ -9584,7 +9720,7 @@ public final class HttpServer {
     /// chunk as it arrives, never a whole chunk in the connection buffer -- and
     /// under MAX_SPOOLED_BODY_BYTES; the answer is then an empty array, or null
     /// for a peer that went away.
-    private byte[] readChunked(Conn conn, Spool spool) throws IOException {
+    private byte[] readChunked(Conn conn, Spool spool, long cap) throws IOException {
         // Charged against the SAME process-wide budget the fixed-length path uses.
         // Bounding only that path left this one open: a chunked body is capped per
         // request at MAX_BODY_BYTES and by nothing at all across requests, so
@@ -9737,7 +9873,7 @@ public final class HttpServer {
                 // unauthenticated client to take the process out. Both sides here are
                 // non-negative, so there is nothing left to overflow.
                 if (spool != null) {
-                    if (size > MAX_SPOOLED_BODY_BYTES - spool.length()) {
+                    if (size > cap - spool.length()) {
                         throw new ProtocolException(413, "chunked body too large");
                     }
                     int left = size;
@@ -9771,7 +9907,7 @@ public final class HttpServer {
                     conn.pos += 2;
                     continue;
                 }
-                if (size > MAX_BODY_BYTES - body.length()) {
+                if (size > cap - body.length()) {
                     throw new ProtocolException(413, "chunked body too large");
                 }
                 // The chunk and its trailing CRLF must both be present before it is taken.

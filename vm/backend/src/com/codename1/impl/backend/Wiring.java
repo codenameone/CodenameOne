@@ -252,9 +252,12 @@ public final class Wiring {
                 if (end < 0) {
                     throw fail("unclosed quote");
                 }
+                // Spring resolves placeholders over the whole expression before
+                // SpEL reads it, so '${key:}' is the property quoted -- the
+                // "is it configured" idiom compares it to ''.
                 String literal = text.substring(at + 1, end);
                 at = end + 1;
-                return literal;
+                return substitute(literal);
             }
             if (text.startsWith("${", at)) {
                 int end = text.indexOf('}', at);
@@ -263,19 +266,7 @@ public final class Wiring {
                 }
                 String reference = text.substring(at + 2, end);
                 at = end + 1;
-                String fallback = "";
-                int colon = reference.indexOf(':');
-                if (colon >= 0) {
-                    fallback = reference.substring(colon + 1);
-                    reference = reference.substring(0, colon);
-                }
-                String value;
-                try {
-                    value = config.get(reference.trim());
-                } catch (IOException err) {
-                    throw new IllegalStateException(reference + ": " + err.getMessage(), err);
-                }
-                return value == null ? fallback : value;
+                return lookup(reference);
             }
             if (take("true")) {
                 return Boolean.TRUE;
@@ -284,6 +275,42 @@ public final class Wiring {
                 return Boolean.FALSE;
             }
             throw fail("unsupported expression");
+        }
+
+        /// `literal` with each `${key:default}` in it replaced by its value.
+        private String substitute(String literal) {
+            StringBuilder out = new StringBuilder();
+            int from = 0;
+            while (true) {
+                int open = literal.indexOf("${", from);
+                if (open < 0) {
+                    return out.append(literal.substring(from)).toString();
+                }
+                int close = literal.indexOf('}', open + 2);
+                if (close < 0) {
+                    throw fail("unclosed ${");
+                }
+                out.append(literal.substring(from, open)).append(lookup(literal.substring(open + 2, close)));
+                from = close + 1;
+            }
+        }
+
+        /// The value of `key` or `key:default`; the default, or "", when unset.
+        private String lookup(String reference) {
+            String key = reference;
+            String fallback = "";
+            int colon = reference.indexOf(':');
+            if (colon >= 0) {
+                fallback = reference.substring(colon + 1);
+                key = reference.substring(0, colon);
+            }
+            String value;
+            try {
+                value = config.get(key.trim());
+            } catch (IOException err) {
+                throw new IllegalStateException(key + ": " + err.getMessage(), err);
+            }
+            return value == null ? fallback : value;
         }
     }
 
@@ -364,6 +391,23 @@ public final class Wiring {
             }
             start = comma + 1;
         }
+    }
+
+    /// A `@Value` String[] as Spring converts one: split on commas, each piece
+    /// trimmed, and an empty value an empty array (`a, b` -> [a, b]).
+    public static String[] toStrings(String value) {
+        if (value == null) {
+            return null;
+        }
+        if (value.length() == 0) {
+            return new String[0];
+        }
+        java.util.List<String> pieces = springValues(java.util.Collections.singletonList(value));
+        String[] out = new String[pieces.size()];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = pieces.get(i).trim();
+        }
+        return out;
     }
 
     public static int toInt(String value, String where) {

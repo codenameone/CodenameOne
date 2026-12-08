@@ -206,8 +206,36 @@ final class BackendExceptionHandlers {
                     + ", \"text/plain\", new byte[0])\n"
                     + "        : request.respondJson(" + status + ", cn1Value);\n";
         }
-        ctx.error(cls, "@ExceptionHandler " + where + " returns a " + ret + ". Return an "
-                + "HttpServer.Response, a String, a Map, a List, a Json.Writable, or nothing");
+        // One of the application's classes: written as JSON at the handler's
+        // @ResponseStatus by the codec the build generates for it, as Spring
+        // writes an @ExceptionHandler's body through Jackson. Without this a port
+        // rebuilt the same 400 by hand in every controller that had one.
+        BackendJsonCodecs codecs = BackendJsonCodecs.of(ctx);
+        String why = codecs.checkWrite(ret);
+        if (why == null) {
+            String type = BackendJsonCodecs.source(ret);
+            StringBuilder sb = new StringBuilder();
+            sb.append("final ").append(type).append(" cn1Value = ").append(call).append(";\n");
+            sb.append("if (cn1Value == null) {\n");
+            sb.append("    return request.respond(").append(status).append(", \"text/plain\", new byte[0]);\n");
+            sb.append("}\n");
+            sb.append("return request.respondJson(").append(status)
+              .append(", cn1Value, new com.codename1.backend.Json.Encoder() {\n");
+            sb.append("    @SuppressWarnings(\"unchecked\")\n");
+            sb.append("    public void write(Object cn1Raw, com.codename1.backend.ByteSink out) {\n");
+            sb.append("        final ").append(type).append(" result = (").append(type).append(") cn1Raw;\n");
+            for (String line : codecs.writeStatements(ret, "result", "0", "").split("\n")) {
+                if (line.length() > 0) {
+                    sb.append("        ").append(line).append('\n');
+                }
+            }
+            sb.append("    }\n});\n");
+            return sb.toString();
+        }
+        ctx.error(cls, "@ExceptionHandler " + where + " returns a " + ret + ", which cannot be "
+                + "written as JSON: it holds " + why + ". Return one of the application's "
+                + "classes, an HttpServer.Response, a String, a Map, a List, a Json.Writable, "
+                + "or nothing");
         return null;
     }
 
@@ -226,8 +254,88 @@ final class BackendExceptionHandlers {
         return sb.toString();
     }
 
+    /// The class names an advice attribute lists (assignableTypes, annotations,
+    /// basePackageClasses), as binary names.
+    static List<String> classes(AnnotationValues advice, String attribute) {
+        List<String> out = new ArrayList<String>();
+        Object v = advice.get(attribute);
+        if (v instanceof List) {
+            for (Object o : (List<?>) v) {
+                if (o instanceof Type) {
+                    out.add(((Type) o).getClassName());
+                }
+            }
+        }
+        return out;
+    }
+
+    /// Whether an advice selects controllers by type or annotation, which needs
+    /// every controller known first.
+    static boolean selectsByType(AnnotationValues advice) {
+        return !classes(advice, "assignableTypes").isEmpty()
+                || !classes(advice, "annotations").isEmpty();
+    }
+
+    /// Whether `binary` is `target` or extends or implements it, through the
+    /// application's classes.
+    static boolean assignable(ProcessorContext ctx, String binary, String target) {
+        if (binary == null) {
+            return false;
+        }
+        if (binary.equals(target)) {
+            return true;
+        }
+        AnnotatedClass c = RestControllerAnnotationProcessor.resolveClass(ctx, binary.replace('.', '/'));
+        if (c == null) {
+            return false;
+        }
+        if (c.getSuperInternalName() != null
+                && assignable(ctx, c.getSuperInternalName().replace('/', '.'), target)) {
+            return true;
+        }
+        for (String i : c.getInterfaceInternalNames()) {
+            if (assignable(ctx, i.replace('/', '.'), target)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The controllers an advice applies to when it names types or annotations:
+    /// Spring's HandlerTypePredicate, decided here once, since the build knows
+    /// every controller. Null when the advice selects by package only.
+    static java.util.Set<String> selected(ProcessorContext ctx, AnnotationValues advice,
+                                          List<AnnotatedClass> controllers) {
+        if (!selectsByType(advice)) {
+            return null;
+        }
+        List<String> types = classes(advice, "assignableTypes");
+        List<String> annotations = classes(advice, "annotations");
+        java.util.Set<String> out = new java.util.TreeSet<String>();
+        for (AnnotatedClass controller : controllers) {
+            boolean hit = false;
+            for (String t : types) {
+                hit |= assignable(ctx, controller.getBinaryName(), t);
+            }
+            for (String a : annotations) {
+                hit |= controller.getClassAnnotation("L" + a.replace('.', '/') + ";") != null;
+            }
+            if (hit) {
+                out.add(controller.getBinaryName());
+            }
+        }
+        return out;
+    }
+
     /// The source of the resolver for an advice class.
     static String adapter(AnnotatedClass cls, List<Handler> handlers, AnnotationValues advice) {
+        return adapter(cls, handlers, advice, null);
+    }
+
+    /// @param selected the controllers the advice is limited to by type or
+    ///                 annotation, or null when it is not
+    static String adapter(AnnotatedClass cls, List<Handler> handlers, AnnotationValues advice,
+                          java.util.Set<String> selected) {
         String binary = cls.getBinaryName();
         String name = adapterName(binary);
         String pkg = RestClientAnnotationProcessor.packageOf(name);
@@ -256,6 +364,28 @@ final class BackendExceptionHandlers {
                     packages.add((String) o);
                 }
             }
+        }
+        for (String c : classes(advice, "basePackageClasses")) {
+            packages.add(RestClientAnnotationProcessor.packageOf(c));
+        }
+        if (selected != null) {
+            // Spring ORs every selector: a controller matching a package, a type
+            // or an annotation is advised. A null handler matches none.
+            sb.append("        String cn1Controller = handler == null ? null : handler.getControllerClass();\n");
+            sb.append("        if (cn1Controller == null || !(");
+            boolean first = true;
+            for (String c : selected) {
+                sb.append(first ? "" : "\n                || ").append(RestControllerAnnotationProcessor.quote(c))
+                  .append(".equals(cn1Controller)");
+                first = false;
+            }
+            for (String advised : packages) {
+                sb.append(first ? "" : "\n                || ").append("handler.isInPackage(")
+                  .append(RestControllerAnnotationProcessor.quote(advised)).append(')');
+                first = false;
+            }
+            sb.append(first ? "false" : "").append(")) {\n            return null;\n        }\n");
+            packages.clear();
         }
         if (!packages.isEmpty()) {
             // A null handler is an unmatched path (NoHandlerFoundException),

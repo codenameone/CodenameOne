@@ -937,6 +937,244 @@ public class BackendBeansTest {
         }
     }
 
+    /// @ControllerAdvice selectors beyond basePackages, as Spring's
+    /// HandlerTypePredicate applies them: assignableTypes (through an
+    /// interface), annotations, and basePackageClasses; a controller none of
+    /// them selects falls through to the default answer.
+    @Test
+    public void controllerAdviceSelectsByTypeAnnotationAndPackageClass() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Pushy", PKG + "public interface Pushy {}\n");
+        s.put("com.example.Marked", PKG + "@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.CLASS)\n"
+                + "public @interface Marked {}\n");
+        s.put("com.example.PushApi", PKG + "@RestController public class PushApi implements Pushy {\n"
+                + "    @GetMapping(\"/push\") public String push() { throw new IllegalArgumentException(\"p\"); }\n}\n");
+        s.put("com.example.MarkedApi", PKG + "@RestController @Marked public class MarkedApi {\n"
+                + "    @GetMapping(\"/marked\") public String marked() { throw new IllegalStateException(\"m\"); }\n}\n");
+        s.put("com.example.OtherApi", PKG + "@RestController public class OtherApi {\n"
+                + "    @GetMapping(\"/other\") public String other() { throw new IllegalArgumentException(\"o\"); }\n"
+                + "    @GetMapping(\"/other2\") public String other2() { throw new IllegalStateException(\"o\"); }\n}\n");
+        s.put("com.example.sub.SubApi", "package com.example.sub;\nimport com.codename1.backend.annotations.*;\n"
+                + "@RestController public class SubApi {\n"
+                + "    @GetMapping(\"/sub\") public String sub() { throw new UnsupportedOperationException(\"s\"); }\n}\n");
+        s.put("com.example.PushAdvice", PKG + "@RestControllerAdvice(assignableTypes = Pushy.class)\n"
+                + "public class PushAdvice {\n"
+                + "    @ExceptionHandler(IllegalArgumentException.class) @ResponseStatus(418) public String bad(IllegalArgumentException e) { return \"push\"; }\n}\n");
+        s.put("com.example.MarkAdvice", PKG + "@RestControllerAdvice(annotations = Marked.class)\n"
+                + "public class MarkAdvice {\n"
+                + "    @ExceptionHandler(IllegalStateException.class) @ResponseStatus(409) public String bad(IllegalStateException e) { return \"mark\"; }\n}\n");
+        s.put("com.example.SubAdvice", PKG + "@RestControllerAdvice(basePackageClasses = com.example.sub.SubApi.class)\n"
+                + "public class SubAdvice {\n"
+                + "    @ExceptionHandler(UnsupportedOperationException.class) @ResponseStatus(422) public String bad(UnsupportedOperationException e) { return \"sub\"; }\n}\n");
+        File classes = compile(s);
+        assertNoErrors(process(classes));
+        int port = freePort();
+        Backend b = start(classes, port, new Properties());
+        try {
+            String[][] cases = {{"/push", "418"}, {"/marked", "409"}, {"/sub", "422"},
+                {"/other", "500"}, {"/other2", "500"}};
+            for (String[] c : cases) {
+                HttpURLConnection h = (HttpURLConnection) new URL("http://127.0.0.1:" + port + c[0]).openConnection();
+                assertEquals(c[0], Integer.parseInt(c[1]), h.getResponseCode());
+            }
+        } finally {
+            b.stop();
+        }
+    }
+
+    /// Spring's trailing /**: the prefix itself, any segments under it, never a
+    /// longer name that merely starts the same; a more specific route still wins.
+    @Test
+    public void trailingDoubleStarMatchesAsSpringDoes() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Ide", PKG + "@RestController public class Ide {\n"
+                + "    @GetMapping(\"/ide/**\") public String any() { return \"any\"; }\n"
+                + "    @GetMapping(\"/ide/index.html\") public String index() { return \"index\"; }\n"
+                + "}\n");
+        File classes = compile(s);
+        assertNoErrors(process(classes));
+        int port = freePort();
+        Backend b = start(classes, port, new Properties());
+        try {
+            assertEquals("any", http("GET", port, "/ide"));
+            assertEquals("any", http("GET", port, "/ide/"));
+            assertEquals("any", http("GET", port, "/ide/a/b.js"));
+            assertEquals("index", http("GET", port, "/ide/index.html"));
+            HttpURLConnection h = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/idex").openConnection();
+            assertEquals(404, h.getResponseCode());
+        } finally {
+            b.stop();
+        }
+        Map<String, String> bad = new LinkedHashMap<String, String>();
+        bad.put("com.example.Bad", PKG + "@RestController public class Bad {\n"
+                + "    @GetMapping(\"/a/*/b\") public String x() { return \"x\"; }\n}\n");
+        ProcessorContext ctx = process(compile(bad));
+        assertEquals(1, ctx.getErrors().size());
+        assertTrue(ctx.getErrors().get(0).toString(), ctx.getErrors().get(0).toString().contains("'*' outside a variable"));
+    }
+
+    /// The Spring behaviours BuildCloud's port had worked around, each against a
+    /// running server: produces on a String handler, an @ExceptionHandler that
+    /// returns a DTO at its @ResponseStatus, repeated form fields into String[],
+    /// @ModelAttribute with Spring's default name, a @Value String[] split on
+    /// commas and trimmed, and a mapping inherited from a plain base class.
+    @Test
+    public void springHandlerAndValueParity() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.PaddleForm", PKG + "public class PaddleForm { private String a; private int b;\n"
+                + " public String getA() { return a; } public void setA(String a) { this.a = a; }\n"
+                + " public int getB() { return b; } public void setB(int b) { this.b = b; } }\n");
+        s.put("com.example.Err", PKG + "public class Err { private String m; public Err(String m) { this.m = m; } public String getM() { return m; } }\n");
+        s.put("com.example.Base", PKG + "public class Base {\n"
+                + "    @GetMapping(\"/inherited\") public String inherited() { return \"base\"; }\n}\n");
+        s.put("com.example.Api", PKG + "@RestController public class Api extends Base {\n"
+                + "    @Value(\"${probe.list}\") String[] list;\n"
+                + "    @Value(\"${probe.none:}\") String[] none;\n"
+                + "    @GetMapping(value = \"/sj\", produces = \"application/json\") public String sj() { return \"{}\"; }\n"
+                + "    @GetMapping(value = \"/sh\", produces = \"text/html\") public String sh() { return \"<b>\"; }\n"
+                + "    @GetMapping(\"/boom\") public String boom() { throw new IllegalStateException(\"x\"); }\n"
+                + "    @PostMapping(\"/fu\") public String fu(@RequestParam(\"fu\") String[] fu) { return Arrays.toString(fu); }\n"
+                + "    @GetMapping(\"/ma\") public String ma(@ModelAttribute PaddleForm f) { return f.getA() + \"/\" + f.getB(); }\n"
+                + "    @GetMapping(\"/val\") public String val() { return Arrays.toString(list) + none.length; }\n"
+                + "    @ExceptionHandler(IllegalStateException.class) @ResponseStatus(400) public Err bad(IllegalStateException e) { return new Err(e.getMessage()); }\n"
+                + "}\n");
+        File classes = compile(s);
+        assertNoErrors(process(classes));
+        int port = freePort();
+        Properties props = new Properties();
+        props.setProperty("probe.list", "a, b ,c");
+        Backend backend = start(classes, port, props);
+        try {
+            String[][] cases = {
+                {"GET", "/sj", null, "200", "application/json", "{}"},
+                {"GET", "/sh", null, "200", "text/html", "<b>"},
+                {"GET", "/boom", null, "400", "application/json", "{\"m\":\"x\"}"},
+                {"POST", "/fu", "fu=a&fu=b", "200", "text/plain", "[a, b]"},
+                {"GET", "/ma?a=x&b=3", null, "200", "text/plain", "x/3"},
+                {"GET", "/val", null, "200", "text/plain", "[a, b, c]0"},
+                {"GET", "/inherited", null, "200", "text/plain", "base"},
+            };
+            for (String[] c : cases) {
+                HttpURLConnection h = (HttpURLConnection) new URL("http://127.0.0.1:" + port + c[1]).openConnection();
+                h.setRequestMethod(c[0]);
+                if (c[2] != null) {
+                    h.setDoOutput(true);
+                    h.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+                    h.getOutputStream().write(c[2].getBytes("UTF-8"));
+                }
+                int code = h.getResponseCode();
+                java.io.InputStream in = code >= 400 ? h.getErrorStream() : h.getInputStream();
+                assertEquals(c[1], Integer.parseInt(c[3]), code);
+                assertTrue(c[1] + " " + h.getContentType(), h.getContentType().startsWith(c[4]));
+                assertEquals(c[1], c[5], new String(readAll(in), "UTF-8"));
+            }
+        } finally {
+            backend.stop();
+        }
+    }
+
+    /// Jackson binds a JsonNode body, field or return value as a tree. Here the
+    /// application's own tree type, with no constructor without arguments, gets
+    /// the same through a class-level @JsonAdapter -- how a port replaces
+    /// JsonNode -- as a body, a DTO field, a list element, absent, and returned.
+    @Test
+    public void aTreeTypeBindsThroughItsClassAdapterEverywhere() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Node", PKG
+                + "@com.codename1.annotations.JsonAdapter(NodeAdapter.class)\n"
+                + "public final class Node {\n"
+                + "    final Object tree;\n"
+                + "    public Node(Object tree) { this.tree = tree; }\n"
+                + "    public String kind() { return tree == null ? \"null\" : tree instanceof java.util.Map ? \"object\"\n"
+                + "        : tree instanceof java.util.List ? \"array\" : tree.getClass().getSimpleName(); }\n"
+                + "}\n");
+        s.put("com.example.NodeAdapter", PKG
+                + "public final class NodeAdapter implements com.codename1.annotations.JsonTypeAdapter<Node> {\n"
+                + "    public Object toJson(Node n) { return n == null ? null : n.tree; }\n"
+                + "    public Node fromJson(Object json) { return new Node(json); }\n"
+                + "}\n");
+        s.put("com.example.Send", PKG + "public class Send {\n"
+                + "    public String title; public Node message; public List<Node> extra; public Node absent;\n"
+                + "}\n");
+        s.put("com.example.Api", PKG + "@RestController public class Api {\n"
+                + "    @PostMapping(\"/body\") public String body(@RequestBody Node n) {\n"
+                + "        return n.kind() + \":\" + ((java.util.Map) n.tree).get(\"a\");\n"
+                + "    }\n"
+                + "    @PostMapping(\"/send\") public String send(@RequestBody Send b) {\n"
+                + "        return b.title + \":\" + b.message.kind() + \":\" + b.extra.size() + \":\"\n"
+                + "            + b.extra.get(1).kind() + \":\" + (b.absent == null ? \"none\" : b.absent.kind());\n"
+                + "    }\n"
+                + "    @PostMapping(\"/echo\") public Node echo(@RequestBody Node n) { return n; }\n"
+                + "}\n");
+        File classes = compile(s);
+        assertNoErrors(process(classes));
+        int port = freePort();
+        Backend backend = start(classes, port, new Properties());
+        try {
+            String[][] cases = {
+                {"/body", "{\"a\":[1,2]}", "object:[1, 2]"},
+                {"/send", "{\"title\":\"t\",\"message\":{\"x\":1},\"extra\":[{},[3]]}", "t:object:2:array:none"},
+                {"/echo", "{\"k\":[true,null,\"s\"]}", "{\"k\":[true,null,\"s\"]}"},
+            };
+            for (String[] c : cases) {
+                HttpURLConnection h = (HttpURLConnection) new URL("http://127.0.0.1:" + port + c[0]).openConnection();
+                h.setRequestMethod("POST");
+                h.setDoOutput(true);
+                h.setRequestProperty("Content-Type", "application/json");
+                h.getOutputStream().write(c[1].getBytes("UTF-8"));
+                int code = h.getResponseCode();
+                java.io.InputStream in = code >= 400 ? h.getErrorStream() : h.getInputStream();
+                String got = new String(readAll(in), "UTF-8");
+                assertEquals(c[0] + " " + got, 200, code);
+                // List.toString spaces its elements; the JSON echo has none.
+                assertEquals(c[0], c[2].replace(" ", ""), got.replace(" ", ""));
+            }
+        } finally {
+            backend.stop();
+        }
+    }
+
+    /// Spring's HandlerMapping names a request's handler before it runs; so does
+    /// Backend.matchRoute, with the template getMatchedRoute names afterwards.
+    @Test
+    public void matchRouteNamesTheRouteWithoutRunningIt() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Api", PKG + "@RestController public class Api {\n"
+                + "    public static int ran;\n"
+                + "    @GetMapping(\"/pets/{id}\") public String pet(@PathVariable(\"id\") String id) { ran++; return id; }\n"
+                + "    @PostMapping(\"/pets\") public String add() { ran++; return \"added\"; }\n"
+                + "    @GetMapping(\"/files/**\") public String files() { ran++; return \"file\"; }\n"
+                + "    @GetMapping(\"/ran\") public String ran() { return String.valueOf(ran); }\n"
+                + "}\n");
+        File classes = compile(s);
+        assertNoErrors(process(classes));
+        int port = freePort();
+        Backend backend = start(classes, port, new Properties());
+        try {
+            Map<String, String> none = new java.util.HashMap<String, String>();
+            String[][] cases = {
+                {"GET", "/pets/7", "/pets/{id}"},
+                {"HEAD", "/pets/7", "/pets/{id}"},
+                {"POST", "/pets", "/pets"},
+                {"DELETE", "/pets/7", null},
+                {"GET", "/nothing", null},
+                {"GET", "/pets/%zz", null},
+                {"GET", "/files/a/b.txt", "/files/**"},
+                {"GET", "/files", "/files/**"},
+                {"GET", "/filesx", null},
+            };
+            for (String[] c : cases) {
+                assertEquals(c[0] + " " + c[1], c[2], backend.matchRoute(
+                        com.codename1.backend.HttpServer.Request.of(c[0], c[1], none, null)));
+            }
+            // Matching ran no handler.
+            assertEquals("0", http("GET", port, "/ran"));
+            assertEquals("file", http("GET", port, "/files/a/b.txt"));
+        } finally {
+            backend.stop();
+        }
+    }
+
     private static byte[] readAll(java.io.InputStream in) throws java.io.IOException {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         byte[] buf = new byte[4096];
@@ -2283,6 +2521,10 @@ public class BackendBeansTest {
                 + "@Component public class TripService {\n"
                 + "    private final Trips trips;\n"
                 + "    @Autowired Trips same;\n"
+                // A List of a repository type: Spring hands every candidate, so
+                // here the one generated repository, the same instance.
+                + "    @Autowired List<Trips> listed;\n"
+                + "    public String listed() { return listed.size() + \":\" + (!listed.isEmpty() && listed.get(0) == trips); }\n"
                 + "    public TripService(Trips trips) { this.trips = trips; }\n"
                 + "    @Transactional public long add(String rider) {\n"
                 + "        Trip t = new Trip(); t.rider(rider); trips.insert(t); return 1;\n"
@@ -2334,6 +2576,7 @@ public class BackendBeansTest {
                 + "        return service.renameTxOutside(a, b) + \":\" + service.count(b);\n"
                 + "    }\n"
                 + "    @PostMapping(\"/derived\") public String derived() { return service.derived(); }\n"
+                + "    @GetMapping(\"/listed\") public String listed() { return service.listed(); }\n"
                 + "    @PostMapping(\"/renamefail/{a}/{b}\") public String renameFail(@PathVariable(\"a\") String a,\n"
                 + "            @PathVariable(\"b\") String b) {\n"
                 + "        try { service.renameThenFail(a, b); return \"no-throw\"; }\n"
@@ -2393,6 +2636,7 @@ public class BackendBeansTest {
             // alone: the derived pattern escapes _ and %, as Spring Data does.
             assertEquals("1", http("POST", port, "/trips/a_n"));
             assertEquals("5:1:4:5:3:2:1:4:a_n", http("POST", port, "/derived"));
+            assertEquals("1:true", http("GET", port, "/listed"));
             // Five inserts committed: ada, ada, bob, eve and a_n.
             assertEquals(5, loader.loadClass("com.example.Trip").getField("committed").getInt(null));
         } finally {
@@ -2787,6 +3031,40 @@ public class BackendBeansTest {
             assertEquals("real real", http("GET", port, "/x"));
         } finally {
             on.stop();
+        }
+    }
+
+    /// Spring's "neither key configured" idiom: quoted placeholders with an empty
+    /// default compared to '', joined by `and`. Unset and empty both count.
+    @Test
+    public void anExpressionConditionMatchesWhenBothKeysAreUnsetOrEmpty() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Feature", PKG + "public interface Feature { String name(); }\n");
+        s.put("com.example.Open", PKG + "@Component @ConditionalOnExpression(\n"
+                + "    \"'${a.issuer:}' == '' and '${b.client:}' == ''\")\n"
+                + "public class Open implements Feature { public String name() { return \"open\"; } }\n");
+        s.put("com.example.Api", PKG
+                + "@RestController public class Api {\n"
+                + "    @Autowired(required = false) private Feature feature;\n"
+                + "    @GetMapping(\"/x\") public String x() { return feature == null ? \"closed\" : feature.name(); }\n"
+                + "}\n");
+        File classes = compile(s);
+        assertNoErrors(process(classes));
+        String[][] cases = {
+            {null, null, "open"}, {"", "", "open"}, {"", null, "open"},
+            {"https://idp", null, "closed"}, {null, "web", "closed"}, {"https://idp", "web", "closed"},
+        };
+        for (String[] c : cases) {
+            Properties p = new Properties();
+            if (c[0] != null) p.setProperty("a.issuer", c[0]);
+            if (c[1] != null) p.setProperty("b.client", c[1]);
+            int port = freePort();
+            Backend b = start(classes, port, p);
+            try {
+                assertEquals(c[0] + "/" + c[1], c[2], http("GET", port, "/x"));
+            } finally {
+                b.stop();
+            }
         }
     }
 
@@ -3612,6 +3890,264 @@ public class BackendBeansTest {
         String warned = String.valueOf(warnings);
         assertTrue(warned, warned.contains("Bean with @Async methods mailer (com.example.Mailer) "
                 + "reaches visit (com.example.Visit) through helper (com.example.Helper)"));
+    }
+
+    /// Spring's container caps a websocket message at its buffer size; the
+    /// mapping's maxMessageBytes reaches the registration. A conditional
+    /// endpoint whose property is off is not registered at all, which is what
+    /// a Spring WebSocketConfigurer behind @ConditionalOnProperty gave.
+    @Test
+    public void aWebSocketMappingCarriesItsLimitAndItsCondition() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Chat", PKG + "@WebSocketMapping(value = \"/chat\", maxMessageBytes = 8192)\n"
+                + "@ConditionalOnProperty(name = \"chat.enabled\", matchIfMissing = true)\n"
+                + "public class Chat implements WebSocket {\n"
+                + "    public void onOpen(WebSocketSession s) { }\n"
+                + "    public void onText(WebSocketSession s, String m) { }\n"
+                + "    public void onBinary(WebSocketSession s, byte[] m, int o, int l) { }\n"
+                + "}\n");
+        s.put("com.example.Feed", PKG + "@WebSocketMapping(\"/feed\")\n"
+                + "public class Feed implements WebSocket {\n"
+                + "    public void onOpen(WebSocketSession s) { }\n"
+                + "    public void onText(WebSocketSession s, String m) { }\n"
+                + "    public void onBinary(WebSocketSession s, byte[] m, int o, int l) { }\n"
+                + "}\n");
+        File classes = compile(s);
+        RestControllerAnnotationProcessor proc = new RestControllerAnnotationProcessor();
+        assertNoErrors(process(classes, proc));
+        String wiring = proc.generateWiring("com.example");
+        assertTrue(wiring, wiring.contains("registry.route(\"/chat\", ") && wiring.contains(", 8192L);"));
+        assertTrue(wiring, java.util.regex.Pattern.compile("registry\\.route\\(\"/feed\", [^,;]+\\);")
+                .matcher(wiring).find());
+        // The condition switches the endpoint off: the upgrade finds no route.
+        for (String enabled : new String[] {"true", "false"}) {
+            Properties p = new Properties();
+            p.setProperty("chat.enabled", enabled);
+            int port = freePort();
+            Backend b = start(classes, port, p);
+            try {
+                java.net.Socket sock = new java.net.Socket("127.0.0.1", port);
+                try {
+                    sock.getOutputStream().write(("GET /chat HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\n"
+                            + "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n"
+                            + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n").getBytes("US-ASCII"));
+                    String status = new java.io.BufferedReader(new java.io.InputStreamReader(
+                            sock.getInputStream(), "US-ASCII")).readLine();
+                    assertEquals(enabled + ": " + status, "true".equals(enabled),
+                            status.startsWith("HTTP/1.1 101"));
+                } finally {
+                    sock.close();
+                }
+            } finally {
+                b.stop();
+            }
+        }
+        s.put("com.example.Feed", s.get("com.example.Feed").replace("(\"/feed\")",
+                "(value = \"/feed\", maxMessageBytes = -1)"));
+        String errors = String.valueOf(process(compile(s)).getErrors());
+        assertTrue(errors, errors.contains("maxMessageBytes must be positive"));
+    }
+
+    /// Spring's view controller `/console/` -> `forward:/console/index.html`:
+    /// a `forward:` view answers with what the application serves at the
+    /// target -- a static file or a route -- on the same request.
+    @Test
+    public void aForwardViewServesTheTargetOnTheSameRequest() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Pages", PKG + "@Controller public class Pages {\n"
+                + "    @GetMapping(\"/console/\") public String console() { return \"forward:/console/index.html\"; }\n"
+                + "    @GetMapping(\"/alias\") public String alias() { return \"forward:/api/who\"; }\n"
+                + "    @GetMapping(\"/loop\") public String loop() { return \"forward:/loop\"; }\n"
+                + "    @GetMapping(\"/gone\") public String gone() { return \"forward:/nothing-here\"; }\n"
+                + "}\n");
+        s.put("com.example.Api", PKG + "@RestController public class Api {\n"
+                + "    @GetMapping(\"/api/who\") public String who(HttpServer.Request r, @RequestParam(value = \"q\", required = false) String q) {\n"
+                + "        return r.getAttribute(com.codename1.backend.web.RequestDispatcher.FORWARD_REQUEST_URI) + \" \" + q;\n"
+                + "    }\n"
+                + "}\n");
+        File classes = compile(s);
+        assertNoErrors(process(classes));
+        File root = java.nio.file.Files.createTempDirectory("fwd").toFile();
+        assertTrue(new File(root, "console").mkdirs());
+        java.nio.file.Files.write(new File(root, "console/index.html").toPath(), "<h1>console</h1>".getBytes("UTF-8"));
+        Properties p = new Properties();
+        p.setProperty("cn1.static.root", root.getAbsolutePath());
+        p.setProperty("cn1.static.prefix", "/");
+        int port = freePort();
+        Backend backend = start(classes, port, p);
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/console/").openConnection();
+            assertEquals(200, c.getResponseCode());
+            assertTrue(c.getContentType(), c.getContentType().startsWith("text/html"));
+            assertEquals("<h1>console</h1>", new String(readAll(c.getInputStream()), "UTF-8"));
+            assertEquals("/alias 7", http("GET", port, "/alias?q=7"));
+            HttpURLConnection loop = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/loop").openConnection();
+            assertEquals(500, loop.getResponseCode());
+            HttpURLConnection gone = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/gone").openConnection();
+            assertEquals(404, gone.getResponseCode());
+        } finally {
+            backend.stop();
+        }
+    }
+
+    /// @RequestBodyLimit refuses a larger body from the head -- before a
+    /// 100 Continue invites it, and a chunked one as it passes the limit --
+    /// where Spring's handler bounded its own read with readNBytes(LIMIT + 1).
+    @Test
+    public void aRouteBodyLimitRefusesALargerBodyBeforeReadingIt() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Sign", PKG + "@RestController @RequestBodyLimit(32) public class Sign {\n"
+                + "    @PostMapping(\"/sign\") public String sign(@RequestBody String b) { return \"ok\" + b.length(); }\n"
+                + "    @PostMapping(\"/tiny\") @RequestBodyLimit(4) public String tiny(@RequestBody String b) { return \"ok\" + b.length(); }\n"
+                + "}\n");
+        s.put("com.example.Open", PKG + "@RestController public class Open {\n"
+                + "    @PostMapping(\"/open\") public String open(@RequestBody String b) { return \"ok\" + b.length(); }\n"
+                + "}\n");
+        File classes = compile(s);
+        assertNoErrors(process(classes));
+        int port = freePort();
+        Backend backend = start(classes, port, new Properties());
+        try {
+            String at = new String(new char[32]).replace('\0', 'a');
+            String over = at + "a";
+            assertEquals("HTTP/1.1 200", raw(port, "/sign", at, null).substring(0, 12));
+            assertEquals("HTTP/1.1 413", raw(port, "/sign", over, null).substring(0, 12));
+            assertEquals("HTTP/1.1 413", raw(port, "/tiny", "abcde", null).substring(0, 12));
+            assertEquals("HTTP/1.1 200", raw(port, "/tiny", "abcd", null).substring(0, 12));
+            assertEquals("HTTP/1.1 200", raw(port, "/open", over + over, null).substring(0, 12));
+            // Expect: 100-continue is answered with the 413, never the invitation.
+            assertEquals("HTTP/1.1 413", raw(port, "/sign", over, "Expect: 100-continue\r\n").substring(0, 12));
+            // Chunked: no length up front, refused once it passes the limit.
+            assertEquals("HTTP/1.1 413", raw(port, "/sign", over, "chunked").substring(0, 12));
+            assertEquals("HTTP/1.1 200", raw(port, "/sign", at, "chunked").substring(0, 12));
+        } finally {
+            backend.stop();
+        }
+        s.put("com.example.Open", PKG + "@RestController public class Open {\n"
+                + "    @PostMapping(\"/open\") @RequestBodyLimit(-1) public String open(@RequestBody String b) { return b; }\n"
+                + "}\n");
+        String errors = String.valueOf(process(compile(s)).getErrors());
+        assertTrue(errors, errors.contains("@RequestBodyLimit must be 0 or more bytes"));
+    }
+
+    /// The same limit over HTTP/2 (h2c with prior knowledge, which the local
+    /// runtime serves): the body arrives under the server's own limits and the
+    /// route's refuses it with the same 413.
+    @Test
+    public void aRouteBodyLimitHoldsOverHttp2() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Sign", PKG + "@RestController public class Sign {\n"
+                + "    @PostMapping(\"/sign\") @RequestBodyLimit(32) public String sign(@RequestBody String b) { return \"ok\" + b.length(); }\n"
+                + "    @PostMapping(\"/open\") public String open(@RequestBody String b) { return \"ok\" + b.length(); }\n"
+                + "}\n");
+        File classes = compile(s);
+        assertNoErrors(process(classes));
+        int port = freePort();
+        Backend backend = start(classes, port, new Properties());
+        try {
+            String at = new String(new char[32]).replace('\0', 'a');
+            assertEquals("200", h2cPost(port, "/sign", at));
+            assertEquals("413", h2cPost(port, "/sign", at + "a"));
+            assertEquals("200", h2cPost(port, "/open", at + at));
+        } finally {
+            backend.stop();
+        }
+    }
+
+    /// One h2c POST with prior knowledge; answers the response's :status.
+    private static String h2cPost(int port, String path, String body) throws Exception {
+        java.net.Socket sock = new java.net.Socket("127.0.0.1", port);
+        try {
+            sock.setSoTimeout(5000);
+            java.io.DataOutputStream out = new java.io.DataOutputStream(sock.getOutputStream());
+            java.io.DataInputStream in = new java.io.DataInputStream(sock.getInputStream());
+            byte[] data = body.getBytes("UTF-8");
+            out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes("US-ASCII"));
+            h2Frame(out, 4, 0, 0, new byte[0]);
+            byte[] block = new com.codename1.backend.h2.Hpack.Encoder().encode(java.util.Arrays.asList(
+                    ":method", "POST", ":scheme", "http", ":path", path, ":authority", "x",
+                    "content-type", "text/plain", "content-length", String.valueOf(data.length)));
+            h2Frame(out, 1, 0x4, 1, block);
+            h2Frame(out, 0, 0x1, 1, data);
+            out.flush();
+            com.codename1.backend.h2.Hpack.Decoder decoder =
+                    new com.codename1.backend.h2.Hpack.Decoder(4096, 65536);
+            while (true) {
+                int length = (in.readUnsignedByte() << 16) | (in.readUnsignedByte() << 8) | in.readUnsignedByte();
+                int type = in.readUnsignedByte();
+                int flags = in.readUnsignedByte();
+                int stream = in.readInt() & 0x7fffffff;
+                byte[] payload = new byte[length];
+                in.readFully(payload);
+                if (type == 4 && (flags & 0x1) == 0) {
+                    h2Frame(out, 4, 0x1, 0, new byte[0]);
+                    out.flush();
+                } else if (type == 1 && stream == 1) {
+                    List<String> headers = decoder.decode(payload, 0, payload.length);
+                    for (int i = 0; i + 1 < headers.size(); i += 2) {
+                        if (":status".equals(headers.get(i))) {
+                            return headers.get(i + 1);
+                        }
+                    }
+                    return "no :status in " + headers;
+                } else if (type == 7) {
+                    return "GOAWAY";
+                }
+            }
+        } finally {
+            sock.close();
+        }
+    }
+
+    private static void h2Frame(java.io.DataOutputStream out, int type, int flags, int stream,
+            byte[] payload) throws java.io.IOException {
+        out.write(payload.length >>> 16);
+        out.write(payload.length >>> 8);
+        out.write(payload.length);
+        out.write(type);
+        out.write(flags);
+        out.writeInt(stream);
+        out.write(payload);
+    }
+
+    /// One POST over a raw socket; `extra` is a header block, or "chunked" to
+    /// send the body as one chunk. Answers the status line and what follows,
+    /// with only the head written first when the request expects a 100.
+    private static String raw(int port, String path, String body, String extra) throws Exception {
+        java.net.Socket sock = new java.net.Socket("127.0.0.1", port);
+        try {
+            sock.setSoTimeout(5000);
+            byte[] bytes = body.getBytes("UTF-8");
+            boolean chunked = "chunked".equals(extra);
+            StringBuilder head = new StringBuilder("POST " + path + " HTTP/1.1\r\nHost: x\r\n"
+                    + "Content-Type: text/plain\r\nConnection: close\r\n");
+            head.append(chunked ? "Transfer-Encoding: chunked\r\n" : "Content-Length: " + bytes.length + "\r\n");
+            if (extra != null && !chunked) {
+                head.append(extra);
+            }
+            head.append("\r\n");
+            java.io.OutputStream out = sock.getOutputStream();
+            out.write(head.toString().getBytes("US-ASCII"));
+            out.flush();
+            java.io.InputStream in = sock.getInputStream();
+            if (extra != null && extra.startsWith("Expect")) {
+                // The server's answer to the head alone.
+                byte[] first = new byte[64];
+                int n = in.read(first);
+                return new String(first, 0, Math.max(n, 0), "US-ASCII");
+            }
+            if (chunked) {
+                out.write((Integer.toHexString(bytes.length) + "\r\n").getBytes("US-ASCII"));
+                out.write(bytes);
+                out.write("\r\n0\r\n\r\n".getBytes("US-ASCII"));
+            } else {
+                out.write(bytes);
+            }
+            out.flush();
+            return new String(readAll(in), "US-ASCII");
+        } finally {
+            sock.close();
+        }
     }
 
     @Test

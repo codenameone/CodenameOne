@@ -346,6 +346,33 @@ public final class Backend {
         return chain.dispatchAs(request, authentication);
     }
 
+    /// The template of the controller route `request` would be dispatched to --
+    /// `/api/v2/apps/{id}` -- or null when no controller route takes it, found
+    /// as dispatch finds it and without running anything: no filter, no
+    /// interceptor, no handler. What a gateway judges a call by before making
+    /// it, as Spring's `HandlerMapping.getHandler` lets one; after the call,
+    /// [HttpServer.Response#getMatchedRoute] names the same template.
+    ///
+    /// ```java
+    /// String route = Backend.running().matchRoute(
+    ///         HttpServer.Request.of("DELETE", "/api/v2/apps/7", headers, null));
+    /// ```
+    ///
+    /// Static resources, management endpoints and websocket routes are not
+    /// controller routes and answer null.
+    /// @param request the request that would be made
+    /// @return the route template, or null
+    public String matchRoute(HttpServer.Request request) {
+        if (request == null) {
+            throw new IllegalArgumentException("request is null");
+        }
+        Serving chain = serving;
+        if (chain == null) {
+            throw new IllegalStateException("This server is not serving");
+        }
+        return chain.matchRoute(request);
+    }
+
     /// Answers `request` as the listener would -- sessions, scoped beans, tracing
     /// and metrics included -- on the calling thread, without a socket. A request
     /// no handler answers is a 404, as on the wire.
@@ -770,6 +797,12 @@ public final class Backend {
             }
 
             @Override
+            public void route(String path, WebSocket endpoint, long maxMessageBytes) {
+                registry.route(path, endpoint == null ? null
+                        : new TaskBound(endpoint, tasks, tracer, inFlight), maxMessageBytes);
+            }
+
+            @Override
             public void fallback(final HttpServer.WebSocketHandler router) {
                 registry.fallback(router == null ? null : new HttpServer.WebSocketHandler() {
                     @Override
@@ -987,6 +1020,7 @@ public final class Backend {
     /// builder.
     private static final class Serving implements HttpServer.Handler,
             HttpServer.FallbackDecorator, HttpServer.UpgradeGuard, HttpServer.Forwarding,
+            HttpServer.Dispatching, HttpServer.BodyLimits,
             HttpServer.GrpcHosting, RequestSecurity.Next {
         /// The routes the server answers on its own behalf -- MCP, the OTLP relay,
         /// management -- which keep their own token guards and are tried first.
@@ -1047,6 +1081,21 @@ public final class Backend {
             }
         }
 
+        /// The template of the first route of the chain's routers to take
+        /// `request`, in dispatch order; see [Backend#matchRoute].
+        String matchRoute(HttpServer.Request request) {
+            for (Object route : chain) {
+                if (route instanceof com.codename1.backend.web.RouteMatcher) {
+                    String template = ((com.codename1.backend.web.RouteMatcher) route)
+                            .matchRoute(request);
+                    if (template != null) {
+                        return template;
+                    }
+                }
+            }
+            return null;
+        }
+
         /// The first of the application's routers to take `request`, or null.
         /// What the security layer calls once it lets a request through.
         /// The CORS policy that governs `request`: the `@CrossOrigin` of the route
@@ -1071,8 +1120,37 @@ public final class Backend {
         /// or null when that is off. Set once, before the server starts.
         String errorPath;
 
+        /// The `@RequestBodyLimit` of the controller route `head` is for, from
+        /// the first router that takes it, as dispatch picks; -1 for none.
+        @Override
+        public long bodyLimit(HttpServer.Request head) {
+            for (Object route : chain) {
+                if (route instanceof com.codename1.backend.web.RouteMatcher) {
+                    long limit = ((com.codename1.backend.web.RouteMatcher) route).bodyLimit(head);
+                    if (limit != -2) {
+                        return limit;
+                    }
+                }
+            }
+            return -1;
+        }
+
+        /// [HttpServer.Request#forward]: every handler of the chain, the static
+        /// directories included, on the request already pointed at `path`.
+        @Override
+        public HttpServer.Response forward(HttpServer.Request request, String path) throws Exception {
+            for (HttpServer.Handler handler : chain) {
+                HttpServer.Response response = handler.handle(request);
+                if (response != null) {
+                    return response;
+                }
+            }
+            return null;
+        }
+
         @Override
         public HttpServer.Response route(HttpServer.Request request) throws Exception {
+            request.dispatching = this;
             if (errorPath == null) {
                 return routeChain(request);
             }
@@ -2193,6 +2271,9 @@ public final class Backend {
         /// pairs: the bottom layer of the configuration, below the properties
         /// files and the environment. The build calls this.
         private boolean compiledTrue(String key) {
+            if (compiledSettings == null) {
+                return false;
+            }
             for (int i = 0; i + 1 < compiledSettings.length; i += 2) {
                 if (key.equals(compiledSettings[i])) {
                     return "true".equalsIgnoreCase(compiledSettings[i + 1].trim());

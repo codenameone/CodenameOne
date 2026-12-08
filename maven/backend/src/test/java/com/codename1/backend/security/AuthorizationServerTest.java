@@ -775,6 +775,37 @@ class AuthorizationServerTest {
     }
 
     @Test
+    @DisplayName("a redirect validator widens the check (localhost on any port), never past a fragment")
+    void redirectUriValidator() throws Exception {
+        String localhost = "http://localhost:53712/cb";
+        // The built-in check refuses localhost, as Spring's does.
+        try (SecuredServer server = start()) {
+            refused(server.get(authorizeUrl("app", localhost, "openid", OAuth2Parameters.random(32),
+                    "s", null), "Accept", "text/html"), 400, "invalid_request");
+        }
+        com.codename1.backend.security.oauth2.server.authorization.RedirectUriValidator widened =
+                (client, uri) -> com.codename1.backend.security.oauth2.server.authorization
+                        .RedirectUriValidator.DEFAULT.isAllowed(client, uri)
+                        || ("app".equals(client.getClientId()) && uri.startsWith("http://localhost:")
+                                && uri.endsWith("/cb"));
+        try (SecuredServer server = start(as -> as.redirectUriValidator(widened))) {
+            String verifier = OAuth2Parameters.random(32);
+            Reply back = authorize(server, authorizeUrl("app", localhost, "openid", verifier, "s",
+                    null));
+            assertEquals(302, back.status, back.toString());
+            assertTrue(back.header("Location").startsWith(localhost + "?code="));
+            // The registered addresses still work through DEFAULT.
+            assertEquals(302, authorize(server, authorizeUrl("app", "http://127.0.0.1:9/cb", "openid",
+                    OAuth2Parameters.random(32), "s", null)).status);
+            // Another client is not widened, and a fragment is refused first.
+            refused(server.get(authorizeUrl("web", localhost, "openid", verifier, "s", null),
+                    "Accept", "text/html"), 400, "invalid_request");
+            refused(server.get(authorizeUrl("app", localhost + "#f", "openid", verifier, "s",
+                    null), "Accept", "text/html"), 400, "invalid_request");
+        }
+    }
+
+    @Test
     @DisplayName("once the address is the client's, a refusal goes back to it with the state")
     void authorizeRefusedByRedirect() throws Exception {
         try (SecuredServer server = start()) {

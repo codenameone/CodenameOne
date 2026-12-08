@@ -78,7 +78,14 @@ public final class SqlPatterns {
             return null;
         }
         if ((mode & 4) != 0) {
-            value = value.toLowerCase();
+            // Per character, so no default locale is consulted: String.toLowerCase()
+            // under a Turkish locale lowers "I" to a dotless i, which LOWER(column)
+            // in the database never produces, and the search silently misses.
+            char[] chars = value.toCharArray();
+            for (int i = 0; i < chars.length; i++) {
+                chars[i] = Character.toLowerCase(chars[i]);
+            }
+            value = new String(chars);
         }
         mode &= 3;
         StringBuilder sb = new StringBuilder(value.length() + 4);

@@ -56,6 +56,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -202,6 +203,51 @@ class ApplicationRuntimeTest {
         release.countDown();
         assertTrue(queued.isDone(), "a dropped call's Future never finished");
         assertThrows(java.util.concurrent.ExecutionException.class, () -> queued.get());
+        Tasks.shutdown(registry, 0);
+    }
+
+    @Test
+    @DisplayName("a task decorator runs on the submitting thread and hands its capture to the task")
+    void decoratorCarriesSubmitterStateToTheTask() throws Exception {
+        // BuildCloud's TaskSubmitTime: stamp at submit, read inside the task.
+        final ThreadLocal<String> stamp = new ThreadLocal<String>();
+        Tasks.Registry registry = Tasks.open(null);
+        TaskExecutor one = new TaskExecutor("one", false, 1, registry);
+        final String[] decoratedOn = new String[1];
+        one.setTaskDecorator(new TaskDecorator() {
+            public Runnable decorate(final Runnable task) {
+                decoratedOn[0] = Thread.currentThread().getName();
+                final String captured = stamp.get();
+                return new Runnable() {
+                    public void run() {
+                        stamp.set(captured);
+                        try {
+                            task.run();
+                        } finally {
+                            stamp.remove();
+                        }
+                    }
+                };
+            }
+        });
+        final String[] seen = new String[2];
+        final CountDownLatch done = new CountDownLatch(1);
+        stamp.set("submitted-at-42");
+        try {
+            one.execute(new Runnable() {
+                public void run() {
+                    seen[0] = stamp.get();
+                    seen[1] = Thread.currentThread().getName();
+                    done.countDown();
+                }
+            });
+        } finally {
+            stamp.remove();
+        }
+        assertTrue(done.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        assertEquals(Thread.currentThread().getName(), decoratedOn[0]);
+        assertEquals("submitted-at-42", seen[0]);
+        assertNotEquals(Thread.currentThread().getName(), seen[1]);
         Tasks.shutdown(registry, 0);
     }
 
