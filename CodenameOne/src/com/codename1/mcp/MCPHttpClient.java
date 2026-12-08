@@ -413,7 +413,7 @@ public final class MCPHttpClient {
             try {
                 this.body = json.getBytes("UTF-8");
             } catch (java.io.UnsupportedEncodingException e) {
-                throw new IllegalStateException(e.getMessage());
+                throw new IllegalStateException(e.getMessage(), e);
             }
         }
 

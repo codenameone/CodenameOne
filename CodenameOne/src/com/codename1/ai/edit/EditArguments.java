@@ -202,7 +202,7 @@ public final class EditArguments {
             }
             return (int) v;
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Not a color: " + s);
+            throw new IllegalArgumentException("Not a color: " + s, e);
         }
     }
 
@@ -210,7 +210,7 @@ public final class EditArguments {
         try {
             return Double.parseDouble(s);
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Argument " + name + " is not a number: " + s);
+            throw new IllegalArgumentException("Argument " + name + " is not a number: " + s, e);
         }
     }
 }

@@ -34,12 +34,12 @@ import java.util.List;
 ///
 /// ```java
 /// Image photo = Image.createImage(480, 320, 0xff3366cc);
-/// EditSession session = EditSession.forImage(photo);
-/// EditOperation blur = new EditOperation("blur", "Blurs a layer", (session, args) ->
-///         session.done("blurred"))
+/// EditSession edits = EditSession.forImage(photo);
+/// EditOperation blur = new EditOperation("blur", "Blurs a layer", (s, args) ->
+///         s.done("blurred"))
 ///         .param("id", EditOperation.STRING, "layer id", true)
 ///         .param("radius", EditOperation.NUMBER, "radius in pixels", false);
-/// session.addOperation(blur);
+/// edits.addOperation(blur);
 /// ```
 public final class EditOperation {
     /// A text parameter.

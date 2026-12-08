@@ -412,8 +412,7 @@ public final class EditOperations {
                     @Override
                     public AsyncResource<String> apply(final EditSession s, final EditArguments a) {
                         final List<Effect> fx = new ArrayList<Effect>();
-                        for (int i = 0; i < ADJUSTMENTS.length; i++) {
-                            String key = ADJUSTMENTS[i];
+                        for (String key : ADJUSTMENTS) {
                             if (a.has(key)) {
                                 fx.add(adjustment(key, a.getNumber(key, 0)));
                             }
@@ -811,7 +810,7 @@ public final class EditOperations {
                         final RasterNode layer = (RasterNode) n;
                         final float threshold = (float) a.getNumber("threshold", 0.5);
                         final Raster src = layer.getImage();
-                        final SelfieSegmenter seg = new SelfieSegmenter();
+                        final SelfieSegmenter seg = new SelfieSegmenter(); //NOPMD CloseResource - closed in the async callbacks below
                         if (!seg.isSupported()) {
                             seg.close();
                             throw new IllegalStateException("Background removal is not supported on this platform");

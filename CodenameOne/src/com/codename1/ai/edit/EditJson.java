@@ -46,7 +46,7 @@ final class EditJson {
             Map<String, Object> m = JSONParser.parseJSON(json);
             return m == null ? new LinkedHashMap<String, Object>() : m;
         } catch (IOException e) {
-            throw new IllegalArgumentException("Arguments are not valid JSON: " + e.getMessage());
+            throw new IllegalArgumentException("Arguments are not valid JSON: " + e.getMessage(), e);
         }
     }
 }
