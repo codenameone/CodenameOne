@@ -2251,7 +2251,15 @@ public class AndroidGradleBuilder extends Executor {
 
         int maxPlatformVersionInt = 0;
         String maxPlatformVersion = "0";
-        for (String ver : installedPlatforms) {
+        // The compile SDK is taken from this maximum, so it must come from
+        // platforms that are really installed: once sdkmanager began offering
+        // android-38.0, every machine with 37 installed compiled against 38
+        // and failed with "Failed to find Platform SDK with path:
+        // platforms;android-38.0" (flutter-bench, nightly). The offered list
+        // is used only when nothing at all is installed, as before.
+        List<String> platformCandidates = installedPlatformNames.isEmpty()
+                ? installedPlatforms : installedPlatformNames;
+        for (String ver : platformCandidates) {
             int verInt = parseVersionStringAsInt(ver);
             if (verInt > maxPlatformVersionInt) {
                 maxPlatformVersionInt = verInt;
