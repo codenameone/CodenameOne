@@ -127,13 +127,28 @@ public class MacImplementation extends IOSImplementation {
     /// @inheritDoc
     ///
     /// The main window shows the current form's modified state as the dot in its
-    /// close button, so it follows the form as the title does.
+    /// close button, and its file (`Form.getDocumentFile()`) as the title's proxy
+    /// icon and Command-click folder menu, so both follow the form as the title does.
     @Override
     public void refreshNativeTitle() {
         super.refreshNativeTitle();
-        com.codename1.ui.Form f = getCurrentForm();
+        syncDocumentWindow(getCurrentForm());
+    }
+
+    /// @inheritDoc
+    ///
+    /// The main window takes the shown form's file and modified state, so the home
+    /// screen after a document shows neither.
+    @Override
+    public void setCurrentForm(com.codename1.ui.Form f) {
+        super.setCurrentForm(f);
+        syncDocumentWindow(f);
+    }
+
+    private void syncDocumentWindow(com.codename1.ui.Form f) {
         if (f != null && isDesktop() && !(f instanceof com.codename1.ui.Dialog)) {
             macNative.macWindowSetDocumentEdited(-1, f.isDocumentModified());
+            macNative.macWindowSetRepresentedFile(-1, f.getDocumentFile());
         }
     }
 

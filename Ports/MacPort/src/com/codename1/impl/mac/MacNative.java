@@ -73,6 +73,11 @@ class MacNative {
     /// document has unsaved changes. A negative slot is the main window.
     native void macWindowSetDocumentEdited(int slot, boolean edited);
 
+    /// Sets NSWindow.representedURL, the proxy icon in the title and the Command-click
+    /// menu of the folders the file is in. `path` is a path or `file:` URL; null clears
+    /// it. A negative slot is the main window.
+    native void macWindowSetRepresentedFile(int slot, String path);
+
     native void macWindowSetBounds(int slot, int x, int y, int width, int height);
 
     /// Fills `out` with x, y, width, height in Codename One pixels.

@@ -123,4 +123,17 @@ public interface StorageProvider {
     ///
     /// the id to pass to `saveAs`, null for a new file
     String renameTarget(String id, String name);
+
+    /// Where a file is on this device, for the window's title and File > Get Info.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the file's id
+    ///
+    /// #### Returns
+    ///
+    /// an absolute path, or null when the file is not a file on this device (a cloud's)
+    default String localPath(String id) {
+        return null;
+    }
 }

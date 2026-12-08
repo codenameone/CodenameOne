@@ -549,6 +549,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             m.end()
                     .separator()
                     .command(set, "file.share", (char) 0, 0)
+                    // Cmd-I is Get Info on a Mac, except where a word processor's Italic has it
+                    .command(set, "file.info", doc.editor.getKind() == PartKind.DOCUMENT ? (char) 0 : 'i',
+                            AppMenus.CMD)
                     .separator()
                     .command(set, "file.close", 'w', AppMenus.CMD);
         } else {
@@ -577,6 +580,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                         .item("Zoom Out", '-', AppMenus.CMD, () -> zoom(view, 1 / 1.1f))
                         .item("Fit Width", '0', AppMenus.CMD, () -> view.setFitWidth(true));
             }
+            m.separator().command(doc.commands, "view.customizeToolbar", (char) 0, 0);
             // A Markdown or other markup document has three panes, and the Mac menu bar is where
             // a desktop user looks for them; the tool strip alone kept them on the View tab.
             final com.codenameone.office.edit.MarkupPane pane = PartEditors.markupPane(doc.editor);
@@ -686,6 +690,22 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             return EditorTools.documentView(editor);
         }
 
+        // where the file is on this device, or null for an unsaved or cloud file
+        String localPath() {
+            if (target != null) {
+                return target.getLocalPath();
+            }
+            return fileId[0] == null ? null : storage.localPath(fileId[0]);
+        }
+
+        String storageName() {
+            return target != null ? target.getStorageName() : storage.getName();
+        }
+
+        void info() {
+            com.codenameone.office.edit.FileInfo.of(file, editor, localPath(), storageName()).show();
+        }
+
         // in a collaborative file undo is per person: it reverts this replica's own last
         // step through the operation log, never a collaborator's edit
         void undo() {
@@ -715,6 +735,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             if (shell != null) {
                 shell.setSaveStatus("Edited");
             }
+            com.codenameone.office.ui.DocumentWindow.edited(form);
             if (pending != null) {
                 pending.cancel();
                 pending = null;
@@ -827,6 +848,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     com.codenameone.office.search.LocalSearch.get().update(target.getId(), file, false);
                     edited = false;
                     shell.setSaveStatus("Saved to " + target.getStorageName());
+                    com.codenameone.office.ui.DocumentWindow.saved(form, localPath());
                     return;
                 }
                 // the person chose to keep everything: a native file from now on
@@ -852,6 +874,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             }
             edited = false;
             shell.setSaveStatus("Saved to " + storage.getName());
+            com.codenameone.office.ui.DocumentWindow.saved(form, localPath());
         }
 
         // the file as it is now, as a new file of the same storage; the open one keeps its id,
@@ -1039,6 +1062,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         });
         com.codenameone.office.edit.SheetAppBuilder.register(doc.commands, editor, file::getMacros, scripting,
                 new FileMacros(file));
+        // File > Get Info, in the command search and the menus, and choosable for the top bar
+        doc.commands.add(new com.codenameone.office.commands.OfficeCommand("file.info", "File", "File",
+                "Get Info", FontImage.MATERIAL_INFO_OUTLINE, a -> doc.info()));
         HostCommands.register(doc.commands, editor.getKind(), new HostCommands.Host() {
             @Override
             public void newFile(PartKind kind) {
@@ -1155,6 +1181,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                         f.setTitle(title);
                         current.set(editor, title);
                         doc.edited();
+                        com.codenameone.office.ui.DocumentWindow.renamed(f, doc.localPath());
                     }
 
                     @Override
@@ -1191,6 +1218,17 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     }
                 });
         doc.shell.setSaveStatus(id == null ? "Not saved yet" : "Saved to " + storage.getName());
+        // the window's file and unsaved dot (a Mac title's proxy icon and folder menu)
+        com.codenameone.office.ui.DocumentWindow.opened(f, doc.localPath());
+        final String barKind = editor.getKind().name();
+        final Runnable fillBar = () -> com.codenameone.office.ui.TopBarCommands.fill(doc.shell.getQuickSlot(),
+                barKind, doc.commands);
+        fillBar.run();
+        doc.shell.onBarContextMenu(f, () -> com.codenameone.office.ui.TopBarCommands.customize(barKind,
+                doc.commands, fillBar));
+        doc.commands.add(new com.codenameone.office.commands.OfficeCommand("view.customizeToolbar", "View",
+                "Window", "Customize Toolbar...", FontImage.MATERIAL_TUNE,
+                a -> com.codenameone.office.ui.TopBarCommands.customize(barKind, doc.commands, fillBar)));
         editor.addEditListener(doc::edited);
         strips.setStatusChanged(() -> doc.shell.setStatus(strips.status()));
         Appearance.decorate(editor.getComponent());

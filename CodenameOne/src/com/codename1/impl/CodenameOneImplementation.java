@@ -11680,6 +11680,19 @@ public abstract class CodenameOneImplementation {
         return f.isDocumentModified() ? "*" + t : t;
     }
 
+    /// Called when the file a form shows changes, see `Form#setDocumentFile(String)`.
+    /// The default refreshes the native title, where a desktop port that can show the
+    /// file reads `Form#getDocumentFile()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `f`: the form
+    public void documentFileChanged(Form f) {
+        if (f == getCurrentForm()) { //NOPMD CompareObjectsWithEquals
+            refreshNativeTitle();
+        }
+    }
+
     /// Called when a form's document-modified state changes, see
     /// `Form#setDocumentModified(boolean)`. The default refreshes the native title, which
     /// `#getNativeWindowTitle(Form)` marks.

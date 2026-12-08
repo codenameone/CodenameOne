@@ -846,6 +846,29 @@ JAVA_VOID com_codename1_impl_mac_MacNative_macWindowSetDocumentEdited___int_bool
     });
 }
 
+// The file a window shows: the proxy icon in its title and the Command-click menu of
+// the folders the file is in. A path, or a file: URL as a Codename One file system path
+// can be; null or empty clears both, for an unsaved document or a list of files.
+JAVA_VOID com_codename1_impl_mac_MacNative_macWindowSetRepresentedFile___int_java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject, JAVA_INT slot, JAVA_OBJECT pathObj) {
+    NSString *path = pathObj != JAVA_NULL
+        ? toNSString(CN1_THREAD_GET_STATE_PASS_ARG pathObj)
+        : nil;
+    cn1OnMain(^{
+        NSWindow *window = slot < 0 ? [CN1MacHost sharedHost].window : cn1WindowAt(slot).window;
+        NSURL *url = nil;
+        if (path.length > 0) {
+            url = [path hasPrefix:@"file:"] ? [NSURL URLWithString:path] : [NSURL fileURLWithPath:path];
+            if (url != nil && url.isFileURL) {
+                // a file: URL with an unescaped space does not parse; fall back to the path
+                url = [NSURL fileURLWithPath:url.path];
+            } else if (url == nil && [path hasPrefix:@"file://"]) {
+                url = [NSURL fileURLWithPath:[path substringFromIndex:7]];
+            }
+        }
+        window.representedURL = url;
+    });
+}
+
 JAVA_VOID com_codename1_impl_mac_MacNative_macWindowSetBounds___int_int_int_int_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject, JAVA_INT slot, JAVA_INT x, JAVA_INT y, JAVA_INT width, JAVA_INT height) {
     cn1OnMain(^{
         CN1MacWindowRecord *rec = cn1WindowAt(slot);

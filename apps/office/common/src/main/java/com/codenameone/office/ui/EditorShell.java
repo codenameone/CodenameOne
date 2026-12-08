@@ -119,6 +119,9 @@ public final class EditorShell {
     }
 
     private final Container liveSlot = new Container(BoxLayout.xCenter());
+    // the commands the person chose for the bar (right-click it to choose), see TopBarCommands
+    private final Container quickSlot = new Container(BoxLayout.xCenter());
+    private Container topBar;
     private final Label saveStatus = new Label("", "SaveStatus");
     private final Label statusLeft = new Label("", "StatusText");
     private final TextField title;
@@ -179,14 +182,15 @@ public final class EditorShell {
                 mic.setAccessibilityText("Voice command");
                 mic.setTooltip("Voice command");
                 mic.setFocusable(false);
-                east = BoxLayout.encloseXCenter(liveSlot, mic, ai, share);
+                east = BoxLayout.encloseXCenter(quickSlot, liveSlot, mic, ai, share);
             } else {
-                east = BoxLayout.encloseXCenter(liveSlot, ai, share);
+                east = BoxLayout.encloseXCenter(quickSlot, liveSlot, ai, share);
             }
         }
         Container top = new Container(new BorderLayout(), narrow ? "TopBarNarrow" : "TopBar");
         top.add(narrow ? BorderLayout.CENTER : BorderLayout.WEST, west);
         top.add(BorderLayout.EAST, east);
+        topBar = top;
         Container brand = Branding.header();
         if (brand != null && !narrow) {
             top.add(BorderLayout.CENTER, brand);
@@ -264,6 +268,32 @@ public final class EditorShell {
     /// the slot
     public Container getLiveSlot() {
         return liveSlot;
+    }
+
+    /// Where the commands the person chose for the bar go.
+    ///
+    /// #### Returns
+    ///
+    /// the slot
+    public Container getQuickSlot() {
+        return quickSlot;
+    }
+
+    /// Runs `r` on a right click (or a long press) on the top bar, as a Mac title bar
+    /// offers Customize Toolbar.
+    ///
+    /// #### Parameters
+    ///
+    /// - `form`: the editor's form
+    /// - `r`: what to run
+    public void onBarContextMenu(Form form, final Runnable r) {
+        form.addLongPressListener(e -> {
+            if (topBar != null && topBar.isVisible() && topBar.getParent() != null
+                    && topBar.containsOrOwns(e.getX(), e.getY())) {
+                e.consume();
+                r.run();
+            }
+        });
     }
 
     /// Shows whether the file is saved.

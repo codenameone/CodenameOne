@@ -65,6 +65,7 @@ import java.util.Set;
 /// animation we need to use the content pane directly e.g. `form.getContentPane().animateLayout(200)`
 /// will work whereas `form.animateLayout(200)` will fail.
 public class Form extends Container implements TopLevelContainer {
+    private String documentFile;
     static int activePeerCount;
     static int rippleX;
     static int rippleY;
@@ -3333,6 +3334,30 @@ public class Form extends Container implements TopLevelContainer {
                 addLongPressListener(l);
                 break;
         }
+    }
+
+    /// Names the file this form shows, for a desktop window that can say so. On macOS
+    /// the window's title then carries the file's icon, and a Command-click on the title
+    /// lists the folders the file is in, as in every Mac document window. Platforms
+    /// without such a window keep the value and ignore it. Pair it with
+    /// `#setDocumentModified(boolean)` for the unsaved-changes indicator.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file's absolute path or `file:` URL, or null for a form that shows
+    ///   no saved file (an unsaved document, a list of files)
+    public void setDocumentFile(String path) {
+        documentFile = path;
+        Display.impl.documentFileChanged(this);
+    }
+
+    /// The file this form shows, see `#setDocumentFile(String)`.
+    ///
+    /// #### Returns
+    ///
+    /// the path or `file:` URL, or null
+    public String getDocumentFile() {
+        return documentFile;
     }
 
     /// Marks the document this form shows as having unsaved changes, the way the platform

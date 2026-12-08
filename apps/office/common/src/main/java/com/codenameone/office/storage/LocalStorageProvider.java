@@ -235,6 +235,11 @@ public final class LocalStorageProvider implements StorageProvider {
     }
 
     @Override
+    public String localPath(String id) {
+        return id == null ? null : path(id);
+    }
+
+    @Override
     public byte[] load(String id) throws IOException {
         try (InputStream in = fs().openInputStream(path(id))) {
             return Util.readInputStream(in);

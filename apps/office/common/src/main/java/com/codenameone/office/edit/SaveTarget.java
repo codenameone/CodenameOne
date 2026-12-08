@@ -202,6 +202,15 @@ public final class SaveTarget {
         return format;
     }
 
+    /// Where the file is on this device.
+    ///
+    /// #### Returns
+    ///
+    /// an absolute path, or null when it is in a cloud
+    public String getLocalPath() {
+        return id == null ? null : provider.localPath(id);
+    }
+
     /// The name of the storage the file is written to.
     ///
     /// #### Returns
