@@ -93,6 +93,10 @@ public class CodePureEditor extends PureEditor {
                     comma < 0 ? 0 : parseInt(arg.substring(comma + 1), 0));
             return;
         }
+        if ("setScrollY".equals(name)) {
+            codeView.setEditorScrollY(parseInt(arg, 0));
+            return;
+        }
         if ("revealOffset".equals(name)) {
             codeView.revealOffset(parseInt(arg, 0));
             return;

@@ -405,6 +405,17 @@ public class CodeEditor extends AbstractEditorComponent {
         query("scrollY", null, new StringToIntCallback(callback));
     }
 
+    /// Sets the vertical scroll position in pixels, clamped to the content. Replacing the
+    /// text scrolls to the top; a view that rewrites its text from another one puts the
+    /// scroll back with this so the reader is not moved.
+    ///
+    /// #### Parameters
+    ///
+    /// - `y`: the position
+    public void setScrollY(int y) {
+        command("setScrollY", String.valueOf(Math.max(0, y)));
+    }
+
     /// Adds a listener told whenever the caret moves, by the user, by an edit or by code.
     /// The event's source is this editor; `#getCursorPosition(SuccessCallback)` answers
     /// where it went.

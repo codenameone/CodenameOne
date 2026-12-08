@@ -232,6 +232,9 @@ public final class MarkupPane extends Container {
             flush();
         }
         mode = value;
+        // the mirrored carets belong to the side by side view alone
+        view.setGhostCaret(null, 0);
+        source.setGhostCaret(-1, 0);
         removeAll();
         if (view.getParent() != null) {
             view.remove();
@@ -248,6 +251,9 @@ public final class MarkupPane extends Container {
                     .showExpandCollapseButtons(false), source, view));
         }
         revalidate();
+        if (value == Mode.SPLIT) {
+            syncFromPage();
+        }
         if (modeListener != null) {
             modeListener.run();
         }
@@ -354,17 +360,21 @@ public final class MarkupPane extends Container {
         }
         final String old = lastText == null ? "" : lastText;
         lastText = text;
-        source.getCursorPosition(pos -> {
+        source.getCursorPosition(pos -> source.getScrollY(scroll -> {
             settingText = true;
             try {
+                // replacing the text scrolls to the top and moving the caret scrolls to it:
+                // put the reader back where they were, the ghost reveal below moves it only
+                // if the edit left their view
                 source.setText(text);
                 source.setCursorPosition(moveCaret(pos == null ? 0 : pos, old, text));
+                source.setScrollY(scroll == null ? 0 : scroll.intValue());
             } finally {
                 settingText = false;
             }
             source.setDiagnostics(diagnostics(text, format, model.getDocument()));
             syncFromPage();
-        });
+        }));
     }
 
     // ---- the ghost caret and scroll sync ----

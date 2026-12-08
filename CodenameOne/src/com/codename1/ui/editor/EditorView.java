@@ -770,6 +770,19 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         return scrollY;
     }
 
+    /// Sets the vertical scroll position, clamped to the content.
+    ///
+    /// #### Parameters
+    ///
+    /// - `y`: the position in pixels
+    public void setEditorScrollY(int y) {
+        int v = clampInt(y, 0, Math.max(0, maxScroll()));
+        if (v != scrollY) {
+            scrollY = v;
+            repaint();
+        }
+    }
+
     private void reportCaret() {
         if (host != null && caret != reportedCaret) {
             reportedCaret = caret;

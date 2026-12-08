@@ -137,7 +137,7 @@ final class MarkupPositions {
                 }
                 continue;
             }
-            if (x == c || c == ' ' && (x == '\n' || x == '\t') || c == ' ' && x == ' ') {
+            if (x == c || c == ' ' && (x == '\n' || x == '\t') || c == '\u00a0' && x == ' ') {
                 return j;
             }
             j++;

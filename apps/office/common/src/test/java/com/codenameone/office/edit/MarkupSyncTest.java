@@ -214,6 +214,10 @@ public class MarkupSyncTest {
         assertEquals("second em item", item.plainText());
         assertEquals(2, pg.offset);
         assertEquals(-1, sourceGhost(r));
+        // the ghosts go with the side by side view
+        DocCommandsTest.onEdt(() -> r.pane.setMode(MarkupPane.Mode.PAGE));
+        assertEquals(null, r.view.getGhostCaret());
+        assertEquals(-1, sourceGhost(r));
     }
 
     @Test
@@ -238,6 +242,11 @@ public class MarkupSyncTest {
         // a paragraph a few above is still in view: the source stays put
         DocCommandsTest.onEdt(() -> r.view.setCaret(new TextPosition(((Paragraph) r.model.getBlock(146)).id, 0)));
         pump(60);
+        assertEquals(s1, sourceScroll(r));
+        // typing on the page rewrites the source; the source must not jump
+        typeOnPage(r, 'W', false);
+        pump(450);
+        assertTrue(source(r).indexOf('W') >= 0);
         assertEquals(s1, sourceScroll(r));
     }
 }
