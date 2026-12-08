@@ -181,7 +181,7 @@ public final class TextFrame {
         float w = wrap ? Math.max(left + right + 1, width) : 100000;
         // one page that never breaks: a text box overflows its shape rather than paging
         float h = Math.max(top + bottom + 1, Math.max(height, 100000));
-        PageSpec page = new PageSpec(w, h, top, right, bottom, left);
+        PageSpec page = PageSpec.box(w, h, top, right, bottom, left);
         return new Document(blocks.isEmpty() ? emptyText() : blocks, page, null, 1);
     }
 

@@ -515,7 +515,7 @@ public class SlideRenderer {
         } else {
             List<Block> blocks = new ArrayList<Block>();
             blocks.add(t.table);
-            PageSpec page = new PageSpec(Math.max(2, t.width), 100000, 0, 0, 0, 0);
+            PageSpec page = PageSpec.box(Math.max(2, t.width), 100000, 0, 0, 0, 0);
             l = new DocumentLayout(new Document(blocks, page, null, 1), p.measurer());
             cache.put(k, l);
         }

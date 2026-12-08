@@ -67,12 +67,50 @@ public final class PageSpec {
         this(width, height, top, right, bottom, left, 1, 36, -1, 0, 0, NUMBER_DECIMAL, 1, -1, -1, 0, VALIGN_TOP, 0, 0, 0);
     }
 
+    /// The geometry of a text box rather than a sheet of paper: a slide's text frame or table,
+    /// a shape's label. Unlike a page it may be narrower than an inch -- a caption beside an
+    /// icon is -- so the one-inch floor of the public constructor does not apply.
+    ///
+    /// #### Parameters
+    ///
+    /// - `width`: the box width, more than its side insets together
+    ///
+    /// - `height`: the box height, more than its top and bottom insets together
+    ///
+    /// - `top`: the top inset
+    ///
+    /// - `right`: the right inset
+    ///
+    /// - `bottom`: the bottom inset
+    ///
+    /// - `left`: the left inset
+    ///
+    /// #### Returns
+    ///
+    /// the geometry
+    public static PageSpec box(float width, float height, float top, float right, float bottom, float left) {
+        return new PageSpec(width, height, top, right, bottom, left, 1, 0, -1, 0, 0, NUMBER_DECIMAL, 1, -1, -1, 0,
+                VALIGN_TOP, 0, 0, 0, 0);
+    }
+
     private PageSpec(float width, float height, float top, float right, float bottom, float left,
             int columns, float columnGap, int pageColor, float borderWidth, int borderColor,
             int numberFormat, int numberStart, float headerDistance, float footerDistance,
             int lineNumbers, int verticalAlign, int linesPerPage, int charsPerLine, int textFlags) {
+        this(width, height, top, right, bottom, left, columns, columnGap, pageColor, borderWidth, borderColor,
+                numberFormat, numberStart, headerDistance, footerDistance, lineNumbers, verticalAlign,
+                linesPerPage, charsPerLine, textFlags, 72);
+    }
+
+    // minimum: the smallest width and height accepted; a page an inch, a text box anything
+    private PageSpec(float width, float height, float top, float right, float bottom, float left,
+            int columns, float columnGap, int pageColor, float borderWidth, int borderColor,
+            int numberFormat, int numberStart, float headerDistance, float footerDistance,
+            int lineNumbers, int verticalAlign, int linesPerPage, int charsPerLine, int textFlags,
+            float minimum) {
         if (!ok(width) || !ok(height) || !ok(top) || !ok(right) || !ok(bottom) || !ok(left)
-                || width < 72 || height < 72 || top + bottom >= height || left + right >= width) {
+                || !(width > minimum - 0.0001f) || !(height > minimum - 0.0001f) || !(width > 0) || !(height > 0)
+                || top + bottom >= height || left + right >= width) {
             throw new IllegalArgumentException("Invalid page geometry");
         }
         this.linesPerPage = Math.max(0, Math.min(200, linesPerPage));
