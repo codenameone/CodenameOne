@@ -16,8 +16,12 @@ JAVAC="${JAVAC:-javac}"
 mkdir -p "$WORK/classes"
 BC_JAR="${BC_JAR:-$WORK/bcprov-jdk18on-$BC_VERSION.jar}"
 if [ ! -f "$BC_JAR" ]; then
-    curl -sSfL -o "$BC_JAR" \
-        "https://repo1.maven.org/maven2/org/bouncycastle/bcprov-jdk18on/$BC_VERSION/bcprov-jdk18on-$BC_VERSION.jar"
+    # Google's Central mirror first: repo1.maven.org throttles CI runners
+    # with 429s (and 404s), which failed this benchmark outright.
+    BC_PATH="org/bouncycastle/bcprov-jdk18on/$BC_VERSION/bcprov-jdk18on-$BC_VERSION.jar"
+    curl -sSfL --retry 3 --retry-all-errors -o "$BC_JAR" \
+        "https://maven-central.storage-download.googleapis.com/maven2/$BC_PATH" \
+        || curl -sSfL --retry 3 --retry-all-errors -o "$BC_JAR" "https://repo1.maven.org/maven2/$BC_PATH"
 fi
 SEC="$REPO/CodenameOne/src/com/codename1/security"
 "$JAVAC" -nowarn -encoding ASCII -d "$WORK/classes" -cp "$BC_JAR" \
