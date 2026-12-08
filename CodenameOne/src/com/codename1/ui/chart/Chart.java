@@ -1062,6 +1062,59 @@ public class Chart extends Component {
         paintChart(g, x, y, w, h);
     }
 
+    // draws the title centred at the top; returns the height it takes, gap included
+    private int paintTitle(Graphics g, Font font, int x, int y, int w, int gap) {
+        if (title == null || title.length() == 0) {
+            return 0;
+        }
+        Font tf = titleFont(font);
+        g.setFont(tf);
+        g.setColor(getTheme().getTextColor());
+        String t = LabelLayout.ellipsize(tf, title, w);
+        g.drawString(t, x + (w - tf.stringWidth(t)) / 2, y);
+        g.setFont(font);
+        return tf.getHeight() + gap;
+    }
+
+    // draws the legend at its position; returns the {x, y, w, h} left for the plot
+    private int[] paintLegendArea(Graphics g, ChartContext ctx, int x, int y, int w, int h,
+            int gap) {
+        legendHits.clear();
+        int legendPos = effectiveLegendPosition();
+        if (legendPos == LEGEND_NONE) {
+            return new int[] {x, y, w, h};
+        }
+        int[] used = paintLegend(g, ctx, x, y, w, legendPos, false, w, h);
+        if (legendPos == LEGEND_TOP) {
+            paintLegend(g, ctx, x, y, w, legendPos, true, w, h);
+            return new int[] {x, y + used[1] + gap, w, h - used[1] - gap};
+        }
+        if (legendPos == LEGEND_BOTTOM) {
+            paintLegend(g, ctx, x, y + h - used[1], w, legendPos, true, w, h);
+            return new int[] {x, y, w, h - used[1] - gap};
+        }
+        paintLegend(g, ctx, x + w - used[0], y, used[0], legendPos, true, w, h);
+        return new int[] {x, y, w - used[0] - gap, h};
+    }
+
+    /// Paints only the title and the legend, exactly as `paint` does, for a renderer that
+    /// draws the plot itself (`Chart3DPainter`); returns the `{x, y, w, h}` left for the plot.
+    int[] paintFrame(Graphics g, int x, int y, int w, int h) {
+        Font font = getStyle().getFont();
+        if (font == null) {
+            font = Font.getDefaultFont();
+        }
+        g.setFont(font);
+        int gap = Math.max(2, mm(1));
+        ChartContext ctx = new ChartContext();
+        ctx.graphics = g;
+        ctx.chart = this;
+        ctx.font = font;
+        ctx.progress = 1;
+        int tl = paintTitle(g, font, x, y, w, gap);
+        return paintLegendArea(g, ctx, x, y + tl, w, h - tl, gap);
+    }
+
     private void paintChart(Graphics g, int x, int y, int w, int h) {
         if (w <= 0 || h <= 0) {
             return;
@@ -1089,16 +1142,9 @@ public class Chart extends Component {
             s.visibility = s.visFrom + (target - s.visFrom) * p;
         }
 
-        if (title != null && title.length() > 0) {
-            Font tf = titleFont(font);
-            g.setFont(tf);
-            g.setColor(getTheme().getTextColor());
-            String t = LabelLayout.ellipsize(tf, title, w);
-            g.drawString(t, x + (w - tf.stringWidth(t)) / 2, y);
-            y += tf.getHeight() + gap;
-            h -= tf.getHeight() + gap;
-            g.setFont(font);
-        }
+        int tl = paintTitle(g, font, x, y, w, gap);
+        y += tl;
+        h -= tl;
 
         if (!hasData()) {
             String msg = loadingText != null ? loadingText : emptyText;
@@ -1110,22 +1156,11 @@ public class Chart extends Component {
         }
 
         // legend
-        legendHits.clear();
-        int legendPos = effectiveLegendPosition();
-        if (legendPos != LEGEND_NONE) {
-            int[] used = paintLegend(g, ctx, x, y, w, legendPos, false, w, h);
-            if (legendPos == LEGEND_TOP) {
-                paintLegend(g, ctx, x, y, w, legendPos, true, w, h);
-                y += used[1] + gap;
-                h -= used[1] + gap;
-            } else if (legendPos == LEGEND_BOTTOM) {
-                paintLegend(g, ctx, x, y + h - used[1], w, legendPos, true, w, h);
-                h -= used[1] + gap;
-            } else {
-                paintLegend(g, ctx, x + w - used[0], y, used[0], legendPos, true, w, h);
-                w -= used[0] + gap;
-            }
-        }
+        int[] rest = paintLegendArea(g, ctx, x, y, w, h, gap);
+        x = rest[0];
+        y = rest[1];
+        w = rest[2];
+        h = rest[3];
 
         int plotX = x;
         int plotY = y;

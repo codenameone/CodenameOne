@@ -22,6 +22,7 @@
  */
 package com.codename1.ui.chart;
 
+import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
 
@@ -54,6 +55,16 @@ public final class Chart3DPainter {
     /// A tilted disc of the first series.
     public static final String PIE = "pie";
 
+    /// A tilted ring of the first series.
+    public static final String DOUGHNUT = "doughnut";
+
+    private static final String CYLINDER = "cylinder";
+    private static final String CONE = "cone";
+    private static final String CONE_TO_MAX = "coneToMax";
+    private static final String PYRAMID = "pyramid";
+    private static final String PYRAMID_TO_MAX = "pyramidToMax";
+    private static final int LABEL = 0x595959;
+
     private static final int[] PALETTE = {0x4472c4, 0xed7d31, 0xa5a5a5, 0xffc000, 0x5b9bd5,
         0x70ad47};
     private static final int WALL = 0xeeeeee;
@@ -78,36 +89,138 @@ public final class Chart3DPainter {
     /// - `stacked`: true to stack the series of columns, bars and areas
     public static Image toImage(int width, int height, String kind, View3D view,
             double[][] values, int[] colors, boolean stacked) {
+        return toImage(width, height, null, kind, view, values, colors, stacked, false, null);
+    }
+
+    /// The chart painted on a white image with its title, legend and axis labels.
+    ///
+    /// #### Parameters
+    ///
+    /// - `frame`: a chart whose title and legend are painted around the plot as the flat
+    ///   chart paints them, or null for neither
+    /// - `percent`: true to draw stacked series as shares of each category's total
+    /// - `categories`: the category labels, or null for none
+    ///
+    /// The other parameters are as for the overload without them.
+    public static Image toImage(int width, int height, Chart frame, String kind, View3D view,
+            double[][] values, int[] colors, boolean stacked, boolean percent,
+            String[] categories) {
         Image img = Image.createImage(Math.max(1, width), Math.max(1, height), 0xffffffff);
         Graphics g = img.getGraphics();
         g.setAntiAliased(true);
-        paint(g, 0, 0, width, height, kind, view, values, colors, stacked);
+        paint(g, 0, 0, width, height, frame, kind, view, values, colors, stacked, percent,
+                categories);
         return img;
     }
 
     /// Paints the chart into the rectangle; the arguments are as for `toImage`.
     public static void paint(Graphics g, int x, int y, int w, int h, String kind, View3D view,
             double[][] values, int[] colors, boolean stacked) {
+        paint(g, x, y, w, h, null, kind, view, values, colors, stacked, false, null);
+    }
+
+    /// Paints the chart, its title, legend and axis labels into the rectangle; the
+    /// arguments are as for `toImage`.
+    public static void paint(Graphics g, int x, int y, int w, int h, Chart frame, String kind,
+            View3D view, double[][] values, int[] colors, boolean stacked, boolean percent,
+            String[] categories) {
         if (w <= 0 || h <= 0 || values == null || values.length == 0) {
             return;
         }
         View3D v = view == null ? new View3D() : view;
         int oldColor = g.getColor();
         int oldAlpha = g.getAlpha();
+        Font oldFont = g.getFont();
         g.setAlpha(255);
-        if (PIE.equals(kind)) {
-            pie(g, x, y, w, h, v, values[0], colors);
-        } else {
-            Scene s = new Scene(v);
-            if (LINE.equals(kind) || AREA.equals(kind)) {
-                ribbons(s, values, colors, stacked, AREA.equals(kind), v);
-            } else {
-                boxes(s, values, colors, stacked, BAR.equals(kind), v);
-            }
-            s.paint(g, x, y, w, h);
+        int[] r = {x, y, w, h};
+        if (frame != null) {
+            r = frame.paintFrame(g, x, y, w, h);
         }
+        if (r[2] > 0 && r[3] > 0) {
+            if (PIE.equals(kind) || DOUGHNUT.equals(kind)) {
+                pie(g, r[0], r[1], r[2], r[3], v, values[0], colors, DOUGHNUT.equals(kind));
+            } else {
+                boolean pct = percent && stacked;
+                double[][] data = pct ? shares(values) : values;
+                Scene s = new Scene(v);
+                s.categories = categories;
+                s.percent = pct;
+                if (LINE.equals(kind) || AREA.equals(kind)) {
+                    ribbons(s, data, colors, stacked, AREA.equals(kind), v);
+                } else {
+                    boxes(s, data, colors, stacked, BAR.equals(kind), v);
+                }
+                s.paint(g, r[0], r[1], r[2], r[3]);
+            }
+        }
+        g.setFont(oldFont);
         g.setColor(oldColor);
         g.setAlpha(oldAlpha);
+    }
+
+    /// Each value as a percentage of the total of its category across the series.
+    public static double[][] shares(double[][] values) {
+        int n = maxLength(values);
+        double[] total = new double[n];
+        for (int i = 0; i < values.length; i++) {
+            for (int j = 0; j < n; j++) {
+                total[j] += Math.abs(value(values, i, j));
+            }
+        }
+        double[][] out = new double[values.length][n];
+        for (int i = 0; i < values.length; i++) {
+            for (int j = 0; j < n; j++) {
+                out[i][j] = total[j] == 0 ? 0 : value(values, i, j) * 100 / total[j];
+            }
+        }
+        return out;
+    }
+
+    /// The tick values an axis from `lo` to `hi` is labelled with: a round step, the
+    /// first tick at or below `lo` and the last at or above `hi`.
+    static double[] ticks(double lo, double hi) {
+        double span = hi - lo;
+        if (span <= 0) {
+            span = 1;
+        }
+        double raw = span / 5;
+        double mag = Math.pow(10, Math.floor(Math.log(raw) / Math.log(10)));
+        double norm = raw / mag;
+        double step;
+        if (norm <= 1) {
+            step = mag;
+        } else if (norm <= 2) {
+            step = 2 * mag;
+        } else if (norm <= 5) {
+            step = 5 * mag;
+        } else {
+            step = 10 * mag;
+        }
+        double first = Math.floor(lo / step + 1e-9) * step;
+        double last = Math.ceil(hi / step - 1e-9) * step;
+        int count = Math.max(2, (int) Math.round((last - first) / step) + 1);
+        double[] t = new double[count];
+        for (int i = 0; i < count; i++) {
+            t[i] = first + i * step;
+        }
+        return t;
+    }
+
+    /// A tick value as text: whole numbers without a fraction, others to two places.
+    static String format(double d) {
+        long whole = Math.round(d);
+        if (Math.abs(d - whole) < 1e-6 * Math.max(1, Math.abs(d))) {
+            return String.valueOf(whole);
+        }
+        long hundredths = Math.round(d * 100);
+        String sign = hundredths < 0 ? "-" : "";
+        long a = Math.abs(hundredths);
+        long frac = a % 100;
+        String f = frac < 10 ? "0" + frac : String.valueOf(frac);
+        if (f.endsWith("0")) {
+            f = f.substring(0, 1);
+        }
+        return sign + (a / 100) + "." + f;
     }
 
     private static int color(int[] colors, int i) {
@@ -180,7 +293,8 @@ public final class Chart3DPainter {
         if (hi - lo <= 0) {
             hi = lo + 1;
         }
-        return new double[] {lo, hi};
+        double[] t = ticks(lo, hi);
+        return new double[] {t[0], t[t.length - 1]};
     }
 
     private static void boxes(Scene s, double[][] values, int[] colors, boolean stacked,
@@ -194,7 +308,7 @@ public final class Chart3DPainter {
         double depth = barDepth * (1 + v.gapDepth / 100.0);
         double z0 = (depth - barDepth) / 2;
         s.size(horizontal ? length : n, horizontal ? n : length, depth, horizontal);
-        s.walls(5);
+        s.axis(r, n);
         double width = stacked ? 0.6 : 0.6 / m;
         for (int j = 0; j < n; j++) {
             double pos = 0;
@@ -215,16 +329,43 @@ public final class Chart3DPainter {
                 }
                 double v0 = (base - r[0]) * unit;
                 double v1 = (base + d - r[0]) * unit;
-                if (horizontal) {
-                    // categories run top to bottom
-                    s.box(Math.min(v0, v1), Math.max(v0, v1), n - a0 - width, n - a0,
-                            z0, z0 + barDepth, color(colors, i));
+                double lo = Math.min(v0, v1);
+                double hi = Math.max(v0, v1);
+                if (BOX_SHAPE.equals(shapeOf(v))) {
+                    if (horizontal) {
+                        // categories run top to bottom
+                        s.box(lo, hi, n - a0 - width, n - a0, z0, z0 + barDepth,
+                                color(colors, i));
+                    } else {
+                        s.box(a0, a0 + width, lo, hi, z0, z0 + barDepth, color(colors, i));
+                    }
                 } else {
-                    s.box(a0, a0 + width, Math.min(v0, v1), Math.max(v0, v1), z0,
-                            z0 + barDepth, color(colors, i));
+                    double c = horizontal ? n - a0 - width / 2 : a0 + width / 2;
+                    s.bar(shapeOf(v), c, width / 2, lo, hi, d < 0, length, z0 + barDepth / 2,
+                            barDepth / 2, color(colors, i));
                 }
             }
         }
+    }
+
+    private static final String BOX_SHAPE = "box";
+
+    private static double clamp01(double d) {
+        if (d < 0) {
+            return 0;
+        }
+        return d > 1 ? 1 : d;
+    }
+
+    // the bar shape the painter draws: an unknown name is a box
+    private static String shapeOf(View3D v) {
+        String[] known = {CYLINDER, CONE, CONE_TO_MAX, PYRAMID, PYRAMID_TO_MAX};
+        for (String k : known) {
+            if (k.equals(v.shape)) {
+                return k;
+            }
+        }
+        return BOX_SHAPE;
     }
 
     private static void ribbons(Scene s, double[][] values, int[] colors, boolean stacked,
@@ -236,7 +377,7 @@ public final class Chart3DPainter {
         double unit = length / (r[1] - r[0]);
         double rowDepth = 0.6 * v.depthPercent / 100.0 * (1 + v.gapDepth / 100.0);
         s.size(n, length, rowDepth * m, false);
-        s.walls(5);
+        s.axis(r, n);
         double[] base = new double[n];
         // the last series is the farthest row: paint order comes from the depth sort
         for (int i = 0; i < m; i++) {
@@ -260,7 +401,7 @@ public final class Chart3DPainter {
     }
 
     private static void pie(Graphics g, int x, int y, int w, int h, View3D v, double[] values,
-            int[] colors) {
+            int[] colors, boolean hole) {
         if (values == null) {
             return;
         }
@@ -304,6 +445,20 @@ public final class Chart3DPainter {
                 }
             }
         }
+        double inner = hole ? 0.5 : 0;
+        if (hole) {
+            // through the hole the inside of the far half of the ring shows
+            for (int j = 0; j < n; j++) {
+                for (int k = -1; k <= 2; k++) {
+                    double lo = Math.max(a0[j], -Math.PI / 2 + Math.PI * 2 * k);
+                    double hi = Math.min(a1[j], Math.PI / 2 + Math.PI * 2 * k);
+                    if (hi > lo) {
+                        int c = shade(color(colors, j), 0.5);
+                        rim(g, cx, cy, rx * inner, ry * inner, thick, lo, hi, c);
+                    }
+                }
+            }
+        }
         Collections.sort(walls, new Comparator<double[]>() {
             @Override
             public int compare(double[] p, double[] q) {
@@ -311,42 +466,55 @@ public final class Chart3DPainter {
             }
         });
         for (double[] wall : walls) {
-            double lo = wall[1];
-            double hi = wall[2];
-            int steps = Math.max(2, (int) ((hi - lo) / 0.08) + 1);
-            int[] xs = new int[steps * 2];
-            int[] ys = new int[steps * 2];
-            for (int i = 0; i < steps; i++) {
-                double a = lo + (hi - lo) * i / (steps - 1);
-                int px = (int) Math.round(cx + rx * Math.sin(a));
-                int py = (int) Math.round(cy - ry * Math.cos(a));
-                xs[i] = px;
-                ys[i] = py;
-                xs[steps * 2 - 1 - i] = px;
-                ys[steps * 2 - 1 - i] = (int) Math.round(py + thick);
-            }
-            double mid = (lo + hi) / 2;
+            double mid = (wall[1] + wall[2]) / 2;
             // the rim faces the light on the left
-            g.setColor(shade(color(colors, (int) wall[3]), 0.62 - 0.14 * Math.sin(mid)));
-            g.fillPolygon(xs, ys, xs.length);
+            rim(g, cx, cy, rx, ry, thick, wall[1], wall[2],
+                    shade(color(colors, (int) wall[3]), 0.62 - 0.14 * Math.sin(mid)));
         }
         for (int j = 0; j < n; j++) {
             if (a1[j] <= a0[j]) {
                 continue;
             }
             int steps = Math.max(2, (int) ((a1[j] - a0[j]) / 0.06) + 1);
-            int[] xs = new int[steps + 1];
-            int[] ys = new int[steps + 1];
-            xs[0] = (int) Math.round(cx);
-            ys[0] = (int) Math.round(cy);
+            int inside = hole ? steps : 1;
+            int[] xs = new int[steps + inside];
+            int[] ys = new int[steps + inside];
             for (int i = 0; i < steps; i++) {
                 double a = a0[j] + (a1[j] - a0[j]) * i / (steps - 1);
-                xs[i + 1] = (int) Math.round(cx + rx * Math.sin(a));
-                ys[i + 1] = (int) Math.round(cy - ry * Math.cos(a));
+                xs[i] = (int) Math.round(cx + rx * Math.sin(a));
+                ys[i] = (int) Math.round(cy - ry * Math.cos(a));
+                if (hole) {
+                    // the inner arc runs back, closing the ring segment
+                    xs[steps * 2 - 1 - i] = (int) Math.round(cx + rx * inner * Math.sin(a));
+                    ys[steps * 2 - 1 - i] = (int) Math.round(cy - ry * inner * Math.cos(a));
+                }
+            }
+            if (!hole) {
+                xs[steps] = (int) Math.round(cx);
+                ys[steps] = (int) Math.round(cy);
             }
             g.setColor(shade(color(colors, j), 1.08));
             g.fillPolygon(xs, ys, xs.length);
         }
+    }
+
+    // a band of the side of an elliptic cylinder from angle lo to hi, thick pixels deep
+    private static void rim(Graphics g, double cx, double cy, double rx, double ry,
+            double thick, double lo, double hi, int c) {
+        int steps = Math.max(2, (int) ((hi - lo) / 0.08) + 1);
+        int[] xs = new int[steps * 2];
+        int[] ys = new int[steps * 2];
+        for (int i = 0; i < steps; i++) {
+            double a = lo + (hi - lo) * i / (steps - 1);
+            int px = (int) Math.round(cx + rx * Math.sin(a));
+            int py = (int) Math.round(cy - ry * Math.cos(a));
+            xs[i] = px;
+            ys[i] = py;
+            xs[steps * 2 - 1 - i] = px;
+            ys[steps * 2 - 1 - i] = (int) Math.round(py + thick);
+        }
+        g.setColor(c);
+        g.fillPolygon(xs, ys, xs.length);
     }
 
     /// Orders solids from the farthest to the nearest.
@@ -405,6 +573,12 @@ public final class Chart3DPainter {
         private final List<double[][]> wallPolys = new ArrayList<double[][]>();
         private final List<Integer> wallColors = new ArrayList<Integer>();
         private final double[] tmp = new double[3];
+        String[] categories;
+        boolean percent;
+        private double lo;
+        private double hi = 1;
+        private int count;
+        private double[] tickValues = new double[0];
 
         Scene(View3D v) {
             view = v;
@@ -444,8 +618,17 @@ public final class Chart3DPainter {
             return dist > 0 ? dist / (dist + z) : 1;
         }
 
-        // the back wall, the far side wall and the floor, with grid lines across them
-        void walls(int lines) {
+        // the value range the walls are ruled for, and the number of categories
+        void axis(double[] range, int n) {
+            lo = range[0];
+            hi = range[1];
+            count = n;
+            tickValues = ticks(lo, hi);
+            walls();
+        }
+
+        // the back wall, the far side wall and the floor, with a grid line at every tick
+        private void walls() {
             boolean leftIsFar = view.rotY < 180;
             double sideX = leftIsFar ? 0 : width;
             double backZ = view.rotY > 90 && view.rotY < 270 ? 0 : depth;
@@ -456,8 +639,8 @@ public final class Chart3DPainter {
                 {0, height, backZ}}, WALL);
             wall(new double[][] {{sideX, 0, 0}, {sideX, 0, depth}, {sideX, height, depth},
                 {sideX, height, 0}}, shade(WALL, 0.96));
-            for (int k = 0; k <= lines; k++) {
-                double f = (double) k / lines;
+            for (int k = 0; k < tickValues.length; k++) {
+                double f = (tickValues[k] - lo) / (hi - lo);
                 if (horizontal) {
                     double gx = width * f;
                     gridLines.add(new double[] {gx, 0, backZ, gx, height, backZ});
@@ -497,6 +680,78 @@ public final class Chart3DPainter {
             solids.add(s);
         }
 
+        /// A cylinder, cone or pyramid bar along the value axis from `v0` to `v1`, centred
+        /// at `c` across it and `zc` in depth, `half` and `hd` its half width and depth.
+        void bar(String shape, double c, double half, double v0, double v1, boolean negative,
+                double length, double zc, double hd, int col) {
+            boolean round = CYLINDER.equals(shape) || CONE.equals(shape)
+                    || CONE_TO_MAX.equals(shape);
+            int sides = round ? 20 : 4;
+            double s0;
+            double s1;
+            if (CYLINDER.equals(shape)) {
+                s0 = 1;
+                s1 = 1;
+            } else if (CONE.equals(shape) || PYRAMID.equals(shape)) {
+                // the point is at the end away from the axis
+                s0 = negative ? 0 : 1;
+                s1 = negative ? 1 : 0;
+            } else {
+                // the point is where the axis ends
+                s0 = clamp01(negative ? v0 / length : 1 - v0 / length);
+                s1 = clamp01(negative ? v1 / length : 1 - v1 / length);
+            }
+            double[] u = new double[sides];
+            double[] w = new double[sides];
+            double r = round ? 1 : Math.sqrt(2);
+            for (int k = 0; k < sides; k++) {
+                double a = Math.PI * 2 * k / sides + (round ? 0 : Math.PI / 4);
+                u[k] = Math.cos(a) * r;
+                w[k] = Math.sin(a) * r;
+            }
+            double vm = (v0 + v1) / 2;
+            Solid sol = new Solid(horizontal ? centreDepth(vm, c, zc) : centreDepth(c, vm, zc));
+            for (int k = 0; k < sides; k++) {
+                int k2 = (k + 1) % sides;
+                double[][] q = {barPoint(v0, c + u[k] * half * s0, zc + w[k] * hd * s0),
+                    barPoint(v0, c + u[k2] * half * s0, zc + w[k2] * hd * s0),
+                    barPoint(v1, c + u[k2] * half * s1, zc + w[k2] * hd * s1),
+                    barPoint(v1, c + u[k] * half * s1, zc + w[k] * hd * s1)};
+                double[] n = newell(q);
+                // outward: away from the axis
+                double ac = (u[k] + u[k2]) / 2;
+                double dc = (w[k] + w[k2]) / 2;
+                double ox = horizontal ? 0 : ac;
+                double oy = horizontal ? ac : 0;
+                if (n[0] * ox + n[1] * oy + n[2] * dc < 0) {
+                    n[0] = -n[0];
+                    n[1] = -n[1];
+                    n[2] = -n[2];
+                }
+                face(sol, q, n[0], n[1], n[2], col, true);
+            }
+            cap(sol, v0, c, half * s0, zc, hd * s0, u, w, -1, col);
+            cap(sol, v1, c, half * s1, zc, hd * s1, u, w, 1, col);
+            solids.add(sol);
+        }
+
+        private void cap(Solid sol, double v, double c, double half, double zc, double hd,
+                double[] u, double[] w, int dir, int col) {
+            if (half <= 1e-9) {
+                return;
+            }
+            double[][] q = new double[u.length][];
+            for (int k = 0; k < u.length; k++) {
+                q[k] = barPoint(v, c + u[k] * half, zc + w[k] * hd);
+            }
+            face(sol, q, horizontal ? dir : 0, horizontal ? 0 : dir, 0, col, true);
+        }
+
+        // a point of a bar: v along the value axis, a across it, z in depth
+        private double[] barPoint(double v, double a, double z) {
+            return horizontal ? new double[] {v, a, z} : new double[] {a, v, z};
+        }
+
         void ribbon(double xa, double xb, double ta, double tb, double ba, double bb, double z0,
                 double z1, int c, boolean area, boolean first, boolean last) {
             Solid s = new Solid(centreDepth((xa + xb) / 2, (ta + tb) / 2, (z0 + z1) / 2));
@@ -523,6 +778,25 @@ public final class Chart3DPainter {
             solids.add(s);
         }
 
+        // the normal of a polygon by Newell's method, which tolerates a repeated point
+        private static double[] newell(double[][] q) {
+            double nx = 0;
+            double ny = 0;
+            double nz = 0;
+            for (int i = 0; i < q.length; i++) {
+                double[] a = q[i];
+                double[] b = q[(i + 1) % q.length];
+                nx += (a[1] - b[1]) * (a[2] + b[2]);
+                ny += (a[2] - b[2]) * (a[0] + b[0]);
+                nz += (a[0] - b[0]) * (a[1] + b[1]);
+            }
+            double len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+            if (len < 1e-12) {
+                return new double[] {0, 0, -1};
+            }
+            return new double[] {nx / len, ny / len, nz / len};
+        }
+
         private static void face(Solid s, double[][] p, double nx, double ny, double nz, int c,
                 boolean cull) {
             s.polys.add(p);
@@ -532,7 +806,29 @@ public final class Chart3DPainter {
         }
 
         void paint(Graphics g, int x, int y, int w, int h) {
-            fit(x, y, w, h);
+            Font f = g.getFont();
+            int fh = f.getHeight();
+            int gap = Math.max(2, fh / 4);
+            String[] vl = new String[tickValues.length];
+            int vw = 0;
+            for (int k = 0; k < vl.length; k++) {
+                vl[k] = format(tickValues[k]) + (percent ? "%" : "");
+                vw = Math.max(vw, f.stringWidth(vl[k]));
+            }
+            int cw = 0;
+            boolean hasCats = categories != null && categories.length > 0;
+            if (hasCats) {
+                for (int j = 0; j < count; j++) {
+                    cw = Math.max(cw, f.stringWidth(category(j)));
+                }
+            }
+            int side = Math.min(w / 3, horizontal ? cw : vw);
+            int bottom = horizontal || hasCats ? fh + gap : 0;
+            boolean leftIsFar = view.rotY < 180;
+            if (side > 0) {
+                side += gap;
+            }
+            fit(leftIsFar ? x + side : x, y, w - side, h - bottom);
             for (int i = 0; i < wallPolys.size(); i++) {
                 fill(g, project(wallPolys.get(i)), wallColors.get(i).intValue());
             }
@@ -545,9 +841,59 @@ public final class Chart3DPainter {
             List<Solid> order = new ArrayList<Solid>(solids);
             Collections.sort(order, new FarthestFirst());
             for (Solid s : order) {
-                for (Face f : faces(s)) {
-                    fill(g, f, f.color);
+                for (Face face : faces(s)) {
+                    fill(g, face, face.color);
                 }
+            }
+            labels(g, f, gap, vl, hasCats, leftIsFar);
+        }
+
+        private String category(int j) {
+            return j < categories.length && categories[j] != null ? categories[j]
+                    : String.valueOf(j + 1);
+        }
+
+        // the tick values beside the side wall (under the floor for bars) and the
+        // categories under the floor (beside the side wall for bars), on the near edges
+        private void labels(Graphics g, Font f, int gap, String[] vl, boolean hasCats,
+                boolean leftIsFar) {
+            g.setColor(LABEL);
+            double sideX = leftIsFar ? 0 : width;
+            double frontZ = view.rotY > 90 && view.rotY < 270 ? depth : 0;
+            double floorY = view.rotX >= 0 ? 0 : height;
+            for (int k = 0; k < vl.length; k++) {
+                double t = (tickValues[k] - lo) / (hi - lo);
+                if (horizontal) {
+                    int[] p = point(width * t, floorY, frontZ);
+                    g.drawString(vl[k], p[0] - f.stringWidth(vl[k]) / 2, p[1] + gap);
+                } else {
+                    int[] p = point(sideX, height * t, frontZ);
+                    side(g, f, vl[k], p, gap, leftIsFar);
+                }
+            }
+            if (!hasCats) {
+                return;
+            }
+            for (int j = 0; j < count; j++) {
+                String c = category(j);
+                if (horizontal) {
+                    int[] p = point(sideX, count - j - 0.5, frontZ);
+                    side(g, f, c, p, gap, leftIsFar);
+                } else {
+                    int[] p = point(j + 0.5, floorY, frontZ);
+                    g.drawString(c, p[0] - f.stringWidth(c) / 2, p[1] + gap);
+                }
+            }
+        }
+
+        // a label beside the point, outside the plot
+        private static void side(Graphics g, Font f, String s, int[] p, int gap,
+                boolean left) {
+            int y = p[1] - f.getHeight() / 2;
+            if (left) {
+                g.drawString(s, p[0] - gap - f.stringWidth(s), y);
+            } else {
+                g.drawString(s, p[0] + gap, y);
             }
         }
 

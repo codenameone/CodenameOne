@@ -137,7 +137,8 @@ final class PptxChart {
     }
 
     private static String grouping(ChartElement c, String plain) {
-        return "<c:grouping val=\"" + (c.stacked ? "stacked" : plain) + "\"/>";
+        String g = c.percent ? "percentStacked" : "stacked";
+        return "<c:grouping val=\"" + (c.stacked ? g : plain) + "\"/>";
     }
 
     private static String axisIds() {

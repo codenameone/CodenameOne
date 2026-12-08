@@ -83,6 +83,10 @@ public final class ChartElement extends SlideElement {
     /// lines, areas and pies have a 3D form; other kinds are drawn flat whatever it holds.
     public final View3D view3D;
 
+    /// True when stacked series are drawn as shares of each category's total (a 100%
+    /// stacked chart); the values stay as they were read.
+    public final boolean percent;
+
     private final String[] categories;
     private final String[] seriesNames;
     private final double[][] values;
@@ -160,8 +164,19 @@ public final class ChartElement extends SlideElement {
             float height, float rotation, String title, boolean stacked, boolean legend,
             String[] categories, String[] seriesNames, double[][] values, int[] colors,
             View3D view3D) {
+        this(id, name, kind, x, y, width, height, rotation, title, stacked, legend, categories,
+                seriesNames, values, colors, view3D, false);
+    }
+
+    /// A chart from every value; `percent` draws stacked series as shares of each
+    /// category's total.
+    public ChartElement(String id, String name, String kind, float x, float y, float width,
+            float height, float rotation, String title, boolean stacked, boolean legend,
+            String[] categories, String[] seriesNames, double[][] values, int[] colors,
+            View3D view3D, boolean percent) {
         super(id, name, x, y, width, height, rotation, false, false);
         this.view3D = view3D;
+        this.percent = percent && stacked;
         this.kind = kind(kind);
         this.title = title;
         this.stacked = stacked;
@@ -316,7 +331,7 @@ public final class ChartElement extends SlideElement {
     /// the chart
     public ChartElement withData(String[] cats, String[] names, double[][] data) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, title, stacked,
-                legend, cats, names, data, colors, view3D);
+                legend, cats, names, data, colors, view3D, percent);
     }
 
     /// This chart as another kind.
@@ -330,7 +345,7 @@ public final class ChartElement extends SlideElement {
     /// the chart
     public ChartElement withKind(String value) {
         return new ChartElement(id, name, value, x, y, width, height, rotation, title, stacked,
-                legend, categories, seriesNames, values, colors, view3D);
+                legend, categories, seriesNames, values, colors, view3D, percent);
     }
 
     /// This chart with a title.
@@ -344,7 +359,7 @@ public final class ChartElement extends SlideElement {
     /// the chart
     public ChartElement withTitle(String value) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, value, stacked,
-                legend, categories, seriesNames, values, colors, view3D);
+                legend, categories, seriesNames, values, colors, view3D, percent);
     }
 
     /// This chart stacked or side by side.
@@ -358,7 +373,7 @@ public final class ChartElement extends SlideElement {
     /// the chart
     public ChartElement withStacked(boolean value) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, title, value,
-                legend, categories, seriesNames, values, colors, view3D);
+                legend, categories, seriesNames, values, colors, view3D, percent);
     }
 
     /// This chart with series colors.
@@ -372,7 +387,7 @@ public final class ChartElement extends SlideElement {
     /// the chart
     public ChartElement withColors(int[] value) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, title, stacked,
-                legend, categories, seriesNames, values, value, view3D);
+                legend, categories, seriesNames, values, value, view3D, percent);
     }
 
     /// A live `Chart` component showing this data. Each call makes a new one; a slide show
@@ -381,10 +396,17 @@ public final class ChartElement extends SlideElement {
     /// #### Returns
     ///
     /// the chart
+    /// A copy whose stacked series are drawn as shares of each category's total, or as
+    /// their values when `value` is false.
+    public ChartElement withPercent(boolean value) {
+        return new ChartElement(id, name, kind, x, y, width, height, rotation, title, stacked,
+                legend, categories, seriesNames, values, colors, view3D, value);
+    }
+
     /// A copy drawn in three dimensions with the given view, or flat when it is null.
     public ChartElement withView3D(View3D value) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, title, stacked,
-                legend, categories, seriesNames, values, colors, value);
+                legend, categories, seriesNames, values, colors, value, percent);
     }
 
     /// True when the chart is drawn in three dimensions: it has a view, and its kind has a
@@ -410,6 +432,9 @@ public final class ChartElement extends SlideElement {
         if (PIE.equals(kind)) {
             return Chart3DPainter.PIE;
         }
+        if (DOUGHNUT.equals(kind)) {
+            return Chart3DPainter.DOUGHNUT;
+        }
         return null;
     }
 
@@ -426,7 +451,10 @@ public final class ChartElement extends SlideElement {
                 c[i] = colors[i] < 0 ? -1 : colors[i] & 0xffffff;
             }
         }
-        return Chart3DPainter.toImage(w, h, painterKind(), view3D, values, c, stacked);
+        Chart frame = toChart();
+        frame.setAnimationDuration(0);
+        return Chart3DPainter.toImage(w, h, frame, painterKind(), view3D, values, c, stacked,
+                percent, categories);
     }
 
     public Chart toChart() {
@@ -480,10 +508,11 @@ public final class ChartElement extends SlideElement {
         if (BAR.equals(kind)) {
             c.setRotated(true);
         }
-        for (int i = 0; i < values.length; i++) {
+        double[][] data = percent ? Chart3DPainter.shares(values) : values;
+        for (int i = 0; i < data.length; i++) {
             if (LINE.equals(kind) || AREA.equals(kind)) {
                 LineSeries l = new LineSeries(seriesNames[i]);
-                l.setData(null, values[i]);
+                l.setData(null, data[i]);
                 l.setMarkers(LINE.equals(kind));
                 if (AREA.equals(kind)) {
                     l.setFilled(true);
@@ -495,7 +524,7 @@ public final class ChartElement extends SlideElement {
                 c.addSeries(l);
             } else {
                 BarSeries b = new BarSeries(seriesNames[i]);
-                b.setData(null, values[i]);
+                b.setData(null, data[i]);
                 if (stacked) {
                     b.setStackGroup("stack");
                 }
@@ -534,13 +563,14 @@ public final class ChartElement extends SlideElement {
     public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
             boolean fh, boolean fv) {
         return new ChartElement(id, name, kind, nx, ny, nw, nh, rot, title, stacked, legend,
-                categories, seriesNames, values, colors, view3D).keepObject(object);
+                categories, seriesNames, values, colors, view3D, percent).keepObject(object);
     }
 
     @Override
     public SlideElement withId(String value) {
         return new ChartElement(value, name, kind, x, y, width, height, rotation, title,
-                stacked, legend, categories, seriesNames, values, colors, view3D).keepObject(object);
+                stacked, legend, categories, seriesNames, values, colors, view3D, percent)
+                .keepObject(object);
     }
 
     // set only on a fresh copy, by withOdfObject and keepObject, before anyone else holds it;
@@ -556,7 +586,7 @@ public final class ChartElement extends SlideElement {
     /// styles, metadata and replacement image -- written back while the chart is unchanged.
     ChartElement withOdfObject(PictureElement.OdfObject value) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, title,
-                stacked, legend, categories, seriesNames, values, colors, view3D).keepObject(value);
+                stacked, legend, categories, seriesNames, values, colors, view3D, percent).keepObject(value);
     }
 
     PictureElement.OdfObject getOdfObject() {
@@ -581,7 +611,8 @@ public final class ChartElement extends SlideElement {
             return false;
         }
         ChartElement c = (ChartElement) o;
-        if (!sameFrame(c) || !kind.equals(c.kind) || stacked != c.stacked || legend != c.legend
+        if (!sameFrame(c) || !kind.equals(c.kind) || stacked != c.stacked || percent != c.percent
+                || legend != c.legend
                 || (view3D == null ? c.view3D != null : !view3D.equals(c.view3D))
                 || (title == null ? c.title != null : !title.equals(c.title))
                 || categories.length != c.categories.length || values.length != c.values.length) {

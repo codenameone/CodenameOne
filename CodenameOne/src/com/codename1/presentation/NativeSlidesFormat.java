@@ -292,6 +292,7 @@ final class NativeSlidesFormat {
         frame(x, c);
         x.attr("kind", c.kind).attr("title", c.title)
                 .attr("stacked", String.valueOf(c.stacked))
+                .attr("percent", c.percent ? "true" : null)
                 .attr("legend", String.valueOf(c.legend));
         View3D d3 = c.view3D;
         if (d3 != null) {
@@ -775,6 +776,7 @@ final class NativeSlidesFormat {
         String kind = x.attr("kind");
         String title = x.attr("title");
         boolean stacked = x.boolAttr("stacked");
+        boolean percent = x.boolAttr("percent");
         boolean legend = !"false".equals(x.attr("legend"));
         View3D view = null;
         if (x.attr("rotX") != null) {
@@ -811,7 +813,7 @@ final class NativeSlidesFormat {
         }
         return new ChartElement(id, name, kind, ex, ey, ew, eh, rot, title, stacked, legend,
                 cats.toArray(new String[cats.size()]), names.toArray(new String[names.size()]),
-                values.toArray(new double[values.size()][]), c, view);
+                values.toArray(new double[values.size()][]), c, view, percent);
     }
 
     private static double[] numbers(String s, int max) throws IOException {

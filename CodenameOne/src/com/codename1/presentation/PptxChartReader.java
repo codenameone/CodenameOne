@@ -70,6 +70,7 @@ final class PptxChartReader {
         }
         String kind;
         boolean stacked = false;
+        boolean percent = false;
         if (tname.startsWith("bar")) {
             PptxNode dir = type.child("barDir");
             kind = dir != null && "bar".equals(dir.attr("val")) ? ChartElement.BAR
@@ -95,9 +96,7 @@ final class PptxChartReader {
         if (grouping != null) {
             String g = grouping.attr("val");
             stacked = "stacked".equals(g) || "percentStacked".equals(g);
-            if ("percentStacked".equals(g)) {
-                r.warn("A 100% stacked chart was read as a stacked chart of its values");
-            }
+            percent = "percentStacked".equals(g);
         }
         List<PptxNode> sers = type.all("ser");
         int n = Math.min(MAX_SERIES, sers.size());
@@ -138,7 +137,7 @@ final class PptxChartReader {
         }
         return new ChartElement(id, name, kind, x, y, w, h, 0, title, stacked,
                 chart.child("legend") != null, cats, names, values, anyColor ? colors : null,
-                view);
+                view, percent);
     }
 
     /// The view of a 3D chart: `c:view3D` under the chart, and the gap depth and bar shape

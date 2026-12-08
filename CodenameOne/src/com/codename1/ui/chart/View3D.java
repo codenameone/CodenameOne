@@ -47,8 +47,8 @@ public final class View3D {
     /// The gap between rows of depth, as a percentage of a bar's depth, 0 to 500.
     public final int gapDepth;
 
-    /// The shape of a bar: `box`, `cylinder`, `cone`, `pyramid` and so on. Every shape is
-    /// drawn as a box; the name is kept so a file is written back as it was read.
+    /// The shape of a bar: `box`, `cylinder`, `cone`, `coneToMax`, `pyramid` or
+    /// `pyramidToMax`; an unknown name is drawn as a box and kept as it was read.
     public final String shape;
 
     /// The view Office gives a new 3D column chart.

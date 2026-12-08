@@ -223,4 +223,27 @@ class Chart3DTest extends UITestBase {
         assertTrue(top >= 0 && wall >= 0);
         assertTrue((wall & 0xff) < (top & 0xff), "the wall is shaded darker than the top");
     }
+
+    @Test
+    void percentStackedIsReadAndWrittenAsItself() throws Exception {
+        ChartElement c = Decks.chart("c", ChartElement.COLUMN).withStacked(true)
+                .withPercent(true).withView3D(new View3D());
+        assertTrue(c.percent);
+        assertFalse(c.equals(c.withPercent(false)));
+        assertFalse(Decks.chart("c", ChartElement.COLUMN).withPercent(true).percent,
+                "only stacked series can be shares");
+        byte[] b = deck(c).toBytes(Presentation.Format.PPTX);
+        String xml = new String(part(b, "ppt/charts/chart1.xml"), "UTF-8");
+        assertTrue(xml.indexOf("<c:grouping val=\"percentStacked\"/>") >= 0);
+        Presentation p = Presentation.read(b);
+        ChartElement back = first(p);
+        assertTrue(back.stacked && back.percent);
+        for (String w : p.getWarnings()) {
+            assertTrue(w.indexOf("100%") < 0, w);
+        }
+        ChartElement nat = first(Presentation.read(deck(c).toBytes(Presentation.Format.NATIVE)));
+        assertTrue(nat.percent);
+        assertFalse(first(Presentation.read(deck(c.withPercent(false))
+                .toBytes(Presentation.Format.NATIVE))).percent);
+    }
 }
