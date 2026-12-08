@@ -285,6 +285,12 @@ captions too long or unreadable at search-result size and screens too small in t
 storyboard writes into `cn1-metadata/<store>/<locale>/screenshots/<type>/` plus contact sheets
 and search previews to review.
 
+Devices get a modern frame by default (thin bezel, metal rim, side keys, island or punch hole)
+sized from the skin's screen; `--frame skin` uses the skin's own frame image, and foldables
+always do. `--texture grain|dots|lines|grid|waves` lays a subtle overlay on the background
+(`--texture-opacity`, about 0.07 by default); in a storyboard these are the `style` keys `frame`,
+`texture` and `textureOpacity`. The feature graphic refuses the stock template icon.
+
 ### `ListingCopy.java`
 
 Checks the store listing text and images in `cn1-metadata/` before `mvn cn1:metadata-push`, and

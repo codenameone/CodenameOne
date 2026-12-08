@@ -194,6 +194,15 @@ set, and a foldable slide stays out of the App Store set. The size names
 include `apple-ipad-landscape` and `google-tablet-10-landscape` for tablet apps
 that run sideways. `--locale he` or `--only 3` re-renders part of the set.
 
+Devices get a modern frame by default, drawn around the skin's screen: a thin
+bezel, a metal rim, side keys, and an island (iOS skins) or a punch hole
+(Android). `"frame": "skin"` in `style` uses the skin's own frame image instead;
+foldables always do. `"texture"` adds a subtle overlay on the gradient
+(`grain`, `dots`, `lines`, `grid`, `waves`) and `"textureOpacity"` its strength
+(about 0.07 by default). A texture makes a full-size image feel finished; pick
+one that suits the brand (`grain` for most, `waves` for maps and travel, `dots`
+or `grid` for tools) and keep it faint.
+
 ## 5. Review and improve the images
 
 Open the contact sheet and the search preview yourself before showing
@@ -210,6 +219,8 @@ into the final set.
 | Angles consistent across the set | same sign of `angle`; reserve the opposite for a `duo` pair |
 | Caption contrast (aim for 4.5:1 or better against the background behind it) | `fg`, `accent`, or a darker or lighter `bg` pair |
 | Nothing important cropped by the frame or the far edge (`bleed`) | re-capture at the skin's exact size; `single` instead of `bleed` for that slide |
+| Background looks flat or cheap at full size | `texture` (`grain` first); a darker `bg` pair; `glow` |
+| Background texture competes with the caption | lower `textureOpacity`, or a quieter texture |
 | Status bar shows real-looking time and full battery, no debug toasts | re-capture after `freeze`; hide debug UI |
 | RTL locales read right to left, layout mirrored | it is automatic for RTL captions; check the capture itself is the RTL build |
 | Real, plausible data on every screen | seed better demo data and re-capture |
@@ -235,7 +246,9 @@ java tools/PromoImage.java feature-graphic --name Wayline --tagline "Rides you c
   --icon common/icon.png --screen store/shots/en-US/home.png --skin skins/pixel.skin --out fg.png
 ```
 
-No icon yet? `tools/MakeIcon.java` (see `tools/README.md`).
+The icon must be the app's own. PromoImage refuses the stock Codename One
+template icon, the one `StoreAudit` blocks as `DEFAULT-ICON`; make one first
+with `tools/MakeIcon.java` (see `tools/README.md`) and get the user's approval.
 
 ## 7. Listing copy
 

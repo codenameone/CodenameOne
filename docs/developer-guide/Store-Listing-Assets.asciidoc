@@ -81,13 +81,29 @@ cover screen.
 
 image::img/store-assets-fold-pair.png["A foldable open on the Bazaar orders screen beside its cover screen showing an order being tracked",scaledwidth=70%]
 
-=== Device skins are the frames
+=== Device frames
 
-The frames are Codename One simulator skins: any `.skin` file, the ones the
+Each target names a Codename One simulator skin: any `.skin` file, the ones the
 simulator downloads to `~/.codenameone`, or one made with `tools/SkinTool.java`
-from its device database or from a size you give it. A capture made in the same
-skin fits its screen exactly. A capture of another shape is cropped with a
-warning and never stretched.
+from its device database or from a size you give it. The skin sets the screen
+size, so a capture made in the same skin fits exactly. A capture of another
+shape is cropped with a warning and never stretched.
+
+By default `PromoImage` draws a current device around that screen: a thin
+black bezel, a metal rim, side keys, and a pill-shaped camera cutout on an iPhone
+or a punch hole on Android. Set `"frame": "skin"` in the storyboard's `style` to
+use the skin's own frame image instead. Foldables always use their skin, which
+carries the hinge and the cover screen.
+
+=== Background textures
+
+A plain gradient can look flat at full size. The `style` key `texture` adds a
+subtle overlay on top of it: `grain` (fine noise), `dots` (a halftone that grows
+towards the devices), `lines`, `grid` or `waves` (contour lines).
+`textureOpacity` sets the strength, about 0.07 by default; keep it low, since
+the texture should be felt more than seen. In a panorama the texture runs
+across the seams like the gradient, and the same storyboard always renders the
+same pixels. The Wayline set uses `waves`, and the Bazaar set uses `grain`.
 
 Two rules keep the images honest. Use an Android frame in the Google Play set
 and an iPhone or iPad frame in the App Store set, because Apple rejects images

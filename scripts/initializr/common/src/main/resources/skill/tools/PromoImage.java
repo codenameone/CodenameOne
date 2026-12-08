@@ -84,6 +84,14 @@ import javax.imageio.ImageIO;
 /// hinge, and `fold-pair` shows the cover screen beside the open one (give the
 /// cover capture as the second `--screen`).
 ///
+/// Devices get a modern frame by default (`--frame modern`: a thin bezel, a metal
+/// rim, side keys, an island or punch hole), sized from the skin's screen; `--frame
+/// skin` draws the skin's own frame image, and foldables always do. `--texture`
+/// lays a subtle overlay on the background gradient -- `grain`, `dots` (halftone),
+/// `lines`, `grid` or `waves` (contour lines) -- at `--texture-opacity` (about 0.07
+/// by default). In a storyboard both are `style` keys (`frame`, `texture`,
+/// `textureOpacity`), and a texture runs across a panorama's seams.
+///
 /// Captions mark one highlighted word with asterisks (`Book a *ride*`); it is
 /// drawn in `--accent`. Right-to-left text (Hebrew, Arabic) lays out correctly;
 /// pass `--font` with a TTF that has the script's glyphs when the system has none.
@@ -193,6 +201,7 @@ public class PromoImage {
                 "          [--size NAME|WxH] [--layout NAME] [--caption TEXT] [--subcaption TEXT]",
                 "          [--bg RRGGBB[,RRGGBB]] [--accent RRGGBB] [--fg RRGGBB] [--font file.ttf]",
                 "          [--angle DEG] [--caption-pos top|bottom] [--panorama i/n] [--no-shadow] [--glow]",
+                "          [--frame modern|skin] [--texture none|grain|dots|lines|grid|waves] [--texture-opacity 0..1]",
                 "  storyboard <storyboard.json> [--locale TAG] [--only N]",
                 "  feature-graphic --name TEXT [--tagline TEXT] [--icon png] [--screen png --skin f.skin]",
                 "          [--bg ...] [--accent ...] [--font ...] --out <png>",
@@ -226,6 +235,9 @@ public class PromoImage {
         int panoramaCount = 1;
         boolean shadow = true;
         boolean glow = false;
+        String frame = "modern";
+        String texture = "none";
+        double textureOpacity = Double.NaN;
         Path base = Paths.get(".");
 
         static Opts parse(List<String> args) {
@@ -242,6 +254,9 @@ public class PromoImage {
                     case "--subcaption" -> o.subcaption = val(args, ++i, a);
                     case "--bg" -> o.bg = val(args, ++i, a);
                     case "--accent" -> o.accent = val(args, ++i, a);
+                    case "--frame" -> o.frame = val(args, ++i, a);
+                    case "--texture" -> o.texture = val(args, ++i, a);
+                    case "--texture-opacity" -> o.textureOpacity = Double.parseDouble(val(args, ++i, a));
                     case "--fg" -> o.fg = val(args, ++i, a);
                     case "--font" -> o.font = val(args, ++i, a);
                     case "--name" -> o.name = val(args, ++i, a);
@@ -316,6 +331,8 @@ public class PromoImage {
         Graphics2D g = img.createGraphics();
         hints(g);
         background(g, w, h, bg, accent, o.panoramaIndex, o.panoramaCount, o.glow);
+        texture(img, o.texture, o.textureOpacity, w * Math.max(0, o.panoramaIndex));
+        frameStyle = frameStyle(o.frame);
 
         // A side caption suits a landscape image of portrait devices. A landscape image of
         // a landscape screen (a tablet held sideways) loses half its width to a side caption,
@@ -598,6 +615,198 @@ public class PromoImage {
         }
     }
 
+    // ------------------------------------------------------------------ texture
+
+    /// The texture names `style.texture` takes.
+    static final List<String> TEXTURES = List.of("none", "grain", "dots", "lines", "grid", "waves");
+
+    /// A subtle overlay on the background, light on dark and dark on light, drawn in
+    /// strip coordinates (`off` is this slice's x in a panorama) so it runs across the
+    /// seams. Deterministic: the same inputs give the same pixels.
+    static void texture(BufferedImage img, String kind, double opacity, int off) {
+        if (kind == null || kind.equals("none")) {
+            return;
+        }
+        if (!TEXTURES.contains(kind)) {
+            throw new IllegalArgumentException("unknown texture " + kind + "; use one of " + TEXTURES);
+        }
+        int w = img.getWidth(), h = img.getHeight();
+        double base = Double.isNaN(opacity) ? switch (kind) {
+            case "grain" -> 0.07;
+            case "dots" -> 0.10;
+            default -> 0.08;
+        } : Math.max(0, Math.min(1, opacity));
+        // Feature size scales with the image so a texture reads the same on every slot.
+        double unit = Math.min(w, h) / 1000.0;
+        int[] px = img.getRGB(0, 0, w, h, null, 0, w);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int i = y * w + x;
+                int c = px[i];
+                double gx = x + off;
+                double a; // signed: + lightens, - darkens
+                switch (kind) {
+                    case "grain" -> a = (hash((int) gx, y) - 0.5) * 2;
+                    case "dots" -> {
+                        double cell = 14 * unit;
+                        double cx = (Math.floor(gx / cell) + 0.5) * cell, cy = (Math.floor(y / cell) + 0.5) * cell;
+                        // Halftone: dots grow towards the bottom, where the devices stand.
+                        double rad = cell * (0.12 + 0.22 * y / h);
+                        double d = Math.hypot(gx - cx, y - cy);
+                        a = Math.max(0, Math.min(1, rad - d + 0.5));
+                    }
+                    case "lines" -> {
+                        double period = 9 * unit;
+                        double t = ((gx + y) / period) % 1.0;
+                        double dist = Math.min(t, 1 - t) * period;
+                        a = Math.max(0, Math.min(1, Math.max(1, unit * 1.2) - dist)) * 0.8;
+                    }
+                    case "grid" -> {
+                        double cell = 48 * unit, lw = Math.max(1, unit * 1.2);
+                        double mx = gx % cell, my = y % cell;
+                        a = (mx < lw || my < lw) ? 0.7 : 0;
+                    }
+                    default -> { // waves: contour lines of a smooth height field
+                        double f = Math.sin(gx / (260 * unit)) + Math.sin(y / (190 * unit) + gx / (520 * unit))
+                                + 0.6 * Math.sin((gx - y) / (140 * unit));
+                        double t = (f * 4) % 1.0;
+                        if (t < 0) {
+                            t += 1;
+                        }
+                        a = Math.min(t, 1 - t) < 0.05 ? 0.8 : 0;
+                    }
+                }
+                if (a == 0) {
+                    continue;
+                }
+                int r = (c >> 16) & 255, gg = (c >> 8) & 255, b = c & 255;
+                boolean dark = (r * 299 + gg * 587 + b * 114) / 1000 < 150;
+                // Grain is signed noise; the patterns lighten a dark background, darken a light one.
+                double k = a * base * (kind.equals("grain") || dark ? 1 : -1);
+                double target = k >= 0 ? 255 : 0;
+                double m = Math.abs(k);
+                r = (int) Math.round(r + (target - r) * m);
+                gg = (int) Math.round(gg + (target - gg) * m);
+                b = (int) Math.round(b + (target - b) * m);
+                px[i] = (c & 0xff000000) | (r << 16) | (gg << 8) | b;
+            }
+        }
+        img.setRGB(0, 0, w, h, px, 0, w);
+    }
+
+    static String md5(Path p) throws IOException {
+        try {
+            return java.util.HexFormat.of().formatHex(
+                    java.security.MessageDigest.getInstance("MD5").digest(Files.readAllBytes(p)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /// A stable value in [0,1) for a pixel, so grain never changes between renders.
+    static double hash(int x, int y) {
+        int n = x * 374761393 + y * 668265263;
+        n = (n ^ (n >>> 13)) * 1274126177;
+        n ^= n >>> 16;
+        return (n & 0x7fffffff) / (double) 0x80000000L;
+    }
+
+    // ------------------------------------------------------------------ modern frame
+
+    /// The frame style in use: `modern` draws a current device around the screen
+    /// (thin bezel, metal rim, side keys, island or punch hole); `skin` uses the
+    /// skin's own frame image. Foldables always use their skin.
+    static String frameStyle = "modern";
+
+    static String frameStyle(String s) {
+        if (!s.equals("modern") && !s.equals("skin")) {
+            throw new IllegalArgumentException("frame must be modern or skin, not " + s);
+        }
+        return s;
+    }
+
+    /// A current-generation phone or tablet around `screen`, sized from the screen so
+    /// it suits any skin: a thin black bezel, a brushed metal rim with a light edge,
+    /// side keys, and a Dynamic-Island-style pill (iOS) or a punch hole (Android).
+    static BufferedImage modernFrame(BufferedImage screen, boolean ios) {
+        int sw = screen.getWidth(), sh = screen.getHeight();
+        int m = Math.min(sw, sh);
+        boolean tablet = Math.max(sw, sh) / (double) m < 1.6;
+        boolean portrait = sh >= sw;
+        int bezel = Math.round(m * (tablet ? 0.035f : 0.026f));
+        int rim = Math.max(3, Math.round(m * 0.011f));
+        int keys = Math.max(2, Math.round(rim * 0.8f)); // how far the side keys stand out
+        float screenR = m * (tablet ? 0.045f : 0.12f);
+        float bodyR = screenR + bezel + rim;
+        int bw = sw + 2 * (bezel + rim), bh = sh + 2 * (bezel + rim);
+        int ox = keys, oy = keys;
+        BufferedImage out = new BufferedImage(bw + 2 * keys, bh + 2 * keys, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = out.createGraphics();
+        hints(g);
+        Color metalHi = new Color(0xc9ccd2), metalMid = new Color(0x8a8f98), metalLo = new Color(0x4b4f57);
+        // Side keys, on the long edges: power on one side, volume on the other.
+        g.setPaint(new GradientPaint(0, 0, metalMid, 0, bh, metalLo));
+        {
+            int len = Math.round((portrait ? bh : bw) * 0.075f);
+            int thick = keys + rim;
+            float kr = thick;
+            if (portrait) {
+                g.fill(new RoundRectangle2D.Float(ox + bw - rim, oy + bh * 0.24f, thick, len * 1.3f, kr, kr));
+                g.fill(new RoundRectangle2D.Float(0, oy + bh * 0.20f, thick, len, kr, kr));
+                g.fill(new RoundRectangle2D.Float(0, oy + bh * 0.20f + len * 1.25f, thick, len, kr, kr));
+            } else {
+                g.fill(new RoundRectangle2D.Float(ox + bw * 0.24f, 0, len * 1.3f, thick, kr, kr));
+                g.fill(new RoundRectangle2D.Float(ox + bw * 0.62f, 0, len, thick, kr, kr));
+            }
+        }
+        // Rim: metal with a diagonal sheen, then a fine bright edge.
+        RoundRectangle2D.Float body = new RoundRectangle2D.Float(ox, oy, bw, bh, bodyR * 2, bodyR * 2);
+        g.setPaint(new java.awt.LinearGradientPaint(ox, oy, ox + bw, oy + bh, new float[] {0f, 0.35f, 0.5f, 0.7f, 1f},
+                new Color[] {metalHi, metalMid, metalHi, metalMid, metalLo}));
+        g.fill(body);
+        g.setStroke(new java.awt.BasicStroke(Math.max(1f, rim * 0.18f)));
+        g.setColor(new Color(255, 255, 255, 110));
+        g.draw(new RoundRectangle2D.Float(ox + rim * 0.15f, oy + rim * 0.15f, bw - rim * 0.3f, bh - rim * 0.3f,
+                (bodyR - rim * 0.15f) * 2, (bodyR - rim * 0.15f) * 2));
+        // Bezel: near-black glass.
+        float br = screenR + bezel;
+        g.setColor(new Color(0x0a0b0d));
+        g.fill(new RoundRectangle2D.Float(ox + rim, oy + rim, bw - 2 * rim, bh - 2 * rim, br * 2, br * 2));
+        // Screen.
+        int sx = ox + rim + bezel, sy = oy + rim + bezel;
+        Graphics2D sg = (Graphics2D) g.create();
+        sg.setClip(new RoundRectangle2D.Float(sx, sy, sw, sh, screenR * 2, screenR * 2));
+        sg.drawImage(screen, sx, sy, null);
+        // A faint sheen across the glass.
+        sg.setPaint(new GradientPaint(sx, sy, new Color(255, 255, 255, 18), sx + sw * 0.6f, sy + sh * 0.45f,
+                new Color(255, 255, 255, 0)));
+        sg.fillRect(sx, sy, sw, sh);
+        sg.dispose();
+        // Camera, centred on the short top edge of a phone held upright.
+        if (!tablet) {
+            g.setColor(Color.BLACK);
+            if (portrait) {
+                if (ios) {
+                    float iw = sw * 0.30f, ih = sw * 0.088f;
+                    g.fill(new RoundRectangle2D.Float(sx + (sw - iw) / 2, sy + sw * 0.03f, iw, ih, ih, ih));
+                } else {
+                    float d = sw * 0.035f;
+                    g.fill(new java.awt.geom.Ellipse2D.Float(sx + (sw - d) / 2, sy + sw * 0.035f, d, d));
+                }
+            } else {
+                if (ios) {
+                    float iw = sh * 0.30f, ih = sh * 0.088f;
+                    g.fill(new RoundRectangle2D.Float(sx + sh * 0.03f, sy + (sh - iw) / 2, ih, iw, ih, ih));
+                } else {
+                    float d = sh * 0.035f;
+                    g.fill(new java.awt.geom.Ellipse2D.Float(sx + sh * 0.035f, sy + (sh - d) / 2, d, d));
+                }
+            }
+        }
+        g.dispose();
+        return out;
+    }
+
     // ------------------------------------------------------------------ skins
 
     /// A simulator skin: the frame image, its screen rectangle, and (for a
@@ -694,6 +903,11 @@ public class PromoImage {
                 g.drawImage(screen, 0, 0, null);
                 g.dispose();
                 return out;
+            }
+            if (!useCover && !skin.foldable() && "modern".equals(frameStyle)) {
+                boolean t = turned();
+                return modernFrame(cover(screen, t ? skin.dh() : skin.dw(), t ? skin.dw() : skin.dh()),
+                        "ios".equals(skin.props().getProperty("platformName")));
             }
             BufferedImage frame;
             int x, y, w, h;
@@ -1141,6 +1355,8 @@ public class PromoImage {
         Graphics2D g = img.createGraphics();
         hints(g);
         background(g, w, h, bg, accent, 0, 1, true);
+        texture(img, o.texture, o.textureOpacity, 0);
+        frameStyle = frameStyle(o.frame);
         boolean rtl = isRtl(o.name) || isRtl(o.tagline);
         int margin = Math.round(h * 0.12f);
         boolean hasDevice = !o.screens.isEmpty();
@@ -1149,16 +1365,31 @@ public class PromoImage {
         int iconSize = Math.round(h * 0.26f);
         int y = margin;
         if (o.icon != null) {
+            // The template's own icon in a store banner is what StoreAudit blocks as DEFAULT-ICON.
+            if (md5(o.path(o.icon)).equals("1873c801d63b3df99ca247cb2c8cb0e2")) {
+                throw new IllegalArgumentException(o.icon + " is the stock Codename One icon; make the app's own with"
+                        + " java tools/MakeIcon.java --glyph <name> --bg <RRGGBB> --out common/icon.png");
+            }
             BufferedImage icon = readImage(o.path(o.icon));
             int ix = rtl ? textX + textW - iconSize : textX;
             if (!hasDevice) {
                 ix = (w - iconSize) / 2;
             }
             float rr = iconSize * 0.45f;
+            // A soft shadow lifts the icon off a background of its own colour.
+            for (int i = 6; i >= 1; i--) {
+                float grow = iconSize * 0.012f * i;
+                g.setColor(new Color(0, 0, 0, 10));
+                g.fill(new RoundRectangle2D.Float(ix - grow, y - grow + iconSize * 0.04f, iconSize + 2 * grow,
+                        iconSize + 2 * grow, rr + grow * 2, rr + grow * 2));
+            }
             Graphics2D ig = (Graphics2D) g.create();
             ig.setClip(new RoundRectangle2D.Float(ix, y, iconSize, iconSize, rr, rr));
             ig.drawImage(scaleDown(argb(icon), iconSize, iconSize), ix, y, null);
             ig.dispose();
+            g.setColor(new Color(255, 255, 255, 60));
+            g.setStroke(new java.awt.BasicStroke(Math.max(1f, iconSize / 120f)));
+            g.draw(new RoundRectangle2D.Float(ix + 0.5f, y + 0.5f, iconSize - 1, iconSize - 1, rr, rr));
             y += iconSize + Math.round(h * 0.06f);
         }
         Text text = new Text(o.name, o.tagline, font, fg, accent);
@@ -1375,6 +1606,11 @@ public class PromoImage {
         }
         if (s.get("angle") != null) {
             o.angle = ((Number) s.get("angle")).doubleValue();
+        }
+        o.frame = s.get("frame") != null ? s.get("frame").toString() : o.frame;
+        o.texture = s.get("texture") != null ? s.get("texture").toString() : o.texture;
+        if (s.get("textureOpacity") instanceof Number n) {
+            o.textureOpacity = n.doubleValue();
         }
     }
 

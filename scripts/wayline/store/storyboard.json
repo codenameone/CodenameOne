@@ -5,7 +5,8 @@
   "style": {
     "bg": ["0b1f4d", "1f5eff"],
     "accent": "7ce0ff",
-    "panorama": true
+    "panorama": true,
+    "texture": "waves"
   },
   "locales": {
     "en-US": {},

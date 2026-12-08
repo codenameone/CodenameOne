@@ -3,6 +3,7 @@
   "metadata": "../common/cn1-metadata",
   "previews": "previews",
   "style": {
+    "texture": "grain",
     "bg": ["17123f", "5b4ce0"],
     "accent": "ffd23f",
     "panorama": true
