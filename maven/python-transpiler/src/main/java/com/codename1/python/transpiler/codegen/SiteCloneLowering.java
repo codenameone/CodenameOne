@@ -140,7 +140,7 @@ public final class SiteCloneLowering {
         // A copy is inserted after its original, which moves every line
         // below it: the program is read again after each class copied.
         Set<String> done = new HashSet<String>();
-        while (once(sources, done)) {
+        while (once(sources, done)) { //NOPMD EmptyControlStatement - once() does the work
             // Next class.
         }
     }
@@ -660,7 +660,7 @@ public final class SiteCloneLowering {
                 // Not at the top of its own module (run while the module is
                 // still loading), nor in the methods of the classes copied
                 // with it, whose copies construct their own.
-                if (!cn.equals(s.callee) || x == m && (!s.inDef || s.owner != null && group.contains(s.owner.name)
+                if (!cn.equals(s.callee) || x == m && (!s.inDef || s.owner != null && group.contains(s.owner.name) //NOPMD CompareObjectsWithEquals - the same FunctionDef node is meant
                         || s.owner == null && s.fn != null && fns.contains(s.fn))) {
                     continue;
                 }

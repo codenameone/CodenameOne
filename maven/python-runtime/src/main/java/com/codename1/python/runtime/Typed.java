@@ -985,7 +985,7 @@ public final class Typed {
     /// `mode` (-1 none, 0 lower, 1 upper): a word a split loop found, never
     /// made into a str unless the dict must store it.
     public static void dictCountRegion(Object d, String s, int a, int b, int mode, Object dflt, Object inc) {
-        if (d instanceof PyDict && d.getClass() == PyDict.class && ((PyDict) d).type() == Py.DICT_TYPE
+        if (d instanceof PyDict && d.getClass() == PyDict.class && ((PyDict) d).type() == Py.DICT_TYPE //NOPMD CompareObjectsWithEquals - exact class and type identity are meant
                 && ((PyDict) d).countRegion(s, a, b, mode, inc)) {
             return;
         }

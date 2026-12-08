@@ -200,7 +200,7 @@ final class Infer {
                 methodsIndexed = fns.size();
             }
             List<Fn> l = methodsByName.get(name);
-            return l == null ? java.util.Collections.<Fn>emptyList() : l;
+            return l == null ? Collections.<Fn>emptyList() : l;
         }        /// `super().m(...)` calls resolved to the one method they run
         /// ([#superTarget]), for the emitter to call directly.
         final Map<Call, Fn> superCalls = new IdentityHashMap<Call, Fn>();
@@ -220,10 +220,10 @@ final class Infer {
         List<Fn> answering;
         /// The calls typed through a method slot (see [Infer#closedName]):
         /// their value is what the program's methods of the name return.
-        final Set<Call> slotCalls = java.util.Collections.newSetFromMap(new IdentityHashMap<Call, Boolean>());
+        final Set<Call> slotCalls = Collections.newSetFromMap(new IdentityHashMap<Call, Boolean>());
         /// Classes the program constructs, or calls a method on through the
         /// class itself (a classmethod's `cls(...)`): see [#classLive].
-        final Set<Layouts.Cls> constructed = java.util.Collections.newSetFromMap(
+        final Set<Layouts.Cls> constructed = Collections.newSetFromMap(
                 new IdentityHashMap<Layouts.Cls, Boolean>());
         /// The module each compiled class and each typed function is in.
         final Map<Layouts.Cls, Infer> home = new IdentityHashMap<Layouts.Cls, Infer>();
@@ -277,7 +277,7 @@ final class Infer {
         /// each loose class's methods of the name escape, including a class
         /// loosened later [#loosen].
         final Set<String> anyClassNames = new HashSet<String>();
-        final Set<FunctionDef> reached = java.util.Collections.newSetFromMap(new IdentityHashMap<FunctionDef, Boolean>());
+        final Set<FunctionDef> reached = Collections.newSetFromMap(new IdentityHashMap<FunctionDef, Boolean>());
         /// Every name the Java side of the program may look up in a
         /// module or on an instance: the identifiers among the strings of
         /// the runtime's classes. Null when the runtime was not at hand
@@ -294,18 +294,18 @@ final class Infer {
         /// The classes an instance of which is held somewhere as a value
         /// of no known class, with the classes related to them (see
         /// [Infer#loosen]); and the ones the first set was built from.
-        final Set<Layouts.Cls> loose = java.util.Collections.newSetFromMap(new IdentityHashMap<Layouts.Cls, Boolean>());
-        final Set<Layouts.Cls> looseRoots = java.util.Collections.newSetFromMap(new IdentityHashMap<Layouts.Cls, Boolean>());
+        final Set<Layouts.Cls> loose = Collections.newSetFromMap(new IdentityHashMap<Layouts.Cls, Boolean>());
+        final Set<Layouts.Cls> looseRoots = Collections.newSetFromMap(new IdentityHashMap<Layouts.Cls, Boolean>());
         /// Classes whose hierarchy [Infer#loosen] made loose.
-        final Set<Layouts.Cls> loosened = java.util.Collections.newSetFromMap(new IdentityHashMap<Layouts.Cls, Boolean>());
+        final Set<Layouts.Cls> loosened = Collections.newSetFromMap(new IdentityHashMap<Layouts.Cls, Boolean>());
         /// The modules held somewhere as a value, and whether reached code
         /// can get at any module (`sys.modules`).
-        final Set<Infer> looseModules = java.util.Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
+        final Set<Infer> looseModules = Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
         /// Modules bound by an `import` in a function or class body to a
         /// local the pass cannot resolve ([#localModule]): the code reads
         /// that module object by fixed names the pass does not attribute to
         /// it, so all it holds goes where the pass does not follow.
-        final Set<Infer> opaqueModules = java.util.Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
+        final Set<Infer> opaqueModules = Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
         boolean allModulesLoose;
         /// Whether reached code reads an attribute by a computed name from
         /// an object of no known class: a method of a loose class, or a
@@ -323,7 +323,7 @@ final class Infer {
         boolean computedOnAny;
         /// The scopes of methods of classes without a compiled layout:
         /// their first parameter is never a compiled instance.
-        final Set<Scope> plainSelf = java.util.Collections.newSetFromMap(new IdentityHashMap<Scope, Boolean>());
+        final Set<Scope> plainSelf = Collections.newSetFromMap(new IdentityHashMap<Scope, Boolean>());
         /// The guarded fields, per class: a store the pass cannot type reaches
         /// them -- a value nothing knows, a receiver of no known class, a
         /// computed name, the generic body of a function -- or a store of a
@@ -346,11 +346,11 @@ final class Infer {
         /// fits its guess. Typed code keeps such a value as its typed form
         /// beside the object that replaces it, and computes it twice, the
         /// typed way and the generic way, picking by the guesses it read.
-        final Set<Expr> guessedExprs = java.util.Collections.newSetFromMap(new IdentityHashMap<Expr, Boolean>());
+        final Set<Expr> guessedExprs = Collections.newSetFromMap(new IdentityHashMap<Expr, Boolean>());
         /// Locals that may be bound to a guessed value, per function.
         final Map<Fn, Set<String>> guessedLocals = new IdentityHashMap<Fn, Set<String>>();
         /// Functions that may return a guessed value.
-        final Set<Fn> guessedReturns = java.util.Collections.newSetFromMap(new IdentityHashMap<Fn, Boolean>());
+        final Set<Fn> guessedReturns = Collections.newSetFromMap(new IdentityHashMap<Fn, Boolean>());
         /// The parameters a call passed a value of no evidence (Ty#UNSEEN):
         /// one the source says takes several kinds ([#declared]) is then
         /// held as an object, since what that call passes is not known.
@@ -358,7 +358,7 @@ final class Infer {
 
         /// The functions a guarded call passed a value of no known type:
         /// called, though no parameter has a type from it.
-        final Set<Fn> objectArgs = java.util.Collections.newSetFromMap(new IdentityHashMap<Fn, Boolean>());
+        final Set<Fn> objectArgs = Collections.newSetFromMap(new IdentityHashMap<Fn, Boolean>());
         /// Module globals that may be bound to a guessed value, per module.
         final Map<Infer, Set<String>> guessedGlobals = new IdentityHashMap<Infer, Set<String>>();
         /// List, tuple and dict sites whose elements may be guessed values:
@@ -379,7 +379,7 @@ final class Infer {
         /// rest of the sources never run (see [#markLive]). With
         /// `allLive` set (a library build, or no main module) every
         /// module counts.
-        final Set<Infer> live = java.util.Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
+        final Set<Infer> live = Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
         boolean allLive = true;
         /// Set when every module of the program is in it ([WholeProgram]):
         /// a store from another module is then walked here like any other
@@ -557,7 +557,7 @@ final class Infer {
                         // into c or a class of that chain
                         // (Layouts#mergeExtras) with its own chain -- typed
                         // code of a merged class runs over c's instances.
-                        Set<Layouts.Cls> above = java.util.Collections.newSetFromMap(
+                        Set<Layouts.Cls> above = Collections.newSetFromMap(
                                 new IdentityHashMap<Layouts.Cls, Boolean>());
                         List<Layouts.Cls> todo = new ArrayList<Layouts.Cls>();
                         for (Layouts.Cls d = c; d != null; d = d.parent) {
@@ -585,7 +585,7 @@ final class Infer {
                 }
             }
             List<Layouts.Cls> l = below.get(k);
-            return l == null ? java.util.Collections.<Layouts.Cls>emptyList() : l;
+            return l == null ? Collections.<Layouts.Cls>emptyList() : l;
         }
 
         /// Plans again every module with a class whose base is a compiled
@@ -598,7 +598,7 @@ final class Infer {
             Map<Layouts, Infer> byLayouts = new IdentityHashMap<Layouts, Infer>();
             List<Infer> pending = new ArrayList<Infer>();
             Map<Infer, Set<String>> excluded = new IdentityHashMap<Infer, Set<String>>();
-            Set<Infer> mixing = java.util.Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
+            Set<Infer> mixing = Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
             Set<ClassDef> mixins = foreignMixins(excluded, mixing);
             for (Infer in : modules.values()) {
                 byLayouts.put(in.layouts, in);
@@ -606,7 +606,7 @@ final class Infer {
                     pending.add(in);
                 }
             }
-            Set<Infer> waiting = java.util.Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
+            Set<Infer> waiting = Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>());
             waiting.addAll(pending);
             boolean progress = true;
             while (!pending.isEmpty()) {
@@ -623,7 +623,7 @@ final class Infer {
                         Layouts.Cls k = in.foreignClass(b);
                         Infer h = k == null ? null : byLayouts.get(k.home);
                         return h == null || waiting.contains(h) ? null : k;
-                    }, mine == null ? java.util.Collections.<String>emptySet() : mine, b -> {
+                    }, mine == null ? Collections.<String>emptySet() : mine, b -> {
                         ClassDef m = in.foreignClassDef(b);
                         return m != null && mixins.contains(m) ? m : null;
                     });
@@ -654,7 +654,7 @@ final class Infer {
         /// layout: its subclasses extend it.
         private Set<ClassDef> foreignMixins(Map<Infer, Set<String>> excluded, Set<Infer> mixing) {
             Set<String> superNames = new HashSet<String>();
-            Set<ClassDef> first = java.util.Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
+            Set<ClassDef> first = Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
             for (Infer in : modules.values()) {
                 Layouts.superAttrs(in.body, superNames);
                 for (Stmt s : in.body) {
@@ -670,7 +670,7 @@ final class Infer {
                     }
                 }
             }
-            Set<ClassDef> r = java.util.Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
+            Set<ClassDef> r = Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
             for (Infer in : modules.values()) {
                 for (Stmt s : in.body) {
                     if (!(s instanceof ClassDef)) {
@@ -1205,7 +1205,7 @@ final class Infer {
     /// class or value for good: a call through it is a call of that
     /// function, as direct as one inside its own module.
     private void bindImports() {
-        Set<String> star = moduleScope.hasStarImport ? starBound() : java.util.Collections.<String>emptySet();
+        Set<String> star = moduleScope.hasStarImport ? starBound() : Collections.<String>emptySet();
         if (star == null) {
             // A star import of a module the build cannot see may bind any
             // name again.
@@ -1492,7 +1492,7 @@ final class Infer {
     private final Set<String> pendingPrefixes = new LinkedHashSet<String>();
     /// Whether reached code of this module imports by a computed name.
     private boolean importsByName;
-    private final Set<Object> stringsSeen = java.util.Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
+    private final Set<Object> stringsSeen = Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
 
     /// What a computed import in this module may name: every string that
     /// is a module's name (absolute, or relative with leading dots), and
@@ -4169,7 +4169,7 @@ final class Infer {
     /// The uses of a class taken off an object that make nothing with it
     /// -- its name, and a comparison -- and the comparisons of an attribute
     /// dict, which only read it.
-    private final Set<Node> classFacts = java.util.Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
+    private final Set<Node> classFacts = Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
 
     /// The builtins whose subscription makes a `types.GenericAlias`.
     private static final Set<String> GENERIC_BUILTINS = new HashSet<String>(java.util.Arrays.asList("list", "dict",
@@ -4280,7 +4280,7 @@ final class Infer {
     /// a class's dict guarded every field of every class).
     private Set<Node> readDicts() {
         if (readDicts == null) {
-            Set<Node> r = java.util.Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
+            Set<Node> r = Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
             if (body != null) {
                 for (Stmt st : body) {
                     findReadDicts(st, r);
@@ -5001,7 +5001,7 @@ final class Infer {
 
     /// Class statics whose value expression is being typed, against a
     /// value that names another class's static naming this one.
-    private final Set<Expr> typingStatic = java.util.Collections.newSetFromMap(new IdentityHashMap<Expr, Boolean>());
+    private final Set<Expr> typingStatic = Collections.newSetFromMap(new IdentityHashMap<Expr, Boolean>());
 
     /// The type of once-bound class attribute value `v` when the inference
     /// knows it from the module's scope: it names nothing of the class body
@@ -5221,7 +5221,7 @@ final class Infer {
                 p.through.remove(c);
             } else if (entered == null) {
                 p.through.remove(c);
-            } else if (c.keywords.isEmpty() && !doors.contains(c) && entered != null && !entered.isEmpty()) {
+            } else if (c.keywords.isEmpty() && !doors.contains(c) && !entered.isEmpty()) {
                 p.through.put(c, entered);
             }
             return ret;
@@ -6066,7 +6066,7 @@ final class Infer {
         if (c == null) {
             return null;
         }
-        Set<ClassDef> out = java.util.Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
+        Set<ClassDef> out = Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
         return ancestors(c, this, out, 0) ? out : null;
     }
 
@@ -6142,7 +6142,7 @@ final class Infer {
     /// Whether `k`'s class derives from `c`, or may: true too when one of
     /// its ancestors is not a class definition this program resolves.
     private boolean derivesFrom(Layouts.Cls k, ClassDef c) {
-        Set<ClassDef> a = java.util.Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
+        Set<ClassDef> a = Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
         Infer h = p.home.get(k);
         return h == null || !ancestors(k.def, h, a, 0) || a.contains(c);
     }
@@ -6234,8 +6234,8 @@ final class Infer {
         }
         if (o instanceof Assign || o instanceof AugAssign || o instanceof AnnAssign || o instanceof Node.Delete) {
             List<Expr> targets = o instanceof Assign ? ((Assign) o).targets
-                    : o instanceof AnnAssign ? java.util.Collections.singletonList(((AnnAssign) o).target)
-                    : o instanceof AugAssign ? java.util.Collections.singletonList(((AugAssign) o).target)
+                    : o instanceof AnnAssign ? Collections.singletonList(((AnnAssign) o).target)
+                    : o instanceof AugAssign ? Collections.singletonList(((AugAssign) o).target)
                     : ((Node.Delete) o).targets;
             for (Expr t : targets) {
                 classValue(t, n, hit, true);
@@ -6280,7 +6280,7 @@ final class Infer {
             Call c = (Call) o;
             classValue(c.args.get(0), n, hit, false);
             Expr t = c.args.get(1);
-            List<Expr> ks = t instanceof TupleExpr ? ((TupleExpr) t).elts : java.util.Collections.singletonList(t);
+            List<Expr> ks = t instanceof TupleExpr ? ((TupleExpr) t).elts : Collections.singletonList(t);
             for (Expr x : ks) {
                 if (!(x instanceof Name)) {
                     classValue(x, n, hit, false);
@@ -6323,7 +6323,7 @@ final class Infer {
     /// module outside the program cannot hold one of its classes.
     private boolean starBinds(ImportFrom f, String n) {
         return starFrom == null || starBinds(starFrom, f, n,
-                java.util.Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>()));
+                Collections.newSetFromMap(new IdentityHashMap<Infer, Boolean>()));
     }
 
     private boolean starBinds(Infer from, ImportFrom f, String n, Set<Infer> seen) {
@@ -6432,7 +6432,7 @@ final class Infer {
             return false;
         }
         ClassDef c = Layouts.classNamed(body, ((Name) k).id);
-        Set<ClassDef> all = java.util.Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
+        Set<ClassDef> all = Collections.newSetFromMap(new IdentityHashMap<ClassDef, Boolean>());
         if (c == null || !ancestors(c, this, all, 0)) {
             return false;
         }
@@ -6462,8 +6462,8 @@ final class Infer {
             return;
         }
         List<Expr> targets = o instanceof Assign ? ((Assign) o).targets
-                : o instanceof AnnAssign ? java.util.Collections.singletonList(((AnnAssign) o).target)
-                : o instanceof AugAssign ? java.util.Collections.singletonList(((AugAssign) o).target)
+                : o instanceof AnnAssign ? Collections.singletonList(((AnnAssign) o).target)
+                : o instanceof AugAssign ? Collections.singletonList(((AugAssign) o).target)
                 : o instanceof Node.Delete ? ((Node.Delete) o).targets : null;
         if (targets != null) {
             for (Expr t : targets) {
@@ -7166,7 +7166,7 @@ final class Infer {
     /// literals put into those lists, over every function.
     private Set<Expr> privateLiterals() {
         if (p.privateLits == null) {
-            Set<Expr> out = java.util.Collections.newSetFromMap(new IdentityHashMap<Expr, Boolean>());
+            Set<Expr> out = Collections.newSetFromMap(new IdentityHashMap<Expr, Boolean>());
             for (FunctionDef d : p.fns.keySet()) {
                 Set<String> names = new HashSet<String>();
                 for (Stmt s : d.body) {
@@ -7541,7 +7541,7 @@ final class Infer {
         if (k.k != Ty.K.CLS || k.opt || k.sites.length == 0) {
             return null;
         }
-        Set<Layouts.Cls> out = java.util.Collections.newSetFromMap(new IdentityHashMap<Layouts.Cls, Boolean>());
+        Set<Layouts.Cls> out = Collections.newSetFromMap(new IdentityHashMap<Layouts.Cls, Boolean>());
         for (Layouts.Cls o : classesOf(k)) {
             // Only what is left is read as a Java class: the classes the
             // test passes need no layout of their own.
@@ -7584,7 +7584,7 @@ final class Infer {
     /// typed every later key, bytes included.
     private Map.Entry<String, Ty> failedBuiltin(String x, Ty cur, Expr kinds, Scope sc) {
         Set<Ty.K> hit = java.util.EnumSet.noneOf(Ty.K.class);
-        for (Expr e : kinds instanceof TupleExpr ? ((TupleExpr) kinds).elts : java.util.Collections.singletonList(kinds)) {
+        for (Expr e : kinds instanceof TupleExpr ? ((TupleExpr) kinds).elts : Collections.singletonList(kinds)) {
             if (!(e instanceof Name) || sc.resolve(((Name) e).id) != Scope.Binding.GLOBAL
                     && sc.resolve(((Name) e).id) != Scope.Binding.BUILTIN
                     || moduleScope.assigned.contains(((Name) e).id)) {
@@ -8185,12 +8185,12 @@ final class Infer {
     /// must be `fn`'s and the name a plain local there.
     static List<String> constStrings(Expr e, Fn fn, Scope sc) {
         if (e instanceof Constant && ((Constant) e).kind == Constant.Kind.STR) {
-            return java.util.Collections.singletonList(((Constant) e).text);
+            return Collections.singletonList(((Constant) e).text);
         }
         if (e instanceof Name && fn != null && sc == fn.def.scope && !fn.names.contains(((Name) e).id) //NOPMD CompareObjectsWithEquals - identity is meant
                 && sc.resolve(((Name) e).id) == Scope.Binding.CELL) {
             String one = cellString(fn.def, ((Name) e).id, e);
-            return one == null ? null : java.util.Collections.singletonList(one);
+            return one == null ? null : Collections.singletonList(one);
         }
         if (!(e instanceof Name) || fn == null || sc != fn.def.scope || fn.names.contains(((Name) e).id) //NOPMD CompareObjectsWithEquals - identity is meant
                 || sc.resolve(((Name) e).id) != Scope.Binding.LOCAL) {
@@ -8344,7 +8344,7 @@ final class Infer {
     private static String setterValue(FunctionDef g, String n) {
         if (!g.decorators.isEmpty() || g.isAsync || !g.args.names().isEmpty() || g.body.size() < 2
                 || !(g.body.get(0) instanceof Node.Global) || !((Node.Global) g.body.get(0)).nonlocal
-                || !((Node.Global) g.body.get(0)).names.equals(java.util.Collections.singletonList(n))) {
+                || !((Node.Global) g.body.get(0)).names.equals(Collections.singletonList(n))) {
             return null;
         }
         String v = null;
@@ -8462,7 +8462,7 @@ final class Infer {
                 if (isName(t, n)) {
                     binds[0]++;
                     r.set(0, a.value instanceof Constant && ((Constant) a.value).kind == Constant.Kind.STR
-                            ? java.util.Collections.singletonList(((Constant) a.value).text) : null);
+                            ? Collections.singletonList(((Constant) a.value).text) : null);
                 } else if (!(t instanceof Name || t instanceof Attribute || t instanceof Subscript)) {
                     // A tuple or starred target binds it too when it names it
                     // (pdfminer's `(_, obj) = parser.nextobject()` does not).
@@ -8962,7 +8962,7 @@ final class Infer {
                         return null;
                     }
                 }
-                return java.util.Collections.singletonList(f);
+                return Collections.singletonList(f);
             }
             r.add(f);
         }
@@ -10009,7 +10009,7 @@ final class Infer {
             Fn g = sc.resolve(n) == Scope.Binding.GLOBAL ? globalFns.get(n) : null;
             // Only a generator's yields are what the loop gets: any other
             // function returns an iterable of its own.
-            return g == null || !yieldsItems(g.def) ? null : java.util.Collections.singletonList(g);
+            return g == null || !yieldsItems(g.def) ? null : Collections.singletonList(g);
         }
         if (it instanceof Call && ((Call) it).func instanceof Attribute) {
             recv = ((Attribute) ((Call) it).func).value;
@@ -10267,7 +10267,7 @@ final class Infer {
     /// Generator expressions a typed list's `extend` runs to their end on
     /// the spot (see [#extendedGenerator]): lowered as list comprehensions,
     /// their elements are the list's, not escaped.
-    private final Set<Comp> extendGens = java.util.Collections.newSetFromMap(new IdentityHashMap<Comp, Boolean>());
+    private final Set<Comp> extendGens = Collections.newSetFromMap(new IdentityHashMap<Comp, Boolean>());
 
     /// Whether the emitter lowers `g` as a list comprehension.
     boolean extendsEagerly(Comp g) {
@@ -10906,7 +10906,7 @@ final class Infer {
 
     /// Calls whose result [BuiltinSigs] types: the emitters convert the
     /// generic result to that type.
-    final Set<Call> builtinCalls = java.util.Collections.newSetFromMap(new IdentityHashMap<Call, Boolean>());
+    final Set<Call> builtinCalls = Collections.newSetFromMap(new IdentityHashMap<Call, Boolean>());
 
     /// `t`, the type the pass gave call `c`, or what [BuiltinSigs] says the
     /// Java builtin it calls returns when the pass knew nothing: a function
@@ -11818,7 +11818,7 @@ final class Infer {
                     FunctionDef dd = bodyDef(o, a.attr);
                     Ty t = dd == null || !dd.decorators.isEmpty() || dd.isAsync || p.fns.get(dd) == null
                             || Layouts.IMPLICIT_CLASS_LEVEL.contains(a.attr) || o.home.fieldOwners.containsKey(a.attr)
-                            ? null : doorBound(c, java.util.Collections.singletonList(dd), 0, fn, sc);
+                            ? null : doorBound(c, Collections.singletonList(dd), 0, fn, sc);
                     if (t != null) {
                         return t;
                     }
@@ -12030,7 +12030,7 @@ final class Infer {
                 // method under a second name: each function it is runs,
                 // bound to the instance.
                 Ty v = Layouts.resolver(r.cls, a.attr) == null || classAttr(r.cls, a.attr)
-                        ? attrsNamed(r.cls, java.util.Collections.singletonList(a.attr), null) : null;
+                        ? attrsNamed(r.cls, Collections.singletonList(a.attr), null) : null;
                 if (v != null && v.k == Ty.K.BOT) {
                     return Ty.BOT;
                 }

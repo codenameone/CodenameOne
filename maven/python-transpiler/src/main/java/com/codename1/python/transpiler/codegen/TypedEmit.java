@@ -9836,7 +9836,7 @@ final class TypedEmit {
                 patchedSite(f.def.name);
                 String al = argList(f, 1, args);
                 String[] gb = giveBack(c, cand.get(0), args);
-                String pt = gb == null ? "pt_" + typed.get(f) : bridgeGivingBack(f, gb[0], c, args);
+                String pt = gb == null ? "pt_" + typed.get(f) : bridgeGivingBack(f, gb[0], args);
                 E call = result(f, pt + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
                 E inl = gb == null && c.keywords.isEmpty() ? inlineReturn(f, new E(recv, r.t.nonNone()), call, args) : null;
                 if (inl == null && gb == null) {
@@ -10545,7 +10545,7 @@ final class TypedEmit {
                         .append(");\n            }\n        }\n        return s.call").append(n).append("(o")
                         .append(n == 0 ? "" : ", " + as).append(");\n    }\n");
             }
-            return h;
+            return h; //NOPMD AvoidBranchingStatementAsLastInLoop - the first borrowed argument decides
         }
         return null;
     }
@@ -10554,7 +10554,7 @@ final class TypedEmit {
     /// back borrowed function site `k`, the argument of `c` that is that
     /// local, once the typed method returned; written beside the borrowing
     /// body. The patched fallback gives nothing back.
-    private String bridgeGivingBack(Infer.Fn f, String k, Call c, List<E> args) {
+    private String bridgeGivingBack(Infer.Fn f, String k, List<E> args) {
         int at = -1;
         for (int i = 0; i < args.size(); i++) {
             if (Integer.valueOf(k).equals(reusedCode.get(args.get(i).c))) {

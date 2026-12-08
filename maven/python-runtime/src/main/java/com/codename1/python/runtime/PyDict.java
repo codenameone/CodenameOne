@@ -1328,7 +1328,7 @@ public class PyDict extends PyObject {
                 if (i >= used) {
                     return null;
                 }
-                if (left-- == 0) {
+                if (left-- == 0) { //NOPMD AssignmentInOperand - countdown checked and spent in one step
                     throw Py.runtimeError("dictionary keys changed during iteration");
                 }
                 int e = i++;
