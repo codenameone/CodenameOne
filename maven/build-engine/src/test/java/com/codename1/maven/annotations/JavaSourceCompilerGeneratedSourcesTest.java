@@ -49,7 +49,7 @@ public class JavaSourceCompilerGeneratedSourcesTest {
     @Test
     public void theLocationIsBesideTheClassesDirectory() {
         File classes = new File("/work/app/target/classes");
-        assertEquals(new File("/work/app/target/generated-sources/cn1-annotations").getAbsolutePath(),
+        assertEquals(new File("/work/app/target/cn1-processor-sources/classes").getAbsolutePath(),
                 JavaSourceCompiler.generatedSourcesDir(classes).getAbsolutePath());
     }
 

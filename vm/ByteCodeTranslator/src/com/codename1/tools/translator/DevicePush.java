@@ -1159,9 +1159,12 @@ public final class DevicePush {
     /// writes there; this module cannot depend on it, so both sides are pinned
     /// to the same layout by tests (DevicePushGeneratedSourcesTest here,
     /// JavaSourceCompilerGeneratedSourcesTest there).
+    /// Never under generated-sources/cn1-annotations: the stubs goal makes that a
+    /// compile source root, and copies there were compiled a second time.
     static File generatedSourcesFor(File classDir) {
-        return new File(classDir.getAbsoluteFile().getParentFile(),
-                "generated-sources" + File.separator + "cn1-annotations");
+        File abs = classDir.getAbsoluteFile();
+        return new File(abs.getParentFile(),
+                "cn1-processor-sources" + File.separator + abs.getName());
     }
 
 }

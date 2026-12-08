@@ -53,7 +53,8 @@ public class FinalizerReachApp {
         int id;
         long expect;
         Payload p;
-        java.lang.ref.WeakReference<Payload> weak;
+        // Raw: ParparVM's java.lang.ref.WeakReference is not generic.
+        java.lang.ref.WeakReference weak;
 
         protected void finalize() {
             synchronized (FinalizerReachApp.class) {
@@ -66,7 +67,7 @@ public class FinalizerReachApp {
                 if (q == null || q.v != expect || q.w != ~expect) {
                     bad++;
                 }
-                Payload r = weak == null ? null : weak.get();
+                Payload r = weak == null ? null : (Payload) weak.get();
                 if (r != null && (r.v != -expect || r.w != expect)) {
                     bad++;
                 }
@@ -89,7 +90,7 @@ public class FinalizerReachApp {
                 Payload side = new Payload();
                 side.v = -p.v;
                 side.w = p.v;
-                h.weak = new java.lang.ref.WeakReference<Payload>(side);
+                h.weak = new java.lang.ref.WeakReference(side);
                 checksum += h.p.v;
                 if ((i & 63) == 0) {
                     keep = h;

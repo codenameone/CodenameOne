@@ -897,6 +897,24 @@ public class ByteCodeClass {
         return false;
     }
 
+    // True iff this class or an ancestor declares a Java finalize() -- the native
+    // storage blocks hasRealFinalizerInHierarchy also counts do not make a class
+    // finalizable in the Java sense. Conservative on an unresolved base. Sets
+    // clazz.cn1HasJavaFinalizer, which alone decides whether the GC defers it.
+    private boolean hasJavaFinalizerInHierarchy() {
+        ByteCodeClass c = this;
+        while(c != null) {
+            if(c.hasFinalizer()) {
+                return true;
+            }
+            if(c.baseClassObject == null) {
+                return c.baseClass != null;
+            }
+            c = c.baseClassObject;
+        }
+        return false;
+    }
+
     // Leaf objects need a mark bit, but no queued tracing callback. Native reference
     // blocks and Reference.referent count even though neither is a normal strong field.
     private boolean hasGcReferencesInHierarchy() {
@@ -1277,7 +1295,10 @@ public class ByteCodeClass {
                 .append(isAnnotation?"JAVA_TRUE":"0")
                 .append(", ")
                 .append(getArrayClazz(1));
-        
+        // cn1ClazzRegistered, cn1HeaderIndex, cn1HasJavaFinalizer (cn1_globals.h).
+        if (hasJavaFinalizerInHierarchy()) {
+            b.append(", 0, 0, JAVA_TRUE");
+        }
         
         b.append("};\n\n");
 

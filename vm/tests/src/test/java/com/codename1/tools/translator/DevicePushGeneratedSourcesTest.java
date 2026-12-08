@@ -39,14 +39,14 @@ class DevicePushGeneratedSourcesTest {
     @Test
     void generatedSourcesSitBesideTheClassesDirectory() {
         File classes = new File("/work/app/target/classes");
-        assertEquals(new File("/work/app/target/generated-sources/cn1-annotations").getAbsolutePath(),
+        assertEquals(new File("/work/app/target/cn1-processor-sources/classes").getAbsolutePath(),
                 DevicePush.generatedSourcesFor(classes).getAbsolutePath());
     }
 
     @Test
     void aRelativeClassesDirectoryResolvesAgainstTheWorkingDirectory() {
         File expected = new File(new File("target").getAbsoluteFile(),
-                "generated-sources" + File.separator + "cn1-annotations");
+                "cn1-processor-sources" + File.separator + "classes");
         assertEquals(expected, DevicePush.generatedSourcesFor(new File("target/classes")));
     }
 }

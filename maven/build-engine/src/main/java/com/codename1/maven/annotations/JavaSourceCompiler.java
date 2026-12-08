@@ -265,16 +265,18 @@ public final class JavaSourceCompiler {
         }
     }
 
-    /// Convert a `file:` URL to a `File`. Returns null when the URL can't be
-    /// turned into a path (non-hierarchical URI, opaque URL, etc.) so callers
-    /// can simply skip the entry instead of failing the build.
-    /// Where the generated sources for `outputClassDir` are kept: the
-    /// `generated-sources/cn1-annotations` directory beside it.
+    /// Where the generated sources for `outputClassDir` are kept:
+    /// `cn1-processor-sources/<classes dir name>` beside it, one directory per
+    /// output so test wiring never sits with main classes. Never under
+    /// `generated-sources/cn1-annotations`: the stubs goal adds that as a
+    /// compile source root, and copies kept there were compiled again by javac
+    /// (test wiring into main, models without the field access they rely on).
     /// `DevicePush` (vm/ByteCodeTranslator) reads the same place and must
     /// agree.
     public static File generatedSourcesDir(File outputClassDir) {
-        return new File(outputClassDir.getAbsoluteFile().getParentFile(),
-                "generated-sources" + File.separator + "cn1-annotations");
+        File abs = outputClassDir.getAbsoluteFile();
+        return new File(abs.getParentFile(),
+                "cn1-processor-sources" + File.separator + abs.getName());
     }
 
     /// Keeps a copy of what was generated. Nothing compiles from it; it is for
@@ -299,6 +301,9 @@ public final class JavaSourceCompiler {
         }
     }
 
+    /// Convert a `file:` URL to a `File`. Returns null when the URL can't be
+    /// turned into a path (non-hierarchical URI, opaque URL, etc.) so callers
+    /// can simply skip the entry instead of failing the build.
     private static File urlToFile(java.net.URL u) {
         try {
             return new File(u.toURI());
