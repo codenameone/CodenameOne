@@ -22,7 +22,6 @@
  */
 package com.codename1.payment.terminal.mercadopago;
 
-import com.codename1.io.JSONParser;
 import com.codename1.io.Util;
 import com.codename1.payment.terminal.CardReceipt;
 import com.codename1.payment.terminal.HttpTerminalTransport;
