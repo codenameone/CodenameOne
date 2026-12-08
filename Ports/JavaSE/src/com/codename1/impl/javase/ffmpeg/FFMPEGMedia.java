@@ -325,27 +325,26 @@ public final class FFMPEGMedia {
                 videoComponent = new JavaSEPort.Peer(frame, panel);
                 panel.attach(videoComponent);
             } else {
-                SwingUtilities.invokeLater(new Runnable() {
-                    @Override
-                    public void run() {
-                        JavaSEPort.Peer created = new JavaSEPort.Peer(frame, panel);
-                        panel.attach(created);
-                        videoComponent = created;
-                    }
-                });
-                CN.invokeAndBlock(new Runnable() {
-                    @Override
-                    public void run() {
-                        while (videoComponent == null) {
-                            try {
-                                Thread.sleep(25);
-                            } catch (InterruptedException ex) {
-                                Thread.currentThread().interrupt();
-                                return;
-                            }
+                // Waits on the Swing thread directly rather than through
+                // CN.invokeAndBlock: getVideoComponent() is commonly called from
+                // start(), where the simulator rejects every blocking call
+                // (BlockingDisallowedException). Creating the peer only needs the
+                // Swing thread, which never waits on the Codename One EDT here, so
+                // invokeAndWait cannot deadlock -- the port does the same elsewhere.
+                try {
+                    SwingUtilities.invokeAndWait(new Runnable() {
+                        @Override
+                        public void run() {
+                            JavaSEPort.Peer created = new JavaSEPort.Peer(frame, panel);
+                            panel.attach(created);
+                            videoComponent = created;
                         }
-                    }
-                });
+                    });
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } catch (java.lang.reflect.InvocationTargetException ex) {
+                    throw new RuntimeException(ex.getCause());
+                }
             }
             return videoComponent;
         }

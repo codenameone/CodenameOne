@@ -40,7 +40,7 @@ class OpenAiSseDecoderTest {
      */
     @Test
     void aggregatesContentDeltasIntoFinalResponse() throws Exception {
-        OpenAiSseDecoder dec = new OpenAiSseDecoder("gpt-4o-mini");
+        OpenAiSseDecoder dec = new OpenAiSseDecoder("gpt-6-luna");
         RecordingListener listener = new RecordingListener();
         dec.consume("{\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}", listener);
         dec.consume("{\"choices\":[{\"delta\":{\"content\":\", \"}}]}", listener);
@@ -54,7 +54,7 @@ class OpenAiSseDecoderTest {
 
     @Test
     void capturesFinishReasonFromTerminalChunk() throws Exception {
-        OpenAiSseDecoder dec = new OpenAiSseDecoder("gpt-4o-mini");
+        OpenAiSseDecoder dec = new OpenAiSseDecoder("gpt-6-luna");
         RecordingListener listener = new RecordingListener();
         dec.consume("{\"choices\":[{\"delta\":{\"content\":\"x\"}}]}", listener);
         dec.consume("{\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}", listener);
@@ -67,7 +67,7 @@ class OpenAiSseDecoderTest {
         // name + id + the opening `{`; subsequent chunks each ship a
         // few more characters of arguments JSON. The aggregated
         // string must be reconstructable.
-        OpenAiSseDecoder dec = new OpenAiSseDecoder("gpt-4o-mini");
+        OpenAiSseDecoder dec = new OpenAiSseDecoder("gpt-6-luna");
         RecordingListener listener = new RecordingListener();
         dec.consume("{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_abc\",\"type\":\"function\",\"function\":{\"name\":\"get_weather\",\"arguments\":\"\"}}]}}]}", listener);
         dec.consume("{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"location\\\":\"}}]}}]}", listener);
