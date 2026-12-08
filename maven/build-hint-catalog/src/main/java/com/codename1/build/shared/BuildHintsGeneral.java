@@ -104,7 +104,8 @@ final class BuildHintsGeneral {
                 .platform("general")
                 .doc("The OAuth client id Codename One Office signs in to Google Drive with. "
                         + "Register a public client (PKCE, no client secret) in the Google Cloud "
-                        + "console; unset, Google Drive is not offered."));
+                        + "console; the app reads it as the app property of the same name, which "
+                        + "the builders do not stamp from this hint yet."));
 
         h.add(new Hint("office.microsoft.clientId")
                 .group(HintGroup.GENERAL)
@@ -112,7 +113,8 @@ final class BuildHintsGeneral {
                 .platform("general")
                 .doc("The Microsoft Entra application id Codename One Office signs in to "
                         + "OneDrive and SharePoint with, registered as a public client (PKCE, no "
-                        + "client secret); unset, OneDrive is not offered."));
+                        + "client secret); read as the app property of the same name, which the "
+                        + "builders do not stamp from this hint yet."));
 
         h.add(new Hint("office.oauth.redirect")
                 .group(HintGroup.GENERAL)

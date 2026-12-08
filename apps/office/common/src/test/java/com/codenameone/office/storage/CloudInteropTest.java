@@ -149,6 +149,18 @@ public class CloudInteropTest {
         assertEquals("GET https://graph.microsoft.com/v1.0/drives/" + enc("b!D") + "/items/R9/content", f.calls.get(3));
     }
 
+    @Test
+    public void recentFilesSurviveARefreshAndAnOldTokenStillListsTheAppFolder() throws IOException {
+        String recent = "{\"value\":[{\"id\":\"r1\",\"name\":\"Notes.docx\"}]}";
+        Fake f = new Fake().answer(200, "{\"value\":[]}").answer(200, recent)
+                .answer(200, "{\"value\":[]}").answer(200, recent)
+                .answer(200, "{\"value\":[{\"id\":\"a1\",\"name\":\"Mine.cn1office\"}]}").answer(403, "{}");
+        OneDriveProvider p = new OneDriveProvider(f, TOKEN);
+        assertEquals(1, p.list().size());
+        assertEquals(1, p.list().size());
+        assertEquals("a1", p.list().get(0).getId());
+    }
+
     private static String enc(String s) {
         return com.codename1.io.Util.encodeUrl(s);
     }

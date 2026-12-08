@@ -34,12 +34,15 @@ import com.codename1.ui.CN;
 /// in `Preferences` and refreshed when they expire.
 ///
 /// The same names are declared as build hints (`codename1.arg.office.google.clientId`
-/// and so on). Both services are used as public clients: `Oauth2` sends a PKCE
-/// challenge with every authorization and no client secret exists anywhere, so all
-/// Drive and Graph traffic, including the encrypted shared editing in
+/// and so on); this class reads them as app properties, and nothing stamps a hint into
+/// the device's properties yet. Both services are used as public clients: `Oauth2`
+/// sends a PKCE challenge with every authorization and no client secret exists
+/// anywhere, so all Drive and Graph traffic, including the encrypted shared editing in
 /// `com.codenameone.office.sync.drive`, goes from the device straight to the service.
-/// Register the Google client as an iOS/Android (or "TVs and limited input") type:
-/// Google's Desktop and Web types still demand a secret at the token endpoint.
+/// Register the Google client as the iOS or Android type, which take PKCE without a
+/// secret but need a custom-scheme redirect (`office.oauth.redirect`), not
+/// `http://localhost`; Google's Desktop and Web types demand a secret at the token
+/// endpoint.
 public final class CloudAccounts implements CloudProvider.TokenSource {
     private static final String GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
     private static final String GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";

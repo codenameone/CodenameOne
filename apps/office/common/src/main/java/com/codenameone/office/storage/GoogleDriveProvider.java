@@ -255,6 +255,17 @@ public final class GoogleDriveProvider extends CloudProvider {
             @Override
             public void put(String name, byte[] data) throws IOException {
                 String id = ids.get(name);
+                if (id == null) {
+                    // Drive allows two files of one name; ask before creating, so a
+                    // replica's key or presence put before its first listing replaces
+                    // rather than duplicates
+                    String q = "name='" + StringUtil.replaceAll(StringUtil.replaceAll(name, "\\", "\\\\"), "'", "\\'")
+                            + "' and '" + folderId + "' in parents and trashed=false";
+                    for (Object f : CloudProvider.list(json(call("GET", API + "?q=" + enc(q) + "&fields="
+                            + enc("files(id)"), null, null)), "files")) {
+                        id = str(f, "id");
+                    }
+                }
                 String type = "application/octet-stream";
                 if (id != null) {
                     call("PATCH", UPLOAD + "/" + enc(id) + "?uploadType=media&fields=id", type, data);

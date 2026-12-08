@@ -55,6 +55,7 @@ public final class OneDriveProvider extends CloudProvider {
     @Override
     public List<FileEntry> list() throws IOException {
         List<FileEntry> out = new ArrayList<FileEntry>();
+        java.util.Set<String> listed = new java.util.HashSet<String>();
         String url = DRIVE + "/special/approot/children?$select=id,name,lastModifiedDateTime&$top=999";
         while (url != null) {
             java.util.Map<String, Object> page = json(call("GET", url, null, null));
@@ -63,6 +64,7 @@ public final class OneDriveProvider extends CloudProvider {
                 String id = str(f, "id");
                 if (name != null && id != null && (name.endsWith(EXTENSION) || format(name) != null)) {
                     names.put(id, name);
+                    listed.add(id);
                     out.add(new FileEntry(id, title(name), time(str(f, "lastModifiedDateTime"))).format(format(name)));
                 }
             }
@@ -71,7 +73,18 @@ public final class OneDriveProvider extends CloudProvider {
         // Office files the user worked on anywhere: their OneDrive, files shared with
         // them and SharePoint libraries. A shared item lives in another drive, so its id
         // here is "driveId|itemId".
-        for (Object f : list(json(call("GET", ROOT + "/me/drive/recent?$top=200", null, null)), "value")) {
+        byte[] recent;
+        try {
+            recent = call("GET", ROOT + "/me/drive/recent?$top=200", null, null);
+        } catch (CloudException e) {
+            if (e.getStatus() != 401 && e.getStatus() != 403) {
+                throw e;
+            }
+            // a token granted before the wider scope reaches the app folder only; the
+            // user sees the rest after signing in again
+            recent = "{}".getBytes("UTF-8");
+        }
+        for (Object f : list(json(recent), "value")) {
             Object remote = f instanceof java.util.Map ? ((java.util.Map<?, ?>) f).get("remoteItem") : null;
             String name = str(f, "name");
             String id = str(f, "id");
@@ -80,7 +93,7 @@ public final class OneDriveProvider extends CloudProvider {
                 String driveId = str(parent, "driveId");
                 id = driveId == null ? str(remote, "id") : driveId + "|" + str(remote, "id");
             }
-            if (name != null && id != null && format(name) != null && !names.containsKey(id)) {
+            if (name != null && id != null && format(name) != null && listed.add(id)) {
                 names.put(id, name);
                 out.add(new FileEntry(id, title(name), time(str(f, "lastModifiedDateTime"))).format(format(name)));
             }
