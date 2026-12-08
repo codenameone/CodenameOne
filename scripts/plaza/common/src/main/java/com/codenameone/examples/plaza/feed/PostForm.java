@@ -25,7 +25,6 @@ import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.ui.TextField;
-import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
@@ -52,12 +51,14 @@ public final class PostForm {
     private final TextField field;
     private final Label replying = Ui.label("", "WlMuted");
     private String parent = "";
+    private Button sendButton;
+    private Container replyBar;
 
     private PostForm(Form previous, PostDto post) {
         this.post = post;
         form = Ui.form("Post", "Post");
         Ui.back(form, previous);
-        Container page = Ui.page();
+        page = Ui.page();
         page.add(new PostView(post, PostView.Mode.DETAIL, PostView.width(), id -> previous.showBack()));
         if (Network.comments()) {
             Ui.section(page, "Answers");
@@ -74,18 +75,44 @@ public final class PostForm {
             replying.setHidden(true);
             replying.setName("replying");
             replying.setShouldLocalize(false);
-            write.add(BorderLayout.NORTH, replying);
             write.add(BorderLayout.CENTER, field);
-            write.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(
-                    Ui.flat(FontImage.MATERIAL_SEND, "send", e -> send())));
+            sendButton = Ui.flat(FontImage.MATERIAL_SEND, "send", e -> send());
+            write.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(sendButton));
+            UserDto me = Session.user();
+            if (me != null) {
+                com.codename1.components.Avatar face = Ui.avatar(me.displayName() == null ? me.username()
+                        : me.displayName());
+                face.setSize(7f);
+                write.add(BorderLayout.WEST, FlowLayout.encloseCenterMiddle(face));
+            }
+            Button cancel = new Button("", "WlBubbleLink");
+            Ui.icon(cancel, FontImage.MATERIAL_CLOSE, 3f);
+            cancel.setName("cancel-reply");
+            cancel.addActionListener(e -> {
+                parent = "";
+                replying.setHidden(true);
+                replyBar.setHidden(true);
+                form.revalidate();
+            });
+            replyBar = com.codename1.ui.layouts.BorderLayout.centerEastWest(replying, cancel, null);
+            replyBar.setHidden(true);
+            write.add(BorderLayout.NORTH, replyBar);
             form.add(BorderLayout.SOUTH, write);
         }
     }
 
     public static void show(Form previous, PostDto post) {
+        show(previous, post, false);
+    }
+
+    /// @param write whether the field to answer takes the keyboard at once
+    public static void show(Form previous, PostDto post, boolean write) {
         PostForm screen = new PostForm(previous, post);
         screen.form.show();
         screen.load();
+        if (write && Network.comments()) {
+            screen.field.startEditingAsync();
+        }
     }
 
     private void load() {
@@ -124,52 +151,107 @@ public final class PostForm {
                 continue;
             }
             shown++;
-            Container row = new Container(BoxLayout.y());
-            row.setUIID("WlComment");
-            Container head = new Container(new BorderLayout());
-            head.add(BorderLayout.WEST, Ui.avatar(comment.authorName()));
-            Container lines = new Container(BoxLayout.y());
-            Label who = new Label(comment.authorName() == null ? "" : comment.authorName(), "WlRowTitle");
-            who.setShouldLocalize(false);
-            lines.add(who);
-            Label when = new Label(PostView.ago(comment.createdAt()), "WlMuted");
-            when.setShouldLocalize(false);
-            lines.add(when);
-            head.add(BorderLayout.CENTER, lines);
-            row.add(head);
-            row.add(Ui.text(comment.text(), "WlPostText"));
-            Container actions = new Container(new FlowLayout());
-            if (Network.threaded() && comment.depth() < network.commentDepth()) {
-                actions.add(Ui.link("Reply", "reply-" + comment.id(), e -> reply(comment)));
-            }
-            if (me != null && (me.username().equals(comment.author()) || staff)) {
-                actions.add(Ui.link("Delete", "delete-" + comment.id(), e -> Api.post().removeComment(
-                        comment.id(), Net.to(gone -> load(), Ui::fail))));
-            }
-            row.add(actions);
+            Container row = bubble(comment, network, me, staff);
             int indent = Network.threaded() ? comment.depth() : 0;
             if (indent == 0) {
                 answers.add(row);
             } else {
                 Container wrap = new Container(new BorderLayout());
-                Label gap = new Label("");
-                gap.setPreferredSize(new Dimension(com.codename1.ui.CN.convertToPixels(4f * indent), 1));
-                wrap.add(BorderLayout.WEST, gap);
+                wrap.setUIID("WlThread");
+                wrap.getAllStyles().setMarginLeft(com.codename1.ui.CN.convertToPixels(3.4f * (indent - 1)));
                 wrap.add(BorderLayout.CENTER, row);
                 answers.add(wrap);
             }
         }
         if (shown == 0) {
-            answers.add(Ui.label("No answers yet", "WlMuted"));
+            answers.add(Ui.empty(FontImage.MATERIAL_FORUM, "No answers yet", "Start the conversation."));
         }
         form.revalidate();
+        if (fresh != null) {
+            final com.codename1.ui.Component mine = find(answers, "comment-" + fresh);
+            fresh = null;
+            if (mine != null) {
+                page.scrollComponentToVisible(mine);
+                mine.getAllStyles().setBgColor(0xfff3c4);
+                mine.getAllStyles().setBgTransparency(255);
+                com.codename1.ui.util.UITimer.timer(900, false, form, () -> {
+                    mine.getAllStyles().setBgTransparency(0);
+                    mine.repaint();
+                });
+            }
+        }
+    }
+
+    private String fresh;
+    private Container page;
+
+    private static com.codename1.ui.Component find(Container in, String name) {
+        for (int iter = 0; iter < in.getComponentCount(); iter++) {
+            com.codename1.ui.Component c = in.getComponentAt(iter);
+            if (name.equals(c.getName())) {
+                return c;
+            }
+            if (c instanceof Container) {
+                com.codename1.ui.Component inner = find((Container) c, name);
+                if (inner != null) {
+                    return inner;
+                }
+            }
+        }
+        return null;
+    }
+
+    /// An answer as a bubble beside its author's face: the name and words in
+    /// the bubble, the age and what may be done with it under it.
+    private Container bubble(final CommentDto comment, NetworkDto network, UserDto me, boolean staff) {
+        Container row = new Container(new BorderLayout());
+        row.setUIID("WlComment");
+        row.setName("comment-" + comment.id());
+        com.codename1.components.Avatar face = Ui.avatar(comment.authorName());
+        face.setSize(7.4f);
+        Container faceBox = new Container(new BorderLayout());
+        faceBox.add(BorderLayout.NORTH, face);
+        Ui.tap(faceBox, "commenter-" + comment.id(), e -> Links.person(comment.author()));
+        row.add(BorderLayout.WEST, faceBox);
+        Container bubble = new Container(BoxLayout.y());
+        bubble.setUIID("WlBubble");
+        Label who = new Label(comment.authorName() == null ? "" : comment.authorName(), "WlBubbleName");
+        who.setShouldLocalize(false);
+        bubble.add(who);
+        com.codename1.components.SpanLabel words = Ui.text(comment.text(), "WlBubbleText");
+        words.setShouldLocalize(false);
+        bubble.add(words);
+        Container body = new Container(BoxLayout.y());
+        body.add(bubble);
+        Container actions = new Container(new FlowLayout());
+        actions.setUIID("WlBubbleActions");
+        Label when = new Label(PostView.ago(comment.createdAt()), "WlBubbleMeta");
+        when.setShouldLocalize(false);
+        actions.add(when);
+        if (Network.threaded() && comment.depth() < network.commentDepth()) {
+            Button reply = new Button(Lang.tr("Reply"), "WlBubbleLink");
+            reply.setName("reply-" + comment.id());
+            reply.addActionListener(e -> reply(comment));
+            actions.add(reply);
+        }
+        if (me != null && (me.username().equals(comment.author()) || staff)) {
+            Button delete = new Button(Lang.tr("Delete"), "WlBubbleLink");
+            delete.setName("delete-" + comment.id());
+            delete.addActionListener(e -> Api.post().removeComment(comment.id(),
+                    Net.to(gone -> load(), Ui::fail)));
+            actions.add(delete);
+        }
+        body.add(actions);
+        row.add(BorderLayout.CENTER, body);
+        return row;
     }
 
     private void reply(CommentDto to) {
         parent = to.id();
         replying.setText(Lang.tr("Replying to {0}", to.authorName()));
         replying.setHidden(false);
-        field.requestFocus();
+        replyBar.setHidden(false);
+        field.startEditingAsync();
         form.revalidate();
     }
 
@@ -178,10 +260,17 @@ public final class PostForm {
         if (text.length() == 0) {
             return;
         }
+        com.codenameone.examples.plaza.ui.Burst.from(sendButton, FontImage.MATERIAL_SEND,
+                Network.color(Network.get().primaryColor(), Network.primary()));
+        com.codename1.ui.CN.vibrate(12);
         Api.post().comment(post.id(), new NewCommentDto(parent, text), Net.to(made -> {
+            fresh = made.id();
+            PostCache.commented(post.id());
+            refreshBars(page);
             field.setText("");
             parent = "";
             replying.setHidden(true);
+            replyBar.setHidden(true);
             load();
         }, Ui::fail));
     }

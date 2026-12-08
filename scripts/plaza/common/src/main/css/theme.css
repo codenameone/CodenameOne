@@ -1559,16 +1559,18 @@ WlDeskChartAxis { color: var(--text-secondary-color); background-color: transpar
 WlPost {
     background-color: var(--surface);
     border-bottom: 1px solid var(--line);
-    padding: 3mm 0 1.4mm 0;
+    padding: 3.4mm 1mm 2mm 1mm;
     margin: 0;
 }
 
+/* A gap on every side, so cards in a column or side by side never touch,
+   and room inside so no line runs to the card's edge. */
 WlPostCard {
     background-color: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    padding: 3mm;
-    margin: 1.4mm 0 1.4mm 0;
+    padding: 3.2mm 3.6mm 2mm 3.6mm;
+    margin: 1.4mm 1.2mm 2.2mm 1.2mm;
 }
 
 WlPostTitle {
@@ -1710,9 +1712,132 @@ WlThumbText {
 
 WlComment {
     background-color: transparent;
-    border-bottom: 1px solid var(--line);
-    padding: 2mm 0 1mm 0;
+    padding: 1.4mm 0 0.6mm 0;
     margin: 0;
+}
+
+/* A reply, set in under its parent with a line down its side. */
+WlThread {
+    background-color: transparent;
+    border-left: 0.5mm solid var(--line);
+    padding: 0 0 0 2.4mm;
+    margin: 0 0 0 3.6mm;
+}
+
+WlBubble {
+    background-color: var(--surface-alt);
+    border-radius: var(--radius);
+    padding: 1.8mm 2.8mm 2mm 2.8mm;
+    margin: 0;
+}
+
+WlBubbleName {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.6mm;
+    padding: 0;
+    margin: 0;
+}
+
+WlBubbleText {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.8mm;
+    padding: 0.4mm 0 0 0;
+    margin: 0;
+}
+
+WlBubbleActions {
+    background-color: transparent;
+    padding: 0 0 0 2mm;
+    margin: 0;
+}
+
+WlBubbleMeta {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.3mm;
+    padding: 1mm 2.4mm 1mm 0;
+    margin: 0;
+}
+
+WlBubbleLink {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.3mm;
+    padding: 1mm 2.4mm 1mm 0;
+    margin: 0;
+}
+
+WlBubbleLink.pressed {
+    color: var(--brand);
+    background-color: transparent;
+}
+
+WlReposted {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.4mm;
+    padding: 0 0 1.6mm 0;
+    margin: 0;
+}
+
+/* The conversation under a post in a feed. */
+WlTalk {
+    background-color: transparent;
+    border-top: 1px solid var(--line);
+    padding: 1.6mm 0 0.4mm 0;
+    margin: 0.6mm 0 0 0;
+}
+
+WlSnippet {
+    background-color: transparent;
+    padding: 0.4mm 0 0.4mm 0;
+    margin: 0;
+}
+
+WlSnippetName {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.6mm;
+    padding: 0 1.4mm 0 0;
+    margin: 0;
+}
+
+WlSnippetText {
+    color: var(--text);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.6mm;
+    padding: 0;
+    margin: 0;
+}
+
+WlTalkMore {
+    color: var(--text-muted);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.5mm;
+    text-align: left;
+    padding: 0.8mm 0 0.8mm 0;
+    margin: 0;
+}
+
+WlTalkField {
+    color: var(--text-muted);
+    background-color: var(--surface-alt);
+    border-radius: 4mm;
+    font-family: "native:MainRegular";
+    font-size: 2.6mm;
+    text-align: left;
+    padding: 1.6mm 3mm 1.6mm 3mm;
+    margin: 1mm 0 0.6mm 1.4mm;
 }
 
 
@@ -1936,5 +2061,17 @@ WlComment {
     WlPlay { color: var(--brand-dark); background-color: var(--surface-alt-dark); }
     WlGridCell { background-color: var(--surface-alt-dark); }
     WlThumbText { color: var(--text-dark); background-color: var(--surface-alt-dark); }
-    WlComment { border-bottom: 1px solid var(--line-dark); }
+    WlThread { border-left: 0.5mm solid var(--line-dark); }
+    WlBubble { background-color: var(--surface-alt-dark); }
+    WlBubbleName { color: var(--text-dark); }
+    WlBubbleText { color: var(--text-dark); }
+    WlBubbleMeta { color: var(--text-muted-dark); }
+    WlBubbleLink { color: var(--text-muted-dark); }
+    WlBubbleLink.pressed { color: var(--brand-dark); }
+    WlReposted { color: var(--text-muted-dark); }
+    WlTalk { border-top: 1px solid var(--line-dark); }
+    WlSnippetName { color: var(--text-dark); }
+    WlSnippetText { color: var(--text-dark); }
+    WlTalkMore { color: var(--text-muted-dark); }
+    WlTalkField { color: var(--text-muted-dark); background-color: var(--surface-alt-dark); }
 }

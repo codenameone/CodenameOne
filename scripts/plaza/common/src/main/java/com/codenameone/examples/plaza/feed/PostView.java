@@ -123,7 +123,7 @@ public final class PostView extends Container {
             int limit = mode == Mode.DETAIL ? post.media().size() : Math.min(1, post.media().size());
             for (int iter = 0; iter < limit; iter++) {
                 final Component[] picture = new Component[1];
-                picture[0] = media(post.media().get(iter), width, mode == Mode.ROW ? 75 : 125, post.id(),
+                picture[0] = media(post.media().get(iter), width, mode == Mode.CARD ? 125 : 90, post.id(),
                         taps(mode == Mode.DETAIL ? null : () -> Links.post(post), picture));
                 add(picture[0]);
             }
@@ -131,10 +131,104 @@ public final class PostView extends Container {
         add(bar);
         bar.setUIID("WlPostBar");
         bar();
+        if (mode == Mode.CARD && width > CN.convertToPixels(40f) || mode == Mode.ROW) {
+            add(talk);
+            talk();
+        }
+    }
+
+    private final Container talk = new Container(BoxLayout.y());
+    private int talked = -1;
+
+    /// The conversation under a post in a feed: the latest answers, a link to
+    /// all of them, and a line to write one. The answers come from the same
+    /// shared, cached response as the post's own page, so a busy feed still
+    /// costs the server nothing per reader.
+    void talk() {
+        NetworkDto network = settings();
+        if (network == null || "OFF".equals(network.comments()) || this.settings != null) {
+            talk.setHidden(true);
+            return;
+        }
+        CountsDto counts = PostCache.counts(post.id());
+        final int count = counts == null ? 0 : counts.comments();
+        if (count == talked) {
+            return;
+        }
+        talked = count;
+        talk.removeAll();
+        talk.setUIID("WlTalk");
+        if (count > 0) {
+            final Container lines = new Container(BoxLayout.y());
+            talk.add(lines);
+            Api.feed().comments(post.id(), Net.to(found -> {
+                lines.removeAll();
+                List<com.codenameone.examples.plaza.api.CommentDto> live =
+                        new ArrayList<com.codenameone.examples.plaza.api.CommentDto>();
+                for (com.codenameone.examples.plaza.api.CommentDto c : found) {
+                    if ("live".equals(c.state())) {
+                        live.add(c);
+                    }
+                }
+                for (int iter = Math.max(0, live.size() - 2); iter < live.size(); iter++) {
+                    lines.add(snippet(live.get(iter)));
+                }
+                if (getComponentForm() != null) {
+                    getComponentForm().revalidateWithAnimationSafety();
+                }
+            }, (status, message) -> { }));
+            if (count > 2) {
+                Button all = Ui.link(Lang.tr("View all {0} answers", String.valueOf(count)), "answers-" + post.id(),
+                        e -> Links.post(post));
+                all.setUIID("WlTalkMore");
+                talk.add(all);
+            }
+        }
+        UserDto me = Session.user();
+        if (me != null) {
+            Avatar mine = new Avatar(me.displayName() == null ? me.username() : me.displayName(), null);
+            mine.setSize(6f);
+            Button write = new Button(Lang.tr("Add an answer..."), "WlTalkField");
+            write.setName("answer-" + post.id());
+            write.addActionListener(e -> PostForm.show(CN.getCurrentForm(), post, true));
+            Container row = new Container(new BorderLayout());
+            row.add(BorderLayout.WEST, FlowLayout.encloseCenterMiddle(mine));
+            row.add(BorderLayout.CENTER, write);
+            talk.add(row);
+        }
+    }
+
+    /// One answer in a feed: the name in bold, then the words, on one or two lines.
+    private Component snippet(final com.codenameone.examples.plaza.api.CommentDto c) {
+        String text = c.text() == null ? "" : c.text();
+        if (text.length() > 120) {
+            text = text.substring(0, 120) + "...";
+        }
+        Container row = new Container(new BorderLayout());
+        row.setUIID("WlSnippet");
+        Button who = new Button(c.authorName() == null ? "" : c.authorName(), "WlSnippetName");
+        who.setShouldLocalize(false);
+        who.addActionListener(e -> Links.person(c.author()));
+        row.add(BorderLayout.WEST, who);
+        SpanLabel words = Ui.text(text, "WlSnippetText");
+        words.setShouldLocalize(false);
+        row.add(BorderLayout.CENTER, words);
+        return row;
     }
 
     public PostDto post() {
         return post;
+    }
+
+    /// Names who reposted this post into the feed, above it; nothing for null.
+    public PostView repostedBy(String name) {
+        if (name != null) {
+            Label line = new Label(Lang.tr("{0} reposted", name), "WlReposted");
+            line.setShouldLocalize(false);
+            Ui.icon(line, FontImage.MATERIAL_REPEAT, 3f);
+            addComponent(0, line);
+        }
+        return this;
     }
 
     private NetworkDto settings() {
@@ -197,6 +291,9 @@ public final class PostView extends Container {
                     "save", saved, () -> react("save")));
         }
         bar.revalidate();
+        if (talked >= 0) {
+            talk();
+        }
     }
 
     /// The material icon of a reaction by name; unknown names get a thumb.
@@ -566,7 +663,18 @@ public final class PostView extends Container {
         // of a picture that is an icon and repaints it when it lands; this
         // label asks for it directly and watches it while on screen.
         picture.fetch();
+        final int boxW = Math.max(1, width);
+        final int boxH = Math.max(1, height);
         ScaleImageLabel scaled = new ScaleImageLabel(picture) {
+            // The box is fixed when the post is drawn: the picture that lands
+            // fills it, so nothing below it moves while the reader scrolls.
+            @Override
+            protected com.codename1.ui.geom.Dimension calcPreferredSize() {
+                Style s = getStyle();
+                return new com.codename1.ui.geom.Dimension(boxW + s.getHorizontalPadding(),
+                        boxH + s.getVerticalPadding());
+            }
+
             @Override
             protected void initComponent() {
                 super.initComponent();

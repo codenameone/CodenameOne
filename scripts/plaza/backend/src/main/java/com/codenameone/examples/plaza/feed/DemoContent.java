@@ -148,6 +148,35 @@ public class DemoContent {
         {"travel-harbour", "1080", "720"},
     };
 
+    /// What people answer, by the first tag of the post; "" for any other.
+    private static final java.util.Map<String, String[]> REPLIES = new java.util.HashMap<String, String[]>();
+
+    static {
+        REPLIES.put("", new String[] {"Love this.", "So true.", "Saving this one for later.",
+            "Couldn't agree more!", "Made my morning."});
+        REPLIES.put("baking", new String[] {"Recipe please!", "That crumb looks perfect.",
+            "How long did you proof it?", "I can almost smell it from here.", "Save me a slice."});
+        REPLIES.put("cycling", new String[] {"What a road!", "How many km was that?",
+            "Next time I'm coming with you.", "That climb looks brutal.", "Great bike."});
+        REPLIES.put("running", new String[] {"Good luck, you've got this!", "What pace are you aiming for?",
+            "See you at the start line.", "Rest days count too."});
+        REPLIES.put("photography", new String[] {"Stunning colours.", "What lens was this?",
+            "The light is perfect.", "Print this one."});
+        REPLIES.put("coffee", new String[] {"Same, every single day.", "Which beans?",
+            "Coffee first, always.", "Where is this place?"});
+        REPLIES.put("books", new String[] {"Which novel?", "Adding it to my list.",
+            "Best way to spend a commute.", "Any other recommendations?"});
+        REPLIES.put("databases", new String[] {"Every. Single. Time.", "This is why we test with real data.",
+            "Indexes fix everything, until they don't.", "Painfully true."});
+        REPLIES.put("hiking", new String[] {"Worth every step.", "Which trail is this?",
+            "Adding it to the list for spring.", "What a view!"});
+        REPLIES.put("welcome", new String[] {"Hello everyone!", "Glad to be here.",
+            "Thanks for setting this up."});
+        REPLIES.put("recipes", new String[] {"Recipe please!", "Looks delicious.",
+            "Trying this tonight."});
+        REPLIES.put("pets", new String[] {"Adorable!", "Living the dream.", "What a face."});
+    }
+
     private final Accounts accounts;
     private final Preferences preferences;
     private final Posts posts;
@@ -293,10 +322,27 @@ public class DemoContent {
                 }
             }
         }
-        posts.comment(name("member"), ids.get(0), new NewCommentDto("", "Looks fantastic!"));
-        posts.comment(name("ben"), ids.get(0), new NewCommentDto("", "Recipe please."));
-        posts.comment(name("member2"), ids.get(5), new NewCommentDto("", "Next time I am coming."));
-        posts.comment(name("dev"), ids.get(2), new NewCommentDto("", "Stunning colours."));
-        posts.comment(name("ava"), ids.get(12), new NewCommentDto("", "Count me in."));
+        // A conversation under most posts: the replies of the post's first
+        // tag, said by people other than its author.
+        for (int iter = 0; iter < ids.size(); iter++) {
+            if (iter % 4 == 3) {
+                continue;
+            }
+            String tag = POSTS[iter][2].split(",")[0];
+            String[] said = REPLIES.containsKey(tag) ? REPLIES.get(tag) : REPLIES.get("");
+            int count = 1 + (iter * 7) % Math.min(4, said.length);
+            for (int line = 0; line < count; line++) {
+                String who = name(likers[(iter + line * 3) % likers.length]);
+                if (name(POSTS[iter][0]).equals(who)) {
+                    who = name(likers[(iter + line * 3 + 1) % likers.length]);
+                }
+                try {
+                    posts.comment(who, ids.get(iter), new NewCommentDto("", said[(iter + line) % said.length]));
+                } catch (ResponseStatusException cannotSee) {
+                    // A private author's post is not the reader's to answer.
+                    break;
+                }
+            }
+        }
     }
 }

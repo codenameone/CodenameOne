@@ -120,6 +120,15 @@ public final class PostCache {
         }
     }
 
+    /// Counts one more answer to the post than the server last said, until
+    /// the counts are next fetched.
+    public static void commented(String id) {
+        CountsDto old = COUNTS.get(id);
+        if (old != null) {
+            COUNTS.put(id, new CountsDto(id, old.reactions(), old.score(), old.comments() + 1, old.reposts()));
+        }
+    }
+
     /// How many reactions of `kind` the post has.
     public static int count(String id, String kind) {
         CountsDto counts = COUNTS.get(id);

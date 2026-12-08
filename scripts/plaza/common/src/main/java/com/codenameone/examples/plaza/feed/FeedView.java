@@ -153,7 +153,7 @@ public final class FeedView implements PostView.Host {
             if (mine == generation) {
                 Ui.fail(status, message);
             }
-        }, () -> {
+        }, () -> originals(wanted, () -> {
             if (mine != generation) {
                 return;
             }
@@ -182,7 +182,33 @@ public final class FeedView implements PostView.Host {
             if (!done && shown == before) {
                 load();
             }
-        });
+        }));
+    }
+
+    /// Fetches the posts the reposts among `wanted` stand for, then runs `then`.
+    private static void originals(List<String> wanted, Runnable then) {
+        List<String> missing = new ArrayList<String>();
+        for (String id : wanted) {
+            PostDto post = PostCache.post(id);
+            if (post != null && post.repostOf() != null && post.repostOf().length() > 0
+                    && PostCache.post(post.repostOf()) == null && !missing.contains(post.repostOf())) {
+                missing.add(post.repostOf());
+            }
+        }
+        if (missing.isEmpty()) {
+            then.run();
+        } else {
+            PostCache.fetch(missing, (status, message) -> then.run(), then);
+        }
+    }
+
+    /// What a feed draws for `post`: the post a repost stands for, with a
+    /// line naming who reposted it; null for a repost of a post gone.
+    private static PostDto shownFor(PostDto post) {
+        if (post.repostOf() == null || post.repostOf().length() == 0) {
+            return post;
+        }
+        return PostCache.post(post.repostOf());
     }
 
     private void rebuild() {
@@ -221,6 +247,12 @@ public final class FeedView implements PostView.Host {
     }
 
     private void append(PostDto post) {
+        PostDto original = shownFor(post);
+        if (original == null) {
+            return;
+        }
+        String reposter = original == post ? null : post.authorName();
+        post = original;
         if ("GRID".equals(layout)) {
             GridLayout grid = (GridLayout) body.getLayout();
             body.add(thumb(post, PostView.width() / grid.getColumns()));
@@ -229,7 +261,7 @@ public final class FeedView implements PostView.Host {
                     columnsNow));
         } else if ("MASONRY".equals(layout)) {
             int width = PostView.width() / columns.size();
-            PostView view = new PostView(post, PostView.Mode.CARD, width, this);
+            PostView view = new PostView(post, PostView.Mode.CARD, width, this).repostedBy(reposter);
             views.put(post.id(), view);
             Container shortest = columns.get(0);
             for (Container column : columns) {
@@ -240,7 +272,7 @@ public final class FeedView implements PostView.Host {
             shortest.add(view);
         } else {
             PostView view = new PostView(post, "CARDS".equals(layout) ? PostView.Mode.CARD
-                    : PostView.Mode.ROW, PostView.width(), this);
+                    : PostView.Mode.ROW, PostView.width(), this).repostedBy(reposter);
             views.put(post.id(), view);
             body.add(view);
         }
