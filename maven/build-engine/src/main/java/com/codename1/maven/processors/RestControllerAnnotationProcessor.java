@@ -185,6 +185,11 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
 
     private static final List<String> ROUTABLE_METHODS = Collections.unmodifiableList(
             Arrays.asList("GET", "POST", "HEAD", "PUT", "DELETE", "PATCH", "OPTIONS"));
+    /// The marker for a @RequestMapping that names no verb.
+    private static final String ANY_VERB = "*";
+    /// What a verb-less mapping answers.
+    private static final List<String> ANY_VERBS = Collections.unmodifiableList(
+            Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH"));
 
     /** Where the generated bootstrap's name is left for the packaging goal to read. */
     public static final String MAIN_CLASS_RESOURCE = "META-INF/cn1-backend-main";
@@ -288,6 +293,8 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
 
     private static final class Route {
         String httpMethod;
+        /// From a @RequestMapping that named no verb; a specific mapping wins over it.
+        boolean anyVerb;
         String pattern;
         String javaMethod;
         String returnJavaType;
@@ -493,7 +500,13 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                             + "method: " + controller.binaryName + "." + m.getName());
                     return;
                 }
-                httpMethod = mapping.getStringOrDefault("method", "GET");
+                // No verb answers every one, as in Spring: GET (and so HEAD), POST,
+                // PUT, DELETE and PATCH. OPTIONS stays with the server's own answer,
+                // as Spring keeps it for its default OPTIONS handling.
+                httpMethod = mapping.getStringOrDefault("method", "");
+                if (httpMethod.isEmpty()) {
+                    httpMethod = ANY_VERB;
+                }
                 paths = pathsOf(mapping);
                 used = mapping;
             }
@@ -507,7 +520,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             // success while the endpoint simply does not exist. Case matters
             // for the same reason: the server compares with equals, so "get"
             // is not "GET".
-            if (!ROUTABLE_METHODS.contains(httpMethod)) {
+            if (!ANY_VERB.equals(httpMethod) && !ROUTABLE_METHODS.contains(httpMethod)) {
                 ctx.error(cls, controller.binaryName + "." + m.getName() + " maps HTTP "
                         + "method \"" + httpMethod + "\", which the server does not route: "
                         + "the request would be answered 501 before reaching it. Use one of "
@@ -517,12 +530,16 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             if (paths.isEmpty()) {
                 paths = Collections.singletonList("");
             }
+            List<String> verbs = ANY_VERB.equals(httpMethod) ? ANY_VERBS
+                    : Collections.singletonList(httpMethod);
+            for (String verb : verbs)
             for (String base : controller.basePaths) {
                 for (String path : paths) {
-                    Route route = buildRoute(cls, m, httpMethod, join(base, path), ctx);
+                    Route route = buildRoute(cls, m, verb, join(base, path), ctx);
                     if (route == null) {
                         return;
                     }
+                    route.anyVerb = ANY_VERB.equals(httpMethod);
                     // A method's own consumes/produces win; the class's apply to
                     // a method that names none, as in Spring.
                     AnnotationValues classMapping = cls.getClassAnnotation(REQUEST_MAPPING);
@@ -569,10 +586,28 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
      */
     private boolean routeShapesAreDistinct(AnnotatedClass cls, Controller controller,
             ProcessorContext ctx) {
-        for (int i = 0; i < controller.routes.size(); i++) {
-            Route route = controller.routes.get(i);
+        // A verb-specific mapping wins over a verb-less one on the same path, as in
+        // Spring: the verb-less method's route for that verb is dropped, so the
+        // specific one is checked first.
+        List<Route> ordered = new ArrayList<Route>();
+        for (Route route : controller.routes) {
+            if (!route.anyVerb) {
+                ordered.add(route);
+            }
+        }
+        for (Route route : controller.routes) {
+            if (route.anyVerb) {
+                ordered.add(route);
+            }
+        }
+        for (int i = 0; i < ordered.size(); i++) {
+            Route route = ordered.get(i);
             String shape = route.httpMethod + " " + route.pattern.replaceAll("\\{[^}]*\\}", "{}");
             String first = routeShapes.get(shape);
+            if (first != null && route.anyVerb) {
+                controller.routes.remove(route);
+                continue;
+            }
             if (first != null) {
                 ctx.error(cls, controller.binaryName + "." + route.javaMethod + " and " + first
                         + " both answer " + shape + ". A path variable's NAME is not part of "
@@ -944,39 +979,67 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             }
             String variableName = route.pattern.substring(pos + 1, close);
             int next = route.pattern.indexOf('{', close);
-            // A PATTERN IN A VARIABLE. The one form a real API needs is the
-            // catch-all at the end -- a file path, a proxied remainder -- and
-            // that is a matcher flag, not a regex: /files/{path:.+} takes
-            // every segment that is left. Any other regex is refused rather
-            // than ignored. The device's class library has no regex engine
+            // A PATTERN IN A VARIABLE, read as Spring 6's PathPattern reads it.
+            // A {name:regex} variable matches within ONE segment, wherever it
+            // sits: /files/{path:.+} answers /files/c.txt and is a 404 for
+            // /files/a/b/c.txt. Only {*name} (and a trailing /**) spans
+            // segments, and it must be last. In Spring 6, which has no suffix
+            // matching, .+ adds nothing to a plain {name} (a value is never
+            // empty and may hold dots), so it is matched as one. .* differs only
+            // in also taking an empty last segment. Any other regex is refused
+            // rather than ignored. The device's class library has no regex engine
             // the generated router could call, and a variable whose constraint
             // was silently dropped would answer requests the author meant to
-            // reject; a constraint is checked in the handler instead.
+            // reject; check such a format in the handler instead.
             String constraint = null;
+            boolean spanning = false;
             if (variableName.startsWith("*")) {
                 variableName = variableName.substring(1);
-                constraint = ".*";
+                spanning = true;
             } else if (variableName.indexOf(':') >= 0) {
                 constraint = variableName.substring(variableName.indexOf(':') + 1);
                 variableName = variableName.substring(0, variableName.indexOf(':'));
             }
-            if (constraint != null) {
-                boolean catchAll = ".+".equals(constraint) || ".*".equals(constraint)
-                        || "**".equals(constraint);
-                if (!catchAll || next >= 0 || close != route.pattern.length() - 1) {
+            boolean last = next < 0 && close == route.pattern.length() - 1;
+            if (spanning || constraint != null) {
+                boolean oneSegment = ".+".equals(constraint)
+                        || (".*".equals(constraint) && last);
+                if (spanning ? !last : !oneSegment) {
                     ctx.error(cls, "The route " + route.pattern + " on "
-                            + cls.getBinaryName() + "." + m.getName() + " constrains {"
-                            + variableName + "} with " + constraint + ". Only a catch-all "
-                            + "({name:.+} or {*name}) as the last part of a route is "
-                            + "supported; check any other format in the method");
+                            + cls.getBinaryName() + "." + m.getName() + " "
+                            + (spanning ? "has the catch-all {*" + variableName + "} before its end"
+                               : "constrains {" + variableName + "} with " + constraint)
+                            + ". Supported: {name:.+} in any segment, {name:.*} as the last "
+                            + "segment, and {*name} or /** to take the remaining segments; "
+                            + "check any other format in the method");
                     return null;
                 }
-                route.greedyLast = true;
-                route.emptyLast = !".+".equals(constraint);
+                if (spanning) {
+                    route.greedyLast = true;
+                    route.emptyLast = true;
+                    // Spring's {*name} owns the '/' in front of it: /raw/{*rest}
+                    // binds "/a/b" for /raw/a/b, and "" for /raw itself. The slash
+                    // moves into the variable, and the matcher holds the value to
+                    // a segment boundary (/rawx is not a match).
+                    if (pos > 0 && route.pattern.charAt(pos - 1) == '/') {
+                        route.pattern = route.pattern.substring(0, pos - 1)
+                                + route.pattern.substring(pos);
+                        pos--;
+                        close--;
+                        route.slashed = true;
+                        if (pos <= firstVar) {
+                            route.prefix = route.pattern.substring(0, pos);
+                        }
+                    }
+                } else if (last) {
+                    route.emptyLast = ".*".equals(constraint);
+                }
                 // Spelled as a plain variable from here on, so the overlap check,
                 // the contract and the trace all read one form.
-                route.pattern = route.pattern.substring(0, pos) + "{" + variableName + "}";
-                close = route.pattern.length() - 1;
+                route.pattern = route.pattern.substring(0, pos) + "{" + variableName + "}"
+                        + route.pattern.substring(close + 1);
+                close = pos + variableName.length() + 1;
+                next = route.pattern.indexOf('{', close);
             }
             // A NAME ONCE. Every binding is resolved with indexOf, which answers
             // the FIRST match, so /pairs/{id}/{id} bound both @PathVariable("id")
@@ -1658,7 +1721,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
     }
 
     /// The class, its superclasses up to Object, then every interface, each once.
-    private static void hierarchy(ProcessorContext ctx, AnnotatedClass cls, Set<String> seen,
+    static void hierarchy(ProcessorContext ctx, AnnotatedClass cls, Set<String> seen,
             List<AnnotatedClass> order) {
         List<AnnotatedClass> supers = new ArrayList<AnnotatedClass>();
         AnnotatedClass c = cls;
@@ -3263,9 +3326,13 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             if (p.defaultValue != null && p.defaultValue.length() > 0) {
                 all = "(" + all + ".isEmpty() ? java.util.Collections.singletonList("
                         + quote(p.defaultValue) + ") : " + all + ")";
+                return "java.util.List".equals(p.javaType) ? all
+                        : all + ".toArray(new String[0])";
             }
-            return "java.util.List".equals(p.javaType) ? all
-                    : all + ".toArray(new String[0])";
+            // Absent with no default binds null, as Spring does; a required
+            // one never gets here (it is refused as missing first).
+            return "com.codename1.impl.backend.Wiring.springValuesOrNull(" + all
+                    + ("java.util.List".equals(p.javaType) ? ")" : ", true)");
         } else if ("QUERY".equals(p.kind)) {
             raw = "request.param(" + quote(p.name) + ")";
         } else if ("HEADER".equals(p.kind)) {
@@ -4548,7 +4615,16 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
     /// another program reads -- the matched route, trace spans, OpenAPI, the
     /// route table: `/files/**` and not the `{*cn1Rest}` it is matched as.
     static String shown(Route route) {
-        return route.slashed ? route.pattern.replace("{cn1Rest}", "/**") : route.pattern;
+        if (!route.slashed) {
+            return route.pattern;
+        }
+        String p = route.pattern;
+        if (p.endsWith("{cn1Rest}")) {
+            return p.substring(0, p.length() - "{cn1Rest}".length()) + "/**";
+        }
+        // A {*name} matched with its slash folded in: shown as written.
+        int open = p.lastIndexOf('{');
+        return p.substring(0, open) + "/{*" + p.substring(open + 1);
     }
 
     /** Where a route pattern stops being ASCII, or -1. See buildRoute. */

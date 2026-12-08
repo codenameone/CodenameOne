@@ -372,6 +372,17 @@ public final class Wiring {
     /// commas and each piece trimmed (`d=a, b` is [a, b]), as its String-to-
     /// collection converter does; repeated values are taken as sent (`d=a,b&d=c`
     /// is [a,b, c]). The CN1 client's Push sends several devices either way.
+    /// An absent multi-value parameter with no default: Spring binds null,
+    /// not an empty list.
+    public static java.util.List<String> springValuesOrNull(java.util.List<String> values) {
+        return values == null || values.isEmpty() ? null : values;
+    }
+
+    /// The `String[]` form of {@link #springValuesOrNull(java.util.List)}.
+    public static String[] springValuesOrNull(java.util.List<String> values, boolean array) {
+        return values == null || values.isEmpty() ? null : values.toArray(new String[0]);
+    }
+
     public static java.util.List<String> springValues(java.util.List<String> values) {
         if (values == null || values.size() != 1) {
             return values;

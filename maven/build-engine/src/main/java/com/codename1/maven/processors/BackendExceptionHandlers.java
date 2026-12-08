@@ -89,11 +89,29 @@ final class BackendExceptionHandlers {
         List<Handler> out = new ArrayList<Handler>();
         Set<String> seen = new HashSet<String>();
         int declared = 0;
-        for (MethodInfo m : cls.getMethods()) {
-            AnnotationValues a = m.getAnnotation(EXCEPTION_HANDLER);
-            if (a == null) {
+        // Inherited handlers count, as Spring's resolver finds every
+        // @ExceptionHandler on the class and its superclasses: a subclass that
+        // only re-roots a base controller keeps the base's error mapping. The
+        // most derived declaration of a method wins (the call is virtual, so an
+        // override without the annotation still runs), and two different
+        // methods for one exception are refused below as ambiguous.
+        List<MethodInfo> methods = new ArrayList<MethodInfo>();
+        Set<String> declaredKeys = new HashSet<String>();
+        List<AnnotatedClass> order = new ArrayList<AnnotatedClass>();
+        RestControllerAnnotationProcessor.hierarchy(ctx, cls, new HashSet<String>(), order);
+        for (AnnotatedClass c : order) {
+            if (c.isInterface()) {
                 continue;
             }
+            for (MethodInfo m : c.getMethods()) {
+                if (m.getAnnotation(EXCEPTION_HANDLER) != null
+                        && declaredKeys.add(m.getName() + m.getDescriptor())) {
+                    methods.add(m);
+                }
+            }
+        }
+        for (MethodInfo m : methods) {
+            AnnotationValues a = m.getAnnotation(EXCEPTION_HANDLER);
             String where = cls.getBinaryName() + "." + m.getName();
             if (!m.isPublic() || m.isStatic()) {
                 ctx.error(cls, "@ExceptionHandler " + where + " must be a public instance "

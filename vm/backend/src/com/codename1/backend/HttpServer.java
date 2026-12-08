@@ -1964,6 +1964,31 @@ public final class HttpServer {
             return this;
         }
 
+        /// Adds a value to the header, keeping any already set under that exact
+        /// name, as the Servlet API's `addHeader` does: each value goes out on its
+        /// own line (`Set-Cookie`, `Vary`). [#header] replaces instead.
+        public Response addHeader(String name, String value) {
+            Map copy = new LinkedHashMap();
+            if (extraHeaders != null) {
+                copy.putAll(extraHeaders);
+            }
+            Object old = copy.get(name);
+            if (old == null) {
+                copy.put(name, value);
+            } else {
+                List values = new ArrayList();
+                if (old instanceof List) {
+                    values.addAll((List) old);
+                } else {
+                    values.add(old);
+                }
+                values.add(value);
+                copy.put(name, values);
+            }
+            extraHeaders = copy;
+            return this;
+        }
+
         /// Whether a header of this name, in any case, has been set.
         boolean hasHeader(String name) {
             return headerValue(name) != null;

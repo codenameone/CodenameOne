@@ -406,7 +406,12 @@ public class OrmAnnotationProcessorTest {
         sources.put("hidden.Riders","package hidden; import com.codename1.orm.repository.*; import java.util.List; @Repository(entity=Rider.class,key=Long.class) public interface Riders extends CrudRepository<Rider,Long> { "
             + "List<Rider> findByNameOrderByScoreDesc(String name); long countByScoreGreaterThan(int score); "
             + "long countByScoreBetween(int low,int high); long countByScoreAfter(int score); long countByScoreBefore(int score); "
-            + "List<Rider> findByNameIgnoreCase(String name); long countByNameNotIgnoreCase(String name); }");
+            + "List<Rider> findByNameIgnoreCase(String name); long countByNameNotIgnoreCase(String name); "
+            // Spring Data: a count may be declared Long, int or Integer, exists Boolean, and
+            // an OrderBy property without a direction sorts ascending.
+            + "Long countByName(String name); int countByScore(int score); Integer countByActive(Boolean active); "
+            + "Boolean existsByName(String name); List<Rider> findByNameOrderByScore(String name); "
+            + "List<Rider> findAllByOrderByNameDescScore(); }");
         sources.put("hidden.Check","package hidden; import com.codename1.orm.repository.*; import com.codename1.orm.session.*; public class Check { public static void run(Session s) { "
             + "Riders repo=Repositories.create(Riders.class,s); s.createTables(); s.beginTransaction(); "
             + "Rider a=new Rider(); a.name(\"ann\"); a.score(7); a.active(Boolean.TRUE); a.created(1234L); a.createdBy(\"ops\"); a.revision(3); a.cached(\"changed\"); Place p=new Place(); p.city(\"Haifa\"); p.zip(31000); a.home(p); repo.insert(a); "
@@ -424,6 +429,10 @@ public class OrmAnnotationProcessorTest {
             + "java.util.List<Rider> named=repo.findByNameOrderByScoreDesc(\"ann\"); if(named.size()!=2 || named.get(0).score()!=7 || repo.countByScoreGreaterThan(5)!=1) throw new AssertionError(\"derived queries\"); "
             + "if(repo.countByScoreBetween(2,7)!=2 || repo.countByScoreBetween(3,7)!=1 || repo.countByScoreAfter(2)!=1 || repo.countByScoreBefore(7)!=2) throw new AssertionError(\"between/after/before\"); "
             + "if(repo.findByNameIgnoreCase(\"ANN\").size()!=2 || repo.countByNameNotIgnoreCase(\"Ann\")!=1) throw new AssertionError(\"ignore case\"); "
+            + "if(!Long.valueOf(2).equals(repo.countByName(\"ann\")) || repo.countByScore(7)!=1 || !Integer.valueOf(1).equals(repo.countByActive(Boolean.TRUE))) throw new AssertionError(\"boxed and int counts\"); "
+            + "if(!Boolean.TRUE.equals(repo.existsByName(\"ann\")) || !Boolean.FALSE.equals(repo.existsByName(\"zed\"))) throw new AssertionError(\"Boolean exists\"); "
+            + "java.util.List<Rider> asc=repo.findByNameOrderByScore(\"ann\"); if(asc.get(0).score()!=2 || asc.get(1).score()!=7) throw new AssertionError(\"OrderBy defaults to ascending\"); "
+            + "java.util.List<Rider> mixed=repo.findAllByOrderByNameDescScore(); if(!\"anon\".equals(mixed.get(0).name()) || mixed.get(1).score()!=2 || mixed.get(2).score()!=7) throw new AssertionError(\"Desc then default Asc \"+mixed.get(0).name()); "
             + "s.beginTransaction(); back.score(9); s.commitTransaction(); if(back.updates()!=1) throw new AssertionError(\"protected @PreUpdate \"+back.updates()); "
             + "s.clear(); if(repo.findById(a.id()).score()!=9) throw new AssertionError(\"update\"); }}");
         JavaSourceCompiler.compile(sources,classes,Arrays.asList(testClassesDir()));

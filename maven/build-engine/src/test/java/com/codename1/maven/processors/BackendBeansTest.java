@@ -1034,6 +1034,8 @@ public class BackendBeansTest {
                 + "    @GetMapping(value = \"/sh\", produces = \"text/html\") public String sh() { return \"<b>\"; }\n"
                 + "    @GetMapping(\"/boom\") public String boom() { throw new IllegalStateException(\"x\"); }\n"
                 + "    @PostMapping(\"/fu\") public String fu(@RequestParam(\"fu\") String[] fu) { return Arrays.toString(fu); }\n"
+                + "    @GetMapping(\"/fo\") public String fo(@RequestParam(value = \"fo\", required = false) String[] fo) { return Arrays.toString(fo); }\n"
+                + "    @GetMapping(\"/lo\") public String lo(@RequestParam(value = \"lo\", required = false) List<String> lo) { return String.valueOf(lo); }\n"
                 + "    @GetMapping(\"/ma\") public String ma(@ModelAttribute PaddleForm f) { return f.getA() + \"/\" + f.getB(); }\n"
                 + "    @GetMapping(\"/val\") public String val() { return Arrays.toString(list) + none.length; }\n"
                 + "    @ExceptionHandler(IllegalStateException.class) @ResponseStatus(400) public Err bad(IllegalStateException e) { return new Err(e.getMessage()); }\n"
@@ -1050,6 +1052,10 @@ public class BackendBeansTest {
                 {"GET", "/sh", null, "200", "text/html", "<b>"},
                 {"GET", "/boom", null, "400", "application/json", "{\"m\":\"x\"}"},
                 {"POST", "/fu", "fu=a&fu=b", "200", "text/plain", "[a, b]"},
+                {"GET", "/fo", null, "200", "text/plain", "null"},
+                {"GET", "/fo?fo=a,b", null, "200", "text/plain", "[a, b]"},
+                {"GET", "/lo", null, "200", "text/plain", "null"},
+                {"GET", "/lo?lo=x&lo=y", null, "200", "text/plain", "[x, y]"},
                 {"GET", "/ma?a=x&b=3", null, "200", "text/plain", "x/3"},
                 {"GET", "/val", null, "200", "text/plain", "[a, b, c]0"},
                 {"GET", "/inherited", null, "200", "text/plain", "base"},
@@ -3174,11 +3180,18 @@ public class BackendBeansTest {
                 + "public abstract class Base {\n"
                 + "    @GetMapping(\"/ping\") public String ping() { return \"pong\"; }\n"
                 + "    @GetMapping(\"/over\") public String over() { return \"base\"; }\n"
+                + "    @GetMapping(\"/boom\") public String boom() { throw new IllegalStateException(\"no\"); }\n"
+                + "    @GetMapping(\"/bad\") public String bad() { throw new IllegalArgumentException(\"arg\"); }\n"
+                + "    @ExceptionHandler(IllegalStateException.class) @ResponseStatus(409)\n"
+                + "    public String conflict(IllegalStateException e) { return \"base:\" + e.getMessage(); }\n"
+                + "    @ExceptionHandler(IllegalArgumentException.class) @ResponseStatus(400)\n"
+                + "    public String badArg(IllegalArgumentException e) { return \"base-arg\"; }\n"
                 + "}\n");
         s.put("com.example.Items", PKG
                 + "@RestController public class Items extends Base implements ItemApi {\n"
                 + "    public String get(String id) { return \"item \" + id; }\n"
                 + "    @Override public String over() { return \"derived\"; }\n"
+                + "    @Override public String badArg(IllegalArgumentException e) { return \"derived-arg\"; }\n"
                 + "}\n");
         File classes = compile(s);
         assertNoErrors(process(classes));
@@ -3188,13 +3201,51 @@ public class BackendBeansTest {
             assertEquals("item 4", http("GET", port, "/items/4"));
             assertEquals("pong", http("GET", port, "/items/ping"));
             assertEquals("derived", http("GET", port, "/items/over"));
+            // A base class's @ExceptionHandler applies to the subclass, as in
+            // Spring; an override without the annotation still answers.
+            assertEquals("HTTP 409: base:no", http("GET", port, "/items/boom"));
+            assertEquals("HTTP 400: derived-arg", http("GET", port, "/items/bad"));
         } finally {
             b.stop();
         }
     }
 
     @Test
-    public void aCatchAllVariableTakesTheRestOfThePath() throws Exception {
+    public void aRequestMappingWithoutAVerbAnswersEveryVerbAsInSpring() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Proxy", PKG
+                + "@RestController public class Proxy {\n"
+                + "    @RequestMapping(\"/any\") public String any(HttpServer.Request r) {\n"
+                + "        return \"any:\" + r.getMethod();\n"
+                + "    }\n"
+                + "    @PostMapping(\"/any\") public String post() {\n"
+                + "        return \"post\";\n"
+                + "    }\n"
+                + "    @RequestMapping(value = \"/get\", method = \"GET\") public String get() {\n"
+                + "        return \"get\";\n"
+                + "    }\n"
+                + "}\n");
+        File classes = compile(s);
+        assertNoErrors(process(classes));
+        int port = freePort();
+        Backend b = start(classes, port, new Properties());
+        try {
+            assertEquals("any:GET", http("GET", port, "/any"));
+            assertEquals("any:PUT", http("PUT", port, "/any"));
+            assertEquals("any:DELETE", http("DELETE", port, "/any"));
+            // A verb-specific mapping on the same path wins, as in Spring.
+            assertEquals("post", http("POST", port, "/any"));
+            // A named verb still answers only that verb.
+            assertEquals("get", http("GET", port, "/get"));
+            String refused = http("POST", port, "/get");
+            assertTrue(refused, refused.startsWith("HTTP 4"));
+        } finally {
+            b.stop();
+        }
+    }
+
+    @Test
+    public void aRegexVariableStaysInOneSegmentAsInSpring() throws Exception {
         Map<String, String> s = new LinkedHashMap<String, String>();
         s.put("com.example.Files", PKG
                 + "@RestController public class Files {\n"
@@ -3203,6 +3254,13 @@ public class BackendBeansTest {
                 + "    }\n"
                 + "    @GetMapping(\"/files/{id}/info\") public String info(@PathVariable(\"id\") String id) {\n"
                 + "        return \"i:\" + id;\n"
+                + "    }\n"
+                + "    @GetMapping(\"/ota/{id:.+}/{name:.+}\") public String ota(@PathVariable(\"id\") String id,\n"
+                + "            @PathVariable(\"name\") String name) {\n"
+                + "        return \"o:\" + id + \"|\" + name;\n"
+                + "    }\n"
+                + "    @GetMapping(\"/opt/{name:.*}\") public String opt(@PathVariable(\"name\") String n) {\n"
+                + "        return \"p:\" + n;\n"
                 + "    }\n"
                 + "    @GetMapping(\"/raw/{*rest}\") public String raw(@PathVariable(\"rest\") String r) {\n"
                 + "        return \"r:\" + r;\n"
@@ -3213,12 +3271,21 @@ public class BackendBeansTest {
         int port = freePort();
         Backend b = start(classes, port, new Properties());
         try {
-            assertEquals("f:a/b/c.txt", http("GET", port, "/files/a/b/c.txt"));
-            assertEquals("r:x", http("GET", port, "/raw/x"));
-            // A catch-all spelled longer must not take a more specific route.
+            // Spring 6 PathPattern: a {name:regex} variable never spans a '/'.
+            assertEquals("f:c.txt", http("GET", port, "/files/c.txt"));
+            assertTrue(http("GET", port, "/files/a/b/c.txt").startsWith("HTTP 404"));
             assertEquals("i:42", http("GET", port, "/files/42/info"));
-            // {*name} may be empty; {name:.+} may not.
-            assertEquals("r:", http("GET", port, "/raw/"));
+            // .+ is allowed in any segment and keeps the dots.
+            assertEquals("o:1.2|app.ipa", http("GET", port, "/ota/1.2/app.ipa"));
+            assertTrue(http("GET", port, "/ota/1/a/b.ipa").startsWith("HTTP 404"));
+            // .* as the last segment may also be empty, still one segment.
+            assertEquals("p:", http("GET", port, "/opt/"));
+            assertTrue(http("GET", port, "/opt/a/b").startsWith("HTTP 404"));
+            // Only {*name} takes the rest, and, as in Spring, with its slash.
+            assertEquals("r:/a/b", http("GET", port, "/raw/a/b"));
+            assertEquals("r:/", http("GET", port, "/raw/"));
+            assertEquals("r:", http("GET", port, "/raw"));
+            assertTrue(http("GET", port, "/rawx").startsWith("HTTP 404"));
         } finally {
             b.stop();
         }
@@ -3226,15 +3293,18 @@ public class BackendBeansTest {
 
     @Test
     public void anyOtherVariablePatternIsRefused() throws Exception {
-        Map<String, String> s = new LinkedHashMap<String, String>();
-        s.put("com.example.Files", PKG
-                + "@RestController public class Files {\n"
-                + "    @GetMapping(\"/n/{id:[0-9]+}\") public String n(@PathVariable(\"id\") String id) {\n"
-                + "        return id;\n"
-                + "    }\n"
-                + "}\n");
-        String errors = String.valueOf(process(compile(s)).getErrors());
-        assertTrue(errors, errors.contains("Only a catch-all"));
+        String[] bad = {"/n/{id:[0-9]+}", "/n/{*rest}/tail", "/n/{x:.*}/tail"};
+        for (String route : bad) {
+            Map<String, String> s = new LinkedHashMap<String, String>();
+            s.put("com.example.Files", PKG
+                    + "@RestController public class Files {\n"
+                    + "    @GetMapping(\"" + route + "\") public String n() {\n"
+                    + "        return \"\";\n"
+                    + "    }\n"
+                    + "}\n");
+            String errors = String.valueOf(process(compile(s)).getErrors());
+            assertTrue(route + ": " + errors, errors.contains("Supported: {name:.+} in any segment"));
+        }
     }
 
     @Test
@@ -3246,7 +3316,7 @@ public class BackendBeansTest {
                 + "            @RequestParam(value = \"x\", required = false) String[] x,\n"
                 + "            @RequestParam(value = \"n\", required = false) Integer n,\n"
                 + "            @RequestParam(value = \"d\", defaultValue = \"7\") Long d) {\n"
-                + "        return t + \" \" + x.length + \" \" + n + \" \" + d;\n"
+                + "        return t + \" \" + (x == null ? \"null\" : String.valueOf(x.length)) + \" \" + n + \" \" + d;\n"
                 + "    }\n"
                 + "}\n");
         File classes = compile(s);
@@ -3254,7 +3324,8 @@ public class BackendBeansTest {
         int port = freePort();
         Backend b = start(classes, port, new Properties());
         try {
-            assertEquals("[a, b] 0 null 7", http("GET", port, "/tags?t=a&t=b"));
+            // Absent and optional: null, as Spring binds it (not an empty array).
+            assertEquals("[a, b] null null 7", http("GET", port, "/tags?t=a&t=b"));
             assertEquals("[c] 2 5 9", http("GET", port, "/tags?t=c&x=1&x=2&n=5&d=9"));
             HttpURLConnection c = (HttpURLConnection) new URL("http://127.0.0.1:" + port
                     + "/tags?x=1").openConnection();

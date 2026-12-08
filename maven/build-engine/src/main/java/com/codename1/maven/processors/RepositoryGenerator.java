@@ -399,14 +399,16 @@ final class RepositoryGenerator {
             if (names.size() != values) throw invalid("Derived predicate expects " + names.size() + " value arguments, got " + values);
             // long as well: Spring Data's derived delete returns the count as one.
             if (delete && (page >= 0 || !scalar.equals("int") && !scalar.equals("long") && !scalar.equals("void"))) throw invalid("Derived delete returns int, long or void and cannot be paged");
-            if (count && !scalar.equals("long") || exists && !scalar.equals("boolean")) throw invalid("countBy returns long; existsBy returns boolean");
+            // Spring Data converts the count to the declared type: long, Long, int or Integer
+            // (and boolean or Boolean for exists).
+            if (count && !COUNT_TYPES.contains(scalar) || exists && !EXISTS_TYPES.contains(scalar)) throw invalid("countBy returns long, Long, int or Integer; existsBy returns boolean or Boolean");
             if (!delete && !count && !exists && !scalar.equals(entityType)) throw invalid("Derived find returns entity or List<entity>");
         }
         boolean row = scalar.equals("java.lang.Object[]");
         if (row && (query == null || nativeSql)) throw invalid("Object[] rows come from a declared JPQL @Query select");
         boolean mutation = modifying || delete;
         if (mutation && (!scalar.equals("int") && !scalar.equals("void") && !(delete && scalar.equals("long")) || list || optional || page >= 0)) throw invalid("Modifying queries return int or void without pagination");
-        if (optional && (count || exists)) throw invalid("countBy returns long; existsBy returns boolean");
+        if (optional && (count || exists)) throw invalid("countBy returns long, Long, int or Integer; existsBy returns boolean or Boolean");
         if (!mutation && result.getSort() != Type.OBJECT && !row && !count && !exists) throw invalid("Declared scalar selects must use boxed return types for SQL NULL");
         if (page >= 0 && limit > 0) throw invalid("Do not combine PageRequest with Top/First");
         String valueType = mutation ? "Object" : count || exists ? "Long" : scalar;
@@ -440,7 +442,8 @@ final class RepositoryGenerator {
         body.append(mutation && clearAfter ? scalar.equals("void") ? "q.executeUpdate();session.clear();"
                         : "int changed=q.executeUpdate();session.clear();return changed;"
                 : mutation ? scalar.equals("void") ? "q.executeUpdate();" : "return q.executeUpdate();"
-                : count ? "return q.first().longValue();" : exists ? "return q.first().longValue()!=0;"
+                : count ? "return " + countResult(scalar) + ";"
+                : exists ? "return " + (scalar.equals("boolean") ? "q.first().longValue()!=0;" : "Boolean.valueOf(q.first().longValue()!=0);")
                 : list ? "return q.list();" : optional ? "return java.util.Optional.ofNullable(q.first());"
                 : "return q.first();");
         return wrap(returned, name, types(args), body.toString(), readOnly);
@@ -519,17 +522,35 @@ final class RepositoryGenerator {
         for (OrmAnnotationProcessor.PersistedField f : entity.fields) if (f.fieldName.equals(path) && f.relation == null) return path;
         throw invalid("Unknown scalar property " + path + " on " + entityType + "; use @Query for relationship paths");
     }
+    private static final Set<String> COUNT_TYPES = new HashSet<String>(java.util.Arrays.asList(
+            "long", "java.lang.Long", "int", "java.lang.Integer"));
+    private static final Set<String> EXISTS_TYPES = new HashSet<String>(java.util.Arrays.asList(
+            "boolean", "java.lang.Boolean"));
+
+    /// The generated count expression for the declared return type. COUNT always
+    /// answers one row, so the value is never null.
+    private static String countResult(String scalar) {
+        if (scalar.equals("long")) return "q.first().longValue()";
+        if (scalar.equals("java.lang.Long")) return "Long.valueOf(q.first().longValue())";
+        if (scalar.equals("int")) return "Math.toIntExact(q.first().longValue())";
+        return "Integer.valueOf(Math.toIntExact(q.first().longValue()))";
+    }
+
+    /// Spring Data's OrderBy clause: blocks split after each Asc or Desc, each a
+    /// property with an optional direction, ascending when none is given
+    /// (`OrderBySnapshotDate`, `OrderByLastnameAscFirstnameDesc`).
     private String order(String token) {
+        if (token.length() == 0) throw invalid("Invalid OrderBy suffix");
         StringBuilder sql = new StringBuilder(" ORDER BY ");
-        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("(.+?)(Asc|Desc)(?=[A-Z]|$)").matcher(token);
-        int end = 0;
-        while (matcher.find()) {
-            if (matcher.start() != end) throw invalid("Invalid OrderBy suffix");
-            if (end > 0) sql.append(", ");
-            sql.append("e.").append(field(matcher.group(1))).append(matcher.group(2).equals("Asc") ? " ASC" : " DESC");
-            end = matcher.end();
+        String[] blocks = token.split("(?<=Asc|Desc)(?=\\p{Lu})");
+        java.util.regex.Pattern direction = java.util.regex.Pattern.compile("^(.+?)(Asc|Desc)?$");
+        for (int i = 0; i < blocks.length; i++) {
+            java.util.regex.Matcher matcher = direction.matcher(blocks[i]);
+            if (!matcher.matches()) throw invalid("Invalid OrderBy suffix");
+            if (i > 0) sql.append(", ");
+            sql.append("e.").append(field(matcher.group(1)))
+                    .append("Desc".equals(matcher.group(2)) ? " DESC" : " ASC");
         }
-        if (end != token.length() || end == 0) throw invalid("OrderBy fields need explicit Asc or Desc");
         return sql.toString();
     }
     private static Set<String> parameters(String sql) {
