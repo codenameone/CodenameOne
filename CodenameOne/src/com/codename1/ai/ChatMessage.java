@@ -155,6 +155,7 @@ public final class ChatMessage implements ChatEntry {
     /// and tool-result parts are skipped. Useful for `ChatView`
     /// rendering when you don't care about multi-modal content.
     /// @return text parts joined with newlines
+    @Override
     public String getText() {
         StringBuilder sb = new StringBuilder();
         for (MessagePart p : parts) {
