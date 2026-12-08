@@ -1106,6 +1106,14 @@ ConversationTitleUnread { cn1-derive: ConversationTitle; font-weight: bold; }
 ConversationPreview { background-color: transparent; color: #8e8e93; padding: 0.5mm 0 0 2mm; margin: 0; font-size: 2.5mm; }
 ConversationTime { background-color: transparent; color: #8e8e93; padding: 0; margin: 0; font-size: 2mm; text-align: right; }
 ConversationUnread { background-color: #007aff; color: #ffffff; padding: 0.3mm 1.2mm 0.3mm 1.2mm; margin: 0.5mm 0 0 0; font-size: 2mm; font-weight: bold; text-align: center; border-radius: 2mm; }
+MailReader { background-color: transparent; padding: 0; margin: 0; }
+MailHeader { background-color: transparent; padding: 3mm; margin: 0; border-bottom: 1px solid #e5e5ea; }
+MailSubject { background-color: transparent; color: #000000; padding: 0 0 2mm 0; margin: 0; font-size: 4mm; font-weight: bold; }
+MailFrom { background-color: transparent; color: #000000; padding: 0 0 0 2mm; margin: 0; font-size: 3mm; font-weight: bold; }
+MailRecipients { background-color: transparent; color: #8e8e93; padding: 0.5mm 0 0 2mm; margin: 0; font-size: 2.5mm; }
+MailDate { background-color: transparent; color: #8e8e93; padding: 0; margin: 0; font-size: 2.5mm; text-align: right; }
+MailBody { background-color: transparent; color: #000000; padding: 3mm; margin: 0; font-size: 3mm; }
+MailAttachment { background-color: transparent; color: #007aff; padding: 1.5mm 3mm 1.5mm 3mm; margin: 1mm; font-size: 2.5mm; border: 1px solid #e5e5ea; border-radius: 2mm; }
 ChatTypingIndicator {
     background-color: transparent;
     color: #8e8e93;
@@ -1560,6 +1568,13 @@ PickerMaterialTab.pressed { color: var(--accent-color, #007aff); background-colo
     ConversationPreview { color: #8e8e93; }
     ConversationTime { color: #8e8e93; }
     ConversationUnread { background-color: #0a84ff; color: #ffffff; }
+    MailHeader { border-bottom: 1px solid #38383a; }
+    MailSubject { color: #ffffff; }
+    MailFrom { color: #ffffff; }
+    MailRecipients { color: #8e8e93; }
+    MailDate { color: #8e8e93; }
+    MailBody { color: #ffffff; }
+    MailAttachment { border: 1px solid #38383a; }
     ChatInput { background-color: var(--window-bg-color-dark, #1c1c1e); }
     ChatInputField { background-color: #2c2c2e; color: #ffffff; border-radius: 3mm; }
     /* Attach (+) and voice (Mic) mirror the dark regular Button (blue glyph on a

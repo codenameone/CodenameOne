@@ -709,6 +709,14 @@ ConversationTitleUnread { cn1-derive: ConversationTitle; font-weight: bold; }
 ConversationPreview { background-color: transparent; color: #8e8e93; padding: 0.5mm 0 0 2mm; margin: 0; font-size: 2.5mm; }
 ConversationTime { background-color: transparent; color: #8e8e93; padding: 0; margin: 0; font-size: 2mm; text-align: right; }
 ConversationUnread { background-color: #007aff; color: #ffffff; padding: 0.3mm 1.2mm 0.3mm 1.2mm; margin: 0.5mm 0 0 0; font-size: 2mm; font-weight: bold; text-align: center; border-radius: 2mm; }
+MailReader { background-color: transparent; padding: 0; margin: 0; }
+MailHeader { background-color: transparent; padding: 3mm; margin: 0; border-bottom: 1px solid #e5e5ea; }
+MailSubject { background-color: transparent; color: #1d1d1f; padding: 0 0 2mm 0; margin: 0; font-size: 4mm; font-weight: bold; }
+MailFrom { background-color: transparent; color: #1d1d1f; padding: 0 0 0 2mm; margin: 0; font-size: 3mm; font-weight: bold; }
+MailRecipients { background-color: transparent; color: #8e8e93; padding: 0.5mm 0 0 2mm; margin: 0; font-size: 2.5mm; }
+MailDate { background-color: transparent; color: #8e8e93; padding: 0; margin: 0; font-size: 2.5mm; text-align: right; }
+MailBody { background-color: transparent; color: #1d1d1f; padding: 3mm; margin: 0; font-size: 3mm; }
+MailAttachment { background-color: transparent; color: #007aff; padding: 1.5mm 3mm 1.5mm 3mm; margin: 1mm; font-size: 2.5mm; border: 1px solid #e5e5ea; border-radius: 2mm; }
 ChatTypingIndicator { background-color: transparent; color: #8e8e93; padding: 1mm 3mm; margin: 0; }
 ChatInput { background-color: var(--window-bg-color, #ececec); padding: 1mm 2mm; margin: 0; }
 ChatInputField { cn1-derive: TextField; background-color: #ffffff; padding: 2mm 3mm; margin: 0.5mm; }
@@ -892,6 +900,13 @@ RightSideCommand.hover { color: var(--text-color, #000000); background-color: #e
     ConversationPreview { color: #98989d; }
     ConversationTime { color: #98989d; }
     ConversationUnread { background-color: #0a84ff; color: #ffffff; }
+    MailHeader { border-bottom: 1px solid #38383a; }
+    MailSubject { color: #f5f5f7; }
+    MailFrom { color: #f5f5f7; }
+    MailRecipients { color: #98989d; }
+    MailDate { color: #98989d; }
+    MailBody { color: #f5f5f7; }
+    MailAttachment { border: 1px solid #38383a; }
     ChatInput { background-color: var(--window-bg-color-dark, #323232); }
     ChatInputField { cn1-derive: TextField; background-color: #1e1e1e; color: var(--text-color-dark, #ffffff); }
     /* The derives are REPEATED here, not inherited. cn1-derive is flattened against the
