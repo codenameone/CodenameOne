@@ -38,7 +38,12 @@ public class EDTTestInterceptor  implements InvocationInterceptor {
     public void interceptTestMethod(Invocation<Void> invocation,
                                     ReflectiveInvocationContext<Method> ctx,
                                     ExtensionContext ext) throws Throwable {
-        CN.callSeriallyAndWait(() -> pretest(ctx.getExecutable().getName()));
+        CURRENT_TEST.set(testName(ext));
+        // Bounded like every other dispatch. This was CN.callSeriallyAndWait,
+        // which waits forever: once a previous test had wedged the dispatch
+        // thread, a class with no @Timeout (TextFieldCenterAlignmentTest) sat
+        // here for 78 minutes until CI cancelled the job.
+        dispatch(() -> pretest(ctx.getExecutable().getName()));
         runOnMyThread(invocation);
     }
 
@@ -46,6 +51,7 @@ public class EDTTestInterceptor  implements InvocationInterceptor {
     public void interceptBeforeEachMethod(Invocation<Void> invocation,
                                           ReflectiveInvocationContext<Method> ctx,
                                           ExtensionContext ext) throws Throwable {
+        CURRENT_TEST.set(testName(ext));
         beforePretest();
         runOnMyThread(invocation);
     }
@@ -57,7 +63,35 @@ public class EDTTestInterceptor  implements InvocationInterceptor {
         runOnMyThread(invocation);
     }
 
+    /// The test whose dispatch never came back, while the thread it ran on is
+    /// still inside it. Null when the dispatch thread is free.
+    ///
+    /// A dispatch runs ON the dispatch thread, so one that never returns holds
+    /// that thread for good, and every later test in the JVM queues behind it:
+    /// in CI the first wedged test of UtilCoverageTest took the other eight
+    /// with it, 5 s each, and then a class without @Timeout hung. Waiting 5 s
+    /// per test to rediscover that is pointless and hides which test did it,
+    /// so while this is set every dispatch fails at once naming the culprit.
+    /// It clears itself if the abandoned work ever does finish -- a slow
+    /// dispatch is not treated as a dead one.
+    private static final AtomicReference<String> WEDGED_BY = new AtomicReference<>();
+    private static final AtomicReference<String> CURRENT_TEST = new AtomicReference<>("?");
+
     private void runOnMyThread(Invocation<Void> invocation) throws Throwable {
+        dispatch(invocation::proceed);
+    }
+
+    private interface Work {
+        void run() throws Throwable;
+    }
+
+    private void dispatch(final Work work) throws Throwable {
+        String wedged = WEDGED_BY.get();
+        if (wedged != null) {
+            throw new AssertionError("Not dispatched: the EDT is still wedged inside " + wedged
+                    + ", which never returned; see that test's failure for the EDT stack. "
+                    + "Every later EDT test would only queue behind it.");
+        }
         // Immediately before the dispatch, not once per test. The teardown that
         // takes the Display down belongs to the PREVIOUS class's dispatch thread
         // and runs whenever that thread is next scheduled, so a check anywhere
@@ -73,10 +107,13 @@ public class EDTTestInterceptor  implements InvocationInterceptor {
         AtomicReference<Throwable> thrown = new AtomicReference<>();
         final Object lock = new Object();
         final boolean[] completed = new boolean[1];
+        final AtomicReference<Thread> ranOn = new AtomicReference<>();
+        final String owner = CURRENT_TEST.get();
 
         CN.callSerially(() -> {
+            ranOn.set(Thread.currentThread());
             try {
-                invocation.proceed();
+                work.run();
             } catch (Throwable t) {
                 thrown.set(t);
             }
@@ -84,6 +121,8 @@ public class EDTTestInterceptor  implements InvocationInterceptor {
                 completed[0] = true;
                 lock.notifyAll();
             }
+            // Abandoned work that finishes after all frees the thread again.
+            WEDGED_BY.compareAndSet(owner, null);
         });
 
         // A deadline loop, not a single wait. Object.wait may return before the
@@ -102,35 +141,47 @@ public class EDTTestInterceptor  implements InvocationInterceptor {
                 }
             }
         } catch (InterruptedException ie) {
+            // JUnit's own @Timeout interrupts this wait at the same moment as the
+            // deadline above, so this exit must record a wedge too.
+            markWedgedIfRunning(lock, completed, ranOn, owner);
             Thread.currentThread().interrupt();
             throw ie;
         }
 
         if (!completed[0]) {
-            throw new AssertionError("FormTest timed out after " + DEFAULT_TIMEOUT_MILLIS
-                    + "ms; edt=" + edtState() + edtStacks());
+            boolean started = markWedgedIfRunning(lock, completed, ranOn, owner);
+            AssertionError err = new AssertionError("FormTest timed out after " + DEFAULT_TIMEOUT_MILLIS
+                    + "ms; edt=" + edtState() + (started ? "; the work is still running on the EDT, "
+                    + "whose stack is the cause below" : "; the work never started"));
+            Thread t = ranOn.get();
+            if (t != null) {
+                Throwable where = new Throwable("EDT stack at timeout (" + t.getName() + ", " + t.getState() + ")");
+                where.setStackTrace(t.getStackTrace());
+                err.initCause(where);
+            }
+            throw err;
         }
 
         Throwable t = thrown.get();
         if (t != null) throw t; // preserves the original stack trace
     }
 
-    /// Where the dispatch thread is stuck. A hang only seen late in a full CI run
-    /// cannot be reproduced on demand, so the failure itself has to say which
-    /// frame the EDT was blocked in.
-    private static String edtStacks() {
-        StringBuilder sb = new StringBuilder();
-        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
-            String name = e.getKey().getName();
-            if (!name.contains("EDT") && !name.contains("Dispatch")) {
-                continue;
+    /// Records the wedge when the dispatched work started and has not finished.
+    /// Work that never started is not a wedge of the thread by this test.
+    private static boolean markWedgedIfRunning(Object lock, boolean[] completed,
+                                               AtomicReference<Thread> ranOn, String owner) {
+        synchronized (lock) {
+            if (completed[0] || ranOn.get() == null) {
+                return false;
             }
-            sb.append("\n--- thread ").append(name).append(" (").append(e.getKey().getState()).append(')');
-            for (StackTraceElement el : e.getValue()) {
-                sb.append("\n    at ").append(el);
-            }
+            WEDGED_BY.compareAndSet(null, owner);
+            return true;
         }
-        return sb.toString();
+    }
+
+    private static String testName(ExtensionContext ext) {
+        return ext.getRequiredTestClass().getName() + "."
+                + ext.getTestMethod().map(Method::getName).orElse("?");
     }
 
     protected void beforePretest() {}

@@ -204,6 +204,8 @@ include::Papercut-Implementors-Guide.asciidoc[]
 
 include::Ledge-Implementors-Guide.asciidoc[]
 
+include::Tells-Implementors-Guide.asciidoc[]
+
 include::Brickyard-Implementors-Guide.asciidoc[]
 
 include::Parley-Users-Guide.asciidoc[]
@@ -311,6 +313,8 @@ include::Phone-Number-Verification.asciidoc[]
 include::Commerce.asciidoc[]
 
 include::Monetization.asciidoc[]
+
+include::Card-Terminals.asciidoc[]
 
 include::Advertising.asciidoc[]
 

@@ -72,20 +72,46 @@ public class DeviceRuntimeApp extends Lifecycle {
      */
     @Override
     protected String getThemeName() {
-        return "/instantTheme";
+        return "/instanttheme";
     }
+
+    /** The form showing when the app was last stopped; null before the first stop. */
+    private com.codename1.ui.Form resumeForm;
 
     @Override
     public void start() {
-        // Always the runtime screen. A pushed program replaces it while it runs
-        // and this comes back when the app is resumed, which is what you want
-        // from a debugging proxy: somewhere to see where it is dialling and what
-        // it last loaded.
+        // The runtime screen on a fresh launch, and on a resume whatever was
+        // showing when the app stopped: a pushed program, the editor, a settings
+        // page. On a Mac every loss of focus is a stop and a start, so going back
+        // to the runtime screen here threw the user out of whatever they were
+        // doing each time they clicked another window.
+        com.codename1.ui.Form back = resumeForm;
+        resumeForm = null;
+        if (back != null) {
+            // Usually still on screen (a Mac losing focus does not take it
+            // down), and then nothing must happen: re-showing would replay the
+            // transition, and an open dialog -- the pairing prompt -- has to
+            // stay open. A dialog is never re-shown here; that would block in
+            // start().
+            if (com.codename1.ui.CN.getCurrentForm() != back
+                    && !(back instanceof com.codename1.ui.Dialog)) {
+                back.show();
+            }
+            return;
+        }
         if (ReviewRecording.isEnabled()) {
             // Every take shows a pairing from scratch.
             DeviceRuntimePairing.forgetAll();
         }
         IdeForm.showIt();
+    }
+
+    @Override
+    public void stop() {
+        // Unlike Lifecycle.stop, an open dialog is left open: on a Mac this runs
+        // whenever another window takes focus, and disposing the pairing prompt
+        // then made pairing impossible.
+        resumeForm = com.codename1.ui.CN.getCurrentForm();
     }
 
     /**

@@ -235,6 +235,16 @@ public final class DevicePush {
             for (File dir : classDirs) {
                 if (dir.isDirectory()) {
                     present.add(dir);
+                    // What cn1:process-annotations generated (REST clients,
+                    // mappers, routes) is compiled from memory; its sources
+                    // are kept beside the classes, where
+                    // JavaSourceCompiler.generatedSourcesDir writes them.
+                    // Without them the device refuses those classes for
+                    // having no source to show.
+                    File generated = generatedSourcesFor(dir);
+                    if (generated.isDirectory() && !sources.contains(generated)) {
+                        sources.add(generated);
+                    }
                 }
             }
             if (present.isEmpty()) {
@@ -1143,4 +1153,18 @@ public final class DevicePush {
         }
         return sb.length() == 0 ? "(no network address)" : sb.toString();
     }
+
+    /// Where cn1:process-annotations keeps the sources of what it generated
+    /// for a classes directory. build-engine's JavaSourceCompiler.generatedSourcesDir
+    /// writes there; this module cannot depend on it, so both sides are pinned
+    /// to the same layout by tests (DevicePushGeneratedSourcesTest here,
+    /// JavaSourceCompilerGeneratedSourcesTest there).
+    /// Never under generated-sources/cn1-annotations: the stubs goal makes that a
+    /// compile source root, and copies there were compiled a second time.
+    static File generatedSourcesFor(File classDir) {
+        File abs = classDir.getAbsoluteFile();
+        return new File(abs.getParentFile(),
+                "cn1-processor-sources" + File.separator + abs.getName());
+    }
+
 }
