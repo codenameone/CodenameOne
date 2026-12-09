@@ -1,9 +1,0 @@
-# This figure carries material icon glyphs (the toolbar and the panel tabs), and
-# glyph rasterization differs between macOS and Linux for the same bundled font
-# at the same size, exactly as for badge-floating-button. Everything else in it
-# -- the canvas and the filter previews -- is drawn by the pure-Java art
-# renderer and is identical on both. The bounds are the ones measured for that
-# figure: maxMismatchPercent limits how much of the image may change at all,
-# maxChannelDelta caps how far any one pixel may move.
-maxChannelDelta=84
-maxMismatchPercent=0.13
