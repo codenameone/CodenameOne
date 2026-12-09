@@ -25,6 +25,10 @@ package com.codename1.presentation;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Image;
 import com.codename1.ui.chart.Chart;
+import com.codename1.ui.chart.Series;
+import com.codename1.ui.chart.series.BarSeries;
+import com.codename1.ui.chart.series.ErrorBarSeries;
+import com.codename1.ui.chart.series.LineSeries;
 import com.codename1.ui.chart.series.PieSeries;
 import com.codename1.ui.chart.series.ScatterSeries;
 import java.io.ByteArrayInputStream;
@@ -221,5 +225,152 @@ class ChartParityTest extends UITestBase {
         assertEquals(Chart.LEGEND_TOP, moved.getStyle().legendPosition);
         assertFalse(c.equals(c.withStyle(null)));
         assertNull(read(column("", "", "")).getStyle().pointColors);
+    }
+
+    // a bar group on axes 1/2 and a line group on axes 1/3, with value axes 2 and 3
+    private static String combo(String valAx2, String valAx3) {
+        return "<c:plotArea><c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>"
+                + "<c:ser><c:idx val=\"0\"/>" + fill("FF0000") + "<c:val>" + nums(10, 20) + "</c:val></c:ser>"
+                + "<c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart>"
+                + "<c:lineChart><c:grouping val=\"standard\"/>"
+                + "<c:ser><c:idx val=\"1\"/>" + fill("0000FF") + "<c:val>" + nums(1000, 3000) + "</c:val></c:ser>"
+                + "<c:axId val=\"1\"/><c:axId val=\"3\"/></c:lineChart>"
+                + "<c:catAx><c:axId val=\"1\"/></c:catAx>"
+                + "<c:valAx><c:axId val=\"2\"/>" + valAx2 + "</c:valAx>"
+                + "<c:valAx><c:axId val=\"3\"/>" + valAx3 + "</c:valAx></c:plotArea>";
+    }
+
+    @Test
+    void readsComboChartWithSecondaryAxis() throws IOException {
+        ChartElement c = read(combo("", "<c:scaling><c:max val=\"5000\"/></c:scaling>"
+                + "<c:axPos val=\"r\"/>" + title("Revenue")));
+        Chart ch = c.toChart();
+        assertEquals(2, ch.getSeries().size());
+        Series bar = ch.getSeries().get(0);
+        Series line = ch.getSeries().get(1);
+        assertTrue(bar instanceof BarSeries);
+        assertTrue(line instanceof LineSeries, String.valueOf(line));
+        assertFalse(bar.isSecondaryAxis());
+        assertTrue(line.isSecondaryAxis());
+        assertNotNull(ch.getSecondaryYAxis());
+        assertEquals("Revenue", ch.getSecondaryYAxis().getTitle());
+        // the bars still draw against the primary axis (the test graphics draws no lines)
+        assertTrue(count(draw(c), 0xFF0000) > 100);
+    }
+
+    @Test
+    void readsAxisNumberFormatAndMajorUnit() throws IOException {
+        ChartElement c = read(column("<c:axId val=\"1\"/><c:axId val=\"2\"/>",
+                "<c:catAx><c:axId val=\"1\"/></c:catAx><c:valAx><c:axId val=\"2\"/>"
+                + "<c:numFmt formatCode=\"&quot;$&quot;#,##0.00\" sourceLinked=\"0\"/>"
+                + "<c:majorUnit val=\"5\"/></c:valAx>", ""));
+        Chart ch = c.toChart();
+        assertEquals("$1,234.50", ch.getYAxis().format(1234.5, 0));
+        ch.getYAxis().setDataBounds(0, 20);
+        double[] t = ch.getYAxis().ticks(3);
+        assertTrue(t.length >= 4, String.valueOf(t.length));
+        assertEquals(5.0, t[1] - t[0], 1e-9);
+        ChartElement p = read(column("<c:axId val=\"1\"/><c:axId val=\"2\"/>",
+                "<c:catAx><c:axId val=\"1\"/></c:catAx><c:valAx><c:axId val=\"2\"/>"
+                + "<c:numFmt formatCode=\"0%\" sourceLinked=\"0\"/></c:valAx>", ""));
+        assertEquals("25%", p.toChart().getYAxis().format(0.25, 0));
+        assertNull(ChartNumberFormat.parse("General"));
+        assertEquals("12K", ChartNumberFormat.parse("#,##0,\"K\"").format(12345, 0));
+        assertEquals("-3.0 kg", ChartNumberFormat.parse("0.0 \"kg\"").format(-3, 0));
+    }
+
+    @Test
+    void drawsBarPointColors() throws IOException {
+        String dpt = "<c:dPt><c:idx val=\"1\"/>" + fill("00FF00") + "</c:dPt>";
+        String xml = "<c:plotArea><c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>"
+                + "<c:ser><c:idx val=\"0\"/>" + fill("FF0000") + dpt + "<c:val>" + nums(10, 20)
+                + "</c:val></c:ser></c:barChart></c:plotArea>";
+        Image img = draw(read(xml));
+        assertTrue(count(img, 0x00FF00) > 100, "the second bar is green");
+        assertTrue(count(img, 0xFF0000) > 100, "the first bar stays red");
+    }
+
+    @Test
+    void readsDataLabelPositionAndCategoryLabels() throws IOException {
+        String lbl = "<c:dLbls><c:dLblPos val=\"inEnd\"/><c:showVal val=\"1\"/>"
+                + "<c:showCatName val=\"1\"/></c:dLbls>";
+        String xml = "<c:plotArea><c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>"
+                + "<c:ser><c:idx val=\"0\"/>" + fill("FF0000") + lbl
+                + "<c:cat><c:strRef><c:strCache><c:ptCount val=\"2\"/><c:pt idx=\"0\"><c:v>North</c:v></c:pt>"
+                + "<c:pt idx=\"1\"><c:v>South</c:v></c:pt></c:strCache></c:strRef></c:cat>"
+                + "<c:val>" + nums(10, 20) + "</c:val></c:ser></c:barChart></c:plotArea>";
+        Series s = read(xml).toChart().getSeries().get(0);
+        assertTrue(s instanceof ChartElement.SlideBarSeries);
+        ChartElement.SlideBarSeries b = (ChartElement.SlideBarSeries) s;
+        assertEquals(BarSeries.LABELS_INSIDE, b.getLabelPosition());
+        assertTrue(b.isShowValues());
+        assertEquals("South, 20", b.formatLabel(null, 1, 20));
+        String pie = "<c:plotArea><c:pieChart><c:ser><c:idx val=\"0\"/>"
+                + "<c:dLbls><c:dLblPos val=\"ctr\"/><c:showPercent val=\"1\"/></c:dLbls>"
+                + "<c:val>" + nums(1, 2) + "</c:val></c:ser></c:pieChart></c:plotArea>";
+        PieSeries p = (PieSeries) read(pie).toChart().getSeries().get(0);
+        assertEquals(PieSeries.LABELS_INSIDE, p.getLabelMode());
+    }
+
+    @Test
+    void drawsGradientSeriesFill() throws IOException {
+        String grad = "<c:spPr><a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FF0000\"/></a:gs>"
+                + "<a:gs pos=\"100000\"><a:srgbClr val=\"0000FF\"/></a:gs></a:gsLst>"
+                + "<a:lin ang=\"5400000\"/></a:gradFill></c:spPr>";
+        String xml = "<c:plotArea><c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>"
+                + "<c:ser><c:idx val=\"0\"/>" + grad + "<c:val>" + nums(10, 20)
+                + "</c:val></c:ser></c:barChart></c:plotArea>";
+        ChartElement c = read(xml);
+        BarSeries b = (BarSeries) c.toChart().getSeries().get(0);
+        assertEquals(0xFF0000, b.getColor() & 0xffffff);
+        assertEquals(0x0000FF, b.getGradientColor());
+        // the bars run from red at the top to blue at the base
+        Image img = draw(c);
+        assertTrue(count(img, 0xFF0000) > 10, "red end");
+        assertTrue(count(img, 0x0000FF) > 10, "blue end");
+    }
+
+    @Test
+    void readsTrendlinesAndErrorBars() throws IOException {
+        String extra = "<c:trendline><c:trendlineType val=\"linear\"/></c:trendline>"
+                + "<c:trendline><c:trendlineType val=\"movingAvg\"/><c:period val=\"2\"/></c:trendline>"
+                + "<c:trendline><c:trendlineType val=\"exp\"/></c:trendline>"
+                + "<c:errBars><c:errDir val=\"y\"/><c:errBarType val=\"both\"/>"
+                + "<c:errValType val=\"percentage\"/><c:val val=\"10\"/></c:errBars>";
+        String xml = "<c:plotArea><c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>"
+                + "<c:ser><c:idx val=\"0\"/><c:tx><c:v>S</c:v></c:tx>" + fill("FF0000") + extra
+                + "<c:val>" + nums(1, 3, 2, 4) + "</c:val></c:ser></c:barChart></c:plotArea>";
+        java.util.List<Series> all = read(xml).toChart().getSeries();
+        assertEquals(5, all.size());
+        LineSeries lin = (LineSeries) all.get(1);
+        assertEquals("Linear (S)", lin.getName());
+        assertEquals(1.3, lin.getY(0), 1e-9);
+        assertEquals(3.7, lin.getY(3), 1e-9);
+        LineSeries avg = (LineSeries) all.get(2);
+        assertTrue(Double.isNaN(avg.getY(0)));
+        assertEquals(2.5, avg.getY(2), 1e-9);
+        assertEquals(3.0, avg.getY(3), 1e-9);
+        ErrorBarSeries e = (ErrorBarSeries) all.get(4);
+        assertEquals(0.9, e.getLow(0), 1e-9);
+        assertEquals(4.4, e.getHigh(3), 1e-9);
+        // an exponential fit through an exact doubling series reproduces it
+        String dbl = "<c:plotArea><c:lineChart><c:grouping val=\"standard\"/><c:ser><c:idx val=\"0\"/>"
+                + "<c:trendline><c:trendlineType val=\"exp\"/></c:trendline>"
+                + "<c:val>" + nums(2, 4, 8, 16) + "</c:val></c:ser></c:lineChart></c:plotArea>";
+        LineSeries ex = (LineSeries) read(dbl).toChart().getSeries().get(1);
+        assertEquals(16, ex.getY(3), 1e-6);
+        assertEquals(2, ex.getY(0), 1e-6);
+    }
+
+    @Test
+    void readsExplodedPieSlices() throws IOException {
+        String xml = "<c:plotArea><c:pieChart><c:ser><c:idx val=\"0\"/><c:explosion val=\"10\"/>"
+                + "<c:dPt><c:idx val=\"2\"/><c:explosion val=\"40\"/></c:dPt>"
+                + "<c:val>" + nums(1, 2, 3) + "</c:val></c:ser></c:pieChart></c:plotArea>";
+        PieSeries p = (PieSeries) read(xml).toChart().getSeries().get(0);
+        assertEquals(0.1f, p.getExplosion(0), 1e-6);
+        assertEquals(0.1f, p.getExplosion(1), 1e-6);
+        assertEquals(0.4f, p.getExplosion(2), 1e-6);
+        assertEquals(0f, p.getExplosion(3), 1e-6);
     }
 }

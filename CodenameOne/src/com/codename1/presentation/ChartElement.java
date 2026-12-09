@@ -24,11 +24,13 @@ package com.codename1.presentation;
 
 import com.codename1.ui.chart.Chart;
 import com.codename1.ui.chart.Chart3DPainter;
+import com.codename1.ui.chart.ChartContext;
 import com.codename1.ui.chart.View3D;
 import com.codename1.ui.chart.axis.Axis;
 import com.codename1.ui.chart.axis.CategoryAxis;
 import com.codename1.ui.chart.axis.NumberAxis;
 import com.codename1.ui.chart.series.BarSeries;
+import com.codename1.ui.chart.series.ErrorBarSeries;
 import com.codename1.ui.chart.series.LineSeries;
 import com.codename1.ui.chart.series.PieSeries;
 import com.codename1.ui.chart.series.RadarSeries;
@@ -476,6 +478,16 @@ public final class ChartElement extends SlideElement {
                     p.setColors(pc);
                 }
                 p.setShowValues(style.showValues);
+                if (style.explosion != null) {
+                    p.setExplosion(style.explosion);
+                }
+                String lp = style.labelPosition;
+                if ("ctr".equals(lp) || "inEnd".equals(lp) || "inBase".equals(lp)) {
+                    p.setLabelMode(PieSeries.LABELS_INSIDE);
+                } else if ("outEnd".equals(lp) || "bestFit".equals(lp) || style.showCategory) {
+                    // names are drawn only outside the pie
+                    p.setLabelMode(PieSeries.LABELS_OUTSIDE);
+                }
                 c.addSeries(p);
             }
             return c;
@@ -491,7 +503,7 @@ public final class ChartElement extends SlideElement {
         }
         if (SCATTER.equals(kind)) {
             c.setXAxis(new NumberAxis(Axis.BOTTOM));
-            c.setYAxis(new NumberAxis(Axis.LEFT));
+            c.setYAxis(valueAxis(Axis.LEFT, style.primaryAxis));
             axes(c);
             double[] xs = xValues();
             for (int i = 0; i < values.length; i++) {
@@ -506,42 +518,140 @@ public final class ChartElement extends SlideElement {
                 s.setShowValues(style.showValues);
                 color(s, i);
                 c.addSeries(s);
+                extras(c, i, px, px, py, false);
             }
             return c;
         }
         c.setXAxis(new CategoryAxis(Axis.BOTTOM, labels(maxLength())));
-        c.setYAxis(new NumberAxis(Axis.LEFT));
+        c.setYAxis(valueAxis(Axis.LEFT, style.primaryAxis));
         axes(c);
         if (BAR.equals(kind)) {
             c.setRotated(true);
         }
+        boolean[] second = style.secondary;
+        boolean anySecond = false;
+        for (int i = 0; second != null && i < second.length && i < values.length; i++) {
+            anySecond |= second[i];
+        }
+        if (anySecond) {
+            AxisStyle as = style.secondaryAxis;
+            Axis a2 = valueAxis(Axis.RIGHT, as);
+            if (as != null) {
+                if (as.title != null) {
+                    a2.setTitle(as.title);
+                }
+                if (as.min != null || as.max != null) {
+                    a2.setRange(as.min, as.max);
+                }
+            }
+            a2.setGridVisible(false);
+            c.setSecondaryYAxis(a2);
+        }
         double[][] data = percent ? Chart3DPainter.shares(values) : values;
         for (int i = 0; i < data.length; i++) {
-            if (LINE.equals(kind) || AREA.equals(kind)) {
+            String k = kindOf(i);
+            // stacking belongs to the chart's own kind; a combo's other series stand alone
+            boolean stack = stacked && k.equals(kind);
+            com.codename1.ui.chart.Series made;
+            if (LINE.equals(k) || AREA.equals(k)) {
                 LineSeries l = new LineSeries(seriesNames[i]);
                 l.setData(null, data[i]);
-                l.setMarkers(LINE.equals(kind));
-                if (AREA.equals(kind)) {
+                l.setMarkers(LINE.equals(k));
+                if (AREA.equals(k)) {
                     l.setFilled(true);
-                    if (stacked) {
+                    if (stack) {
                         l.setStackGroup("stack");
                     }
                 }
-                color(l, i);
-                l.setShowValues(style.showValues);
-                c.addSeries(l);
+                made = l;
             } else {
-                BarSeries b = new BarSeries(seriesNames[i]);
+                int[][] spc = style.seriesPointColors;
+                int[] pc = spc != null && i < spc.length ? spc[i] : null;
+                BarSeries b = pc != null || style.showCategory
+                        ? new SlideBarSeries(seriesNames[i], pc,
+                        style.showCategory ? labels(data[i].length) : null, style.showValues)
+                        : new BarSeries(seriesNames[i]);
+                int[] ge = style.gradientEnds;
+                if (ge != null && i < ge.length && ge[i] >= 0) {
+                    b.setGradientColor(ge[i]);
+                }
+                int lp = labelPlace();
+                if (lp >= 0) {
+                    b.setLabelPosition(lp);
+                }
                 b.setData(null, data[i]);
-                if (stacked) {
+                if (stack) {
                     b.setStackGroup("stack");
                 }
-                color(b, i);
-                b.setShowValues(style.showValues);
-                c.addSeries(b);
+                made = b;
             }
+            color(made, i);
+            made.setShowValues(style.showValues || style.showCategory && made instanceof BarSeries);
+            if (anySecond && i < second.length && second[i]) {
+                made.setSecondaryAxis(true);
+            }
+            c.addSeries(made);
+            boolean sec = anySecond && i < second.length && second[i];
+            double[] xs = new double[data[i].length];
+            for (int j = 0; j < xs.length; j++) {
+                // Office fits a category chart's trendline against 1, 2, 3...
+                xs[j] = j + 1;
+            }
+            extras(c, i, xs, null, data[i], sec);
         }
         return c;
+    }
+
+    // the trendlines and error bars of series `i`, plotted at `px` (null for 0, 1, 2...)
+    // and fitted against `fitX`
+    private void extras(Chart c, int i, double[] fitX, double[] px, double[] y,
+            boolean secondaryAxis) {
+        ChartTrends.Trend[][] tr = style.trends;
+        if (tr != null && i < tr.length && tr[i] != null) {
+            for (ChartTrends.Trend t : tr[i]) {
+                LineSeries l = new LineSeries(t.label(seriesNames[i]));
+                l.setData(px, ChartTrends.fit(t, fitX, y));
+                l.setMarkers(false);
+                color(l, i);
+                l.setSecondaryAxis(secondaryAxis);
+                c.addSeries(l);
+            }
+        }
+        ChartTrends.ErrorBars[] eb = style.errorBars;
+        if (eb != null && i < eb.length && eb[i] != null) {
+            double[][] lh = eb[i].bounds(y);
+            ErrorBarSeries e = new ErrorBarSeries(seriesNames[i]);
+            e.setIntervals(px, y, lh[0], lh[1]);
+            e.setMarkers(false);
+            e.setSecondaryAxis(secondaryAxis);
+            c.addSeries(e);
+        }
+    }
+
+    // a bar's value label place from the file's c:dLblPos, or -1 for the default
+    private int labelPlace() {
+        String p = style.labelPosition;
+        if ("ctr".equals(p) || "inEnd".equals(p) || "inBase".equals(p)) {
+            return BarSeries.LABELS_INSIDE;
+        }
+        return "outEnd".equals(p) ? BarSeries.LABELS_OUTSIDE : -1;
+    }
+
+    // the kind series `i` is drawn as: its own in a combo chart, else the chart's
+    private String kindOf(int i) {
+        String[] k = style.seriesKinds;
+        return k != null && i < k.length && k[i] != null ? k[i] : kind;
+    }
+
+    // a value axis carrying the major unit and number format a file gave it
+    private static Axis valueAxis(int position, AxisStyle as) {
+        Axis a = as != null && as.majorUnit != null
+                ? new UnitAxis(position, as.majorUnit.doubleValue()) : new NumberAxis(position);
+        ChartNumberFormat f = as == null ? null : ChartNumberFormat.parse(as.format);
+        if (f != null) {
+            a.setFormatter(f);
+        }
+        return a;
     }
 
     // the axis titles, scale and grid a file gave the chart
@@ -665,9 +775,43 @@ public final class ChartElement extends SlideElement {
         /// One row of bubble sizes per series, or null.
         final double[][] bubbleSizes;
 
+        /// Per series, the series' own kind in a combo chart, or null for the chart's kind.
+        final String[] seriesKinds;
+        /// Per series, true when it is plotted against the secondary value axis.
+        final boolean[] secondary;
+        /// The primary value axis' number format and major unit, or null.
+        final AxisStyle primaryAxis;
+        /// The secondary value axis of a combo chart, or null.
+        final AxisStyle secondaryAxis;
+        /// Per series, one 0xRRGGBB per point, or -1 for the series color.
+        final int[][] seriesPointColors;
+        /// The data labels' place, as a `c:dLblPos` value such as `inEnd` or `outEnd`, or null.
+        final String labelPosition;
+        /// Whether data labels name their category.
+        final boolean showCategory;
+        /// Per series, the 0xRRGGBB a gradient fill ends at, or -1 for a flat fill.
+        final int[] gradientEnds;
+        /// Per series, its trendlines, or null.
+        final ChartTrends.Trend[][] trends;
+        /// Per series, its value error bars, or null.
+        final ChartTrends.ErrorBars[] errorBars;
+        /// One share of the radius per pie slice it is pulled out by, or null.
+        final float[] explosion;
+
         Style(int legendPosition, boolean showValues, Double min, Double max,
                 String categoryTitle, String valueTitle, Boolean grid, int[] pointColors,
                 double[][] bubbleSizes) {
+            this(legendPosition, showValues, min, max, categoryTitle, valueTitle, grid,
+                    pointColors, bubbleSizes, null, null, null, null, null, null, false, null, null, null, null);
+        }
+
+        Style(int legendPosition, boolean showValues, Double min, Double max,
+                String categoryTitle, String valueTitle, Boolean grid, int[] pointColors,
+                double[][] bubbleSizes, String[] seriesKinds, boolean[] secondary,
+                AxisStyle primaryAxis, AxisStyle secondaryAxis, int[][] seriesPointColors,
+                String labelPosition, boolean showCategory, int[] gradientEnds,
+                ChartTrends.Trend[][] trends, ChartTrends.ErrorBars[] errorBars,
+                float[] explosion) {
             this.legendPosition = legendPosition;
             this.showValues = showValues;
             this.min = min;
@@ -677,6 +821,17 @@ public final class ChartElement extends SlideElement {
             this.grid = grid;
             this.pointColors = pointColors;
             this.bubbleSizes = bubbleSizes;
+            this.seriesKinds = seriesKinds;
+            this.secondary = secondary;
+            this.primaryAxis = primaryAxis;
+            this.secondaryAxis = secondaryAxis;
+            this.seriesPointColors = seriesPointColors;
+            this.labelPosition = labelPosition;
+            this.showCategory = showCategory;
+            this.gradientEnds = gradientEnds;
+            this.trends = trends;
+            this.errorBars = errorBars;
+            this.explosion = explosion;
         }
 
         @Override
@@ -689,7 +844,16 @@ public final class ChartElement extends SlideElement {
                     && same(min, t.min) && same(max, t.max)
                     && same(categoryTitle, t.categoryTitle) && same(valueTitle, t.valueTitle)
                     && same(grid, t.grid) && java.util.Arrays.equals(pointColors, t.pointColors)
-                    && java.util.Arrays.deepEquals(bubbleSizes, t.bubbleSizes);
+                    && java.util.Arrays.deepEquals(bubbleSizes, t.bubbleSizes)
+                    && java.util.Arrays.equals(seriesKinds, t.seriesKinds)
+                    && java.util.Arrays.equals(secondary, t.secondary)
+                    && same(primaryAxis, t.primaryAxis) && same(secondaryAxis, t.secondaryAxis)
+                    && java.util.Arrays.deepEquals(seriesPointColors, t.seriesPointColors)
+                    && same(labelPosition, t.labelPosition) && showCategory == t.showCategory
+                    && java.util.Arrays.equals(gradientEnds, t.gradientEnds)
+                    && java.util.Arrays.deepEquals(trends, t.trends)
+                    && java.util.Arrays.equals(errorBars, t.errorBars)
+                    && java.util.Arrays.equals(explosion, t.explosion);
         }
 
         @Override
@@ -697,8 +861,104 @@ public final class ChartElement extends SlideElement {
             return legendPosition * 31 + (showValues ? 1 : 0);
         }
 
-        private static boolean same(Object a, Object b) {
+        static boolean same(Object a, Object b) {
             return a == null ? b == null : a.equals(b);
+        }
+    }
+
+    /// A value axis' scale and labels as a file gave them. Immutable; null fields mean the
+    /// chart library's default.
+    static final class AxisStyle {
+        final Double min;
+        final Double max;
+        /// The distance between major ticks.
+        final Double majorUnit;
+        /// The spreadsheet number format of the labels.
+        final String format;
+        final String title;
+
+        AxisStyle(Double min, Double max, Double majorUnit, String format, String title) {
+            this.min = min;
+            this.max = max;
+            this.majorUnit = majorUnit;
+            this.format = format;
+            this.title = title;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (!(o instanceof AxisStyle)) {
+                return false;
+            }
+            AxisStyle t = (AxisStyle) o;
+            return Style.same(min, t.min) && Style.same(max, t.max)
+                    && Style.same(majorUnit, t.majorUnit) && Style.same(format, t.format)
+                    && Style.same(title, t.title);
+        }
+
+        @Override
+        public int hashCode() {
+            return format == null ? 0 : format.hashCode();
+        }
+    }
+
+    // a value axis with the major unit a file set, when it gives a sane number of ticks
+    static final class UnitAxis extends NumberAxis {
+        private final double unit;
+
+        UnitAxis(int position, double unit) {
+            super(position);
+            this.unit = unit;
+        }
+
+        @Override
+        public double[] ticks(int maxCount) {
+            double lo = getVisibleMin();
+            double hi = getVisibleMax();
+            if (!(unit > 0) || !(hi >= lo) || (hi - lo) / unit > 200) { //NOPMD LogicInversion - NaN must fall back too
+                return super.ticks(maxCount);
+            }
+            double first = Math.ceil(lo / unit - 1e-9) * unit;
+            int n = (int) Math.floor((hi - first) / unit + 1e-9) + 1;
+            if (n < 1) {
+                return super.ticks(maxCount);
+            }
+            double[] t = new double[n];
+            for (int i = 0; i < n; i++) {
+                t[i] = first + i * unit;
+            }
+            return t;
+        }
+    }
+
+    // a bar series whose points may each carry their own color, and whose value labels may
+    // name their category
+    static final class SlideBarSeries extends BarSeries {
+        private final int[] pointColors;
+        private final String[] categoryNames;
+        private final boolean withValue;
+
+        SlideBarSeries(String name, int[] pointColors, String[] categoryNames,
+                boolean withValue) {
+            super(name);
+            this.pointColors = pointColors;
+            this.categoryNames = categoryNames;
+            this.withValue = withValue;
+        }
+
+        @Override
+        protected int colorAt(ChartContext ctx, int i) {
+            return pointColors != null && i >= 0 && i < pointColors.length && pointColors[i] >= 0
+                    ? pointColors[i] : getColor();
+        }
+
+        @Override
+        protected String formatLabel(ChartContext ctx, int i, double value) {
+            String v = formatValue(ctx, value);
+            if (categoryNames == null || i < 0 || i >= categoryNames.length) {
+                return v;
+            }
+            return withValue ? categoryNames[i] + ", " + v : categoryNames[i];
         }
     }
 
