@@ -147,7 +147,7 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor {
         accepted.clear();
         repositories.clear();
         javaMigrations.clear();
-        try { dependencyOverlays=OrmEnhancer.prepare(ctx); }
+        if (!analysisOnly) try { dependencyOverlays=OrmEnhancer.prepare(ctx); }
         catch(IOException error) { throw new ProcessingException("Could not refresh enhanced dependencies",error); }
         if (forcedFlavour != null) {
             backend = forcedFlavour.booleanValue();
@@ -885,6 +885,63 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor {
     @Override
     public void finish(ProcessorContext ctx) throws ProcessingException {
         removeStaleRepositories(ctx);
+        resolveAndValidate(ctx);
+        if (ctx.hasErrors()) return;
+        generate(ctx);
+    }
+
+    /// Set by [#analyze]: the pass reads and validates, and touches nothing on
+    /// disk -- no stale overlay or repository is removed, nothing is generated.
+    private boolean analysisOnly;
+
+    /// Runs the whole mapping pass over `ctx`'s class index the way the build
+    /// does, without writing anything, and answers what it decided.
+    ///
+    /// This is what the database studio (`codenameone-db-model`) reads, so the
+    /// tool and the build share ONE interpretation of the annotations: a second
+    /// reader would drift, and an agent told "the mapping is valid" by the tool
+    /// would then meet a build that disagrees. Every error the build would
+    /// raise is in `ctx.getErrors()` afterwards, repository query errors
+    /// included.
+    public OrmMappingSnapshot analyze(ProcessorContext ctx, boolean serverSide) throws ProcessingException {
+        analysisOnly = true;
+        try {
+            setBackendFlavour(serverSide);
+            start(ctx);
+            for (AnnotatedClass cls : ctx.getClassIndex().values()) {
+                boolean relevant = false;
+                for (String descriptor : DESCRIPTORS) {
+                    if (cls.getClassAnnotation(descriptor) != null) { relevant = true; break; }
+                }
+                if (!relevant) {
+                    for (MethodInfo method : cls.getMethods()) {
+                        for (String annotation : REPOSITORY_METHOD_ANNOTATIONS) {
+                            if (method.getAnnotation(RepositoryGenerator.PREFIX + annotation + ";") != null) relevant = true;
+                        }
+                    }
+                }
+                if (relevant) processClass(cls, ctx);
+            }
+            resolveAndValidate(ctx);
+            List<String[]> queries = new ArrayList<String[]>();
+            for (AnnotatedClass repository : repositories) {
+                List<String[]> statements = new ArrayList<String[]>();
+                try {
+                    RepositoryGenerator.generate(repository, accepted, statements);
+                } catch (IllegalArgumentException error) {
+                    ctx.error(repository.getBinaryName() + ": " + error.getMessage());
+                }
+                for (String[] statement : statements) {
+                    queries.add(new String[]{repository.getBinaryName(), statement[0], statement[1]});
+                }
+            }
+            return OrmMappingSnapshot.of(accepted.values(), backend, queries);
+        } finally {
+            analysisOnly = false;
+        }
+    }
+
+    private void resolveAndValidate(ProcessorContext ctx) throws ProcessingException {
         {
             // BEFORE the emptiness check, because the entities need not be in
             // this module at all. An entity is the one class both halves of an
@@ -966,7 +1023,9 @@ public final class OrmAnnotationProcessor extends AbstractAnnotationProcessor {
             if(schemaTables.containsKey(name) || schemaIndexes.containsKey(name) || "cn1_orm_sequences".equals(name))
                 ctx.error("Sequence name conflicts with schema object: "+entity.generator);
         }
-        if (ctx.hasErrors()) return;
+    }
+
+    private void generate(ProcessorContext ctx) throws ProcessingException {
         // The migration scripts ride the same bootstrap the daos do: it is the one
         // generated class every build path already knows how to find and invoke, so
         // a project with scripts and no entity still gets one.

@@ -1,0 +1,216 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.tools.dbmodel;
+
+import com.codename1.maven.annotations.JavaSourceCompiler;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+/// Each rule is shown firing on a mapping that has the problem, and the whole
+/// analysis is shown to be deterministic.
+class DbModelTest {
+    @TempDir
+    Path tmp;
+
+    private static final String IMPORTS = "import com.codename1.annotations.*; import com.codename1.annotations.db.*; ";
+
+    private File compile(Map<String, String> sources) throws Exception {
+        File classes = Files.createTempDirectory(tmp, "classes").toFile();
+        File core = new File(com.codename1.annotations.Entity.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        JavaSourceCompiler.compile(sources, classes, Collections.singletonList(core));
+        return classes;
+    }
+
+    private DbModel analyze(File classes, String dialects, String url) throws Exception {
+        DbModelCLI.Options o = new DbModelCLI.Options();
+        o.classes = classes;
+        o.classpath.add(classes.getPath());
+        o.flavour = "client";
+        o.dialects = dialects;
+        o.url = url;
+        return DbModelCLI.analyze(o);
+    }
+
+    private static List<String> rules(DbModel model) {
+        List<String> out = new ArrayList<String>();
+        for (Finding f : model.getFindings()) {
+            out.add(f.rule + " " + f.subject);
+        }
+        return out;
+    }
+
+    private static void assertRule(DbModel model, String rule, String subjectPart) {
+        for (Finding f : model.getFindings()) {
+            if (f.rule.equals(rule) && f.subject.contains(subjectPart)) {
+                return;
+            }
+        }
+        fail(rule + " on " + subjectPart + " not found in " + rules(model));
+    }
+
+    private static void assertNoRule(DbModel model, String rule) {
+        for (Finding f : model.getFindings()) {
+            assertFalse(f.rule.equals(rule), "unexpected " + f.rule + " " + f.subject + ": " + f.message);
+        }
+    }
+
+    private Map<String, String> shop() {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("shop.Customer", "package shop; " + IMPORTS + "@Entity public class Customer { @Id public long id; public String name; "
+                + "@OneToMany(mappedBy=\"customer\", fetch=FetchType.EAGER) public java.util.List<Order> orders; }");
+        s.put("shop.Order", "package shop; " + IMPORTS + "@Entity(table=\"orders\") public class Order { @Id public long id; "
+                + "@ManyToOne public Customer customer; public double total; public String note; public byte[] receipt; public int user; }");
+        s.put("shop.Orders", "package shop; import com.codename1.orm.repository.*; import java.util.List; "
+                + "@Repository(entity=Order.class,key=Long.class) public interface Orders extends CrudRepository<Order,Long> { "
+                + "List<Order> findByNote(String note); }");
+        return s;
+    }
+
+    @Test
+    void mappingRulesFire() throws Exception {
+        DbModel model = analyze(compile(shop()), null, null);
+        assertRule(model, "ORM-EAGER-COLLECTION", "shop.Customer.orders");
+        assertRule(model, "ORM-UNORDERED-LIST", "shop.Customer.orders");
+        assertRule(model, "PERF-BLOB-IN-ENTITY", "shop.Order.receipt");
+        assertRule(model, "PERF-QUERY-UNINDEXED", "shop.Orders.findByNote");
+        assertRule(model, "XDB-EMPTY-STRING-NULL", "shop.Order.note");
+        assertRule(model, "XDB-RESERVED-WORD", "table:orders.user");
+        assertNoRule(model, "ORM-BUILD");
+    }
+
+    @Test
+    void engineScopedRulesFollowTheTargets() throws Exception {
+        DbModel model = analyze(compile(shop()), "sqlite,postgresql", null);
+        assertNoRule(model, "XDB-EMPTY-STRING-NULL");
+    }
+
+    @Test
+    void buildErrorsAreFindings() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("bad.NoId", "package bad; " + IMPORTS + "@Entity public class NoId { public String name; }");
+        DbModel model = analyze(compile(s), null, null);
+        assertRule(model, "ORM-BUILD", "build");
+        assertEquals(Finding.Severity.ERROR, model.worst());
+    }
+
+    @Test
+    void requiredCycleOnImmediateKeyEngines() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("cyc.A", "package cyc; " + IMPORTS + "@Entity public class A { @Id public long id; @ManyToOne(optional=false) public B b; }");
+        s.put("cyc.B", "package cyc; " + IMPORTS + "@Entity public class B { @Id public long id; @ManyToOne(optional=false) public A a; }");
+        DbModel model = analyze(compile(s), "mysql", null);
+        boolean seen = false;
+        for (Finding f : model.getFindings()) {
+            seen |= f.rule.equals("XDB-REQUIRED-CYCLE") || f.rule.equals("ORM-BUILD") && f.message.toLowerCase().contains("cycle");
+        }
+        assertTrue(seen, "a required cycle is reported: " + rules(model));
+    }
+
+    @Test
+    void identifierTooLongForPostgres() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        String longName = "a_table_name_that_is_far_too_long_for_postgresql_to_accept_as_is_x";
+        s.put("lng.L", "package lng; " + IMPORTS + "@Entity(table=\"" + longName + "\") public class L { @Id public long id; }");
+        DbModel model = analyze(compile(s), "postgresql", null);
+        boolean seen = false;
+        for (Finding f : model.getFindings()) {
+            seen |= f.rule.equals("XDB-IDENTIFIER-LENGTH") || f.rule.equals("ORM-BUILD");
+        }
+        assertTrue(seen, rules(model).toString());
+    }
+
+    @Test
+    void comparesWithALiveDatabase() throws Exception {
+        File db = tmp.resolve("shop.db").toFile();
+        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + db); Statement st = c.createStatement()) {
+            st.execute("CREATE TABLE customer (id INTEGER PRIMARY KEY, name TEXT, legacy_code TEXT NOT NULL)");
+            st.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, customer INTEGER, total REAL NOT NULL)");
+            st.execute("CREATE TABLE audit (id INTEGER PRIMARY KEY)");
+        }
+        DbModel model = analyze(compile(shop()), null, "jdbc:sqlite:" + db);
+        assertRule(model, "MAP-COLUMN-MISSING", "table:orders.note");
+        assertRule(model, "MAP-UNMAPPED-REQUIRED-COLUMN", ".legacy_code");
+        assertNoRule(model, "MAP-NULLABLE-FIELD");
+        assertRule(model, "MAP-UNMAPPED-TABLE", "table:audit");
+        assertRule(model, "MAP-FOREIGN-KEY-MISSING", "table:orders");
+        assertRule(model, "PERF-FOREIGN-KEY-UNINDEXED", "table:orders");
+    }
+
+    @Test
+    void sameInputSameBytes() throws Exception {
+        File classes = compile(shop());
+        String a = analyze(classes, null, null).toJson();
+        String b = analyze(classes, null, null).toJson();
+        assertEquals(a, b);
+        assertTrue(a.startsWith("{\"summary\":"));
+    }
+
+    @Test
+    void everyEmittedRuleIsInTheCatalog() throws Exception {
+        for (Finding f : analyze(compile(shop()), null, null).getFindings()) {
+            assertNotNull(Rules.severity(f.rule));
+        }
+    }
+
+    @Test
+    void cliFailsOnErrors() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("bad.NoId", "package bad; " + IMPORTS + "@Entity public class NoId { public String name; }");
+        File classes = compile(s);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int status = DbModelCLI.run(new String[]{"findings", "--classes", classes.getPath(), "--flavour", "client"},
+                new PrintStream(out, true, "UTF-8"), System.err);
+        assertEquals(1, status);
+        assertTrue(new String(out.toByteArray(), StandardCharsets.UTF_8).contains("ORM-BUILD"));
+        assertEquals(2, DbModelCLI.run(new String[]{"analyze", "--bogus", "x"}, System.out, new PrintStream(new ByteArrayOutputStream())));
+    }
+
+    @Test
+    void readOnlyGuard() {
+        assertTrue(SchemaReader.isReadOnly("select * from t"));
+        assertTrue(SchemaReader.isReadOnly("  WITH x AS (select 1) select * from x;"));
+        assertFalse(SchemaReader.isReadOnly("delete from t"));
+        assertFalse(SchemaReader.isReadOnly("select 1; drop table t"));
+        assertFalse(SchemaReader.isReadOnly("pragma foreign_keys = off"));
+    }
+}
