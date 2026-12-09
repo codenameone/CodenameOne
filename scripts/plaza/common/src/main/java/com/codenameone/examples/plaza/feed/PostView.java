@@ -403,10 +403,13 @@ public final class PostView extends Container {
         PostCache.optimistic(id, kind, on);
         bar();
         Api.post().react(id, new ReactDto(kind, on), Net.to(counts -> {
+            PostCache.answered(id);
             PostCache.put(counts);
             bar();
         }, (status, message) -> {
+            PostCache.answered(id);
             PostCache.optimistic(id, kind, !on);
+            PostCache.answered(id);
             bar();
             Ui.fail(status, message);
         }));

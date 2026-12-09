@@ -164,14 +164,20 @@ public class ReportQueue {
                 setComment(id, Access.HIDDEN, Access.LIVE, 1);
             }
         }
+        // A hidden target keeps its reports open, so it stays in the queue,
+        // marked hidden, where a moderator can still restore it. Restoring or
+        // dismissing is what closes them.
+        boolean close = !"hide".equals(action);
         List<ContentReport> all = reports.findByTargetKindAndTargetId(kind, id);
         int open = 0;
         for (int iter = 0; iter < all.size(); iter++) {
             ContentReport row = all.get(iter);
             if (OPEN.equals(row.getState())) {
                 open++;
-                row.setState(CLOSED);
-                reports.save(row);
+                if (close) {
+                    row.setState(CLOSED);
+                    reports.save(row);
+                }
             }
         }
         moderation.record(author, moderator, action, reason);

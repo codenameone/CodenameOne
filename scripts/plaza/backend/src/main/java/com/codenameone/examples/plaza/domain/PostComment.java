@@ -71,7 +71,8 @@ public class PostComment {
     }
 
     public String getParentId() {
-        return parentId;
+        // Oracle reads a stored "" back as NULL.
+        return parentId == null ? "" : parentId;
     }
 
     public void setParentId(String parentId) {

@@ -22,7 +22,9 @@ import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.MockMvc;
 import com.codename1.backend.test.MockResponse;
+import com.codename1.backend.Json;
 import com.codenameone.examples.plaza.account.Accounts;
+import com.codenameone.examples.plaza.network.Presets;
 import com.codenameone.examples.plaza.web.FeedCaching;
 import org.junit.jupiter.api.Test;
 import java.util.Map;
@@ -56,6 +58,26 @@ class WebPagesTest {
                         .andReturn().getResponse();
     }
 
+    private void network(String preset) throws Exception {
+        Calls.json(mvc, People.asAdmin(Calls.body(post("/api/admin/network"),
+                Json.write(Presets.named(preset))), "web-admin"));
+    }
+
+    @Test
+    void aGroupPostDoesNotBreakTheFeedOnceGroupsAreOff() throws Exception {
+        network("friends");
+        String maker = People.member(accounts, "web-grouper");
+        Map made = Calls.json(mvc, People.asMember(Calls.body(post("/api/groups"),
+                "{\"name\":\"Web club\",\"description\":\"\"}"), maker));
+        Calls.json(mvc, People.asMember(Calls.body(post("/api/posts"),
+                "{\"type\":\"status\",\"text\":\"in the web club\",\"visibility\":\"PUBLIC\","
+                + "\"group\":\"" + made.get("id") + "\"}"), maker));
+        network("microblog");
+        MockResponse feed = page("/web", null);
+        String html = feed.getContentAsString();
+        assertEquals(200, feed.getStatus(), html.substring(0, Math.min(600, html.length())));
+    }
+
     private static String csrf(String html) {
         String marker = "name=\"_csrf\" value=\"";
         int at = html.indexOf(marker);
@@ -68,14 +90,16 @@ class WebPagesTest {
         String who = People.member(accounts, "web-reader");
         publish(who, "Hello from the web feed");
         MockResponse feed = page("/web", null);
-        assertEquals(200, feed.getStatus());
         String html = feed.getContentAsString();
+        assertEquals(200, feed.getStatus(), html.substring(0, Math.min(600, html.length())));
         assertTrue(html.contains("Hello from the web feed"), feed.getStatus() + " " + html.substring(0, Math.min(600, html.length())));
         assertTrue(html.contains("/web/theme.css"));
         assertEquals(FeedCaching.HEAD, feed.getHeader("Cache-Control"));
         assertEquals("Cookie, HX-Request", feed.getHeader("Vary"));
         // The same bytes for every visitor: no session, no token, no form.
-        assertNull(feed.getCookie("CN1SESSION"));
+        assertNull(feed.getCookie("CN1SESSION"), () -> "a visitor page made a session; signed-in layout: "
+                + feed.getContentAsString().contains("signout") + ", form: "
+                + feed.getContentAsString().contains("<form"));
         assertTrue(html.indexOf("_csrf") < 0, "a shared page carries a CSRF token");
     }
 

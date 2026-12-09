@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compile and run the real Initializr generator with its shipped resource ZIPs."""
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import subprocess
@@ -242,6 +243,7 @@ with tempfile.TemporaryDirectory(prefix='cn1-generator-') as directory:
         print('Wrote the shipped downloads to', output)
         sys.exit(0)
     maven_settings = zipfile.ZipFile(output / 'INTELLIJ-JAVA_17.zip').read('common/codenameone_settings.properties')
+    launcher_runs = []
     for archive in sorted(output.glob('*.zip')):
         with zipfile.ZipFile(archive) as z:
             assert z.testzip() is None
@@ -273,7 +275,23 @@ with tempfile.TemporaryDirectory(prefix='cn1-generator-') as directory:
         # The launcher's reason table once, on the default download; the rest of
         # the launcher checks on every archive.
         reasons = ['--reasons'] if archive.name == 'INTELLIJ-JAVA_17.zip' else []
-        subprocess.run([sys.executable, str(root / 'scripts/test-starter-launchers.py'), str(archive)] + reasons,
-                       check=True)
+        launcher_runs.append([sys.executable, str(root / 'scripts/test-starter-launchers.py'), str(archive)] + reasons)
+
+    # The launcher runs go in parallel. Each is isolated -- its own temporary
+    # project, Maven wrapper cache and recorder port -- and one at a time they
+    # took the macOS job (about 37 s each, over ninety of them) past its hour.
+    def run_launchers(command):
+        result = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return command[2], result.returncode, result.stdout
+
+    failed = []
+    with ThreadPoolExecutor(max_workers=max(1, min(4, os.cpu_count() or 1))) as pool:
+        for archive_path, code, out in pool.map(run_launchers, launcher_runs):
+            print('=== ' + Path(archive_path).name + (' FAILED' if code else ''), flush=True)
+            sys.stdout.write(out)
+            if code:
+                failed.append(Path(archive_path).name)
+    if failed:
+        sys.exit('FAIL: launcher checks failed for ' + ', '.join(failed))
     print('PASS: real Initializr ZIPs across all IDEs, Java 8/17 Maven, every Maven layout, every Gradle project type '
           'and the full-stack template')

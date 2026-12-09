@@ -42,6 +42,13 @@ public final class PostCache {
     private static final Map<String, CountsDto> COUNTS = new HashMap<String, CountsDto>();
     private static final Set<String> MINE = new HashSet<String>();
     private static final Set<String> SAVED = new HashSet<String>();
+    // When the reader last toggled each post, on a counter, so the answer to a
+    // viewer-state request sent before that toggle cannot undo it.
+    private static final Map<String, Integer> TOGGLED = new HashMap<String, Integer>();
+    private static int clock;
+    // Toggles sent and not yet answered, per post: until the server has the
+    // toggle, any viewer state it sends is older than what is on screen.
+    private static final Map<String, Integer> IN_FLIGHT = new HashMap<String, Integer>();
     private static final Set<String> DEAD = new HashSet<String>();
 
     private PostCache() {
@@ -103,6 +110,9 @@ public final class PostCache {
 
     /// Applies a toggle at once, before the server has answered.
     public static void optimistic(String id, String kind, boolean on) {
+        TOGGLED.put(id, Integer.valueOf(++clock));
+        Integer flying = IN_FLIGHT.get(id);
+        IN_FLIGHT.put(id, Integer.valueOf(flying == null ? 1 : flying.intValue() + 1));
         if ("save".equals(kind)) {
             if (on) {
                 SAVED.add(id);
@@ -117,6 +127,16 @@ public final class PostCache {
         }
         if (on) {
             MINE.add(id + ":" + kind);
+        }
+    }
+
+    /// The server answered a toggle `optimistic` applied, either way.
+    public static void answered(String id) {
+        Integer flying = IN_FLIGHT.get(id);
+        if (flying == null || flying.intValue() <= 1) {
+            IN_FLIGHT.remove(id);
+        } else {
+            IN_FLIGHT.put(id, Integer.valueOf(flying.intValue() - 1));
         }
     }
 
@@ -201,8 +221,9 @@ public final class PostCache {
             finish.run();
         }));
         pending[0]++;
+        final int asked = clock;
         Api.feed().mine(joined, Net.to(state -> {
-            remember(all, state);
+            remember(all, state, asked);
             finish.run();
         }, (status, message) -> {
             oneFailure.failed(status, message);
@@ -211,8 +232,15 @@ public final class PostCache {
         finish.run();
     }
 
-    private static void remember(Set<String> ids, ViewerStateDto state) {
+    private static void remember(Set<String> ids, ViewerStateDto state, int asked) {
+        Set<String> settled = new HashSet<String>();
         for (String id : ids) {
+            Integer toggled = TOGGLED.get(id);
+            if ((toggled != null && toggled.intValue() > asked) || IN_FLIGHT.containsKey(id)) {
+                // Toggled after this was asked: the toggle's own answer is newer.
+                continue;
+            }
+            settled.add(id);
             String old = reaction(id);
             if (old != null) {
                 MINE.remove(id + ":" + old);
@@ -223,10 +251,19 @@ public final class PostCache {
             return;
         }
         if (state.reactions() != null) {
-            MINE.addAll(state.reactions());
+            for (String entry : state.reactions()) {
+                int colon = entry.indexOf(':');
+                if (colon > 0 && settled.contains(entry.substring(0, colon))) {
+                    MINE.add(entry);
+                }
+            }
         }
         if (state.saved() != null) {
-            SAVED.addAll(state.saved());
+            for (String id : state.saved()) {
+                if (settled.contains(id)) {
+                    SAVED.add(id);
+                }
+            }
         }
     }
 

@@ -94,16 +94,16 @@ CREATE INDEX follow_followee_state ON follow (followee, state);
 CREATE INDEX follow_follower_state ON follow (follower, state);
 
 -- A post fanned out into one member's home feed. The id is username:postId.
-CREATE TABLE inbox (
+CREATE TABLE inbox_entry (
     id VARCHAR(400) NOT NULL PRIMARY KEY,
     username VARCHAR(190) NOT NULL,
     post_id VARCHAR(32) NOT NULL,
     author VARCHAR(190) NOT NULL,
     created_at BIGINT NOT NULL
 );
-CREATE INDEX inbox_username_post_id ON inbox (username, post_id);
-CREATE INDEX inbox_author ON inbox (author);
-CREATE INDEX inbox_post_id ON inbox (post_id);
+CREATE INDEX inbox_username_post_id ON inbox_entry (username, post_id);
+CREATE INDEX inbox_author ON inbox_entry (author);
+CREATE INDEX inbox_post_id ON inbox_entry (post_id);
 
 -- A post a member saved. The id is username:postId.
 CREATE TABLE saved_post (

@@ -490,6 +490,11 @@ public class WebPages {
     }
 
     private GroupDto groupOf(String id) throws Exception {
+        // A post made in a group outlives the network turning groups off; it
+        // is then shown without its group rather than failing the whole page.
+        if (!network.current().groups()) {
+            return null;
+        }
         List<GroupDto> all = social.groups(Viewer.name());
         for (int iter = 0; iter < all.size(); iter++) {
             if (all.get(iter).id().equals(id)) {

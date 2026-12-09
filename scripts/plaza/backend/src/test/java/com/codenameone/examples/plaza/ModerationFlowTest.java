@@ -97,7 +97,8 @@ class ModerationFlowTest {
 
         Map hidden = act(mod, "post", id, "hide");
         assertEquals(Boolean.TRUE, hidden.get("hidden"));
-        assertEquals(null, item(mod, id));
+        // Still in the queue, marked hidden, so it can be put back from there.
+        assertEquals(Boolean.TRUE, item(mod, id).get("hidden"));
         String body = text(get("/api/posts?ids=" + id));
         assertTrue(body.contains("\"state\":\"hidden\""), body);
         assertFalse(body.contains("dubious claim"), body);
@@ -107,6 +108,7 @@ class ModerationFlowTest {
 
         Map back = act(mod, "post", id, "restore");
         assertEquals(Boolean.FALSE, back.get("hidden"));
+        assertEquals(null, item(mod, id));
         assertTrue(text(get("/api/posts?ids=" + id)).contains("dubious claim"));
         // What was decided is on the author's record.
         String record = text(People.asAdmin(get("/api/admin/users/" + author), "mod-admin"));

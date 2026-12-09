@@ -353,7 +353,9 @@ public class Feeds {
         List<PostComment> all = new ArrayList<PostComment>();
         String[] states = {Access.LIVE, Access.DELETED, Access.HIDDEN};
         for (int s = 0; s < states.length; s++) {
-            String after = "";
+            // Not "": Oracle stores the empty string as NULL, and "id > NULL" matches nothing.
+            // Every id is 32 hex digits, so each sorts after "0".
+            String after = "0";
             while (all.size() < 5000) {
                 List<PostComment> rows = comments
                         .findTop50ByPostIdAndStateAndIdGreaterThanOrderByIdAsc(id, states[s], after);

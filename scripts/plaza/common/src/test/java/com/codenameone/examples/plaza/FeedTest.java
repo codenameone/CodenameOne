@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.plaza;
 
+import com.codename1.ui.Button;
 import com.codename1.components.SpanLabel;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
@@ -93,11 +94,28 @@ public class FeedTest extends E2e {
         // Open it, and react: the reader's state is what the server then says.
         click("comments-" + id);
         waitForForm("Post");
-        final boolean before = PostCache.reaction(id) != null || PostCache.reacted(id, "like");
-        String kind = has("react-" + id) ? "react-" : "up-";
-        click(kind + id);
-        until(() -> (PostCache.reaction(id) != null || PostCache.reacted(id, "like")) != before, 20000,
-                "the reaction to change");
+        final String kind = has("react-" + id) ? "react-" : "up-";
+        until(() -> has(kind + id), 20000, "the reaction button");
+        // The state is read and the button pressed in one EDT pass: the post's
+        // viewer state may still be arriving, and read apart from the press it
+        // could change in between and make the press look like no change.
+        // Compared as the reaction itself, not as on or off: a like left from
+        // before the network switched to votes is replaced by the vote, which
+        // is a change although a reaction is there before and after.
+        final String[] before = new String[1];
+        onEdt(() -> {
+            before[0] = String.valueOf(PostCache.reaction(id));
+            Button button = (Button) findByName(kind + id);
+            button.pressed();
+            button.released();
+        });
+        try {
+            until(() -> !before[0].equals(String.valueOf(PostCache.reaction(id))),
+                    20000, "the reaction to change");
+        } catch (RuntimeException timedOut) {
+            throw new RuntimeException(timedOut.getMessage() + ": before=" + before[0] + " reaction="
+                    + PostCache.reaction(id) + " button=" + kind + id, timedOut);
+        }
 
         // Answer it, when the network has answers.
         if (Network.comments()) {

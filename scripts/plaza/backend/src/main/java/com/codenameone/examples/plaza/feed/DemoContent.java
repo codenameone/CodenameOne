@@ -43,7 +43,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /// People, follows, groups and posts for a development server, so the feeds
@@ -265,7 +264,7 @@ public class DemoContent {
     }
 
     private String post(String type, int index, String[] row) throws IOException {
-        List<String> tags = new ArrayList<String>(Arrays.asList(row[2].split(",")));
+        List<String> tags = Text.split(row[2]);
         List<String> media = new ArrayList<String>();
         if (row[3].length() > 0) {
             media.add(photo(name(row[0]), row[3]));
@@ -328,7 +327,8 @@ public class DemoContent {
             if (iter % 4 == 3) {
                 continue;
             }
-            String tag = POSTS[iter][2].split(",")[0];
+            List<String> postTags = Text.split(POSTS[iter][2]);
+            String tag = postTags.isEmpty() ? "" : postTags.get(0);
             String[] said = REPLIES.containsKey(tag) ? REPLIES.get(tag) : REPLIES.get("");
             int count = 1 + (iter * 7) % Math.min(4, said.length);
             for (int line = 0; line < count; line++) {

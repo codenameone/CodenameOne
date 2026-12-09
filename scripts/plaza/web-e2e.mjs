@@ -3,7 +3,7 @@
 //   URL=http://localhost:18081/ OUT=target/web-e2e node web-e2e.mjs
 //
 // It checks what a person opening the server's address gets: the app loads from
-// the server, reaches the welcome screen, signs in as the demo rider, lands on
+// the server, reaches the welcome screen, signs in as the demo member, lands on
 // the home screen with its map, and has its live channel open. Then it signs
 // out, signs in as the demo admin and reaches the admin console.
 // run-web-e2e.sh builds everything, starts the server and runs this; see there.
@@ -33,7 +33,7 @@ try {
 
 const url = process.env.URL;
 const out = process.env.OUT || 'target/web-e2e';
-const email = process.env.PLAZA_USER || 'rider@plaza.example';
+const email = process.env.PLAZA_USER || 'member@plaza.example';
 const password = process.env.PLAZA_PASSWORD || 'plaza-demo';
 const admin = process.env.PLAZA_ADMIN || 'admin@plaza.example';
 // A cold runner translates nothing at this point, but it does parse several
