@@ -1237,9 +1237,13 @@ public final class Py {
         if (x == NONE && n instanceof Long) { //NOPMD CompareObjectsWithEquals - identity is meant
             long c = ((Long) n).longValue();
             if (c >= 0 && c <= 16) {
-                int k = (int) c;
-                Object[] r = new Object[k];
-                for (int j = 0; j < k; j++) {
+                Object[] r = new Object[(int) c];
+                // Bounded by r.length, not by c: the translator proves that loop
+                // in range and inlines the store, where any other bound calls
+                // the checked setter for every slot (a fifth of Storage's time).
+                // Not a clone of a prefilled row: clone's bulk barrier takes the
+                // collector's handshake, and Storage ran three times slower.
+                for (int j = 0; j < r.length; j++) {
                     r[j] = x;
                 }
                 return new PyList(r);
@@ -1260,7 +1264,7 @@ public final class Py {
                     // A short list (Storage's `[None] * 4`) is filled in
                     // place: on ParparVM each System.arraycopy is a call
                     // with a class-initialization check, more than the copy.
-                    for (int j = 0; j < (int) c; j++) {
+                    for (int j = 0; j < r.length; j++) {
                         r[j] = x;
                     }
                 } else {
