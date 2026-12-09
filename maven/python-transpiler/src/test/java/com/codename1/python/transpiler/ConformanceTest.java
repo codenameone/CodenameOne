@@ -214,6 +214,18 @@ class ConformanceTest {
                 }
             }
         }
+        if ("field_receiver_call".equals(stem)) {
+            // The receiver read from a field is put in a local and the typed
+            // method called directly behind the patched test.
+            boolean direct = false;
+            for (String v : generated.values()) {
+                direct |= java.util.regex.Pattern.compile("\\(t\\d+\\.cls\\.patched \\? pt_TM_\\w+_run\\(t\\d+\\) : TM_\\w+_run\\(t\\d+\\)\\)")
+                        .matcher(v).find();
+            }
+            if (!direct) {
+                throw new AssertionError("a method called on a field's value went through the bridge");
+            }
+        }
         if ("closure_entry_call".equals(stem)) {
             // The stored closures are entered through the body class test
             // (TypedEmit.throughCall), the fast path the Richards tasks take.

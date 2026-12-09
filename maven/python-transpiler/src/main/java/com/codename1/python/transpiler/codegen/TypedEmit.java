@@ -7739,6 +7739,17 @@ final class TypedEmit {
         return b.toString();
     }
 
+    /// Whether call `c` is the whole value of the statement being lowered:
+    /// an expression statement, a test, a return or a single assignment's
+    /// right-hand side, so nothing of the statement runs before it.
+    private boolean wholeValue(Call c) {
+        return curStmt instanceof ExprStmt && ((ExprStmt) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof If && ((If) curStmt).test == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Return && ((Return) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Assign && ((Assign) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                && ((Assign) curStmt).targets.size() == 1;
+    }
+
     private static boolean plainArgs(String al) {
         return al.isEmpty() || al.matches("[\\w$.\"', -]*") && !al.contains("(");
     }
@@ -10344,6 +10355,21 @@ final class TypedEmit {
                 }
                 if (inl != null) {
                     return inl;
+                }
+                if (gb == null && !plain(recv) && args.isEmpty() && pre != null && condDepth == 0
+                        && wholeValue(c)) {
+                    // A receiver read from a field (Richards'
+                    // `self._current_task.run_task()`): put in a local, so the
+                    // patched test below reads it once and the common path is
+                    // the direct call, not the bridge. Only when the call is
+                    // the statement's whole value and takes no arguments:
+                    // nothing of the statement is then evaluated before the
+                    // receiver, so moving its read ahead changes no order.
+                    String t = fresh();
+                    indent(pre, preInd);
+                    pre.append(jt(r.t.nonNone())).append(' ').append(t).append(" = ").append(recv).append(";\n");
+                    recv = t;
+                    call = result(f, pt + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
                 }
                 if (gb == null && (plain(recv) || plain(r.c) && recv.startsWith("(" + r.c + " != null ? " + r.c + " : Typed.<")) && plainArgs(al)) {
                     // A nullable local's null test (see #nz) is free of
