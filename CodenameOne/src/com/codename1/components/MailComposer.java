@@ -321,7 +321,7 @@ public class MailComposer extends Container {
         if (t.regionMatches(true, 0, "image/", 0, 6)) {
             return FontImage.MATERIAL_IMAGE;
         }
-        if (t.equalsIgnoreCase("application/pdf")) {
+        if ("application/pdf".equalsIgnoreCase(t)) {
             return FontImage.MATERIAL_PICTURE_AS_PDF;
         }
         return FontImage.MATERIAL_INSERT_DRIVE_FILE;

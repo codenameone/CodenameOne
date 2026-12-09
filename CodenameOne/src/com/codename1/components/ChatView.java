@@ -950,21 +950,21 @@ public class ChatView extends Container {
             return alignmentFor(((ChatMessage) e).getRole());
         }
         if (e.getDirection() == Direction.OUTGOING) {
-            return com.codename1.ui.Component.RIGHT;
+            return Component.RIGHT;
         }
         if (e.getDirection() == Direction.SYSTEM) {
-            return com.codename1.ui.Component.CENTER;
+            return Component.CENTER;
         }
-        return com.codename1.ui.Component.LEFT;
+        return Component.LEFT;
     }
 
     private static int alignmentFor(Role role) {
         if (role == Role.USER) {
-            return com.codename1.ui.Component.RIGHT;
+            return Component.RIGHT;
         }
         if (role == Role.SYSTEM) {
-            return com.codename1.ui.Component.CENTER;
+            return Component.CENTER;
         }
-        return com.codename1.ui.Component.LEFT;
+        return Component.LEFT;
     }
 }
