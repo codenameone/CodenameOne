@@ -249,8 +249,8 @@ public class CodenameOneExtension
      * The port Display runs on. {@code JavaSEPort.instance} is whichever port
      * was constructed last, and the javase module's own tests construct
      * several for unit checks, so @LargerText and @Orientation were applied
-     * to a port Display never read (the full module run failed both tests;
-     * either alone passed).
+     * to a port Display never read (the full module run failed both tests
+     * every night in ant.yml).
      */
     private static JavaSEPort displayPort() {
         Object impl = Accessor.getDisplayImplementation();
