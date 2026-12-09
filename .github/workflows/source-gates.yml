@@ -44,6 +44,15 @@ jobs:
         shell: bash
         run: scripts/check-control-characters.py
 
+      # The agent capability index ships raw inside the skill (archetype copy,
+      # Initializr zip, tools/UpdateSkills.java), so it is committed. This fails
+      # when it is stale, when a synonym names an API that does not exist, or
+      # when a query agents would type stops finding its target.
+      - name: Agent capability index is current
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/gen-capability-index.py --check
+
       # The Android port's optional-package excludes live in three files; PR CI
       # builds with Maven only, so an Ant copy left behind breaks the cloud
       # builder at release (7.0.286). See scripts/check-android-port-excludes.py.

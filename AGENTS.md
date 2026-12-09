@@ -9,6 +9,18 @@ candidates for approval; a repository queue entry is not a calendar reservation
 or a new approval. Read `scripts/website/SOCIAL_OPERATIONS.md` before proposing or
 executing Page writes. Keep drafts, approvals and calendar data outside this repo.
 
+## Finding existing functionality
+
+Before writing a new class, helper, component or tool, or reporting that Codename
+One lacks something, grep
+`scripts/initializr/common/src/main/resources/skill/references/capability-index.md`
+for the word you would use and its synonyms from other stacks. It is generated
+from the sources (`scripts/gen-capability-index.py`) and lists every public core
+type, notable methods, every `cn1:` goal and skill tool, with Android / iOS / web /
+Flutter / Swing names. When a search there misses something that exists, add the
+words you tried to `scripts/capability-index/aliases.txt` and regenerate; the
+`source-gates.yml` step fails if the committed index is stale.
+
 ## Scope
 These instructions apply to the entire repository. They are aimed at helping Codex agents build and run the core unit tests that live under `maven/core-unittests`.
 

@@ -71,6 +71,13 @@ kill %1                                           # stop the simulator when done
 - A `backend/` directory, when present, is the app's server:
   `./gradlew :backend:runBackend`. `./gradlew addBackend` creates one.
 
+- **Before concluding Codename One lacks a feature, grep
+  `.agent-skills/codename-one/references/capability-index.md`** for the word you
+  would use and its synonyms from other stacks (`toast|snackbar`,
+  `SharedPreferences|UserDefaults`, `RecyclerView|FlatList`). Every public API,
+  `cn1:` goal and skill tool is one line there, with the names Android, iOS, web,
+  Flutter and Swing developers use for it.
+
 When in doubt, open `.agent-skills/codename-one/SKILL.md` and follow the
 reference table at the bottom.
 

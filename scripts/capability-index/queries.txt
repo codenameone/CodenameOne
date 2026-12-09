@@ -1,0 +1,57 @@
+# Behavioural self-test for the capability index: `search words -> expected target`.
+# Each line is what an agent new to Codename One would grep for; the gate fails
+# unless a line containing the words (case-insensitive) names the target.
+toast -> com.codename1.components.ToastBar
+snackbar -> com.codename1.components.ToastBar
+AlertDialog -> com.codename1.ui.Dialog
+bottom sheet -> com.codename1.ui.Sheet
+spinner -> com.codename1.components.InfiniteProgress
+SharedPreferences -> com.codename1.io.Preferences
+UserDefaults -> com.codename1.io.Preferences
+localStorage -> com.codename1.io.Preferences
+axios -> com.codename1.io.rest.Rest
+Retrofit -> com.codename1.annotations.rest.RestClient
+RecyclerView -> com.codename1.ui.InfiniteContainer
+FlatList -> com.codename1.ui.InfiniteContainer
+pull to refresh -> com.codename1.ui.Component#addPullToRefresh
+WebView -> com.codename1.ui.BrowserComponent
+geolocation -> com.codename1.location.LocationManager
+dropdown -> com.codename1.ui.ComboBox
+date picker -> com.codename1.ui.spinner.Picker
+Keychain -> com.codename1.security.SecureStorage
+Face ID -> com.codename1.security.Biometrics
+deep link -> com.codename1.router.Navigation
+Glide -> com.codename1.ui.URLImage
+FCM -> com.codename1.push.Push
+WorkManager -> com.codename1.background.BackgroundFetch
+swipe to delete -> com.codename1.ui.SwipeableContainer
+hamburger menu -> com.codename1.ui.Toolbar
+bottom navigation -> com.codename1.ui.Tabs
+ZStack -> com.codename1.ui.layouts.LayeredLayout
+LinearLayout -> com.codename1.ui.layouts.BoxLayout
+SQLite -> com.codename1.db.Database
+Hibernate -> com.codename1.orm.EntityManager
+OpenAI -> com.codename1.ai.LlmClient
+QR -> com.codename1.codescan.CodeScanner
+Crashlytics -> com.codename1.crash.CrashProtection
+StoreKit -> com.codename1.payment.Purchase
+JNI -> com.codename1.system.NativeInterface
+Gson -> com.codename1.io.JSONParser
+runOnUiThread -> com.codename1.ui.Display
+setTimeout -> com.codename1.ui.util.UITimer
+accelerometer -> com.codename1.sensors.MotionSensorManager
+start simulator -> cn1:run
+file picker -> com.codename1.io.filechooser.OpenFileRequest
+chart.js -> com.codename1.ui.chart.Chart
+TalkBack -> com.codename1.ui.accessibility.AccessibilityManager
+share sheet -> com.codename1.components.ShareButton
+open url -> com.codename1.ui.CN#execute
+url_launcher -> com.codename1.ui.CN#execute
+long press -> com.codename1.ui.Component#addLongPressListener
+ScrollView -> com.codename1.ui.Container#setScrollableY
+safe area -> com.codename1.ui.Container#setSafeArea
+badge -> com.codename1.ui.Label#setBadgeText
+dark mode -> com.codename1.ui.CN#isDarkMode
+dp to px -> com.codename1.ui.CN#convertToPixels
+keep screen on -> com.codename1.ui.CN#setScreenSaverEnabled
+search bar -> com.codename1.ui.Toolbar#addSearchCommand

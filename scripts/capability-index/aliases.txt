@@ -1,0 +1,427 @@
+# Synonyms for the Codename One capability index (scripts/gen-capability-index.py).
+#
+#   target | alias, alias, ... | optional skill reference | optional purpose
+#
+# target: a public core type (com.codename1...), a public method (Type#method), a package, a cn1: goal, or a
+#   skill tool (tools/X.java). It must exist, or the gate fails.
+# aliases: the words a developer from ANOTHER stack would search for - Android,
+#   iOS/SwiftUI/UIKit, React/web/npm, Flutter, Swing/JavaFX, Spring/JPA - and
+#   plain-English task phrasing. Add one whenever an agent missed something.
+# purpose: only for an entry whose source has no doc comment.
+
+# ---- UI: feedback, dialogs, overlays -------------------------------------------
+com.codename1.components.ToastBar | toast, snackbar, Toast.makeText, status message, notification bar, flash message, alert banner, in-app notification | references/ui-components.md
+com.codename1.ui.Dialog | alert, AlertDialog, UIAlertController, modal, popup, confirm dialog, message box, JOptionPane, showDialog, prompt | references/ui-components.md
+com.codename1.components.InteractionDialog | non-modal dialog, floating panel, popover, tooltip dialog, inline popup | references/ui-components.md
+com.codename1.ui.Sheet | bottom sheet, BottomSheetDialog, action sheet, modal bottom sheet, half sheet, drawer from bottom | references/ui-components.md
+com.codename1.ui.ContextMenu | context menu, right-click menu, long press menu, popup menu, PopupMenu, overflow menu | references/ui-components.md
+com.codename1.ui.TooltipManager | tooltip, hover hint, title attribute, ToolTip
+com.codename1.components.InfiniteProgress | spinner, loading indicator, activity indicator, ProgressBar indeterminate, CircularProgressIndicator, busy indicator, loading overlay, ProgressDialog | references/ui-components.md
+com.codename1.components.Progress | progress dialog, progress bar dialog, download progress
+com.codename1.ui.Slider | progress bar, ProgressBar, SeekBar, range input, volume slider, determinate progress | references/ui-components.md
+com.codename1.components.CircularProgress | circular progress, progress ring, radial progress, donut progress
+com.codename1.components.Skeleton | shimmer, skeleton loader, placeholder loading, content placeholder
+com.codename1.components.EmptyState | empty view, no results view, placeholder screen, zero state
+com.codename1.components.CoachMarks | onboarding tour, walkthrough, feature highlight, showcase view, intro overlay, product tour
+com.codename1.ui.util.GlassTutorial | tutorial overlay, onboarding hints, glass pane hints
+com.codename1.components.Banner | banner, alert strip, info bar, MaterialBanner
+com.codename1.components.Confetti | confetti, celebration animation, particle burst
+
+# ---- UI: buttons, inputs, pickers ---------------------------------------------
+com.codename1.ui.Button | button, UIButton, JButton, ElevatedButton, TextButton, onClick, clickable | references/ui-components.md
+com.codename1.components.FloatingActionButton | FAB, floating action button, speed dial | references/ui-components.md
+com.codename1.components.SplitButton | split button, dropdown button, menu button
+com.codename1.components.MultiButton | list item, ListTile, two-line list row, table view cell, UITableViewCell, row with icon and subtitle | references/ui-components.md
+com.codename1.components.SpanButton | multi-line button, wrapping button text
+com.codename1.components.SpanLabel | multi-line label, wrapping text, TextView, paragraph, Text widget, JTextPane read-only | references/ui-components.md
+com.codename1.ui.Label | label, TextView, UILabel, Text, JLabel, static text, icon with text
+com.codename1.ui.TextField | text input, EditText, UITextField, TextInput, TextFormField, input box, JTextField, edit box | references/ui-components.md
+com.codename1.ui.TextArea | multi-line text input, textarea, UITextView, multiline EditText, JTextArea, memo
+com.codename1.ui.TextComponent | material text field, floating label input, outlined text field, TextInputLayout, form field with label and error | references/ui-components.md
+com.codename1.ui.TextComponentPassword | password field, secure text field, password input with show toggle, JPasswordField
+com.codename1.ui.InputMask | input mask, formatted input, masked text field, phone mask
+com.codename1.components.ClearableTextField | search field with clear button, clearable input, x button text field
+com.codename1.components.OtpField | OTP input, PIN code field, verification code input, one-time code boxes
+com.codename1.components.PhoneNumberField | phone number input, international phone field, tel input
+com.codename1.components.CreditCardField | credit card input, card number field, payment form field
+com.codename1.components.MentionField | @mention input, user tagging field, mentions autocomplete
+com.codename1.ui.AutoCompleteTextField | autocomplete, AutoCompleteTextView, typeahead, combobox with search, suggestions dropdown, datalist | references/ui-components.md
+com.codename1.ui.ComboBox | dropdown, select, Spinner (Android), JComboBox, picker list, DropdownButton, <select> | references/ui-components.md
+com.codename1.ui.spinner.Picker | date picker, time picker, DatePicker, TimePicker, UIDatePicker, wheel picker, showDatePicker, value picker, string picker, duration picker | references/ui-components.md
+com.codename1.ui.spinner.MaterialDatePicker | material date picker, calendar date dialog
+com.codename1.ui.Calendar | calendar view, month view, CalendarView, date grid, JCalendar
+com.codename1.ui.CheckBox | checkbox, UISwitch (as check), Checkbox, JCheckBox, tick box
+com.codename1.ui.RadioButton | radio button, option button, JRadioButton, Radio
+com.codename1.components.Switch | toggle, switch, UISwitch, SwitchCompat, Switch widget, on/off toggle, JToggleButton | references/ui-components.md
+com.codename1.components.OnOffSwitch | legacy toggle switch, on off switch
+com.codename1.components.RangeSlider | range slider, two-thumb slider, RangeSlider, min max slider
+com.codename1.components.RatingBar | rating, star rating, RatingBar, review stars
+com.codename1.components.Stepper | stepper, quantity picker, UIStepper, increment decrement, number spinner
+com.codename1.components.StepFlow | wizard, multi-step form, step indicator, checkout steps, onboarding steps
+com.codename1.components.ColorPicker | color picker, color chooser, JColorChooser, UIColorPickerViewController
+com.codename1.components.CountryPicker | country picker, country selector, country code dropdown
+com.codename1.components.EmojiPicker | emoji picker, emoji keyboard
+com.codename1.components.Chip | chip, tag, pill, badge label, filter chip
+com.codename1.components.ChipInput | tag input, chips input, token field, multi-select tags
+com.codename1.components.SlideToConfirm | slide to unlock, swipe to confirm
+com.codename1.components.SignatureComponent | signature pad, draw signature, sign here, handwriting capture
+com.codename1.ui.ButtonGroup | radio group, RadioGroup, exclusive selection, segmented control group
+
+# ---- UI: containers, navigation, layout ---------------------------------------
+com.codename1.ui.Form | screen, page, Activity, ViewController, UIViewController, Scaffold, route page, JFrame, window content | references/ui-components.md
+com.codename1.ui.Toolbar | app bar, action bar, ActionBar, navigation bar, UINavigationBar, AppBar, title bar, hamburger menu, side menu, drawer, NavigationDrawer, search bar in toolbar | references/ui-components.md
+com.codename1.ui.Tabs | tabs, tab bar, TabLayout, UITabBarController, BottomNavigationView, bottom navigation, TabBar, JTabbedPane, ViewPager | references/ui-components.md
+com.codename1.ui.Container | view group, ViewGroup, UIView container, div, panel, JPanel, Column, Row, Stack, box | references/ui-components.md
+com.codename1.ui.InfiniteContainer | infinite scroll, RecyclerView, lazy list, UITableView, FlatList, ListView.builder, endless list, paginated list, LazyColumn, virtualized list, load more | references/ui-components.md
+com.codename1.components.InfiniteScrollAdapter | infinite scroll adapter, load more on scroll, pagination on scroll
+com.codename1.ui.list.MultiList | list with renderer, ListView, legacy list, adapter list
+com.codename1.ui.List | JList, ListView (legacy), renderer list
+com.codename1.ui.SwipeableContainer | swipe to delete, swipe actions, swipe row, UIContextualAction, Dismissible, slidable list item | references/ui-components.md
+com.codename1.components.SwipeDeck | swipe cards, tinder cards, card stack
+com.codename1.components.Accordion | accordion, expandable section, collapsible panel, ExpansionPanel, disclosure group, details/summary
+com.codename1.components.Carousel | carousel, image slider, ViewPager, PageView, slideshow, gallery swipe
+com.codename1.components.ImageViewer | image viewer, photo gallery, pinch zoom image, swipe between images, lightbox
+com.codename1.components.ZoomContainer | pinch to zoom, zoomable container, InteractiveViewer, scale gesture view
+com.codename1.components.PageIndicator | page dots, page control, UIPageControl, dots indicator
+com.codename1.components.Paginator | pagination control, page numbers, pager
+com.codename1.components.MasterDetail | master detail, split view, UISplitViewController, list-detail layout, two pane
+com.codename1.components.SplitPane | split pane, resizable divider, JSplitPane
+com.codename1.components.StickyHeaderContainer | sticky header, section header, pinned header
+com.codename1.components.Breadcrumbs | breadcrumbs, path navigation
+com.codename1.components.GroupBox | group box, fieldset, titled border panel
+com.codename1.components.Separator | divider, separator, hr, Divider widget
+com.codename1.components.Avatar | avatar, profile picture, user icon, CircleAvatar
+com.codename1.components.ExpandableText | read more, expandable text, show more text
+com.codename1.components.AnimatedNumber | animated counter, count up number
+com.codename1.components.TypewriterLabel | typewriter effect, typing animation text
+com.codename1.components.ActivityTimeline | timeline, activity feed, event history list
+com.codename1.components.FileTree | file browser tree, folder tree
+com.codename1.ui.tree.Tree | tree view, TreeView, JTree, hierarchical list, outline view
+com.codename1.ui.table.Table | table, JTable, grid of cells, HTML table
+com.codename1.ui.table.DataGrid | data grid, spreadsheet grid, sortable filterable table, ag-grid, DataTable, editable grid
+com.codename1.ui.layouts.BorderLayout | border layout, center layout, center a component, ConstraintLayout (simple), dock layout | references/ui-components.md
+com.codename1.ui.layouts.BoxLayout | vertical layout, horizontal layout, LinearLayout, VStack, HStack, Column, Row, flex column, flex row | references/ui-components.md
+com.codename1.ui.layouts.FlowLayout | flow layout, wrap layout, flex-wrap, Wrap widget
+com.codename1.ui.layouts.GridLayout | grid layout, GridView, LazyVGrid, CSS grid (uniform), equal cells
+com.codename1.ui.layouts.LayeredLayout | stack layout, overlay, FrameLayout, ZStack, Stack widget, absolute positioning, position absolute, z-order | references/ui-components.md
+com.codename1.ui.table.TableLayout | table layout, column spans, TableLayout android
+com.codename1.ui.layouts.GridBagLayout | GridBagLayout, constraint grid
+com.codename1.ui.layouts.mig.MigLayout | MigLayout, constraint layout strings
+com.codename1.ui.layouts.MasonryLayout | masonry, staggered grid, pinterest layout, StaggeredGridLayoutManager
+com.codename1.ui.layouts.TextModeLayout | form layout, labels and fields layout
+com.codename1.ui.layouts.FoldLayout | foldable layout, dual screen layout, hinge aware
+com.codename1.ui.Display | screen size, display metrics, DisplayMetrics, UIScreen, device density, callSerially, runOnUiThread, main thread, dispatch_async main, EDT | references/mobile-adaptability.md
+com.codename1.ui.CN | static helpers, convenience methods, isTablet, isPortrait, callSerially, invokeAndBlock, getProperty, execute url, open url | references/mobile-adaptability.md
+com.codename1.ui.SystemBars | status bar color, StatusBar, navigation bar color, edge to edge, safe area insets, notch
+com.codename1.ui.DevicePosture | foldable posture, hinge state, fold state
+com.codename1.router.Navigation | router, navigation stack, Navigator, NavController, react-router, go_router, deep link routing, back stack, push pop screens | references/ui-components.md
+com.codename1.annotations.Route | route annotation, @Route, URL route to screen, deep link mapping
+com.codename1.ui.Command | action, menu item, toolbar action, MenuItem, UIBarButtonItem, Action (Swing)
+
+# ---- UI: graphics, images, animation, style ------------------------------------
+com.codename1.ui.Graphics | canvas, Canvas, draw, CGContext, Graphics2D, CustomPainter, onDraw, paint | references/ui-components.md
+com.codename1.ui.Image | image, bitmap, Bitmap, UIImage, BufferedImage, picture, scale image, resize image
+com.codename1.ui.EncodedImage | encoded image, PNG/JPEG bytes, compressed image, image placeholder
+com.codename1.ui.URLImage | load image from URL, Glide, Picasso, Coil, SDWebImage, Kingfisher, CachedNetworkImage, remote image, lazy image, img src | references/ui-components.md
+com.codename1.ui.FontImage | icon font, material icons, vector icon, icon, Icons.add, SF Symbols, font awesome, glyph icon | references/ui-components.md
+com.codename1.ui.Font | font, typeface, Typeface, UIFont, TextStyle, custom font, ttf
+com.codename1.ui.util.ImageIO | save image, compress jpeg, write png, encode image to file, resize image file
+com.codename1.ui.animations.CommonTransitions | screen transition, slide transition, fade transition, page animation, activity animation, segue
+com.codename1.ui.animations.Motion | animation curve, easing, interpolator, tween, spring animation
+com.codename1.ui.animations.Timeline | animated image, frame animation, timeline
+com.codename1.ui.ComponentSelector | jQuery, $ selector, select components, query components, bulk style
+com.codename1.ui.plaf.Style | style, CSS style, padding, margin, background color, font color, setStyle | references/css.md
+com.codename1.ui.plaf.UIManager | theme, theming, uiid, look and feel, dark mode switch, UIManager | references/css.md
+com.codename1.ui.plaf.RoundRectBorder | rounded corners, border radius, corner radius, shape drawable, cardview
+com.codename1.ui.plaf.RoundBorder | circle border, pill shape, round button
+com.codename1.ui.Haptics | haptic feedback, vibration, vibrate, impact feedback, UIFeedbackGenerator, HapticFeedback
+com.codename1.ui.BrowserComponent | WebView, WKWebView, webview_flutter, embedded browser, iframe, JEditorPane html, render html, javascript bridge | references/ui-components.md
+com.codename1.ui.html.HTMLComponent | lightweight html renderer, html view without webview
+com.codename1.ui.RichTextArea | rich text editor, WYSIWYG, formatted text input, contenteditable
+com.codename1.ui.CodeEditor | code editor, syntax highlighting editor, Monaco, CodeMirror
+com.codename1.ui.ClipboardContent | clipboard, copy paste, ClipboardManager, UIPasteboard, navigator.clipboard
+com.codename1.ui.NativeDragAndDrop | drag and drop between apps, native drag, drop files
+com.codename1.ui.PeerComponent | native view, embed native widget, AndroidView, UiKitView, platform view
+com.codename1.ui.accessibility.AccessibilityManager | accessibility, TalkBack, VoiceOver, screen reader, a11y, contentDescription, accessibilityLabel
+com.codename1.ui.util.UITimer | timer on UI thread, Handler.postDelayed, setTimeout, setInterval, Timer (Swing), periodic UI update
+com.codename1.ui.util.Resources | resource file, theme.res, load theme, l10n bundle, res file
+com.codename1.ui.chart.Chart | chart, graph, plot, MPAndroidChart, Charts (iOS), recharts, chart.js, fl_chart, line chart, bar chart, pie chart, candlestick, heatmap, sankey, treemap
+com.codename1.charts.ChartComponent | legacy chart, achartengine, line chart, bar chart, pie chart
+com.codename1.ui.chart.Sparkline | sparkline, mini chart, inline trend
+com.codename1.ui.scheduler.Scheduler | scheduler, calendar day view, week view, event calendar UI, agenda, fullcalendar
+com.codename1.ui.scheduler.Gantt | gantt chart, project timeline
+com.codename1.ui.kanban.KanbanBoard | kanban board, trello board, task board
+com.codename1.ui.graph.NodeGraph | node editor, flow diagram, node graph, diagram editor, react-flow
+com.codename1.wordprocessing.DocumentEditor | word processor, docx editor, rich document editor
+com.codename1.spreadsheet.Workbook | spreadsheet, excel, xlsx, formulas, workbook
+com.codename1.presentation.Presentation | slides, powerpoint, pptx, slideshow deck
+
+# ---- Data: networking, REST, JSON ---------------------------------------------
+com.codename1.io.rest.Rest | REST client, HTTP GET, HTTP POST, fetch, axios, Retrofit, OkHttp, URLSession, http package, Dio, HttpClient, RestTemplate, WebClient, call an API | references/api-clients.md
+com.codename1.io.ConnectionRequest | HTTP request, HttpURLConnection, low-level networking, download, upload, XMLHttpRequest, request headers
+com.codename1.io.NetworkManager | network queue, connectivity, request threads, global headers, proxy
+com.codename1.io.MultipartRequest | file upload, multipart form, form-data upload, upload image
+com.codename1.annotations.rest.RestClient | Retrofit interface, Feign client, declarative REST client, OpenAPI client, swagger client | references/api-clients.md
+com.codename1.annotations.graphql.GraphQLClient | GraphQL, Apollo client, graphql query | references/api-clients.md
+com.codename1.annotations.grpc.GrpcClient | gRPC, protobuf client, grpc-web | references/api-clients.md
+com.codename1.io.JSONParser | JSON parse, Gson, Jackson, JSONObject, JSON.parse, Codable, json_serializable, parse json
+com.codename1.annotations.JsonProperty | JSON mapping, @SerializedName, @JsonProperty, CodingKeys, json annotation
+com.codename1.mapping.Mapper | object mapping, JSON to object, ObjectMapper, data class mapping, serialize object to json
+com.codename1.io.JSONWriter | JSON stringify, write json, toJson
+com.codename1.xml.XMLParser | XML parse, DOM parser, SAX, XmlPullParser, NSXMLParser
+com.codename1.io.CSVParser | CSV parse, read csv
+com.codename1.io.WebSocket | WebSocket, socket.io (raw), ws, OkHttp WebSocket, URLSessionWebSocketTask, realtime connection
+com.codename1.io.Socket | TCP socket, raw socket, client socket, server socket
+com.codename1.io.mqtt.MqttClient | MQTT, IoT messaging, paho, pub/sub broker
+com.codename1.io.oidc.OidcClient | OAuth, OIDC, OpenID Connect, AppAuth, login with Keycloak, Okta, Auth0 PKCE, SSO
+com.codename1.io.Oauth2 | OAuth2 login, OAuth web flow
+com.codename1.io.webauthn.WebAuthnClient | passkeys, WebAuthn, FIDO2, passwordless login
+com.codename1.io.Util | utilities, copy stream, read input stream to bytes, url encode, download url to file
+com.codename1.io.NetworkGuard | offline detection, connectivity check, network reachability, is online
+com.codename1.io.outbox.Outbox | offline queue, retry later, sync queue, offline first writes
+com.codename1.io.BackgroundTransfer | background download, background upload, DownloadManager, URLSession background
+com.codename1.io.bonjour.BonjourBrowser | Bonjour, mDNS, zeroconf, NSD, service discovery on LAN
+com.codename1.io.wifi.WiFi | WiFi, wifi scan, connect to wifi network, SSID
+com.codename1.io.usb.Usb | USB, USB host, usb device
+com.codename1.io.gzip.GZIPInputStream | gzip, decompress, inflate
+com.codename1.io.tar.TarInputStream | tar archive, untar
+com.codename1.io.zip.ZipArchiveOutputStream | zip, create zip archive, compress files
+com.codename1.cloud.firebase.Firestore | Firestore, Firebase database, cloud firestore, nosql cloud db
+com.codename1.cloud.supabase.Supabase | Supabase, postgrest, supabase auth
+com.codename1.cloud.RemoteConfig | remote config, feature flags, Firebase Remote Config, A/B config
+
+# ---- Data: storage, database, preferences --------------------------------------
+com.codename1.io.Preferences | SharedPreferences, UserDefaults, NSUserDefaults, localStorage, shared_preferences, settings storage, key value store, java.util.prefs, persist a setting
+com.codename1.io.Storage | app private storage, internal storage, sandboxed files, cache files, save object to disk, AsyncStorage
+com.codename1.io.FileSystemStorage | file system, files, java.io.File, FileManager, path_provider, documents directory, read file, write file, list directory
+com.codename1.io.File | java.io.File replacement, File object
+com.codename1.io.Log | logging, Log.d, NSLog, console.log, print, logger, slf4j, log to file, send crash log
+com.codename1.db.Database | SQLite, SQL database, Room (raw), sqflite, Core Data (raw), local database, JDBC
+com.codename1.orm.EntityManager | ORM, JPA, Hibernate, Room, Core Data, entity persistence, EntityManager
+com.codename1.orm.repository.CrudRepository | Spring Data repository, CrudRepository, DAO, repository pattern
+com.codename1.annotations.Entity | @Entity, database entity, table mapping
+com.codename1.migration.Migrator | database migration, Flyway, Liquibase, schema migration
+com.codename1.properties.PropertyBusinessObject | data model, observable model, POJO with properties, ViewModel, LiveData model, bean, JavaFX property
+com.codename1.properties.Property | observable property, LiveData, StateFlow, @Published, ValueNotifier, JavaFX Property
+com.codename1.properties.UiBinding | data binding, two-way binding, bind form to model, ViewBinding
+com.codename1.annotations.Bindable | @Bindable, generated binding, form binding annotation | references/binding-and-validation.md
+com.codename1.ui.validation.Validator | form validation, input validation, validators, required field, email validation | references/binding-and-validation.md
+com.codename1.annotations.Required | @Required, @NotNull, @NotBlank, bean validation | references/binding-and-validation.md
+com.codename1.security.SecureStorage | Keychain, Keystore, EncryptedSharedPreferences, flutter_secure_storage, secure storage, store API key, store token securely | references/ai-and-speech.md
+com.codename1.continuity.sync.SyncedStore | iCloud key value sync, cross device sync, synced settings
+com.codename1.io.CacheMap | cache, LRU cache, memory cache
+
+# ---- Device: sensors, hardware, OS integration ---------------------------------
+com.codename1.location.LocationManager | GPS, geolocation, location, FusedLocationProviderClient, CLLocationManager, navigator.geolocation, geolocator, current position, location updates
+com.codename1.location.GeofenceManager | geofence, region monitoring, enter exit area
+com.codename1.maps.MapView | map, Google Maps, MapKit, MKMapView, leaflet, mapbox, google_maps_flutter, map view, markers on a map
+com.codename1.maps.MapComponent | map component, tile map, OpenStreetMap
+com.codename1.maps.geocoding.NominatimGeocoder | geocoding, reverse geocoding, address to coordinates, Geocoder
+com.codename1.maps.routing.Routing | directions, route planning, turn by turn, navigation route
+com.codename1.maps.places.PlacesAutocomplete | places autocomplete, address autocomplete, Google Places
+com.codename1.camera.Camera | camera, CameraX, AVCaptureSession, camera preview, take photo in app, camera frames
+com.codename1.camera.CameraView | camera preview view, live camera feed, viewfinder
+com.codename1.capture.Capture | take photo, capture image, record video, record audio, image picker intent, UIImagePickerController, camera intent
+com.codename1.io.filechooser.OpenFileRequest | file picker, image picker, gallery picker, document picker, UIDocumentPicker, input type=file, FileChooser, JFileChooser, open file dialog, choose file, file picker request
+com.codename1.io.filechooser.SaveFileRequest | save file dialog, save as, export file
+com.codename1.contacts.ContactsManager | contacts, address book, ContactsContract, CNContactStore, phone book
+com.codename1.contacts.ContactPicker | contact picker, choose contact
+com.codename1.calendar.CalendarManager | device calendar, EventKit, CalendarContract, add calendar event, CalDAV
+com.codename1.notifications.LocalNotification | local notification, scheduled notification, reminder, NotificationCompat, UNUserNotificationCenter, flutter_local_notifications, alarm notification
+com.codename1.push.Push | push notifications, FCM, Firebase Cloud Messaging, APNs, remote notifications, OneSignal, send push
+com.codename1.push.PushCallback | receive push, push handler, onMessageReceived, didReceiveRemoteNotification
+com.codename1.background.BackgroundFetch | background fetch, WorkManager, BGTaskScheduler, periodic background task, JobScheduler
+com.codename1.background.BackgroundTask | background task, run in background, finish task when backgrounded
+com.codename1.background.ForegroundService | foreground service, long running service
+com.codename1.system.Permissions | runtime permissions, request permission, ActivityCompat.requestPermissions, permission_handler, authorization status
+com.codename1.system.Lifecycle | app lifecycle, onCreate, onResume, onPause, AppDelegate, applicationDidBecomeActive, main class, start stop
+com.codename1.system.NativeInterface | native code, JNI, platform channel, MethodChannel, native module, call Objective-C, call Swift, call Kotlin, call Android API | references/native-interfaces.md
+com.codename1.system.NativeLookup | load native implementation, native interface lookup | references/native-interfaces.md
+com.codename1.system.Battery | battery level, charging state, BatteryManager, UIDevice battery
+com.codename1.system.ScreenBrightness | screen brightness, keep screen on, wake lock
+com.codename1.system.AppUpdates | in-app update, force update, check for new version
+com.codename1.sensors.MotionSensorManager | accelerometer, gyroscope, magnetometer, compass, SensorManager, CoreMotion, device motion, shake detection
+com.codename1.security.Biometrics | fingerprint, Face ID, Touch ID, BiometricPrompt, LocalAuthentication, local_auth, biometric login
+com.codename1.security.Hash | SHA-256, MD5, hash, digest, MessageDigest, CryptoKit hash
+com.codename1.security.Hmac | HMAC, message authentication code, sign request
+com.codename1.security.Aes | AES, encrypt, decrypt, symmetric encryption, javax.crypto Cipher
+com.codename1.security.Jwt | JWT, JSON web token, decode token, verify token
+com.codename1.security.Otp | TOTP, HOTP, two factor code, authenticator app code, 2FA
+com.codename1.security.SecureRandom | secure random, random bytes, nonce
+com.codename1.security.DeviceIntegrity | root detection, jailbreak detection, Play Integrity, App Attest, SafetyNet
+com.codename1.security.shield.AppShield | certificate pinning, SSL pinning, tamper detection, app protection, RASP
+com.codename1.security.vault.Vault | encrypted vault, key management, hardware backed keys, secure enclave
+com.codename1.nfc.Nfc | NFC, read NFC tag, NDEF, CoreNFC, nfc_manager
+com.codename1.bluetooth.le.BluetoothLE | Bluetooth Low Energy, BLE, CoreBluetooth, flutter_blue, GATT client, scan BLE devices
+com.codename1.bluetooth.classic.BluetoothClassic | Bluetooth classic, SPP, RFCOMM, serial over bluetooth
+com.codename1.hardware.Hardware | GPIO, I2C, SPI, serial port, Raspberry Pi, embedded hardware, CAN bus
+com.codename1.codescan.CodeScanner | barcode scanner, QR scanner, scan QR code, zxing, ML Kit barcode, AVMetadataObject, mobile_scanner
+com.codename1.ai.vision.BarcodeScanner | on-device barcode detection, ML Kit barcode scanning | references/ai-and-speech.md
+com.codename1.qrcode.QrCode | generate QR code, QR image, barcode generation
+com.codename1.share.ShareService | share sheet base, share target
+com.codename1.components.ShareButton | share button, share intent, UIActivityViewController, Share.share, navigator.share, share sheet
+com.codename1.messaging.Message | send email, send SMS, mailto, compose email, MFMailComposeViewController, Intent.ACTION_SEND
+com.codename1.appreview.AppReview | rate the app, in-app review, SKStoreReviewController, ReviewManager, rating prompt
+com.codename1.printing.Printer | print, AirPrint, PrintManager, print document | references/printing.md
+com.codename1.media.MediaManager | play audio, play video, MediaPlayer, ExoPlayer, AVPlayer, audio recorder, video_player, just_audio
+com.codename1.components.MediaPlayer | video player component, VideoView, AVPlayerViewController, embedded video
+com.codename1.media.TextToSpeech | text to speech, TTS, speak text, AVSpeechSynthesizer, flutter_tts | references/ai-and-speech.md
+com.codename1.media.SpeechRecognizer | speech recognition, voice input, speech to text, SFSpeechRecognizer, SpeechRecognizer android, dictation | references/ai-and-speech.md
+com.codename1.media.audio.AudioContext | Web Audio, audio graph, synthesizer, audio effects, oscillator
+com.codename1.media.PictureInPicture | picture in picture, PiP, floating video
+com.codename1.media.GoogleCast | Chromecast, Google Cast, cast video
+com.codename1.webrtc.WebRtc | WebRTC, video call, voice call, peer to peer video, flutter_webrtc
+com.codename1.call.session.Calls | CallKit, ConnectionService, VoIP call UI, incoming call screen
+com.codename1.health.Health | HealthKit, Health Connect, Google Fit, steps, heart rate, workouts data
+com.codename1.wearable.WearableConnection | Apple Watch connectivity, WatchConnectivity, Wear OS data layer, companion watch app
+com.codename1.surfaces.Surfaces | home screen widget, App Widget, WidgetKit, Glance, live activity, lock screen widget
+com.codename1.intents.Intents | Siri shortcuts, App Intents, App Actions, voice assistant actions
+com.codename1.car.Car | CarPlay, Android Auto, car app
+com.codename1.ar.AR | augmented reality, ARKit, ARCore, AR view
+com.codename1.vr.VRView | VR, virtual reality, 360 video, cardboard
+com.codename1.home.SmartHome | HomeKit, Google Home, Matter, smart home devices
+com.codename1.nearby.transport.NearbyTransport | Nearby Connections, Multipeer Connectivity, peer to peer offline transfer
+com.codename1.vpn.profile.Vpn | VPN, VpnService, NEVPNManager, network extension
+com.codename1.desktop.SystemTray | system tray, tray icon, menu bar icon
+com.codename1.desktop.DesktopNotifications | desktop notification, toast notification on desktop
+
+# ---- Monetization, auth, analytics --------------------------------------------
+com.codename1.payment.Purchase | in-app purchase, IAP, StoreKit, Google Play Billing, BillingClient, subscriptions, in_app_purchase, RevenueCat
+com.codename1.payment.paywall.Paywall | paywall, subscription screen, upgrade screen
+com.codename1.payment.PlatformPay | Apple Pay, Google Pay, wallet payment
+com.codename1.payment.terminal.PaymentTerminal | card terminal, POS payment, card reader, Stripe Terminal, Square reader, tap to pay
+com.codename1.pos.ReceiptPrinter | receipt printer, ESC/POS, thermal printer
+com.codename1.ads.AdManager | ads, AdMob, banner ad, interstitial ad, rewarded ad, google_mobile_ads
+com.codename1.analytics.AnalyticsService | analytics, Firebase Analytics, Google Analytics, track event, Matomo, telemetry events
+com.codename1.crash.CrashProtection | crash reporting, Crashlytics, Sentry, Bugsnag, uncaught exception handler
+com.codename1.telemetry.Telemetry | OpenTelemetry, tracing, spans, APM
+com.codename1.social.GoogleConnect | Google Sign-In, login with Google, GoogleSignIn
+com.codename1.social.FacebookConnect | Facebook login, Facebook SDK
+com.codename1.social.AppleSignIn | Sign in with Apple, Apple login
+com.codename1.social.FirebaseAuth | Firebase Authentication, Firebase login
+com.codename1.social.Login | social login base, OAuth login
+com.codename1.analytics.invite.Invites | referral links, invite friends, deferred deep link, Firebase Dynamic Links, Branch
+com.codename1.gaming.GameServices | Game Center, Play Games, leaderboards, achievements
+
+# ---- Localization, text, utilities --------------------------------------------
+com.codename1.l10n.L10NManager | localization, i18n, locale, number format, currency format, date format, NumberFormat, Intl, strings.xml
+com.codename1.l10n.SimpleDateFormat | SimpleDateFormat, DateFormatter, date formatting, parse date
+com.codename1.util.StringUtil | string utilities, split string, replace all, tokenize, join
+com.codename1.util.regex.RE | regex, regular expression, Pattern, Matcher, RegExp
+com.codename1.util.DateUtil | date utilities, date math, time ago, same day
+com.codename1.util.Base64 | Base64, encode base64, decode base64
+com.codename1.util.BigDecimal | BigDecimal, arbitrary precision decimal, money math
+com.codename1.util.promise.Promise | Promise, Future, CompletableFuture, async await, then
+com.codename1.util.EasyThread | background thread, worker thread, AsyncTask, ExecutorService, coroutine, DispatchQueue, Isolate
+com.codename1.util.AsyncResource | async result, Future, ListenableFuture, deferred value
+com.codename1.util.UndoHistory | undo redo, undo manager, NSUndoManager
+com.codename1.spellcheck.SpellChecker | spell check, spelling, hunspell
+com.codename1.annotations.Async | @Async, async method, run off EDT
+
+# ---- AI ------------------------------------------------------------------------
+com.codename1.ai.LlmClient | LLM, chatbot, OpenAI, ChatGPT, Anthropic, Claude API, Gemini, Ollama, langchain, chat completion, streaming tokens, function calling, tool calling | references/ai-and-speech.md
+com.codename1.ai.SystemLlmClient | on-device LLM, Apple Intelligence, Foundation Models, Gemini Nano | references/ai-and-speech.md
+com.codename1.ai.LocalLlmClient | local LLM, llama.cpp, offline model | references/ai-and-speech.md
+com.codename1.ai.ImageGenerator | image generation, DALL-E, text to image | references/ai-and-speech.md
+com.codename1.components.ChatView | chat UI, messenger view, conversation view, chat screen, chat bubbles list | references/ai-and-speech.md
+com.codename1.ai.vision.TextRecognizer | OCR, text recognition, ML Kit text, Vision framework text | references/ai-and-speech.md
+com.codename1.ai.vision.FaceDetector | face detection, ML Kit face | references/ai-and-speech.md
+com.codename1.ai.vision.DocumentScanner | document scanner, crop document photo, VisionKit scanner | references/ai-and-speech.md
+com.codename1.ai.language.Translator | translate text, on-device translation, ML Kit translate
+com.codename1.ai.inference.InferenceSession | TensorFlow Lite, TFLite, Core ML, ONNX, run ML model, inference
+com.codename1.ai.edit.MediaEditor | photo editor, video editor, image editing agent, crop rotate filters
+com.codename1.mcp.MCP | MCP, Model Context Protocol, agent tools server | references/mcp-agent-control.md
+
+# ---- Graphics engines, games, documents -----------------------------------------
+com.codename1.gaming.GameView | game loop, game engine, SpriteKit, libGDX, Flame, Unity-like 2D, game canvas | references/games.md
+com.codename1.gaming.Sprite | sprite, game object | references/games.md
+com.codename1.gaming.VirtualJoystick | on-screen joystick, virtual dpad, touch controls | references/games.md
+com.codename1.gaming.physics.PhysicsWorld | physics, Box2D, collisions, rigid body | references/games.md
+com.codename1.gpu.RenderView | 3D, OpenGL, Metal, SceneKit, three.js, GPU rendering, glTF, 3D model viewer | references/3d-graphics.md
+com.codename1.pdf.PdfDocument | create PDF, generate PDF, iText, PDFKit, pdf report
+com.codename1.pdf.ui.PdfViewer | PDF viewer, show PDF, PDFView, pdf reader
+com.codename1.art.ArtEditor | drawing app, vector editor, image editor, photoshop psd, figma import
+com.codename1.ui.editor.SyntaxHighlighter | syntax highlighting, code coloring
+
+# ---- Testing ---------------------------------------------------------------------
+com.codename1.testing.AbstractTest | unit test, UI test, Espresso, XCTest, instrumentation test, test case | references/testing-and-screenshots.md
+com.codename1.testing.TestUtils | UI test helpers, click button in test, screenshot test, assertions | references/testing-and-screenshots.md
+
+# ---- Build tools, goals, skill tools ---------------------------------------------
+cn1:run | run app, start simulator, launch emulator, run in simulator, mvn run | references/build-and-run.md | Runs the application in the Codename One simulator.
+cn1:debug | debug app, attach debugger, jdwp simulator | references/debugging.md | Runs the application in the simulator with a Java debugger port open.
+cn1:simulator | simulator, run simulator | references/build-and-run.md | Launches the Codename One simulator.
+cn1:test | run tests, unit tests in simulator, cn1 test | references/testing-and-screenshots.md
+cn1:build | cloud build, build server, build apk, build ipa, release build | references/build-and-run.md
+cn1:buildAndroid | build APK, build AAB, Android build, Play Store upload build | references/build-and-run.md | Sends an Android build to the Codename One build server.
+cn1:buildIos | build iOS app, build IPA, iPhone build, TestFlight build | references/build-and-run.md | Sends an iOS debug build to the Codename One build server.
+cn1:buildIosRelease | App Store build, release IPA | references/build-and-run.md | Sends an iOS App Store (release) build to the Codename One build server.
+cn1:buildIosXcodeProject | generate Xcode project, local iOS build, open in Xcode | references/build-and-run.md | Generates a local Xcode project for the application.
+cn1:buildAndroidGradleProject | generate Android Studio project, local Android build, Gradle project | references/build-and-run.md | Generates a local Android Gradle project for the application.
+cn1:buildJavascript | web build, PWA, JavaScript build, browser build | references/build-and-run.md | Sends a JavaScript (web) build to the Codename One build server.
+cn1:buildExecutableJar | desktop jar, runnable jar, fat jar | references/build-and-run.md | Packages the application as an executable desktop jar.
+cn1:compliance-check | API compliance, check unsupported JDK API, verify classes | references/java-api-subset.md | Checks the compiled classes against the Java API subset every Codename One target supports.
+cn1:push | push to device runtime, hot run on device, instant | references/build-and-run.md | Pushes the project source to a running Codename One Instant device runtime.
+cn1:backend | run backend, start server, Spring Boot run, server side | references/backend.md | Runs the project's backend server locally.
+cn1:installcn1libs | install cn1lib, add library, add plugin, dependency | references/cn1libs.md | Installs the cn1lib dependencies of the project.
+cn1:agent | AI agent simulator, MCP simulator, headless agent run | references/mcp-agent-control.md
+cn1:attach-test-artifact | | | Attaches the test artifact of the project to the build.
+cn1:backend-package | | references/backend.md | Packages the backend server for deployment.
+cn1:backend-test | | references/backend.md | Runs the backend tests.
+cn1:backend-webapp | | references/backend.md | Builds the backend's web application.
+cn1:generate-desktop-app-wrapper | desktop wrapper, app icon generation | | Generates the desktop application wrapper (icons, launcher metadata).
+cn1:generate-javase-sources | | | Generates the JavaSE port sources for the project.
+cn1:install-codenameone | | | Installs the Codename One jars into the project.
+cn1:migrate-build-hints | build hints migration, codenameone_settings | references/build-hints.md | Migrates legacy build hints to their current form.
+cn1:print-user-token | | | Prints the Codename One user token used for cloud builds.
+cn1:set-user-token | login, build server credentials | | Stores the Codename One user token used for cloud builds.
+cn1:setup-cn1app | | | Sets up a Codename One application project.
+tools/Sim.java | drive simulator, tap, type, screenshot app, automate UI | references/mcp-agent-control.md
+tools/IsApiSupported.java | is this API supported, JDK API available, can I use java.x | references/java-api-subset.md
+tools/IsCssValid.java | validate CSS, supported CSS property | references/css.md
+tools/BuildLog.java | build failed, explain build error, build log | references/build-and-run.md
+tools/CompareToMockup.java | compare to design, mockup diff, pixel diff | references/mockup-comparison.md
+tools/DesignImport.java | import Figma, import Sketch, import design tokens | references/mockup-comparison.md
+tools/MakeIcon.java | app icon, generate icon, launcher icon
+tools/UpdateSkills.java | update skill, refresh agent docs
+
+# ---- Methods that are a capability on their own -----------------------------------
+com.codename1.ui.Component#addPullToRefresh | pull to refresh, swipe to refresh, SwipeRefreshLayout, UIRefreshControl, RefreshIndicator, refreshControl | references/ui-components.md
+com.codename1.ui.Component#addLongPressListener | long press, long click, onLongClick, UILongPressGestureRecognizer, onLongPress, press and hold
+com.codename1.ui.Component#setDraggable | drag and drop, draggable component, reorder by drag, Draggable
+com.codename1.ui.Component#setDropTarget | drop target, drop zone, DragTarget
+com.codename1.ui.Component#setHidden | hide component, visibility gone, View.GONE, display none, collapse view
+com.codename1.ui.Component#setVisible | invisible, View.INVISIBLE, visibility hidden
+com.codename1.ui.Component#addScrollListener | scroll listener, onScroll, scroll position, scrollViewDidScroll
+com.codename1.ui.Component#setTensileDragEnabled | overscroll, bounce scroll, elastic scroll
+com.codename1.ui.Container#animateLayout | animate layout, LayoutTransition, animateLayoutChanges, withAnimation, AnimatedContainer, layout animation | references/ui-components.md
+com.codename1.ui.Container#setScrollableY | ScrollView, vertical scroll, scrollable, UIScrollView, SingleChildScrollView, overflow auto, JScrollPane
+com.codename1.ui.Container#setSafeArea | safe area, notch padding, SafeArea, safeAreaInsets, WindowInsets, display cutout
+com.codename1.ui.Toolbar#addSearchCommand | search bar, SearchView, UISearchController, search in toolbar, filter list as you type
+com.codename1.ui.Toolbar#addMaterialCommandToSideMenu | side menu item, navigation drawer item, hamburger menu entry
+com.codename1.ui.Label#setBadgeText | badge, notification count badge, BadgeDrawable, badge on icon, unread count
+com.codename1.ui.CN#execute | open URL, open link in browser, Intent.ACTION_VIEW, UIApplication.open, url_launcher, Linking.openURL, launch app by URL scheme
+com.codename1.ui.CN#dial | phone call, dial number, tel: link, call phone, ACTION_DIAL
+com.codename1.ui.CN#sendSMS | send SMS, text message, sms: link, SmsManager
+com.codename1.ui.CN#sendMessage | send email, compose mail, mailto
+com.codename1.ui.CN#share | share text, share image, share file, native share, share intent
+com.codename1.ui.CN#vibrate | vibrate, Vibrator, vibration
+com.codename1.ui.CN#isDarkMode | dark mode detection, prefers-color-scheme, userInterfaceStyle, night mode
+com.codename1.ui.CN#setDarkMode | force dark mode, force light mode, theme mode override
+com.codename1.ui.CN#isTablet | tablet detection, device type, iPad check, form factor | references/mobile-adaptability.md
+com.codename1.ui.CN#lockOrientation | lock orientation, portrait only, screenOrientation, supportedInterfaceOrientations, rotation lock
+com.codename1.ui.CN#convertToPixels | dp to px, millimeters to pixels, density independent pixels, dip, points, rem | references/mobile-adaptability.md
+com.codename1.ui.CN#getDeviceDensity | screen density, DPI, pixel ratio, devicePixelRatio
+com.codename1.ui.CN#openGallery | open gallery, pick photo, choose image from library, PHPicker, image_picker
+com.codename1.ui.CN#registerPush | register for push, push token, FCM token, device token
+com.codename1.ui.CN#setScreenSaverEnabled | keep screen on, wake lock, idle timer disabled, FLAG_KEEP_SCREEN_ON
+com.codename1.ui.CN#exitApplication | exit app, quit, finish activity, System.exit
+com.codename1.ui.CN#getSharedJavascriptContext | run javascript, eval JS, JavaScript engine
+com.codename1.ui.CN#setTimeout | setTimeout, delayed task, run later, postDelayed, DispatchQueue asyncAfter
+com.codename1.ui.CN#canDial | can make calls, has telephony
+com.codename1.ui.Display#copyToClipboard | copy to clipboard, set clipboard text
+com.codename1.ui.Display#openNativeNavigationApp | open Google Maps directions, open Apple Maps, navigate to address, geo: intent
+com.codename1.ui.Display#scheduleLocalNotification | schedule notification, reminder at time, alarm
+com.codename1.ui.Display#getUdid | device id, unique device identifier, UDID, ANDROID_ID, identifierForVendor
+com.codename1.ui.Display#capturePhoto | take picture, capture photo, camera shot
+com.codename1.ui.Display#setBadgeNumber | app icon badge, launcher badge count, applicationIconBadgeNumber, ShortcutBadger
