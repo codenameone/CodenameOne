@@ -5076,6 +5076,19 @@ final class TypedEmit {
             return;
         }
         if (t instanceof Name && longLocals.contains(((Name) t).id)) {
+            if (("+".equals(a.op) || "-".equals(a.op)) && compVar(((Name) t).id) == null
+                    && (a.value instanceof Name || a.value instanceof Constant)) {
+                E tv = expr(t);
+                E av = expr(a.value);
+                if (tv.lc != null && av.t.k == Ty.K.INT && !av.t.opt && av.lc != null && av.pk == null) {
+                    // IntRanges proved every value the local holds fits a
+                    // long, and this sum is one of them: it cannot overflow.
+                    indent(b, ind);
+                    b.append(var(((Name) t).id)).append(" = ").append(tv.lc).append(' ').append(a.op)
+                            .append(" (").append(av.lc).append(");\n");
+                    return;
+                }
+            }
             store(t, top(new BinOp(t, a.op, a.value)), b, ind);
             return;
         }
