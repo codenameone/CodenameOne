@@ -1205,6 +1205,12 @@ public class SlideView extends Container {
                 float nx = game == Display.GAME_LEFT ? -1 : game == Display.GAME_RIGHT ? 1 : 0;
                 float ny = game == Display.GAME_UP ? -1 : game == Display.GAME_DOWN ? 1 : 0;
                 model.setBounds(slide, e.id, e.x + nx, e.y + ny, e.width, e.height);
+            } else if (e == null && (game == Display.GAME_UP || game == Display.GAME_LEFT) && slide > 0) {
+                // with nothing selected the arrows page through the deck
+                setSlideIndex(slide - 1);
+            } else if (e == null && (game == Display.GAME_DOWN || game == Display.GAME_RIGHT)
+                    && slide < getSlideCount() - 1) {
+                setSlideIndex(slide + 1);
             } else {
                 super.keyPressed(keyCode);
             }
@@ -1254,7 +1260,28 @@ public class SlideView extends Container {
             // only a Container takes drag scrolling from the look and feel; a plain
             // Component starts with it off, and a drag over it then scrolled nothing
             setSmoothScrolling(UIManager.getInstance().getLookAndFeel().isDefaultSmoothScrolling());
-            setFocusable(false);
+            // focusable so a click on a thumbnail leaves the arrow keys moving through the
+            // slides, as a slide list does
+            setFocusable(true);
+        }
+
+        // the arrows are the strip's own: without this the form also moved the focus on to
+        // the next component after the first press, and the rest went to the notes
+        @Override
+        public boolean handlesInput() {
+            return true;
+        }
+
+        @Override
+        public void keyPressed(int keyCode) {
+            int game = Display.getInstance().getGameAction(keyCode);
+            if (game == Display.GAME_UP && slide > 0) {
+                setSlideIndex(slide - 1);
+            } else if (game == Display.GAME_DOWN && slide < getSlideCount() - 1) {
+                setSlideIndex(slide + 1);
+            } else {
+                super.keyPressed(keyCode);
+            }
         }
 
         // A Component has no scrollable flag of its own: the setScrollableY(true) this

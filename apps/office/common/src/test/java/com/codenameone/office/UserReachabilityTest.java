@@ -41,6 +41,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -180,6 +181,25 @@ public class UserReachabilityTest {
         UserInput.settle();
     }
 
+    @Test
+    public void afterAClickOnAThumbnailTheArrowKeysMoveThroughTheSlides() {
+        SlideView v = deck(40);
+        Component strip = UserInput.byUiid("SlideViewThumbnails");
+        int row = strip.getScrollDimension().getHeight() / 40;
+        UserInput.click(strip.getAbsoluteX() + strip.getWidth() / 2, strip.getAbsoluteY() + row + row / 2);
+        assertEquals(1, v.getSlideIndex(), "the click selected the second slide");
+        int down = Display.getInstance().getKeyCode(Display.GAME_DOWN);
+        for (int i = 0; i < 30; i++) {
+            UserInput.key(down);
+        }
+        assertEquals(31, v.getSlideIndex(), "thirty presses of the down arrow");
+        int top = 31 * row;
+        assertTrue(top >= strip.getScrollY() && top + row <= strip.getScrollY() + strip.getHeight() + row,
+                "the strip followed: scroll " + strip.getScrollY() + ", row at " + top);
+        UserInput.key(Display.getInstance().getKeyCode(Display.GAME_UP));
+        assertEquals(30, v.getSlideIndex(), "and up goes back one");
+    }
+
     private static Component editorCanvas(SlideView v, Component strip) {
         Component best = null;
         for (Component c : UserInput.shown()) {
@@ -192,6 +212,20 @@ public class UserReachabilityTest {
     }
 
     // ------------------------------------------------------------------ documents
+
+    // the scroll offsets of a component and every container above it
+    private static String offsets(Component c) {
+        StringBuilder sb = new StringBuilder();
+        if (c instanceof com.codename1.ui.ScrollSurface) {
+            // a scroll surface keeps an offset of its own
+            com.codename1.ui.ScrollSurface s = (com.codename1.ui.ScrollSurface) c;
+            sb.append(s.getOffsetX()).append(',').append(s.getOffsetY()).append(" | ");
+        }
+        for (Component k = c; k != null; k = k.getParent()) {
+            sb.append(k.getScrollX()).append(',').append(k.getScrollY()).append(' ');
+        }
+        return sb.toString();
+    }
 
     @Test
     public void theWheelAndADragScrollALongDocument() {
@@ -207,12 +241,15 @@ public class UserReachabilityTest {
         });
         UserInput.settle();
         int[] before = UserInput.snapshot();
+        String top = offsets(v);
         UserInput.wheel(v, 10);
         int[] after = UserInput.snapshot();
         assertTrue(UserInput.changed(before, after, v), "the wheel moved the pages");
+        assertNotEquals(top, offsets(v), "by scrolling");
         UserInput.wheel(v, -200);
+        // by scroll position, not pixels: the caret blinks and the scroll bar fades
+        assertEquals(top, offsets(v), "and the wheel brings them back to the top");
         int[] back = UserInput.snapshot();
-        assertFalse(UserInput.changed(before, back, v), "and the wheel brings them back to the top");
         int[] c = UserInput.centre(v);
         UserInput.drag(c[0], c[1] + v.getHeight() / 3, c[0], c[1] - v.getHeight() / 3);
         // a drag in a document selects text with the mouse; with a finger it scrolls, so on
@@ -261,8 +298,59 @@ public class UserReachabilityTest {
             UserInput.wheel(c, -100);
             if (UserInput.changed(before, UserInput.snapshot(), c)) {
                 wrong.add(what + ": " + UserInput.describe(c) + " does not scroll back");
+                continue;
+            }
+            // an editing canvas takes a mouse drag as a selection; anything else is a list
+            // or a panel, and a drag scrolls it as a finger does on a touch screen
+            if (!(c instanceof com.codename1.ui.ScrollSurface) && !(c instanceof DocumentView)
+                    && !(c instanceof SlideView)) {
+                int[] p = UserInput.centre(c);
+                int span = c.getHeight() / 3;
+                UserInput.drag(p[0], p[1] + span, p[0], p[1] - span);
+                if (!UserInput.changed(before, UserInput.snapshot(), c)) {
+                    wrong.add(what + ": " + UserInput.describe(c) + " ignores a drag");
+                }
+                UserInput.wheel(c, -100);
             }
         }
+        for (Component c : UserInput.shown()) {
+            if (!overflowsAcross(c)) {
+                continue;
+            }
+            int[] before = UserInput.snapshot();
+            int[] p = UserInput.centre(c);
+            UserInput.onEdt(() -> Display.getInstance().fireMouseWheelEvent(p[0], p[1], -200, 0, true, 0));
+            UserInput.settle();
+            if (!UserInput.changed(before, UserInput.snapshot(), c)) {
+                wrong.add(what + ": " + UserInput.describe(c) + " ignores a sideways wheel");
+            }
+            UserInput.onEdt(() -> Display.getInstance().fireMouseWheelEvent(p[0], p[1], 100000, 0, true, 0));
+            UserInput.settle();
+        }
+    }
+
+    // as overflows, across: a child past the right edge, or a leaf wider than its box
+    private static boolean overflowsAcross(Component c) {
+        if (c.getWidth() < 60 || c.getHeight() < 20 || c.getComponentForm() == null) {
+            return false;
+        }
+        int slack = Display.getInstance().convertToPixels(5);
+        if (c instanceof Container) {
+            Container k = (Container) c;
+            if (!k.isScrollableX()) {
+                // a row that is not declared scrollable is laid out to fit; a child past the
+                // edge of one is clipped only when the row really cannot hold it
+                for (int i = 0; i < k.getComponentCount(); i++) {
+                    Component ch = k.getComponentAt(i);
+                    if (ch.isVisible() && ch.getX() + ch.getWidth() > k.getWidth() + slack) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            return k.getScrollDimension().getWidth() > k.getWidth() + slack;
+        }
+        return c.isScrollableX() && c.getScrollDimension().getWidth() > c.getWidth() + slack;
     }
 
     // content taller than the box by more than a line, inside a box tall enough to show some.
