@@ -28,6 +28,11 @@ import com.codename1.mail.StreamConnector;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -42,7 +47,13 @@ import java.util.Set;
 /// with `smtp` gets an SMTP session, anything else IMAP. Enough of both
 /// protocols for the shared clients ([com.codename1.mail.smtp.SmtpConnection],
 /// [ImapStore]) to round-trip messages between accounts in a test.
-public final class InMemoryMailServer implements StreamConnector {
+///
+/// In memory it is a [StreamConnector]; [#listen(boolean)] also serves it on
+/// a loopback port, for code that opens its own sockets (the backend's SMTP
+/// transport and mail receivers). It lives outside any module's test tree so
+/// the core and backend tests compile this one copy.
+public final class InMemoryMailServer implements StreamConnector, AutoCloseable {
+    private final List<ServerSocket> listeners = new ArrayList<ServerSocket>();
     /// One stored message.
     static final class Stored {
         final long uid;
@@ -119,6 +130,80 @@ public final class InMemoryMailServer implements StreamConnector {
         errors.add(e);
     }
 
+    /// Serves SMTP (or IMAP) on a loopback port until [#close()].
+    ///
+    /// - `smtp`: true for SMTP, false for IMAP
+    ///
+    /// Returns the port.
+    public int listen(final boolean smtp) throws IOException {
+        final ServerSocket ss = new ServerSocket(0, 10, InetAddress.getLoopbackAddress());
+        synchronized (this) {
+            listeners.add(ss);
+        }
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                while (!ss.isClosed()) {
+                    try {
+                        final Socket s = ss.accept();
+                        Thread c = new Thread(new Runnable() {
+                            @Override
+                            public void run() {
+                                serve(s, smtp ? new SmtpSession(InMemoryMailServer.this)
+                                        : new ImapSession(InMemoryMailServer.this));
+                            }
+                        });
+                        c.setDaemon(true);
+                        c.start();
+                    } catch (IOException err) {
+                        return;
+                    }
+                }
+            }
+        });
+        t.setDaemon(true);
+        t.start();
+        return ss.getLocalPort();
+    }
+
+    /// Pumps one socket through a session: what the client sends is handled
+    /// line by line, and whatever the session replies is written back.
+    private void serve(Socket socket, Session session) {
+        try {
+            InputStream in = socket.getInputStream();
+            OutputStream out = socket.getOutputStream();
+            byte[] buf = new byte[8192];
+            out.write(session.drain());
+            out.flush();
+            int n;
+            while (!session.isClosed() && (n = in.read(buf)) > 0) {
+                session.write(buf, 0, n);
+                out.write(session.drain());
+                out.flush();
+            }
+        } catch (IOException err) {
+            // The client went away.
+        } finally {
+            try {
+                socket.close();
+            } catch (IOException ignored) {
+                // closing anyway
+            }
+        }
+    }
+
+    @Override
+    public synchronized void close() {
+        for (ServerSocket ss : listeners) {
+            try {
+                ss.close();
+            } catch (IOException ignored) {
+                // closing anyway
+            }
+        }
+        listeners.clear();
+    }
+
     @Override
     public StreamConnection connect(String host, int port, int connectTimeoutMillis) {
         return host.startsWith("smtp") ? new SmtpSession(this) : new ImapSession(this);
@@ -159,6 +244,19 @@ public final class InMemoryMailServer implements StreamConnector {
         }
 
         abstract void line(String l) throws IOException;
+
+        /// Everything replied since the last call, for a socket to send.
+        synchronized byte[] drain() {
+            byte[] all = out.toByteArray();
+            byte[] rest = new byte[all.length - outPos];
+            System.arraycopy(all, outPos, rest, 0, rest.length);
+            outPos = all.length;
+            return rest;
+        }
+
+        synchronized boolean isClosed() {
+            return closed;
+        }
 
         void literal(byte[] data) throws IOException {
         }
