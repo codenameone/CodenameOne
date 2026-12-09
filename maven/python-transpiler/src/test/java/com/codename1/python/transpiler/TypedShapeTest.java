@@ -100,6 +100,20 @@ class TypedShapeTest {
     }
 
     @Test
+    void classmethodFactoryKeepsClassSealed() throws Exception {
+        // A class handed to a classmethod's `cls` does not escape: the
+        // class and its subclass stay sealed and their calls untested.
+        String j = main("class State:\n    def __init__(self):\n        self.n = 0\n"
+                + "    def step(self):\n        self.n = self.n + 1\n        return self.n\n"
+                + "    @classmethod\n    def with_fresh(cls):\n        return cls()\n\n"
+                + "class Block(State):\n    def step(self):\n        return 7\n\n"
+                + "def run(b):\n    return b.step() + b.step()\n\n"
+                + "def main():\n    print(run(State.with_fresh()), run(Block.with_fresh()))\n\nmain()\n");
+        assertTrue(j.contains(".sealed(new String[] {"), "the classmethod's class is registered sealed");
+        assertFalse(j.contains(".cls.patched"), "no call of a sealed method tests the class");
+    }
+
+    @Test
     void runtimeBuiltClassKeepsPatchedTest() throws Exception {
         // type(name, bases, ns) may override a compiled method unseen.
         String j = main("class Ball:\n    def __init__(self, x):\n        self.x = x\n"

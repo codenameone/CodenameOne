@@ -489,6 +489,12 @@ public final class WholeProgram {
     ///   keyword, a base that is not its compiled parent, or merged mixins:
     ///   runtime code (a decorator, `total_ordering`, a metaclass) is what
     ///   could write to it unseen;
+    ///   A class handed to a builtin `classmethod`'s `cls` by a call the
+    ///   pass follows is not loose: `cls` is seeded with nothing and joins
+    ///   the classes its call sites pass, so `cls()` builds an instance of
+    ///   a known class. Only a classmethod the pass cannot follow (escaped,
+    ///   or reached by no direct call) widens `cls` to an object, which
+    ///   loosens what is joined into it, as before;
     /// - nothing builds a class at run time (`type(name, bases, ns)`,
     ///   `types.new_class`), the only way to get a layout-borrowing subclass
     ///   once every class statement has a layout of its own.

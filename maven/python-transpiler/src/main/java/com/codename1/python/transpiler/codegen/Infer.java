@@ -1014,6 +1014,12 @@ final class Infer {
                 // `arg` and every `__init__` of the program lost its types.
                 continue;
             }
+            if (f.cls != null && f.params.length > 0 && classOrStatic(f.def, f.cls) && !staticDef(f.def, f.cls)
+                    && (f.escapes || f.params[0].k == Ty.K.BOT) && f.params[0].k != Ty.K.OBJECT) {
+                // A classmethod's class, when a caller the pass does not see
+                // may hand it one (see where its Fn is made).
+                f.params[0] = joinInto(f.params[0], Ty.OBJECT);
+            }
             for (int i = f.cls != null && !staticDef(f.def, f.cls) ? 1 : 0; i < f.params.length; i++) {
                 if (f.params[i].k == Ty.K.BOT) {
                     Ty pin = pin(f, i);
@@ -1985,7 +1991,16 @@ final class Infer {
                     // an argument like the rest. Taken for the receiver, it
                     // was OBJECT before any call reached it.
                     if (fn.params.length > 0) {
-                        fn.params[0] = "__new__".equals(f.name) || staticDef(f, k) ? Ty.BOT
+                        // A classmethod takes the class: what each call
+                        // site hands it ([#staticCall]), as `__new__` does.
+                        // Seeded OBJECT, the first class joined into it
+                        // escaped, which loosened the class's whole
+                        // hierarchy (AWFY Richards' `_TaskState.with_running`
+                        // kept every method of its classes behind the
+                        // patched test). A classmethod no direct call
+                        // reaches, or one called through a value, is widened
+                        // to OBJECT once the pass settles ([#uncalled]).
+                        fn.params[0] = "__new__".equals(f.name) || classOrStatic(f, k) ? Ty.BOT
                                 : plainDecorators(f) ? Ty.inst(k, false) : Ty.OBJECT;
                     }
                     starParams(fn);

@@ -1096,7 +1096,11 @@ final class TypedEmit {
     /// Loop source `e`, a list, as a PyList: a guarded pair is typed as an
     /// object and holds its list type beside it (see [#pairE]).
     private String listOf(E e) {
-        return e.gview != null ? conv(e, e.gt) : e.t.k == Ty.K.LIST ? e.c : unbox(box(e), e.t);
+        // A field the inference types a list may be read through its object
+        // fallback (an unset field): the lowering is OBJECT then, and the
+        // value is checked into a list here rather than handed on as one.
+        return e.gview != null ? conv(e, e.gt) : e.t.k == Ty.K.LIST ? e.c
+                : e.t.k == Ty.K.OBJECT ? "Typed.asList(" + box(e) + ")" : unbox(box(e), e.t);
     }
 
     /// `c`, an object the inference proved to be of type `to`, as `to`.
