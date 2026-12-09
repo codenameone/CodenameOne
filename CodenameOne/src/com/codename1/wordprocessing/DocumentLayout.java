@@ -222,7 +222,7 @@ public final class DocumentLayout {
     // floats, several columns, repeated table headers, endnotes) keeps its items for good.
 
     /// The cache size a new layout starts with.
-    static int defaultCacheSize = 8; //NOPMD AssignmentToNonFinalStatic - tests lay out eagerly by raising it
+    static int defaultCacheSize = 24; //NOPMD AssignmentToNonFinalStatic - tests lay out eagerly by raising it
 
     /// How many pages without a pinned reason keep their items at once.
     int cacheSize = defaultCacheSize;
@@ -2399,7 +2399,7 @@ public final class DocumentLayout {
                 r.splitMax = s.splitMax;
                 r.splitIdx = s.splitIdx;
                 r.block = s.gen == null ? doc.blocks.size() : s.gen.block;
-                r.pinned = s.gen == null || !s.gen.floats.isEmpty()
+                r.pinned = s.gen == null
                         || mode == Restart.PLACE && (!headers.isEmpty() || !s.notes.isEmpty())
                         || mode == Restart.AFTER && !headers.isEmpty();
             }
@@ -2968,12 +2968,18 @@ public final class DocumentLayout {
     /// The width is 0 for the usual upright bar; in turned text the caret lies across the
     /// turned line, so its height is 0 and its width is the line's thickness.
     public float[] caretRect(TextPosition position) {
-        float[] fallback = null;
-        float[] floating = null;
         // only the pages the paragraph's block can reach: a far page would be laid out again
         int from = 0;
         int to = pages.size() - 1;
         int b = topBlockOf(position.paragraphId);
+        if (b < 0) {
+            // a header, footer or note paragraph: the pages holding items (the first page
+            // and every note page among them) answer without laying any page out again
+            float[] held = caretRect(position, true);
+            if (held != null) {
+                return held;
+            }
+        }
         if (b >= 0) {
             while (from + 1 < pages.size() && pages.get(from + 1).block() < b) {
                 from++;
@@ -2982,8 +2988,22 @@ public final class DocumentLayout {
                 to--;
             }
         }
+        return caretRect(position, from, to, false);
+    }
+
+    private float[] caretRect(TextPosition position, boolean heldOnly) {
+        return caretRect(position, 0, pages.size() - 1, heldOnly);
+    }
+
+    private float[] caretRect(TextPosition position, int from, int to, boolean heldOnly) {
+        float[] fallback = null;
+        float[] floating = null;
         for (int p = from; p <= to; p++) {
-            for (LayoutItem it : pages.get(p).getItems()) {
+            List<LayoutItem> list = heldOnly ? pages.get(p).held() : pages.get(p).getItems();
+            if (list == null) {
+                continue;
+            }
+            for (LayoutItem it : list) {
                 if (!position.paragraphId.equals(it.paragraphId)) {
                     continue;
                 }

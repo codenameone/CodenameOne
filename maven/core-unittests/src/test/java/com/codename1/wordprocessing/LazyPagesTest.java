@@ -45,6 +45,10 @@ class LazyPagesTest extends UITestBase {
     private static Document mixed() {
         List<Block> blocks = new ArrayList<Block>();
         for (int i = 0; i < 60; i++) {
+            if (i == 2) {
+                blocks.add(new Picture("fl", DocumentInlineTest.PNG, "image/png", 30, 20, "")
+                        .withWrap(Picture.SQUARE, Picture.LEFT, 0, 2));
+            }
             if (i % 9 == 0) {
                 blocks.add(para("h" + i, "Heading " + i).withKeepNext(true));
             }
@@ -142,6 +146,18 @@ class LazyPagesTest extends UITestBase {
             }
         }
         assertTrue(pinned < n / 3, "pinned " + pinned + " of " + n);
+        boolean split = false;
+        boolean after = false;
+        for (int p = 0; p < n; p++) {
+            DocumentLayout.Restart r = l.getPage(p).restart();
+            if (r != null && r.mode == DocumentLayout.Restart.PLACE && r.splitMax != null) {
+                split = true;
+            }
+            if (r != null && r.mode == DocumentLayout.Restart.AFTER) {
+                after = true;
+            }
+        }
+        assertTrue(split && after, "split " + split + " after " + after);
         for (int p = 0; p < n; p++) {
             assertTrue(!l.getPage(p).getItems().isEmpty());
             assertTrue(l.residentPages() <= pinned + 3, "resident " + l.residentPages());
