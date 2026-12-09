@@ -128,12 +128,6 @@
 
     <dependencies>
         <dependency>
-            <!-- TestLineMapper, the conformance runs' copy of the build's line mapper. -->
-            <groupId>org.ow2.asm</groupId>
-            <artifactId>asm</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>

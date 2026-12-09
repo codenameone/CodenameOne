@@ -232,8 +232,6 @@ class ConformanceTest {
         ByteArrayOutputStream diagnostics = new ByteArrayOutputStream();
         int rc = javac.run(null, diagnostics, diagnostics, args.toArray(new String[0]));
         assertEquals(0, rc, "generated Java did not compile:\n" + diagnostics.toString("UTF-8"));
-        // As the build does after javac: stack frames name the .py file and line.
-        TestLineMapper.apply(cls.toFile());
 
         URL[] urls = {cls.toUri().toURL(), new File(runtime).toURI().toURL(), new File(core).toURI().toURL(),
                 new File(location(JvmFileSystem.class)).toURI().toURL(),

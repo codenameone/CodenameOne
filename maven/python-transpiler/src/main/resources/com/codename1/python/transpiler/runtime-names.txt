@@ -360,7 +360,6 @@ _run_exitfuncs
 _sep
 _stack
 _state
-_tb_frames
 _tee
 _text
 _thread
