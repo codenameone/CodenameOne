@@ -22253,3 +22253,65 @@ void cn1SetRefFieldSlow(JAVA_OBJECT target, JAVA_OBJECT* addr, JAVA_OBJECT value
     CN1_SATB_DELETE(addr);
     *addr = value;
 }
+
+/* cn1TracePinned: see cn1_virtual_thread.h. Lives here because it reads the Java
+ * call stack and the constant pool. Deduplicated by a hash of the top frames so a
+ * hot site prints once, not per call. */
+static int cn1TracePinnedMode = -1;
+static unsigned long cn1TracePinnedSeen[512];
+static int cn1TracePinnedSeenN = 0;
+static pthread_mutex_t cn1TracePinnedLock = PTHREAD_MUTEX_INITIALIZER;
+void cn1TracePinned(const char* what) {
+    int mode = __atomic_load_n(&cn1TracePinnedMode, __ATOMIC_RELAXED);
+    if(mode < 0) {
+        const char* env = getenv("CN1_TRACE_PINNED");
+        mode = (env != 0 && env[0] != 0 && env[0] != '0') ? 1 : 0;
+        __atomic_store_n(&cn1TracePinnedMode, mode, __ATOMIC_RELAXED);
+    }
+    if(mode == 0) {
+        return;
+    }
+    struct ThreadLocalData* ts = getThreadLocalData();
+    int off = ts->callStackOffset;
+    if(off < 0 || off > CN1_MAX_STACK_CALL_DEPTH) {
+        return;
+    }
+    unsigned long h = 1469598103934665603UL;
+    for(int i = off - 1, n = 0 ; i >= 0 && n < 16 ; i--, n++) {
+        h = (h ^ (unsigned long)ts->callStackClass[i]) * 1099511628211UL;
+        h = (h ^ (unsigned long)ts->callStackMethod[i]) * 1099511628211UL;
+        h = (h ^ (unsigned long)ts->callStackLine[i]) * 1099511628211UL;
+    }
+    h ^= (unsigned long)(uintptr_t)what;
+    pthread_mutex_lock(&cn1TracePinnedLock);
+    for(int i = 0 ; i < cn1TracePinnedSeenN ; i++) {
+        if(cn1TracePinnedSeen[i] == h) {
+            pthread_mutex_unlock(&cn1TracePinnedLock);
+            return;
+        }
+    }
+    if(cn1TracePinnedSeenN >= 512) {
+        pthread_mutex_unlock(&cn1TracePinnedLock);
+        return;
+    }
+    cn1TracePinnedSeen[cn1TracePinnedSeenN++] = h;
+    fprintf(stderr, "[PINNED] virtual thread %s; its host is blocked:\n", what);
+    for(int i = off - 1 ; i >= 0 ; i--) {
+        int c = ts->callStackClass[i];
+        int m = ts->callStackMethod[i];
+        if(c < 0 || c >= CN1_CONSTANT_POOL_SIZE || m < 0 || m >= CN1_CONSTANT_POOL_SIZE) {
+            continue;
+        }
+        JAVA_OBJECT cs = STRING_FROM_CONSTANT_POOL_OFFSET(c);
+        JAVA_OBJECT ms = STRING_FROM_CONSTANT_POOL_OFFSET(m);
+        char cbuf[256];
+        const char* cu = cs == JAVA_NULL ? "?" : stringToUTF8(ts, cs);
+        strncpy(cbuf, cu == 0 ? "?" : cu, sizeof(cbuf) - 1);
+        cbuf[sizeof(cbuf) - 1] = 0;
+        const char* mu = ms == JAVA_NULL ? "?" : stringToUTF8(ts, ms);
+        fprintf(stderr, "[PINNED]     at %s.%s:%d\n", cbuf, mu == 0 ? "?" : mu,
+                ts->callStackLine[i]);
+    }
+    fflush(stderr);
+    pthread_mutex_unlock(&cn1TracePinnedLock);
+}

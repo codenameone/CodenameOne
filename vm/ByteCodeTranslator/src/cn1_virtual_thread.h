@@ -69,6 +69,15 @@
 #define CN1_VIRTUAL_THREADS 1
 #endif
 
+/*
+ * The native counterpart of the JDK's -Djdk.tracePinnedThreads. Called where a
+ * PINNED virtual thread (one holding a monitor) is about to wait on its host
+ * instead of parking -- the wait stalls every other virtual thread on that host.
+ * With CN1_TRACE_PINNED=1 in the environment it prints the Java stack, once per
+ * distinct call site (up to 512 sites); otherwise it costs one load.
+ */
+void cn1TracePinned(const char* what);
+
 #ifdef CN1_VIRTUAL_THREADS
 
 #include <stddef.h>

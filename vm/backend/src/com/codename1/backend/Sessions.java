@@ -1316,7 +1316,7 @@ final class Sessions {
         private static final long TOUCH_INTERVAL = 60000L;
         private final DataSource pool;
         private final String namespace;
-        private boolean ready;
+        private volatile boolean ready; //NOPMD AvoidUsingVolatile - read without the monitor, see prepare
 
         /// A store in the empty namespace.
         public Db(DataSource pool) {
@@ -1334,7 +1334,15 @@ final class Sessions {
             return namespace;
         }
 
-        private synchronized void prepare() throws IOException {
+        /// NOT synchronized. Every store call comes through here, and the first one
+        /// runs DDL: under a monitor that round trip pinned the virtual thread (it
+        /// cannot park while holding one), stalling its host and queueing every
+        /// other caller behind the lock during the first session lookup after boot.
+        /// A one-off cost, but avoidable: the statement is idempotent (IF NOT
+        /// EXISTS), so two threads racing here both run it harmlessly, and `ready`
+        /// is volatile so later calls read it without a lock. Instance-scoped on
+        /// purpose -- it means "the table exists in THIS store's database".
+        private void prepare() throws IOException {
             if (ready) {
                 return;
             }

@@ -490,7 +490,11 @@ int cn1VirtualThreadPinned(void) {
 int cn1VirtualThreadYieldIfVirtual(void) {
     /* Pinned: answered as "not virtual", so the caller waits the way a platform
      * thread does, holding the host -- see cn1VirtualThreadPinned. */
-    if(cn1CurrentVirtualThread == 0 || cn1CurrentVirtualThread->monitors > 0) {
+    if(cn1CurrentVirtualThread == 0) {
+        return 0;
+    }
+    if(cn1CurrentVirtualThread->monitors > 0) {
+        cn1TracePinned("waiting (sleep/monitor/GC handshake) while holding a monitor");
         return 0;
     }
     cn1VirtualThreadSetYieldReason(CN1_VT_YIELD_RUNNABLE);

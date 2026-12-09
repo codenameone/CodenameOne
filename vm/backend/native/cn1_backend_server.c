@@ -82,7 +82,15 @@ static __thread int cn1ReactorBusy;
  * critical section. Every park in the backend asks this, never "am I virtual".
  */
 int cn1BackendCanPark(void) {
-    return cn1VirtualThreadCurrent() != 0 && !cn1VirtualThreadPinned();
+    if(cn1VirtualThreadCurrent() == 0) {
+        return 0;
+    }
+    if(cn1VirtualThreadPinned()) {
+        /* About to block the host instead of parking: CN1_TRACE_PINNED=1 reports it. */
+        cn1TracePinned("blocking I/O while holding a monitor");
+        return 0;
+    }
+    return 1;
 }
 
 /* Mirrors the Java side; keep in sync with Reactor. */
