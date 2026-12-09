@@ -48,6 +48,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
@@ -139,6 +140,45 @@ public class OrmAnnotationProcessorTest {
         com.codename1.orm.session.Session session=backend ? server.openSession() : client.openSession();
         try { loader.loadClass("repositories.Check").getMethod("run",com.codename1.orm.session.Session.class).invoke(null,session); }
         finally { session.close();if(server!=null)server.close();if(client!=null)client.close();loader.close(); }
+    }
+
+    /// Rows are inserted in the order their entities were saved. The session kept them
+    /// in an IdentityHashMap and flushed in hash order, so a child whose foreign key is a
+    /// plain column -- nothing the ORM can order by -- could reach the database before
+    /// the parent saved ahead of it: BuildCloud's push_delivery before its push_payload,
+    /// an FK failure on every send. The trigger plays the foreign key.
+    @Test
+    public void rowsAreInsertedInTheOrderTheyWereSaved() throws Exception {
+        File classes=tmp.newFolder();
+        Map<String,String> sources=new java.util.LinkedHashMap<String,String>();
+        sources.put("ordered.Payload","package ordered; import com.codename1.annotations.*; @Entity(table=\"ordered_payload\") public class Payload { @Id(autoIncrement=false) public String id; public String body; }");
+        sources.put("ordered.Delivery","package ordered; import com.codename1.annotations.*; @Entity(table=\"ordered_delivery\") public class Delivery { @Id(autoIncrement=false) public String id; public String payloadId; }");
+        sources.put("ordered.Payloads","package ordered; import com.codename1.orm.repository.*; @Repository(entity=Payload.class,key=String.class) public interface Payloads extends CrudRepository<Payload,String> { }");
+        sources.put("ordered.Deliveries","package ordered; import com.codename1.orm.repository.*; @Repository(entity=Delivery.class,key=String.class) public interface Deliveries extends CrudRepository<Delivery,String> { }");
+        sources.put("ordered.Check","package ordered; import com.codename1.orm.repository.*; import com.codename1.orm.session.*; public class Check { public static void run(Session s) { "
+            + "Payloads payloads=Repositories.create(Payloads.class,s); Deliveries deliveries=Repositories.create(Deliveries.class,s); "
+            + "for(int round=0;round<5;round++) { s.beginTransaction(); Payload p=new Payload(); p.id=\"p\"+round; p.body=\"{}\"; payloads.save(p); "
+            + "java.util.List<Delivery> batch=new java.util.ArrayList<Delivery>(); for(int i=0;i<50;i++) { Delivery d=new Delivery(); d.id=\"d\"+round+\"-\"+i; d.payloadId=p.id; batch.add(d); } "
+            + "deliveries.saveAll(batch); s.commitTransaction(); } "
+            + "if(deliveries.count()!=250) throw new AssertionError(\"count\"); } }");
+        JavaSourceCompiler.compile(sources,classes,Arrays.asList(testClassesDir()));
+        ProcessorContext ctx=runProcessor(classes,Collections.<String>emptyList());assertFalse(ctx.getErrors().toString(),ctx.hasErrors());
+        java.net.URLClassLoader loader=new java.net.URLClassLoader(new URL[]{classes.toURI().toURL()},getClass().getClassLoader());
+        loader.loadClass("cn1app.DaoBootstrap").newInstance();
+        com.codename1.orm.EntityManager client=com.codename1.orm.EntityManager.open(new com.codename1.impl.javase.SEDatabase(java.sql.DriverManager.getConnection("jdbc:sqlite::memory:")));
+        com.codename1.orm.session.Session session=client.openSession();
+        try {
+            session.createTables();
+            String column=null;
+            for(String c : new String[]{"payloadId","payload_id"}) {
+                try { client.database().execute("SELECT "+c+" FROM ordered_delivery"); column=c; break; } catch(Exception notThisOne) { }
+            }
+            assertNotNull("delivery has no payload column", column);
+            client.database().execute("CREATE TRIGGER payload_first BEFORE INSERT ON ordered_delivery "
+                + "WHEN NOT EXISTS (SELECT 1 FROM ordered_payload WHERE id = NEW."+column+") "
+                + "BEGIN SELECT RAISE(ABORT, 'delivery inserted before its payload'); END");
+            loader.loadClass("ordered.Check").getMethod("run",com.codename1.orm.session.Session.class).invoke(null,session);
+        } finally { session.close();client.close();loader.close(); }
     }
 
     /// `@Column(collation)` reaches the DDL and the schema report: a NOCASE key

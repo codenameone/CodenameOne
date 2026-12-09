@@ -156,11 +156,16 @@ public final class StaticFiles implements HttpServer.Handler {
         // whoever was going to handle it: a POST to an unrelated path came back
         // 405 instead of reaching the 404 the caller meant, and in a chain that
         // tries files first it would shadow a later dynamic handler entirely.
+        //
+        // And only once the FILE is known to exist: mounted at the root, every path
+        // is ours, so a POST to a URL nothing serves (a removed endpoint) answered
+        // 405 where Spring's resource handler, and the GET beside it, answer 404.
         String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
-            return HttpServer.Response.text(405, "method not allowed");
-        }
+        boolean readOnly = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
         if (target.length() == 0) {
+            if (!readOnly) {
+                return HttpServer.Response.text(405, "method not allowed");
+            }
             // The request named the mount EXACTLY, with no trailing slash. Left
             // alone it becomes "/" and then "/" + indexFile, which resolves to a
             // FILE -- so the directory branch further down, which exists to issue
@@ -204,6 +209,10 @@ public final class StaticFiles implements HttpServer.Handler {
         }
         if (fd < 0) {
             return HttpServer.Response.text(404, "not found");
+        }
+        if (!readOnly) {
+            FileIo.close(fd);
+            return HttpServer.Response.text(405, "method not allowed");
         }
         boolean release = true;
         try {

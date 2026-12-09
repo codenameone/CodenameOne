@@ -230,6 +230,17 @@ public class RestControllerAnnotationProcessorTest {
                         "Access-Control-Request-Method: GET"));
         assertNull(router.corsPolicy("POST", "/c/items/7"));
         assertNull(router.corsPolicy("GET", "/c/plain"));
+        // A preflight for a method no route serves gets the path's policy, which refuses
+        // it (403, as Spring) rather than nothing and a 404. With no methods named the
+        // policy allows the mapping's own, not every verb.
+        Object asked = router.corsPolicy("OPTIONS", "/c/items/7", "Origin: https://app.example.com",
+                "Access-Control-Request-Method: POST");
+        assertNotNull("a preflight for another method is answered by the path's policy", asked);
+        java.lang.reflect.Field methods = asked.getClass().getDeclaredField("methods");
+        methods.setAccessible(true);
+        assertEquals("GET,HEAD", String.valueOf(methods.get(asked)).replace(" ", ""));
+        assertNull(router.corsPolicy("OPTIONS", "/c/plain", "Origin: https://app.example.com",
+                "Access-Control-Request-Method: POST"));
     }
 
     @Test
@@ -905,6 +916,38 @@ public class RestControllerAnnotationProcessorTest {
         assertNotNull(absent);
         assertEquals(200, Router.statusOf(absent));
         assertEquals("20", Router.bodyOf(absent));
+    }
+
+    @Test
+    public void anEmptyDefaultValueMakesTheBindingOptionalAndBindsEmpty() throws Exception {
+        // defaultValue = "" is indistinguishable from the attribute's own default
+        // unless the class file is read, so it used to leave the binding required:
+        // a request omitting ?classifier= was a 400 "missing parameter" where Spring
+        // binds "". BuildCloud's IDE artifact route asked for every plain jar so.
+        Router router = generate(
+                "package com.example;\n"
+                + "import com.codename1.backend.annotations.*;\n"
+                + "import java.util.List;\n"
+                + "@RestController\n"
+                + "public class Notes {\n"
+                + "    @GetMapping(\"/a\")\n"
+                + "    public String get(@RequestParam(value = \"classifier\", defaultValue = \"\") String c,\n"
+                + "            @RequestHeader(value = \"X-Tag\", defaultValue = \"\") String tag,\n"
+                + "            @RequestParam(value = \"k\", defaultValue = \"\") List<String> k,\n"
+                + "            @RequestParam(value = \"n\", defaultValue = \"\") Integer n) {\n"
+                + "        return \"[\" + c + \"|\" + tag + \"|\" + k + \"|\" + n + \"]\";\n"
+                + "    }\n"
+                + "    @GetMapping(\"/b\")\n"
+                + "    public String req(@RequestParam(\"classifier\") String c) { return c; }\n"
+                + "}\n");
+        Object absent = router.call("GET", "/a", null);
+        assertNotNull("GET /a matched no route", absent);
+        assertEquals(200, Router.statusOf(absent));
+        assertEquals("[||[]|null]", Router.bodyOf(absent));
+        Object sent = router.callWith("GET", "/a?classifier=sources&k=x&k=y&n=3", null, "X-Tag: t");
+        assertEquals("[sources|t|[x, y]|3]", Router.bodyOf(sent));
+        // With no defaultValue written, the parameter is still required.
+        assertEquals(400, Router.statusOf(router.call("GET", "/b", null)));
     }
 
     @Test

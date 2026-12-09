@@ -232,6 +232,17 @@ final class Access extends BackendAccess {
                 response.discard();
             }
         }
+        if (response.bodyWriter != null) {
+            // A streamed body runs its writer as the server would, so a test sees what
+            // a client receives (it used to see an empty body) and whatever the writer
+            // holds until it has run -- an admission permit, a file -- is released.
+            HttpServer.BodyWriter writer = response.bodyWriter;
+            response.bodyWriter = null;
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            writer.writeTo(out);
+            out.close();
+            return out.toByteArray();
+        }
         return response.body == null ? new byte[0] : response.body;
     }
 

@@ -343,6 +343,12 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         /** The same type with its arguments, when the method carried a signature. */
         String genericJavaType;
         String defaultValue;
+        /**
+         * Whether the annotation names a defaultValue at all. The attribute's own default
+         * is "", so only the class file can tell {@code defaultValue = ""} (written, and
+         * in Spring a parameter that may be omitted and binds "") from no default.
+         */
+        boolean explicitDefault;
         /** From the annotation. A request missing a required binding is refused. */
         boolean required;
         /** Set when the body is decoded into a local before the call. */
@@ -547,7 +553,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                     route.produces = mediaTypes(used, classMapping, "produces");
                     AnnotationValues crossOrigin = m.getAnnotation(CROSS_ORIGIN);
                     route.cors = crossOriginPolicy(crossOrigin != null ? crossOrigin
-                            : cls.getClassAnnotation(CROSS_ORIGIN));
+                            : cls.getClassAnnotation(CROSS_ORIGIN), route.httpMethod);
                     controller.routes.add(route);
                 }
             }
@@ -1168,7 +1174,9 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 p.kind = "QUERY";
                 p.name = requestParam.getStringOrDefault("value", "");
                 p.defaultValue = requestParam.getStringOrDefault("defaultValue", "");
-                p.required = requestParam.getBoolOrDefault("required", true);
+                p.explicitDefault = requestParam.get("defaultValue") != null;
+                // As Spring: naming a default makes the binding optional, "" included.
+                p.required = requestParam.getBoolOrDefault("required", true) && !p.explicitDefault;
                 if ("java.util.List".equals(p.javaType) && genericType != null
                         && !"java.util.List<java.lang.String>".equals(genericType)) {
                     ctx.error(cls, "A multi-value @RequestParam is List<String> or String[]; "
@@ -1185,7 +1193,9 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 p.kind = "HEADER";
                 p.name = requestHeader.getStringOrDefault("value", "");
                 p.defaultValue = requestHeader.getStringOrDefault("defaultValue", "");
-                p.required = requestHeader.getBoolOrDefault("required", true);
+                p.explicitDefault = requestHeader.get("defaultValue") != null;
+                // As Spring: naming a default makes the binding optional, "" included.
+                p.required = requestHeader.getBoolOrDefault("required", true) && !p.explicitDefault;
                 if (p.name.length() == 0) {
                     ctx.error(cls, "@RequestHeader needs the header name: "
                             + cls.getBinaryName() + "." + m.getName());
@@ -1810,9 +1820,17 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
 
     /// The expression that builds a `@CrossOrigin` policy, or null for none.
     /// `value` is Spring's alias of `origins`, so it wins when given.
-    private static String crossOriginPolicy(AnnotationValues values) {
+    private static String crossOriginPolicy(AnnotationValues values, String routeMethod) {
         if (values == null) {
             return null;
+        }
+        // No methods named means the mapping's own, as in Spring -- not every verb, which
+        // a preflight for a method no route serves would otherwise be granted.
+        List<String> methods = stringsOf(values, "methods");
+        if (methods.isEmpty() && routeMethod != null && !"*".equals(routeMethod)
+                && routeMethod.length() > 0) {
+            methods = "GET".equals(routeMethod) ? Arrays.asList("GET", "HEAD")
+                    : Collections.singletonList(routeMethod);
         }
         List<String> origins = stringsOf(values, "value");
         if (origins.isEmpty()) {
@@ -1821,7 +1839,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         List<String> headers = values.get("allowedHeaders") == null ? Collections.singletonList("*")
                 : stringsOf(values, "allowedHeaders");
         return "com.codename1.backend.Cors.policy(" + stringArray(origins) + ", "
-                + stringArray(stringsOf(values, "methods")) + ", " + stringArray(headers) + ", "
+                + stringArray(methods) + ", " + stringArray(headers) + ", "
                 + stringArray(stringsOf(values, "exposedHeaders")) + ", "
                 + values.getBoolOrDefault("allowCredentials", false) + ", "
                 + values.getIntOrDefault("maxAge", 1800) + ")";
@@ -2272,6 +2290,27 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 }
                 sb.append(") return C").append(i).append(";\n");
             }
+            // A preflight asking for a method no route here serves, on a path a
+            // route with a policy does serve, is answered by that policy: its
+            // method list refuses it with 403, as Spring's CorsProcessor does. With
+            // no policy at all it fell through to a 404.
+            sb.append("        if (\"OPTIONS\".equals(request.getMethod()) && asked != null) {\n");
+            for (int i = 0; i < ordered.size(); i++) {
+                Route route = ordered.get(i);
+                if (route.cors == null) {
+                    continue;
+                }
+                sb.append("            if (");
+                if (route.after.isEmpty()) {
+                    sb.append("request.pathIs(P").append(i).append(")");
+                } else {
+                    sb.append("request.pathStartsWith(P").append(i).append(") && bindPath(request.pathFrom(P")
+                      .append(i).append(".length), A").append(i).append(", ").append(route.greedyLast)
+                      .append(", ").append(route.emptyLast).append(", ").append(route.slashed).append(") != null");
+                }
+                sb.append(") return C").append(i).append(";\n");
+            }
+            sb.append("        }\n");
             sb.append("        return null;\n    }\n\n");
         }
         // The route handle() would pick, matched as handle() matches -- the same
@@ -3329,6 +3368,12 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 return "java.util.List".equals(p.javaType) ? all
                         : all + ".toArray(new String[0])";
             }
+            if (p.explicitDefault) {
+                // defaultValue = "": Spring converts the empty default to an empty list.
+                all = "(" + all + ".isEmpty() ? java.util.Collections.<String>emptyList() : " + all + ")";
+                return "java.util.List".equals(p.javaType) ? all
+                        : all + ".toArray(new String[0])";
+            }
             // Absent with no default binds null, as Spring does; a required
             // one never gets here (it is refused as missing first).
             return "com.codename1.impl.backend.Wiring.springValuesOrNull(" + all
@@ -3348,6 +3393,11 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             return part;
         } else {
             return bodyExpression(p);
+        }
+        if (p.explicitDefault && p.defaultValue.length() == 0
+                && "java.lang.String".equals(p.javaType)) {
+            // defaultValue = "" on a String: an omitted value binds "", not null.
+            return "orDefault(" + raw + ", \"\")";
         }
         return convert(p.javaType, raw, p.defaultValue);
     }
