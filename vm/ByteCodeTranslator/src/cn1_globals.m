@@ -5874,6 +5874,29 @@ void codenameOneGCMark() {
     // Release the force-visited entries for objects that were not force-visited in
     // the cycle just finished -- most of them for objects the last sweep freed.
     cn1ForceVisitedPrune(recursionKey);
+    // Migrate dead threads' pending allocations into allObjectsInHeap BEFORE the
+    // cycle's first root snapshot. The snapshot (cn1GcBuildRootSnapshots) indexes
+    // allObjectsInHeap and the LIVE threads' pending tables; a dead thread's table
+    // hangs off cn1DeadPendingThreads, which it never reads. Draining after the
+    // snapshot -- where this call used to be, below the SATB arming -- put every
+    // such object into the table with no extent, so gcMarkObject's guard dropped
+    // it as an unresolvable word whenever it was reached through a conservatively
+    // traced holder. Not fresh (it was marked last cycle), the grace rule did not
+    // keep it either, and the sweep freed it while live.
+    //
+    // MEASURED, and why it hit virtual threads: every request virtual thread
+    // retires at the end of its request, so its pending table always takes this
+    // path. A native BuildCloud under 30 concurrent requests freed the 16KB
+    // buffer of a pooled MySQL Wire and its ByteArrayOutputStream's array
+    // (CN1_GC_VERIFY "DANGLING REFERENCE"), then crashed in malloc. A probe at
+    // the free showed every victim dropped by the guard and absent from the
+    // snapshot. Platform threads live for the whole run, so they almost never
+    // reach the dead list with an object still pending.
+    //
+    // A thread that dies AFTER this drain stays on the list until the next
+    // cycle. That is safe: its objects are in no table, so this cycle's sweep
+    // cannot free them, and the next cycle drains them before ITS snapshot.
+    cn1DrainDeadThreadPending();
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
     // PHASE 3b: ensure the universal thread-stop signal handler is installed (idempotent,
     // first GC only). Used to stop+scan threads we cannot cooperatively park.
@@ -6027,11 +6050,10 @@ void codenameOneGCMark() {
     //NSLog(@"GC mark, %d dead processes pending",nThreadsToKill);
     #endif
 
-    // Migrate dead threads' pending allocations into allObjectsInHeap NOW, on the
-    // GC thread, before any table walk of this cycle (root snapshots, sweep) --
-    // the single place besides the live-thread migration below where the table
-    // may grow. See the cn1DeadPendingThreads single-writer comment.
-    cn1DrainDeadThreadPending();
+    // Dead threads' pending allocations were drained at the top of this function,
+    // before the first root snapshot; see the comment there. Draining again here
+    // would migrate threads that died since then into the table AFTER the
+    // snapshot, which is the bug that comment describes.
 
     // Immortal roots: VM-internal objects held only by C globals (see
     // cn1AddImmortalRoot). Marked as roots every cycle; the per-thread drains
@@ -6239,6 +6261,64 @@ void codenameOneGCMark() {
                         vtClaimed = cn1VirtualThreadGcClaim(vtOfState)
                                 ? JAVA_TRUE : JAVA_FALSE;
                         vtExecuting = vtClaimed ? JAVA_FALSE : JAVA_TRUE;
+                        /*
+                         * A RUNNING VIRTUAL THREAD'S ROOTS CANNOT BE READ. Doing it
+                         * anyway was heap corruption, measured: a BuildCloud server
+                         * under 30 concurrent requests freed the 16KB buffer of a
+                         * pooled MySQL Wire and the grown array of its
+                         * ByteArrayOutputStream while both holders were live
+                         * (CN1_GC_VERIFY: "DANGLING REFERENCE ... FREED legacy
+                         * block"), then crashed in malloc. The thread moves a
+                         * reference between a slot the walk has not reached and one
+                         * it has passed, and SATB logs only overwritten heap values,
+                         * never a stack move.
+                         *
+                         * So wait until it is SWITCHED OUT: the claim wins, and the
+                         * claim is held through every scan below, so the thread cannot
+                         * resume under them. The only state accepted is the claim.
+                         *
+                         * NOT "threadActive is false and a park capture exists". A
+                         * virtual thread's threadActive is not maintained: it starts
+                         * FALSE, cn1VirtualThreadResume never raises it, and the
+                         * native-resume macro skips cn1GcTryResumeActive for a state
+                         * without a pthread. And gcStackPointerAtPark is never cleared
+                         * when a park ends. Together they let a RUNNING thread pass
+                         * that test on a capture from an earlier park, and the scan
+                         * then covered the wrong range. Measured: an earlier version
+                         * of this fix accepted it, and the same BuildCloud burst still
+                         * produced 20 dangling ByteArrayOutputStream buffers.
+                         *
+                         * The claim is enough in practice because the places a virtual
+                         * thread waits all switch it out: socket and timer parks, and
+                         * the contended monitorEnter loop, which yields between tries.
+                         *
+                         * Bounded. A thread that does neither in time -- a long
+                         * computation, or I/O while pinned by a monitor -- makes the
+                         * mark incomplete, and an incomplete mark skips the sweep:
+                         * one deferred reclaim instead of a freed live object.
+                         */
+#ifdef CN1_CONSERVATIVE_GC_ROOTS
+                        if(!vtClaimed) {
+                            long long vtWaitStart = cn1MonotonicNanos();
+                            int vtSpins = 0;
+                            for(;;) {
+                                if(cn1VirtualThreadGcClaim(vtOfState)) {
+                                    vtClaimed = JAVA_TRUE;
+                                    vtExecuting = JAVA_FALSE;
+                                    break;
+                                }
+                                if(cn1MonotonicNanos() - vtWaitStart > CN1_GC_VT_STOP_WAIT_NS) {
+                                    cn1GcNoteRootMiss(11, t);
+                                    break;
+                                }
+                                if(vtSpins++ < 256) {
+                                    cn1CpuRelax();
+                                } else {
+                                    usleep(20);
+                                }
+                            }
+                        }
+#endif
                     }
                     // 64-bit: at 500us a spin, an int overflowed after ~36 minutes of
                     // waiting, and signed overflow is undefined -- the one input that
@@ -6601,10 +6681,8 @@ void codenameOneGCMark() {
                  * a resume between the two would append at an index the migration
                  * has already taken.
                  */
-                if(vtClaimed) {
-                    cn1VirtualThreadGcRelease(vtOfState);
-                    vtClaimed = JAVA_FALSE;
-                }
+                /* The claim is NOT released here any more: it is held until this
+                 * thread's object stack and C stack have both been read, below. */
 
                 int stackSize = t->threadObjectStackOffset;
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
@@ -6701,6 +6779,31 @@ void codenameOneGCMark() {
                 { long long __s0 = cn1GcNowNs(); cn1GcStackNs -= __s0; }
 #endif
                 cn1GcScanThreadNativeStack(d, t);
+                /*
+                 * A virtual thread's C stack, read while the claim holds it switched out,
+                 * and only then released. Frameless
+                 * frames keep their references ONLY here. cn1GcScanThreadNativeStack
+                 * returns at once for a virtual thread's state (it has no pthread),
+                 * and the per-cycle cn1GcScanParkedVirtualThreads pass below runs
+                 * unclaimed, so on its own it can read a stack that is moving.
+                 */
+#ifdef CN1_CONSERVATIVE_GC_ROOTS
+                if(vtOfState != 0 && vtClaimed) {
+                    void* lo; void* hi;
+                    cn1VirtualThreadStackBounds(vtOfState, &lo, &hi);
+                    char* vtLo = (char*)lo;
+                    char* vtHi = (char*)hi;
+                    if(vtLo != 0 && vtHi != 0 && vtLo < vtHi) {
+                        cn1ConservativeMarkRange(d, vtLo, vtHi);
+                    } else {
+                        cn1GcNoteRootMiss(12, t);
+                    }
+                }
+#endif
+                if(vtClaimed) {
+                    cn1VirtualThreadGcRelease(vtOfState);
+                    vtClaimed = JAVA_FALSE;
+                }
 #ifdef CN1_GC_CONFORM
                 cn1GcStackNs += cn1GcNowNs();
 #endif
@@ -7552,7 +7655,9 @@ void codenameOneGCSweep() {
         // Which captures failed. Sites: 1-2 forced-stop capture, 3 no stack bounds,
         // 4 and 6 a virtual thread's resumer outside its host stack, 5 the thread could
         // not be stopped (stopErr says why), 7 stack pointer outside the stack, 8 no
-        // registers, 9-10 the collector's own stack.
+        // registers, 9-10 the collector's own stack, 11 a running virtual thread that
+        // neither parked nor reached a safepoint in time, 12 a virtual thread with no
+        // usable stack bounds.
         //
         // Released FIRST: the naming below takes the critical section, and a thread
         // parked on the collector while holding it would otherwise never let go.

@@ -182,6 +182,12 @@
 #ifndef CN1_GC_SAFEPOINT_WAIT_MAX_US
 #define CN1_GC_SAFEPOINT_WAIT_MAX_US 250000
 #endif
+// How long the collector waits for a RUNNING virtual thread to park or reach a
+// safepoint before giving up on that cycle's sweep (see codenameOneGCMark). A
+// request handler parks on its next I/O or allocation page, well inside this.
+#ifndef CN1_GC_VT_STOP_WAIT_NS
+#define CN1_GC_VT_STOP_WAIT_NS 50000000LL
+#endif
 
 //#define DEBUG_GC_ALLOCATIONS
 
