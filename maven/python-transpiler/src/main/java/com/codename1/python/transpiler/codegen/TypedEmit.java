@@ -4889,7 +4889,8 @@ final class TypedEmit {
     private E boolOpInPre(BoolOp o) {
         boolean bools = true;
         for (Expr v : o.values) {
-            Ty t = in.type(v, cur, sc);
+            // An inlined body's operands are typed in its own function.
+            Ty t = in.type(v, inlineArgs != null && inlineFn != null ? inlineFn : cur, sc);
             bools &= t != null && !t.opt && t.k == Ty.K.BOOL;
         }
         String t = fresh();
@@ -7184,6 +7185,8 @@ final class TypedEmit {
     /// each to its argument already in a local; read by `name` while `sc` is
     /// that lambda's scope.
     private Map<String, E> inlineArgs;
+    /// The function an [#inlineReturnStmt] body belongs to; or null.
+    private Infer.Fn inlineFn;
     private Scope inlineScope;
 
     /// `(lambda x, y: body)(a, b)` as `body`, in this function: the arguments
@@ -7225,7 +7228,7 @@ final class TypedEmit {
     /// the bridge makes: ParparVM inlines no call, and a three-field
     /// predicate cost more in its call than in its body. Null when the body
     /// is anything else, or the receiver cannot be read twice.
-    private E inlineReturn(Infer.Fn f, E recv, E call, List<E> args) {
+    private E inlineReturn(Infer.Fn f, E recv, E call, List<E> args, Call c) {
         FunctionDef d = f.def;
         List<Stmt> body = d.body;
         int at = body.size() == 2 && body.get(0) instanceof ExprStmt
@@ -7241,16 +7244,31 @@ final class TypedEmit {
         String self = d.args.positional.get(0).name;
         Set<String> names = new HashSet<String>();
         names.add(self);
+        boolean anyPair = false;
         for (int i = 0; i < args.size(); i++) {
             // An argument already in a local or a constant: the patched
             // branch passes it again, so it must read the same twice.
+            // An int pair, or an int boxed from a plain long (Queens'
+            // `get_row_column(r, c)`), reads its plain names again as well.
             E x = args.get(i);
-            if (!plain(x.c) && !literal(x.c) || x.pk != null) {
+            boolean pair = x.ll != null && x.bg != null && plain(x.ll) && plain(x.bg)
+                    || x.lc != null && plain(x.lc) && ("Long.valueOf(" + x.lc + ")").equals(x.c);
+            if (!plain(x.c) && !literal(x.c) && !pair || x.pk != null) {
                 return null;
             }
+            anyPair |= pair;
             names.add(d.args.positional.get(i + 1).name);
         }
         if (!selfExpr(v, names) || d.scope.cells.contains(self)) {
+            return null;
+        }
+        if (plain(recv.c)) {
+            E st = inlineReturnStmt(f, v, self, recv, call, args, c);
+            if (st != null) {
+                return st;
+            }
+        }
+        if (anyPair) {
             return null;
         }
         E rv = recv;
@@ -7283,6 +7301,80 @@ final class TypedEmit {
         }
         String patched = call.c.replace("(" + recv.c, "(" + rv.c);
         return new E("(" + rv.c + ".cls.patched ? " + patched + " : " + conv(body0, call.t) + ")", call.t);
+    }
+
+    /// [#inlineReturn] as statements before the one the call is the first
+    /// evaluation of: the body is lowered into its own branch, taken while
+    /// the class is not patched and every int pair argument holds a long,
+    /// so nothing of the body (a subscript that would raise) runs for a
+    /// patched class, and the int arguments are plain longs in it (Queens'
+    /// `get_row_column(r, c)`). Null when the call is not the statement's
+    /// first evaluation or the body is not typed as a bool.
+    private E inlineReturnStmt(Infer.Fn f, Expr v, String self, E recv, E call, List<E> args, Call c) {
+        boolean first = curStmt instanceof ExprStmt && ((ExprStmt) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Return && ((Return) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof If && ((If) curStmt).test == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Assign && ((Assign) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                && ((Assign) curStmt).targets.size() == 1 && ((Assign) curStmt).targets.get(0) instanceof Name;
+        if (pre == null || !stmtPure || condDepth != 0 || !first) {
+            return null;
+        }
+        FunctionDef d = f.def;
+        StringBuilder guard = new StringBuilder(recv.c).append(".cls.patched");
+        Map<String, E> map = new HashMap<String, E>();
+        map.put(self, recv);
+        for (int i = 0; i < args.size(); i++) {
+            E x = args.get(i);
+            E y = x;
+            if (x.ll != null && x.bg != null && plain(x.ll) && plain(x.bg)) {
+                guard.append(" || ").append(x.bg).append(" != null");
+                y = new E("Long.valueOf(" + x.ll + ")", Ty.INT, x.ll);
+            }
+            map.put(d.args.positional.get(i + 1).name, y);
+        }
+        StringBuilder savedPre = pre;
+        int savedInd = preInd;
+        Scope saved = sc;
+        StringBuilder body = new StringBuilder();
+        pre = body;
+        preInd = savedInd + 1;
+        sc = d.scope;
+        inlineArgs = map;
+        inlineScope = d.scope;
+        Expr savedTop = hoistTop;
+        // The body is its own statement: an `and` of subscripts runs its
+        // later operands in blocks of their own, typed (see #boolOpInPre).
+        hoistTop = v;
+        inlineFn = f;
+        E body0;
+        try {
+            body0 = expr(v);
+        } finally {
+            inlineFn = null;
+            hoistTop = savedTop;
+            sc = saved;
+            inlineArgs = null;
+            inlineScope = null;
+            pre = savedPre;
+            preInd = savedInd;
+        }
+        if (body0.t.k != Ty.K.BOOL) {
+            return null;
+        }
+        String res = fresh();
+        indent(pre, preInd);
+        pre.append(jt(call.t)).append(' ').append(res).append(";\n");
+        indent(pre, preInd);
+        pre.append("if (").append(guard).append(") {\n");
+        indent(pre, preInd + 1);
+        pre.append(res).append(" = ").append(call.c).append(";\n");
+        indent(pre, preInd);
+        pre.append("} else {\n").append(body);
+        indent(pre, preInd + 1);
+        pre.append(res).append(" = ").append(conv(body0, call.t)).append(";\n");
+        indent(pre, preInd);
+        pre.append("}\n");
+        return new E(res, call.t);
     }
 
     /// `recv.m(args)` for a method that only stores constants and its own
@@ -10004,7 +10096,7 @@ final class TypedEmit {
                 String[] gb = giveBack(c, cand.get(0), args);
                 String pt = gb == null ? "pt_" + typed.get(f) : bridgeGivingBack(f, gb[0], args);
                 E call = result(f, pt + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
-                E inl = gb == null && c.keywords.isEmpty() ? inlineReturn(f, new E(recv, r.t.nonNone()), call, args) : null;
+                E inl = gb == null && c.keywords.isEmpty() ? inlineReturn(f, new E(recv, r.t.nonNone()), call, args, c) : null;
                 if (inl == null && gb == null) {
                     inl = inlineStores(f, new E(recv, r.t.nonNone()), args, call, c);
                 }
