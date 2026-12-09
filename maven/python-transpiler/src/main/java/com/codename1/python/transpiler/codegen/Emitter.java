@@ -123,6 +123,9 @@ public final class Emitter {
     private final Map<String, Integer> slotIndex = new HashMap<String, Integer>();
     private final StringBuilder fields = new StringBuilder(); //NOPMD AvoidStringBufferField - the generator's output
     private final Map<String, String> paramTables = new HashMap<String, String>();
+    /// One [PyFunction.Sig] per distinct def shape in the module, by name,
+    /// parameter table, and counts.
+    private final Map<String, String> sigTables = new HashMap<String, String>();
     private int uid;
     private final Scope moduleScope;
 
@@ -2848,8 +2851,21 @@ public final class Emitter {
                     .append(names.isEmpty() ? "Py.NO_NAMES" : "Py.names(" + javaString(joined.toString()) + ")")
                     .append(";\n");
         }
-        sig.append("new PyFunction(").append(javaString(SiteCloneLowering.shownName(name))).append(", ").append(pn).append(", ").append(args.positional.size()).append(", ").append(args.vararg != null).append(", ")
-                .append(args.kwonly.size()).append(", ").append(args.kwarg != null).append(", ");
+        // The name and parameter shape are the same for every function this
+        // def makes: one PyFunction.Sig per distinct shape in the module, so a
+        // closure made per call holds one reference in place of six fields.
+        String shape = SiteCloneLowering.shownName(name) + "\n" + pn + "\n" + args.positional.size() + "\n"
+                + (args.vararg != null) + "\n" + args.kwonly.size() + "\n" + (args.kwarg != null);
+        String sn = sigTables.get(shape);
+        if (sn == null) {
+            sn = "SG" + sigTables.size();
+            sigTables.put(shape, sn);
+            fields.append("    private static final PyFunction.Sig ").append(sn).append(" = new PyFunction.Sig(")
+                    .append(javaString(SiteCloneLowering.shownName(name))).append(", ").append(pn).append(", ")
+                    .append(args.positional.size()).append(", ").append(args.vararg != null).append(", ")
+                    .append(args.kwonly.size()).append(", ").append(args.kwarg != null).append(");\n");
+        }
+        sig.append("new PyFunction(").append(sn).append(", ");
         if (args.defaults.isEmpty()) {
             sig.append("Py.NO_ARGS, ");
         } else {

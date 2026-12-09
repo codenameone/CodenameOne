@@ -13113,8 +13113,8 @@ final class TypedEmit {
             // The closure is its own body (PyFunction.FnN): one object per evaluation.
             o.append("    abstract static class TB_").append(e.getValue()).append(" extends PyFunction.Fn").append(arity)
                     .append(" {\n        TB_").append(e.getValue())
-                    .append("(String n, String[] p, int ps, boolean va, int ko, boolean vk, Object[] d, Object[] kd) {\n")
-                    .append("            super(n, p, ps, va, ko, vk, d, kd);\n        }\n        public abstract ")
+                    .append("(PyFunction.Sig s, Object[] d, Object[] kd) {\n")
+                    .append("            super(s, d, kd);\n        }\n        public abstract ")
                     .append(sig.substring(0, p)).append(" t(").append(ps).append(");\n    }\n");
         }
         return o.toString();

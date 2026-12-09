@@ -141,12 +141,29 @@ public class PyFunction extends PyObject {
     /// [#bindDirect]'s "not this way"; never a Python value.
     private static final Object UNBOUND = new Object();
 
-    public final String name;
-    final String[] params;
-    final int positional;
-    final boolean varArgs;
-    final int kwOnly;
-    final boolean varKw;
+    /// What a `def` says about its parameters, the same for every function
+    /// object the `def` makes: generated code keeps one per `def` in a
+    /// static field, so a closure made per call carries one reference here
+    /// in place of six fields. Never changed after construction.
+    public static final class Sig {
+        public final String name;
+        final String[] params;
+        final int positional;
+        final boolean varArgs;
+        final int kwOnly;
+        final boolean varKw;
+
+        public Sig(String name, String[] params, int positional, boolean varArgs, int kwOnly, boolean varKw) {
+            this.name = name;
+            this.params = params;
+            this.positional = positional;
+            this.varArgs = varArgs;
+            this.kwOnly = kwOnly;
+            this.varKw = varKw;
+        }
+    }
+
+    public final Sig sig;
     final Object[] defaults;
     final Object[] kwDefaults;
     /// The generic entry, taking the bound argument array. For a function
@@ -241,7 +258,11 @@ public class PyFunction extends PyObject {
     public abstract static class Fn0 extends PyFunction implements Body0 {
         protected Fn0(String name, String[] params, int positional, boolean varArgs, int kwOnly,
                 boolean varKw, Object[] defaults, Object[] kwDefaults) {
-            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults);
+        }
+
+        protected Fn0(Sig sig, Object[] defaults, Object[] kwDefaults) {
+            super(sig, defaults, kwDefaults, (Body) null);
             arity = 0;
             entry = this;
         }
@@ -250,7 +271,11 @@ public class PyFunction extends PyObject {
     public abstract static class Fn1 extends PyFunction implements Body1 {
         protected Fn1(String name, String[] params, int positional, boolean varArgs, int kwOnly,
                 boolean varKw, Object[] defaults, Object[] kwDefaults) {
-            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults);
+        }
+
+        protected Fn1(Sig sig, Object[] defaults, Object[] kwDefaults) {
+            super(sig, defaults, kwDefaults, (Body) null);
             arity = 1;
             entry = this;
         }
@@ -259,7 +284,11 @@ public class PyFunction extends PyObject {
     public abstract static class Fn2 extends PyFunction implements Body2 {
         protected Fn2(String name, String[] params, int positional, boolean varArgs, int kwOnly,
                 boolean varKw, Object[] defaults, Object[] kwDefaults) {
-            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults);
+        }
+
+        protected Fn2(Sig sig, Object[] defaults, Object[] kwDefaults) {
+            super(sig, defaults, kwDefaults, (Body) null);
             arity = 2;
             entry = this;
         }
@@ -268,7 +297,11 @@ public class PyFunction extends PyObject {
     public abstract static class Fn3 extends PyFunction implements Body3 {
         protected Fn3(String name, String[] params, int positional, boolean varArgs, int kwOnly,
                 boolean varKw, Object[] defaults, Object[] kwDefaults) {
-            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults);
+        }
+
+        protected Fn3(Sig sig, Object[] defaults, Object[] kwDefaults) {
+            super(sig, defaults, kwDefaults, (Body) null);
             arity = 3;
             entry = this;
         }
@@ -277,7 +310,11 @@ public class PyFunction extends PyObject {
     public abstract static class Fn4 extends PyFunction implements Body4 {
         protected Fn4(String name, String[] params, int positional, boolean varArgs, int kwOnly,
                 boolean varKw, Object[] defaults, Object[] kwDefaults) {
-            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults);
+        }
+
+        protected Fn4(Sig sig, Object[] defaults, Object[] kwDefaults) {
+            super(sig, defaults, kwDefaults, (Body) null);
             arity = 4;
             entry = this;
         }
@@ -286,7 +323,11 @@ public class PyFunction extends PyObject {
     public abstract static class Fn5 extends PyFunction implements Body5 {
         protected Fn5(String name, String[] params, int positional, boolean varArgs, int kwOnly,
                 boolean varKw, Object[] defaults, Object[] kwDefaults) {
-            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults);
+        }
+
+        protected Fn5(Sig sig, Object[] defaults, Object[] kwDefaults) {
+            super(sig, defaults, kwDefaults, (Body) null);
             arity = 5;
             entry = this;
         }
@@ -295,7 +336,11 @@ public class PyFunction extends PyObject {
     public abstract static class Fn6 extends PyFunction implements Body6 {
         protected Fn6(String name, String[] params, int positional, boolean varArgs, int kwOnly,
                 boolean varKw, Object[] defaults, Object[] kwDefaults) {
-            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults);
+        }
+
+        protected Fn6(Sig sig, Object[] defaults, Object[] kwDefaults) {
+            super(sig, defaults, kwDefaults, (Body) null);
             arity = 6;
             entry = this;
         }
@@ -304,7 +349,11 @@ public class PyFunction extends PyObject {
     public abstract static class Fn7 extends PyFunction implements Body7 {
         protected Fn7(String name, String[] params, int positional, boolean varArgs, int kwOnly,
                 boolean varKw, Object[] defaults, Object[] kwDefaults) {
-            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults);
+        }
+
+        protected Fn7(Sig sig, Object[] defaults, Object[] kwDefaults) {
+            super(sig, defaults, kwDefaults, (Body) null);
             arity = 7;
             entry = this;
         }
@@ -313,7 +362,11 @@ public class PyFunction extends PyObject {
     public abstract static class Fn8 extends PyFunction implements Body8 {
         protected Fn8(String name, String[] params, int positional, boolean varArgs, int kwOnly,
                 boolean varKw, Object[] defaults, Object[] kwDefaults) {
-            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults);
+        }
+
+        protected Fn8(Sig sig, Object[] defaults, Object[] kwDefaults) {
+            super(sig, defaults, kwDefaults, (Body) null);
             arity = 8;
             entry = this;
         }
@@ -322,7 +375,11 @@ public class PyFunction extends PyObject {
     public abstract static class Fn9 extends PyFunction implements Body9 {
         protected Fn9(String name, String[] params, int positional, boolean varArgs, int kwOnly,
                 boolean varKw, Object[] defaults, Object[] kwDefaults) {
-            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults);
+        }
+
+        protected Fn9(Sig sig, Object[] defaults, Object[] kwDefaults) {
+            super(sig, defaults, kwDefaults, (Body) null);
             arity = 9;
             entry = this;
         }
@@ -331,7 +388,11 @@ public class PyFunction extends PyObject {
     public abstract static class Fn10 extends PyFunction implements Body10 {
         protected Fn10(String name, String[] params, int positional, boolean varArgs, int kwOnly,
                 boolean varKw, Object[] defaults, Object[] kwDefaults) {
-            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults);
+        }
+
+        protected Fn10(Sig sig, Object[] defaults, Object[] kwDefaults) {
+            super(sig, defaults, kwDefaults, (Body) null);
             arity = 10;
             entry = this;
         }
@@ -340,7 +401,11 @@ public class PyFunction extends PyObject {
     public abstract static class Fn11 extends PyFunction implements Body11 {
         protected Fn11(String name, String[] params, int positional, boolean varArgs, int kwOnly,
                 boolean varKw, Object[] defaults, Object[] kwDefaults) {
-            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults);
+        }
+
+        protected Fn11(Sig sig, Object[] defaults, Object[] kwDefaults) {
+            super(sig, defaults, kwDefaults, (Body) null);
             arity = 11;
             entry = this;
         }
@@ -349,7 +414,11 @@ public class PyFunction extends PyObject {
     public abstract static class Fn12 extends PyFunction implements Body12 {
         protected Fn12(String name, String[] params, int positional, boolean varArgs, int kwOnly,
                 boolean varKw, Object[] defaults, Object[] kwDefaults) {
-            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults);
+        }
+
+        protected Fn12(Sig sig, Object[] defaults, Object[] kwDefaults) {
+            super(sig, defaults, kwDefaults, (Body) null);
             arity = 12;
             entry = this;
         }
@@ -358,7 +427,11 @@ public class PyFunction extends PyObject {
     public abstract static class Fn13 extends PyFunction implements Body13 {
         protected Fn13(String name, String[] params, int positional, boolean varArgs, int kwOnly,
                 boolean varKw, Object[] defaults, Object[] kwDefaults) {
-            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults);
+        }
+
+        protected Fn13(Sig sig, Object[] defaults, Object[] kwDefaults) {
+            super(sig, defaults, kwDefaults, (Body) null);
             arity = 13;
             entry = this;
         }
@@ -367,7 +440,11 @@ public class PyFunction extends PyObject {
     public abstract static class Fn14 extends PyFunction implements Body14 {
         protected Fn14(String name, String[] params, int positional, boolean varArgs, int kwOnly,
                 boolean varKw, Object[] defaults, Object[] kwDefaults) {
-            super(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults, (Body) null);
+            this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults);
+        }
+
+        protected Fn14(Sig sig, Object[] defaults, Object[] kwDefaults) {
+            super(sig, defaults, kwDefaults, (Body) null);
             arity = 14;
             entry = this;
         }
@@ -417,7 +494,7 @@ public class PyFunction extends PyObject {
             case 14:
                 return (Object[] a) -> ((Body14) e).run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13]);
             default:
-                throw new IllegalStateException("no body: " + name);
+                throw new IllegalStateException("no body: " + sig.name);
         }
     }
     /// The fixed-arity body, read by generated code that enters a typed
@@ -436,12 +513,11 @@ public class PyFunction extends PyObject {
     /// @param kwDefaults defaults for keyword-only parameters, `null` entries where required
     public PyFunction(String name, String[] params, int positional, boolean varArgs, int kwOnly,
             boolean varKw, Object[] defaults, Object[] kwDefaults, Body body) {
-        this.name = name;
-        this.params = params;
-        this.positional = positional;
-        this.varArgs = varArgs;
-        this.kwOnly = kwOnly;
-        this.varKw = varKw;
+        this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults, body);
+    }
+
+    public PyFunction(Sig sig, Object[] defaults, Object[] kwDefaults, Body body) {
+        this.sig = sig;
         this.defaults = defaults;
         this.kwDefaults = kwDefaults;
         this.body = body;
@@ -449,9 +525,13 @@ public class PyFunction extends PyObject {
 
     public PyFunction(String name, String[] params, int positional, boolean varArgs, int kwOnly,
             boolean varKw, Object[] defaults, Object[] kwDefaults, Body0 b) {
-        this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults,
-                kwOnly == 0 ? null : (Body) (Object[] a) -> b.run());
-        if (kwOnly == 0) {
+        this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults, b);
+    }
+
+    public PyFunction(Sig sig, Object[] defaults, Object[] kwDefaults, Body0 b) {
+        this(sig, defaults, kwDefaults,
+                sig.kwOnly == 0 ? null : (Body) (Object[] a) -> b.run());
+        if (sig.kwOnly == 0) {
             // A fixed-arity body is taken as N positional parameters by
             // every fast path; with keyword-only ones it is reached
             // through the bound array, or a call site bound at build time.
@@ -462,9 +542,13 @@ public class PyFunction extends PyObject {
 
     public PyFunction(String name, String[] params, int positional, boolean varArgs, int kwOnly,
             boolean varKw, Object[] defaults, Object[] kwDefaults, Body1 b) {
-        this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults,
-                kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0]));
-        if (kwOnly == 0) {
+        this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults, b);
+    }
+
+    public PyFunction(Sig sig, Object[] defaults, Object[] kwDefaults, Body1 b) {
+        this(sig, defaults, kwDefaults,
+                sig.kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0]));
+        if (sig.kwOnly == 0) {
             arity = 1;
             entry = b;
         }
@@ -472,9 +556,13 @@ public class PyFunction extends PyObject {
 
     public PyFunction(String name, String[] params, int positional, boolean varArgs, int kwOnly,
             boolean varKw, Object[] defaults, Object[] kwDefaults, Body2 b) {
-        this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults,
-                kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1]));
-        if (kwOnly == 0) {
+        this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults, b);
+    }
+
+    public PyFunction(Sig sig, Object[] defaults, Object[] kwDefaults, Body2 b) {
+        this(sig, defaults, kwDefaults,
+                sig.kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1]));
+        if (sig.kwOnly == 0) {
             arity = 2;
             entry = b;
         }
@@ -482,9 +570,13 @@ public class PyFunction extends PyObject {
 
     public PyFunction(String name, String[] params, int positional, boolean varArgs, int kwOnly,
             boolean varKw, Object[] defaults, Object[] kwDefaults, Body3 b) {
-        this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults,
-                kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2]));
-        if (kwOnly == 0) {
+        this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults, b);
+    }
+
+    public PyFunction(Sig sig, Object[] defaults, Object[] kwDefaults, Body3 b) {
+        this(sig, defaults, kwDefaults,
+                sig.kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2]));
+        if (sig.kwOnly == 0) {
             arity = 3;
             entry = b;
         }
@@ -492,9 +584,13 @@ public class PyFunction extends PyObject {
 
     public PyFunction(String name, String[] params, int positional, boolean varArgs, int kwOnly,
             boolean varKw, Object[] defaults, Object[] kwDefaults, Body4 b) {
-        this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults,
-                kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3]));
-        if (kwOnly == 0) {
+        this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults, b);
+    }
+
+    public PyFunction(Sig sig, Object[] defaults, Object[] kwDefaults, Body4 b) {
+        this(sig, defaults, kwDefaults,
+                sig.kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3]));
+        if (sig.kwOnly == 0) {
             arity = 4;
             entry = b;
         }
@@ -502,9 +598,13 @@ public class PyFunction extends PyObject {
 
     public PyFunction(String name, String[] params, int positional, boolean varArgs, int kwOnly,
             boolean varKw, Object[] defaults, Object[] kwDefaults, Body5 b) {
-        this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults,
-                kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4]));
-        if (kwOnly == 0) {
+        this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults, b);
+    }
+
+    public PyFunction(Sig sig, Object[] defaults, Object[] kwDefaults, Body5 b) {
+        this(sig, defaults, kwDefaults,
+                sig.kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4]));
+        if (sig.kwOnly == 0) {
             arity = 5;
             entry = b;
         }
@@ -512,9 +612,13 @@ public class PyFunction extends PyObject {
 
     public PyFunction(String name, String[] params, int positional, boolean varArgs, int kwOnly,
             boolean varKw, Object[] defaults, Object[] kwDefaults, Body6 b) {
-        this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults,
-                kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5]));
-        if (kwOnly == 0) {
+        this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults, b);
+    }
+
+    public PyFunction(Sig sig, Object[] defaults, Object[] kwDefaults, Body6 b) {
+        this(sig, defaults, kwDefaults,
+                sig.kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5]));
+        if (sig.kwOnly == 0) {
             arity = 6;
             entry = b;
         }
@@ -522,9 +626,13 @@ public class PyFunction extends PyObject {
 
     public PyFunction(String name, String[] params, int positional, boolean varArgs, int kwOnly,
             boolean varKw, Object[] defaults, Object[] kwDefaults, Body7 b) {
-        this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults,
-                kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6]));
-        if (kwOnly == 0) {
+        this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults, b);
+    }
+
+    public PyFunction(Sig sig, Object[] defaults, Object[] kwDefaults, Body7 b) {
+        this(sig, defaults, kwDefaults,
+                sig.kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6]));
+        if (sig.kwOnly == 0) {
             arity = 7;
             entry = b;
         }
@@ -532,9 +640,13 @@ public class PyFunction extends PyObject {
 
     public PyFunction(String name, String[] params, int positional, boolean varArgs, int kwOnly,
             boolean varKw, Object[] defaults, Object[] kwDefaults, Body8 b) {
-        this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults,
-                kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]));
-        if (kwOnly == 0) {
+        this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults, b);
+    }
+
+    public PyFunction(Sig sig, Object[] defaults, Object[] kwDefaults, Body8 b) {
+        this(sig, defaults, kwDefaults,
+                sig.kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]));
+        if (sig.kwOnly == 0) {
             arity = 8;
             entry = b;
         }
@@ -542,9 +654,13 @@ public class PyFunction extends PyObject {
 
     public PyFunction(String name, String[] params, int positional, boolean varArgs, int kwOnly,
             boolean varKw, Object[] defaults, Object[] kwDefaults, Body9 b) {
-        this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults,
-                kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]));
-        if (kwOnly == 0) {
+        this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults, b);
+    }
+
+    public PyFunction(Sig sig, Object[] defaults, Object[] kwDefaults, Body9 b) {
+        this(sig, defaults, kwDefaults,
+                sig.kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]));
+        if (sig.kwOnly == 0) {
             arity = 9;
             entry = b;
         }
@@ -552,9 +668,13 @@ public class PyFunction extends PyObject {
 
     public PyFunction(String name, String[] params, int positional, boolean varArgs, int kwOnly,
             boolean varKw, Object[] defaults, Object[] kwDefaults, Body10 b) {
-        this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults,
-                kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9]));
-        if (kwOnly == 0) {
+        this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults, b);
+    }
+
+    public PyFunction(Sig sig, Object[] defaults, Object[] kwDefaults, Body10 b) {
+        this(sig, defaults, kwDefaults,
+                sig.kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9]));
+        if (sig.kwOnly == 0) {
             arity = 10;
             entry = b;
         }
@@ -562,9 +682,13 @@ public class PyFunction extends PyObject {
 
     public PyFunction(String name, String[] params, int positional, boolean varArgs, int kwOnly,
             boolean varKw, Object[] defaults, Object[] kwDefaults, Body11 b) {
-        this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults,
-                kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10]));
-        if (kwOnly == 0) {
+        this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults, b);
+    }
+
+    public PyFunction(Sig sig, Object[] defaults, Object[] kwDefaults, Body11 b) {
+        this(sig, defaults, kwDefaults,
+                sig.kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10]));
+        if (sig.kwOnly == 0) {
             arity = 11;
             entry = b;
         }
@@ -572,9 +696,13 @@ public class PyFunction extends PyObject {
 
     public PyFunction(String name, String[] params, int positional, boolean varArgs, int kwOnly,
             boolean varKw, Object[] defaults, Object[] kwDefaults, Body12 b) {
-        this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults,
-                kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11]));
-        if (kwOnly == 0) {
+        this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults, b);
+    }
+
+    public PyFunction(Sig sig, Object[] defaults, Object[] kwDefaults, Body12 b) {
+        this(sig, defaults, kwDefaults,
+                sig.kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11]));
+        if (sig.kwOnly == 0) {
             arity = 12;
             entry = b;
         }
@@ -582,9 +710,13 @@ public class PyFunction extends PyObject {
 
     public PyFunction(String name, String[] params, int positional, boolean varArgs, int kwOnly,
             boolean varKw, Object[] defaults, Object[] kwDefaults, Body13 b) {
-        this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults,
-                kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12]));
-        if (kwOnly == 0) {
+        this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults, b);
+    }
+
+    public PyFunction(Sig sig, Object[] defaults, Object[] kwDefaults, Body13 b) {
+        this(sig, defaults, kwDefaults,
+                sig.kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12]));
+        if (sig.kwOnly == 0) {
             arity = 13;
             entry = b;
         }
@@ -592,9 +724,13 @@ public class PyFunction extends PyObject {
 
     public PyFunction(String name, String[] params, int positional, boolean varArgs, int kwOnly,
             boolean varKw, Object[] defaults, Object[] kwDefaults, Body14 b) {
-        this(name, params, positional, varArgs, kwOnly, varKw, defaults, kwDefaults,
-                kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13]));
-        if (kwOnly == 0) {
+        this(new Sig(name, params, positional, varArgs, kwOnly, varKw), defaults, kwDefaults, b);
+    }
+
+    public PyFunction(Sig sig, Object[] defaults, Object[] kwDefaults, Body14 b) {
+        this(sig, defaults, kwDefaults,
+                sig.kwOnly == 0 ? null : (Body) (Object[] a) -> b.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13]));
+        if (sig.kwOnly == 0) {
             arity = 14;
             entry = b;
         }
@@ -706,7 +842,7 @@ public class PyFunction extends PyObject {
     /// Whether a positional call with `n` arguments binds as `f(*args)` does:
     /// plain leading parameters and one `*args`, nothing keyword-only.
     private boolean starOnly(int n) {
-        return varArgs && kwOnly == 0 && n >= positional;
+        return sig.varArgs && sig.kwOnly == 0 && n >= sig.positional;
     }
 
     /// [#call] of `f(*args)` or `f(*args, **kwargs)` from a fixed-arity call
@@ -719,22 +855,22 @@ public class PyFunction extends PyObject {
         Object[] slots = spareSlots;
         spareSlots = null;
         if (slots == null) {
-            slots = new Object[positional + (varKw ? 2 : 1)];
+            slots = new Object[sig.positional + (sig.varKw ? 2 : 1)];
         }
-        if (varKw) {
-            slots[positional + 1] = kwShared ? NO_KWARGS : new PyDict();
+        if (sig.varKw) {
+            slots[sig.positional + 1] = kwShared ? NO_KWARGS : new PyDict();
         }
-        int rest = n - positional;
+        int rest = n - sig.positional;
         Object[] items = rest == 0 ? null : new Object[rest];
         for (int i = 0; i < n; i++) {
             Object v = i == 0 ? a : i == 1 ? b : i == 2 ? c : i == 3 ? d : e;
-            if (i < positional) {
+            if (i < sig.positional) {
                 slots[i] = v;
             } else {
-                items[i - positional] = v;
+                items[i - sig.positional] = v;
             }
         }
-        slots[positional] = items == null ? PyTuple.EMPTY : new PyTuple(items);
+        slots[sig.positional] = items == null ? PyTuple.EMPTY : new PyTuple(items);
         Object r = body().run(slots);
         spareSlots = clear(slots);
         return r;
@@ -751,10 +887,10 @@ public class PyFunction extends PyObject {
     /// defaulted parameters, `table(self, name, **kwargs)` -- and building an
     /// argument array to hand [#call] was a new array per call for each.
     private boolean slotsFit(int n) {
-        if (n > positional || positional - defaults.length > n) {
+        if (n > sig.positional || sig.positional - defaults.length > n) {
             return false;
         }
-        for (int i = 0; i < kwOnly; i++) {
+        for (int i = 0; i < sig.kwOnly; i++) {
             if (kwDefaults == null || kwDefaults[i] == null) {
                 return false;
             }
@@ -770,19 +906,19 @@ public class PyFunction extends PyObject {
         Object[] slots = spareSlots;
         spareSlots = null;
         if (slots == null) {
-            slots = new Object[positional + (varArgs ? 1 : 0) + kwOnly + (varKw ? 1 : 0)];
+            slots = new Object[sig.positional + (sig.varArgs ? 1 : 0) + sig.kwOnly + (sig.varKw ? 1 : 0)];
         }
-        for (int i = 0; i < positional; i++) {
+        for (int i = 0; i < sig.positional; i++) {
             slots[i] = pick(i, n, i == 0 ? a : i == 1 ? b : i == 2 ? c : i == 3 ? d : e);
         }
-        int k = positional;
-        if (varArgs) {
+        int k = sig.positional;
+        if (sig.varArgs) {
             slots[k++] = PyTuple.EMPTY;
         }
-        for (int i = 0; i < kwOnly; i++) {
+        for (int i = 0; i < sig.kwOnly; i++) {
             slots[k++] = kwDefaults[i];
         }
-        if (varKw) {
+        if (sig.varKw) {
             slots[k] = kwShared ? NO_KWARGS : new PyDict();
         }
         Object r = body().run(slots);
@@ -796,21 +932,21 @@ public class PyFunction extends PyObject {
     /// library functions are that shape (`match(self, string, pos=0)`), and
     /// binding them through `call` built a second argument array per call.
     private boolean widen(int n) {
-        return n < positional && positional <= 6 && !varArgs && kwOnly == 0 && !varKw
-                && positional - defaults.length <= n;
+        return n < sig.positional && sig.positional <= 6 && !sig.varArgs && sig.kwOnly == 0 && !sig.varKw
+                && sig.positional - defaults.length <= n;
     }
 
     /// Parameter `i` of a call that passed `n` arguments: `v` when it was
     /// passed, its default otherwise.
     private Object pick(int i, int n, Object v) {
-        return i < n ? v : defaults[i - (positional - defaults.length)];
+        return i < n ? v : defaults[i - (sig.positional - defaults.length)];
     }
 
     /// Runs the fixed-arity body with the first `n` of `a`..`e` and the
     /// defaults after them; `n` was checked by `widen`. A function built
     /// without a body of its own arity binds them through `call` as before.
     private Object fill(int n, Object a, Object b, Object c, Object d, Object e) {
-        switch (positional) {
+        switch (sig.positional) {
             case 1:
                 if (arity == 1) {
                     return ((Body1) entry).run(pick(0, n, a));
@@ -926,7 +1062,7 @@ public class PyFunction extends PyObject {
 
     @Override
     public String repr() {
-        return "<function " + name + ">";
+        return "<function " + sig.name + ">";
     }
 
 
@@ -1017,7 +1153,7 @@ public class PyFunction extends PyObject {
 
     private String qn() {
         String q = metaR().qualname;
-        return q != null ? q : name;
+        return q != null ? q : sig.name;
     }
 
     @Override
@@ -1030,7 +1166,7 @@ public class PyFunction extends PyObject {
         }
         switch (attr) {
             case "__name__":
-                return name;
+                return sig.name;
             case "__qualname__":
                 return qn();
             case "__doc__":
@@ -1048,10 +1184,10 @@ public class PyFunction extends PyObject {
                 return new PyCode(this);
             case "__kwdefaults__": {
                 PyDict kd = new PyDict();
-                int kwBase = positional + (varArgs ? 1 : 0);
-                for (int p = 0; p < kwOnly; p++) {
+                int kwBase = sig.positional + (sig.varArgs ? 1 : 0);
+                for (int p = 0; p < sig.kwOnly; p++) {
                     if (kwDefaults != null && kwDefaults[p] != null) {
-                        kd.setItem(Py.str(params[kwBase + p]), kwDefaults[p]);
+                        kd.setItem(Py.str(sig.params[kwBase + p]), kwDefaults[p]);
                     }
                 }
                 return kd.len() == 0 ? Py.NONE : kd;
@@ -1094,35 +1230,35 @@ public class PyFunction extends PyObject {
 
     @Override
     public Object call(Object[] args, String[] kwNames) {
-        if (kwNames.length == 0 && !varArgs && kwOnly == 0 && !varKw && args.length == positional) {
+        if (kwNames.length == 0 && !sig.varArgs && sig.kwOnly == 0 && !sig.varKw && args.length == sig.positional) {
             return body().run(args);
         }
-        if (varArgs && kwNames.length == 0 && kwOnly == 0 && args.length >= positional) {
+        if (sig.varArgs && kwNames.length == 0 && sig.kwOnly == 0 && args.length >= sig.positional) {
             // f(*args) (or f(*args, **kwargs)) called positionally: the slots
             // are the leading arguments, one tuple of the rest and an empty
             // dict, with none of bindArgs' keyword matching.
             Object[] slots = spareSlots;
             spareSlots = null;
             if (slots == null) {
-                slots = new Object[positional + (varKw ? 2 : 1)];
+                slots = new Object[sig.positional + (sig.varKw ? 2 : 1)];
             }
-            if (varKw) {
-                slots[positional + 1] = kwShared ? NO_KWARGS : new PyDict();
+            if (sig.varKw) {
+                slots[sig.positional + 1] = kwShared ? NO_KWARGS : new PyDict();
             }
-            System.arraycopy(args, 0, slots, 0, positional);
-            int rest = args.length - positional;
+            System.arraycopy(args, 0, slots, 0, sig.positional);
+            int rest = args.length - sig.positional;
             if (rest == 0) {
-                slots[positional] = PyTuple.EMPTY;
+                slots[sig.positional] = PyTuple.EMPTY;
             } else {
                 Object[] items = new Object[rest];
-                System.arraycopy(args, positional, items, 0, rest);
-                slots[positional] = new PyTuple(items);
+                System.arraycopy(args, sig.positional, items, 0, rest);
+                slots[sig.positional] = new PyTuple(items);
             }
             Object r = body().run(slots);
             spareSlots = clear(slots);
             return r;
         }
-        if (positional <= 6 && !varArgs && kwOnly == 0 && !varKw && args.length <= positional) {
+        if (sig.positional <= 6 && !sig.varArgs && sig.kwOnly == 0 && !sig.varKw && args.length <= sig.positional) {
             Object r = bindDirect(args, kwNames);
             if (r != UNBOUND) { //NOPMD CompareObjectsWithEquals - identity is meant
                 return r;
@@ -1136,7 +1272,7 @@ public class PyFunction extends PyObject {
         Object[] slots = spareSlots;
         spareSlots = null;
         if (slots == null) {
-            slots = new Object[positional + (varArgs ? 1 : 0) + kwOnly + (varKw ? 1 : 0)];
+            slots = new Object[sig.positional + (sig.varArgs ? 1 : 0) + sig.kwOnly + (sig.varKw ? 1 : 0)];
         }
         Object r = body().run(bindArgs(slots, args, kwNames));
         spareSlots = clear(slots);
@@ -1145,7 +1281,7 @@ public class PyFunction extends PyObject {
 
     /// True when a call of `n` arguments can bind in locals.
     private boolean direct(int n) {
-        return positional <= 14 && !varArgs && kwOnly == 0 && !varKw && n <= positional;
+        return sig.positional <= 14 && !sig.varArgs && sig.kwOnly == 0 && !sig.varKw && n <= sig.positional;
     }
 
     @Override
@@ -1389,7 +1525,7 @@ public class PyFunction extends PyObject {
     /// True when a keyword call of `n` arguments can go through
     /// [#bindPlanned]: no `*args` or `**kwargs` to collect into.
     private boolean planned(int n) {
-        return !varArgs && (varKw || n <= positional + kwOnly);
+        return !sig.varArgs && (sig.varKw || n <= sig.positional + sig.kwOnly);
     }
 
     /// The slot of each name of the last keyword-name array [#bindPlanned]
@@ -1439,11 +1575,11 @@ public class PyFunction extends PyObject {
     private Object[] templateSlots() {
         Object[] t = kc().template;
         if (t == null) {
-            int total = positional + kwOnly;
-            int first = positional - defaults.length;
+            int total = sig.positional + sig.kwOnly;
+            int first = sig.positional - defaults.length;
             t = new Object[total];
             for (int p = 0; p < total; p++) {
-                t[p] = p < positional ? dflt(p, first) : kwDefaults == null ? null : kwDefaults[p - positional];
+                t[p] = p < sig.positional ? dflt(p, first) : kwDefaults == null ? null : kwDefaults[p - sig.positional];
             }
             kc().template = t;
         }
@@ -1453,7 +1589,7 @@ public class PyFunction extends PyObject {
     /// Whether a call of `nPos` positional arguments and these keyword slots
     /// binds by the template ([KwCache#template]) alone (see [KwCache#plannedSimple]).
     private boolean simplePlan(int nPos, int[] kwSlots) {
-        int total = positional + kwOnly;
+        int total = sig.positional + sig.kwOnly;
         boolean[] given = new boolean[total];
         for (int i = 0; i < nPos; i++) {
             given[i] = true;
@@ -1482,7 +1618,7 @@ public class PyFunction extends PyObject {
     /// and reports it exactly as before.
     private Object bindPlanned(int n, String[] kwNames, Object p0, Object p1, Object p2, Object p3, Object p4, Object p5, Object p6, Object p7, Object p8, Object p9, Object p10, Object p11, Object p12, Object p13) {
         int nPos = n - kwNames.length;
-        if (nPos > positional) {
+        if (nPos > sig.positional) {
             return UNBOUND;
         }
         int[] kwSlots;
@@ -1493,9 +1629,9 @@ public class PyFunction extends PyObject {
             for (int i = 0; i < kwSlots.length; i++) {
                 int slot = slotOf(kwNames[i]);
                 if (slot < 0) {
-                    for (int p = 0; p < kwOnly; p++) {
-                        if (params[positional + p].equals(kwNames[i])) {
-                            slot = positional + p;
+                    for (int p = 0; p < sig.kwOnly; p++) {
+                        if (sig.params[sig.positional + p].equals(kwNames[i])) {
+                            slot = sig.positional + p;
                             break;
                         }
                     }
@@ -1510,11 +1646,11 @@ public class PyFunction extends PyObject {
             kc().plannedSimple = simplePlan(nPos, kwSlots);
             kc().plannedPos = nPos;
         }
-        int total = positional + kwOnly;
+        int total = sig.positional + sig.kwOnly;
         Object[] slots = spareSlots;
         spareSlots = null;
         if (slots == null) {
-            slots = new Object[varKw ? total + 1 : total];
+            slots = new Object[sig.varKw ? total + 1 : total];
         }
         if (kc().plannedSimple) {
             // Defaults in one copy, then the arguments over them; nothing left
@@ -1523,7 +1659,7 @@ public class PyFunction extends PyObject {
             for (int i = 0; i < n; i++) {
                 slots[i < nPos ? i : kwSlots[i - nPos]] = arg(i, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13);
             }
-            if (varKw) {
+            if (sig.varKw) {
                 slots[total] = kwShared ? NO_KWARGS : new PyDict();
             }
             Object r = body().run(slots);
@@ -1536,7 +1672,7 @@ public class PyFunction extends PyObject {
         PyDict extra = null;
         for (int i = 0; i < n; i++) {
             int slot = i < nPos ? i : kwSlots[i - nPos];
-            if (slot < 0 && varKw && i >= nPos) {
+            if (slot < 0 && sig.varKw && i >= nPos) {
                 if (extra == null) {
                     extra = new PyDict();
                 }
@@ -1599,10 +1735,10 @@ public class PyFunction extends PyObject {
             }
             slots[slot] = v;
         }
-        int first = positional - defaults.length;
+        int first = sig.positional - defaults.length;
         for (int p = 0; p < total; p++) {
             if (slots[p] == null) {
-                Object v = p < positional ? dflt(p, first) : kwDefaults == null ? null : kwDefaults[p - positional];
+                Object v = p < sig.positional ? dflt(p, first) : kwDefaults == null ? null : kwDefaults[p - sig.positional];
                 if (v == null) {
                     spareSlots = clear(slots);
                     return UNBOUND;
@@ -1610,7 +1746,7 @@ public class PyFunction extends PyObject {
                 slots[p] = v;
             }
         }
-        if (varKw) {
+        if (sig.varKw) {
             slots[total] = extra != null ? extra : kwShared ? NO_KWARGS : new PyDict();
         }
         Object r = body().run(slots);
@@ -1742,7 +1878,7 @@ public class PyFunction extends PyObject {
             if (i >= nPos) {
                 slot = kwSlots[i - nPos];
             }
-            if (slot < 0 || slot >= positional) {
+            if (slot < 0 || slot >= sig.positional) {
                 // Too many arguments or no such parameter: bindArgs reports it.
                 return UNBOUND;
             }
@@ -1769,24 +1905,24 @@ public class PyFunction extends PyObject {
                 x3 = v;
             }
         }
-        int first = positional - defaults.length;
-        if (positional >= 1 && x0 == null) {
+        int first = sig.positional - defaults.length;
+        if (sig.positional >= 1 && x0 == null) {
             x0 = dflt(0, first);
         }
-        if (positional >= 2 && x1 == null) {
+        if (sig.positional >= 2 && x1 == null) {
             x1 = dflt(1, first);
         }
-        if (positional >= 3 && x2 == null) {
+        if (sig.positional >= 3 && x2 == null) {
             x2 = dflt(2, first);
         }
-        if (positional >= 4 && x3 == null) {
+        if (sig.positional >= 4 && x3 == null) {
             x3 = dflt(3, first);
         }
-        if (positional > 0 && x0 == null || positional > 1 && x1 == null || positional > 2 && x2 == null
-                || positional > 3 && x3 == null) {
+        if (sig.positional > 0 && x0 == null || sig.positional > 1 && x1 == null || sig.positional > 2 && x2 == null
+                || sig.positional > 3 && x3 == null) {
             return UNBOUND;
         }
-        switch (positional) {
+        switch (sig.positional) {
             case 0:
                 return arity == 0 ? ((Body0) entry).run() : UNBOUND;
             case 1:
@@ -1802,7 +1938,7 @@ public class PyFunction extends PyObject {
 
     /// [#bindDirect] over the `n` arguments `p0`..`p13` themselves.
     private Object bindDirect(int n, String[] kwNames, Object p0, Object p1, Object p2, Object p3, Object p4, Object p5, Object p6, Object p7, Object p8, Object p9, Object p10, Object p11, Object p12, Object p13) {
-        if (positional <= 4 && n <= 4) {
+        if (sig.positional <= 4 && n <= 4) {
             return bindSmall(n, kwNames, p0, p1, p2, p3);
         }
         int nPos = n - kwNames.length;
@@ -1961,29 +2097,29 @@ public class PyFunction extends PyObject {
                     break;
             }
         }
-        int first = positional - defaults.length;
-        x0 = x0 != null || positional < 1 ? x0 : dflt(0, first);
-        x1 = x1 != null || positional < 2 ? x1 : dflt(1, first);
-        x2 = x2 != null || positional < 3 ? x2 : dflt(2, first);
-        x3 = x3 != null || positional < 4 ? x3 : dflt(3, first);
-        x4 = x4 != null || positional < 5 ? x4 : dflt(4, first);
-        x5 = x5 != null || positional < 6 ? x5 : dflt(5, first);
-        x6 = x6 != null || positional < 7 ? x6 : dflt(6, first);
-        x7 = x7 != null || positional < 8 ? x7 : dflt(7, first);
-        x8 = x8 != null || positional < 9 ? x8 : dflt(8, first);
-        x9 = x9 != null || positional < 10 ? x9 : dflt(9, first);
-        x10 = x10 != null || positional < 11 ? x10 : dflt(10, first);
-        x11 = x11 != null || positional < 12 ? x11 : dflt(11, first);
-        x12 = x12 != null || positional < 13 ? x12 : dflt(12, first);
-        x13 = x13 != null || positional < 14 ? x13 : dflt(13, first);
-        if (positional > 0 && x0 == null || positional > 1 && x1 == null || positional > 2 && x2 == null ||
-                positional > 3 && x3 == null || positional > 4 && x4 == null || positional > 5 && x5 == null ||
-                positional > 6 && x6 == null || positional > 7 && x7 == null || positional > 8 && x8 == null ||
-                positional > 9 && x9 == null || positional > 10 && x10 == null ||
-                positional > 11 && x11 == null || positional > 12 && x12 == null || positional > 13 && x13 == null) {
+        int first = sig.positional - defaults.length;
+        x0 = x0 != null || sig.positional < 1 ? x0 : dflt(0, first);
+        x1 = x1 != null || sig.positional < 2 ? x1 : dflt(1, first);
+        x2 = x2 != null || sig.positional < 3 ? x2 : dflt(2, first);
+        x3 = x3 != null || sig.positional < 4 ? x3 : dflt(3, first);
+        x4 = x4 != null || sig.positional < 5 ? x4 : dflt(4, first);
+        x5 = x5 != null || sig.positional < 6 ? x5 : dflt(5, first);
+        x6 = x6 != null || sig.positional < 7 ? x6 : dflt(6, first);
+        x7 = x7 != null || sig.positional < 8 ? x7 : dflt(7, first);
+        x8 = x8 != null || sig.positional < 9 ? x8 : dflt(8, first);
+        x9 = x9 != null || sig.positional < 10 ? x9 : dflt(9, first);
+        x10 = x10 != null || sig.positional < 11 ? x10 : dflt(10, first);
+        x11 = x11 != null || sig.positional < 12 ? x11 : dflt(11, first);
+        x12 = x12 != null || sig.positional < 13 ? x12 : dflt(12, first);
+        x13 = x13 != null || sig.positional < 14 ? x13 : dflt(13, first);
+        if (sig.positional > 0 && x0 == null || sig.positional > 1 && x1 == null || sig.positional > 2 && x2 == null ||
+                sig.positional > 3 && x3 == null || sig.positional > 4 && x4 == null || sig.positional > 5 && x5 == null ||
+                sig.positional > 6 && x6 == null || sig.positional > 7 && x7 == null || sig.positional > 8 && x8 == null ||
+                sig.positional > 9 && x9 == null || sig.positional > 10 && x10 == null ||
+                sig.positional > 11 && x11 == null || sig.positional > 12 && x12 == null || sig.positional > 13 && x13 == null) {
             return UNBOUND;
         }
-        switch (positional) {
+        switch (sig.positional) {
             case 0:
                 return arity == 0 ? ((Body0) entry).run() : UNBOUND;
             case 1:
@@ -2025,8 +2161,8 @@ public class PyFunction extends PyObject {
     /// The positional parameter named `k`, or -1. A positional-only one
     /// cannot be named, so [#bindArgs] reports or collects that keyword.
     private int slotOf(String k) {
-        for (int p = positionalOnly; p < positional; p++) {
-            if (params[p].equals(k)) {
+        for (int p = positionalOnly; p < sig.positional; p++) {
+            if (sig.params[p].equals(k)) {
                 return p;
             }
         }
@@ -2035,7 +2171,7 @@ public class PyFunction extends PyObject {
 
     private boolean isPositionalOnly(String k) {
         for (int p = 0; p < positionalOnly; p++) {
-            if (params[p].equals(k)) {
+            if (sig.params[p].equals(k)) {
                 return true;
             }
         }
@@ -2067,27 +2203,27 @@ public class PyFunction extends PyObject {
 
     /// Binds into `reuse` when given (all null), or into a new array.
     private Object[] bindArgs(Object[] reuse, Object[] args, String[] kwNames) {
-        int slots = positional + (varArgs ? 1 : 0) + kwOnly + (varKw ? 1 : 0);
+        int slots = sig.positional + (sig.varArgs ? 1 : 0) + sig.kwOnly + (sig.varKw ? 1 : 0);
         Object[] out = reuse != null ? reuse : new Object[slots];
         int nPos = args.length - kwNames.length;
-        int copy = Math.min(nPos, positional);
+        int copy = Math.min(nPos, sig.positional);
         System.arraycopy(args, 0, out, 0, copy);
-        if (nPos > positional) {
-            if (!varArgs) {
-                int min = positional - defaults.length;
-                String takes = min == positional ? String.valueOf(positional) : "from " + min + " to " + positional;
+        if (nPos > sig.positional) {
+            if (!sig.varArgs) {
+                int min = sig.positional - defaults.length;
+                String takes = min == sig.positional ? String.valueOf(sig.positional) : "from " + min + " to " + sig.positional;
                 throw Py.typeError(qn() + "() takes " + takes + " positional argument"
-                        + (positional == 1 && min == positional ? "" : "s") + " but " + nPos
+                        + (sig.positional == 1 && min == sig.positional ? "" : "s") + " but " + nPos
                         + (nPos == 1 ? " was" : " were") + " given");
             }
-            Object[] rest = new Object[nPos - positional];
-            System.arraycopy(args, positional, rest, 0, rest.length);
-            out[positional] = new PyTuple(rest);
-        } else if (varArgs) {
-            out[positional] = PyTuple.EMPTY;
+            Object[] rest = new Object[nPos - sig.positional];
+            System.arraycopy(args, sig.positional, rest, 0, rest.length);
+            out[sig.positional] = new PyTuple(rest);
+        } else if (sig.varArgs) {
+            out[sig.positional] = PyTuple.EMPTY;
         }
-        PyDict kw = varKw ? (kwShared && kwNames.length == 0 ? NO_KWARGS : new PyDict()) : null;
-        int kwBase = positional + (varArgs ? 1 : 0);
+        PyDict kw = sig.varKw ? (kwShared && kwNames.length == 0 ? NO_KWARGS : new PyDict()) : null;
+        int kwBase = sig.positional + (sig.varArgs ? 1 : 0);
         List<String> byKeyword = null;
         // Which slot each keyword names is the same every time one call site
         // calls: its names are one constant array. Matching them against the
@@ -2118,15 +2254,15 @@ public class PyFunction extends PyObject {
             if (known != null) {
                 slot = known[i];
             } else {
-                for (int p = positionalOnly; p < positional; p++) {
-                    if (params[p].equals(k)) {
+                for (int p = positionalOnly; p < sig.positional; p++) {
+                    if (sig.params[p].equals(k)) {
                         slot = p;
                         break;
                     }
                 }
                 if (slot < 0) {
-                    for (int p = 0; p < kwOnly; p++) {
-                        if (params[kwBase + p].equals(k)) {
+                    for (int p = 0; p < sig.kwOnly; p++) {
+                        if (sig.params[kwBase + p].equals(k)) {
                             slot = kwBase + p;
                             break;
                         }
@@ -2169,25 +2305,25 @@ public class PyFunction extends PyObject {
             kc().seenSlots[kc().seenNext] = learnt;
             kc().seenNext = (kc().seenNext + 1) % SEEN;
         }
-        int firstDefault = positional - defaults.length;
+        int firstDefault = sig.positional - defaults.length;
         List<String> missing = null;
-        for (int p = 0; p < positional; p++) {
+        for (int p = 0; p < sig.positional; p++) {
             if (out[p] == null) {
                 if (p >= firstDefault) {
                     out[p] = defaults[p - firstDefault];
                 } else {
-                    missing = add(missing, params[p]);
+                    missing = add(missing, sig.params[p]);
                 }
             }
         }
         if (missing != null) {
             throw missing("positional", missing);
         }
-        for (int p = 0; p < kwOnly; p++) {
+        for (int p = 0; p < sig.kwOnly; p++) {
             if (out[kwBase + p] == null) {
                 Object d = kwDefaults == null ? null : kwDefaults[p];
                 if (d == null) {
-                    missing = add(missing, params[kwBase + p]);
+                    missing = add(missing, sig.params[kwBase + p]);
                 } else {
                     out[kwBase + p] = d;
                 }
@@ -2196,7 +2332,7 @@ public class PyFunction extends PyObject {
         if (missing != null) {
             throw missing("keyword-only", missing);
         }
-        if (varKw) {
+        if (sig.varKw) {
             out[slots - 1] = kw;
         }
         return out;
