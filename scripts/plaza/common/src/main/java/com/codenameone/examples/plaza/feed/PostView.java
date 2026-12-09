@@ -577,13 +577,25 @@ public final class PostView extends Container {
                 char c = address.charAt(iter);
                 file.append(word(c) ? c : '_');
             }
-            URLImage picture = URLImage.createToStorage(EncodedImage.createFromImage(holder, false),
-                    file.toString(), address.startsWith("/") ? Session.serverUrl() + address : address,
-                    URLImage.RESIZE_SCALE_TO_FILL);
-            picture.fetch();
+            Image picture = cachedPicture(file.toString(),
+                    address.startsWith("/") ? Session.serverUrl() + address : address,
+                    EncodedImage.createFromImage(holder, false));
             avatar.setImage(picture);
         }
         return avatar;
+    }
+
+    /// A picture from the server, kept where the platform keeps such things.
+    /// In a browser that is the browser's own cache: Storage there is local
+    /// storage, a few megabytes in all, and a feed of photos filled it within
+    /// a minute (QuotaExceededError on every later write). Elsewhere it is the
+    /// caches directory, or Storage where there is none.
+    private static Image cachedPicture(String name, String address, EncodedImage placeholder) {
+        Image picture = URLImage.createCachedImage(name, address, placeholder, URLImage.FLAG_RESIZE_SCALE_TO_FILL);
+        if (picture instanceof URLImage) {
+            ((URLImage) picture).fetch();
+        }
+        return picture;
     }
 
     private void overflow() {
@@ -738,12 +750,10 @@ public final class PostView extends Container {
         file.append('-').append(width);
         // The width given is an estimate of the column; the picture fills the
         // one it gets, so no strip of placeholder shows beside it.
-        final URLImage picture = URLImage.createToStorage(placeholder, file.toString(), url(media),
-                URLImage.RESIZE_SCALE_TO_FILL);
         // A background is never animated, which is what starts the download
         // of a picture that is an icon and repaints it when it lands; this
         // label asks for it directly and watches it while on screen.
-        picture.fetch();
+        final Image picture = cachedPicture(file.toString(), url(media), placeholder);
         final int boxW = Math.max(1, width);
         final int boxH = Math.max(1, height);
         ScaleImageLabel scaled = new ScaleImageLabel(picture) {
@@ -778,9 +788,13 @@ public final class PostView extends Container {
                     // A scaled copy of the placeholder may already be cached
                     // for this size; a new image built from the bytes that
                     // arrived replaces it.
-                    byte[] data = picture.getImageData();
-                    if (data != null && data.length > 0) {
-                        setIcon(EncodedImage.create(data));
+                    if (picture instanceof EncodedImage) {
+                        byte[] data = ((EncodedImage) picture).getImageData();
+                        if (data != null && data.length > 0) {
+                            setIcon(EncodedImage.create(data));
+                        }
+                    } else {
+                        setIcon(picture);
                     }
                     if (getComponentForm() != null) {
                         getComponentForm().deregisterAnimated(this);

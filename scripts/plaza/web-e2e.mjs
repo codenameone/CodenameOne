@@ -4,7 +4,7 @@
 //
 // It checks what a person opening the server's address gets: the app loads from
 // the server, reaches the welcome screen, signs in as the demo member, lands on
-// the home screen with its map, and has its live channel open. Then it signs
+// the home feed, and has its live channel open. Then it signs
 // out, signs in as the demo admin and reaches the admin console.
 // run-web-e2e.sh builds everything, starts the server and runs this; see there.
 //
@@ -231,8 +231,12 @@ try {
   say('declined usage statistics');
 
   // 3. The home screen.
-  await waitFor('the home screen', stepSeconds, async () =>
-      (await screenText()).includes('Where to?'));
+  // The feed's source tabs: on the home screen whatever the feed holds, and
+  // nowhere else (the welcome and sign-in screens have no feed).
+  await waitFor('the home screen', stepSeconds, async () => {
+    const tabs = (await components()).filter(c => c.role === 'radio').map(c => c.label);
+    return tabs.includes('Home') && tabs.includes('Latest');
+  });
   await page.screenshot({ path: path.join(out, '3-home.png') });
   say('signed in: the home screen is up');
 
@@ -254,7 +258,7 @@ try {
   }
   say('the live channel is open');
 
-  // Give a late failure -- the first location request, the first map tile --
+  // Give a late failure -- the first feed page, the first picture --
   // the moment it needs to show itself.
   await page.waitForTimeout(3000);
   await noErrorDialog();
@@ -296,7 +300,7 @@ try {
     // wide one. The figures are the same.
     const text = await screenText();
     // A caption goes onto two lines where its tile is narrow.
-    return /Operations|Dashboard/.test(text) && /Fares\s+collected/.test(text);
+    return /Operations|Dashboard/.test(text) && /Open\s+reports/.test(text);
   });
   await waitFor('the console to ask the server for its figures', stepSeconds, async () =>
       requests.some(r => /^200 GET \/api\/admin\//.test(r)));
