@@ -8,6 +8,12 @@ Turn on Track changes on the Review tab before you edit; while it is on, every i
 ## task.share
 Save the file to a server, then choose Share in the File menu. The sharing dialog sets who can view or edit the file and creates links to it. A sensitivity label on the file, and your organization's privacy settings, can limit what the dialog allows; a student account may not be allowed public links.
 
+## task.driveSession
+With a file open from Google Drive or OneDrive, choose Share in the File menu and then Start encrypted session. The app creates a folder for the session on your drive and shows its session id; type a colleague's address and choose Invite to share that folder with them through your drive. Edits are encrypted on each device before they reach the folder, so the drive stores only what it cannot read, and a device is let in only when you invited its owner. Remove takes a person's access to the folder away and then changes the key, so they cannot read anything written afterwards. Leave session stops exchanging edits; the folder stays on your drive.
+
+## task.saveToFolder
+On Google Drive or OneDrive, Save a copy asks where to put the copy. Tap a folder to open it, Up to go back, or type a name and choose New folder to create one inside the folder you are in; Save here writes the copy there.
+
 ## task.macro
 Open the script editor with Macros on the Tools tab to write, run and manage the scripts saved with the file. A script reaches the open file through the office object and can run any command by its id, which this guide shows on every command page. To start from what you do by hand, choose Record macro, run the commands, and choose it again to stop: the recording opens in the script editor to be named and saved with the file.
 

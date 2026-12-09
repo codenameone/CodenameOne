@@ -331,7 +331,7 @@ public final class ChartElement extends SlideElement {
     /// the chart
     public ChartElement withData(String[] cats, String[] names, double[][] data) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, title, stacked,
-                legend, cats, names, data, colors, view3D, percent);
+                legend, cats, names, data, colors, view3D, percent).keepStyle(style);
     }
 
     /// This chart as another kind.
@@ -345,7 +345,7 @@ public final class ChartElement extends SlideElement {
     /// the chart
     public ChartElement withKind(String value) {
         return new ChartElement(id, name, value, x, y, width, height, rotation, title, stacked,
-                legend, categories, seriesNames, values, colors, view3D, percent);
+                legend, categories, seriesNames, values, colors, view3D, percent).keepStyle(style);
     }
 
     /// This chart with a title.
@@ -359,7 +359,7 @@ public final class ChartElement extends SlideElement {
     /// the chart
     public ChartElement withTitle(String value) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, value, stacked,
-                legend, categories, seriesNames, values, colors, view3D, percent);
+                legend, categories, seriesNames, values, colors, view3D, percent).keepStyle(style);
     }
 
     /// This chart stacked or side by side.
@@ -373,7 +373,7 @@ public final class ChartElement extends SlideElement {
     /// the chart
     public ChartElement withStacked(boolean value) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, title, value,
-                legend, categories, seriesNames, values, colors, view3D, percent);
+                legend, categories, seriesNames, values, colors, view3D, percent).keepStyle(style);
     }
 
     /// This chart with series colors.
@@ -387,7 +387,7 @@ public final class ChartElement extends SlideElement {
     /// the chart
     public ChartElement withColors(int[] value) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, title, stacked,
-                legend, categories, seriesNames, values, value, view3D, percent);
+                legend, categories, seriesNames, values, value, view3D, percent).keepStyle(style);
     }
 
     /// A live `Chart` component showing this data. Each call makes a new one; a slide show
@@ -400,13 +400,13 @@ public final class ChartElement extends SlideElement {
     /// their values when `value` is false.
     public ChartElement withPercent(boolean value) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, title, stacked,
-                legend, categories, seriesNames, values, colors, view3D, value);
+                legend, categories, seriesNames, values, colors, view3D, value).keepStyle(style);
     }
 
     /// A copy drawn in three dimensions with the given view, or flat when it is null.
     public ChartElement withView3D(View3D value) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, title, stacked,
-                legend, categories, seriesNames, values, colors, value, percent);
+                legend, categories, seriesNames, values, colors, value, percent).keepStyle(style);
     }
 
     /// True when the chart is drawn in three dimensions: it has a view, and its kind has a
@@ -462,7 +462,8 @@ public final class ChartElement extends SlideElement {
         if (title != null && title.length() > 0) {
             c.setTitle(title);
         }
-        c.setLegendPosition(legend ? Chart.LEGEND_BOTTOM : Chart.LEGEND_NONE);
+        c.setLegendPosition(!legend ? Chart.LEGEND_NONE
+                : style.legendPosition >= 0 ? style.legendPosition : Chart.LEGEND_BOTTOM);
         if (PIE.equals(kind) || DOUGHNUT.equals(kind)) {
             if (values.length > 0) {
                 PieSeries p = new PieSeries(seriesNames[0]);
@@ -470,9 +471,11 @@ public final class ChartElement extends SlideElement {
                 if (DOUGHNUT.equals(kind)) {
                     p.setInnerRadius(0.5f);
                 }
-                if (colors != null && colors.length > 0) {
-                    p.setColors(colors);
+                int[] pc = pieColors();
+                if (pc != null) {
+                    p.setColors(pc);
                 }
+                p.setShowValues(style.showValues);
                 c.addSeries(p);
             }
             return c;
@@ -489,6 +492,7 @@ public final class ChartElement extends SlideElement {
         if (SCATTER.equals(kind)) {
             c.setXAxis(new NumberAxis(Axis.BOTTOM));
             c.setYAxis(new NumberAxis(Axis.LEFT));
+            axes(c);
             double[] xs = xValues();
             for (int i = 0; i < values.length; i++) {
                 int n = Math.min(xs.length, values[i].length);
@@ -497,7 +501,9 @@ public final class ChartElement extends SlideElement {
                 System.arraycopy(xs, 0, px, 0, n);
                 System.arraycopy(values[i], 0, py, 0, n);
                 ScatterSeries s = new ScatterSeries(seriesNames[i]);
-                s.setData(px, py, null);
+                double[][] bs = style.bubbleSizes;
+                s.setData(px, py, bs != null && i < bs.length ? bs[i] : null);
+                s.setShowValues(style.showValues);
                 color(s, i);
                 c.addSeries(s);
             }
@@ -505,6 +511,7 @@ public final class ChartElement extends SlideElement {
         }
         c.setXAxis(new CategoryAxis(Axis.BOTTOM, labels(maxLength())));
         c.setYAxis(new NumberAxis(Axis.LEFT));
+        axes(c);
         if (BAR.equals(kind)) {
             c.setRotated(true);
         }
@@ -521,6 +528,7 @@ public final class ChartElement extends SlideElement {
                     }
                 }
                 color(l, i);
+                l.setShowValues(style.showValues);
                 c.addSeries(l);
             } else {
                 BarSeries b = new BarSeries(seriesNames[i]);
@@ -529,11 +537,49 @@ public final class ChartElement extends SlideElement {
                     b.setStackGroup("stack");
                 }
                 color(b, i);
+                b.setShowValues(style.showValues);
                 c.addSeries(b);
             }
         }
         return c;
     }
+
+    // the axis titles, scale and grid a file gave the chart
+    private void axes(Chart c) {
+        if (style.categoryTitle != null) {
+            c.getXAxis().setTitle(style.categoryTitle);
+        }
+        Axis v = c.getYAxis();
+        if (style.valueTitle != null) {
+            v.setTitle(style.valueTitle);
+        }
+        if ((style.min != null || style.max != null) && !percent) {
+            v.setRange(style.min, style.max);
+        }
+        if (style.grid != null) {
+            v.setGridVisible(style.grid.booleanValue());
+        }
+    }
+
+    // a pie's slice colors: the per-point colors over the series colors
+    private int[] pieColors() {
+        int[] pc = style.pointColors;
+        if (pc == null) {
+            return colors != null && colors.length > 0 ? colors : null;
+        }
+        int n = values.length > 0 ? values[0].length : 0;
+        int[] out = new int[Math.max(n, pc.length)];
+        for (int i = 0; i < out.length; i++) {
+            int base = colors != null && colors.length > 0 ? colors[i % colors.length]
+                    : DEFAULT_SLICES[i % DEFAULT_SLICES.length];
+            out[i] = i < pc.length && pc[i] >= 0 ? pc[i] : base;
+        }
+        return out;
+    }
+
+    // Office's default accent colors, for a pie slice a file colored only some of
+    private static final int[] DEFAULT_SLICES = {0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000,
+        0x5B9BD5, 0x70AD47};
 
     private void color(com.codename1.ui.chart.Series s, int i) {
         int col = seriesColor(i);
@@ -563,19 +609,98 @@ public final class ChartElement extends SlideElement {
     public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
             boolean fh, boolean fv) {
         return new ChartElement(id, name, kind, nx, ny, nw, nh, rot, title, stacked, legend,
-                categories, seriesNames, values, colors, view3D, percent).keepObject(object);
+                categories, seriesNames, values, colors, view3D, percent).keepObject(object).keepStyle(style);
     }
 
     @Override
     public SlideElement withId(String value) {
         return new ChartElement(value, name, kind, x, y, width, height, rotation, title,
                 stacked, legend, categories, seriesNames, values, colors, view3D, percent)
-                .keepObject(object);
+                .keepObject(object).keepStyle(style);
     }
 
     // set only on a fresh copy, by withOdfObject and keepObject, before anyone else holds it;
     // every change to what the chart shows makes a copy without it
     private PictureElement.OdfObject object;
+
+    // set only on a fresh copy, like `object`; carried by every copy
+    private Style style = Style.NONE;
+
+    private ChartElement keepStyle(Style value) {
+        style = value == null ? Style.NONE : value;
+        return this;
+    }
+
+    /// This chart with the presentation details a file gave it: legend place, data
+    /// labels, axis titles, scale and grid, per-point colors and bubble sizes.
+    ChartElement withStyle(Style value) {
+        return new ChartElement(id, name, kind, x, y, width, height, rotation, title, stacked,
+                legend, categories, seriesNames, values, colors, view3D, percent)
+                .keepObject(object).keepStyle(value);
+    }
+
+    Style getStyle() {
+        return style;
+    }
+
+    /// How a chart read from a file is presented, beyond its data. Immutable; a field that
+    /// is null or negative means the chart library's default.
+    static final class Style {
+        static final Style NONE = new Style(-1, false, null, null, null, null, null, null, null);
+
+        /// One of the `Chart.LEGEND_*` constants, or -1 for the default.
+        final int legendPosition;
+        /// Whether values are printed on the data.
+        final boolean showValues;
+        /// The value axis' lowest and highest values, or null for automatic.
+        final Double min;
+        final Double max;
+        /// The category and value axis titles.
+        final String categoryTitle;
+        final String valueTitle;
+        /// Whether value gridlines are drawn, or null for the default.
+        final Boolean grid;
+        /// One 0xRRGGBB per point of a pie, or -1 for the series color.
+        final int[] pointColors;
+        /// One row of bubble sizes per series, or null.
+        final double[][] bubbleSizes;
+
+        Style(int legendPosition, boolean showValues, Double min, Double max,
+                String categoryTitle, String valueTitle, Boolean grid, int[] pointColors,
+                double[][] bubbleSizes) {
+            this.legendPosition = legendPosition;
+            this.showValues = showValues;
+            this.min = min;
+            this.max = max;
+            this.categoryTitle = categoryTitle;
+            this.valueTitle = valueTitle;
+            this.grid = grid;
+            this.pointColors = pointColors;
+            this.bubbleSizes = bubbleSizes;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (!(o instanceof Style)) {
+                return false;
+            }
+            Style t = (Style) o;
+            return legendPosition == t.legendPosition && showValues == t.showValues
+                    && same(min, t.min) && same(max, t.max)
+                    && same(categoryTitle, t.categoryTitle) && same(valueTitle, t.valueTitle)
+                    && same(grid, t.grid) && java.util.Arrays.equals(pointColors, t.pointColors)
+                    && java.util.Arrays.deepEquals(bubbleSizes, t.bubbleSizes);
+        }
+
+        @Override
+        public int hashCode() {
+            return legendPosition * 31 + (showValues ? 1 : 0);
+        }
+
+        private static boolean same(Object a, Object b) {
+            return a == null ? b == null : a.equals(b);
+        }
+    }
 
     private ChartElement keepObject(PictureElement.OdfObject value) {
         object = value;
@@ -586,7 +711,7 @@ public final class ChartElement extends SlideElement {
     /// styles, metadata and replacement image -- written back while the chart is unchanged.
     ChartElement withOdfObject(PictureElement.OdfObject value) {
         return new ChartElement(id, name, kind, x, y, width, height, rotation, title,
-                stacked, legend, categories, seriesNames, values, colors, view3D, percent).keepObject(value);
+                stacked, legend, categories, seriesNames, values, colors, view3D, percent).keepObject(value).keepStyle(style);
     }
 
     PictureElement.OdfObject getOdfObject() {
@@ -612,7 +737,7 @@ public final class ChartElement extends SlideElement {
         }
         ChartElement c = (ChartElement) o;
         if (!sameFrame(c) || !kind.equals(c.kind) || stacked != c.stacked || percent != c.percent
-                || legend != c.legend
+                || legend != c.legend || !style.equals(c.style)
                 || (view3D == null ? c.view3D != null : !view3D.equals(c.view3D))
                 || (title == null ? c.title != null : !title.equals(c.title))
                 || categories.length != c.categories.length || values.length != c.values.length) {
