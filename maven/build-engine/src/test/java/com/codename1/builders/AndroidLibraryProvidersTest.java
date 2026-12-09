@@ -87,15 +87,14 @@ class AndroidLibraryProvidersTest {
         String source = new String(Files.readAllBytes(
                 new File("src/main/java/com/codename1/builders/AndroidGradleBuilder.java").toPath()),
                 StandardCharsets.UTF_8);
-        assertTrue(source.contains("        if (playIntegrity\n"
-                + "                || request.getArg(\"gradleDependencies\", \"\").contains(\"com.google.android.play:integrity\")) {\n"
-                + "            libraryProviders.add(\"integrity\");"));
+        assertTrue(source.contains("        if (playIntegrity || handDeps.contains(\"com.google.android.play:integrity\")) {\n"));
         assertTrue(source.contains("        if (playIntegrity) {\n"
                 + "            if (!request.getArg(\"gradleDependencies\", \"\").contains(\"com.google.android.play:integrity\")) {"));
-        assertTrue(source.contains("        if (usesAppReview) {\n            libraryProviders.add(\"review\");"));
+        assertTrue(source.contains("        if (usesAppReview || handDeps.contains(\"com.google.android.play:review\")) {\n"
+                + "            libraryProviders.add(\"review\");"));
         assertTrue(source.contains("        if (usesAppReview) {\n"
                 + "            String reviewVersion = request.getArg(\"android.appReview.version\", \"2.0.1\");"));
-        assertTrue(source.contains("        if (request.getArg(\"gradleDependencies\", \"\").contains(\"androidx.window:window-java\")) {\n"
+        assertTrue(source.contains("        if (handDeps.contains(\"androidx.window:window-java\")) {\n"
                 + "            libraryProviders.add(\"window\");"));
         assertTrue(source.contains("        if (usesWebauthn && useAndroidX) {\n"),
                 "androidx.credentials is added for usesWebauthn && useAndroidX");
@@ -125,6 +124,15 @@ class AndroidLibraryProvidersTest {
         assertFalse(AndroidGradleBuilder.bundlesCameraX(""));
         assertFalse(AndroidGradleBuilder.bundlesCameraX(
                 "    implementation 'androidx.camera:camera-core:1.4.2'\n"));
+    }
+
+    @Test
+    void handAddedVersionsAreReadFromEitherQuoting() {
+        String p = "com.google.android.play:integrity:";
+        assertEquals("1.2.0", AndroidGradleBuilder.handAddedVersion("implementation 'com.google.android.play:integrity:1.2.0'", p));
+        assertEquals("1.4.0", AndroidGradleBuilder.handAddedVersion("x \"com.google.android.play:integrity:1.4.0\"\n", p));
+        assertNull(AndroidGradleBuilder.handAddedVersion("implementation 'com.google.android.play:integrity:1.+'", p));
+        assertNull(AndroidGradleBuilder.handAddedVersion("nothing", p));
     }
 
     @Test

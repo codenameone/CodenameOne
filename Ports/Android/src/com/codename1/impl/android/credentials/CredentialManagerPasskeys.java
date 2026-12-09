@@ -103,7 +103,9 @@ public final class CredentialManagerPasskeys implements PasskeyBackend {
         } else if (t.contains("PROVIDER_CONFIGURATION") || t.contains("UNSUPPORTED")
                 || t.contains("NOT_SUPPORTED")) {
             code = WebAuthnException.NOT_SUPPORTED;
-        } else if (t.contains("SECURITY_ERROR")) {
+        } else if (t.contains("DOM_EXCEPTION")) {
+            // Every other DOM error (security, invalid state, constraint, abort) was
+            // SECURITY_ERROR before this mapping moved off class names; kept so.
             code = WebAuthnException.SECURITY_ERROR;
         } else {
             code = WebAuthnException.TRANSPORT_ERROR;

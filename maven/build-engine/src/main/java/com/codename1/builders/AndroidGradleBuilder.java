@@ -1104,6 +1104,31 @@ public class AndroidGradleBuilder extends Executor {
         }
     }
 
+    /// The version in the first `<prefix><version>` coordinate of `deps`, or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `deps`: Gradle dependency text
+    /// - `prefix`: `group:artifact:`
+    ///
+    /// #### Returns
+    ///
+    /// the version, or null when the coordinate is absent
+    static String handAddedVersion(String deps, String prefix) {
+        int at = deps.indexOf(prefix);
+        if (at < 0) {
+            return null;
+        }
+        int start = at + prefix.length();
+        int end = start;
+        while (end < deps.length() && " \t\r\n'\"@)".indexOf(deps.charAt(end)) < 0) {
+            end++;
+        }
+        String v = deps.substring(start, end);
+        // A dynamic or property version (1.+, $ver) cannot be judged here; Gradle resolves it.
+        return v.matches("[0-9]+\\.[0-9]+.*") ? v : null;
+    }
+
     private static int parseLeadingInt(String s) {
         int v = 0;
         int i = 0;
@@ -5853,16 +5878,20 @@ public class AndroidGradleBuilder extends Executor {
         }
 
         pruneOptionalPlayProviders(srcDir, usesPlatformPay, usesAppUpdates, usesGoogleCast);
-        if (playIntegrity
-                || request.getArg("gradleDependencies", "").contains("com.google.android.play:integrity")) {
+        // A coordinate the developer added by hand, through either argument, bundles the
+        // library as surely as the builder's own; its package must survive with it.
+        String handDeps = request.getArg("gradleDependencies", "") + "\n"
+                + request.getArg("android.gradleDep", "");
+        if (playIntegrity || handDeps.contains("com.google.android.play:integrity")) {
+            checkPlayIntegrityVersion(handAddedVersion(handDeps, "com.google.android.play:integrity:"));
             libraryProviders.add("integrity");
         }
-        if (usesAppReview) {
+        if (usesAppReview || handDeps.contains("com.google.android.play:review")) {
             libraryProviders.add("review");
         }
         // Runs after the foldable block above, so the coordinate is there whether the hint or
         // the developer added it.
-        if (request.getArg("gradleDependencies", "").contains("androidx.window:window-java")) {
+        if (handDeps.contains("androidx.window:window-java")) {
             libraryProviders.add("window");
         }
         // The same condition that adds androidx.credentials further down (or a coordinate
