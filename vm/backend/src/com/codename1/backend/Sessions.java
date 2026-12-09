@@ -1213,6 +1213,9 @@ final class Sessions {
             }
             String from = prefix + (previousId != null ? previousId : session.getId());
             for (int attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
+                if (attempt > 0) {
+                    Db.saveBackoff(attempt - 1); // collided: see Db.save
+                }
                 byte[] raw = kv.get(from);
                 Map doc = decode(raw);
                 if (doc == null) {
@@ -1483,7 +1486,10 @@ final class Sessions {
                     return;
                 }
                 // Another request saved between the read and the write: read its
-                // result and apply this request's changes to that instead.
+                // result and apply this request's changes to that instead -- after a
+                // short random pause, so requests that collided do not retry in
+                // lockstep and collide again every round.
+                saveBackoff(attempt);
             }
             throw new IOException("Session changes could not be saved: other requests "
                     + "kept changing it (" + SAVE_ATTEMPTS + " attempts)");
@@ -1600,6 +1606,16 @@ final class Sessions {
         /// How stale the stored last use may get: a minute, or a quarter of the
         /// timeout when that is shorter. A fixed minute let a ten-second session
         /// used every five seconds expire, because its reads were never written.
+        /// Up to 2^(attempt+1) ms, random: under a virtual thread this parks.
+        static void saveBackoff(int attempt) {
+            long bound = 2L << Math.min(attempt, 6);
+            try {
+                Thread.sleep(1 + (long) (Math.random() * bound));
+            } catch (InterruptedException err) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
         static long touchInterval(int maxInactiveSeconds) {
             if (maxInactiveSeconds <= 0) {
                 return TOUCH_INTERVAL;
