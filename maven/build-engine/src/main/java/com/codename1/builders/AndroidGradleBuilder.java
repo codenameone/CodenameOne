@@ -1021,7 +1021,9 @@ public class AndroidGradleBuilder extends Executor {
         {"integrity", "com.codename1.impl.android.GoogleServices.setIntegrityProvider("
                 + "new com.codename1.impl.android.integrity.PlayIntegrityProvider());"},
         {"review", "com.codename1.impl.android.AppReviewSupport.setProvider("
-                + "new com.codename1.impl.android.review.PlayInAppReviewProvider());"}
+                + "new com.codename1.impl.android.review.PlayInAppReviewProvider());"},
+        {"window", "com.codename1.impl.android.AndroidFoldablePosture.setSource("
+                + "new com.codename1.impl.android.window.WindowLayoutPostureSource());"}
     };
 
     /// The [#LIBRARY_PROVIDERS] packages this build keeps: exactly those whose
@@ -4730,17 +4732,19 @@ public class AndroidGradleBuilder extends Executor {
         }
 
         // Foldable / dual-screen support. The com.codename1.ui.DevicePosture API reads the device
-        // fold posture through androidx.window using reflection, so the gradle dependency is added
-        // ONLY when the app opts in with the build hint android.foldableSupport=true. Apps that do
-        // not use the foldable APIs get zero added weight. The version can be overridden with
-        // android.windowVersion.
+        // fold posture through the port's window package, which compiles against androidx.window
+        // and is kept (and registered by the stub) only when the app opts in with the build hint
+        // android.foldableSupport=true. Apps that do not use the foldable APIs get zero added
+        // weight. The version can be overridden with android.windowVersion. window-java carries
+        // the callback adapter the package uses; window alone has only the Kotlin flow, which is
+        // why the reflective reader this replaced never saw a fold.
         boolean useFoldableSupport = "true".equals(request.getArg("android.foldableSupport", "false"));
         if (useFoldableSupport) {
-            if (!request.getArg("gradleDependencies", "").contains("androidx.window:window")) {
+            if (!request.getArg("gradleDependencies", "").contains("androidx.window:window-java")) {
                 request.putArgument(
                         "gradleDependencies",
                         request.getArg("gradleDependencies", "") +
-                                "\n"+compile+" \"androidx.window:window:" +
+                                "\n"+compile+" \"androidx.window:window-java:" +
                                 request.getArg("android.windowVersion", "1.3.0") + "\"\n"
                 );
             }
@@ -5835,6 +5839,11 @@ public class AndroidGradleBuilder extends Executor {
         }
         if (usesAppReview) {
             libraryProviders.add("review");
+        }
+        // Runs after the foldable block above, so the coordinate is there whether the hint or
+        // the developer added it.
+        if (request.getArg("gradleDependencies", "").contains("androidx.window:window-java")) {
+            libraryProviders.add("window");
         }
         pruneLibraryProviders(srcDir, libraryProviders);
         File castPackage = new File(srcDir, "com/codename1/impl/android/cast");
@@ -9564,8 +9573,6 @@ public class AndroidGradleBuilder extends Executor {
         "androidx.credentials.**",
         "androidx.wear.tiles.**",
         "androidx.wear.watchface.complications.datasource.**",
-        "androidx.window.java.layout.**",
-        "androidx.window.layout.**",
         "com.scottyab.rootbeer.**",
         "androidx.lifecycle.ProcessLifecycleOwner",
         "androidx.lifecycle.LifecycleOwner",

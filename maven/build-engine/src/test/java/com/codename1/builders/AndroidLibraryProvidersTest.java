@@ -95,6 +95,10 @@ class AndroidLibraryProvidersTest {
         assertTrue(source.contains("        if (usesAppReview) {\n            libraryProviders.add(\"review\");"));
         assertTrue(source.contains("        if (usesAppReview) {\n"
                 + "            String reviewVersion = request.getArg(\"android.appReview.version\", \"2.0.1\");"));
+        assertTrue(source.contains("        if (request.getArg(\"gradleDependencies\", \"\").contains(\"androidx.window:window-java\")) {\n"
+                + "            libraryProviders.add(\"window\");"));
+        assertTrue(source.contains("\"\\n\"+compile+\" \\\"androidx.window:window-java:\" +"),
+                "android.foldableSupport must add window-java, which carries the callback adapter");
     }
 
     @Test

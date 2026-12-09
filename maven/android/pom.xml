@@ -184,6 +184,10 @@
                                      only when the app uses the app-review API, which
                                      also adds the review dependency. -->
                                 <exclude>com/codename1/impl/android/review/**</exclude>
+                                <!-- androidx.window for DevicePosture: compiled in the
+                                     generated app only for android.foldableSupport=true,
+                                     which also adds window-java. -->
+                                <exclude>com/codename1/impl/android/window/**</exclude>
                                 <!-- BillingSupport is written against the Play
                                      Billing ProductDetails API, which needs
                                      billing 8 or newer; cn1-binaries carries
