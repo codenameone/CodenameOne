@@ -497,7 +497,12 @@ public abstract class MessagingAccount {
     ///
     /// #### Throws
     ///
-    /// - `Exception`: if it fails
+    /// - `IOException`: when the service cannot be reached or the account is
+    ///   not connected, so [MessageStore#flush(MessagingAccount)] keeps the
+    ///   message queued and retries it
+    ///
+    /// - `Exception`: any other failure, which the queue treats as permanent
+    ///   and marks the message failed
     protected abstract ConversationMessage doSend(Conversation conversation, Draft draft)
             throws Exception;
 
