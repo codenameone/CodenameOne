@@ -25,9 +25,12 @@ package com.codename1.mail.store;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.codename1.mail.FetchedMail;
+import com.codename1.mail.MailException;
+import com.codename1.mail.MailServerSettings;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -44,6 +47,15 @@ class ImapClientTest {
         String jp = "台北日本語";
         assertEquals(jp, ModifiedUtf7.decode(ModifiedUtf7.encode(jp)));
         assertEquals("&U,BTFw-", ModifiedUtf7.encode("台北"));
+    }
+
+    @Test
+    void preauthGreetingCannotSkipRequiredStartTls() {
+        ScriptedImapConnection c = new ScriptedImapConnection("* PREAUTH welcome");
+        MailServerSettings settings = c.settings()
+                .setSecurity(MailServerSettings.Security.STARTTLS);
+        MailException err = assertThrows(MailException.class, () -> ImapStore.open(settings));
+        assertTrue(err.getMessage().contains("PREAUTH"), err.getMessage());
     }
 
     @Test

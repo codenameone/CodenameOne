@@ -91,4 +91,21 @@ class MailReaderTest extends UITestBase {
         ((Button) row.getComponentAt(0)).released();
         assertSame(pdf, got[0]);
     }
+
+    @FormTest
+    void theSendersMetaRefreshIsInert() {
+        String p = MailReader.page("<meta HTTP-EQUIV=\"refresh\" content=\"0;url=https://x\">",
+                Collections.<Attachment>emptyList(), false);
+        assertFalse(p.contains("HTTP-EQUIV"), p);
+        assertTrue(p.contains("Content-Security-Policy"), "our own policy stays");
+    }
+
+    @FormTest
+    void onlyTheFirstLoadNavigatesInsideTheReader() {
+        MailReader.ExternalLinks links = new MailReader.ExternalLinks();
+        assertTrue(links.shouldNavigate("about:blank"));
+        assertFalse(links.shouldNavigate("file:///etc/passwd"));
+        assertFalse(links.shouldNavigate("intent://scan#Intent;end"));
+        assertFalse(links.shouldNavigate("myapp://pay"));
+    }
 }

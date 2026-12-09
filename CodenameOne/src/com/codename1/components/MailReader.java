@@ -244,18 +244,26 @@ public class MailReader extends Container {
         return scroll;
     }
 
-    /// The page itself loads from setPage; any later http, https or mailto
-    /// navigation is a pressed link, which leaves the message.
-    private static final class ExternalLinks implements BrowserNavigationCallback {
+    /// The page itself loads from setPage, which is the one navigation let
+    /// through. After it, an http, https or mailto navigation is a pressed
+    /// link and opens outside the app; any other scheme (`file:`, `intent:`,
+    /// an app's own) is refused, since nothing a mail links to should reach
+    /// them from inside the app.
+    static final class ExternalLinks implements BrowserNavigationCallback {
+        private boolean loaded;
+
         @Override
         public boolean shouldNavigate(String url) {
+            if (!loaded) {
+                loaded = true;
+                return true;
+            }
             if (url.regionMatches(true, 0, "http:", 0, 5)
                     || url.regionMatches(true, 0, "https:", 0, 6)
                     || url.regionMatches(true, 0, "mailto:", 0, 7)) {
                 CN.execute(url);
-                return false;
             }
-            return true;
+            return false;
         }
     }
 
@@ -268,8 +276,27 @@ public class MailReader extends Container {
                 .append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; ")
                 .append(img).append("; style-src 'unsafe-inline'\">")
                 .append("<meta name=\"viewport\" content=\"width=device-width\"></head><body>");
-        sb.append(inlineParts(html, parts));
+        sb.append(inlineParts(neutralizeHttpEquiv(html), parts));
         return sb.append("</body></html>").toString();
+    }
+
+    /// Renames every `http-equiv` in the sender's HTML so none takes effect.
+    /// A `refresh` would navigate with no tap, opening the browser on a page
+    /// the sender picked; the policy above is the only one the page needs.
+    static String neutralizeHttpEquiv(String html) {
+        String find = "http-equiv";
+        int at = indexOfIgnoreCase(html, find, 0);
+        if (at < 0) {
+            return html;
+        }
+        StringBuilder sb = new StringBuilder(html.length() + 16);
+        int from = 0;
+        while (at >= 0) {
+            sb.append(html, from, at).append("data-cn1-ignored");
+            from = at + find.length();
+            at = indexOfIgnoreCase(html, find, from);
+        }
+        return sb.append(html, from, html.length()).toString();
     }
 
     private static String inlineParts(String html, List<Attachment> parts) {

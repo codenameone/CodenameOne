@@ -147,7 +147,14 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
                 throw new MailException("The mail server refused the connection: "
                         + quote(greeting));
             }
-            if (settings.getSecurity() == MailServerSettings.Security.STARTTLS && !preauth) {
+            if (preauth && settings.getSecurity() == MailServerSettings.Security.STARTTLS) {
+                // A PREAUTH greeting ends the chance to STARTTLS (RFC 9051 7.1.4),
+                // and anyone on the wire can send one to keep the session in the
+                // clear. A client that requires TLS must hang up (RFC 9051 6.2.1).
+                throw new MailException("The mail server skipped STARTTLS with a PREAUTH "
+                        + "greeting; the connection was dropped rather than used in the clear");
+            }
+            if (settings.getSecurity() == MailServerSettings.Security.STARTTLS) {
                 s.run("STARTTLS", "STARTTLS", null, false);
                 s.upgrade();
                 s.capabilities = null;
