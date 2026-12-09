@@ -258,6 +258,7 @@ public class SlideView extends Container {
         clearSelection();
         loadNotes();
         fireSelection();
+        thumbs.reveal(index);
         repaint();
     }
 
@@ -1245,10 +1246,44 @@ public class SlideView extends Container {
 
     /// The slides as a column of thumbnails; tap one to edit it.
     private final class ThumbStrip extends Component {
+        private int pressY;
+        private int pressScroll;
+
         ThumbStrip() {
             setUIIDFinal("SlideViewThumbnails");
-            setScrollableY(true);
+            // only a Container takes drag scrolling from the look and feel; a plain
+            // Component starts with it off, and a drag over it then scrolled nothing
+            setSmoothScrolling(UIManager.getInstance().getLookAndFeel().isDefaultSmoothScrolling());
             setFocusable(false);
+        }
+
+        // A Component has no scrollable flag of its own: the setScrollableY(true) this
+        // constructor once called resolved to the enclosing SlideView, so the strip never
+        // scrolled by wheel or drag and every slide past the first screenful was unreachable
+        @Override
+        public boolean isScrollableY() {
+            return getScrollDimension().getHeight() > getHeight();
+        }
+
+        /// Scrolls just enough to show a slide's thumbnail whole.
+        void reveal(int index) {
+            int h = getHeight();
+            if (h <= 0) {
+                return;
+            }
+            int top = gap() + index * (thumbHeight() + gap()) - gap();
+            int bottom = top + thumbHeight() + 2 * gap();
+            int max = Math.max(0, getScrollDimension().getHeight() - h);
+            int sy = getScrollY();
+            if (top < sy) {
+                sy = top;
+            } else if (bottom > sy + h) {
+                sy = bottom - h;
+            }
+            sy = Math.max(0, Math.min(max, sy));
+            if (sy != getScrollY()) {
+                setScrollY(sy);
+            }
         }
 
         private int thumbWidth() {
@@ -1304,8 +1339,20 @@ public class SlideView extends Container {
         }
 
         @Override
+        public void pointerPressed(int x, int y) {
+            super.pointerPressed(x, y);
+            pressY = y;
+            pressScroll = getScrollY();
+        }
+
+        @Override
         public void pointerReleased(int x, int y) {
             super.pointerReleased(x, y);
+            // the end of a drag that scrolled the strip is not a tap on the thumbnail under it
+            if (getScrollY() != pressScroll
+                    || Math.abs(y - pressY) > Display.getInstance().convertToPixels(1)) {
+                return;
+            }
             int ry = y - getAbsoluteY() + getScrollY() - gap();
             int i = ry / (thumbHeight() + gap());
             if (ry >= 0 && i >= 0 && i < getSlideCount()) {
@@ -1322,8 +1369,16 @@ public class SlideView extends Container {
 
         Sorter() {
             setUIIDFinal("SlideSorter");
-            setScrollableY(true);
+            // only a Container takes drag scrolling from the look and feel; a plain
+            // Component starts with it off, and a drag over it then scrolled nothing
+            setSmoothScrolling(UIManager.getInstance().getLookAndFeel().isDefaultSmoothScrolling());
             setFocusable(true);
+        }
+
+        // as the strip: setScrollableY here once marked the enclosing SlideView instead
+        @Override
+        public boolean isScrollableY() {
+            return getScrollDimension().getHeight() > getHeight();
         }
 
         private int gap() {

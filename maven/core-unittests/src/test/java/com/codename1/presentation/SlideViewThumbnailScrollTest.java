@@ -1,0 +1,123 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.junit.FormTest;
+import com.codename1.junit.UITestBase;
+import com.codename1.ui.Component;
+import com.codename1.ui.Display;
+import com.codename1.ui.Form;
+import com.codename1.ui.layouts.BorderLayout;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// The thumbnail strip and the sorter, driven through the input path a port uses: the wheel
+/// through `Display.fireMouseWheelEvent` and drags through the form's own dispatch, never
+/// the components' handlers. Both declared themselves scrollable with a call that resolved
+/// to the enclosing SlideView, so neither scrolled at all, and drag scrolling was off for
+/// them besides.
+class SlideViewThumbnailScrollTest extends UITestBase {
+    private SlideView deck(int slides) {
+        PresentationModel model = new PresentationModel(Decks.everything());
+        while (model.getPresentation().slides.size() < slides) {
+            model.addSlide(model.getPresentation().slides.size());
+        }
+        SlideView v = new SlideView(model);
+        Form f = new Form("t", new BorderLayout());
+        f.add(BorderLayout.CENTER, v);
+        f.show();
+        flushSerialCalls();
+        f.setWidth(1200);
+        f.setHeight(800);
+        f.revalidate();
+        return v;
+    }
+
+    private static Component byUiid(Component c, String uiid) {
+        if (uiid.equals(c.getUIID()) && c.isVisible()) {
+            return c;
+        }
+        if (c instanceof com.codename1.ui.Container) {
+            com.codename1.ui.Container k = (com.codename1.ui.Container) c;
+            for (int i = 0; i < k.getComponentCount(); i++) {
+                Component r = byUiid(k.getComponentAt(i), uiid);
+                if (r != null) {
+                    return r;
+                }
+            }
+        }
+        return null;
+    }
+
+    @FormTest
+    void theWheelAndADragScrollTheStripAndADragSelectsNothing() {
+        SlideView v = deck(200);
+        Component strip = byUiid(v, "SlideViewThumbnails");
+        assertNotNull(strip);
+        assertTrue(strip.getScrollDimension().getHeight() > strip.getHeight() + 400, "they do not fit: "
+                + strip.getScrollDimension().getHeight() + " in " + strip.getHeight());
+        int x = strip.getAbsoluteX() + strip.getWidth() / 2;
+        int y = strip.getAbsoluteY() + strip.getHeight() / 2;
+        // a negative delta is the wheel turned down
+        assertTrue(Display.getInstance().fireMouseWheelEvent(x, y, 0, -120, true, 0), "the wheel was taken");
+        assertTrue(strip.getScrollY() > 0, "the wheel scrolled the strip");
+        assertEquals(0, v.getSlideIndex());
+        Display.getInstance().fireMouseWheelEvent(x, y, 0, 100000, true, 0);
+        assertEquals(0, strip.getScrollY(), "and back to the top");
+        Form f = v.getComponentForm();
+        f.pointerPressed(x, y + 200);
+        for (int i = 1; i <= 10; i++) {
+            f.pointerDragged(x, y + 200 - 40 * i);
+        }
+        f.pointerReleased(x, y - 200);
+        assertTrue(strip.getScrollY() > 0, "the drag scrolled the strip");
+        assertEquals(0, v.getSlideIndex(), "the end of a drag is not a tap");
+    }
+
+    @FormTest
+    void theStripFollowsTheSlideBeingEdited() {
+        SlideView v = deck(200);
+        Component strip = byUiid(v, "SlideViewThumbnails");
+        assertTrue(strip.getScrollDimension().getHeight() > strip.getHeight(), "they do not fit");
+        v.setSlideIndex(199);
+        int bottom = strip.getScrollDimension().getHeight();
+        assertTrue(strip.getScrollY() + strip.getHeight() >= bottom - 2, "the last thumbnail is in view");
+        v.setSlideIndex(0);
+        assertEquals(0, strip.getScrollY());
+    }
+
+    @FormTest
+    void theWheelScrollsTheSorter() {
+        SlideView v = deck(300);
+        v.setSorterShown(true);
+        v.getComponentForm().revalidate();
+        Component sorter = byUiid(v, "SlideSorter");
+        assertNotNull(sorter);
+        assertTrue(sorter.getScrollDimension().getHeight() > sorter.getHeight(), "they do not fit");
+        Display.getInstance().fireMouseWheelEvent(sorter.getAbsoluteX() + sorter.getWidth() / 2,
+                sorter.getAbsoluteY() + sorter.getHeight() / 2, 0, -120, true, 0);
+        assertTrue(sorter.getScrollY() > 0, "the wheel scrolled the sorter");
+    }
+}
