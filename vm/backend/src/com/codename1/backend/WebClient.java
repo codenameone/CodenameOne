@@ -73,6 +73,13 @@ public final class WebClient {
     private int readTimeoutMillis = 30000;
     private int requestTimeoutMillis;
     private boolean reuseConnections = true;
+    private int maxConcurrentRequests = DEFAULT_MAX_CONCURRENT_REQUESTS;
+    /// Created by the first request, when the configuration is fixed.
+    private java.util.concurrent.Semaphore slots;
+
+    /// What the runtime keeps idle per client; a request beyond it would open,
+    /// handshake and then discard a connection of its own.
+    static final int DEFAULT_MAX_CONCURRENT_REQUESTS = 8;
     private boolean used;
     private boolean closed;
     private int inFlight;
@@ -158,6 +165,78 @@ public final class WebClient {
         return reuseConnections;
     }
 
+    /// How many requests and exchanges this client runs at once; later ones wait
+    /// (a virtual thread parks) for one to end, up to the connect timeout plus the
+    /// read (or request) timeout, then fail with an IOException.
+    /// Default 8, the connections the client keeps; 0 for no limit.
+    ///
+    /// Without a limit every concurrent request beyond the pool opened a TCP and
+    /// TLS connection of its own: a burst of 100 pushes to one APNs key made 100
+    /// connections and 100 TLS contexts at once, where Spring's client multiplexes
+    /// them over one -- and the storm of OpenSSL context setups wedged every host
+    /// thread in OpenSSL's random-generator lock.
+    public synchronized WebClient setMaxConcurrentRequests(int max) {
+        checkUnused();
+        if (max < 0) {
+            throw new IllegalArgumentException("A limit cannot be negative: " + max);
+        }
+        this.maxConcurrentRequests = max;
+        return this;
+    }
+
+    public synchronized int getMaxConcurrentRequests() {
+        return maxConcurrentRequests;
+    }
+
+    /// Registers a request in flight, then takes a slot outside the monitor (a
+    /// wait under it would pin the virtual thread). On any failure the request
+    /// is unregistered again.
+    private java.util.concurrent.Semaphore begin() throws IOException {
+        java.util.concurrent.Semaphore s;
+        int waitMillis;
+        synchronized (this) {
+            if (closed) {
+                throw new IOException("This WebClient has been closed");
+            }
+            used = true;
+            // Registered under the monitor close() takes, so a close that
+            // lands before Web reaches transport() waits for this request
+            // instead of pulling the transport out from under it.
+            inFlight++;
+            if (slots == null && maxConcurrentRequests > 0 && reuseConnections) {
+                slots = new java.util.concurrent.Semaphore(maxConcurrentRequests);
+            }
+            s = slots;
+            // As long as one exchange ahead may legitimately take: its connect
+            // plus its read or whole-request bound. Not forever -- a leaked
+            // exchange must not hang every later request -- but not the connect
+            // timeout alone, which a burst queued behind slow peers would exceed.
+            long bound = (long) (connectTimeoutMillis > 0 ? connectTimeoutMillis : 30000)
+                    + Math.max(readTimeoutMillis, requestTimeoutMillis);
+            waitMillis = (int) Math.min(Integer.MAX_VALUE, Math.max(30000L, bound));
+        }
+        if (s == null) {
+            return null;
+        }
+        boolean got = false;
+        try {
+            got = s.tryAcquire(waitMillis, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (InterruptedException err) {
+            Thread.currentThread().interrupt();
+        }
+        if (!got) {
+            exchangeEnded(null);
+            throw new IOException("Timed out after " + waitMillis + " ms waiting for one of this "
+                    + "client's " + s.availablePermits() + "/" + maxConcurrentRequestsLocked()
+                    + " request slots");
+        }
+        return s;
+    }
+
+    private synchronized int maxConcurrentRequestsLocked() {
+        return maxConcurrentRequests;
+    }
+
     public Web.Result get(String url) throws IOException {
         return request("GET", url, null, null);
     }
@@ -184,20 +263,11 @@ public final class WebClient {
     /// As [Web#request(String, String, List, byte[])], through this client.
     public Web.Result request(String method, String url, List headers, byte[] body)
             throws IOException {
-        synchronized (this) {
-            if (closed) {
-                throw new IOException("This WebClient has been closed");
-            }
-            used = true;
-            // Registered under the monitor close() takes, so a close that
-            // lands before Web reaches transport() waits for this request
-            // instead of pulling the transport out from under it.
-            inFlight++;
-        }
+        java.util.concurrent.Semaphore slot = begin();
         try {
             return Web.request(this, method, url, headers, body);
         } finally {
-            exchangeEnded();
+            exchangeEnded(slot);
         }
     }
 
@@ -206,13 +276,7 @@ public final class WebClient {
     /// request in flight until it is closed, so [#close] waits for it.
     public Web.Exchange open(String method, String url, List headers, long requestLength)
             throws IOException {
-        synchronized (this) {
-            if (closed) {
-                throw new IOException("This WebClient has been closed");
-            }
-            used = true;
-            inFlight++;
-        }
+        java.util.concurrent.Semaphore slot = begin();
         boolean opened = false;
         try {
             Web.Exchange exchange = Web.open(this, method, url, headers, requestLength);
@@ -220,7 +284,7 @@ public final class WebClient {
             return exchange;
         } finally {
             if (!opened) {
-                exchangeEnded();
+                exchangeEnded(slot);
             }
         }
     }
@@ -228,6 +292,19 @@ public final class WebClient {
     /// One request or exchange is over; the last one out after close() releases
     /// the transport.
     void exchangeEnded() {
+        exchangeEnded(slotsForEndedExchange());
+    }
+
+    /// The slot an open()ed exchange took, for its close: the client's semaphore
+    /// when it has one (every exchange took a slot then).
+    private synchronized java.util.concurrent.Semaphore slotsForEndedExchange() {
+        return slots;
+    }
+
+    private void exchangeEnded(java.util.concurrent.Semaphore slot) {
+        if (slot != null) {
+            slot.release();
+        }
         Object released = null;
         synchronized (this) {
             inFlight--;

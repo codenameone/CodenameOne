@@ -832,7 +832,7 @@ public final class Web {
     }
 
     /// Whether libcurl's global initialisation has been done successfully.
-    private static boolean curlInitialised;
+    private static volatile boolean curlInitialised;
 
     /// Initialises libcurl once, before any thread can be inside the library.
     ///
@@ -856,7 +856,18 @@ public final class Web {
     /// curl_global_cleanup: the process is exiting by the time one would apply,
     /// and calling it while another thread might still be in libcurl is the very
     /// thing this avoids.
-    private static synchronized void initialiseCurlOnce() throws IOException {
+    private static void initialiseCurlOnce() throws IOException {
+        // Every request comes through here, so after the first the answer is
+        // read without the monitor: a burst of sends used to queue on Web.class
+        // for a check that can only ever say yes again. Volatile, so a thread
+        // that sees true also sees everything curl_global_init wrote.
+        if (curlInitialised) {
+            return;
+        }
+        initialiseCurlLocked();
+    }
+
+    private static synchronized void initialiseCurlLocked() throws IOException {
         if (curlInitialised) {
             return;
         }
