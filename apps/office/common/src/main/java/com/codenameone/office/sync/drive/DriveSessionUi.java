@@ -52,6 +52,10 @@ public final class DriveSessionUi {
     interface Opener {
         DriveSession start() throws IOException;
 
+        // false where the open document cannot be the joining one: an editor's session
+        // seeds the file it opened, and joining would merge that into someone else's
+        boolean canJoin();
+
         DriveSession join(String id) throws IOException;
     }
 
@@ -59,6 +63,9 @@ public final class DriveSessionUi {
     private final Opener opener;
     private DriveSession session;
     private UITimer timer;
+    // a request waits inside invokeAndBlock, so the EDT keeps running and the timer can
+    // fire again before it returns; one exchange at a time keeps the relay's state whole
+    private boolean busy;
     private String problem;
 
     /// The dialog for one open document.
@@ -74,6 +81,15 @@ public final class DriveSessionUi {
             @Override
             public DriveSession start() throws IOException {
                 return DriveSession.start(drive, title, doc);
+            }
+
+            @Override
+            public boolean canJoin() {
+                // the editor's document already holds the open file's content, which a
+                // join would publish into the owner's session; joining needs an editor
+                // started empty from the session's snapshot, which the file list does
+                // not offer yet
+                return false;
             }
 
             @Override
@@ -111,10 +127,13 @@ public final class DriveSessionUi {
                     + "on each device, so the drive stores only what it cannot read."));
             Button start = new Button(START);
             start.addActionListener(e -> open(body, true, null));
-            final TextField id = new TextField("", "Session id");
-            Button join = new Button(JOIN);
-            join.addActionListener(e -> open(body, false, id.getText()));
-            body.addAll(start, id, join);
+            body.add(start);
+            if (opener.canJoin()) {
+                final TextField id = new TextField("", "Session id");
+                Button join = new Button(JOIN);
+                join.addActionListener(e -> open(body, false, id.getText()));
+                body.addAll(id, join);
+            }
         } else {
             body.add(new Label("State: " + session.getState()));
             TextField id = new TextField(session.getId());
@@ -150,11 +169,17 @@ public final class DriveSessionUi {
     }
 
     private void act(Container body, Action a) {
+        if (busy) {
+            return;
+        }
+        busy = true;
         try {
             a.run();
             problem = null;
         } catch (IOException ex) {
             problem = ex.getMessage();
+        } finally {
+            busy = false;
         }
         fill(body);
     }
@@ -175,14 +200,17 @@ public final class DriveSessionUi {
 
     // a failed poll is retried on the next tick; the dialog shows the latest problem
     void poll() {
-        if (session == null) {
+        if (session == null || busy) {
             return;
         }
+        busy = true;
         try {
             session.poll();
             problem = null;
         } catch (IOException ex) {
             problem = ex.getMessage();
+        } finally {
+            busy = false;
         }
     }
 

@@ -72,6 +72,9 @@ public class CloudFoldersTest {
         assertTrue(f.bodies.get(1).contains("\"parents\":[\"f1\"]") && f.bodies.get(1).contains("folder"));
         assertEquals("d1", p.saveInto("f2", "Report.docx", new byte[] {1}));
         assertTrue(f.bodies.get(2).contains("\"parents\":[\"f2\"]"), f.bodies.get(2));
+        f.answer(200, "{\"id\":\"d2\"}");
+        p.saveInto("f2", "Plan" + CloudProvider.EXTENSION, new byte[] {1});
+        assertTrue(f.bodies.get(3).contains("\"mimeType\":\"" + GoogleDriveProvider.MIME + "\""), f.bodies.get(3));
     }
 
     @Test

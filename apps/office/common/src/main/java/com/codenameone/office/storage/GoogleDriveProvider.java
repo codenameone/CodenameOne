@@ -398,7 +398,8 @@ public final class GoogleDriveProvider extends CloudProvider {
 
     @Override
     public String saveInto(String folderId, String name, byte[] data) throws IOException {
-        String type = mime(name);
+        // the suite's own files carry its type, which is what list() finds them by
+        String type = name.endsWith(EXTENSION) ? MIME : mime(name);
         String meta = "{\"name\":\"" + jsonText(name) + "\",\"mimeType\":\"" + type + "\",\"parents\":[\""
                 + jsonText(folderId) + "\"]}";
         String id = str(json(call("POST", UPLOAD + "?uploadType=multipart&fields=id",

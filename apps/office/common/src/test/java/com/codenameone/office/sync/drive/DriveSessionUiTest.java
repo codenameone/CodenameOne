@@ -32,6 +32,7 @@ import com.codename1.ui.TextField;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codenameone.office.e2ee.DeviceIdentity;
+import com.codenameone.office.storage.BlobFolder.Blob;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -68,9 +69,46 @@ public class DriveSessionUiTest {
         }
 
         @Override
+        public boolean canJoin() {
+            return true;
+        }
+
+        @Override
         public DriveSession join(String id) throws IOException {
             calls.add("join " + id);
             return new DriveSession(folder, this, id, DeviceIdentity.generate("bob@example.com"), doc, false);
+        }
+    }
+
+    /// A folder that runs a poll from inside its own listing, as a timer tick that fires
+    /// while a request waits would.
+    private static final class Reentrant implements com.codenameone.office.storage.BlobFolder {
+        final DriveRelayTest.MemoryFolder files = new DriveRelayTest.MemoryFolder();
+        DriveSessionUi ui;
+        int listings;
+
+        @Override
+        public List<Blob> list() {
+            listings++;
+            if (ui != null && listings == 1) {
+                ui.poll();
+            }
+            return files.list();
+        }
+
+        @Override
+        public byte[] read(Blob b) throws IOException {
+            return files.read(b);
+        }
+
+        @Override
+        public void put(String name, byte[] data) {
+            files.put(name, data);
+        }
+
+        @Override
+        public void delete(Blob b) {
+            files.delete(b);
         }
     }
 
@@ -140,6 +178,36 @@ public class DriveSessionUiTest {
         press(button(body, DriveSessionUi.LEAVE));
         assertNull(ui.getSession());
         assertNotNull(button(body, DriveSessionUi.START));
+    }
+
+    @Test
+    public void aTimerTickDuringAnExchangeDoesNotStartASecond() {
+        final Reentrant folder = new Reentrant();
+        final Recorder r = new Recorder();
+        DriveSessionUi ui = new DriveSessionUi(null, new DriveSessionUi.Opener() {
+            @Override
+            public DriveSession start() throws IOException {
+                return new DriveSession(folder, r, "fold", DeviceIdentity.generate("alice@example.com"), r.doc, true);
+            }
+
+            @Override
+            public boolean canJoin() {
+                return false;
+            }
+
+            @Override
+            public DriveSession join(String id) {
+                return null;
+            }
+        });
+        Container body = new Container();
+        ui.fill(body);
+        assertNull(button(body, DriveSessionUi.JOIN));
+        press(button(body, DriveSessionUi.START));
+        folder.listings = 0;
+        folder.ui = ui;
+        ui.poll();
+        assertEquals(1, folder.listings);
     }
 
     @Test
