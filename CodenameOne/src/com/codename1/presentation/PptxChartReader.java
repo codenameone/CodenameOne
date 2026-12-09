@@ -102,7 +102,7 @@ final class PptxChartReader {
         // a combo chart: bar, line and area groups sharing one plot, each series keeping its kind
         List<String> serKinds = new ArrayList<String>();
         List<PptxNode> serTypes = new ArrayList<PptxNode>();
-        for (int i = 0; i < sers.size(); i++) {
+        for (int i = sers.size(); i > 0; i--) {
             serKinds.add(null);
             serTypes.add(type);
         }
@@ -111,7 +111,7 @@ final class PptxChartReader {
             sers = new ArrayList<PptxNode>(sers);
             for (int i = 0; i < plot.children.size(); i++) {
                 PptxNode c = plot.children.get(i);
-                if (c == type || !comboable(c.name)) {
+                if (c == type || !comboable(c.name)) { //NOPMD CompareObjectsWithEquals - the same node is meant
                     continue;
                 }
                 String k = c.name.startsWith("line") ? ChartElement.LINE
@@ -245,7 +245,7 @@ final class PptxChartReader {
             for (int i = 0; i < n; i++) {
                 kinds[i] = serKinds.get(i);
                 PptxNode ax = axisOf(plot, serTypes.get(i), "valAx");
-                if (ax != null && valAx != null && ax != valAx) {
+                if (ax != null && valAx != null && ax != valAx) { //NOPMD CompareObjectsWithEquals - the same axis node is meant
                     secondary[i] = true;
                     if (second == null) {
                         second = axisStyle(ax, true);
@@ -418,7 +418,7 @@ final class PptxChartReader {
         PptxNode nf = ax.child("numFmt");
         String fmt = nf == null || on(nf.attr("sourceLinked")) ? null : nf.attr("formatCode");
         Double unit = decimal(val(ax, "majorUnit"));
-        if (unit != null && !(unit.doubleValue() > 0)) {
+        if (unit != null && !(unit.doubleValue() > 0)) { //NOPMD LogicInversion - NaN is rejected too
             unit = null;
         }
         PptxNode sc = ax.child("scaling");

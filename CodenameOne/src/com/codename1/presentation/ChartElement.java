@@ -915,7 +915,7 @@ public final class ChartElement extends SlideElement {
         public double[] ticks(int maxCount) {
             double lo = getVisibleMin();
             double hi = getVisibleMax();
-            if (!(unit > 0) || !(hi >= lo) || (hi - lo) / unit > 200) {
+            if (!(unit > 0) || !(hi >= lo) || (hi - lo) / unit > 200) { //NOPMD LogicInversion - NaN must fall back too
                 return super.ticks(maxCount);
             }
             double first = Math.ceil(lo / unit - 1e-9) * unit;
