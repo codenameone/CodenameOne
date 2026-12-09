@@ -1333,6 +1333,10 @@ public class IPhoneBuilder extends Executor {
     // an app for carrying without a working call implementation; labelling
     // somebody else's caller needs neither and gets its own extension.
 
+    /// The entitlement Tap to Pay on iPhone needs, as a build hint.
+    static final String TAP_TO_PAY_ENTITLEMENT =
+            "ios.entitlements.com.apple.developer.proximity-reader.payment.acceptance";
+
     /// Class-name prefixes whose presence in a submitted library counts the
     /// same as presence in the application's own classes.
     ///
@@ -1347,6 +1351,7 @@ public class IPhoneBuilder extends Executor {
         "com/codename1/vpn/profile/",
         "com/codename1/vpn/tunnel/",
         "com/codename1/webrtc/",
+        "com/codename1/payment/terminal/tap/",
     };
 
     /// Folds call and VPN usage found inside submitted libraries into the
@@ -1368,6 +1373,7 @@ public class IPhoneBuilder extends Executor {
         usesManagedVpn |= found.contains("com/codename1/vpn/profile/");
         usesCustomTunnel |= found.contains("com/codename1/vpn/tunnel/");
         usesWebRtc |= found.contains("com/codename1/webrtc/");
+        usesTapToPay |= found.contains("com/codename1/payment/terminal/tap/");
         return found;
     }
 
@@ -1378,6 +1384,12 @@ public class IPhoneBuilder extends Executor {
     /// The app (or a submitted library) references `com.codename1.webrtc`,
     /// which earns `CN1_INCLUDE_WEBRTC` and the WebRTC framework.
     private boolean usesWebRtc;
+
+    /// The app (or a submitted library) references
+    /// `com.codename1.payment.terminal.tap`, which earns
+    /// `CN1_INCLUDE_TAP_TO_PAY`, the Tap to Pay entitlement and the
+    /// StripeTerminal framework. The network terminals beside it earn nothing.
+    private boolean usesTapToPay;
     private boolean usesManagedVpn;
 
     /// Whether the app referenced com.codename1.vpn.tunnel.
@@ -2984,6 +2996,9 @@ public class IPhoneBuilder extends Executor {
                     }
                     if (cls.indexOf("com/codename1/webrtc/") == 0) {
                         usesWebRtc = true;
+                    }
+                    if (cls.indexOf("com/codename1/payment/terminal/tap/") == 0) {
+                        usesTapToPay = true;
                     }
                     if (cls.indexOf("com/codename1/vpn/profile/") == 0) {
                         usesManagedVpn = true;
@@ -6420,6 +6435,21 @@ public class IPhoneBuilder extends Executor {
             if (usesWebRtc) {
                 enableFeatureDefine(buildinRes, "CN1_INCLUDE_WEBRTC",
                         "com.codename1.webrtc");
+            }
+
+            // Tap to Pay: uncomment CN1_INCLUDE_TAP_TO_PAY so CN1TapToPay.m
+            // compiles its real body over StripeTerminal instead of the stubs.
+            // The framework and the usage strings come from the catalog entry;
+            // the define and the entitlement are decided here. Without the
+            // entitlement ProximityReader refuses to read a card, so it is
+            // added unless the project set it -- which also lets a project
+            // still waiting for Apple's grant build with it set to false.
+            if (usesTapToPay) {
+                enableFeatureDefine(buildinRes, "CN1_INCLUDE_TAP_TO_PAY",
+                        "com.codename1.payment.terminal.tap");
+                if (request.getArg(TAP_TO_PAY_ENTITLEMENT, null) == null) {
+                    request.putArgument(TAP_TO_PAY_ENTITLEMENT, "true");
+                }
             }
 
             if (usesNearbyRanging || usesNearbyTransport

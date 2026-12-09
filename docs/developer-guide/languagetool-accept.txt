@@ -1005,6 +1005,12 @@ upserts
 Realtime
 Hollowdeep
 Aseprite
+nexo
+Swedbank
+Westpay
+Epson
+Mettler
+Sunmi
 royale
 throwables
 Royale

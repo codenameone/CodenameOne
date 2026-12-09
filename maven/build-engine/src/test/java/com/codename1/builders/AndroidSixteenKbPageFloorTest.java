@@ -74,6 +74,11 @@ class AndroidSixteenKbPageFloorTest {
         // release; every version is aligned, so the floor is the first one.
         FLOORS.put("com.codenameone.natives:cn1-whisper-android", "1.9.5-1");
         FLOORS.put("com.codenameone.natives:cn1-llama-android", "0.9.0-1");
+        // The Stripe Terminal SDK: the taptopay aar carries the card-reading
+        // natives (seven 64-bit libraries), measured aligned at 6.1.0 -- the
+        // release the catalog pins; older ones were not measured. core carries
+        // none but is pinned in step with it.
+        FLOORS.put("com.stripe:stripeterminal-taptopay", "6.1.0");
     }
 
     /// group:artifact prefixes that never resolve to 16 KB aligned natives:
