@@ -64,8 +64,11 @@ Show me screenshots before you submit it to TestFlight and Google Play testing.
    (one bold Material glyph or initials on the brand colour, 1024px, opaque).
 6. **Show the user** the screenshots, a video of the main flow, and the icon.
    Wait for their approval. Then review the app the way the stores will, with
-   the project skill's `references/store-review.md`, and have the user approve
-   the listing.
+   the project skill's `references/store-review.md`, and build the listing with
+   its `references/store-launch.md`: a storyboard the user approves, real
+   screens framed in device skins (phones, tablets, foldables) at every store
+   size, the Play feature graphic and the listing text, checked by
+   `tools/ListingCopy.java`. Have the user approve the listing.
 7. **Ship** through the cloud MCP server, `https://cloud.codenameone.com/api/v1/mcp`
    (already in the project's `.mcp.json`): sign the app, build it, fix it from
    the build log if needed, and submit it. The project skill's

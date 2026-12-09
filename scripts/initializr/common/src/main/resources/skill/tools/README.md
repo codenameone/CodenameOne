@@ -255,4 +255,54 @@ java tools/StoreScreenshots.java --check store/google/phoneScreenshots/1.png
 # store/google/phoneScreenshots/1.png: OK google phoneScreenshots
 ```
 
-`references/cloud-agent.md` shows how to upload them.
+`references/cloud-agent.md` shows how to upload them. For framed, angled promo images use
+`PromoImage.java`.
+
+### `PromoImage.java`
+
+Composes store screenshots and promo art from real captures of the app, framed in Codename One
+simulator skins (phones, tablets, foldables, watches -- any `.skin`, including ones made with
+`SkinTool.java`). Deterministic and headless: change one input, re-render, compare. The full flow
+is `references/store-launch.md`.
+
+```bash
+java tools/PromoImage.java compose --screen shots/home.png --skin iphone.skin --layout tilt \
+    --caption "Book a *ride* in seconds" --bg 0b1f4d,1f5eff --size apple-iphone --out 1.png
+java tools/PromoImage.java storyboard store/storyboard.json     # every slide x locale x store slot
+java tools/PromoImage.java feature-graphic --name Wayline --tagline "Rides you can count on" \
+    --icon common/icon.png --screen shots/home.png --skin pixel.skin --out fg.png
+java tools/PromoImage.java contact-sheet cn1-metadata/apple/en-US/screenshots/APP_IPHONE_67/*.png --out sheet.png
+java tools/PromoImage.java search-preview 1.png 2.png 3.png --out search.png
+java tools/PromoImage.java layouts | sizes | skin-info iphone.skin
+```
+
+Layouts: `single`, `bleed` (device runs off the edge), `tilt`, `perspective`, `duo`, `fan`,
+`hero` (large device plus a small one), `fold-half` (a foldable bent along its hinge),
+`fold-pair` (open beside the cover screen), `screen` (no frame). One `*word*` of the caption is
+drawn in the accent colour; right-to-left captions lay out correctly. A capture of a different
+shape from the skin's screen is cropped with a warning, never stretched. Warnings also cover
+captions too long or unreadable at search-result size and screens too small in the image. The
+storyboard writes into `cn1-metadata/<store>/<locale>/screenshots/<type>/` plus contact sheets
+and search previews to review.
+
+Devices get a modern frame by default (thin bezel, metal rim, side keys, island or punch hole)
+sized from the skin's screen; `--frame skin` uses the skin's own frame image, and foldables
+always do. `--texture grain|dots|lines|grid|waves` lays a subtle overlay on the background
+(`--texture-opacity`, about 0.07 by default); in a storyboard these are the `style` keys `frame`,
+`texture` and `textureOpacity`. The feature graphic refuses the stock template icon.
+
+### `ListingCopy.java`
+
+Checks the store listing text and images in `cn1-metadata/` before `mvn cn1:metadata-push`, and
+prints each field's share of its limit. See `references/aso-copy.md` for how to write the copy.
+
+```bash
+java tools/ListingCopy.java                 # ./cn1-metadata or common/cn1-metadata
+#   App name              36/30   [####################] OVER
+#   ERROR App name is 36 characters, over the limit of 30
+#   WARN  keywords already in the name or subtitle (Apple indexes those already): ride, fast
+java tools/ListingCopy.java --report        # budget table only
+```
+
+ERROR (limits, URLs, image sizes, alpha, image counts) exits 1; WARN covers wasted Apple keyword
+bytes, ranking and price words or emoji in titles, keyword stuffing and missing fields.

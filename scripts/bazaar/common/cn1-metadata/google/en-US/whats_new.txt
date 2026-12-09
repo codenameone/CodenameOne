@@ -1,0 +1,2 @@
+- The register keeps working offline.
+- Order tracking with every step.
