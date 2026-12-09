@@ -74,12 +74,12 @@ public class DbCheckMojo extends AbstractCN1Mojo {
 
     @Override
     protected void executeImpl() throws MojoExecutionException, MojoFailureException {
-        if (skip) {
+        if (skip || "pom".equals(project.getPackaging())) {
             return;
         }
         File classes = new File(project.getBuild().getOutputDirectory());
         if (!classes.isDirectory()) {
-            getLog().info("cn1:db-check: no compiled classes in " + classes + "; skipped");
+            getLog().debug("cn1:db-check: no compiled classes in " + classes + "; skipped");
             return;
         }
         List<String> compileClasspath;
@@ -157,7 +157,7 @@ public class DbCheckMojo extends AbstractCN1Mojo {
             }
             for (int i = 0; i < findings.length(); i++) {
                 org.json.JSONObject f = findings.getJSONObject(i);
-                String line = f.getString("severity") + " " + f.getString("rule") + " " + f.getString("subject") + ": "
+                String line = f.getString("rule") + " " + f.getString("subject") + ": "
                         + f.getString("message") + (f.getJSONArray("engines").length() == 0 ? ""
                         : " [" + f.getJSONArray("engines").join(", ").replace("\"", "") + "]");
                 if ("ERROR".equals(f.getString("severity"))) {
