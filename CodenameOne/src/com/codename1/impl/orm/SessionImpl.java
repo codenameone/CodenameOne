@@ -881,6 +881,11 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             throw new PersistenceException("Entity already belongs to another session");
         }
         EntityModel<T> model = model((Class<T>) entity.getClass());
+        // @PrePersist runs here, as JPA providers run it: inside persist(), before the
+        // key is read or generated, so a callback may assign the key, and a callback
+        // that refuses the row throws to the caller of save() -- not later, from
+        // whichever flush or commit happens to write it, past the caller's catch.
+        model.lifecycle(entity, 0);
         int id = model.idIndex();
         Object value = model.identifier(entity);
         if (model.generation() != 0) {
@@ -906,6 +911,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         Entry e = new Entry(model, entity, null);
         e.fresh = true;
         e.initialId = value instanceof byte[] ? ((byte[]) value).clone() : value;
+        e.prePersisted = true;
         if (!model.attributes()[id].generated) {
             claim(model, entity);
         }
@@ -3974,7 +3980,9 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         inserted.add(entry);
         EntityModel model = entry.model;
         Attribute[] attrs = model.attributes();
-        model.lifecycle(entry.entity, 0);
+        if (!entry.prePersisted) {
+            model.lifecycle(entry.entity, 0);
+        }
         cascadePersist(entry);
         resolveTargets(entry);
         // After @PrePersist, before the required-column check the tenant column is part of.
@@ -4605,6 +4613,8 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         boolean fresh;
         boolean removed;
         boolean inserting;
+        /// Its @PrePersist already ran, in persist(); the INSERT does not run it again.
+        boolean prePersisted;
         boolean[] deferredForeignKeys;
         boolean deleting;
         List[] collections;

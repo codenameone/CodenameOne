@@ -181,6 +181,34 @@ public class OrmAnnotationProcessorTest {
         } finally { session.close();client.close();loader.close(); }
     }
 
+    /// @PrePersist runs inside persist(), as under JPA: a callback that refuses the row
+    /// throws to the caller of save() -- BuildCloud catches its erasure refusal there to
+    /// log the orphaned upload -- and runs once, not again when the INSERT is written.
+    /// A callback may also assign an assigned key.
+    @Test
+    public void prePersistRunsWhenTheEntityIsSaved() throws Exception {
+        File classes=tmp.newFolder();
+        Map<String,String> sources=new java.util.LinkedHashMap<String,String>();
+        sources.put("cb.Build","package cb; import com.codename1.annotations.*; import com.codename1.annotations.db.*; @Entity(table=\"cb_build\") public class Build { @Id(autoIncrement=false) public String id; public String owner; "
+            + "public static int calls; @PrePersist void check() { calls++; if(\"gone\".equals(owner)) throw new IllegalStateException(\"refused\"); if(id==null) id=\"k\"+calls; } }");
+        sources.put("cb.Check","package cb; import com.codename1.orm.session.*; public class Check { public static void run(Session s) { "
+            + "s.beginTransaction(); Build ok=new Build(); s.persist(ok); if(Build.calls!=1||ok.id==null) throw new AssertionError(\"not at persist \"+Build.calls); "
+            + "Build bad=new Build(); bad.owner=\"gone\"; boolean caught=false; try { s.persist(bad); } catch(IllegalStateException e) { caught=true; } "
+            + "if(!caught) throw new AssertionError(\"refusal did not reach the caller\"); s.rollbackTransaction(); s.clear(); Build.calls=0; "
+            + "s.beginTransaction(); Build once=new Build(); s.persist(once); s.commitTransaction(); "
+            + "if(Build.calls!=1) throw new AssertionError(\"ran \"+Build.calls+\" times\"); if(s.find(Build.class,once.id)==null) throw new AssertionError(\"row\"); } }");
+        JavaSourceCompiler.compile(sources,classes,Arrays.asList(testClassesDir()));
+        ProcessorContext ctx=runProcessor(classes,Collections.<String>emptyList());assertFalse(ctx.getErrors().toString(),ctx.hasErrors());
+        java.net.URLClassLoader loader=new java.net.URLClassLoader(new URL[]{classes.toURI().toURL()},getClass().getClassLoader());
+        loader.loadClass("cn1app.DaoBootstrap").newInstance();
+        com.codename1.orm.EntityManager client=com.codename1.orm.EntityManager.open(new com.codename1.impl.javase.SEDatabase(java.sql.DriverManager.getConnection("jdbc:sqlite::memory:")));
+        com.codename1.orm.session.Session session=client.openSession();
+        try {
+            session.createTables();
+            loader.loadClass("cb.Check").getMethod("run",com.codename1.orm.session.Session.class).invoke(null,session);
+        } finally { session.close();client.close();loader.close(); }
+    }
+
     /// `@Column(collation)` reaches the DDL and the schema report: a NOCASE key
     /// on SQLite treats "ABC" and "abc" as one key, and validates instead of
     /// being refused as a case-folding key. A `@Temporal` field declared as a
