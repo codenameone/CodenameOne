@@ -264,8 +264,11 @@ public class ChatView extends Container {
                     Row row = rows.get(i);
                     if (row != null) {
                         row.bubble.updateEntry(entry);
-                        quote(i);
                     }
+                    // A new time or sender can change the separator and grouping.
+                    decorate(i);
+                    decorate(i + 1);
+                    requote(entry.getId());
                     found[0] = true;
                 }
             }
@@ -304,6 +307,8 @@ public class ChatView extends Container {
                     decorate(i + 1);
                     messages.revalidateLater();
                 }
+                requote(id);
+                requote(entry.getId());
                 found[0] = true;
             }
         });
@@ -336,6 +341,7 @@ public class ChatView extends Container {
                         first--;
                     }
                     decorate(i);
+                    requote(id);
                     found[0] = true;
                 }
             }
@@ -665,6 +671,17 @@ public class ChatView extends Container {
         return x.getId() != null && x.getId().equals(y.getId());
     }
 
+    /// Refreshes every shown quote of the entry with this id, and of the
+    /// entry itself, after it changed, went or took a new id.
+    private void requote(String id) {
+        for (int j = 0; j < history.size(); j++) {
+            ChatEntry e = history.get(j);
+            if (id != null && (id.equals(e.getReplyToId()) || id.equals(e.getId()))) {
+                quote(j);
+            }
+        }
+    }
+
     /// Shows the quote of the entry `i` replies to, when that entry is here.
     private void quote(int i) {
         Row row = rows.get(i);
@@ -680,10 +697,13 @@ public class ChatView extends Container {
         }
         ChatEntry quoted = history.get(q);
         String text = quoted.getText();
+        if (text == null) {
+            text = "";
+        }
         if (text.length() == 0 && !quoted.getAttachments().isEmpty()) {
             text = quoted.getAttachments().get(0).getName();
         }
-        text = text == null ? "" : text.replace('\n', ' ');
+        text = text.replace('\n', ' ');
         if (text.length() > QUOTE_LENGTH) {
             text = text.substring(0, QUOTE_LENGTH - 3) + "...";
         }

@@ -241,6 +241,9 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
                     command(continuation);
                     answered = true;
                 } else {
+                    // Deliberate: a failed XOAUTH2 or OAUTHBEARER login sends a
+                    // challenge carrying the error, and RFC 7628 requires an
+                    // empty response before the server's tagged NO.
                     command("");
                 }
             } else if (l.startsWith(t + " ")) {

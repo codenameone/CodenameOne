@@ -188,7 +188,7 @@ public class MailComposer extends Container {
     public void addAttachment(final Attachment a) {
         attachments.add(a);
         final Button b = new Button((a.getName() == null ? "attachment" : a.getName())
-                + "  ×", "MailAttachment");
+                + "  \u00d7", "MailAttachment");
         b.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {

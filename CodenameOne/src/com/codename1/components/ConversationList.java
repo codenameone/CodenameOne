@@ -180,7 +180,8 @@ public class ConversationList extends Container {
     public AsyncResource<List<Conversation>> bind(MessagingAccount account, Folder folder) {
         unbind();
         this.account = account;
-        listener = new BindingListener();
+        final BindingListener bound = new BindingListener();
+        listener = bound;
         account.addListener(listener);
         AsyncResource<List<Conversation>> r = account.listConversations(folder);
         r.ready(new SuccessCallback<List<Conversation>>() {
@@ -189,7 +190,10 @@ public class ConversationList extends Container {
                 CN.callSerially(new Runnable() {
                     @Override
                     public void run() {
-                        setConversations(value);
+                        // A rebind while this list loaded makes it stale.
+                        if (listener == bound) {
+                            setConversations(value);
+                        }
                     }
                 });
             }
@@ -210,7 +214,8 @@ public class ConversationList extends Container {
         @Override
         public void messagingEvent(MessagingEvent e) {
             Conversation c = e.getConversation();
-            if (c == null) {
+            // An event queued before unbind or a rebind belongs to the old account.
+            if (c == null || listener != this) {
                 return;
             }
             if (e.getType() == MessagingEvent.Type.MESSAGE_RECEIVED

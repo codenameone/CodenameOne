@@ -96,6 +96,19 @@ class ChatViewMessagingTest extends UITestBase {
     }
 
     @FormTest
+    void quotesFollowAnEditAndARemoval() {
+        ChatView v = new ChatView();
+        v.addMessage(in("1", ann, 0, "Lunch at noon?"));
+        ConversationMessage reply = in("2", bob, 0, "Sounds good");
+        reply.setReplyToId("1");
+        v.addMessage(reply);
+        v.updateMessage(in("1", ann, 0, "Lunch at one?"));
+        assertEquals("Ann Lee: Lunch at one?", text(v.row(1).bubble, "ChatBubbleQuote"));
+        v.removeMessage("1");
+        assertTrue(text(v.row(0).bubble, "ChatBubbleQuote").startsWith("Earlier"));
+    }
+
+    @FormTest
     void tappingAnAttachmentReportsIt() {
         ChatView v = new ChatView();
         ConversationMessage m = in("1", ann, 0, "");

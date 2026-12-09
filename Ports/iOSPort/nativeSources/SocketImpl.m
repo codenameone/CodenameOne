@@ -115,6 +115,10 @@ static void _resume() {
     // STARTTLS: everything written or read from here on goes through TLS. The
     // peer name turns on host name validation; the chain is checked against the
     // system trust store because kCFStreamSSLValidatesCertificateChain defaults on.
+    // CFNetwork negotiates lazily, on the first read or write, so YES here means
+    // "TLS is required from now on", not "the handshake succeeded": a bad
+    // certificate or host name surfaces as an error on that first I/O, and the
+    // connection is closed then. Nothing is ever sent in the clear after this.
     NSDictionary *settings = [NSDictionary dictionaryWithObjectsAndKeys:
             host, (BRIDGE_CAST NSString *)kCFStreamSSLPeerName,
             nil];
