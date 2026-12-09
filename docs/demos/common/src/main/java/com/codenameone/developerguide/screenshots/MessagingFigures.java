@@ -162,7 +162,8 @@ public final class MessagingFigures {
             MailComposer composer = new MailComposer();
             composer.replyTo(offsite(), true);
             composer.getBodyArea().setText("Landing at 9:40 on Thursday, see you there.\n\n"
-                    + composer.getBodyArea().getText());
+                    + MailComposer.quote(offsite()));
+            composer.addAttachment(new Attachment("itinerary.pdf", "application/pdf", new byte[1]));
             f.add(BorderLayout.CENTER, composer);
             return f;
         }

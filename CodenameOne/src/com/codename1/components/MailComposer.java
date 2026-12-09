@@ -27,9 +27,11 @@ import com.codename1.messaging.Attachment;
 import com.codename1.messaging.ConversationMessage;
 import com.codename1.messaging.Draft;
 import com.codename1.messaging.Participant;
+import com.codename1.ui.AutoCompleteTextField;
 import com.codename1.ui.Button;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
 import com.codename1.ui.Label;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.TextField;
@@ -38,127 +40,224 @@ import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.list.DefaultListModel;
+import com.codename1.ui.plaf.Style;
 import com.codename1.ui.util.EventDispatcher;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/// Writes an email: To, Cc and Bcc fields, a subject, the body and the
+/// Writes an email: recipients as chips, a subject, a rich text body and the
 /// attachments, producing a [Draft] for [com.codename1.messaging.MessagingAccount#send].
 ///
-/// Address fields take a comma-separated list such as
-/// `Ann <ann@example.com>, bob@example.com`, parsed by
-/// [Address#parseList(String)]; [#getDraft()] refuses a field that does not
-/// parse, naming the entry. [#replyTo(ConversationMessage, boolean)] and
-/// [#forward(ConversationMessage)] fill it from a received message.
+/// Each address field is a [ChipInput]: an address the user types or picks
+/// from the suggestions becomes a chip showing the person's name and avatar,
+/// and one that is not a valid address is marked as an error.
+/// [#setAddressBook(List)] supplies the suggestions, for instance the
+/// participants of the account's conversations. Cc and Bcc stay folded until
+/// the user asks for them or a reply fills them.
+///
+/// [#replyTo(ConversationMessage, boolean)] and
+/// [#forward(ConversationMessage)] fill the composer from a received message,
+/// quoting it.
 ///
 /// ```java
-/// void compose(Form form, MessagingAccount account) {
+/// void compose(Form form, MessagingAccount account, Conversation thread) {
 ///     MailComposer composer = new MailComposer();
-///     composer.addSendListener(e -> account.send(null, composer.getDraft()));
+///     composer.addSendListener(e -> account.send(thread, composer.getDraft()));
+///     composer.addAttachListener(e -> pickFile(composer));
 ///     form.add(BorderLayout.CENTER, composer);
 /// }
 /// ```
 ///
 /// UIIDs: `MailComposer`, `MailComposerField`, `MailComposerLabel`,
-/// `MailComposerBody`, `MailAttachment` and `MailComposerSend`.
+/// `MailComposerBody`, `MailComposerRow`, `MailComposerBar`,
+/// `MailComposerTool`, `MailComposerSend`; recipients and attachments use the `Chip` UIIDs, and an
+/// invalid address `ChipError` when the theme defines it.
 public class MailComposer extends Container {
-    private final TextField to = field(null);
-    private final TextField cc = field(null);
-    private final TextField bcc = field(null);
-    private final TextField subject = field(null);
+    private final DefaultListModel<String> book = new DefaultListModel<String>();
+    private final AddressInput to = new AddressInput(book);
+    private final AddressInput cc = new AddressInput(book);
+    private final AddressInput bcc = new AddressInput(book);
+    private final TextField subject = new TextField("", null, 30, TextArea.ANY);
     private final TextArea body = new TextArea(8, 40);
+    private final Container ccRow;
+    private final Container bccRow;
+    private final Button ccToggle = new Button("Cc/Bcc", "MailComposerLabel");
     private final Container attachmentRow = new Container(new FlowLayout());
     private final List<Attachment> attachments = new ArrayList<Attachment>();
     private final EventDispatcher sendListeners = new EventDispatcher();
+    private final EventDispatcher attachListeners = new EventDispatcher();
     private String replyToId;
     private String threadId;
 
-    /// Creates an empty composer.
+    /// An empty composer.
     public MailComposer() {
         super(new BorderLayout());
         setUIID("MailComposer");
+        subject.setUIID("MailComposerField");
         body.setUIID("MailComposerBody");
         body.setGrowByContent(true);
+        body.setHint("Message");
         // Every label is as wide as the widest, so the fields start in one column.
         Label[] labels = {new Label("To", "MailComposerLabel"), new Label("Cc", "MailComposerLabel"),
             new Label("Bcc", "MailComposerLabel"), new Label("Subject", "MailComposerLabel")};
         Component.setSameWidth(labels);
-        Container fields = BoxLayout.encloseY(row(labels[0], to), row(labels[1], cc),
-                row(labels[2], bcc), row(labels[3], subject));
+        Container toRow = row(labels[0], to);
+        toRow.add(BorderLayout.EAST, ccToggle);
+        ccRow = row(labels[1], cc);
+        bccRow = row(labels[2], bcc);
+        ccRow.setHidden(true);
+        bccRow.setHidden(true);
+        ccToggle.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                showCopies();
+                cc.getTextField().startEditingAsync();
+            }
+        });
+        Container header = BoxLayout.encloseY(toRow, ccRow, bccRow, row(labels[3], subject));
+        header.setUIID("MailComposerHeader");
+        attachmentRow.setUIID("Container");
+        Container center = BoxLayout.encloseY(body);
+        center.setScrollableY(true);
+        add(BorderLayout.NORTH, header);
+        add(BorderLayout.CENTER, center);
+        // The attachments stay in view above the bar, however long the body.
+        add(BorderLayout.SOUTH, BoxLayout.encloseY(attachmentRow, bar()));
+    }
+
+    private Container bar() {
+        Container tools = new Container(new FlowLayout());
+        tools.add(tool(FontImage.MATERIAL_ATTACH_FILE, "Attach", new Runnable() {
+            @Override
+            public void run() {
+                attachListeners.fireActionEvent(new ActionEvent(MailComposer.this));
+            }
+        }));
         Button send = new Button("Send", "MailComposerSend");
+        FontImage.setMaterialIcon(send, FontImage.MATERIAL_SEND);
         send.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 sendListeners.fireActionEvent(new ActionEvent(MailComposer.this));
             }
         });
-        add(BorderLayout.NORTH, fields);
-        Container center = BoxLayout.encloseY(body);
-        center.setScrollableY(true);
-        add(BorderLayout.CENTER, center);
-        // Send sits at the end of the bottom bar, after the attachments.
-        Container bottom = new Container(new BorderLayout());
-        bottom.add(BorderLayout.CENTER, attachmentRow);
-        bottom.add(BorderLayout.EAST, send);
-        add(BorderLayout.SOUTH, bottom);
+        Container bar = new Container(new BorderLayout());
+        bar.setUIID("MailComposerBar");
+        bar.add(BorderLayout.CENTER, tools);
+        bar.add(BorderLayout.EAST, send);
+        return bar;
     }
 
-    private static TextField field(String hint) {
-        TextField f = new TextField("", hint, 30, TextArea.ANY);
-        f.setUIID("MailComposerField");
-        return f;
+    private static Button tool(char icon, String name, final Runnable action) {
+        Button b = new Button("", "MailComposerTool");
+        FontImage.setMaterialIcon(b, icon);
+        b.setAccessibilityText(name);
+        b.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                action.run();
+            }
+        });
+        return b;
     }
 
-    private static Container row(Label label, TextField f) {
+    private static Container row(Label label, Component field) {
         Container c = new Container(new BorderLayout());
-        c.add(BorderLayout.WEST, label);
-        c.add(BorderLayout.CENTER, f);
+        c.setUIID("MailComposerRow");
+        // On the first line of a row that wraps chips onto several.
+        c.add(BorderLayout.WEST, BorderLayout.north(label));
+        c.add(BorderLayout.CENTER, field);
         return c;
     }
 
-    /// Called when Send is pressed; build the message with [#getDraft()].
+    private void showCopies() {
+        ccRow.setHidden(false);
+        bccRow.setHidden(false);
+        ccToggle.setHidden(true);
+        revalidateLater();
+    }
+
+    /// Listens for the Send button. Call [#getDraft()] in the
+    /// listener to get what to send.
     ///
     /// #### Parameters
     ///
-    /// - `l`: the listener
+    /// - `l`: the listener; the event's source is this composer
     public void addSendListener(ActionListener l) {
         sendListeners.addListener(l);
     }
 
-    /// Stops calling `l`.
+    /// Stops listening for the Send button.
     ///
     /// #### Parameters
     ///
-    /// - `l`: the listener
+    /// - `l`: a listener added before
     public void removeSendListener(ActionListener l) {
         sendListeners.removeListener(l);
     }
 
-    /// The To field.
+    /// Listens for the attach button. The composer picks no files itself: the
+    /// listener chooses one, from the gallery or the file system, and passes
+    /// it to [#addAttachment(Attachment)].
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener; the event's source is this composer
+    public void addAttachListener(ActionListener l) {
+        attachListeners.addListener(l);
+    }
+
+    /// Stops listening for the attach button.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: a listener added before
+    public void removeAttachListener(ActionListener l) {
+        attachListeners.removeListener(l);
+    }
+
+    /// The people suggested as the user types an address: the account's
+    /// contacts, or the participants of its conversations. Nothing is read
+    /// from the device's address book, which would ask for a permission.
+    ///
+    /// #### Parameters
+    ///
+    /// - `people`: the suggestions; ids are email addresses
+    public void setAddressBook(List<Participant> people) {
+        book.removeAll();
+        if (people != null) {
+            for (Participant p : people) {
+                book.addItem(format(p));
+            }
+        }
+    }
+
+    /// The To recipients' chip input.
     ///
     /// #### Returns
     ///
-    /// the field
-    public TextField getToField() {
+    /// the input; its values are addresses such as `"Ann" <ann@example.com>`
+    public ChipInput getToInput() {
         return to;
     }
 
-    /// The Cc field.
+    /// The Cc recipients' chip input.
     ///
     /// #### Returns
     ///
-    /// the field
-    public TextField getCcField() {
+    /// the input
+    public ChipInput getCcInput() {
         return cc;
     }
 
-    /// The Bcc field.
+    /// The Bcc recipients' chip input.
     ///
     /// #### Returns
     ///
-    /// the field
-    public TextField getBccField() {
+    /// the input
+    public ChipInput getBccInput() {
         return bcc;
     }
 
@@ -180,28 +279,41 @@ public class MailComposer extends Container {
         return body;
     }
 
-    /// Attaches `a`, shown as a button that removes it again.
+    /// Adds an attachment, shown as a chip the user can remove.
     ///
     /// #### Parameters
     ///
     /// - `a`: the attachment
     public void addAttachment(final Attachment a) {
         attachments.add(a);
-        final Button b = new Button((a.getName() == null ? "attachment" : a.getName())
-                + "  \u00d7", "MailAttachment");
-        b.addActionListener(new ActionListener() {
+        final Chip chip = new Chip(a.getName() == null ? "attachment" : a.getName())
+                .setRemovable(true);
+        chip.setUIID("MailAttachment");
+        FontImage.setMaterialIcon(chip.getTextLabel(), iconFor(a.getMimeType()));
+        chip.addRemoveListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 attachments.remove(a);
-                attachmentRow.removeComponent(b);
+                attachmentRow.removeComponent(chip);
                 revalidateLater();
             }
         });
-        attachmentRow.add(b);
+        attachmentRow.add(chip);
         revalidateLater();
     }
 
-    /// The attachments, in order.
+    static char iconFor(String mimeType) {
+        String t = mimeType == null ? "" : mimeType;
+        if (t.regionMatches(true, 0, "image/", 0, 6)) {
+            return FontImage.MATERIAL_IMAGE;
+        }
+        if (t.equalsIgnoreCase("application/pdf")) {
+            return FontImage.MATERIAL_PICTURE_AS_PDF;
+        }
+        return FontImage.MATERIAL_INSERT_DRIVE_FILE;
+    }
+
+    /// The attachments added so far.
     ///
     /// #### Returns
     ///
@@ -210,25 +322,35 @@ public class MailComposer extends Container {
         return new ArrayList<Attachment>(attachments);
     }
 
-    /// Fills the composer to answer `m`: its sender, and with `all` its other
-    /// recipients in Cc; the subject with one `Re: `; the body quoting it.
+    /// Fills the composer to reply to `m`: the sender (and with `all` the
+    /// other recipients, in Cc), a "Re:" subject, the original quoted, and
+    /// the threading headers.
     ///
     /// #### Parameters
     ///
-    /// - `m`: the message answered
+    /// - `m`: the message replied to
     ///
-    /// - `all`: true to reply to all
+    /// - `all`: true to reply to everyone on it
     public void replyTo(ConversationMessage m, boolean all) {
         List<Participant> recipients = new ArrayList<Participant>();
         if (m.getSender() != null) {
             recipients.add(m.getSender());
         }
-        to.setText(format(recipients));
+        to.clearValues();
+        for (Participant p : recipients) {
+            to.addValue(format(p));
+        }
         if (all) {
             List<Participant> rest = new ArrayList<Participant>();
             addOthers(rest, m.getTo(), recipients);
             addOthers(rest, m.getCc(), recipients);
-            cc.setText(format(rest));
+            cc.clearValues();
+            for (Participant p : rest) {
+                cc.addValue(format(p));
+            }
+            if (!rest.isEmpty()) {
+                showCopies();
+            }
         }
         subject.setText(prefixed("Re: ", m.getSubject()));
         body.setText("\n\n" + quote(m));
@@ -236,8 +358,8 @@ public class MailComposer extends Container {
         threadId = m.getThreadId();
     }
 
-    /// Fills the composer to forward `m`: the subject with one `Fwd: `, the
-    /// body quoting it, and its attachments.
+    /// Fills the composer to forward `m`: a "Fwd:" subject, the original
+    /// quoted, and its attachments.
     ///
     /// #### Parameters
     ///
@@ -264,9 +386,19 @@ public class MailComposer extends Container {
         return v.regionMatches(true, 0, prefix, 0, prefix.length()) ? v : prefix + v;
     }
 
-    private static String quote(ConversationMessage m) {
+    /// The text a reply or forward of `m` quotes: "Name wrote:" and every
+    /// line of the original prefixed with "> ".
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: the message quoted
+    ///
+    /// #### Returns
+    ///
+    /// the quote, ending in a newline
+    public static String quote(ConversationMessage m) {
         StringBuilder sb = new StringBuilder();
-        String who = m.getSender() == null ? "" : m.getSender().getDisplayName();
+        String who = m.getSender() == null ? null : m.getSender().getDisplayName();
         sb.append(who == null ? "" : who).append(" wrote:\n");
         String text = m.getText() == null ? "" : m.getText();
         int start = 0;
@@ -282,24 +414,16 @@ public class MailComposer extends Container {
         return sb.toString();
     }
 
-    static String format(List<Participant> list) {
-        StringBuilder sb = new StringBuilder();
-        for (Participant p : list) {
-            if (sb.length() > 0) {
-                sb.append(", ");
-            }
-            String n = p.getDisplayName();
-            if (n != null && n.length() > 0 && !n.equals(p.getId())) {
-                sb.append('"').append(n.replace("\"", "")).append("\" <").append(p.getId())
-                        .append('>');
-            } else {
-                sb.append(p.getId());
-            }
+    static String format(Participant p) {
+        String n = p.getDisplayName();
+        if (n != null && n.length() > 0 && !n.equals(p.getId())) {
+            return '"' + n.replace("\"", "") + "\" <" + p.getId() + '>';
         }
-        return sb.toString();
+        return p.getId();
     }
 
-    /// The message as written.
+    /// Builds the draft from what the user entered. Text still typed in an
+    /// address field counts as a recipient.
     ///
     /// #### Returns
     ///
@@ -307,9 +431,12 @@ public class MailComposer extends Container {
     ///
     /// #### Throws
     ///
-    /// - `IllegalArgumentException`: when an address field does not parse, or
-    ///   there is no recipient
+    /// - `IllegalArgumentException`: naming the field, when an address is not
+    ///   valid or there is no recipient at all
     public Draft getDraft() {
+        to.commit();
+        cc.commit();
+        bcc.commit();
         Draft d = new Draft(body.getText());
         d.setSubject(subject.getText());
         d.setReplyToId(replyToId);
@@ -332,21 +459,67 @@ public class MailComposer extends Container {
         return d;
     }
 
-    private static List<Participant> participants(String name, TextField f) {
+    private static List<Participant> participants(String name, ChipInput input) {
         List<Participant> out = new ArrayList<Participant>();
-        List<Address> list;
-        try {
-            list = Address.parseList(f.getText());
-        } catch (IllegalArgumentException err) {
-            throw new IllegalArgumentException(name + ": " + err.getMessage(), err);
-        }
-        for (Address a : list) {
-            if (!Address.isValid(a.getSpec())) {
-                throw new IllegalArgumentException(name + ": \"" + a.getSpec()
-                        + "\" is not an email address");
+        for (String v : input.getValues()) {
+            Address a = parse(v);
+            if (a == null) {
+                throw new IllegalArgumentException(name + ": \"" + v + "\" is not an email address");
             }
             out.add(new Participant(a.getSpec(), a.getName()));
         }
         return out;
+    }
+
+    /// The address in `value`, or null when it is not one.
+    static Address parse(String value) {
+        Address a;
+        try {
+            a = Address.parse(value);
+        } catch (IllegalArgumentException err) {
+            return null;
+        }
+        return a != null && Address.isValid(a.getSpec()) ? a : null;
+    }
+
+    /// A chip input for addresses: suggestions from the address book, and
+    /// chips that show the person rather than the raw address.
+    static final class AddressInput extends ChipInput {
+        AddressInput(DefaultListModel<String> book) {
+            super(new AutoCompleteTextField(book));
+            getTextField().setUIID("MailComposerField");
+            getTextField().setConstraint(TextArea.EMAILADDR);
+            // Narrow, so an empty field sits after the last chip instead of
+            // taking a line of its own; the text scrolls as it grows.
+            getTextField().setColumns(5);
+            // Not a space: a display name has spaces ("Ann Lee <ann@example.com>").
+            setSeparators(",;");
+        }
+
+        @Override
+        protected Chip createChip(String value) {
+            Address a = parse(value);
+            String name = a == null ? value : a.getName() != null && a.getName().length() > 0
+                    ? a.getName() : a.getSpec();
+            Chip chip = super.createChip(value);
+            chip.setText(name);
+            if (a == null) {
+                // Kept, so the user sees what to fix, and marked as an error.
+                if (getUIManager().isThemeStyleDefined("ChipError")) {
+                    chip.setUIID("ChipError");
+                    chip.getTextLabel().getAllStyles().setFgColor(chip.getStyle().getFgColor());
+                } else {
+                    Style s = chip.getAllStyles();
+                    s.setBgColor(0xfde7e9);
+                    chip.getTextLabel().getAllStyles().setFgColor(0xb3261e);
+                }
+                FontImage.setMaterialIcon(chip.getTextLabel(), FontImage.MATERIAL_ERROR_OUTLINE);
+            } else {
+                Avatar avatar = new Avatar(name, null);
+                avatar.setSize(3.5f);
+                chip.add(BorderLayout.WEST, avatar);
+            }
+            return chip;
+        }
     }
 }

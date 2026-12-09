@@ -1123,9 +1123,14 @@ MailBody { background-color: transparent; color: #000000; padding: 3mm; margin: 
 MailAttachment { background-color: transparent; color: #007aff; padding: 1.5mm 3mm 1.5mm 3mm; margin: 1mm; font-size: 2.5mm; border: 1px solid #e5e5ea; border-radius: 2mm; }
 MailComposer { background-color: transparent; padding: 0; margin: 0; }
 MailComposerLabel { background-color: transparent; color: #8e8e93; padding: 2mm 1mm 2mm 3mm; margin: 0; font-size: 2.5mm; }
-MailComposerField { background-color: transparent; color: #000000; padding: 2mm; margin: 0; font-size: 3mm; border: none; border-bottom: 1px solid #e5e5ea; }
+MailComposerField { background-color: transparent; color: #000000; padding: 2mm; margin: 0; font-size: 3mm; border: none; }
 MailComposerBody { background-color: transparent; color: #000000; padding: 3mm; margin: 0; font-size: 3mm; border: none; }
-MailComposerSend { background-color: #007aff; color: #ffffff; padding: 2mm 4mm 2mm 4mm; margin: 2mm; font-size: 3mm; font-weight: bold; border-radius: 2mm; }
+MailComposerSend { background-color: #007aff; color: #ffffff; padding: 1.5mm 3mm 1.5mm 3mm; margin: 1mm; font-size: 3mm; font-weight: bold; border-radius: 5mm; }
+MailComposerRow { background-color: transparent; padding: 0 2mm 0 0; margin: 0; border-bottom: 1px solid #e5e5ea; }
+MailComposerHeader { background-color: transparent; padding: 0; margin: 0; }
+MailComposerBar { background-color: transparent; padding: 1mm; margin: 0; border-top: 1px solid #e5e5ea; }
+MailComposerTool { background-color: transparent; color: #8e8e93; padding: 1mm; margin: 0; font-size: 3mm; }
+ChipError { background-color: #ffe5e5; color: #d70015; padding: 1mm 1.5mm 1mm 3mm; margin: 0.8mm; font-size: 2.5mm; border-radius: 3mm; }
 ChatTypingIndicator {
     background-color: transparent;
     color: #8e8e93;

@@ -22,6 +22,7 @@
  */
 package com.codename1.components;
 
+import com.codename1.ui.AutoCompleteTextField;
 import com.codename1.ui.Container;
 import com.codename1.ui.TextField;
 import com.codename1.ui.events.ActionEvent;
@@ -64,7 +65,7 @@ import java.util.List;
 /// UIIDs: `ChipInput` for the container and `ChipInputField` for the text
 /// field, falling back to `TextField`; the chips use the `Chip` UIIDs.
 public class ChipInput extends Container {
-    private final TextField field = new TextField();
+    private final TextField field;
     // The chips and the field live in a private container, so a caller adding
     // to the ChipInput itself can never shift the chip indices.
     private final Container box = new Container(new FlowLayout());
@@ -75,7 +76,30 @@ public class ChipInput extends Container {
 
     /// An empty tag input.
     public ChipInput() {
+        this(new TextField());
+    }
+
+    /// An empty tag input typing into `field`, which may be a subclass: an
+    /// `AutoCompleteTextField` offers suggestions, and picking one commits it
+    /// as a chip.
+    ///
+    /// #### Parameters
+    ///
+    /// - `field`: the field the user types into
+    public ChipInput(TextField field) {
         super(new BorderLayout());
+        if (field == null) {
+            throw new IllegalArgumentException("field is required");
+        }
+        this.field = field;
+        if (field instanceof AutoCompleteTextField) {
+            ((AutoCompleteTextField) field).addListListener(new ActionListener() {
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+                    commit();
+                }
+            });
+        }
         setUIID("ChipInput");
         box.setUIID("Container");
         field.setUIID(getUIManager().isThemeStyleDefined("ChipInputField") ? "ChipInputField" : "TextField");
@@ -102,6 +126,22 @@ public class ChipInput extends Container {
         if (unselectedStyle != null && !getUIManager().isThemeStyleDefined(getUIID())) {
             unselectedStyle.setBgTransparency(0);
         }
+    }
+
+    /// Makes the chip that shows `value`. Override it to show a value
+    /// differently from how it is stored: a name for an address, or an error
+    /// style for an entry that is not valid. The chip must be removable for
+    /// the user to take it out again.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the value, trimmed
+    ///
+    /// #### Returns
+    ///
+    /// a removable chip
+    protected Chip createChip(String value) {
+        return new Chip(value).setRemovable(true);
     }
 
     /// The text field the user types into.
@@ -183,7 +223,7 @@ public class ChipInput extends Container {
             return false;
         }
         values.add(v);
-        final Chip chip = new Chip(v).setRemovable(true);
+        final Chip chip = createChip(v);
         chip.addRemoveListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {

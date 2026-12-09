@@ -48,25 +48,47 @@ class MailComposerTest extends UITestBase {
     }
 
     @FormTest
-    void draftCarriesFieldsAndRefusesBadAddresses() {
+    void typedAddressesBecomeChipsAndInvalidOnesAreKeptAsErrors() {
         MailComposer c = new MailComposer();
-        c.getToField().setText("Ann <ann@example.com>, bob@example.com");
-        c.getBccField().setText("audit@example.com");
+        ChipInput to = c.getToInput();
+        to.getTextField().setText("Ann <ann@example.com>,");
+        assertEquals(1, to.getValues().size());
+        to.addValue("nonsense");
+        assertEquals(2, to.getValues().size(), "an invalid entry stays for the user to fix");
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                c::getDraft);
+        assertTrue(e.getMessage().startsWith("To: "), e.getMessage());
+        to.removeValue("nonsense");
+        to.getTextField().setText("bob@example.com");
+        Draft d = c.getDraft();
+        assertEquals(2, d.getTo().size(), "text still in the field counts");
+        assertEquals("Ann", d.getTo().get(0).getDisplayName());
+        assertEquals("bob@example.com", d.getTo().get(1).getId());
+    }
+
+    @FormTest
+    void draftCarriesFieldsAndNeedsARecipient() {
+        MailComposer c = new MailComposer();
+        c.getToInput().addValue("Ann <ann@example.com>");
+        c.getBccInput().addValue("audit@example.com");
         c.getSubjectField().setText("Hi");
         c.getBodyArea().setText("Body");
         c.addAttachment(new Attachment("a.txt", "text/plain", new byte[] {1}));
         Draft d = c.getDraft();
-        assertEquals(2, d.getTo().size());
-        assertEquals("Ann", d.getTo().get(0).getDisplayName());
         assertEquals("audit@example.com", d.getBcc().get(0).getId());
         assertEquals("Hi", d.getSubject());
+        assertEquals("Body", d.getText());
         assertEquals(1, d.getAttachments().size());
-        c.getToField().setText("not an address");
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, c::getDraft);
-        assertTrue(e.getMessage().startsWith("To: "), e.getMessage());
-        c.getToField().setText("");
-        c.getBccField().setText("");
+        c.getToInput().clearValues();
+        c.getBccInput().clearValues();
         assertThrows(IllegalArgumentException.class, c::getDraft);
+    }
+
+    @FormTest
+    void addressBookFeedsSuggestions() {
+        MailComposer c = new MailComposer();
+        c.setAddressBook(java.util.Arrays.asList(new Participant("ann@example.com", "Ann")));
+        assertTrue(c.getToInput().getTextField() instanceof com.codename1.ui.AutoCompleteTextField);
     }
 
     @FormTest
@@ -76,16 +98,16 @@ class MailComposerTest extends UITestBase {
         me.setSelf(true);
         Participant cy = new Participant("cy@example.com", null);
         ConversationMessage m = new ConversationMessage("<1@x>", "c", ann, Direction.INCOMING,
-                "one\ntwo");
+                "one\ntwo <three>");
         m.setSubject("Re: Plans");
         m.addTo(me);
         m.addCc(cy);
         MailComposer c = new MailComposer();
         c.replyTo(m, true);
-        assertEquals("\"Ann\" <ann@example.com>", c.getToField().getText());
-        assertEquals("cy@example.com", c.getCcField().getText());
+        assertEquals(java.util.Arrays.asList("\"Ann\" <ann@example.com>"), c.getToInput().getValues());
+        assertEquals(java.util.Arrays.asList("cy@example.com"), c.getCcInput().getValues());
         assertEquals("Re: Plans", c.getSubjectField().getText());
-        assertTrue(c.getBodyArea().getText().contains("Ann wrote:\n> one\n> two\n"));
+        assertTrue(c.getBodyArea().getText().contains("Ann wrote:\n> one\n> two <three>\n"));
         assertEquals("<1@x>", c.getDraft().getReplyToId());
         assertEquals("Fwd: x", MailComposer.prefixed("Fwd: ", "x"));
     }

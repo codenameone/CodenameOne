@@ -63,7 +63,12 @@ outside the app. Plain text bodies are shown as text.
 
 `MailComposer` writes a new mail, or with `replyTo(message, all)` and
 `forward(message)` a reply that quotes the original and threads with it.
-`getDraft()` gives the `Draft` to send.
+Each recipient is a chip: an address typed, pasted or picked from the
+suggestions that `setAddressBook(people)` supplies becomes a chip with the
+person's name, and one that is not a valid address is marked so the user
+can fix it. Attachments are chips too; the attach button calls the
+listener from `addAttachListener`, which picks the file. `getDraft()` gives
+the `Draft` to send.
 
 [source,java]
 ----
@@ -72,7 +77,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/g
 
 image::img/generated/messaging-mail-reader.png["MailReader showing a mail's sender, recipients, subject, body text and two attachments",scaledwidth=40%]
 
-image::img/generated/messaging-mail-composer.png["MailComposer replying to all: the To and Cc fields filled in, the subject prefixed and the original quoted below the reply",scaledwidth=40%]
+image::img/generated/messaging-mail-composer.png["MailComposer replying to all: the recipients shown as chips, the subject prefixed, the reply over the quoted original, an attachment chip, and the attach and send buttons",scaledwidth=40%]
 
 Sent mail goes out with a `Message-ID` and is filed in the account's Sent
 folder. Deleting a message moves it to the trash.
