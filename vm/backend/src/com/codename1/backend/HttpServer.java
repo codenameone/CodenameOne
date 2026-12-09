@@ -4249,7 +4249,7 @@ public final class HttpServer {
     /// every time somebody adds a __thread; pinning the virtual thread to its
     /// host makes every one of them correct by construction, including the ones
     /// nobody has written yet.
-    private static final class VtHost {
+    static final class VtHost {
         final Reactor poller;
 
         /// The connection whose request currently lives in this host's zero-copy
@@ -4502,7 +4502,9 @@ public final class HttpServer {
         }
 
         long handleFor(int fd) {
-            return fd < vtByFd.length ? vtByFd[fd] : 0;
+            // fd >= 0 too: the host loop reads this for a ready[] slot that
+            // wakeWaiterAt blanked to -1, and vtByFd[-1] killed the host.
+            return fd >= 0 && fd < vtByFd.length ? vtByFd[fd] : 0;
         }
 
         /// Makes room for this descriptor in all three tables.
@@ -4589,6 +4591,9 @@ public final class HttpServer {
         }
 
         void setHandle(int fd, long handle) {
+            if (fd < 0) {
+                return;
+            }
             ensureCapacity(fd);
             vtByFd[fd] = handle;
             if (handle == 0) {
@@ -4652,6 +4657,9 @@ public final class HttpServer {
     private int nextVtHost;
 
     private void setVtOwner(int fd, int host) {
+        if (fd < 0) {
+            return;
+        }
         if (fd >= vtOwnerByFd.length) {
             int size = vtOwnerByFd.length;
             while (size <= fd) {
@@ -4665,7 +4673,7 @@ public final class HttpServer {
     }
 
     private VtHost ownerOf(int fd) {
-        int index = fd < vtOwnerByFd.length ? vtOwnerByFd[fd] : 0;
+        int index = fd >= 0 && fd < vtOwnerByFd.length ? vtOwnerByFd[fd] : 0;
         if (index < 0 || index >= vtHosts.length) {
             index = 0;
         }
@@ -4839,6 +4847,17 @@ public final class HttpServer {
         VtHost me = vtHosts[index];
         try {
             runVirtualThreadHostLoop(me, index);
+        } catch (RuntimeException | Error err) {
+            // Said NOW, not after the drain below: that waits out its whole window
+            // for tasks first, and a host that died this way left every virtual
+            // thread on it stranded -- the server stops answering while this
+            // line would still be minutes away.
+            if (running) {
+                System.err.println("virtual thread host " + index + " died while the server "
+                        + "was running: " + err);
+                err.printStackTrace();
+            }
+            throw err;
         } finally {
             // Every way out, the early returns on a failed poller included, or
             // stop() would wait out the whole window for a flag never set.
@@ -4891,7 +4910,17 @@ public final class HttpServer {
             }
             for (int iter = 0 ; iter < n ; iter++) {
                 int fd = ready[iter];
-                if (fd == me.wakeRead && fd >= 0) {
+                // A slot wakeWaiterAt blanked: an outbound wait with several
+                // descriptors (curl's) that came back ready in the same batch
+                // was woken by the first, and the rest are -1 here. Skipped as
+                // the waiter-only loop above skips them. Reaching handleFor(-1)
+                // threw ArrayIndexOutOfBounds out of this loop, which ended the
+                // host and stranded every virtual thread on it -- the server
+                // stopped answering mid push burst (1 boot in ~20).
+                if (fd < 0) {
+                    continue;
+                }
+                if (fd == me.wakeRead) {
                     // A task was queued; the top of the loop picks it up.
                     Reactor.drainWake(fd);
                     continue;

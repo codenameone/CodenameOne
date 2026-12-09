@@ -21697,7 +21697,35 @@ void cn1ThrowTypeError(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT exception, const c
     throwException(threadStateData, exception);
 }
 
+#if defined(__APPLE__) || defined(__GLIBC__)
+#include <execinfo.h>
+#define CN1_HAS_BACKTRACE 1
+#endif
+/*
+ * CN1_TRACE_AIOOBE=1: the C backtrace of every array bounds failure, at the
+ * throw. The Java trace of one can be useless -- a host loop that died of one
+ * showed only Thread.runImpl -- and the generated C function names say which
+ * Java method indexed out of range.
+ */
+static int cn1TraceAioobe = -1;
+static void cn1MaybeTraceAioobe(int index) {
+    if (cn1TraceAioobe < 0) {
+        const char* v = getenv("CN1_TRACE_AIOOBE");
+        cn1TraceAioobe = (v != NULL && v[0] == '1') ? 1 : 0;
+    }
+#ifdef CN1_HAS_BACKTRACE
+    if (cn1TraceAioobe == 1) {
+        void* frames[48];
+        int n = backtrace(frames, 48);
+        fprintf(stderr, "[AIOOBE] index %d, C backtrace:\n", index);
+        backtrace_symbols_fd(frames, n, 2);
+        fflush(stderr);
+    }
+#endif
+}
+
 void throwArrayIndexOutOfBoundsException(CODENAME_ONE_THREAD_STATE, int index) {
+    cn1MaybeTraceAioobe(index);
     JAVA_OBJECT arrayIndexOutOfBoundsException = __NEW_java_lang_ArrayIndexOutOfBoundsException(threadStateData);
     java_lang_ArrayIndexOutOfBoundsException___INIT_____int(threadStateData, arrayIndexOutOfBoundsException, index);
     throwException(threadStateData, arrayIndexOutOfBoundsException);
