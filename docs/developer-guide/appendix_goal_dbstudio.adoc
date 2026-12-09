@@ -1,0 +1,90 @@
+[#dbstudio]
+=== DB Studio goals (`dbstudio` and `db-check`)
+
+DB Studio shows how the project's ORM entities map to tables, checks that mapping against every database engine Codename One supports, and points out what will break or run slowly. It reads the compiled entities the same way the build's annotation processor does, so what it reports is what the application will do.
+
+Two goals share one analyzer:
+
+* `db-check` prints the findings and fails the build at a chosen severity. It opens no window, so it suits a continuous integration job or an assistant that has just written entities.
+* `dbstudio` opens the findings on diagrams and charts, and with a database connection shows its tables, its data and a read-only SQL console.
+
+==== Checking a mapping
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/appendix-goal-dbstudio.sh[tag=appendix-goal-dbstudio-bash-001,indent=0]
+----
+
+Each finding prints on one line: a rule ID, what it's about and a message, followed by the engines it applies to when it doesn't apply to all of them. The rule IDs are stable and the list is sorted, so the same classes always produce the same output. Errors fail the build by default; `-Ddbstudio.failOn=warning` fails on warnings too, and `never` only reports.
+
+The rules fall into four groups:
+
+* `ORM-*`: what the Codename One ORM doesn't support or handles differently from JPA, such as an eager collection loaded with every row.
+* `MAP-*`: gaps between the mapping and a real schema, such as a column the entity reads that the table lacks, or a type or nullability that disagrees. These need a database or migration scripts to compare with.
+* `PERF-*`: performance traps, such as a foreign key with no index or a repository query that filters on a column nothing indexes.
+* `XDB-*`: differences between engines, such as Oracle storing an empty string as null, identifiers longer than an engine allows, or a word one engine reserves.
+
+`-Ddbstudio.dialects=postgresql,mysql` limits the check to the engines the application targets.
+
+==== Opening the studio
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/appendix-goal-dbstudio.sh[tag=appendix-goal-dbstudio-bash-002,indent=0]
+----
+
+Without a database URL the studio shows the tables the ORM would create on each engine. With one it compares the mapping with the real schema. The goal resolves the engine's JDBC driver from the URL when it runs, and reads the password from the `CN1_DB_PASSWORD` environment variable; the password never appears on the command line or in a file.
+
+The studio's views:
+
+* *Summary*: the counts of errors, warnings and notes, a chart of findings by group, and a grid of every entity against every engine colored by its worst finding.
+* *ORM mapping*: each entity beside the table it maps to, colored by its worst finding, with dashed arrows for the relations between entities.
+* *Schema diagram*: the tables and their foreign keys, laid out in layers. Opening a table narrows it to that table and its neighbors.
+* *Findings*: the list, filtered by severity, group or rule, each with a hint on how to fix it.
+* *SQL console*: runs a read-only statement, or shows the engine's plan for it. Statements that write are refused before they reach the database, and every statement runs in a transaction that's rolled back.
+
+Double click a box in a diagram to open the entity or the table.
+
+==== Driving it from an assistant
+
+The studio serves Codename One's built-in MCP tools on port 8768, or on a free port when that one is taken, and writes the port to `target/cn1-dbstudio.port` while it runs; `-Ddbstudio.mcp.port` chooses one. Besides the standard `ui_*` tools it adds:
+
+* `db_findings`: the same sorted list `db-check` prints, filtered by group, severity or subject. With `reload` set it analyzes the classes again first, so an assistant can compile, call it and confirm its entities are correct.
+* `db_model`: queries the model without changing the screen.
+* `db_query` and `db_explain`: read-only SQL and query plans.
+* `db_show`, `db_annotate`, `db_reload` and `db_state`: put a view on screen with an explanation, and read what's shown.
+
+==== Gradle
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/appendix-goal-dbstudio.sh[tag=appendix-goal-dbstudio-bash-003,indent=0]
+----
+
+The Gradle tasks take the same settings as `-P` properties.
+
+==== Parameters
+
+`dbstudio.url`::
+
+A JDBC URL of the database to compare with. Optional.
+
+`dbstudio.user`::
+
+The database account. The password comes from `CN1_DB_PASSWORD`.
+
+`dbstudio.dialects`::
+
+A comma-separated list of the engines to check: `sqlite`, `postgresql`, `mysql`, `mariadb`, `sqlserver` and `oracle`. Defaults to all six.
+
+`dbstudio.failOn`::
+
+For `db-check`: `error` (the default), `warning`, `info` or `never`.
+
+`dbstudio.out`::
+
+For `db-check`: a file to write the whole model to as JSON.
+
+`dbstudio.mcp.port`::
+
+For `dbstudio`: a loopback port on which to serve the MCP tools. Optional.

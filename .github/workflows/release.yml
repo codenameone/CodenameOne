@@ -479,6 +479,38 @@ jobs:
           [ "$code" = "200" ] || { echo "MISSING on R2: codenameone-code-visualizer (HTTP $code)" >&2; exit 1; }
           echo "ok: codenameone-code-visualizer ${GITHUB_REF_NAME} on R2"
 
+      # --- DB Studio ----------------------------------------------------
+      # cn1:dbstudio resolves the visualizer and the analyzer (codenameone-db-model,
+      # published by the core reactor) at the plugin's own version, like cn1:visualize.
+      - name: Build and stage the DB Studio
+        id: deploy_dbstudio
+        continue-on-error: true
+        if: >-
+          always() && (steps.deploy.outcome == 'success' ||
+          steps.r2_core.outcome == 'success')
+        run: |
+          export GPG_TTY=$(tty)
+          cd scripts/db-studio
+          xvfb-run -a mvn -Pexecutable-jar -Pdbstudio-central deploy \
+            -DskipPublishing=true \
+            -Dcodename1.platform=javase \
+            -Dgpg.passphrase=$MAVEN_GPG_PASSPHRASE \
+            -Dcn1.version=$GITHUB_REF_NAME -Dcn1.plugin.version=$GITHUB_REF_NAME \
+            -Dmaven.test.skip=true
+        env:
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+
+      - name: Publish DB Studio to R2
+        id: r2_dbstudio
+        continue-on-error: true
+        if: always() && steps.deploy_dbstudio.conclusion != 'skipped'
+        run: |
+          bash maven/scripts/r2/publish-staging-to-r2.sh scripts/db-studio/target/central-staging
+          url="${R2_BASE_URL}/com/codenameone/codenameone-db-studio/${GITHUB_REF_NAME}/codenameone-db-studio-${GITHUB_REF_NAME}.pom?cb=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          code=$(curl -s -o /dev/null -w "%{http_code}" "$url")
+          [ "$code" = "200" ] || { echo "MISSING on R2: codenameone-db-studio (HTTP $code)" >&2; exit 1; }
+          echo "ok: codenameone-db-studio ${GITHUB_REF_NAME} on R2"
+
       # --- Flutter runtime and Dart runtime -----------------------------------
       # codenameone-dart-runtime and codenameone-flutter-runtime compile at
       # release 17, so the maven/ reactor only includes them on JDK 17 (the

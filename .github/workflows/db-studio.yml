@@ -1,0 +1,117 @@
+name: DB Studio
+
+# The DB Studio lives outside the Maven reactor (scripts/db-studio) and PR
+# CI ignores scripts/**, so nothing else compiles or tests it. Its tests drive the app
+# through its MCP tools over compiled entities and a SQLite database, under xvfb.
+#
+# A pull request runs it only when the studio's own files change. It is an ordinary
+# application over core and the JavaSE port, whose API stays compatible, so a change
+# there does not run it; the nightly run catches one that breaks it anyway.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '11 0 * * *'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches:
+      - master
+    paths:
+      - '.github/workflows/db-studio.yml'
+      - 'scripts/db-studio/**'
+      - 'scripts/db-studio/pom.xml'
+      - '!scripts/db-studio/**/*.md'
+      - 'maven/db-model/**'
+      - 'maven/codenameone-maven-plugin/src/main/java/com/codename1/maven/OpenDbStudioMojo.java'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The gate every PR workflow waits on: a PR missing a golden is known to
+  # fail as a whole, so nothing here runs until Golden capture
+  # (golden-capture.yml) has committed them.
+  golden-plan:
+    if: github.event.pull_request.draft != true
+    uses: ./.github/workflows/golden-plan.yml
+    permissions:
+      contents: read
+
+  db-studio:
+    needs: golden-plan
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container: ghcr.io/codenameone/codenameone/pr-ci-container:latest
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Cache Maven dependencies
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2
+          key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-m2
+
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+
+      - name: Prepare Codename One binaries
+        # The JavaSE port needs jfxrt.jar from cn1-binaries; without it the
+        # build fails with a large, misleading set of missing javafx.* errors.
+        run: |
+          set -euo pipefail
+          rm -rf maven/target/cn1-binaries
+          mkdir -p maven/target
+          cp -r /opt/cn1-binaries maven/target/cn1-binaries
+
+      - name: Install Codename One artifacts (JDK 8)
+        # JAVA_HOME_8 / JAVA_HOME_17 are container image environment variables,
+        # so they are expanded by the shell rather than the env context.
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_8}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          cd maven
+          # Retried: Central has been answering 403 on this runner pool, and Maven treats a
+          # failed build-extension resolution as permanent -- the job dies in setup having
+          # proved nothing. Same rationale as setup-workspace.sh's mvn_retry.
+          bash ../scripts/ci/retry.sh mvn -B install -Plocal-dev-javase -DskipTests \
+            -Darchetype.test.skip=true -Dmaven.javadoc.skip=true \
+            -Dcn1.binaries="${GITHUB_WORKSPACE}/maven/target/cn1-binaries"
+
+      # JDK 17: the app tests run on the JavaSE port at the runtime level it ships with.
+      - name: Run DB Studio tests (JDK 17)
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory '*'
+          export JAVA_HOME="${JAVA_HOME_17}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          cd scripts/db-studio
+          xvfb-run -a mvn -B -pl javase -am -Pexecutable-jar clean test -Dcodename1.platform=javase
+
+      - name: Package the executable DB Studio (JDK 17)
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_17}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          cd scripts/db-studio
+          xvfb-run -a bash ../../scripts/ci/retry.sh \
+            mvn -B -pl javase -am -Pexecutable-jar package \
+            -Dcodename1.platform=javase -Dmaven.test.skip=true
+          ls javase/target/codenameone-db-studio-*.jar
+
+      - name: Upload DB Studio test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: db-studio-test-reports
+          path: scripts/db-studio/javase/target/surefire-reports
+          if-no-files-found: warn
+          retention-days: 14
