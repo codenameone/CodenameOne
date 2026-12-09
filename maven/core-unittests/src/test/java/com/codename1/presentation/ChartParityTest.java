@@ -310,4 +310,22 @@ class ChartParityTest extends UITestBase {
         PieSeries p = (PieSeries) read(pie).toChart().getSeries().get(0);
         assertEquals(PieSeries.LABELS_INSIDE, p.getLabelMode());
     }
+
+    @Test
+    void drawsGradientSeriesFill() throws IOException {
+        String grad = "<c:spPr><a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"FF0000\"/></a:gs>"
+                + "<a:gs pos=\"100000\"><a:srgbClr val=\"0000FF\"/></a:gs></a:gsLst>"
+                + "<a:lin ang=\"5400000\"/></a:gradFill></c:spPr>";
+        String xml = "<c:plotArea><c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>"
+                + "<c:ser><c:idx val=\"0\"/>" + grad + "<c:val>" + nums(10, 20)
+                + "</c:val></c:ser></c:barChart></c:plotArea>";
+        ChartElement c = read(xml);
+        BarSeries b = (BarSeries) c.toChart().getSeries().get(0);
+        assertEquals(0xFF0000, b.getColor() & 0xffffff);
+        assertEquals(0x0000FF, b.getGradientColor());
+        // the bars run from red at the top to blue at the base
+        Image img = draw(c);
+        assertTrue(count(img, 0xFF0000) > 10, "red end");
+        assertTrue(count(img, 0x0000FF) > 10, "blue end");
+    }
 }

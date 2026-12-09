@@ -149,6 +149,11 @@ final class PptxChartReader {
                 cats = strings(cat, r);
             }
             long c = PptxDrawing.color(s.path("spPr", "solidFill"), r, PptxDrawing.NONE);
+            if (c == PptxDrawing.NONE) {
+                // a gradient fill: the series takes its first stop's color
+                c = PptxDrawing.color(s.path("spPr", "gradFill", "gsLst", "gs"), r,
+                        PptxDrawing.NONE);
+            }
             if (c != PptxDrawing.NONE) {
                 colors[i] = PptxDrawing.rgb(c);
                 anyColor = true;
@@ -248,6 +253,22 @@ final class PptxChartReader {
                 }
             }
         }
+        int[] gradientEnds = null;
+        for (int i = 0; i < n; i++) {
+            PptxNode gs = sers.get(i).path("spPr", "gradFill", "gsLst");
+            List<PptxNode> stops = gs == null ? null : gs.all("gs");
+            long c = stops == null || stops.size() < 2 ? PptxDrawing.NONE
+                    : PptxDrawing.color(stops.get(stops.size() - 1), r, PptxDrawing.NONE);
+            if (c != PptxDrawing.NONE) {
+                if (gradientEnds == null) {
+                    gradientEnds = new int[n];
+                    for (int j = 0; j < n; j++) {
+                        gradientEnds[j] = -1;
+                    }
+                }
+                gradientEnds[i] = PptxDrawing.rgb(c);
+            }
+        }
         int[][] seriesPoints = null;
         boolean pie = "pieChart".equals(type.name) || "pie3DChart".equals(type.name)
                 || "doughnutChart".equals(type.name);
@@ -274,13 +295,13 @@ final class PptxChartReader {
         if (legendPos < 0 && !showValues && min == null && max == null && grid == null
                 && valueTitle == null && categoryTitle == null && pointColors == null
                 && bubbles == null && kinds == null && seriesPoints == null
-                && labelPos == null && !showCategory
+                && labelPos == null && !showCategory && gradientEnds == null
                 && (primary == null || primary.format == null && primary.majorUnit == null)) {
             return null;
         }
         return new ChartElement.Style(legendPos, showValues, min, max, categoryTitle,
                 valueTitle, grid, pointColors, bubbles, kinds, secondary, primary, second,
-                seriesPoints, labelPos, showCategory);
+                seriesPoints, labelPos, showCategory, gradientEnds);
     }
 
     private static boolean comboable(String typeName) {

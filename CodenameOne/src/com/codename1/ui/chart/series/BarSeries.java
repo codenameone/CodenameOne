@@ -47,6 +47,8 @@ public class BarSeries extends XYSeries {
     public static final int LABELS_OUTSIDE = 2;
 
     private int labelPosition = LABELS_AUTO;
+
+    private int gradientColor = -1;
     private float cornerMm = 0.6f;
 
     /// Creates an empty bar series.
@@ -90,6 +92,27 @@ public class BarSeries extends XYSeries {
                 : LABELS_AUTO;
         repaintChart();
         return this;
+    }
+
+    /// Fills each square bar with a linear gradient from its own color to `rgb`: top to
+    /// bottom for columns, left to right for horizontal bars.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rgb`: the gradient's end color as 0xRRGGBB, or -1 for a flat fill
+    ///
+    /// #### Returns
+    ///
+    /// this series
+    public BarSeries setGradientColor(int rgb) {
+        gradientColor = rgb < 0 ? -1 : rgb & 0xffffff;
+        repaintChart();
+        return this;
+    }
+
+    /// The gradient's end color as 0xRRGGBB, or -1 for a flat fill.
+    public int getGradientColor() {
+        return gradientColor;
     }
 
     /// Where value labels go: `LABELS_AUTO`, `LABELS_INSIDE` or `LABELS_OUTSIDE`.
@@ -314,6 +337,9 @@ public class BarSeries extends XYSeries {
                     boolean neg = v < 0;
                     g.fillRect(x, neg ? y : y + h - rr, w, rr);
                 }
+            } else if (gradientColor >= 0 && w > 1 && h > 1) {
+                g.fillLinearGradient(colorAt(ctx, i), gradientColor, x, y, w, h,
+                        ctx.isRotated());
             } else {
                 g.fillRect(x, y, w, Math.max(h, 1));
             }

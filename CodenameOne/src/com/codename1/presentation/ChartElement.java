@@ -566,6 +566,10 @@ public final class ChartElement extends SlideElement {
                         ? new SlideBarSeries(seriesNames[i], pc,
                         style.showCategory ? labels(data[i].length) : null, style.showValues)
                         : new BarSeries(seriesNames[i]);
+                int[] ge = style.gradientEnds;
+                if (ge != null && i < ge.length && ge[i] >= 0) {
+                    b.setGradientColor(ge[i]);
+                }
                 int lp = labelPlace();
                 if (lp >= 0) {
                     b.setLabelPosition(lp);
@@ -747,19 +751,21 @@ public final class ChartElement extends SlideElement {
         final String labelPosition;
         /// Whether data labels name their category.
         final boolean showCategory;
+        /// Per series, the 0xRRGGBB a gradient fill ends at, or -1 for a flat fill.
+        final int[] gradientEnds;
 
         Style(int legendPosition, boolean showValues, Double min, Double max,
                 String categoryTitle, String valueTitle, Boolean grid, int[] pointColors,
                 double[][] bubbleSizes) {
             this(legendPosition, showValues, min, max, categoryTitle, valueTitle, grid,
-                    pointColors, bubbleSizes, null, null, null, null, null, null, false);
+                    pointColors, bubbleSizes, null, null, null, null, null, null, false, null);
         }
 
         Style(int legendPosition, boolean showValues, Double min, Double max,
                 String categoryTitle, String valueTitle, Boolean grid, int[] pointColors,
                 double[][] bubbleSizes, String[] seriesKinds, boolean[] secondary,
                 AxisStyle primaryAxis, AxisStyle secondaryAxis, int[][] seriesPointColors,
-                String labelPosition, boolean showCategory) {
+                String labelPosition, boolean showCategory, int[] gradientEnds) {
             this.legendPosition = legendPosition;
             this.showValues = showValues;
             this.min = min;
@@ -776,6 +782,7 @@ public final class ChartElement extends SlideElement {
             this.seriesPointColors = seriesPointColors;
             this.labelPosition = labelPosition;
             this.showCategory = showCategory;
+            this.gradientEnds = gradientEnds;
         }
 
         @Override
@@ -793,7 +800,8 @@ public final class ChartElement extends SlideElement {
                     && java.util.Arrays.equals(secondary, t.secondary)
                     && same(primaryAxis, t.primaryAxis) && same(secondaryAxis, t.secondaryAxis)
                     && java.util.Arrays.deepEquals(seriesPointColors, t.seriesPointColors)
-                    && same(labelPosition, t.labelPosition) && showCategory == t.showCategory;
+                    && same(labelPosition, t.labelPosition) && showCategory == t.showCategory
+                    && java.util.Arrays.equals(gradientEnds, t.gradientEnds);
         }
 
         @Override
