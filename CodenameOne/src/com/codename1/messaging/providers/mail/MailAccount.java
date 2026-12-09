@@ -47,12 +47,15 @@ import com.codename1.messaging.MessagePage;
 import com.codename1.messaging.MessagingAccount;
 import com.codename1.messaging.Participant;
 
+import com.codename1.ui.Display;
+import com.codename1.util.AsyncResource;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Timer;
 
 /// An email account: an IMAP mailbox to read and an SMTP server to send
 /// through. Folders are the mailbox's folders, with the inbox, sent mail,
@@ -92,6 +95,17 @@ public class MailAccount extends MessagingAccount {
     /// The uid behind each message id handed out; ids are Message-IDs, which
     /// is what a reply names.
     private final Map<String, String> uids = new HashMap<String, String>();
+    /// The thread key of each Message-ID seen in the inbox, so new mail joins
+    /// the thread it answers.
+    private final Map<String, String> inboxKeys = new HashMap<String, String>();
+    /// The inbox conversations handed out, by id, so new mail updates the
+    /// same objects a list is showing.
+    private final Map<String, Conversation> inbox = new HashMap<String, Conversation>();
+    /// The highest inbox uid seen, or -1 before the first listing or check;
+    /// new mail is what lies above it.
+    private long inboxUid = -1;
+    private int pollMillis = 120000;
+    private Timer poll;
 
     /// Creates the account; nothing connects until [#connect()].
     ///
@@ -131,14 +145,130 @@ public class MailAccount extends MessagingAccount {
         pageSize = messages;
     }
 
+    /// How often the inbox is checked for new mail while connected, which
+    /// arrives as message-received events. Two minutes by default; 0 turns
+    /// checking off. Takes effect at the next connect.
+    ///
+    /// #### Parameters
+    ///
+    /// - `millis`: the interval in milliseconds, or 0
+    public void setPollInterval(int millis) {
+        if (millis < 0) {
+            throw new IllegalArgumentException("The interval cannot be negative");
+        }
+        pollMillis = millis;
+    }
+
     @Override
     protected void doConnect() throws Exception {
         setSelf(new Participant(address, displayName == null ? address : displayName));
         store = ImapStore.open(imap);
+        synchronized (this) {
+            if (pollMillis > 0 && poll == null) {
+                poll = Display.getInstance().setInterval(pollMillis, new PollTick(this));
+            }
+        }
+    }
+
+    /// Hands each tick to the worker thread, where IMAP may block.
+    private static final class PollTick implements Runnable {
+        private final MailAccount account;
+
+        PollTick(MailAccount account) {
+            this.account = account;
+        }
+
+        @Override
+        public void run() {
+            account.checkNow();
+        }
+    }
+
+    /// Checks the inbox for new mail now, rather than at the next interval.
+    /// New messages arrive as message-received events.
+    ///
+    /// #### Returns
+    ///
+    /// completes with the number of new messages
+    public AsyncResource<Integer> checkNow() {
+        return run(new Task<Integer>() {
+            @Override
+            public Integer run() throws Exception {
+                return pollInbox();
+            }
+        });
+    }
+
+    /// Fetches the inbox headers above the last uid seen and reports each as
+    /// received, in the thread it belongs to. Runs on the worker thread.
+    int pollInbox() throws IOException {
+        if (store == null) {
+            return 0;
+        }
+        long uidNext = store.openFolder(null).getUidNext();
+        if (inboxUid < 0) {
+            // Neither a listing nor a check has run: what is there now is
+            // where new mail starts, not news. A server that reports no
+            // UIDNEXT leaves the inbox's whole content as the baseline.
+            if (uidNext > 0) {
+                inboxUid = uidNext - 1;
+                return 0;
+            }
+            for (MessageSummary m : store.listMessagesAfter(0)) {
+                inboxUid = Math.max(inboxUid, Long.parseLong(m.getUid()));
+            }
+            inboxUid = Math.max(inboxUid, 0);
+            return 0;
+        }
+        List<MessageSummary> fresh = store.listMessagesAfter(inboxUid);
+        int count = 0;
+        for (MessageSummary m : fresh) {
+            long uid = Long.parseLong(m.getUid());
+            if (uid <= inboxUid) {
+                continue;
+            }
+            inboxUid = uid;
+            ReceivedMessage h = m.getHeaders();
+            String key = threadKey(h, inboxKeys, m.getUid());
+            if (h.getMessageId() != null) {
+                inboxKeys.put(h.getMessageId(), key);
+            }
+            String id = "INBOX\n" + key;
+            Conversation c = inbox.get(id);
+            if (c == null) {
+                c = new Conversation(id, ConversationKind.MAIL_THREAD, baseSubject(h.getSubject()));
+                inbox.put(id, c);
+                threads.put(id, new ArrayList<String>());
+            }
+            List<String> t = threads.get(id);
+            if (t == null) {
+                t = new ArrayList<String>();
+                threads.put(id, t);
+            }
+            t.add(m.getUid());
+            Participant from = participant(h.getFrom());
+            if (from != null && c.findParticipant(from.getId()) == null) {
+                c.addParticipant(from);
+            }
+            if (!m.isSeen()) {
+                c.setUnreadCount(c.getUnreadCount() + 1);
+            }
+            ConversationMessage msg = summary(id, m);
+            c.setLastMessage(msg);
+            fireMessageReceived(c, msg);
+            count++;
+        }
+        return count;
     }
 
     @Override
     protected void doDisconnect() throws Exception {
+        synchronized (this) {
+            if (poll != null) {
+                poll.cancel();
+                poll = null;
+            }
+        }
         if (store != null) {
             store.close();
             store = null;
@@ -201,14 +331,19 @@ public class MailAccount extends MessagingAccount {
     protected List<Conversation> doListConversations(Folder folder) throws Exception {
         String name = folder == null ? null : folder.getId();
         ImapStore s = store();
-        s.openFolder(name);
+        long uidNext = s.openFolder(name).getUidNext();
         List<MessageSummary> page = s.listMessages(0, pageSize);
         // Oldest first, so a thread's root is seen before its replies.
         List<MessageSummary> oldest = new ArrayList<MessageSummary>(page);
         java.util.Collections.reverse(oldest);
         String prefix = (name == null ? "INBOX" : name) + "\n";
         Map<String, Conversation> byKey = new HashMap<String, Conversation>();
-        Map<String, String> keyOfMessageId = new HashMap<String, String>();
+        boolean isInbox = name == null || "INBOX".equalsIgnoreCase(name);
+        if (isInbox && uidNext > 0) {
+            // Everything below UIDNEXT is in this listing or older than it.
+            inboxUid = Math.max(inboxUid, uidNext - 1);
+        }
+        Map<String, String> keyOfMessageId = isInbox ? inboxKeys : new HashMap<String, String>();
         List<Conversation> out = new ArrayList<Conversation>();
         for (MessageSummary m : oldest) {
             ReceivedMessage h = m.getHeaders();
@@ -226,6 +361,13 @@ public class MailAccount extends MessagingAccount {
                 threads.put(id, new ArrayList<String>());
             }
             threads.get(id).add(m.getUid());
+            if (isInbox) {
+                inbox.put(id, c);
+                long uid = Long.parseLong(m.getUid());
+                if (uid > inboxUid) {
+                    inboxUid = uid;
+                }
+            }
             Participant from = participant(h.getFrom());
             if (from != null && c.findParticipant(from.getId()) == null) {
                 c.addParticipant(from);

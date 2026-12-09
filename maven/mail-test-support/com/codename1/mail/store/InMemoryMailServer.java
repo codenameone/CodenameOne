@@ -69,6 +69,12 @@ public final class InMemoryMailServer implements StreamConnector, AutoCloseable 
     private final Map<String, Map<String, List<Stored>>> boxes =
             new LinkedHashMap<String, Map<String, List<Stored>>>();
     private long nextUid = 1;
+
+    /// The uid the next stored message gets; uids are unique server-wide, so
+    /// this is a valid UIDNEXT for every mailbox.
+    synchronized long uidNext() {
+        return nextUid;
+    }
     private final List<String> errors = new ArrayList<String>();
 
     /// Settings for `user`'s IMAP access to this server.
@@ -458,7 +464,7 @@ public final class InMemoryMailServer implements StreamConnector, AutoCloseable 
                         new ArrayList<byte[]>()).get(0));
                 reply("* " + box().size() + " EXISTS");
                 reply("* OK [UIDVALIDITY 1] ok");
-                reply("* OK [UIDNEXT 100000] ok");
+                reply("* OK [UIDNEXT " + server.uidNext() + "] ok");
             } else if ("FETCH".equalsIgnoreCase(verb)) {
                 fetch(rest, false);
             } else if ("UID".equalsIgnoreCase(verb)) {

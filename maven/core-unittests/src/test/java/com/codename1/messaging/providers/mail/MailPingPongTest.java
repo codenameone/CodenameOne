@@ -37,7 +37,9 @@ import com.codename1.messaging.Direction;
 import com.codename1.messaging.Draft;
 import com.codename1.messaging.Folder;
 import com.codename1.messaging.FolderRole;
+import com.codename1.messaging.MessagingEvent;
 import com.codename1.messaging.Participant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -48,6 +50,7 @@ class MailPingPongTest extends UITestBase {
     private static MailAccount account(InMemoryMailServer server, String user, String name)
             throws Exception {
         MailAccount a = new MailAccount(name, server.imap(user), server.smtp(user), user, name);
+        a.setPollInterval(0);
         a.connect().get();
         a.listFolders().get();
         return a;
@@ -109,6 +112,39 @@ class MailPingPongTest extends UITestBase {
         assertEquals(1, server.messages("alice@example.com", "Trash").size());
         assertEquals(Collections.emptyList(), server.errors());
         assertTrue(alice.listConversations(inbox(alice)).get().isEmpty());
+        alice.disconnect().get();
+        bob.disconnect().get();
+    }
+
+    @FormTest
+    void newMailArrivesAsAnEventInItsThread() throws Exception {
+        InMemoryMailServer server = new InMemoryMailServer();
+        MailAccount alice = account(server, "alice@example.com", "Alice");
+        MailAccount bob = account(server, "bob@example.com", "Bob");
+        assertTrue(bob.listConversations(inbox(bob)).get().isEmpty());
+        final List<MessagingEvent> events = new ArrayList<MessagingEvent>();
+        bob.addListener(events::add);
+        assertEquals(Integer.valueOf(0), bob.checkNow().get(), "nothing new yet");
+
+        ConversationMessage ping = alice.send(null, new Draft("Ping?").setSubject("Game")
+                .addTo(new Participant("bob@example.com", "Bob"))).get();
+        assertEquals(Integer.valueOf(1), bob.checkNow().get());
+        flushSerialCalls();
+        assertEquals(1, events.size());
+        MessagingEvent e = events.get(0);
+        assertEquals(MessagingEvent.Type.MESSAGE_RECEIVED, e.getType());
+        assertEquals("Game", e.getConversation().getTitle());
+        assertEquals(1, e.getConversation().getUnreadCount());
+
+        alice.send(null, new Draft("Again").setSubject("Re: Game").setReplyToId(ping.getId())
+                .addTo(new Participant("bob@example.com", "Bob"))).get();
+        assertEquals(Integer.valueOf(1), bob.checkNow().get());
+        flushSerialCalls();
+        assertEquals(2, events.size());
+        assertEquals(e.getConversation().getId(), events.get(1).getConversation().getId(),
+                "the reply joins the thread");
+        assertEquals(Integer.valueOf(0), bob.checkNow().get(), "each mail is reported once");
+        assertEquals(Collections.emptyList(), server.errors());
         alice.disconnect().get();
         bob.disconnect().get();
     }

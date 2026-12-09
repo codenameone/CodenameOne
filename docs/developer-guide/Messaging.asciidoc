@@ -44,6 +44,9 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/g
 
 `ConversationList.bind` loads the folder and follows the account's events,
 so new mail moves its thread to the top and updates the unread badge.
+While connected, `MailAccount` checks the inbox for new mail every two
+minutes; change that with `setPollInterval`, or call `checkNow()` when the
+app returns to the foreground or a push notification says mail arrived.
 Mail is grouped into threads by the `References` and `In-Reply-To`
 headers, so a reply joins the thread it answers.
 
