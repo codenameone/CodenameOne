@@ -89,7 +89,7 @@ final class PptxChartReader {
             kind = ChartElement.PIE;
         }
         View3D view = tname.indexOf("3D") >= 0 ? view3D(chart.child("view3D"), type) : null;
-        if ("ofPieChart".equals(tname) || "bubbleChart".equals(tname)) {
+        if ("ofPieChart".equals(tname)) {
             r.warn("A " + tname + " was read as a flat " + kind + " chart");
         }
         PptxNode grouping = type.child("grouping");
@@ -135,9 +135,131 @@ final class PptxChartReader {
             String s = t.allText();
             title = s.length() == 0 ? null : s;
         }
-        return new ChartElement(id, name, kind, x, y, w, h, 0, title, stacked,
+        ChartElement out = new ChartElement(id, name, kind, x, y, w, h, 0, title, stacked,
                 chart.child("legend") != null, cats, names, values, anyColor ? colors : null,
                 view, percent);
+        ChartElement.Style st = style(chart, plot, type, sers, n, r);
+        return st == null ? out : out.withStyle(st);
+    }
+
+    /// The presentation details of a chart: the legend's place, data labels, the value
+    /// axis' scale, gridlines and title, the category axis' title, a pie's per-point colors
+    /// and a bubble chart's sizes. Null when the chart has none of them.
+    static ChartElement.Style style(PptxNode chart, PptxNode plot, PptxNode type,
+            List<PptxNode> sers, int n, PptxReader r) {
+        int legendPos = -1;
+        PptxNode legend = chart.child("legend");
+        String lp = legend == null ? null : val(legend, "legendPos");
+        if (lp != null) {
+            if ("t".equals(lp)) {
+                legendPos = com.codename1.ui.chart.Chart.LEGEND_TOP;
+            } else if ("b".equals(lp)) {
+                legendPos = com.codename1.ui.chart.Chart.LEGEND_BOTTOM;
+            } else {
+                // r, tr and l: the chart library places a side legend on the right only
+                legendPos = com.codename1.ui.chart.Chart.LEGEND_RIGHT;
+            }
+        }
+        boolean showValues = shows(type.child("dLbls"));
+        for (int i = 0; i < n && !showValues; i++) {
+            showValues = shows(sers.get(i).child("dLbls"));
+        }
+        PptxNode valAx = plot.child("valAx");
+        PptxNode catAx = plot.child("catAx");
+        if (catAx == null) {
+            catAx = plot.child("dateAx");
+        }
+        Double min = null;
+        Double max = null;
+        Boolean grid = null;
+        String valueTitle = null;
+        String categoryTitle = null;
+        if (valAx != null) {
+            if (catAx == null && plot.all("valAx").size() > 1) {
+                // a scatter chart has two value axes: the first is X, the second Y
+                catAx = valAx;
+                valAx = plot.all("valAx").get(1);
+            }
+            PptxNode sc = valAx.child("scaling");
+            min = sc == null ? null : decimal(val(sc, "min"));
+            max = sc == null ? null : decimal(val(sc, "max"));
+            grid = valAx.child("majorGridlines") != null ? Boolean.TRUE : Boolean.FALSE;
+            valueTitle = axisTitle(valAx);
+        }
+        if (catAx != null) {
+            categoryTitle = axisTitle(catAx);
+        }
+        int[] pointColors = null;
+        if (n > 0 && ("pieChart".equals(type.name) || "pie3DChart".equals(type.name)
+                || "doughnutChart".equals(type.name))) {
+            for (PptxNode d : sers.get(0).all("dPt")) {
+                long c = PptxDrawing.color(d.path("spPr", "solidFill"), r, PptxDrawing.NONE);
+                PptxNode ix = d.child("idx");
+                int idx = ix == null ? -1 : (int) ix.num("val", -1);
+                if (idx < 0 || idx >= MAX_POINTS || c == PptxDrawing.NONE) {
+                    continue;
+                }
+                if (pointColors == null || pointColors.length <= idx) {
+                    int[] grown = new int[idx + 1];
+                    for (int j = 0; j < grown.length; j++) {
+                        grown[j] = pointColors != null && j < pointColors.length
+                                ? pointColors[j] : -1;
+                    }
+                    pointColors = grown;
+                }
+                pointColors[idx] = PptxDrawing.rgb(c);
+            }
+        }
+        double[][] bubbles = null;
+        if ("bubbleChart".equals(type.name)) {
+            bubbles = new double[n][];
+            for (int i = 0; i < n; i++) {
+                bubbles[i] = numbers(sers.get(i).child("bubbleSize"));
+            }
+        }
+        if (legendPos < 0 && !showValues && min == null && max == null && grid == null
+                && valueTitle == null && categoryTitle == null && pointColors == null
+                && bubbles == null) {
+            return null;
+        }
+        return new ChartElement.Style(legendPos, showValues, min, max, categoryTitle,
+                valueTitle, grid, pointColors, bubbles);
+    }
+
+    // true when a dLbls asks for values to show and is not deleted
+    private static boolean shows(PptxNode dLbls) {
+        if (dLbls == null || on(val(dLbls, "delete"))) {
+            return false;
+        }
+        return on(val(dLbls, "showVal")) || on(val(dLbls, "showPercent"));
+    }
+
+    private static boolean on(String v) {
+        return "1".equals(v) || "true".equals(v);
+    }
+
+    private static Double decimal(String s) {
+        if (s == null) {
+            return null;
+        }
+        try {
+            double d = Double.parseDouble(s.trim());
+            return Double.isNaN(d) || Double.isInfinite(d) ? null : Double.valueOf(d);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String axisTitle(PptxNode ax) {
+        if (on(val(ax, "delete"))) {
+            return null;
+        }
+        PptxNode t = ax.child("title");
+        if (t == null) {
+            return null;
+        }
+        String s = t.allText();
+        return s.length() == 0 ? null : s;
     }
 
     /// The view of a 3D chart: `c:view3D` under the chart, and the gap depth and bar shape
