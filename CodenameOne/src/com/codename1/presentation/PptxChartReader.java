@@ -269,6 +269,30 @@ final class PptxChartReader {
                 gradientEnds[i] = PptxDrawing.rgb(c);
             }
         }
+        ChartTrends.Trend[][] trends = null;
+        ChartTrends.ErrorBars[] errors = null;
+        for (int i = 0; i < n; i++) {
+            List<PptxNode> tl = sers.get(i).all("trendline");
+            if (!tl.isEmpty()) {
+                if (trends == null) {
+                    trends = new ChartTrends.Trend[n][];
+                }
+                trends[i] = new ChartTrends.Trend[Math.min(tl.size(), 4)];
+                for (int j = 0; j < trends[i].length; j++) {
+                    trends[i][j] = trend(tl.get(j));
+                }
+            }
+            for (PptxNode eb : sers.get(i).all("errBars")) {
+                String dir = val(eb, "errDir");
+                if (dir != null && !"y".equals(dir)) {
+                    continue;
+                }
+                if (errors == null) {
+                    errors = new ChartTrends.ErrorBars[n];
+                }
+                errors[i] = errorBars(eb);
+            }
+        }
         int[][] seriesPoints = null;
         boolean pie = "pieChart".equals(type.name) || "pie3DChart".equals(type.name)
                 || "doughnutChart".equals(type.name);
@@ -296,12 +320,42 @@ final class PptxChartReader {
                 && valueTitle == null && categoryTitle == null && pointColors == null
                 && bubbles == null && kinds == null && seriesPoints == null
                 && labelPos == null && !showCategory && gradientEnds == null
+                && trends == null && errors == null
                 && (primary == null || primary.format == null && primary.majorUnit == null)) {
             return null;
         }
         return new ChartElement.Style(legendPos, showValues, min, max, categoryTitle,
                 valueTitle, grid, pointColors, bubbles, kinds, secondary, primary, second,
-                seriesPoints, labelPos, showCategory, gradientEnds);
+                seriesPoints, labelPos, showCategory, gradientEnds, trends, errors);
+    }
+
+    private static ChartTrends.Trend trend(PptxNode t) {
+        String type = val(t, "trendlineType");
+        if (!"exp".equals(type) && !"log".equals(type) && !"poly".equals(type)
+                && !"power".equals(type) && !"movingAvg".equals(type)) {
+            type = "linear";
+        }
+        PptxNode nm = t.child("name");
+        String name = nm == null ? null : nm.allText();
+        return new ChartTrends.Trend(type, number(val(t, "order"), 2),
+                number(val(t, "period"), 2), name == null || name.length() == 0 ? null : name);
+    }
+
+    private static ChartTrends.ErrorBars errorBars(PptxNode eb) {
+        String type = val(eb, "errValType");
+        if (!"fixedVal".equals(type) && !"percentage".equals(type) && !"stdErr".equals(type)
+                && !"cust".equals(type)) {
+            type = "stdDev".equals(type) ? type : "fixedVal";
+        }
+        String dir = val(eb, "errBarType");
+        if (!"plus".equals(dir) && !"minus".equals(dir)) {
+            dir = "both";
+        }
+        Double v = decimal(val(eb, "val"));
+        double amount = v == null ? ("stdDev".equals(type) ? 1 : 0) : Math.abs(v.doubleValue());
+        double[] plus = "cust".equals(type) ? numbers(eb.child("plus")) : null;
+        double[] minus = "cust".equals(type) ? numbers(eb.child("minus")) : null;
+        return new ChartTrends.ErrorBars(type, dir, amount, plus, minus);
     }
 
     private static boolean comboable(String typeName) {

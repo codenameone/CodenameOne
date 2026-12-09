@@ -27,6 +27,7 @@ import com.codename1.ui.Image;
 import com.codename1.ui.chart.Chart;
 import com.codename1.ui.chart.Series;
 import com.codename1.ui.chart.series.BarSeries;
+import com.codename1.ui.chart.series.ErrorBarSeries;
 import com.codename1.ui.chart.series.LineSeries;
 import com.codename1.ui.chart.series.PieSeries;
 import com.codename1.ui.chart.series.ScatterSeries;
@@ -327,5 +328,37 @@ class ChartParityTest extends UITestBase {
         Image img = draw(c);
         assertTrue(count(img, 0xFF0000) > 10, "red end");
         assertTrue(count(img, 0x0000FF) > 10, "blue end");
+    }
+
+    @Test
+    void readsTrendlinesAndErrorBars() throws IOException {
+        String extra = "<c:trendline><c:trendlineType val=\"linear\"/></c:trendline>"
+                + "<c:trendline><c:trendlineType val=\"movingAvg\"/><c:period val=\"2\"/></c:trendline>"
+                + "<c:trendline><c:trendlineType val=\"exp\"/></c:trendline>"
+                + "<c:errBars><c:errDir val=\"y\"/><c:errBarType val=\"both\"/>"
+                + "<c:errValType val=\"percentage\"/><c:val val=\"10\"/></c:errBars>";
+        String xml = "<c:plotArea><c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>"
+                + "<c:ser><c:idx val=\"0\"/><c:tx><c:v>S</c:v></c:tx>" + fill("FF0000") + extra
+                + "<c:val>" + nums(1, 3, 2, 4) + "</c:val></c:ser></c:barChart></c:plotArea>";
+        java.util.List<Series> all = read(xml).toChart().getSeries();
+        assertEquals(5, all.size());
+        LineSeries lin = (LineSeries) all.get(1);
+        assertEquals("Linear (S)", lin.getName());
+        assertEquals(1.3, lin.getY(0), 1e-9);
+        assertEquals(3.7, lin.getY(3), 1e-9);
+        LineSeries avg = (LineSeries) all.get(2);
+        assertTrue(Double.isNaN(avg.getY(0)));
+        assertEquals(2.5, avg.getY(2), 1e-9);
+        assertEquals(3.0, avg.getY(3), 1e-9);
+        ErrorBarSeries e = (ErrorBarSeries) all.get(4);
+        assertEquals(0.9, e.getLow(0), 1e-9);
+        assertEquals(4.4, e.getHigh(3), 1e-9);
+        // an exponential fit through an exact doubling series reproduces it
+        String dbl = "<c:plotArea><c:lineChart><c:grouping val=\"standard\"/><c:ser><c:idx val=\"0\"/>"
+                + "<c:trendline><c:trendlineType val=\"exp\"/></c:trendline>"
+                + "<c:val>" + nums(2, 4, 8, 16) + "</c:val></c:ser></c:lineChart></c:plotArea>";
+        LineSeries ex = (LineSeries) read(dbl).toChart().getSeries().get(1);
+        assertEquals(16, ex.getY(3), 1e-6);
+        assertEquals(2, ex.getY(0), 1e-6);
     }
 }

@@ -30,6 +30,7 @@ import com.codename1.ui.chart.axis.Axis;
 import com.codename1.ui.chart.axis.CategoryAxis;
 import com.codename1.ui.chart.axis.NumberAxis;
 import com.codename1.ui.chart.series.BarSeries;
+import com.codename1.ui.chart.series.ErrorBarSeries;
 import com.codename1.ui.chart.series.LineSeries;
 import com.codename1.ui.chart.series.PieSeries;
 import com.codename1.ui.chart.series.RadarSeries;
@@ -514,6 +515,7 @@ public final class ChartElement extends SlideElement {
                 s.setShowValues(style.showValues);
                 color(s, i);
                 c.addSeries(s);
+                extras(c, i, px, px, py, false);
             }
             return c;
         }
@@ -586,8 +588,41 @@ public final class ChartElement extends SlideElement {
                 made.setSecondaryAxis(true);
             }
             c.addSeries(made);
+            boolean sec = anySecond && i < second.length && second[i];
+            double[] xs = new double[data[i].length];
+            for (int j = 0; j < xs.length; j++) {
+                // Office fits a category chart's trendline against 1, 2, 3...
+                xs[j] = j + 1;
+            }
+            extras(c, i, xs, null, data[i], sec);
         }
         return c;
+    }
+
+    // the trendlines and error bars of series `i`, plotted at `px` (null for 0, 1, 2...)
+    // and fitted against `fitX`
+    private void extras(Chart c, int i, double[] fitX, double[] px, double[] y,
+            boolean secondaryAxis) {
+        ChartTrends.Trend[][] tr = style.trends;
+        if (tr != null && i < tr.length && tr[i] != null) {
+            for (ChartTrends.Trend t : tr[i]) {
+                LineSeries l = new LineSeries(t.label(seriesNames[i]));
+                l.setData(px, ChartTrends.fit(t, fitX, y));
+                l.setMarkers(false);
+                color(l, i);
+                l.setSecondaryAxis(secondaryAxis);
+                c.addSeries(l);
+            }
+        }
+        ChartTrends.ErrorBars[] eb = style.errorBars;
+        if (eb != null && i < eb.length && eb[i] != null) {
+            double[][] lh = eb[i].bounds(y);
+            ErrorBarSeries e = new ErrorBarSeries(seriesNames[i]);
+            e.setIntervals(px, y, lh[0], lh[1]);
+            e.setMarkers(false);
+            e.setSecondaryAxis(secondaryAxis);
+            c.addSeries(e);
+        }
     }
 
     // a bar's value label place from the file's c:dLblPos, or -1 for the default
@@ -753,19 +788,24 @@ public final class ChartElement extends SlideElement {
         final boolean showCategory;
         /// Per series, the 0xRRGGBB a gradient fill ends at, or -1 for a flat fill.
         final int[] gradientEnds;
+        /// Per series, its trendlines, or null.
+        final ChartTrends.Trend[][] trends;
+        /// Per series, its value error bars, or null.
+        final ChartTrends.ErrorBars[] errorBars;
 
         Style(int legendPosition, boolean showValues, Double min, Double max,
                 String categoryTitle, String valueTitle, Boolean grid, int[] pointColors,
                 double[][] bubbleSizes) {
             this(legendPosition, showValues, min, max, categoryTitle, valueTitle, grid,
-                    pointColors, bubbleSizes, null, null, null, null, null, null, false, null);
+                    pointColors, bubbleSizes, null, null, null, null, null, null, false, null, null, null);
         }
 
         Style(int legendPosition, boolean showValues, Double min, Double max,
                 String categoryTitle, String valueTitle, Boolean grid, int[] pointColors,
                 double[][] bubbleSizes, String[] seriesKinds, boolean[] secondary,
                 AxisStyle primaryAxis, AxisStyle secondaryAxis, int[][] seriesPointColors,
-                String labelPosition, boolean showCategory, int[] gradientEnds) {
+                String labelPosition, boolean showCategory, int[] gradientEnds,
+                ChartTrends.Trend[][] trends, ChartTrends.ErrorBars[] errorBars) {
             this.legendPosition = legendPosition;
             this.showValues = showValues;
             this.min = min;
@@ -783,6 +823,8 @@ public final class ChartElement extends SlideElement {
             this.labelPosition = labelPosition;
             this.showCategory = showCategory;
             this.gradientEnds = gradientEnds;
+            this.trends = trends;
+            this.errorBars = errorBars;
         }
 
         @Override
@@ -801,7 +843,9 @@ public final class ChartElement extends SlideElement {
                     && same(primaryAxis, t.primaryAxis) && same(secondaryAxis, t.secondaryAxis)
                     && java.util.Arrays.deepEquals(seriesPointColors, t.seriesPointColors)
                     && same(labelPosition, t.labelPosition) && showCategory == t.showCategory
-                    && java.util.Arrays.equals(gradientEnds, t.gradientEnds);
+                    && java.util.Arrays.equals(gradientEnds, t.gradientEnds)
+                    && java.util.Arrays.deepEquals(trends, t.trends)
+                    && java.util.Arrays.equals(errorBars, t.errorBars);
         }
 
         @Override
