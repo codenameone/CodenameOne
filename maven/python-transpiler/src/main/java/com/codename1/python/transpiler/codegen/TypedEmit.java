@@ -7908,6 +7908,11 @@ final class TypedEmit {
 
     /// `v` in plain Java locals, so it may be read twice: declared in `pre`.
     private E spill(E v) {
+        if (v.t.k == Ty.K.STR && !v.t.opt && strLiteral(v.c)) {
+            // A literal may be read twice as it is; a copy hid it from the
+            // comparisons that compare against a literal in place.
+            return v;
+        }
         if (v.gr != null && v.gr.indexOf('.') < 0 || v.ll != null || plain(v.c) && v.lc == null || v.lc != null && (plain(v.lc) || literal(v.lc))) {
             return v;
         }
@@ -7918,6 +7923,23 @@ final class TypedEmit {
             return v;
         }
         return spillTo(v, pre, preInd);
+    }
+
+    /// Whether `c` is one Java str literal: quoted, with no unescaped quote
+    /// inside.
+    private static boolean strLiteral(String c) {
+        if (c.length() < 2 || c.charAt(0) != '"' || c.charAt(c.length() - 1) != '"') {
+            return false;
+        }
+        for (int i = 1; i < c.length() - 1; i++) {
+            char x = c.charAt(i);
+            if (x == '\\') {
+                i++;
+            } else if (x == '"') {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// `v` copied into fresh Java locals declared in `into`.
@@ -8717,7 +8739,8 @@ final class TypedEmit {
                 String s = "Typed.charIs(" + l.charAt[0] + ", " + l.charAt[1] + ", " + l.charAt[2] + ", " + ch + ")";
                 return new E("==".equals(op) ? s : "!" + s, Ty.BOOL);
             }
-            String s = l.c + ".equals(" + r.c + ")";
+            String one = oneCharEq(l, r);
+            String s = one != null ? one : l.c + ".equals(" + r.c + ")";
             return new E("==".equals(op) ? s : "!" + s, Ty.BOOL);
         }
         if (l.t.k == Ty.K.STR && r.t.k == Ty.K.STR && ("==".equals(op) || "!=".equals(op))
@@ -8725,7 +8748,8 @@ final class TypedEmit {
             // One side may be None, which equals no str: the other side's
             // equals answers it. The sides swap only when that reorders
             // nothing (a constant, or a side read without effect).
-            String s = !l.t.opt ? l.c + ".equals(" + r.c + ")" : r.c + ".equals(" + l.c + ")";
+            String one = oneCharEq(l, r);
+            String s = one != null ? one : !l.t.opt ? l.c + ".equals(" + r.c + ")" : r.c + ".equals(" + l.c + ")";
             return new E("==".equals(op) ? s : "!" + s, Ty.BOOL);
         }
         if (l.t.k == Ty.K.STR && r.t.k == Ty.K.STR && ORDERS_AND_EQ.contains(op) && !"==".equals(op) && !"!=".equals(op)
@@ -8816,6 +8840,46 @@ final class TypedEmit {
 
     /// The Java char literal for a str literal `c` of one plain ASCII
     /// printable char (no quote or backslash to escape), or null.
+    /// `x == "c"` for a one-char literal on either side and a str `x` read
+    /// without effect: its length and its one char compared in place.
+    /// `String.equals` against the literal tests identity, class, length and
+    /// both stores before it reaches the char, and a str made by indexing is
+    /// never the literal's own object, so a lexer's chain of such tests
+    /// (`c == " " or c == "\t" or ...`) paid all of that for each one. A
+    /// None `x` (an optional side) equals no str.
+    private static String oneCharEq(E l, E r) {
+        String ch = oneCharAny(r.c);
+        E x = l;
+        if (ch == null) {
+            ch = oneCharAny(l.c);
+            x = r;
+        }
+        if (ch == null || !(plain(x.c) || pureRead(x.c))) {
+            return null;
+        }
+        return "(" + (x.t.opt ? x.c + " != null && " : "") + x.c + ".length() == 1 && " + x.c + ".charAt(0) == "
+                + ch + ")";
+    }
+
+    /// A Java str literal of one char that is not half of a surrogate pair,
+    /// as a Java char literal: oneChar's set plus the common escapes.
+    private static String oneCharAny(String c) {
+        String k = oneChar(c);
+        if (k != null) {
+            return k;
+        }
+        if (c.length() == 4 && c.charAt(0) == '"' && c.charAt(1) == '\\' && c.charAt(3) == '"') {
+            char e = c.charAt(2);
+            if (e == 'n' || e == 't' || e == 'r' || e == '\\' || e == '"') {
+                return "'\\" + e + "'";
+            }
+        }
+        if ("\"'\"".equals(c)) {
+            return "'\\''";
+        }
+        return null;
+    }
+
     private static String oneChar(String c) {
         if (c.length() == 3 && c.charAt(0) == '"' && c.charAt(2) == '"') {
             char x = c.charAt(1);
