@@ -47,9 +47,21 @@ public final class DbModelSession {
         return options.url != null;
     }
 
+    /// Whether a request runs SQL (`query` or `explain`) rather than reading the model.
+    /// Those are safe to answer while another thread analyses: each opens its own
+    /// read-only connection, with a timeout, and touches nothing the session holds.
+    public static boolean isStatement(String request) {
+        String line = request.trim();
+        return line.startsWith("query ") || line.startsWith("explain ");
+    }
+
     public String ask(String request) {
         try {
             String line = request.trim();
+            if (isStatement(line)) {
+                // A console statement needs no model; it opens its own connection.
+                return DbModelCLI.answer(null, options, line);
+            }
             if (model == null || "reload".equals(line)) {
                 model = DbModelCLI.analyze(options);
                 if ("reload".equals(line)) {

@@ -183,10 +183,19 @@ final class SchemaReader {
     /// The leading keyword of a statement this tool lets through as read-only.
     private static final String[] READ_ONLY = {"select", "with", "explain", "show", "pragma", "describe", "values"};
 
-    /// Runs `sql` and returns at most `maxRows` rows, header first. Anything
-    /// but a read is refused before it reaches the engine, and the statement
-    /// runs in a transaction that is rolled back, so a `WITH` that hides a
-    /// write still changes nothing on an engine with transactional DDL.
+    /// The PRAGMAs that only read; any other, and any with an argument, can write.
+    private static final String[] READ_PRAGMAS = {"table_info", "table_xinfo", "table_list", "index_list",
+        "index_info", "index_xinfo", "foreign_key_list", "database_list", "collation_list", "compile_options",
+        "function_list", "module_list", "pragma_list", "encoding", "page_count", "page_size", "freelist_count",
+        "schema_version", "user_version", "application_id", "journal_mode", "foreign_keys", "integrity_check",
+        "quick_check", "foreign_key_check"};
+
+    /// Seconds a console statement may run before the driver cancels it.
+    static final int QUERY_TIMEOUT_SECONDS = 30;
+
+    /// Runs `sql` and returns at most `maxRows` rows, header first. Three locks: anything
+    /// but a read is refused before it reaches the engine, the connection is read-only
+    /// (`DbModelCLI.connect`), and the statement runs in a transaction that is rolled back.
     static List<List<String>> query(Connection connection, String sql, int maxRows) throws SQLException {
         if (!isReadOnly(sql)) {
             throw new SQLException("Only read-only statements are allowed here (SELECT, WITH, EXPLAIN, SHOW, PRAGMA)");
@@ -196,6 +205,7 @@ final class SchemaReader {
         Statement st = connection.createStatement();
         try {
             st.setMaxRows(maxRows);
+            st.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
             List<List<String>> out = new ArrayList<List<String>>();
             if (st.execute(sql)) {
                 ResultSet rs = st.getResultSet();
@@ -227,65 +237,116 @@ final class SchemaReader {
     }
 
     static boolean isReadOnly(String sql) {
-        String s = sql == null ? "" : sql.trim();
-        int semi = s.indexOf(';');
-        if (semi >= 0 && semi < s.length() - 1 && s.substring(semi + 1).trim().length() > 0) {
-            // More than one statement: the second could be anything.
+        List<String> words = new ArrayList<String>();
+        // The words outside literals and comments; null when the text cannot be read
+        // with confidence (an unterminated literal or comment, a second statement).
+        if (sql == null || !words(sql, words) || words.isEmpty()) {
             return false;
         }
-        int end = 0;
-        while (end < s.length() && Character.isLetter(s.charAt(end))) {
-            end++;
+        String first = words.get(0);
+        if ("pragma".equals(first)) {
+            // PRAGMA name, nothing more: "= value", "(value)" and every other name may write.
+            return words.size() == 2 && sql.indexOf('=') < 0 && sql.indexOf('(') < 0
+                    && contains(READ_PRAGMAS, words.get(1));
         }
-        String first = Schema.fold(s.substring(0, end));
-        if ("pragma".equals(first) && s.indexOf('=') >= 0) {
-            // PRAGMA name = value changes the connection or the file.
+        if (!contains(READ_ONLY, first)) {
             return false;
         }
-        boolean allowedFirst = false;
-        for (String allowed : READ_ONLY) {
-            if (allowed.equals(first)) {
-                allowedFirst = true;
-                break;
+        for (String w : words) {
+            if (contains(WRITE_WORDS, w)) {
+                return false;
             }
         }
-        return allowedFirst && !writesInside(s);
+        return true;
+    }
+
+    private static boolean contains(String[] list, String word) {
+        for (String s : list) {
+            if (s.equals(word)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static final String[] WRITE_WORDS = {"insert", "update", "delete", "merge", "upsert", "replace",
         "drop", "alter", "create", "truncate", "grant", "revoke", "call", "exec", "execute", "copy", "attach",
-        "detach", "vacuum", "reindex", "lock", "set", "analyze", "into"};
+        "detach", "vacuum", "reindex", "lock", "set", "analyze", "into", "outfile", "dumpfile", "for", "do",
+        "handler", "load", "prepare", "deallocate"};
 
-    /// Whether a word that writes appears anywhere outside a quoted literal:
-    /// `EXPLAIN ANALYZE DELETE ...` executes the delete on PostgreSQL, and
-    /// `WITH x AS (DELETE ... RETURNING *) SELECT ...` is a write that starts
-    /// with WITH. Over-refusing a read is fine; the console is read-only. The
-    /// transaction is still rolled back, so this is the first of two locks.
-    static boolean writesInside(String sql) {
+    /// Collects the words of `sql` outside quoted literals and comments, folded to lower
+    /// case. Understands `--` line comments, `/* */` block comments and doubled quotes
+    /// inside literals, so a quote inside a comment cannot hide a word. What engines read
+    /// differently is refused rather than guessed at: `#` (a comment on MySQL, an operator
+    /// on PostgreSQL), `$` (dollar quoting on PostgreSQL, an identifier character on
+    /// MySQL) and a backslash (an escape in MySQL literals, a plain character in standard
+    /// SQL) could each make this scanner and the engine disagree on where a literal ends.
+    /// Also refused: an unterminated literal or comment, and a second statement.
+    /// Over-refusing a read is fine; the console is read-only.
+    static boolean words(String sql, List<String> out) {
         int i = 0;
         int n = sql.length();
         while (i < n) {
             char c = sql.charAt(i);
-            if (c == '\'' || c == '"' || c == '`') {
-                int close = sql.indexOf(c, i + 1);
-                i = close < 0 ? n : close + 1;
+            if (c == '#' || c == '$' || c == '\\') {
+                return false;
+            }
+            if (c == '-' && i + 1 < n && sql.charAt(i + 1) == '-') {
+                while (i < n && sql.charAt(i) != '\n') {
+                    i++;
+                }
                 continue;
             }
-            if (Character.isLetter(c)) {
+            if (c == '/' && i + 1 < n && sql.charAt(i + 1) == '*') {
+                int close = sql.indexOf("*/", i + 2);
+                if (close < 0) {
+                    return false;
+                }
+                i = close + 2;
+                continue;
+            }
+            if (c == '\'' || c == '"' || c == '`') {
+                i++;
+                boolean closed = false;
+                while (i < n) {
+                    char d = sql.charAt(i);
+                    if (d == '\\') {
+                        return false;
+                    }
+                    if (d == c) {
+                        if (i + 1 < n && sql.charAt(i + 1) == c) {
+                            i += 2;
+                            continue;
+                        }
+                        closed = true;
+                        i++;
+                        break;
+                    }
+                    i++;
+                }
+                if (!closed) {
+                    return false;
+                }
+                continue;
+            }
+            if (c == ';') {
+                for (int k = i + 1; k < n; k++) {
+                    if (!Character.isWhitespace(sql.charAt(k))) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            if (Character.isLetter(c) || c == '_') {
                 int start = i;
                 while (i < n && (Character.isLetterOrDigit(sql.charAt(i)) || sql.charAt(i) == '_')) {
                     i++;
                 }
-                String word = Schema.fold(sql.substring(start, i));
-                for (String w : WRITE_WORDS) {
-                    if (w.equals(word)) {
-                        return true;
-                    }
-                }
+                out.add(Schema.fold(sql.substring(start, i)));
                 continue;
             }
             i++;
         }
-        return false;
+        return true;
     }
 }

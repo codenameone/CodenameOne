@@ -24,6 +24,7 @@ package com.codename1.dbstudio;
 
 import com.codename1.components.SpanLabel;
 import com.codename1.io.Log;
+import com.codename1.system.Lifecycle;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
@@ -34,7 +35,6 @@ import com.codename1.ui.Label;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
-import com.codename1.ui.layouts.FlowLayout;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,7 +47,7 @@ import java.util.Map;
 /// Every view is built from one `model` answer, asked off the EDT. An assistant drives
 /// the same views over MCP (`DbStudioMcp`); each navigation bumps `shown` so a tool can
 /// wait until what it asked for is on screen.
-public class DbStudio {
+public class DbStudio extends Lifecycle {
     /// The views, in the sidebar's order.
     static final String[] VIEWS = {"summary", "mapping", "er", "findings", "sql"};
     private static final String[] VIEW_TITLES = {"Summary", "ORM mapping", "Schema diagram", "Findings", "SQL console"};
@@ -76,10 +76,14 @@ public class DbStudio {
         return service;
     }
 
+    /// Loads the theme (Lifecycle's `/theme`, compiled from `theme.css`); the model is
+    /// asked for once the form is up.
+    @Override
     public void init(Object context) {
-        // Nothing to initialise before start: the model is asked for once the form is up.
+        super.init(context);
     }
 
+    @Override
     public void start() {
         if (form != null) {
             form.show();
@@ -87,10 +91,16 @@ public class DbStudio {
         }
         form = new Form("DB Studio", new BorderLayout());
         form.getContentPane().setUIID("StudioPane");
+        sidebar.setUIID("StudioSidebar");
         sidebar.setScrollableY(true);
+        center.setUIID("StudioContent");
         Container south = new Container(new BorderLayout());
         south.setUIID("StudioStatusBar");
         south.add(BorderLayout.CENTER, status);
+        Button again = new Button("Reload");
+        again.setUIID("StudioStatusLink");
+        again.addActionListener(e -> reloadAsync(true));
+        south.add(BorderLayout.EAST, again);
         Container main = new Container(new BorderLayout());
         main.add(BorderLayout.NORTH, noteBox);
         main.add(BorderLayout.CENTER, center);
@@ -106,10 +116,12 @@ public class DbStudio {
         }
     }
 
+    @Override
     public void stop() {
         // A desktop tool keeps its state while minimised.
     }
 
+    @Override
     public void destroy() {
         // Nothing to release; the service closes its connection per request.
     }
@@ -209,6 +221,7 @@ public class DbStudio {
         }
         setCenter(c);
         updateStatus();
+        rebuildSidebar();
         shown++;
     }
 
@@ -273,35 +286,38 @@ public class DbStudio {
 
     private void rebuildSidebar() {
         sidebar.removeAll();
-        sidebar.add(new Label("Views", "StudioHeaderCell"));
+        sidebar.add(new Label("DB Studio", "StudioBrand"));
+        sidebar.add(new Label("VIEWS", "StudioSection"));
         for (int k = 0; k < VIEWS.length; k++) {
-            final String v = VIEWS[k];
-            Button b = new Button(VIEW_TITLES[k]);
-            b.addActionListener(e -> go(v, ""));
-            sidebar.add(b);
+            sidebar.add(nav(VIEW_TITLES[k], VIEWS[k], ""));
         }
-        sidebar.add(new Label("Entities", "StudioHeaderCell"));
-        for (Map<String, Object> e : Data.maps(model, "entities")) {
-            final String name = Data.s(e, "name", "");
-            Button b = new Button(Data.simple(name));
-            b.addActionListener(ev -> go("entity", name));
-            sidebar.add(b);
+        List<Map<String, Object>> entities = Data.maps(model, "entities");
+        if (!entities.isEmpty()) {
+            sidebar.add(new Label("ENTITIES", "StudioSection"));
+            for (Map<String, Object> e : entities) {
+                String name = Data.s(e, "name", "");
+                sidebar.add(nav(Data.simple(name), "entity", name));
+            }
         }
-        sidebar.add(new Label("Tables", "StudioHeaderCell"));
-        for (String t : tableNames()) {
-            final String name = t;
-            Button b = new Button(name);
-            b.addActionListener(ev -> go("table", name));
-            sidebar.add(b);
+        List<String> tables = tableNames();
+        if (!tables.isEmpty()) {
+            sidebar.add(new Label("TABLES", "StudioSection"));
+            for (String t : tables) {
+                sidebar.add(nav(t, "table", t));
+            }
         }
-        Container reload = new Container(new FlowLayout());
-        Button again = new Button("Reload");
-        again.addActionListener(e -> reloadAsync(true));
-        reload.add(again);
-        sidebar.add(reload);
         if (form != null) {
             form.revalidate();
         }
+    }
+
+    /// A sidebar row; the one for what is on screen is drawn selected.
+    private Button nav(String title, final String v, final String t) {
+        Button b = new Button(title);
+        boolean on = v.equals(view) && t.equals(target);
+        b.setUIID(on ? "StudioNavOn" : "StudioNav");
+        b.addActionListener(e -> go(v, t));
+        return b;
     }
 
     /// The tables of the compared schema, or of the first engine's plan when nothing

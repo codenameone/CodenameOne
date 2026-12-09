@@ -218,17 +218,28 @@ final class Rules {
             while (path.find()) {
                 fields.add(path.group(1));
             }
+            // One finding a query, and only when no filtered column can lead an index:
+            // "userId = ?1 AND revoked = false" is served by an index on userId alone.
+            List<OrmMappingSnapshot.Field> unindexed = new ArrayList<OrmMappingSnapshot.Field>();
+            boolean served = false;
             for (String field : fields) {
                 OrmMappingSnapshot.Field f = field(e, field);
                 if (f == null || table == null) {
                     continue;
                 }
-                if (!table.leadingIndexOn(f.columnName)) {
-                    add(out, "PERF-QUERY-UNINDEXED", "query:" + q.repository + "." + q.method,
-                            simple(q.repository) + "." + q.method + " filters on " + e.tableName + "." + f.columnName
-                                    + ", which no index starts with",
-                            "Add @Index(fields = \"" + f.fieldName + "\") to @Entity on " + simple(e.binaryName) + ".");
+                if (table.leadingIndexOn(f.columnName)
+                        || !table.primaryKey.isEmpty() && table.primaryKey.get(0).equalsIgnoreCase(f.columnName)) {
+                    served = true;
+                } else {
+                    unindexed.add(f);
                 }
+            }
+            if (!served && !unindexed.isEmpty()) {
+                OrmMappingSnapshot.Field f = unindexed.get(0);
+                add(out, "PERF-QUERY-UNINDEXED", "query:" + q.repository + "." + q.method,
+                        simple(q.repository) + "." + q.method + " filters on " + e.tableName + "." + f.columnName
+                                + ", which no index starts with",
+                        "Add @Index(fields = \"" + f.fieldName + "\") to @Entity on " + simple(e.binaryName) + ".");
             }
         }
     }
@@ -259,20 +270,25 @@ final class Rules {
     private static final Map<Engine, Set<String>> RESERVED = new HashMap<Engine, Set<String>>();
 
     static {
+        // Words reserved on every engine here: the intersection of the engines' own reserved
+        // word lists, not merely SQL keywords. A word only some reserve goes on their lines;
+        // listing a non-reserved keyword (MySQL's STATUS, PostgreSQL's KEY) is a false finding.
         String common = "all and as asc between by case check column constraint create cross current_date current_time "
-                + "current_timestamp default delete desc distinct drop else end exists false foreign from full grant group "
-                + "having in index inner insert intersect into is join key left like not null on or order outer primary "
-                + "references right select set table then to true union unique update user using values when where with";
-        RESERVED.put(Engine.SQLITE, words(common + " abort action autoincrement glob limit offset pragma regexp replace rowid"));
-        RESERVED.put(Engine.POSTGRESQL, words(common + " analyse analyze array do limit offset only placing returning session_user symmetric window"));
-        RESERVED.put(Engine.MYSQL, words(common + " condition div dual interval limit maxvalue mod range read rank row rows schema"
-                + " separator signal sql status usage window"));
+                + "current_timestamp default delete desc distinct drop else exists foreign from grant group "
+                + "having in inner insert intersect into is join left like not null on or order outer primary "
+                + "references right select set table then to union unique update using values when where with";
+        RESERVED.put(Engine.SQLITE, words(common + " abort autoincrement end false full glob index key limit natural"
+                + " offset pragma regexp replace rowid true"));
+        RESERVED.put(Engine.POSTGRESQL, words(common + " analyse analyze array do end false full limit offset only"
+                + " placing returning session_user symmetric true user window"));
+        RESERVED.put(Engine.MYSQL, words(common + " condition div dual false index interval key limit maxvalue mod range"
+                + " read rank row rows schema separator signal sql true usage window"));
         RESERVED.put(Engine.MARIADB, RESERVED.get(Engine.MYSQL));
-        RESERVED.put(Engine.SQLSERVER, words(common + " backup browse file identity open percent plan public rule save schema session_user"
-                + " size statistics top tran transaction trigger view"));
-        RESERVED.put(Engine.ORACLE, words(common + " access audit comment compress date file level lock long mode number offline"
-                + " online option raw resource row rowid rownum rows session share size start successful synonym sysdate uid"
-                + " validate view"));
+        RESERVED.put(Engine.SQLSERVER, words(common + " backup browse end file full identity index key open percent plan"
+                + " public rule save schema session_user statistics top tran transaction trigger user view"));
+        RESERVED.put(Engine.ORACLE, words(common + " access audit comment compress date file index level lock long mode"
+                + " number offline online option raw resource row rowid rownum rows session share size start successful"
+                + " synonym sysdate uid user validate view"));
     }
 
     private static Set<String> words(String s) {
@@ -331,12 +347,60 @@ final class Rules {
                     }
                 }
                 if (f.collation != null && f.collation.length() > 0 && engines.size() > 1) {
-                    add(out, "XDB-COLLATION", subject, "collation " + f.collation + " exists on one engine family only",
-                            "Collation names differ per engine; keep the default unless the database is fixed.");
+                    List<Engine> missing = collationMissing(engines, f.collation);
+                    if (!missing.isEmpty()) {
+                        add(out, "XDB-COLLATION", subject, "collation " + f.collation + " does not exist on "
+                                + names(missing), "Collation names differ per engine; keep the default unless the"
+                                + " database is fixed.", missing.toArray(new Engine[0]));
+                    }
                 }
             }
         }
         requiredCycles(in, out);
+    }
+
+    /// The targeted engines a collation name is not valid on, from its naming family:
+    /// `utf8mb4_*`/`latin1_*` are MySQL and MariaDB, `SQL_*` and `*_CI_AS`-style names SQL
+    /// Server, `BINARY`/`NOCASE`/`RTRIM` SQLite, `BINARY_CI`/`*_CI`/`*_AI` Oracle, and
+    /// `C`, `POSIX` and ICU or libc locales (`en_US`, `und-x-icu`) PostgreSQL. An unknown
+    /// name is valid nowhere it can be checked, so every engine is listed.
+    static List<Engine> collationMissing(List<Engine> engines, String collation) {
+        String c = Schema.fold(collation);
+        Set<Engine> valid = new HashSet<Engine>();
+        if (c.startsWith("utf8") || c.startsWith("latin1_") || c.startsWith("ascii_") || c.startsWith("binary")
+                && !"binary".equals(c) && !c.startsWith("binary_")) {
+            valid.add(Engine.MYSQL);
+            valid.add(Engine.MARIADB);
+        }
+        if (c.startsWith("sql_") || c.matches("[a-z0-9]+(_[a-z0-9]+)*_(ci|cs)_(as|ai)(_.*)?")) {
+            valid.add(Engine.SQLSERVER);
+        }
+        if ("binary".equals(c) || "nocase".equals(c) || "rtrim".equals(c)) {
+            valid.add(Engine.SQLITE);
+        }
+        if (c.startsWith("binary_") || c.endsWith("_ci") && !c.startsWith("utf8") && !c.startsWith("latin1")
+                || c.endsWith("_ai") && !c.contains("_ci_") && !c.contains("_cs_")) {
+            valid.add(Engine.ORACLE);
+        }
+        if ("c".equals(c) || "posix".equals(c) || "ucs_basic".equals(c) || c.contains("-x-icu")
+                || c.matches("[a-z]{2}_[a-z]{2}(\\.utf-?8)?")) {
+            valid.add(Engine.POSTGRESQL);
+        }
+        List<Engine> out = new ArrayList<Engine>();
+        for (Engine e : engines) {
+            if (!valid.contains(e)) {
+                out.add(e);
+            }
+        }
+        return out;
+    }
+
+    private static String names(List<Engine> engines) {
+        StringBuilder b = new StringBuilder();
+        for (Engine e : engines) {
+            b.append(b.length() == 0 ? "" : ", ").append(e.key);
+        }
+        return b.toString();
     }
 
     private static String firstToken(String type) {
@@ -420,9 +484,12 @@ final class Rules {
                 bytes += 8;
             }
         }
-        if (bytes > engine.indexKeyBytes) {
+        // SQL Server's 900 bytes binds the clustered key, which the primary key is by
+        // default; a nonclustered index or unique constraint may take 1700 (2016 and later).
+        int limit = engine == Engine.SQLSERVER && !"primary key".equals(what) ? 1700 : engine.indexKeyBytes;
+        if (bytes > limit) {
             add(out, "XDB-INDEX-KEY-SIZE", "table:" + t.name, t.name + " " + what + " needs up to " + bytes
-                    + " bytes; " + engine.key + " allows " + engine.indexKeyBytes,
+                    + " bytes; " + engine.key + " allows " + limit,
                     "Index fewer or shorter text columns (@Column(length)).", engine);
         }
     }

@@ -46,12 +46,19 @@ final class LocalModelService implements ModelService {
         phase.set("Analysing " + this.root);
     }
 
+    /// Model requests are serialised; a SQL statement is not, so a slow query (bounded by
+    /// the analyzer's timeout) never holds up the views or the other tools.
     @Override
-    public synchronized String ask(String request) {
-        try {
+    public String ask(String request) {
+        if (DbModelSession.isStatement(request)) {
             return session.ask(request);
-        } finally {
-            phase.set(null);
+        }
+        synchronized (this) {
+            try {
+                return session.ask(request);
+            } finally {
+                phase.set(null);
+            }
         }
     }
 

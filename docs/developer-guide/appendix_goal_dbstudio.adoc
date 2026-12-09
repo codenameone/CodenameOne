@@ -20,7 +20,7 @@ Each finding prints on one line: a rule ID, what it's about and a message, follo
 The rules fall into four groups:
 
 * `ORM-*`: what the Codename One ORM doesn't support or handles differently from JPA, such as an eager collection loaded with every row.
-* `MAP-*`: gaps between the mapping and a real schema, such as a column the entity reads that the table lacks, or a type or nullability that disagrees. These need a database or migration scripts to compare with.
+* `MAP-*`: gaps between the mapping and a real schema, such as a column the entity reads that the table lacks, or a type or a NOT NULL that disagrees. These need a database or migration scripts to compare with.
 * `PERF-*`: performance traps, such as a foreign key with no index or a repository query that filters on a column nothing indexes.
 * `XDB-*`: differences between engines, such as Oracle storing an empty string as null, identifiers longer than an engine allows, or a word one engine reserves.
 
@@ -35,13 +35,33 @@ include::../demos/common/src/main/snippets/developer-guide/appendix-goal-dbstudi
 
 Without a database URL the studio shows the tables the ORM would create on each engine. With one it compares the mapping with the real schema. The goal resolves the engine's JDBC driver from the URL when it runs, and reads the password from the `CN1_DB_PASSWORD` environment variable; the password never appears on the command line or in a file.
 
-The studio's views:
+The pictures below show a small shop's six entities next to a SQLite database that has drifted from them.
 
-* *Summary*: the counts of errors, warnings and notes, a chart of findings by group, and a grid of every entity against every engine colored by its worst finding.
-* *ORM mapping*: each entity beside the table it maps to, colored by its worst finding, with dashed arrows for the relations between entities.
-* *Schema diagram*: the tables and their foreign keys, laid out in layers. Opening a table narrows it to that table and its neighbors.
-* *Findings*: the list, filtered by severity, group or rule, each with a hint on how to fix it.
-* *SQL console*: runs a read-only statement, or shows the engine's plan for it. Statements that write are refused before they reach the database, and every statement runs in a transaction that's rolled back.
+The *Summary* counts the errors, warnings and notes, charts the findings by group, and puts every entity against every engine, colored by the worst finding that applies there.
+
+image::img/db-studio-summary.png[The Summary view with finding counts and the entity by engine grid,scaledwidth=90%]
+
+The *ORM mapping* puts each entity beside the table it maps to, colored by its worst finding.
+
+image::img/db-studio-mapping.png[The ORM mapping view with each entity beside its table,scaledwidth=90%]
+
+The *Schema diagram* draws the tables with their columns and keys, and the foreign keys as arrows, laid out in layers. Opening a table narrows it to that table and its neighbors.
+
+image::img/db-studio-er.png[The schema diagram of the shop tables and their foreign keys,scaledwidth=90%]
+
+The *Findings* list filters by severity or group. Each finding carries a hint on how to fix it and a link to the entity or the table.
+
+image::img/db-studio-findings.png[The Findings view listing errors and warnings with fix hints,scaledwidth=90%]
+
+An entity's page lists its fields and relations as the build reads them, and the findings about it. A table's page lists its columns, keys and indexes and, with a database connected, its first rows.
+
+image::img/db-studio-entity.png[The page of the Order entity with its fields and findings,scaledwidth=90%]
+
+image::img/db-studio-table.png[The page of the Product table with its columns and first rows,scaledwidth=90%]
+
+The *SQL console* runs a read-only statement, or shows the engine's plan for it. A statement that writes is refused before it reaches the database. The connection itself is read only, every statement runs in a transaction that's rolled back, and a statement that runs longer than 30 seconds is canceled.
+
+image::img/db-studio-sql.png[The SQL console showing the result of a grouped query,scaledwidth=90%]
 
 Double click a box in a diagram to open the entity or the table.
 
@@ -53,6 +73,10 @@ The studio serves Codename One's built-in MCP tools on port 8768, or on a free p
 * `db_model`: queries the model without changing the screen.
 * `db_query` and `db_explain`: read-only SQL and query plans.
 * `db_show`, `db_annotate`, `db_reload` and `db_state`: put a view on screen with an explanation, and read what's shown.
+
+Here an assistant has opened the schema diagram on the table a finding is about and explained the fix above it:
+
+image::img/db-studio-note.png[The schema diagram narrowed to one table with an assistant explanation above it,scaledwidth=90%]
 
 ==== Gradle
 

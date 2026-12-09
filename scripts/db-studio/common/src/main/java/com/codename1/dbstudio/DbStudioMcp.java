@@ -56,7 +56,6 @@ final class DbStudioMcp {
     }
 
     void register() {
-        MCP.getServer().setServerInfo("codename-one-db-studio", "8.0-SNAPSHOT");
         MCP.addTool(new Tool("db_findings",
                 "The deterministic findings about the project's ORM mapping and schema, sorted by severity, rule "
                         + "and subject: the same list mvn cn1:db-check prints. Each has rule (a stable id such as "
@@ -199,7 +198,12 @@ final class DbStudioMcp {
         return service.ask(kind + " " + statement);
     }
 
+    /// The MCP server answers on its own reader thread; reload waits for the EDT, so a
+    /// handler that was somehow called on the EDT must not run it there.
     private void reloadAndRedraw() {
+        if (Display.getInstance().isEdt()) {
+            throw new IllegalStateException("db_reload cannot run on the EDT");
+        }
         app.reload(true);
         onEdt(new Runnable() {
             @Override

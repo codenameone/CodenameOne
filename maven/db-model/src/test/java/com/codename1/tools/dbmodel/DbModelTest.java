@@ -43,6 +43,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -271,5 +272,34 @@ class DbModelTest {
         assertFalse(SchemaReader.isReadOnly("delete from t"));
         assertFalse(SchemaReader.isReadOnly("select 1; drop table t"));
         assertFalse(SchemaReader.isReadOnly("pragma foreign_keys = off"));
+        // The red team's bypasses: a quote inside a comment, a backslash escape, a
+        // function-style or writing PRAGMA, locking reads, MySQL file writes.
+        assertFalse(SchemaReader.isReadOnly("SELECT 1 #'\nINTO OUTFILE '/tmp/x'"));
+        assertFalse(SchemaReader.isReadOnly("SELECT 'a\\'' INTO OUTFILE '/tmp/x'"));
+        assertFalse(SchemaReader.isReadOnly("EXPLAIN --'\nANALYZE DELETE FROM t --'"));
+        assertFalse(SchemaReader.isReadOnly("select 'a\\' ; delete from t; --'"));
+        assertFalse(SchemaReader.isReadOnly("select $q$ x $q$; delete from t"));
+        assertFalse(SchemaReader.isReadOnly("PRAGMA user_version(5)"));
+        assertFalse(SchemaReader.isReadOnly("PRAGMA incremental_vacuum"));
+        assertFalse(SchemaReader.isReadOnly("PRAGMA optimize"));
+        assertFalse(SchemaReader.isReadOnly("select * from t for update"));
+        assertFalse(SchemaReader.isReadOnly("select * from t /* unterminated"));
+        assertTrue(SchemaReader.isReadOnly("PRAGMA table_info"));
+        assertTrue(SchemaReader.isReadOnly("select 1 -- a comment with 'a quote\n"));
+        assertTrue(SchemaReader.isReadOnly("select 'it''s' /* delete */ from t"));
+        assertTrue(SchemaReader.isReadOnly("select ';' from t"));
+    }
+
+    @Test
+    void consoleConnectionIsReadOnly() throws Exception {
+        java.io.File db = java.io.File.createTempFile("readonly", ".db");
+        try (java.sql.Connection c = java.sql.DriverManager.getConnection("jdbc:sqlite:" + db);
+             java.sql.Statement s = c.createStatement()) {
+            s.execute("CREATE TABLE t (id INTEGER)");
+        }
+        DbModelCLI.Options o = DbModelCLI.parse(new String[]{"--url", "jdbc:sqlite:" + db});
+        try (java.sql.Connection c = DbModelCLI.connect(o); java.sql.Statement s = c.createStatement()) {
+            assertThrows(java.sql.SQLException.class, () -> s.execute("INSERT INTO t VALUES (1)"));
+        }
     }
 }

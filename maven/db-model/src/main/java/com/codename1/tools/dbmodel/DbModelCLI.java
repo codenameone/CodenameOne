@@ -180,11 +180,6 @@ public final class DbModelCLI {
             }
             actualEngine = Engine.forUrl(o.url);
             try (Connection c = connect(o)) {
-                try {
-                    c.setReadOnly(true);
-                } catch (SQLException notAfterOpening) {
-                    // SQLite takes it only when opening; the reader only reads either way.
-                }
                 actual = SchemaReader.read(c, actualEngine);
             }
         } else if ("migrations".equals(compare)) {
@@ -194,8 +189,28 @@ public final class DbModelCLI {
         return new DbModel(project, engines, actual, actualEngine, problems);
     }
 
+    /// A read-only connection. The engine enforces it, which is what stops a SELECT of a
+    /// function with side effects (nextval, GET_LOCK, lo_unlink) that no word list can
+    /// see: SQLite opens the file read-only, the others put the session in read-only mode.
     static Connection connect(Options o) throws SQLException, IOException {
+        Connection c = open(o);
+        try {
+            if (Engine.forUrl(o.url) != Engine.SQLITE) {
+                c.setReadOnly(true);
+            }
+        } catch (SQLException e) {
+            c.close();
+            throw e;
+        }
+        return c;
+    }
+
+    private static Connection open(Options o) throws SQLException, IOException {
         Properties props = new Properties();
+        if (Engine.forUrl(o.url) == Engine.SQLITE) {
+            // sqlite-jdbc's SQLITE_OPEN_READONLY; setReadOnly after opening is refused.
+            props.setProperty("open_mode", "1");
+        }
         if (o.user != null) {
             props.setProperty("user", o.user);
         }

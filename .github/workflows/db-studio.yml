@@ -23,6 +23,10 @@ on:
       - '!scripts/db-studio/**/*.md'
       - 'maven/db-model/**'
       - 'maven/codenameone-maven-plugin/src/main/java/com/codename1/maven/OpenDbStudioMojo.java'
+      - 'maven/codenameone-maven-plugin/src/main/java/com/codename1/maven/DbCheckMojo.java'
+      - 'maven/build-engine/src/main/java/com/codename1/maven/DbStudioSupport.java'
+      - 'maven/build-engine/src/main/java/com/codename1/maven/DesktopTool.java'
+      - 'maven/codenameone-gradle-plugin/src/main/java/com/codename1/gradle/ToolSupport.java'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
