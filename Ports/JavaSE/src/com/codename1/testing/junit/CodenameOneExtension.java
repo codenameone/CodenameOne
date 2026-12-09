@@ -23,6 +23,7 @@
 package com.codename1.testing.junit;
 
 import com.codename1.impl.javase.JavaSEPort;
+import com.codename1.ui.Accessor;
 import com.codename1.ui.CN;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
@@ -245,6 +246,18 @@ public class CodenameOneExtension
     }
 
     /**
+     * The port Display runs on. {@code JavaSEPort.instance} is whichever port
+     * was constructed last, and the javase module's own tests construct
+     * several for unit checks, so @LargerText and @Orientation were applied
+     * to a port Display never read (the full module run failed both tests;
+     * either alone passed).
+     */
+    private static JavaSEPort displayPort() {
+        Object impl = Accessor.getDisplayImplementation();
+        return impl instanceof JavaSEPort ? (JavaSEPort) impl : null;
+    }
+
+    /**
      * Applies the resolved theming / accessibility / orientation / RTL /
      * dark-mode configuration on the Codename One EDT, then triggers one
      * theme refresh so the live form picks up every change in a single pass.
@@ -277,13 +290,13 @@ public class CodenameOneExtension
                         Display.getInstance().setDarkMode(cfg.darkMode);
                     }
                     if (cfg.largerTextScale != null) {
-                        JavaSEPort port = JavaSEPort.instance;
+                        JavaSEPort port = displayPort();
                         if (port != null) {
                             port.setSimulatorLargerTextScale(cfg.largerTextScale.floatValue());
                         }
                     }
                     if (cfg.orientationPortrait != null) {
-                        JavaSEPort port = JavaSEPort.instance;
+                        JavaSEPort port = displayPort();
                         if (port != null) {
                             port.setSimulatorPortrait(cfg.orientationPortrait.booleanValue());
                         }
