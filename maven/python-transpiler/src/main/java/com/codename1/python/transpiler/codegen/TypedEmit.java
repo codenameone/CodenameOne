@@ -854,13 +854,23 @@ final class TypedEmit {
         // entry into a hot caller: one call (the twin's) per call, not two
         // through a frame sized for the whole body.
         String full = typed.get(f) + "$s";
+        // The entry reaches the full body through a one-line forwarder in a
+        // nested class of its own. ParparVM writes one C file per class, so
+        // clang cannot inline the forwarder -- nor the full body behind it --
+        // into the entry: inlined, the whole slow path made the entry save and
+        // restore six callee-saved register pairs on every call, fast path
+        // included (Bounce). The extra call is paid on the bail path only.
+        String fwd = typed.get(f) + "$S";
+        slow.append("    static final class ").append(fwd).append(" {\n        static ").append(retJ(f))
+                .append(" s(").append(jt(f.params[0])).append(" a) {\n            ")
+                .append("return ").append(full).append("(a);\n        }\n    }\n");
         if (bool) {
             b.append("        int q = ").append(name).append('(').append(self)
-                    .append(");\n        return q >= 0 ? q != 0 : ").append(full).append('(').append(self)
+                    .append(");\n        return q >= 0 ? q != 0 : ").append(fwd).append(".s(").append(self)
                     .append(");\n    }\n    static ");
         } else {
             b.append("        if (").append(name).append('(').append(self).append(") < 0) {\n            ")
-                    .append(full).append('(').append(self).append(");\n        }\n        return Py.NONE;\n    }\n")
+                    .append(fwd).append(".s(").append(self).append(");\n        }\n        return Py.NONE;\n    }\n")
                     .append("    static ");
         }
         b.append(retJ(f)).append(' ').append(full).append('(').append(jt(f.params[0])).append(' ').append(self).append(") {\n");
