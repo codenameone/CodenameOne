@@ -1,0 +1,27 @@
+{
+ "pr": 6419,
+ "rebaseline": {
+  "linux-arm64@neoverse-v3": {
+   "translator": {
+    "all": {
+     "from": {
+      "memory": 0.417,
+      "time": 0.739,
+      "tolerance": {
+       "memory": 0.35,
+       "time": 0.35
+      }
+     },
+     "memory": 0.764,
+     "reason": "Runner-model recalibration, not this PR's code: this PR changes nothing under vm/. Every linux-arm64 Neoverse-V3 run measures the self-hosted translator at RAM 0.75-0.76x whatever the branch (#6417 0.76 and 0.76, tells-shared-engine 0.75, this PR 0.76), while Neoverse-N2 runners of the same branches measure 0.45-0.48x. The V3 row's 0.417 is a single run from 2026-10-30, below every V3 measurement since.",
+     "runs": 1,
+     "time": 0.739,
+     "tolerance": {
+      "memory": 0.35,
+      "time": 0.35
+     }
+    }
+   }
+  }
+ }
+}
