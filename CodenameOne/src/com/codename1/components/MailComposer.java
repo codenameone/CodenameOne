@@ -65,7 +65,9 @@ import java.util.List;
 /// void compose(Form form, MessagingAccount account, Conversation thread) {
 ///     MailComposer composer = new MailComposer();
 ///     composer.addSendListener(e -> account.send(thread, composer.getDraft()));
-///     composer.addAttachListener(e -> pickFile(composer));
+///     composer.addAttachListener(e -> {
+///         // let the user pick a file, then composer.addAttachment(...)
+///     });
 ///     form.add(BorderLayout.CENTER, composer);
 /// }
 /// ```
@@ -491,7 +493,7 @@ public class MailComposer extends Container {
         } catch (IllegalArgumentException err) {
             return null;
         }
-        return a != null && Address.isValid(a.getSpec()) ? a : null;
+        return Address.isValid(a.getSpec()) ? a : null;
     }
 
     /// A chip input for addresses: suggestions from the address book, and

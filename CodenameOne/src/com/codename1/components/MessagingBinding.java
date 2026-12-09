@@ -217,17 +217,24 @@ public final class MessagingBinding {
         }
     }
 
+    private static final class CopyText implements ActionListener {
+        private final String text;
+
+        CopyText(String text) {
+            this.text = text;
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+            Display.getInstance().copyToClipboard(text);
+        }
+    }
+
     Command[] commandsFor(final ChatEntry entry) {
         List<Command> out = new ArrayList<Command>();
         final String text = entry.getText();
         if (text != null && text.length() > 0) {
-            out.add(Command.createMaterial("Copy", FontImage.MATERIAL_CONTENT_COPY,
-                    new ActionListener() {
-                        @Override
-                        public void actionPerformed(ActionEvent evt) {
-                            Display.getInstance().copyToClipboard(text);
-                        }
-                    }));
+            out.add(Command.createMaterial("Copy", FontImage.MATERIAL_CONTENT_COPY, new CopyText(text)));
         }
         // A message not yet on the service has nothing to react to or delete.
         if (!(entry instanceof ConversationMessage) || !bound

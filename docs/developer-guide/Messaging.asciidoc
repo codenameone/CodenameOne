@@ -69,8 +69,8 @@ attached with `addReplyListener`; `getReplyKind()` says which was pressed.
 `forward(message)` a reply that quotes the original and threads with it.
 Each recipient is a chip: an address typed, pasted or picked from the
 suggestions that `setAddressBook(people)` supplies becomes a chip with the
-person's name, and one that is not a valid address is marked so the user
-can fix it. Attachments are chips too; the attach button calls the
+person's name, and an invalid address is marked so the user
+can fix it. Attachments are chips too; the paperclip button calls the
 listener from `addAttachListener`, which picks the file. `getDraft()` gives
 the `Draft` to send.
 

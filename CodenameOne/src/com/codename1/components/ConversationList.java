@@ -361,14 +361,26 @@ public class ConversationList extends Container {
         FontImage.setMaterialIcon(read, FontImage.MATERIAL_MARK_EMAIL_READ);
         read.setTextPosition(Component.BOTTOM);
         final SwipeableContainer swipe = new SwipeableContainer(null, read, row);
-        read.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent evt) {
-                swipe.close();
-                bound.markRead(c, null);
-            }
-        });
+        read.addActionListener(new MarkRead(swipe, bound, c));
         return swipe;
+    }
+
+    private static final class MarkRead implements ActionListener {
+        private final SwipeableContainer swipe;
+        private final MessagingAccount account;
+        private final Conversation conversation;
+
+        MarkRead(SwipeableContainer swipe, MessagingAccount account, Conversation conversation) {
+            this.swipe = swipe;
+            this.account = account;
+            this.conversation = conversation;
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+            swipe.close();
+            account.markRead(conversation, null);
+        }
     }
 
     /// Makes `c` the selection and notifies the selection listeners.
