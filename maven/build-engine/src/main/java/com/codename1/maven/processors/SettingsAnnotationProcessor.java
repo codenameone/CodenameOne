@@ -47,8 +47,9 @@ import java.util.Set;
 /// For every class annotated `@PreferenceGroup` it generates
 /// `<SimpleName>Cn1Settings` beside it, whose static `register()` creates one
 /// `com.codename1.settings.Setting` per `@Preference` field and
-/// `@PreferenceAction` method, loads each field from `Preferences`, and writes
-/// the field back on every change -- plain field assignments and method calls,
+/// `@PreferenceAction` method, loads each field from `Preferences` once the
+/// display is initialized (`Display.callWhenInitialized`), and writes the field
+/// back on every change -- plain field assignments and method calls,
 /// no reflection. A single `cn1app.SettingsBootstrap` calls every `register()`;
 /// the per-build application stub instantiates it before `Display.init` (see
 /// `Executor.annotationFrameworksInstallSource`) and the JavaSE port finds it
@@ -430,10 +431,17 @@ public final class SettingsAnnotationProcessor extends AbstractAnnotationProcess
                     .append(" == null ? names[0] : ").append(ref).append(".name(), names, null);\n");
             read = "constants[s.getSelectedIndex()]";
         }
-        sb.append("            ").append(ref).append(" = ").append(read).append(";\n");
-        sb.append("            s.addChangeListener(new ").append(S).append("SettingListener() {\n");
-        sb.append("                public void settingChanged(").append(S).append("Setting changed) {\n");
+        // Loading reads Preferences, which needs storage, and the bootstrap runs
+        // before Display.init on a device. Read earlier, Preferences would cache an
+        // empty table and save it over the user's file on its next write.
+        sb.append("            com.codename1.ui.Display.callWhenInitialized(new Runnable() {\n");
+        sb.append("                public void run() {\n");
         sb.append("                    ").append(ref).append(" = ").append(read).append(";\n");
+        sb.append("                    s.addChangeListener(new ").append(S).append("SettingListener() {\n");
+        sb.append("                        public void settingChanged(").append(S).append("Setting changed) {\n");
+        sb.append("                            ").append(ref).append(" = ").append(read).append(";\n");
+        sb.append("                        }\n");
+        sb.append("                    });\n");
         sb.append("                }\n");
         sb.append("            });\n");
     }

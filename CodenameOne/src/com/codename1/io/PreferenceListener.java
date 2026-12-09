@@ -34,8 +34,10 @@ public interface PreferenceListener {
     ///
     /// - `pref`: The preference key
     ///
-    /// - `priorValue`: The value prior to the change
+    /// - `priorValue`: The value prior to the change, as it was stored (a `String`,
+    ///   `Integer`, `Long`, `Double`, `Float` or `Boolean`), or null when there was none
     ///
-    /// - `revisedValue`: The new value, which is guaranteed to be different from priorValue
+    /// - `revisedValue`: The new value in the same form, or null when the key was
+    ///   deleted; guaranteed to be different from priorValue
     void preferenceChanged(String pref, Object priorValue, Object revisedValue);
 }

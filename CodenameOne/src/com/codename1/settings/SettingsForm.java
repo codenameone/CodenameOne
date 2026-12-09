@@ -39,6 +39,7 @@ import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.plaf.Style;
 import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.spinner.Picker;
 
@@ -53,8 +54,8 @@ import java.util.List;
 /// `SettingsTitle`, `SettingsDescription` and `SettingsRow` when the theme
 /// defines them, and with the theme's list text styles otherwise.
 ///
-/// An application rarely needs this class directly; it is public so a screen
-/// can be subclassed or embedded in a tab.
+/// An application rarely needs this class directly; it is public so the screen
+/// can be shown from a custom command or filtered from code.
 public class SettingsForm extends Form {
     private final Form previous;
     private final Container list;
@@ -75,6 +76,8 @@ public class SettingsForm extends Form {
         add(BorderLayout.CENTER, list);
         if (getToolbar() == null) {
             setToolbar(new Toolbar());
+            // A toolbar installed after the constructor starts out without the title.
+            setTitle(Settings.getTitle());
         }
         if (previous != null) {
             getToolbar().setBackCommand(new Command("") {
@@ -231,7 +234,13 @@ public class SettingsForm extends Form {
             text.add(d);
         }
         Container row = new Container(new BorderLayout());
-        row.setUIID(uiid("SettingsRow", "Container"));
+        String rowUiid = uiid("SettingsRow", "Container");
+        row.setUIID(rowUiid);
+        if (!"SettingsRow".equals(rowUiid)) {
+            // No theme styles the rows: keep controls off the screen edge.
+            row.getAllStyles().setPaddingUnit(Style.UNIT_TYPE_DIPS);
+            row.getAllStyles().setPadding(0, 0, 1, 2);
+        }
         row.add(BorderLayout.CENTER, text);
         if (control != null) {
             row.add(title == null ? BorderLayout.CENTER : BorderLayout.EAST, control);
@@ -239,17 +248,9 @@ public class SettingsForm extends Form {
         return row;
     }
 
-    /// The row for one setting. Override to give a custom `Setting` subclass a
-    /// control of its own.
-    ///
-    /// #### Parameters
-    ///
-    /// - `s`: the setting
-    ///
-    /// #### Returns
-    ///
-    /// the row
-    protected Component row(Setting s) {
+    /// The row for one setting. Private because the constructor builds the
+    /// rows: an override would run before the subclass is constructed.
+    private Component row(Setting s) {
         String description = s.getDescription();
         if (s.isRequiresRestart()) {
             description = description == null || description.length() == 0

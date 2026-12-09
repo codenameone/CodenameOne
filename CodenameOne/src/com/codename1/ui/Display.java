@@ -538,6 +538,10 @@ public final class Display extends CN1Constants {
         }
     }
 
+    /// Work waiting for `#init(Object)`, see `#callWhenInitialized(Runnable)`.
+    /// Start-up is single threaded until then, so it needs no lock.
+    private static ArrayList<Runnable> whenInitialized;
+
     public static void init(Object m) {
         boolean startNewGeneration;
         synchronized (lock) {
@@ -686,8 +690,54 @@ public final class Display extends CN1Constants {
             com.codename1.hardware.Hardware.install(impl.getHardware());
             com.codename1.realtime.Realtime.install(impl.getRealtime());
             INSTANCE.setCommandBehavior(commandBehaviour);
+            runWhenInitialized();
         } else {
             impl.confirmControlView();
+        }
+    }
+
+    /// Runs `r` once the display is initialized: at once when it already is,
+    /// otherwise at the end of `#init(Object)`, on the thread that calls it and
+    /// before it returns -- so before the application's own `init` and `start`.
+    ///
+    /// The builders install the generated framework bootstraps before
+    /// `Display.init`, where storage and the implementation do not exist yet. A
+    /// bootstrap that needs them -- the settings bootstrap loads every
+    /// `@Preference` field from `com.codename1.io.Preferences` -- defers that work
+    /// through here. Reading `Preferences` earlier is not merely an error: with no
+    /// implementation every storage entry reads as absent, so it caches an empty
+    /// table, and its next write saves that table over the user's real file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: the work to run
+    public static void callWhenInitialized(Runnable r) {
+        if (r == null) {
+            throw new NullPointerException();
+        }
+        if (isInitialized()) {
+            r.run();
+            return;
+        }
+        if (whenInitialized == null) {
+            whenInitialized = new ArrayList<Runnable>();
+        }
+        whenInitialized.add(r);
+    }
+
+    private static void runWhenInitialized() {
+        ArrayList<Runnable> pending = whenInitialized;
+        whenInitialized = null;
+        if (pending == null) {
+            return;
+        }
+        for (int i = 0; i < pending.size(); i++) {
+            try {
+                pending.get(i).run();
+            } catch (RuntimeException e) {
+                // One failing bootstrap must not stop the others or the start-up.
+                Log.e(e);
+            }
         }
     }
 

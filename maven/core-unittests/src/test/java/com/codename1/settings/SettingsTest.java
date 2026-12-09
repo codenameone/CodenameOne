@@ -201,6 +201,16 @@ class SettingsTest extends UITestBase {
     }
 
     @EdtTest
+    void deferredWorkRunsAtOnceWhenTheDisplayIsUp() {
+        // The generated registrations load their fields through this hook; the
+        // display is initialized here, so it must not queue the work for an init
+        // that already happened.
+        final boolean[] ran = new boolean[1];
+        com.codename1.ui.Display.callWhenInitialized(() -> ran[0] = true);
+        assertTrue(ran[0]);
+    }
+
+    @EdtTest
     void theCommandCarriesTheSettingsRole() {
         Command c = Settings.createCommand();
         assertEquals(Command.DESKTOP_ROLE_SETTINGS, c.getDesktopRole());

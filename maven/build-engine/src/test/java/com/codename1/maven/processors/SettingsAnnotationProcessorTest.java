@@ -123,15 +123,31 @@ public class SettingsAnnotationProcessorTest {
     }
 
     @Test
-    public void theGeneratedCodeLoadsAndTracksTheField() throws Exception {
+    public void registeringBeforeDisplayInitTouchesNoStorage() throws Exception {
         File classes = compile(PREFS);
         ProcessorContext ctx = run(classes, null);
         assertFalse(String.valueOf(ctx.getErrors()), ctx.hasErrors());
-        // The generated class resolves against the annotated one and core.
+        assertContains(groupSource(classes, null), "com.codename1.ui.Display.callWhenInitialized(new Runnable()");
+        // The builders run the bootstrap before Display.init. Here no display is
+        // initialized at all: register() must add the settings and leave the
+        // fields alone, since loading them would read Preferences without storage.
         URLClassLoader loader = new URLClassLoader(new URL[] {classes.toURI().toURL()},
                 getClass().getClassLoader());
-        Class<?> gen = Class.forName("com.example.DisplayPrefsCn1Settings", false, loader);
-        assertEquals("register", gen.getMethod("register").getName());
+        Class<?> owner = Class.forName("com.example.DisplayPrefs", true, loader);
+        Class<?> gen = Class.forName("com.example.DisplayPrefsCn1Settings", true, loader);
+        assertFalse(com.codename1.ui.Display.isInitialized());
+        gen.getMethod("register").invoke(null);
+        assertEquals(14, owner.getField("fontSize").getInt(null));
+        com.codename1.settings.Setting size = com.codename1.settings.Settings.get("DisplayPrefs.fontSize");
+        assertTrue(size instanceof com.codename1.settings.IntSetting);
+        assertEquals(14, ((com.codename1.settings.IntSetting) size).getDefault());
+        assertEquals("Display", size.getGroup());
+        assertTrue(size.isRequiresRestart());
+        assertEquals(com.codename1.settings.Setting.VISIBILITY_DEBUG,
+                com.codename1.settings.Settings.get("DisplayPrefs.crash()").getVisibility());
+        for (com.codename1.settings.Setting s : com.codename1.settings.Settings.getAll()) {
+            com.codename1.settings.Settings.remove(s.getKey());
+        }
     }
 
     @Test

@@ -226,7 +226,16 @@ public final class Settings {
         if (title != null) {
             return title;
         }
-        return createCommand().getCommandName();
+        // The menu label says "Settings..." because it opens a window; the
+        // window's own title does not carry the ellipsis.
+        String name = createCommand().getCommandName();
+        if (name.endsWith("...")) {
+            return name.substring(0, name.length() - 3);
+        }
+        if (name.length() > 0 && name.charAt(name.length() - 1) == (char) 0x2026) {
+            return name.substring(0, name.length() - 1);
+        }
+        return name;
     }
 
     /// The text of the version row at the bottom of the settings screen, which
