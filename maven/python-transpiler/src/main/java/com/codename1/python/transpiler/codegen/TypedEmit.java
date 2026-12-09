@@ -2672,7 +2672,18 @@ final class TypedEmit {
                 }
                 return false;
             }
-            E v = expr(a.value);
+            // Python evaluates the value before anything of a single target
+            // that is a local or an attribute of one, so the value is the
+            // statement's only effect until the store: its arithmetic may be
+            // hoisted over calls that are not pure (`self._x = r.next() %
+            // 500`, Bounce's Ball), as a `return` is (see `top`).
+            // Arithmetic only: an `and`/`or` hoisted that way is held as
+            // an object (see the BoolOp lowering).
+            Expr t0 = a.targets.size() == 1 && arith(a.value) ? a.targets.get(0) : null;
+            boolean whole = t0 instanceof Name && binding(((Name) t0).id) == Scope.Binding.LOCAL
+                    || t0 instanceof Attribute && ((Attribute) t0).value instanceof Name
+                    && binding(((Name) ((Attribute) t0).value).id) == Scope.Binding.LOCAL;
+            E v = whole ? top(a.value) : expr(a.value);
             if (a.targets.size() > 1) {
                 String t = fresh();
                 indent(b, ind);
@@ -5371,6 +5382,11 @@ final class TypedEmit {
         Long k = intConstant(b.right);
         Ty lt = in.type(b.left, tyFn(), sc);
         if (lt == null || lt.opt || lt.k != Ty.K.INT) {
+            return null;
+        }
+        if (b == hoistTop && !stmtPure && pre != null && condDepth == 0 && b.left instanceof Call) { //NOPMD CompareObjectsWithEquals - identity is meant
+            // An impure call on the left reaches a pair only as a leaf of
+            // the hoisted arithmetic (#hoistInt); here it came back boxed.
             return null;
         }
         if (k == null || k <= 0 || k > Integer.MAX_VALUE) {
@@ -9647,8 +9663,16 @@ final class TypedEmit {
     }
 
     private E result(Infer.Fn f, String call) {
+        return result(f, call, null);
+    }
+
+    /// As above for call `node`, which may also move before the statement
+    /// when it is a leaf of hoisted arithmetic that may run impure calls
+    /// (see `collectLeaves`).
+    private E result(Infer.Fn f, String call, Call node) {
         if (f.ret.k == Ty.K.INT) {
-            if (pre != null && stmtPure && condDepth == 0) {
+            if (pre != null && condDepth == 0
+                    && (stmtPure || node != null && node == pushLeaf && leafImpureOk)) { //NOPMD CompareObjectsWithEquals - identity is meant
                 // Into a pair before the statement (see the subscript read).
                 String r = fresh();
                 String rb = fresh();
@@ -11157,7 +11181,7 @@ final class TypedEmit {
         foreign.put(id, gb == null ? new String[] {recv, cls, al, fb} : new String[] {recv, cls, al, fb, gb[0], gb[1]});
         foreignFn.put(id, f);
         foreignHome.put(id, res.typed);
-        return result(f, "/*" + id + "*/" + fb + "/*" + id + "*/");
+        return result(f, "/*" + id + "*/" + fb + "/*" + id + "*/", call);
     }
 
     /// `b` with every marker of [#foreignCall] written: the direct call

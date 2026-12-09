@@ -214,6 +214,18 @@ class ConformanceTest {
                 }
             }
         }
+        if ("impure_leaf_store_".equals(stem)) {
+            // The other module's method call is hoisted as a long pair, not
+            // boxed through Typed.unret into the generic remainder.
+            boolean pair = false;
+            for (String v : generated.values()) {
+                pair |= java.util.regex.Pattern.compile("long t\\d+ = \\(v_r\\.cls\\.patched \\? Typed\\.retObj\\(")
+                        .matcher(v).find();
+            }
+            if (!pair) {
+                throw new AssertionError("an impure call under a stored remainder was boxed");
+            }
+        }
         if ("field_receiver_call".equals(stem)) {
             // The receiver read from a field is put in a local and the typed
             // method called directly behind the patched test.
