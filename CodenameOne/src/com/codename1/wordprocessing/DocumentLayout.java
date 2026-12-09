@@ -183,8 +183,7 @@ public final class DocumentLayout {
         // the state a far page's restart needs was captured on the way; what is left in the
         // fields belongs to nobody
         String count = String.valueOf(pages.size());
-        for (int p = 0; p < pages.size(); p++) {
-            LayoutPage lp = pages.get(p);
+        for (LayoutPage lp : pages) {
             List<LayoutItem> held = lp.held();
             if (held != null) {
                 List<LayoutItem> patched = numPages(held, count);
@@ -240,8 +239,8 @@ public final class DocumentLayout {
     /// The number of pages holding items now, pinned ones included.
     int residentPages() {
         int n = 0;
-        for (int p = 0; p < pages.size(); p++) {
-            if (pages.get(p).held() != null) {
+        for (LayoutPage lp : pages) {
+            if (lp.held() != null) {
                 n++;
             }
         }
@@ -388,6 +387,14 @@ public final class DocumentLayout {
         int block;
         /// True when the page keeps its items: it cannot be made again from here alone.
         boolean pinned;
+
+        // the slice the page starts with, fixed when the page opens; all null for the first
+        Restart(Gen gen, int ordinal, float[] splitMax, int[] splitIdx) {
+            this.gen = gen;
+            this.ordinal = ordinal;
+            this.splitMax = splitMax;
+            this.splitIdx = splitIdx;
+        }
     }
 
     /// Slices the document's blocks one at a time, in order, as the paginator asks for them.
@@ -2367,8 +2374,9 @@ public final class DocumentLayout {
         }
 
         private boolean have(int n) {
-            while (buf.size() < n && src.more(buf)) {
-                // keep slicing
+            boolean more = true;
+            while (buf.size() < n && more) {
+                more = src.more(buf);
             }
             return buf.size() >= n;
         }
@@ -2382,7 +2390,8 @@ public final class DocumentLayout {
             if (!record) {
                 return;
             }
-            Restart r = new Restart();
+            Restart r = s == null ? new Restart(null, 0, null, null)
+                    : new Restart(s.gen, s.ordinal, s.splitMax, s.splitIdx);
             r.mode = mode;
             r.spec = ps;
             r.number = count + 1;
@@ -2394,10 +2403,6 @@ public final class DocumentLayout {
                 // the first page is never remade from here: it holds its items
                 r.pinned = true;
             } else {
-                r.gen = s.gen;
-                r.ordinal = s.ordinal;
-                r.splitMax = s.splitMax;
-                r.splitIdx = s.splitIdx;
                 r.block = s.gen == null ? doc.blocks.size() : s.gen.block;
                 r.pinned = s.gen == null
                         || mode == Restart.PLACE && (!headers.isEmpty() || !s.notes.isEmpty())
@@ -2555,8 +2560,7 @@ public final class DocumentLayout {
     }
 
     private static boolean floating(List<LayoutItem> items) {
-        for (int k = 0; k < items.size(); k++) {
-            LayoutItem it = items.get(k);
+        for (LayoutItem it : items) {
             if (it.picture != null && it.picture.isFloating()) {
                 return true;
             }
