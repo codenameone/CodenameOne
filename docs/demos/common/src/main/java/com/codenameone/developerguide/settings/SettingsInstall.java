@@ -22,8 +22,10 @@
  */
 package com.codenameone.developerguide.settings;
 
+// tag::settings-install[]
 import com.codename1.settings.DebugUnlock;
 import com.codename1.settings.Settings;
+// end::settings-install[]
 import com.codename1.ui.Form;
 
 /// Installing the settings command and choosing the debug unlock policy, for

@@ -62,6 +62,8 @@ import java.util.List;
 /// declared at run time instead:
 ///
 /// ```java
+/// import com.codename1.settings.Settings;
+///
 /// Settings.group("Display")
 ///         .bool("darkMode", "Dark mode", false)
 ///         .integer("fontSize", "Font size", 14, 10, 24);
@@ -72,6 +74,10 @@ import java.util.List;
 /// Linux, and in the overflow menu on a phone:
 ///
 /// ```java
+/// import com.codename1.settings.Settings;
+/// import com.codename1.ui.Form;
+///
+/// Form form = new Form("Notes");
 /// Settings.install(form);
 /// ```
 ///

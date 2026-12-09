@@ -33,6 +33,9 @@ package com.codename1.settings;
 /// in the simulator.
 ///
 /// ```java
+/// import com.codename1.settings.DebugUnlock;
+/// import com.codename1.settings.Settings;
+///
 /// // Testers tap the version row seven times and type the code.
 /// Settings.setDebugUnlock(DebugUnlock.tapSequence(7).withPasscode("4711"));
 /// ```

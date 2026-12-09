@@ -24,7 +24,9 @@ package com.codenameone.developerguide.screenshots;
 
 import com.codename1.settings.DebugUnlock;
 import com.codename1.settings.Setting;
+// tag::settings-builder[]
 import com.codename1.settings.Settings;
+// end::settings-builder[]
 import com.codename1.settings.SettingsForm;
 import com.codename1.ui.Form;
 

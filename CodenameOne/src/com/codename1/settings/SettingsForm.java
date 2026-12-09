@@ -277,14 +277,8 @@ public class SettingsForm extends Form {
             return stack;
         }
         if (s instanceof ActionSetting) {
-            final ActionSetting a = (ActionSetting) s;
             Button b = new Button(s.getTitle());
-            b.addActionListener(new ActionListener() {
-                @Override
-                public void actionPerformed(ActionEvent evt) {
-                    a.run();
-                }
-            });
+            b.addActionListener(new RunAction((ActionSetting) s));
             return rowOf(null, description, b);
         }
         return rowOf(s.getTitle(), description, new Label(s.getValueAsString()));
@@ -423,5 +417,19 @@ public class SettingsForm extends Form {
         }
         Settings.setDebugUnlocked(true);
         rebuild();
+    }
+
+    /// Runs an action setting; static so the button does not hold the form.
+    private static final class RunAction implements ActionListener {
+        private final ActionSetting action;
+
+        RunAction(ActionSetting action) {
+            this.action = action;
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+            action.run();
+        }
     }
 }

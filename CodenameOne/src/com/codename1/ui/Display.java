@@ -540,7 +540,7 @@ public final class Display extends CN1Constants {
 
     /// Work waiting for `#init(Object)`, see `#callWhenInitialized(Runnable)`.
     /// Start-up is single threaded until then, so it needs no lock.
-    private static ArrayList<Runnable> whenInitialized;
+    private static final ArrayList<Runnable> WHEN_INITIALIZED = new ArrayList<Runnable>();
 
     public static void init(Object m) {
         boolean startNewGeneration;
@@ -719,21 +719,24 @@ public final class Display extends CN1Constants {
             r.run();
             return;
         }
-        if (whenInitialized == null) {
-            whenInitialized = new ArrayList<Runnable>();
-        }
-        whenInitialized.add(r);
+        WHEN_INITIALIZED.add(r);
     }
 
     private static void runWhenInitialized() {
-        ArrayList<Runnable> pending = whenInitialized;
-        whenInitialized = null;
-        if (pending == null) {
+        if (WHEN_INITIALIZED.isEmpty()) {
             return;
         }
-        for (int i = 0; i < pending.size(); i++) {
+        Object[] pending = WHEN_INITIALIZED.toArray();
+        WHEN_INITIALIZED.clear();
+        for (int i = 0; i < pending.length; i++) {
+            // instanceof, not a cast: the catch below must not be read as
+            // handling a failed cast, which iOS would never throw.
+            Object o = pending[i];
+            if (!(o instanceof Runnable)) {
+                continue;
+            }
             try {
-                pending.get(i).run();
+                ((Runnable) o).run();
             } catch (RuntimeException e) {
                 // One failing bootstrap must not stop the others or the start-up.
                 Log.e(e);

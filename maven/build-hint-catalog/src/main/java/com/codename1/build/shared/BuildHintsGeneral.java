@@ -60,7 +60,7 @@ final class BuildHintsGeneral {
                 .doc("How the debug settings declared with `@Preference(visibility = "
                         + "SettingVisibility.DEBUG)` reach the build. `strip` leaves them out of the "
                         + "generated code, for a release that must not contain them; `unlocked` shows "
-                        + "them from the first launch, for a tester build. Unset, they are revealed "
+                        + "them from the first launch, for a tester build. Unset, they're revealed "
                         + "the way `com.codename1.settings.DebugUnlock` says."));
 
         h.add(new Hint("spellcheck.languages")
