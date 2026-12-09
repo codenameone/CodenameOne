@@ -29,6 +29,7 @@ import com.codename1.messaging.providers.mail.MailAccount;
 import com.codename1.orm.session.Session;
 
 import com.codename1.gpu.*;
+import com.codename1.orm.EntityManager;
 import com.codename1.ui.*;
 import com.codename1.ui.animations.*;
 import com.codename1.ui.events.*;
@@ -87,6 +88,16 @@ class MessagingJava004Snippet {
     
     void snippet() throws Exception {
         // tag::messaging-java-004[]
+        MailServerSettings imap = new MailServerSettings("imap.example.com",
+                new SocketConnector()).setCredentials("sam@example.com", "app-password");
+        MailServerSettings smtp = new MailServerSettings("smtp.example.com",
+                new SocketConnector()).setCredentials("sam@example.com", "app-password");
+        MailAccount account = new MailAccount("work", imap, smtp, "sam@example.com",
+                "Sam Rivera");
+        Conversation conversation = new Conversation("INBOX\nlunch",
+                ConversationKind.MAIL_THREAD, "Lunch on Friday");
+        ChatView chat = new ChatView();
+        Session session = EntityManager.open("messages.db").openSession();
         MessageStore store = MessageStore.open(session, account.getName());
         // Shown at once, sent when there is a connection, retried until then.
         ConversationMessage pending = store.queue(conversation, account.getSelf(),
@@ -95,10 +106,5 @@ class MessagingJava004Snippet {
         store.flush(account);
         // end::messaging-java-004[]
     }
-
-    Session session;
-    MessagingAccount account;
-    Conversation conversation;
-    ChatView chat = new ChatView();
 
 }

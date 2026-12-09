@@ -3,7 +3,7 @@
 [[messaging-section,Messaging Section]]
 The `com.codename1.messaging` package is one API for apps that read and
 send messages, whatever carries them: an email client, a team chat, a
-customer support inbox or a chat bot. A _provider_ connects to one
+customer support inbox or a chatbot. A _provider_ connects to one
 service and turns what it says into a common model. The components show
 that model, and they work the same whichever provider fills them.
 
@@ -11,7 +11,7 @@ The pieces are:
 
 * `MessagingAccount` -- one signed-in account. Its methods list folders
   and conversations, page through history, send, react, edit, delete and
-  mark read. Each returns an `AsyncResource`; the network work runs on the
+  mark as read. Each returns an `AsyncResource`; the network work runs on the
   account's own thread and events reach your listeners on the EDT.
 * The model -- `Conversation`, `ConversationMessage`, `Participant`,
   `Attachment`, `Reaction`, `Folder` and `Draft`.
@@ -24,7 +24,7 @@ The pieces are:
 
 NOTE: An account only advertises what its service can do. Check
 `account.supports(Capability.REACTIONS)` and similar before showing an
-action; a call the service does not support fails with an
+action; a call the service doesn't support fails with an
 `UnsupportedOperationException`.
 
 === An email inbox
@@ -32,7 +32,7 @@ action; a call the service does not support fails with an
 `MailAccount` reads a mailbox over IMAP and sends through SMTP. Each
 server gets a `MailServerSettings`: the host, how to connect, and the
 credentials. TLS is the default; a password is never sent over a
-connection that is not encrypted unless the settings say so explicitly.
+connection that isn't encrypted unless the settings say so explicitly.
 For Gmail and Outlook, pass an OAuth access token with
 `setAccessToken(user, token)` instead of a password, from
 `com.codename1.io.Oauth2`.
@@ -102,7 +102,7 @@ For messaging entries the view adds what a chat app needs:
 
 image::img/generated/messaging-chat.png["A group chat in ChatView with a day separator, names and avatars, a quoted reply, a reaction and read ticks",scaledwidth=40%]
 
-A long conversation does not need a component for every message.
+A long conversation doesn't need a component for every message.
 `setMaxRows` bounds how many bubbles exist at once: older ones are
 released as messages arrive and rebuilt when the reader scrolls back.
 AI conversations from `LlmChatBinding` use the same view; see
@@ -115,7 +115,7 @@ pages through a conversation with `load`, searches with `search`, and
 `queue` saves a message written offline as pending and sends it with
 `flush` once the account is connected again. The queue survives a
 restart. When the service echoes the message back, the store and the view
-match the echo to the pending copy, so it is never shown twice.
+match the echo to the pending copy, so it's never shown twice.
 
 [source,java]
 ----
@@ -136,11 +136,11 @@ incoming messages with `fireMessageReceived` and changes with
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/MessagingJava005Snippet.java[tag=messaging-java-005,indent=0]
 ----
 
-Return the draft's client id on the sent message. Components use it to
-replace the pending bubble with the sent one.
+Copy the draft's client id onto the message the service accepted.
+Components use it to replace the pending bubble with that message.
 
 === Platform notes
 
 Email and the providers that use a socket need raw TCP and TLS, which a
-browser cannot offer, so they are not available in the JavaScript port.
+browser can't offer, so they're not available in the JavaScript port.
 Providers that use HTTP and WebSockets work everywhere.

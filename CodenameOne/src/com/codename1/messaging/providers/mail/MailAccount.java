@@ -152,7 +152,7 @@ public class MailAccount extends MessagingAccount {
     /// #### Parameters
     ///
     /// - `millis`: the interval in milliseconds, or 0
-    public void setPollInterval(int millis) {
+    public synchronized void setPollInterval(int millis) {
         if (millis < 0) {
             throw new IllegalArgumentException("The interval cannot be negative");
         }

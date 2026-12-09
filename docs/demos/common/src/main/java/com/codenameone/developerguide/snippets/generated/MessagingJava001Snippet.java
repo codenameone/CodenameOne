@@ -88,9 +88,9 @@ class MessagingJava001Snippet {
     void snippet() throws Exception {
         // tag::messaging-java-001[]
         MailServerSettings imap = new MailServerSettings("imap.example.com",
-                new SocketConnector()).setCredentials("sam@example.com", password);
+                new SocketConnector()).setCredentials("sam@example.com", "app-password");
         MailServerSettings smtp = new MailServerSettings("smtp.example.com",
-                new SocketConnector()).setCredentials("sam@example.com", password);
+                new SocketConnector()).setCredentials("sam@example.com", "app-password");
         MailAccount account = new MailAccount("work", imap, smtp, "sam@example.com",
                 "Sam Rivera");
 
@@ -101,14 +101,9 @@ class MessagingJava001Snippet {
             // Loads the inbox and keeps the rows current as mail arrives.
             list.bind(account, null);
         });
-        list.addSelectionListener(e -> openThread(account, list.getSelected()));
+        list.addSelectionListener(e -> Log.p("Open " + list.getSelected().getTitle()));
         inbox.show();
         // end::messaging-java-001[]
-    }
-
-    String password = "app-password";
-
-    void openThread(MailAccount account, Conversation thread) {
     }
 
 }

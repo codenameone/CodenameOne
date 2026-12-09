@@ -26,7 +26,6 @@ package com.codenameone.developerguide.snippets.generated;
 import com.codename1.mail.MailServerSettings;
 import com.codename1.mail.SocketConnector;
 import com.codename1.messaging.providers.mail.MailAccount;
-import com.codename1.orm.session.Session;
 
 import com.codename1.gpu.*;
 import com.codename1.ui.*;
@@ -87,23 +86,25 @@ class MessagingJava003Snippet {
     
     void snippet() throws Exception {
         // tag::messaging-java-003[]
+        MailServerSettings imap = new MailServerSettings("imap.example.com",
+                new SocketConnector()).setCredentials("sam@example.com", "app-password");
+        MailServerSettings smtp = new MailServerSettings("smtp.example.com",
+                new SocketConnector()).setCredentials("sam@example.com", "app-password");
+        MailAccount account = new MailAccount("work", imap, smtp, "sam@example.com",
+                "Sam Rivera");
+        Conversation conversation = new Conversation("INBOX\nlunch",
+                ConversationKind.MAIL_THREAD, "Lunch on Friday");
         ChatView chat = new ChatView();
         chat.setMaxRows(200);
         MessagingBinding binding = MessagingBinding.bind(chat, account, conversation);
         chat.addAttachmentListener(e -> {
             Attachment a = chat.getSelectedAttachment();
-            account.downloadAttachment(a).ready(bytes -> share(a.getName(), bytes));
+            account.downloadAttachment(a).ready(bytes -> Log.p(a.getName() + ": " + bytes.length + " bytes"));
         });
         Form f = new Form(conversation.getTitle(), new BorderLayout());
         f.add(BorderLayout.CENTER, chat);
         f.show();
         // end::messaging-java-003[]
-    }
-
-    MessagingAccount account;
-    Conversation conversation;
-
-    void share(String name, byte[] bytes) {
     }
 
 }

@@ -87,6 +87,14 @@ class MessagingJava002Snippet {
     
     void snippet() throws Exception {
         // tag::messaging-java-002[]
+        MailServerSettings imap = new MailServerSettings("imap.example.com",
+                new SocketConnector()).setCredentials("sam@example.com", "app-password");
+        MailServerSettings smtp = new MailServerSettings("smtp.example.com",
+                new SocketConnector()).setCredentials("sam@example.com", "app-password");
+        MailAccount account = new MailAccount("work", imap, smtp, "sam@example.com",
+                "Sam Rivera");
+        Conversation thread = new Conversation("INBOX\nlunch", ConversationKind.MAIL_THREAD,
+                "Lunch on Friday");
         account.loadMessages(thread, null, 50).ready(page -> {
             ConversationMessage latest = page.getMessages().get(page.getMessages().size() - 1);
             MailReader reader = new MailReader();
@@ -105,8 +113,5 @@ class MessagingJava002Snippet {
         });
         // end::messaging-java-002[]
     }
-
-    MailAccount account;
-    Conversation thread;
 
 }

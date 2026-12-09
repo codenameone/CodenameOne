@@ -33,6 +33,7 @@ import com.codename1.messaging.Folder;
 import com.codename1.messaging.MessagePage;
 import com.codename1.messaging.MessagingAccount;
 import com.codename1.messaging.Participant;
+import com.codename1.util.AsyncResource;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -143,9 +144,11 @@ public class LlmAccount extends MessagingAccount {
         final StringBuilder text = new StringBuilder();
         ChatRequest req = (baseRequest == null ? ChatRequest.builder() : baseRequest.toBuilder())
                 .messages(request).build();
-        ChatResponse response;
+        // Read as Object inside the try, cast after it: on iOS a failed cast
+        // never throws, so a handler around one would not run.
+        Object result;
         try {
-            response = client.chatStream(req, new StreamingListener() {
+            AsyncResource<?> stream = client.chatStream(req, new StreamingListener() {
             @Override
             public void onContentDelta(String textDelta) {
                 synchronized (text) {
@@ -171,13 +174,15 @@ public class LlmAccount extends MessagingAccount {
                     failed[0] = true;
                 }
             }
-        }).get();
+        });
+            result = stream.get();
         } catch (RuntimeException e) {
-            response = null;
+            result = null;
             synchronized (failed) {
                 failed[0] = true;
             }
         }
+        ChatResponse response = result instanceof ChatResponse ? (ChatResponse) result : null;
         boolean err;
         synchronized (failed) {
             err = failed[0];
