@@ -40,6 +40,17 @@ public class Accessor {
         RunnableWrapper.retireThreadPool();
     }
 
+    /**
+     * The implementation Display is actually running on, or null before
+     * Display is initialized. Not the static {@code JavaSEPort.instance}:
+     * every {@code new JavaSEPort()} overwrites that, and a test that builds a
+     * port of its own for a unit check leaves it pointing at a port nothing
+     * reads, so settings applied there never reach Display.
+     */
+    public static Object getDisplayImplementation() {
+        return Display.isInitialized() ? Display.getInstance().getImplementation() : null;
+    }
+
     public static boolean isScrollDecelerationMotionInProgress(Component cmp) {
         return cmp != null && cmp.isScrollDecelerationMotionInProgress();
     }

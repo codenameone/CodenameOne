@@ -90,7 +90,12 @@ final class SignIn {
 
     private static synchronized String staffCode(String username) throws Exception {
         Long last = USED_STEP.get(username);
-        long step = System.currentTimeMillis() / 30000L - 1;
+        // Start at the CURRENT step, never the one before. The server accepts
+        // one step either side, so the previous step is good only until the
+        // next 30-second boundary: a code made just before it reached the
+        // server one step too old, and BooksTest failed "could not sign in as
+        // admin2" on a nightly. The current step stays good for 30-60 s.
+        long step = System.currentTimeMillis() / 30000L;
         if (last != null && last.longValue() >= step) {
             step = last.longValue() + 1;
         }
