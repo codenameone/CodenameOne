@@ -735,8 +735,9 @@ public final class Display extends CN1Constants {
             if (!(o instanceof Runnable)) {
                 continue;
             }
+            Runnable r = (Runnable) o;
             try {
-                ((Runnable) o).run();
+                r.run();
             } catch (RuntimeException e) {
                 // One failing bootstrap must not stop the others or the start-up.
                 Log.e(e);

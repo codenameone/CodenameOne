@@ -25,8 +25,8 @@ package com.codenameone.developerguide.settings;
 // tag::settings-install[]
 import com.codename1.settings.DebugUnlock;
 import com.codename1.settings.Settings;
-// end::settings-install[]
 import com.codename1.ui.Form;
+// end::settings-install[]
 
 /// Installing the settings command and choosing the debug unlock policy, for
 /// the Settings chapter.
@@ -34,13 +34,18 @@ public final class SettingsInstall {
     private SettingsInstall() {
     }
 
-    /// Adds the settings command to the main form.
+    /// Builds a main form carrying the settings command.
     ///
-    /// - `mainForm`: the application's first form
-    public static void install(Form mainForm) {
+    /// #### Returns
+    ///
+    /// the form
+    public static Form install() {
         // tag::settings-install[]
+        Form mainForm = new Form("Notes");
         Settings.setDebugUnlock(DebugUnlock.tapSequence(7).withPasscode("4321"));
         Settings.install(mainForm);
+        mainForm.show();
         // end::settings-install[]
+        return mainForm;
     }
 }

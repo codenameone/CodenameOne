@@ -131,8 +131,7 @@ public final class Settings {
 
     /// The setting stored under `key`, or null.
     public static Setting get(String key) {
-        for (int i = 0; i < SETTINGS.size(); i++) {
-            Setting s = SETTINGS.get(i);
+        for (Setting s : SETTINGS) {
             if (s.getKey().equals(key)) {
                 return s;
             }
@@ -147,8 +146,8 @@ public final class Settings {
 
     /// Forgets every stored value, so each setting answers its default again.
     public static void resetAll() {
-        for (int i = 0; i < SETTINGS.size(); i++) {
-            SETTINGS.get(i).reset();
+        for (Setting s : SETTINGS) {
+            s.reset();
         }
     }
 

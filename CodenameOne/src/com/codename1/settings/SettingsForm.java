@@ -124,8 +124,7 @@ public class SettingsForm extends Form {
         List<Setting> all = Settings.getAll();
         List<String> groups = new ArrayList<String>();
         boolean anyAdvanced = false;
-        for (int i = 0; i < all.size(); i++) {
-            Setting s = all.get(i);
+        for (Setting s : all) {
             if (s.getVisibility() == Setting.VISIBILITY_ADVANCED) {
                 anyAdvanced = true;
             }
@@ -134,8 +133,7 @@ public class SettingsForm extends Form {
                 groups.add(g);
             }
         }
-        for (int gi = 0; gi < groups.size(); gi++) {
-            String g = groups.get(gi);
+        for (String g : groups) {
             List<Setting> rows = rowsOf(all, g);
             if (rows.isEmpty()) {
                 continue;
@@ -143,8 +141,8 @@ public class SettingsForm extends Form {
             if (g != null) {
                 list.add(label(g, "SettingsGroupHeader", "MultiLine2"));
             }
-            for (int i = 0; i < rows.size(); i++) {
-                list.add(row(rows.get(i)));
+            for (Setting s : rows) {
+                list.add(row(s));
             }
         }
         if (anyAdvanced && filter.length() == 0) {

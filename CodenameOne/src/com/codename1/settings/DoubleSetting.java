@@ -45,7 +45,7 @@ public class DoubleSetting extends Setting {
     /// - `max`: the largest value allowed
     public DoubleSetting(String key, String title, double defaultValue, double min, double max) {
         super(key, title);
-        if (!(min <= max)) {
+        if (!(min <= max)) { //NOPMD LogicInversion - also rejects NaN, which min > max would accept
             throw new IllegalArgumentException("min " + min + " is above max " + max);
         }
         this.min = min;
