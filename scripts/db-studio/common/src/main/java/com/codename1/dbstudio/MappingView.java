@@ -170,7 +170,9 @@ final class MappingView {
             String actual = Data.s(f, "actualType", "");
             int status = !compared ? Views.NEUTRAL : "missing".equals(actual) ? Views.ERROR
                     : sameType(planned, actual) ? Views.OK : Views.WARNING;
-            grid.add(box(Data.s(f, "field", ""), shortType(Data.s(f, "javaType", ""))));
+            String jt = shortType(Data.s(f, "javaType", ""));
+            grid.add(box(Data.s(f, "field", ""), jt.length() == 0 && Data.s(f, "relation", "").length() > 0
+                    ? "reference" : jt));
             grid.add(new Connector(status));
             String colType = planned.length() == 0 ? "(no column)" : planned;
             if (compared) {
@@ -232,7 +234,7 @@ final class MappingView {
             how = "Stored outside this table.";
         }
         String extra = (Data.b(r, "lazy") ? "Lazy" : "Eager") + " fetch"
-                + (Data.s(r, "cascade", "").length() > 0 ? ", cascade " + Data.s(r, "cascade", "") : "")
+                + (Data.i(r, "cascade", 0) != 0 ? ", cascades" : "")
                 + (Data.s(r, "orderBy", "").length() > 0 ? ", ordered by " + Data.s(r, "orderBy", "") : "")
                 + (Data.s(r, "orderColumn", "").length() > 0 ? ", order column " + Data.s(r, "orderColumn", "") : "")
                 + ".";

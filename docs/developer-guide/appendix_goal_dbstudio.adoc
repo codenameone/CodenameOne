@@ -24,7 +24,7 @@ The rules fall into four groups:
 * `PERF-*`: performance traps, such as a foreign key with no index or a repository query that filters on a column nothing indexes.
 * `XDB-*`: differences between engines, such as Oracle storing an empty string as null, identifiers longer than an engine allows, or a word one engine reserves.
 
-`-Ddbstudio.dialects=postgresql,mysql` limits the check to the engines the application targets.
+By default the check covers the engines the application targets: those its migration folders are written for and the engine of the database it connects to, with MySQL and MariaDB taken together. With neither, it covers every engine. `-Ddbstudio.dialects=postgresql,mysql` names the engines explicitly.
 
 ==== Opening the studio
 
@@ -33,7 +33,13 @@ The rules fall into four groups:
 include::../demos/common/src/main/snippets/developer-guide/appendix-goal-dbstudio.sh[tag=appendix-goal-dbstudio-bash-002,indent=0]
 ----
 
-Without a database URL the studio shows the tables the ORM would create on each engine. With one it compares the mapping with the real schema. The goal resolves the engine's JDBC driver from the URL when it runs, and reads the password from the `CN1_DB_PASSWORD` environment variable; the password never appears on the command line or in a file.
+The studio opens connected to the database the application uses. It reads `cn1.datasource.url`, `cn1.tenancy.datasource.url` and `spring.datasource.url` from `application.properties` and from every `application-<profile>.properties` beside it, resolving `${NAME:default}` placeholders from the environment, and also checks the `CN1_DATASOURCE_URL` and `DATABASE_URL` environment variables. A client application's databases are the SQLite files the simulator keeps for it. The studio connects to the first of these that answers and lists the rest under *Database* in the sidebar and in the *Database* menu, where a click switches to another without a restart. An engine the studio can't open, such as H2, is listed with the reason.
+
+A URL that names no account uses `-Ddbstudio.user`. The password comes from the URL or the configuration, or from the `CN1_DB_PASSWORD` environment variable, which overrides both; it never appears on the command line or in a file. `-Ddbstudio.url` connects to a database the configuration doesn't name. The goal resolves the JDBC driver of every database it finds when it runs.
+
+With no database the studio shows the tables the ORM would create on each engine, and compares the mapping with the project's migration scripts when there are any.
+
+The menu bar has *File* (reload the project), *View* (each view, and *Zoom In*, *Zoom Out* and *Actual Size* for the text) and *Database*.
 
 The pictures below show a small shop's six entities next to a SQLite database that has drifted from them.
 
@@ -41,11 +47,11 @@ The *Summary* counts the errors, warnings and notes, charts the findings by grou
 
 image::img/db-studio-summary.png[The Summary view with finding counts and the entity by engine grid,scaledwidth=90%]
 
-The *ORM mapping* puts each entity beside the table it maps to, colored by its worst finding.
+The *ORM mapping* shows how each object is stored. A searchable list of entities, each colored by its worst finding, sits beside the selected entity's mapping: every field with its Java type, a line to the column it becomes, the SQL type the ORM creates for that column on the engine chosen at the top, and with a database connected, what the database really has. The line is green when they agree, amber when the types differ and red when the column is missing. Under the fields, each relation says what it becomes: a column holding the key of another table, a join table with its columns, or nothing in this table when the other side owns it.
 
-image::img/db-studio-mapping.png[The ORM mapping view with each entity beside its table,scaledwidth=90%]
+image::img/db-studio-mapping.png[The ORM mapping of an entity with each field joined to its column,scaledwidth=90%]
 
-The *Schema diagram* draws the tables with their columns and keys, and the foreign keys as arrows, laid out in layers. Opening a table narrows it to that table and its neighbors.
+The *Schema diagram* draws the tables with their columns and keys, and the foreign keys as arrows, laid out in layers, with tables that share no foreign key packed in rows beside them. A schema of more than 24 tables opens on those with findings; *All tables* shows every one, and *Find table* narrows the diagram to a table and its neighbors. Drag to pan, and zoom with the buttons or with Ctrl or Cmd and the wheel.
 
 image::img/db-studio-er.png[The schema diagram of the shop tables and their foreign keys,scaledwidth=90%]
 
@@ -53,9 +59,9 @@ The *Findings* list filters by severity or group. Each finding carries a hint on
 
 image::img/db-studio-findings.png[The Findings view listing errors and warnings with fix hints,scaledwidth=90%]
 
-An entity's page lists its fields and relations as the build reads them, and the findings about it. A table's page lists its columns, keys and indexes and, with a database connected, its first rows.
+An entity's page is its mapping, followed by the findings about it. A table's page lists its columns, keys and indexes and, with a database connected, its first rows.
 
-image::img/db-studio-entity.png[The page of the Order entity with its fields and findings,scaledwidth=90%]
+image::img/db-studio-entity.png[The page of the Order entity with its mapping and findings,scaledwidth=90%]
 
 image::img/db-studio-table.png[The page of the Product table with its columns and first rows,scaledwidth=90%]
 
@@ -99,7 +105,7 @@ The database account. The password comes from `CN1_DB_PASSWORD`.
 
 `dbstudio.dialects`::
 
-A comma-separated list of the engines to check: `sqlite`, `postgresql`, `mysql`, `mariadb`, `sqlserver` and `oracle`. Defaults to all six.
+A comma-separated list of the engines to check: `sqlite`, `postgresql`, `mysql`, `mariadb`, `sqlserver` and `oracle`. Defaults to the engines the project targets, as described above.
 
 `dbstudio.failOn`::
 
