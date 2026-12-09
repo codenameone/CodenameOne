@@ -69,6 +69,12 @@ public final class DesktopTool {
             "com.codename1.codevisualizer.CodeVisualizerLauncher", "Codename One Code Visualizer",
             "CodenameOneCodeVisualizer", "codevisualizer", ".codenameoneCodeVisualizer", null, false, true);
 
+    /// `mvn cn1:dbstudio` / `./gradlew dbstudio`: the ORM mapping, the schema and the
+    /// database, with the deterministic findings an assistant validates entities against.
+    public static final DesktopTool DB_STUDIO = new DesktopTool("codenameone-db-studio",
+            "com.codename1.dbstudio.DbStudioLauncher", "Codename One DB Studio",
+            "CodenameOneDbStudio", "dbstudio", ".codenameoneDbStudio", null, false, true);
+
     private final String artifactId;
     private final String mainClass;
     private final String displayName;

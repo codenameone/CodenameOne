@@ -1407,6 +1407,44 @@ public abstract class AbstractCN1Mojo extends AbstractMojo {
     protected static String OS = System.getProperty("os.name").toLowerCase();
     protected static boolean isWindows = (OS.indexOf("win") >= 0);
 
+    /// Resolves an artifact and its runtime dependencies, failing when any is missing.
+    protected List<File> resolveTransitively(String groupId, String artifactId, String version) throws MojoFailureException {
+        Artifact artifact = repositorySystem.createArtifact(groupId, artifactId, version, "jar");
+        ArtifactResolutionResult result = repositorySystem.resolve(new ArtifactResolutionRequest()
+                .setLocalRepository(localRepository)
+                .setRemoteRepositories(new java.util.ArrayList<org.apache.maven.artifact.repository.ArtifactRepository>(
+                        remoteRepositories))
+                .setResolveTransitively(true)
+                .setOffline(offline)
+                .setArtifact(artifact));
+        String failure = resolutionFailure(result);
+        List<File> files = new java.util.ArrayList<File>();
+        if (result != null && result.getArtifacts() != null) {
+            for (Artifact a : result.getArtifacts()) {
+                if (a.getFile() != null && !files.contains(a.getFile())) {
+                    files.add(a.getFile());
+                }
+            }
+        }
+        if (failure != null || files.isEmpty()) {
+            throw new MojoFailureException("Could not resolve " + groupId + ":" + artifactId + ":" + version
+                    + (failure == null ? "" : ": " + failure));
+        }
+        return files;
+    }
+
+    /// The version of this plugin, which the DB Studio artifacts are resolved at.
+    protected String dbStudioVersion() {
+        if (pluginArtifacts != null) {
+            for (Artifact a : pluginArtifacts) {
+                if ("codenameone-maven-plugin".equals(a.getArtifactId()) && "com.codenameone".equals(a.getGroupId())) {
+                    return a.getVersion();
+                }
+            }
+        }
+        return "8.0-SNAPSHOT";
+    }
+
     /// The jars `tool` runs from -- its own and its runtime dependencies --
     /// resolved through Maven at `version`. The tool is then started with
     /// [#launchDesktopTool]; the Gradle plugin launches the same tools through
