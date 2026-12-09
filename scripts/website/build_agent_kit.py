@@ -53,7 +53,7 @@ BOOTSTRAP = ROOT / 'scripts/agent-kit/bootstrap'
 # every template: they are most of the 24 MB, one game alone is 23. The preview
 # images are for the web page's gallery and ship nowhere.
 SPLIT_TEMPLATES = ('wayline', 'savor', 'bazaar', 'skirmish', 'dash', 'splat', 'papercut', 'ledge', 'parley', 'bastion',
-                   'reel', 'pulse', 'slate')
+                   'reel', 'pulse', 'slate', 'plaza')
 
 
 def template_of(name: str) -> str | None:

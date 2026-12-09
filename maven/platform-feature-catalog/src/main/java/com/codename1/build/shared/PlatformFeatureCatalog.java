@@ -1050,6 +1050,50 @@ public final class PlatformFeatureCatalog {
                         "Used for voice and video calls.")
                 .description("WebRTC audio and video calls"));
 
+        // Tap to Pay (com.codename1.payment.terminal.tap.*): the phone reads
+        // the card, through the Stripe Terminal SDK. Keyed on the tap
+        // subpackage, not on com/codename1/payment/terminal/: the network
+        // terminals beside it (Stripe readers, Adyen) are plain HTTPS and must
+        // not drag a native SDK into a desktop point-of-sale app.
+        //
+        // Checked against the 6.1.0 artifacts rather than assumed: the
+        // taptopay and core aars both declare minSdkVersion 26; all seven
+        // 64-bit .so files in them are linked for 16 KB pages (see
+        // AndroidSixteenKbPageFloorTest); the SDK reads cards in a process of
+        // its own declared by its manifest. ACCESS_FINE_LOCATION is a runtime
+        // permission Stripe requires before it connects a Tap to Pay reader --
+        // AndroidTapToPay asks for it -- and NFC is the reader itself, not
+        // required in the listing so an app that also takes network-terminal
+        // payments stays installable on phones without NFC.
+        // The port interface (TapToPayBridge) lives in payment/terminal/spi,
+        // outside this prefix, on purpose: Display and
+        // CodenameOneImplementation name it in every application, and a
+        // match here would hand every app the SDK and the entitlement.
+        e.add(new Entry("com/codename1/payment/terminal/tap/")
+                .androidGradle("com.stripe:stripeterminal-taptopay:6.1.0")
+                .androidGradle("com.stripe:stripeterminal-core:6.1.0")
+                .androidMinimumSdk(26)
+                .androidPermissions("android.permission.ACCESS_FINE_LOCATION",
+                        "android.permission.NFC")
+                .androidFeatures("android.hardware.nfc")
+                // iOS: the StripeTerminal xcframework (iOS 16 floor in its
+                // Info.plist; device and simulator slices, no Mac Catalyst).
+                // The define that compiles CN1TapToPay.m and the Tap to Pay
+                // entitlement are switched by IPhoneBuilder on the same
+                // package reference. Stripe requires the location string, and
+                // the SDK links CoreBluetooth for its Bluetooth readers, which
+                // App Store review answers with a demand for the Bluetooth one.
+                .iosPod("StripeTerminal")
+                .iosSpm("stripe-terminal-ios", "https://github.com/stripe/stripe-terminal-ios",
+                        "from:6.1.0", "StripeTerminal")
+                .iosMinimumDeploymentTarget("16.0")
+                .iosDependenciesUnsupportedOnMacCatalyst()
+                .iosPlist("NSLocationWhenInUseUsageDescription",
+                        "Location is required to accept card payments.")
+                .iosPlist("NSBluetoothAlwaysUsageDescription",
+                        "Bluetooth connects to card readers.")
+                .description("Tap to Pay: contactless card payments on the phone (Stripe Terminal)"));
+
         // Invite / referral attribution. The Play Install Referrer library is
         // the deterministic half of the attribution: the invite code makes the
         // whole round trip through the store and comes back verbatim, so

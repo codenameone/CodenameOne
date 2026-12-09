@@ -47,7 +47,8 @@ jobs:
     # The hello app now also translates the Android compatibility gallery, its runtime and the Kotlin stdlib; 150 no longer covers the three builds.
     # The Swing and JavaFX compatibility runtimes added about 22% more translated C again
     # (Release build 41 -> 63 minutes, UI smoke 61 -> 80).
-    timeout-minutes: 270
+    # The Release step's limit went from 130 to 160 (see that step); this one moved with it.
+    timeout-minutes: 300
     # Exercises both CocoaPods and SPM in a single Xcode project. Catches
     # regressions in either dependency manager (each pathway runs end to end)
     # and additionally validates that they coexist correctly. Also turns on
@@ -177,6 +178,7 @@ jobs:
         timeout-minutes: 30
 
       - name: Cache iOS device release derived data
+        id: release_derived
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/cn1-ios-device-release-derived
@@ -185,6 +187,23 @@ jobs:
           # data produced by a DIFFERENT build invocation, and a stale Xcode build
           # database is worse than a cold compile: it reports success for targets it
           # skipped. An exact hit or nothing.
+
+      # The ThinLTO cache, on its own key. Xcode links the Release app with
+      # -cache_path_lto <derived>/Build/Intermediates.noindex/LTOCache, but that directory
+      # only ever came back inside the exact-key derived data above, which misses on every
+      # new commit -- so each run re-optimized all ~17k translated modules from scratch.
+      # Unlike the build database, this cache is safe to restore from an older commit: an
+      # entry is keyed by the hash of its module, its imports and the compiler, so an entry
+      # for code that changed is simply never looked up again. Hence the prefix fallback.
+      - name: Restore iOS Release ThinLTO cache
+        id: release_lto
+        if: steps.release_derived.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/cn1-ios-device-release-derived/Build/Intermediates.noindex/LTOCache
+          key: ${{ runner.os }}-ios-release-lto-v1-${{ steps.src_hash.outputs.hash }}
+          restore-keys: |
+            ${{ runner.os }}-ios-release-lto-v1-
 
       - name: Build Release iOS device app without signing
         env:
@@ -199,9 +218,43 @@ jobs:
         # A cold Release compile of the hello app (now with the Android compatibility gallery, its runtime and the Kotlin stdlib) took 42.5 of 45 minutes.
         # The Swing and JavaFX compatibility runtimes took it to 63, and the
         # Compose, Unity and Flutter galleries to 89.5 -- a run that passed by 30
-        # seconds, beside one that timed out. 130 matches the debug build below,
-        # and the job's 270 still covers both.
-        timeout-minutes: 130
+        # seconds, beside one that timed out. On 2026-12-08 a cold run compiled
+        # 17,284 files in about 87 minutes and was still in the final ThinLTO link
+        # 45 minutes later when 130 ran out. The ThinLTO cache step above takes most
+        # of that link off a warm run; 160 is the margin for a cold one.
+        timeout-minutes: 160
+
+      # Saved whether or not the build passed: actions/cache saves only after a green
+      # job, so a link that timed out used to seed nothing and every retry stayed cold.
+      # ThinLTO writes each module's entry as it finishes, so even a cut-off link
+      # leaves most of the work behind. Entries no link touched for two days are
+      # dropped (a cache hit refreshes the file's time), and an oversized remainder is
+      # not saved at all, so the repository's cache budget stays bounded.
+      - name: Prune iOS Release ThinLTO cache
+        id: release_lto_prune
+        if: ${{ !cancelled() && steps.release_derived.outputs.cache-hit != 'true' && steps.release_lto.outputs.cache-hit != 'true' }}
+        run: |
+          set -euo pipefail
+          DIR="${{ runner.temp }}/cn1-ios-device-release-derived/Build/Intermediates.noindex/LTOCache"
+          if [ ! -d "$DIR" ]; then
+            echo "No ThinLTO cache at $DIR; nothing to save."
+            exit 0
+          fi
+          find "$DIR" -type f -mtime +2 -delete
+          SIZE_MB=$(du -sm "$DIR" | awk '{print $1}')
+          echo "ThinLTO cache: ${SIZE_MB} MB in $(find "$DIR" -type f | wc -l | tr -d ' ') entries"
+          if [ "$SIZE_MB" -gt 2500 ]; then
+            echo "::warning::ThinLTO cache is ${SIZE_MB} MB, over the 2500 MB cap; not saving it."
+            exit 0
+          fi
+          echo "save=true" >> "$GITHUB_OUTPUT"
+
+      - name: Save iOS Release ThinLTO cache
+        if: ${{ !cancelled() && steps.release_lto_prune.outputs.save == 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/cn1-ios-device-release-derived/Build/Intermediates.noindex/LTOCache
+          key: ${{ runner.os }}-ios-release-lto-v1-${{ steps.src_hash.outputs.hash }}
 
       # The binary half of scripts-ios.yml's private-API gate. App Store Connect scans the
       # linked executable, so this reads what it would read: every import of the Release

@@ -47,7 +47,10 @@ REM running in another window keeps its own.
 if not "%CN1_TELEMETRY%"=="0" forfiles /p "%TEMP%" /m cn1-build-*.log /d -1 /c "cmd /c del /q @path" >nul 2>&1
 set "CN1_JMAJ=0"
 set /a CN1_JMAJ=%CN1_JAVA% >nul 2>&1
-if not "%CN1_TELEMETRY%"=="0" if %CN1_JMAJ% GEQ 11 if exist "%~dp0.mvn\Cn1Capture.java" set "CN1_LOG=%TEMP%\cn1-build-%RANDOM%%RANDOM%.log"
+REM %RANDOM% is seeded from the clock in whole seconds, so two builds started in
+REM the same second drew the same name; the centiseconds of %TIME% (always two
+REM digits) keep their copies apart.
+if not "%CN1_TELEMETRY%"=="0" if %CN1_JMAJ% GEQ 11 if exist "%~dp0.mvn\Cn1Capture.java" set "CN1_LOG=%TEMP%\cn1-build-%RANDOM%%RANDOM%%TIME:~-2%.log"
 if defined CN1_LOG set "MVNW=%~dp0.mvn\cn1-capture.cmd"
 REM Start time as seconds since midnight, for the duration reported at exit.
 REM Plain cmd arithmetic on %TIME%, deliberately not PowerShell: when the

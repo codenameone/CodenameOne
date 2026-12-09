@@ -699,6 +699,24 @@ jobs:
           done
         timeout-minutes: 20
 
+      # The runner was lost ("lost communication with the server") inside the
+      # tvOS suite on two runs in a row, about 3.5 h into the job, and a lost
+      # runner leaves no log at all. The watch suite's cleanup terminates its
+      # app but leaves the watch simulator booted, so the tvOS build (about 32
+      # minutes of xcodebuild) ran beside every simulator booted so far. Shut
+      # them all down (run-tv-ui-tests.sh boots its own again), drop the
+      # finished suites' scratch output, and print disk and memory, so the next
+      # loss at least shows what was left.
+      - name: Free the finished suites before tvOS
+        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.tv == 'true') }}
+        run: |
+          xcrun simctl shutdown all >/dev/null 2>&1 || true
+          rm -rf "${TMPDIR:-/tmp}"/cn1-ios-tests-* "${TMPDIR:-/tmp}"/cn1-watch-* 2>/dev/null || true
+          df -h / "${TMPDIR:-/tmp}" || true
+          vm_stat | head -8 || true
+          memory_pressure -Q 2>/dev/null | tail -1 || true
+        timeout-minutes: 5
+
       - name: Ensure tvOS simulator runtime
         if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
         run: |

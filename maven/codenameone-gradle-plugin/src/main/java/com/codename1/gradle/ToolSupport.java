@@ -87,6 +87,26 @@ final class ToolSupport {
         });
     }
 
+    /// The store listing tasks, the twins of `cn1:metadata-init` and `cn1:metadata-push`.
+    private static void registerMetadata(Project project, ProjectLayout layout, String name, boolean push,
+                                         String description) {
+        project.getTasks().register(name, com.codename1.gradle.tasks.StoreMetadataTask.class, t -> {
+            t.setGroup(AppSupport.GROUP);
+            t.setDescription(description);
+            t.getPush().set(push);
+            t.getStore().set(project.getProviders().gradleProperty("store"));
+            t.getLocale().set(project.getProviders().gradleProperty("locale"));
+            t.getMetadataDir().set(project.getProviders().gradleProperty("metadataDir").map(project::file)
+                    .orElse(new File(layout.projectDir(), "cn1-metadata")));
+            t.getPackageName().set(project.getProviders().gradleProperty("package")
+                    .orElse(project.provider(() -> AppSettings.read(layout.settingsFile())
+                            .getProperty("codename1.packageName"))));
+            t.getToken().set(project.getProviders().gradleProperty("token"));
+            t.getBaseUrl().set(project.getProviders().gradleProperty("baseUrl"));
+            t.getOutputs().upToDateWhen(x -> false);
+        });
+    }
+
     static void register(Project project, ProjectLayout layout, SourceSet main, CodenameOneExtension ext,
                          Provider<Map<String, String>> userProperties) {
         // Evaluated when the task runs, after the build script has had its say
@@ -109,6 +129,10 @@ final class ToolSupport {
                 "Runs the compiled app in Codename One Instant on a device (-Pcn1.push.lan for Wi-Fi).");
         registerPush(project, main, "cn1PushStop", true,
                 "Stops the program Codename One Instant is running on a device.");
+        registerMetadata(project, layout, "cn1MetadataInit", false,
+                "Scaffolds cn1-metadata, the store listing text and screenshots (-Pstore, -Plocale).");
+        registerMetadata(project, layout, "cn1MetadataPush", true,
+                "Sends cn1-metadata to the build cloud; the next store submission applies it.");
         project.getTasks().register("cn1DeviceLogs", com.codename1.gradle.tasks.DeviceLogsTask.class, t -> {
             t.setGroup(AppSupport.GROUP);
             t.setDescription("Follows the log of the app's service on a device.");

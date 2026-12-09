@@ -84,3 +84,5 @@ install Xcode or Android Studio. `.mcp.json` registers its MCP server
 (`codenameone-cloud`); the whole flow, and the few steps only the user can do,
 are in `.agent-skills/codename-one/references/cloud-agent.md`. Make the store
 icon with `.agent-skills/codename-one/tools/MakeIcon.java`.
+Store screenshots, promo images and the listing text: follow
+`.agent-skills/codename-one/references/store-launch.md`.
