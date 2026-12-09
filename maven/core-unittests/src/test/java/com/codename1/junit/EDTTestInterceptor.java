@@ -108,11 +108,29 @@ public class EDTTestInterceptor  implements InvocationInterceptor {
 
         if (!completed[0]) {
             throw new AssertionError("FormTest timed out after " + DEFAULT_TIMEOUT_MILLIS
-                    + "ms; edt=" + edtState());
+                    + "ms; edt=" + edtState() + edtStacks());
         }
 
         Throwable t = thrown.get();
         if (t != null) throw t; // preserves the original stack trace
+    }
+
+    /// Where the dispatch thread is stuck. A hang only seen late in a full CI run
+    /// cannot be reproduced on demand, so the failure itself has to say which
+    /// frame the EDT was blocked in.
+    private static String edtStacks() {
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+            String name = e.getKey().getName();
+            if (!name.contains("EDT") && !name.contains("Dispatch")) {
+                continue;
+            }
+            sb.append("\n--- thread ").append(name).append(" (").append(e.getKey().getState()).append(')');
+            for (StackTraceElement el : e.getValue()) {
+                sb.append("\n    at ").append(el);
+            }
+        }
+        return sb.toString();
     }
 
     protected void beforePretest() {}

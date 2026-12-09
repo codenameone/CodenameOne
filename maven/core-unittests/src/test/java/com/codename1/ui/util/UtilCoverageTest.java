@@ -38,6 +38,7 @@ import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.Painter;
+import com.codename1.ui.plaf.LookAndFeel;
 import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.util.Resources;
 import com.codename1.ui.animations.CommonTransitions;
@@ -468,6 +469,14 @@ class UtilCoverageTest extends UITestBase {
         // native mode on would hang this one. Pin it off for the showing.
         final boolean nativeMode = Dialog.isDefaultNativeWindowMode();
         Dialog.setDefaultNativeWindowMode(false);
+        // Likewise the dialog transitions: an earlier test in the same JVM can
+        // leave the look and feel with a dialog transition, and a dialog still
+        // transitioning in is not yet Display.getCurrent() either.
+        LookAndFeel laf = UIManager.getInstance().getLookAndFeel();
+        final Transition in = laf.getDefaultDialogTransitionIn();
+        final Transition out = laf.getDefaultDialogTransitionOut();
+        laf.setDefaultDialogTransitionIn(null);
+        laf.setDefaultDialogTransitionOut(null);
         final boolean[] stop = new boolean[1];
         CN.callSerially(new Runnable() {
             public void run() {
@@ -483,13 +492,25 @@ class UtilCoverageTest extends UITestBase {
                 }
             }
         });
+        // Bounded, and under the test's own 5 second timeout. This loop runs on
+        // the EDT; looping past that timeout kept the EDT here forever, so every
+        // later test in the JVM timed out behind it instead of this one failing
+        // by itself.
+        long deadline = System.currentTimeMillis() + 4000;
         try {
-            while (!finished[0]) {
+            while (!finished[0] && System.currentTimeMillis() < deadline) {
                 TestUtils.waitFor(20);
             }
         } finally {
             stop[0] = true;
             Dialog.setDefaultNativeWindowMode(nativeMode);
+            laf.setDefaultDialogTransitionIn(in);
+            laf.setDefaultDialogTransitionOut(out);
+        }
+        if (!finished[0]) {
+            Form current = Display.getInstance().getCurrent();
+            fail("showOn did not return within 4s; current form is "
+                    + (current == null ? "null" : current.getClass().getName()));
         }
     }
 }
