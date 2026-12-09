@@ -171,6 +171,13 @@ public abstract class BackendAccess {
                                                  java.util.Map headers, byte[] body)
             throws Exception;
 
+    /// [#dispatch] as though the request arrived from `peer` (a raw IPv4 or IPv6
+    /// address), which [HttpServer.Request#getRemoteAddress] then reports; null is
+    /// no connection, as [#dispatch] has. MockMvc passes loopback, as Spring's does.
+    public abstract HttpServer.Response dispatchFrom(Backend backend, byte[] peer, String method,
+                                                     String target, java.util.Map headers, byte[] body)
+            throws Exception;
+
     // ------------------------------------------------- requests and sessions
 
     /// The response's status, headers and body, with deferred JSON serialized.

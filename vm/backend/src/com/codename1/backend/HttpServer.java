@@ -675,6 +675,14 @@ public final class HttpServer {
             this.attributes = null;
         }
 
+        /// The peer of a request dispatched without a connection (MockMvc's), which
+        /// Spring's mock gives as 127.0.0.1 and code reading [#getRemoteAddress]
+        /// relies on; a request off a listener resolves its socket's instead.
+        void simulatedPeer(byte[] address) {
+            peerBytes = address;
+            peerResolved = true;
+        }
+
         private byte[] peer() {
             if (!peerResolved) {
                 peerResolved = true;

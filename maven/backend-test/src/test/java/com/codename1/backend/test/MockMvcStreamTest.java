@@ -42,4 +42,23 @@ class MockMvcStreamTest {
             backend.stop();
         }
     }
+
+    @Test
+    void aRequestComesFromLoopbackAsSpringsMockReports() throws Exception {
+        // No peer at all made getRemoteAddress() null, so an application keying a rate
+        // limit or a trusted-proxy check on it put every test request in one bucket.
+        Backend backend = Backend.builder(Config.of(new Properties(), "dev")).quiet().port(0)
+                .handler(new HttpServer.Handler() {
+                    public HttpServer.Response handle(HttpServer.Request request) {
+                        return HttpServer.Response.text(200, String.valueOf(request.getRemoteAddress()));
+                    }
+                }).start();
+        try {
+            new MockMvc(backend).perform(get("/who"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string("127.0.0.1"));
+        } finally {
+            backend.stop();
+        }
+    }
 }

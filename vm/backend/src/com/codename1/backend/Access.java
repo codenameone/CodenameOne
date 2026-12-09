@@ -117,6 +117,12 @@ final class Access extends BackendAccess {
     @Override
     public HttpServer.Response dispatch(Backend backend, String method, String target,
                                         Map headers, byte[] body) throws Exception {
+        return dispatchFrom(backend, null, method, target, headers, body);
+    }
+
+    @Override
+    public HttpServer.Response dispatchFrom(Backend backend, byte[] peer, String method, String target,
+                                            Map headers, byte[] body) throws Exception {
         Map lower = new LinkedHashMap();
         if (headers != null) {
             Iterator it = headers.entrySet().iterator();
@@ -131,6 +137,9 @@ final class Access extends BackendAccess {
         // tests to a real port.
         HttpServer.Request request = new HttpServer.Request(method, target, "HTTP/1.1", lower,
                 null);
+        if (peer != null) {
+            request.simulatedPeer(peer.clone());
+        }
         if (body != null && body.length > 0) {
             Object[] content;
             try {
