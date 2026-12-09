@@ -19125,15 +19125,28 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
 
     @Override
     public AsyncResource<String> requestIntegrityToken(final String nonce) {
-        final AsyncResource<String> result = new AsyncResource<String>();
+        final AsyncResource<String> result = logIntegrityFailure(new AsyncResource<String>());
         GoogleServices.requestIntegrityToken(getContext(), nonce, result);
         return result;
     }
 
     @Override
     public AsyncResource<String> requestStandardIntegrityToken(final String requestHash) {
-        final AsyncResource<String> result = new AsyncResource<String>();
+        final AsyncResource<String> result = logIntegrityFailure(new AsyncResource<String>());
         GoogleServices.requestStandardIntegrityToken(getContext(), requestHash, result);
+        return result;
+    }
+
+    /// Logs a failed integrity request. A caller that registers only `ready` never
+    /// hears about a failure (SDK not bundled, R8 renamed a class the port reflects
+    /// on, Play rejected the nonce), and the request then looks as if it never
+    /// answered, with nothing in logcat to say why.
+    private static AsyncResource<String> logIntegrityFailure(AsyncResource<String> result) {
+        result.except(new SuccessCallback<Throwable>() {
+            public void onSucess(Throwable err) {
+                com.codename1.io.Log.e(err);
+            }
+        });
         return result;
     }
 

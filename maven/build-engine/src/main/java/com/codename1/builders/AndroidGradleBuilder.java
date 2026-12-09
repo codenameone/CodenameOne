@@ -8327,11 +8327,7 @@ public class AndroidGradleBuilder extends Executor {
                 || localLlmSupport || systemLlmSupport
                 ? "-keep class com.codename1.impl.android.ai.** { *; }\n\n"
                 : "";
-        // The port reaches Play Integrity only by reflection (GoogleServices), so R8
-        // sees no reference and would strip or rename every class it looks up.
-        String keepIntegrity = playIntegrity
-                ? "-keep class com.google.android.play.core.integrity.** { *; }\n\n"
-                : "";
+        String keepReflected = reflectedLibraryKeepRules();
         String keepInferenceRuntime =
                 androidInferenceProguardRules(inferenceSupport);
         // workaround broken optimizer in proguard
@@ -8344,7 +8340,7 @@ public class AndroidGradleBuilder extends Executor {
                 + "\n"
                 + "-dontwarn com.google.android.gms.**\n"
                 + keepFirebase
-                + keepIntegrity
+                + keepReflected
                 + keepAi
                 + keepInferenceRuntime
                 + "-keep class com.codename1.impl.android.AndroidBrowserComponentCallback {\n"
@@ -9459,6 +9455,50 @@ public class AndroidGradleBuilder extends Executor {
             return "AndroidTextRecognitionKoreanAdapter.java";
         }
         return null;
+    }
+
+    /// Classes of third-party libraries the Android port reaches only by reflection,
+    /// as R8 class specifications. A `.**` entry covers a feature SDK's whole
+    /// package; a library most applications bundle anyway (`androidx.lifecycle`,
+    /// `androidx.core.util`) names its classes exactly, so the rest of it still
+    /// shrinks. `com.google.android.gms` and `com.google.firebase` are kept
+    /// wholesale elsewhere. `ReflectedLibraryKeepRulesTest` fails when the port reflects on
+    /// a class no entry matches.
+    static final String[] REFLECTED_LIBRARY_CLASSES = {
+        "com.google.android.play.core.integrity.**",
+        "com.google.android.play.core.review.**",
+        "androidx.browser.customtabs.**",
+        "androidx.camera.core.**",
+        "androidx.camera.lifecycle.**",
+        "androidx.camera.video.**",
+        "androidx.camera.view.**",
+        "androidx.credentials.**",
+        "androidx.wear.tiles.**",
+        "androidx.wear.watchface.complications.datasource.**",
+        "androidx.window.java.layout.**",
+        "androidx.window.layout.**",
+        "com.scottyab.rootbeer.**",
+        "androidx.lifecycle.ProcessLifecycleOwner",
+        "androidx.lifecycle.LifecycleOwner",
+        "androidx.core.util.Consumer"
+    };
+
+    /// Keep rules for [#REFLECTED_LIBRARY_CLASSES].
+    ///
+    /// R8 rewrites a constant `Class.forName` string to the class's obfuscated name,
+    /// so the lookup still finds the class, but the method names handed to
+    /// `getMethod` are not rewritten. Without these rules the first reflective call
+    /// fails in a release build -- for Play Integrity, `NoSuchMethodException:
+    /// <obfuscated>.create[class android.content.Context]` -- while the simulator,
+    /// which never loads these libraries, keeps working. A rule for a library the
+    /// application does not bundle matches nothing, so every rule is always
+    /// written rather than tracking each library's build hint.
+    static String reflectedLibraryKeepRules() {
+        StringBuilder rules = new StringBuilder();
+        for (String spec : REFLECTED_LIBRARY_CLASSES) {
+            rules.append("-keep class ").append(spec).append(" { *; }\n");
+        }
+        return rules.append('\n').toString();
     }
 
     static String androidInferenceProguardRules(boolean inferenceIncluded) {
