@@ -309,6 +309,7 @@ final class PptxChartReader {
             categoryTitle = axisTitle(catAx);
         }
         int[] pointColors = n > 0 && pie ? pointColors(sers.get(0), r) : null;
+        float[] explosion = n > 0 && pie ? explosion(sers.get(0), values0(sers.get(0))) : null;
         double[][] bubbles = null;
         if ("bubbleChart".equals(type.name)) {
             bubbles = new double[n][];
@@ -320,13 +321,48 @@ final class PptxChartReader {
                 && valueTitle == null && categoryTitle == null && pointColors == null
                 && bubbles == null && kinds == null && seriesPoints == null
                 && labelPos == null && !showCategory && gradientEnds == null
-                && trends == null && errors == null
+                && trends == null && errors == null && explosion == null
                 && (primary == null || primary.format == null && primary.majorUnit == null)) {
             return null;
         }
         return new ChartElement.Style(legendPos, showValues, min, max, categoryTitle,
                 valueTitle, grid, pointColors, bubbles, kinds, secondary, primary, second,
-                seriesPoints, labelPos, showCategory, gradientEnds, trends, errors);
+                seriesPoints, labelPos, showCategory, gradientEnds, trends, errors,
+                explosion);
+    }
+
+    private static int values0(PptxNode ser) {
+        PptxNode v = ser.child("val");
+        return Math.min(MAX_POINTS, numbers(v).length);
+    }
+
+    // a pie's c:explosion, in percent of the radius, for the whole series and per c:dPt
+    private static float[] explosion(PptxNode ser, int points) {
+        double all = Math.max(0, Math.min(400, number(val(ser, "explosion"), 0)));
+        float[] out = null;
+        if (all > 0) {
+            out = new float[points];
+            for (int i = 0; i < points; i++) {
+                out[i] = (float) (all / 100);
+            }
+        }
+        for (PptxNode d : ser.all("dPt")) {
+            String e = val(d, "explosion");
+            PptxNode ix = d.child("idx");
+            int idx = ix == null ? -1 : (int) ix.num("val", -1);
+            if (e == null || idx < 0 || idx >= MAX_POINTS) {
+                continue;
+            }
+            if (out == null || out.length <= idx) {
+                float[] grown = new float[Math.max(points, idx + 1)];
+                if (out != null) {
+                    System.arraycopy(out, 0, grown, 0, out.length);
+                }
+                out = grown;
+            }
+            out[idx] = Math.max(0, Math.min(400, number(e, 0))) / 100f;
+        }
+        return out;
     }
 
     private static ChartTrends.Trend trend(PptxNode t) {

@@ -361,4 +361,16 @@ class ChartParityTest extends UITestBase {
         assertEquals(16, ex.getY(3), 1e-6);
         assertEquals(2, ex.getY(0), 1e-6);
     }
+
+    @Test
+    void readsExplodedPieSlices() throws IOException {
+        String xml = "<c:plotArea><c:pieChart><c:ser><c:idx val=\"0\"/><c:explosion val=\"10\"/>"
+                + "<c:dPt><c:idx val=\"2\"/><c:explosion val=\"40\"/></c:dPt>"
+                + "<c:val>" + nums(1, 2, 3) + "</c:val></c:ser></c:pieChart></c:plotArea>";
+        PieSeries p = (PieSeries) read(xml).toChart().getSeries().get(0);
+        assertEquals(0.1f, p.getExplosion(0), 1e-6);
+        assertEquals(0.1f, p.getExplosion(1), 1e-6);
+        assertEquals(0.4f, p.getExplosion(2), 1e-6);
+        assertEquals(0f, p.getExplosion(3), 1e-6);
+    }
 }

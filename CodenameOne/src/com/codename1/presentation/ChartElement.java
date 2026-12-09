@@ -478,6 +478,9 @@ public final class ChartElement extends SlideElement {
                     p.setColors(pc);
                 }
                 p.setShowValues(style.showValues);
+                if (style.explosion != null) {
+                    p.setExplosion(style.explosion);
+                }
                 String lp = style.labelPosition;
                 if ("ctr".equals(lp) || "inEnd".equals(lp) || "inBase".equals(lp)) {
                     p.setLabelMode(PieSeries.LABELS_INSIDE);
@@ -792,12 +795,14 @@ public final class ChartElement extends SlideElement {
         final ChartTrends.Trend[][] trends;
         /// Per series, its value error bars, or null.
         final ChartTrends.ErrorBars[] errorBars;
+        /// One share of the radius per pie slice it is pulled out by, or null.
+        final float[] explosion;
 
         Style(int legendPosition, boolean showValues, Double min, Double max,
                 String categoryTitle, String valueTitle, Boolean grid, int[] pointColors,
                 double[][] bubbleSizes) {
             this(legendPosition, showValues, min, max, categoryTitle, valueTitle, grid,
-                    pointColors, bubbleSizes, null, null, null, null, null, null, false, null, null, null);
+                    pointColors, bubbleSizes, null, null, null, null, null, null, false, null, null, null, null);
         }
 
         Style(int legendPosition, boolean showValues, Double min, Double max,
@@ -805,7 +810,8 @@ public final class ChartElement extends SlideElement {
                 double[][] bubbleSizes, String[] seriesKinds, boolean[] secondary,
                 AxisStyle primaryAxis, AxisStyle secondaryAxis, int[][] seriesPointColors,
                 String labelPosition, boolean showCategory, int[] gradientEnds,
-                ChartTrends.Trend[][] trends, ChartTrends.ErrorBars[] errorBars) {
+                ChartTrends.Trend[][] trends, ChartTrends.ErrorBars[] errorBars,
+                float[] explosion) {
             this.legendPosition = legendPosition;
             this.showValues = showValues;
             this.min = min;
@@ -825,6 +831,7 @@ public final class ChartElement extends SlideElement {
             this.gradientEnds = gradientEnds;
             this.trends = trends;
             this.errorBars = errorBars;
+            this.explosion = explosion;
         }
 
         @Override
@@ -845,7 +852,8 @@ public final class ChartElement extends SlideElement {
                     && same(labelPosition, t.labelPosition) && showCategory == t.showCategory
                     && java.util.Arrays.equals(gradientEnds, t.gradientEnds)
                     && java.util.Arrays.deepEquals(trends, t.trends)
-                    && java.util.Arrays.equals(errorBars, t.errorBars);
+                    && java.util.Arrays.equals(errorBars, t.errorBars)
+                    && java.util.Arrays.equals(explosion, t.explosion);
         }
 
         @Override
