@@ -116,7 +116,8 @@ public final class SmtpConnection {
         return open(settings.getHost(), settings.getPort(465, 587),
                 security == MailServerSettings.Security.TLS,
                 security == MailServerSettings.Security.STARTTLS, settings.getConnector(), helo,
-                user, secret, mechanism, settings.getConnectTimeout(), settings.getReadTimeout());
+                user, secret, mechanism, settings.getConnectTimeout(), settings.getReadTimeout(),
+                settings.isAllowInsecureAuth());
     }
 
     /// Connects, secures the connection and signs in.
@@ -132,6 +133,14 @@ public final class SmtpConnection {
                                boolean requireTls, StreamConnector connector, String helo, String user, String password,
                                String mechanism, int connectTimeoutMillis,
                                int readTimeoutMillis) throws IOException {
+        return open(host, port, implicitTls, requireTls, connector, helo, user, password,
+                mechanism, connectTimeoutMillis, readTimeoutMillis, false);
+    }
+
+    private static SmtpConnection open(String host, int port, boolean implicitTls,
+            boolean requireTls, StreamConnector connector, String helo, String user,
+            String password, String mechanism, int connectTimeoutMillis, int readTimeoutMillis,
+            boolean allowInsecureAuth) throws IOException {
         StreamConnection tcp = connector.connect(host, port, connectTimeoutMillis);
         try {
             if (readTimeoutMillis > 0) {
@@ -141,6 +150,7 @@ public final class SmtpConnection {
                 tcp.startTls(host);
             }
             SmtpConnection c = new SmtpConnection(tcp);
+            c.allowInsecureAuth = allowInsecureAuth;
             c.expect(c.reply(), 220, "greeting");
             c.ehlo(helo);
             if (!tcp.isSecure()) {
@@ -174,6 +184,10 @@ public final class SmtpConnection {
             throw new IOException("Malformed reply from the mail server: " + err, err);
         }
     }
+
+    /// Set only from settings that opted in with
+    /// [MailServerSettings#setAllowInsecureAuth(boolean)].
+    private boolean allowInsecureAuth;
 
     public boolean isBroken() {
         return broken;
@@ -335,7 +349,7 @@ public final class SmtpConnection {
 
     private void authenticate(String user, String password, String mechanism)
             throws IOException {
-        if (!tcp.isSecure()) {
+        if (!tcp.isSecure() && !allowInsecureAuth) {
             throw new MailAuthenticationException("The connection to the mail server is not "
                     + "encrypted, and a password is not sent over one that is not. Use "
                     + "smtps://, or a server that offers STARTTLS", 0);

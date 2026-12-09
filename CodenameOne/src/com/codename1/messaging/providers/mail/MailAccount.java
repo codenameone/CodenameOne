@@ -89,6 +89,9 @@ public class MailAccount extends MessagingAccount {
     private final Map<FolderRole, String> roles = new HashMap<FolderRole, String>();
     /// The uids of each conversation listed, oldest first.
     private final Map<String, List<String>> threads = new HashMap<String, List<String>>();
+    /// The uid behind each message id handed out; ids are Message-IDs, which
+    /// is what a reply names.
+    private final Map<String, String> uids = new HashMap<String, String>();
 
     /// Creates the account; nothing connects until [#connect()].
     ///
@@ -287,7 +290,7 @@ public class MailAccount extends MessagingAccount {
         ReceivedMessage h = m.getHeaders();
         Participant from = participant(h.getFrom());
         boolean mine = from != null && address.equalsIgnoreCase(from.getId());
-        ConversationMessage out = new ConversationMessage(m.getUid(), conversationId,
+        ConversationMessage out = new ConversationMessage(id(h, m.getUid()), conversationId,
                 mine ? getSelf() : from, mine ? Direction.OUTGOING : Direction.INCOMING, "");
         out.setSubject(h.getSubject());
         out.setUnread(!m.isSeen());
@@ -348,14 +351,29 @@ public class MailAccount extends MessagingAccount {
         return new MessagePage(out, null);
     }
 
+    /// A message's id: its Message-ID, else its uid; remembers the uid.
+    private String id(ReceivedMessage h, String uid) {
+        String id = h.getMessageId() != null ? h.getMessageId().trim() : "uid:" + uid;
+        uids.put(id, uid);
+        return id;
+    }
+
+    private String uid(ConversationMessage m) {
+        String uid = uids.get(m.getId());
+        return uid != null ? uid : m.getId();
+    }
+
     private ConversationMessage message(String conversationId, String uid, ReceivedMessage r) {
         Participant from = participant(r.getFrom());
         boolean mine = from != null && address.equalsIgnoreCase(from.getId());
-        ConversationMessage m = new ConversationMessage(uid, conversationId, mine ? getSelf() : from,
+        ConversationMessage m = new ConversationMessage(id(r, uid), conversationId, mine ? getSelf() : from,
                 mine ? Direction.OUTGOING : Direction.INCOMING, r.getText());
         m.setSubject(r.getSubject());
         m.setHtml(r.getHtml());
-        m.setReplyToId(r.getMessageId());
+        String parent = r.header("In-Reply-To");
+        m.setReplyToId(parent == null ? null : parent.trim());
+        // A reply's References are these plus this message's own id.
+        m.setThreadId(r.header("References"));
         addAll(m, r.getTo(), true);
         addAll(m, r.getCc(), false);
         for (ReceivedMessage.Attachment a : r.getAttachments()) {
@@ -377,7 +395,7 @@ public class MailAccount extends MessagingAccount {
         s.openFolder(conversation.getFolderId());
         for (String uid : uids) {
             s.setFlags(uid, true, new String[] {"\\Seen"});
-            if (upTo != null && uid.equals(upTo.getId())) {
+            if (upTo != null && uid.equals(uid(upTo))) {
                 break;
             }
         }
@@ -387,11 +405,15 @@ public class MailAccount extends MessagingAccount {
     @Override
     protected void doDelete(ConversationMessage message) throws Exception {
         ImapStore s = store();
+        // Conversation ids are "folder\nthread"; the message lives in that folder.
+        String conv = message.getConversationId();
+        int nl = conv == null ? -1 : conv.indexOf('\n');
+        s.openFolder(nl < 0 ? null : conv.substring(0, nl));
         String trash = roles.get(FolderRole.TRASH);
         if (trash != null) {
-            s.move(message.getId(), trash);
+            s.move(uid(message), trash);
         } else {
-            s.delete(message.getId());
+            s.delete(uid(message));
         }
     }
 

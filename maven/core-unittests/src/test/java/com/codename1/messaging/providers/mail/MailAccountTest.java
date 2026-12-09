@@ -106,6 +106,6 @@ class MailAccountTest extends UITestBase {
         assertEquals("Plan", plan.getTitle());
         assertEquals(0, plan.getUnreadCount());
         assertTrue(plan.getLastMessage().getSender().isSelf());
-        assertEquals("2", plan.getLastMessage().getId());
+        assertEquals("<b@x>", plan.getLastMessage().getId());
     }
 }
