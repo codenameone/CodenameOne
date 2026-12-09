@@ -220,6 +220,129 @@ public abstract class CloudProvider implements StorageProvider {
     /// #### Returns
     ///
     /// its text
+    /// The object under a key of a parsed JSON object, or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: the parsed object
+    /// - `key`: the member name
+    ///
+    /// #### Returns
+    ///
+    /// the member when it is an object, otherwise null
+    protected static Map<String, Object> obj(Object m, String key) {
+        if (m instanceof Map) {
+            Object v = ((Map<?, ?>) m).get(key);
+            if (v instanceof Map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> o = (Map<String, Object>) v;
+                return o;
+            }
+        }
+        return null;
+    }
+
+    /// The folders directly inside a folder, by name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `parentId`: the folder to look in, null for the top of the drive
+    ///
+    /// #### Returns
+    ///
+    /// the folders, each as an entry whose id opens it
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: the service refused or could not be reached
+    public abstract List<FileEntry> listFolders(String parentId) throws IOException;
+
+    /// Creates a folder.
+    ///
+    /// #### Parameters
+    ///
+    /// - `parentId`: the folder to create it in, null for the top of the drive
+    /// - `name`: the new folder's name
+    ///
+    /// #### Returns
+    ///
+    /// the new folder's id
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: the service refused or could not be reached
+    public abstract String createFolder(String parentId, String name) throws IOException;
+
+    /// Saves a new file into a folder.
+    ///
+    /// #### Parameters
+    ///
+    /// - `folderId`: the folder, from [#listFolders(String)] or [#createFolder(String, String)]
+    /// - `name`: the file name with its extension
+    /// - `data`: the file's bytes
+    ///
+    /// #### Returns
+    ///
+    /// the new file's id
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: the service refused or could not be reached
+    public abstract String saveInto(String folderId, String name, byte[] data) throws IOException;
+
+    /// Gives a person edit access to a file or folder, and sends them the service's
+    /// invitation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the file or folder
+    /// - `email`: the person's account address
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: the service refused or could not be reached
+    public abstract void share(String id, String email) throws IOException;
+
+    /// Takes a person's access to a file or folder away again.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the file or folder
+    /// - `email`: the person's account address
+    ///
+    /// #### Returns
+    ///
+    /// the number of grants removed, 0 when the person had none
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: the service refused or could not be reached
+    public abstract int unshare(String id, String email) throws IOException;
+
+    /// The address of the signed in account, which names this person in an encrypted
+    /// shared session.
+    ///
+    /// #### Returns
+    ///
+    /// the account's email address
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: the service refused, could not be reached, or named no address
+    public abstract String account() throws IOException;
+
+    /// A folder as a relay for encrypted shared editing. The folder reports its changes
+    /// incrementally (see [IncrementalFolder]).
+    ///
+    /// #### Parameters
+    ///
+    /// - `folderId`: the folder
+    ///
+    /// #### Returns
+    ///
+    /// the folder
+    public abstract IncrementalFolder folder(String folderId);
+
     protected static String str(Object m, String key) {
         if (m instanceof Map) {
             Object v = ((Map<?, ?>) m).get(key);

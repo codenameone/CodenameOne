@@ -39,6 +39,9 @@ public final class GoogleDriveProvider extends CloudProvider {
     /// The MIME type the suite's files are stored with.
     public static final String MIME = "application/vnd.codenameone.office";
     private static final String API = "https://www.googleapis.com/drive/v3/files";
+    private static final String ABOUT = "https://www.googleapis.com/drive/v3/about";
+    private static final String CHANGES = "https://www.googleapis.com/drive/v3/changes";
+    private static final String FOLDER = "application/vnd.google-apps.folder";
     private static final String UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
     private static final String BOUNDARY = "cn1office-part-boundary";
 
@@ -220,10 +223,76 @@ public final class GoogleDriveProvider extends CloudProvider {
     /// #### Returns
     ///
     /// the folder
-    public BlobFolder folder(final String folderId) {
-        return new BlobFolder() {
+    @Override
+    public IncrementalFolder folder(final String folderId) {
+        return new IncrementalFolder() {
             // name to id, from the last listing, so put replaces rather than duplicates
             private final java.util.Map<String, String> ids = new java.util.HashMap<String, String>();
+            // where Drive's change feed stood after the last update; null before the first
+            private String token;
+
+            @Override
+            public void update(java.util.Map<String, Blob> view) throws IOException {
+                if (token == null) {
+                    // the token is taken before the listing, so a change made while the
+                    // listing runs is reported again rather than lost
+                    String start = str(json(call("GET", CHANGES + "/startPageToken", null, null)), "startPageToken");
+                    List<Blob> all = list();
+                    view.clear();
+                    for (Blob b : all) {
+                        view.put(b.getName(), b);
+                    }
+                    token = start;
+                    return;
+                }
+                // the feed covers the whole drive the app can see; a change counts here
+                // only while the file's parents name this folder. Applied into a copy,
+                // so a failure part way leaves the view and the token as they were.
+                java.util.Map<String, Blob> next = new java.util.HashMap<String, Blob>(view);
+                String page = token;
+                while (true) {
+                    java.util.Map<String, Object> m = json(call("GET", CHANGES + "?pageToken=" + enc(page)
+                            + "&pageSize=1000&fields=" + enc("nextPageToken,newStartPageToken,"
+                            + "changes(fileId,removed,file(name,parents,trashed))"), null, null));
+                    for (Object c : CloudProvider.list(m, "changes")) {
+                        String id = str(c, "fileId");
+                        if (id == null) {
+                            continue;
+                        }
+                        removeId(next, id);
+                        java.util.Map<String, Object> f = obj(c, "file");
+                        if ("true".equals(str(c, "removed")) || f == null || "true".equals(str(f, "trashed"))
+                                || !CloudProvider.list(f, "parents").contains(folderId)) {
+                            continue;
+                        }
+                        String name = str(f, "name");
+                        if (name != null) {
+                            next.put(name, new Blob(id, name));
+                            ids.put(name, id);
+                        }
+                    }
+                    String more = str(m, "nextPageToken");
+                    if (more == null) {
+                        String fresh = str(m, "newStartPageToken");
+                        token = fresh == null ? page : fresh;
+                        break;
+                    }
+                    page = more;
+                }
+                view.clear();
+                view.putAll(next);
+            }
+
+            private void removeId(java.util.Map<String, Blob> view, String id) {
+                java.util.Iterator<Blob> it = view.values().iterator();
+                while (it.hasNext()) {
+                    Blob b = it.next();
+                    if (id.equals(b.getId())) {
+                        ids.remove(b.getName());
+                        it.remove();
+                    }
+                }
+            }
 
             @Override
             public List<Blob> list() throws IOException {
@@ -291,6 +360,99 @@ public final class GoogleDriveProvider extends CloudProvider {
                 ids.remove(blob.getName());
             }
         };
+    }
+
+    @Override
+    public List<FileEntry> listFolders(String parentId) throws IOException {
+        String q = "mimeType='" + FOLDER + "' and '" + quote(parentId == null ? "root" : parentId)
+                + "' in parents and trashed=false";
+        List<FileEntry> out = new ArrayList<FileEntry>();
+        String page = null;
+        do {
+            java.util.Map<String, Object> m = json(call("GET", API + "?q=" + enc(q) + "&orderBy=name&pageSize=1000"
+                    + "&fields=" + enc("nextPageToken,files(id,name,modifiedTime)")
+                    + (page == null ? "" : "&pageToken=" + enc(page)), null, null));
+            for (Object f : list(m, "files")) {
+                String id = str(f, "id");
+                String name = str(f, "name");
+                if (id != null && name != null) {
+                    out.add(new FileEntry(id, name, time(str(f, "modifiedTime"))));
+                }
+            }
+            page = str(m, "nextPageToken");
+        } while (page != null);
+        return out;
+    }
+
+    @Override
+    public String createFolder(String parentId, String name) throws IOException {
+        String meta = "{\"name\":\"" + jsonText(name) + "\",\"mimeType\":\"" + FOLDER + "\""
+                + (parentId == null ? "" : ",\"parents\":[\"" + jsonText(parentId) + "\"]") + "}";
+        String id = str(json(call("POST", API + "?fields=id", "application/json; charset=UTF-8",
+                meta.getBytes("UTF-8"))), "id");
+        if (id == null) {
+            throw new IOException("Google Drive returned no folder id");
+        }
+        return id;
+    }
+
+    @Override
+    public String saveInto(String folderId, String name, byte[] data) throws IOException {
+        String type = mime(name);
+        String meta = "{\"name\":\"" + jsonText(name) + "\",\"mimeType\":\"" + type + "\",\"parents\":[\""
+                + jsonText(folderId) + "\"]}";
+        String id = str(json(call("POST", UPLOAD + "?uploadType=multipart&fields=id",
+                "multipart/related; boundary=" + BOUNDARY, multipart(meta, type, data))), "id");
+        if (id == null) {
+            throw new IOException("Google Drive returned no file id");
+        }
+        return id;
+    }
+
+    @Override
+    public void share(String id, String email) throws IOException {
+        String body = "{\"type\":\"user\",\"role\":\"writer\",\"emailAddress\":\"" + jsonText(email) + "\"}";
+        call("POST", API + "/" + enc(id) + "/permissions?sendNotificationEmail=true&fields=id",
+                "application/json; charset=UTF-8", body.getBytes("UTF-8"));
+    }
+
+    @Override
+    public int unshare(String id, String email) throws IOException {
+        int removed = 0;
+        String page = null;
+        List<String> drop = new ArrayList<String>();
+        do {
+            java.util.Map<String, Object> m = json(call("GET", API + "/" + enc(id) + "/permissions?fields="
+                    + enc("nextPageToken,permissions(id,emailAddress)")
+                    + (page == null ? "" : "&pageToken=" + enc(page)), null, null));
+            for (Object p : list(m, "permissions")) {
+                String address = str(p, "emailAddress");
+                if (address != null && address.equalsIgnoreCase(email) && str(p, "id") != null) {
+                    drop.add(str(p, "id"));
+                }
+            }
+            page = str(m, "nextPageToken");
+        } while (page != null);
+        for (String p : drop) {
+            call("DELETE", API + "/" + enc(id) + "/permissions/" + enc(p), null, null);
+            removed++;
+        }
+        return removed;
+    }
+
+    @Override
+    public String account() throws IOException {
+        String a = str(obj(json(call("GET", ABOUT + "?fields=" + enc("user(emailAddress)"), null, null)), "user"),
+                "emailAddress");
+        if (a == null) {
+            throw new IOException("Google Drive named no account address");
+        }
+        return a;
+    }
+
+    // a value inside a single quoted Drive query string
+    private static String quote(String s) {
+        return StringUtil.replaceAll(StringUtil.replaceAll(s, "\\", "\\\\"), "'", "\\'");
     }
 
     private static byte[] multipart(String meta, String type, byte[] data) throws IOException {

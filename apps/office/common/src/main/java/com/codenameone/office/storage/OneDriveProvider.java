@@ -140,8 +140,79 @@ public final class OneDriveProvider extends CloudProvider {
     /// #### Returns
     ///
     /// the folder
-    public BlobFolder folder(final String folderId) {
-        return new BlobFolder() {
+    @Override
+    public IncrementalFolder folder(final String folderId) {
+        return new IncrementalFolder() {
+            // the deltaLink Graph handed back last time; null before the first update
+            private String delta;
+            // Graph answers /delta on a folder other than the root only on personal
+            // OneDrive; a work or school drive refuses it, and a joiner cannot read the
+            // owner's root feed, so such a folder is listed whole on each update instead
+            private boolean listed;
+
+            @Override
+            public void update(java.util.Map<String, Blob> view) throws IOException {
+                if (listed) {
+                    fill(view, list());
+                    return;
+                }
+                String url = delta == null ? item(folderId) + "/delta?$select=id,name,folder,deleted" : delta;
+                java.util.Map<String, Blob> next = new java.util.HashMap<String, Blob>();
+                if (delta != null) {
+                    next.putAll(view);
+                }
+                int bar = folderId.indexOf('|');
+                String self = bar > 0 ? folderId.substring(bar + 1) : folderId;
+                String prefix = bar > 0 ? folderId.substring(0, bar + 1) : "";
+                while (true) {
+                    java.util.Map<String, Object> page;
+                    try {
+                        page = json(call("GET", url, null, null));
+                    } catch (CloudException e) {
+                        if (delta == null && e.getStatus() >= 400 && e.getStatus() < 500 && e.getStatus() != 401) {
+                            listed = true;
+                            fill(view, list());
+                            return;
+                        }
+                        throw e;
+                    }
+                    for (Object f : CloudProvider.list(page, "value")) {
+                        String id = str(f, "id");
+                        if (id == null || id.equals(self) || obj(f, "folder") != null) {
+                            continue;
+                        }
+                        String full = prefix + id;
+                        java.util.Iterator<Blob> it = next.values().iterator();
+                        while (it.hasNext()) {
+                            if (full.equals(it.next().getId())) {
+                                it.remove();
+                            }
+                        }
+                        String name = str(f, "name");
+                        if (obj(f, "deleted") == null && name != null) {
+                            next.put(name, new Blob(full, name));
+                        }
+                    }
+                    String more = str(page, "@odata.nextLink");
+                    if (more == null) {
+                        String link = str(page, "@odata.deltaLink");
+                        if (link != null) {
+                            delta = link;
+                        }
+                        break;
+                    }
+                    url = more;
+                }
+                fill(view, new ArrayList<Blob>(next.values()));
+            }
+
+            private void fill(java.util.Map<String, Blob> view, List<Blob> all) {
+                view.clear();
+                for (Blob b : all) {
+                    view.put(b.getName(), b);
+                }
+            }
+
             @Override
             public List<Blob> list() throws IOException {
                 List<Blob> out = new ArrayList<Blob>();
@@ -186,6 +257,98 @@ public final class OneDriveProvider extends CloudProvider {
     }
 
     /// Loads a file and keeps its eTag, which the next save sends as `If-Match`.
+    // the drive id a reply's item lives in, prefixed to its id the way item() reads
+    // it, so the id still opens the item for someone it is shared with
+    private static String fullId(java.util.Map<String, Object> reply) throws IOException {
+        String id = str(reply, "id");
+        if (id == null) {
+            throw new IOException("OneDrive returned no item id");
+        }
+        String drive = str(obj(reply, "parentReference"), "driveId");
+        return drive == null ? id : drive + "|" + id;
+    }
+
+    private static String parent(String parentId) {
+        return parentId == null ? DRIVE + "/root" : item(parentId);
+    }
+
+    @Override
+    public List<FileEntry> listFolders(String parentId) throws IOException {
+        List<FileEntry> out = new ArrayList<FileEntry>();
+        String url = parent(parentId) + "/children?$select=id,name,folder,lastModifiedDateTime,parentReference&$top=999";
+        while (url != null) {
+            java.util.Map<String, Object> page = json(call("GET", url, null, null));
+            for (Object f : list(page, "value")) {
+                if (f instanceof java.util.Map && obj(f, "folder") != null && str(f, "name") != null) {
+                    @SuppressWarnings("unchecked")
+                    java.util.Map<String, Object> m = (java.util.Map<String, Object>) f;
+                    out.add(new FileEntry(fullId(m), str(f, "name"), time(str(f, "lastModifiedDateTime"))));
+                }
+            }
+            url = str(page, "@odata.nextLink");
+        }
+        return out;
+    }
+
+    @Override
+    public String createFolder(String parentId, String name) throws IOException {
+        String body = "{\"name\":\"" + GoogleDriveProvider.jsonText(name)
+                + "\",\"folder\":{},\"@microsoft.graph.conflictBehavior\":\"rename\"}";
+        return fullId(json(call("POST", parent(parentId) + "/children", "application/json",
+                body.getBytes("UTF-8"))));
+    }
+
+    @Override
+    public String saveInto(String folderId, String name, byte[] data) throws IOException {
+        return fullId(json(call("PUT", item(folderId) + ":/" + enc(safeName(name)) + ":/content", mime(name), data)));
+    }
+
+    @Override
+    public void share(String id, String email) throws IOException {
+        String body = "{\"recipients\":[{\"email\":\"" + GoogleDriveProvider.jsonText(email)
+                + "\"}],\"requireSignIn\":true,\"sendInvitation\":true,\"roles\":[\"write\"]}";
+        call("POST", item(id) + "/invite", "application/json", body.getBytes("UTF-8"));
+    }
+
+    @Override
+    public int unshare(String id, String email) throws IOException {
+        List<String> drop = new ArrayList<String>();
+        String url = item(id) + "/permissions";
+        while (url != null) {
+            java.util.Map<String, Object> page = json(call("GET", url, null, null));
+            for (Object p : list(page, "value")) {
+                // an accepted invitation names the person under grantedToV2 (grantedTo on
+                // older drives), a pending one under invitation
+                String[] seen = {str(obj(obj(p, "grantedToV2"), "user"), "email"),
+                    str(obj(obj(p, "grantedTo"), "user"), "email"), str(obj(p, "invitation"), "email")};
+                for (String address : seen) {
+                    if (address != null && address.equalsIgnoreCase(email) && str(p, "id") != null) {
+                        drop.add(str(p, "id"));
+                        break;
+                    }
+                }
+            }
+            url = str(page, "@odata.nextLink");
+        }
+        for (String p : drop) {
+            call("DELETE", item(id) + "/permissions/" + enc(p), null, null);
+        }
+        return drop.size();
+    }
+
+    @Override
+    public String account() throws IOException {
+        java.util.Map<String, Object> me = json(call("GET", ROOT + "/me?$select=mail,userPrincipalName", null, null));
+        String a = str(me, "mail");
+        if (a == null) {
+            a = str(me, "userPrincipalName");
+        }
+        if (a == null) {
+            throw new IOException("OneDrive named no account address");
+        }
+        return a;
+    }
+
     @Override
     public byte[] load(String id) throws IOException {
         setRevision(id, str(json(call("GET", item(id) + "?$select=id,eTag", null, null)), "eTag"));
