@@ -732,20 +732,46 @@ final class TypedEmit {
     /// versions; the function whose long version could not be emitted, or
     /// null.
     private Infer.Fn emitLong(Set<Infer.Fn> ok) {
-        slow.setLength(0);
-        slowCount = 0;
-        longBodies.clear();
-        for (Infer.Fn f : longParams.keySet()) {
-            try {
-                longBodies.put(f, function(f, true) + reuseExtras);
-            } catch (Unsupported u) {
-                return f;
+        // A call site inlines its callee's twin (see inlineTwin) whichever
+        // of the two is emitted first: a site reads this pass's twin when
+        // the callee came before it, the previous pass's otherwise. When a
+        // twin a site saw is not the one this pass ends with -- a callee
+        // emitted after its caller in the first pass to see it -- the pass
+        // runs again over the finished table. Twins depend on the callee
+        // alone, so the second pass reproduces the table and settles.
+        for (int pass = 0;; pass++) {
+            knownTwins.clear();
+            knownTwins.putAll(scalarTwins);
+            scalarTwins.clear();
+            twinsSeen.clear();
+            slow.setLength(0);
+            slowCount = 0;
+            longBodies.clear();
+            for (Infer.Fn f : longParams.keySet()) {
+                try {
+                    longBodies.put(f, function(f, true) + reuseExtras);
+                } catch (Unsupported u) {
+                    return f;
+                }
+            }
+            for (Infer.Fn f : ok) {
+                bodies.put(f, function(f) + reuseExtras);
+            }
+            if (pass > 0 || twinsSettled()) {
+                return null;
             }
         }
-        for (Infer.Fn f : ok) {
-            bodies.put(f, function(f) + reuseExtras);
+    }
+
+    /// Whether every twin a call site of this pass looked up (or found
+    /// missing) is the one the pass ended with.
+    private boolean twinsSettled() {
+        for (Map.Entry<Infer.Fn, String[]> e : twinsSeen.entrySet()) {
+            if (!Arrays.equals(e.getValue(), scalarTwins.get(e.getKey()))) {
+                return false;
+            }
         }
-        return null;
+        return true;
     }
 
     private static boolean sameSeeds(Map<Infer.Fn, IntRanges.Iv[]> a, Map<Infer.Fn, IntRanges.Iv[]> b) {
@@ -813,8 +839,16 @@ final class TypedEmit {
     /// rules out the signatures with more on entry) of the twin's shape.
     /// The [SelfScalarFast] twin of each typed method that has one: its
     /// source, its self parameter and the forwarder to the full body; read
-    /// by [#inlineTwin] at a call site emitted after the method.
+    /// by [#inlineTwin] at a call site emitted after the method in this pass.
     private final Map<Infer.Fn, String[]> scalarTwins = new HashMap<Infer.Fn, String[]>();
+
+    /// The twins of the previous emission pass, for a call site emitted
+    /// before its callee in this one.
+    private final Map<Infer.Fn, String[]> knownTwins = new HashMap<Infer.Fn, String[]>();
+
+    /// The twin each call site of this pass inlined (null: none), held
+    /// against the finished table by [#twinsSettled].
+    private final Map<Infer.Fn, String[]> twinsSeen = new HashMap<Infer.Fn, String[]>();
 
     private void selfScalarTwin(Infer.Fn f, boolean off, StringBuilder b) {
         boolean bool = f.ret.k == Ty.K.BOOL && !f.ret.opt;
@@ -7395,9 +7429,10 @@ final class TypedEmit {
     /// through its forwarder, as the typed method's own entry does. ParparVM
     /// inlines no call, and the twin's two frames (entry and twin) cost
     /// about as much as its few field updates. Null when the call is not
-    /// its statement's first evaluation or the method has no twin yet.
+    /// its statement's first evaluation or the method has no twin.
     private E inlineTwin(Infer.Fn f, String recv, E call, Call c) {
-        String[] tw = scalarTwins.get(f);
+        String[] tw = scalarTwins.containsKey(f) ? scalarTwins.get(f) : knownTwins.get(f);
+        twinsSeen.put(f, tw);
         boolean first = curStmt instanceof ExprStmt && ((ExprStmt) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
                 || curStmt instanceof If && ((If) curStmt).test == c //NOPMD CompareObjectsWithEquals - identity is meant
                 || curStmt instanceof Return && ((Return) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant

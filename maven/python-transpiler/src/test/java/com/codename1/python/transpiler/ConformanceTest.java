@@ -214,6 +214,17 @@ class ConformanceTest {
                 }
             }
         }
+        if ("inline_twin_order".equals(stem)) {
+            // The callee is emitted after its caller and its twin is
+            // inlined there all the same (TypedEmit.emitLong).
+            boolean inlined = false;
+            for (String v : generated.values()) {
+                inlined |= java.util.regex.Pattern.compile("_b: \\{").matcher(v).find();
+            }
+            if (!inlined) {
+                throw new AssertionError("a twin emitted after its call site was not inlined there");
+            }
+        }
         for (Map.Entry<String, String> e : generated.entrySet()) {
             Path f = gen.resolve(e.getKey());
             Files.createDirectories(f.getParent());
