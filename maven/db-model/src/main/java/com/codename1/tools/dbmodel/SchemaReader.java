@@ -203,13 +203,13 @@ final class SchemaReader {
         boolean auto = connection.getAutoCommit();
         connection.setAutoCommit(false);
         Statement st = connection.createStatement();
-        if (isOracle(connection)) {
-            // ojdbc's setReadOnly is SET TRANSACTION READ ONLY, which ends with the
-            // transaction; the rollback below ends it after every statement, so each
-            // statement opens a read-only transaction of its own.
-            st.execute("SET TRANSACTION READ ONLY");
-        }
         try {
+            if (isOracle(connection)) {
+                // ojdbc's setReadOnly is SET TRANSACTION READ ONLY, which ends with the
+                // transaction; the rollback below ends it after every statement, so each
+                // statement opens a read-only transaction of its own.
+                st.execute("SET TRANSACTION READ ONLY");
+            }
             st.setMaxRows(maxRows);
             st.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
             List<List<String>> out = new ArrayList<List<String>>();
