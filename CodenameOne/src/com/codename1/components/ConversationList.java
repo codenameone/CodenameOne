@@ -36,7 +36,9 @@ import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
 import com.codename1.ui.Label;
+import com.codename1.ui.SwipeableContainer;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.layouts.BorderLayout;
@@ -67,15 +69,22 @@ import java.util.List;
 /// }
 /// ```
 ///
+/// While a bound list loads it shows [Skeleton] rows, and when there is
+/// nothing to show an [EmptyState] ([#setEmptyState(Component)] replaces
+/// it). On a bound list an unread row swipes open to a "Read" action.
+///
 /// UIIDs: `ConversationList`, `ConversationRow`, `ConversationTitle` (and
 /// `ConversationTitleUnread`), `ConversationPreview`, `ConversationTime` and
-/// `ConversationUnread`, the count badge.
+/// `ConversationUnread`, the count badge, and `ConversationSwipeAction` for
+/// the action a swipe reveals.
 public class ConversationList extends Container {
     private final List<Conversation> conversations = new ArrayList<Conversation>();
     private final EventDispatcher selection = new EventDispatcher();
     private Conversation selected;
     private MessagingAccount account;
     private MessagingListener listener;
+    private boolean loading;
+    private Component emptyState;
 
     /// Creates an empty list.
     public ConversationList() {
@@ -94,6 +103,25 @@ public class ConversationList extends Container {
         conversations.addAll(list);
         sort();
         rebuild();
+    }
+
+    /// What the list shows when it has no conversations, an [EmptyState] by
+    /// default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the component, or null for the default
+    public void setEmptyState(Component c) {
+        emptyState = c;
+        rebuild();
+    }
+
+    private Component emptyState() {
+        if (emptyState == null) {
+            emptyState = new EmptyState(FontImage.MATERIAL_INBOX, "No conversations",
+                    "New messages show up here.");
+        }
+        return emptyState;
     }
 
     /// The conversations in the order shown.
@@ -183,7 +211,23 @@ public class ConversationList extends Container {
         final BindingListener bound = new BindingListener();
         listener = bound;
         account.addListener(listener);
+        loading = true;
+        rebuild();
         AsyncResource<List<Conversation>> r = account.listConversations(folder);
+        r.except(new SuccessCallback<Throwable>() {
+            @Override
+            public void onSucess(Throwable err) {
+                CN.callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (listener == bound) { // NOPMD CompareObjectsWithEquals - is this binding still the current one
+                            loading = false;
+                            rebuild();
+                        }
+                    }
+                });
+            }
+        });
         r.ready(new SuccessCallback<List<Conversation>>() {
             @Override
             public void onSucess(final List<Conversation> value) {
@@ -192,6 +236,7 @@ public class ConversationList extends Container {
                     public void run() {
                         // A rebind while this list loaded makes it stale.
                         if (listener == bound) { // NOPMD CompareObjectsWithEquals - is this binding still the current one
+                            loading = false;
                             setConversations(value);
                         }
                     }
@@ -208,6 +253,10 @@ public class ConversationList extends Container {
         }
         account = null;
         listener = null;
+        if (loading) {
+            loading = false;
+            rebuild();
+        }
     }
 
     private final class BindingListener implements MessagingListener {
@@ -251,6 +300,9 @@ public class ConversationList extends Container {
 
     private void rebuild() {
         removeAll();
+        if (conversations.isEmpty()) {
+            add(loading ? Skeleton.rows(6) : emptyState());
+        }
         for (Conversation c : conversations) {
             add(createRow(c));
         }
@@ -299,7 +351,22 @@ public class ConversationList extends Container {
                 select(c);
             }
         });
-        return row;
+        final MessagingAccount bound = account;
+        if (!unread || bound == null) {
+            return row;
+        }
+        Button read = new Button("Read", "ConversationSwipeAction");
+        FontImage.setMaterialIcon(read, FontImage.MATERIAL_MARK_EMAIL_READ);
+        read.setTextPosition(Component.BOTTOM);
+        final SwipeableContainer swipe = new SwipeableContainer(null, read, row);
+        read.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                swipe.close();
+                bound.markRead(c, null);
+            }
+        });
+        return swipe;
     }
 
     /// Makes `c` the selection and notifies the selection listeners.

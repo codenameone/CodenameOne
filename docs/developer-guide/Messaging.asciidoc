@@ -61,6 +61,8 @@ scripts never run, remote images load only after
 opened), images the mail carries inline are shown, and a link opens
 outside the app. Plain text bodies are shown as text.
 
+`MailReader` shows Reply, Reply all and Forward once a listener is
+attached with `addReplyListener`; `getReplyKind()` says which was pressed.
 `MailComposer` writes a new mail, or with `replyTo(message, all)` and
 `forward(message)` a reply that quotes the original and threads with it.
 Each recipient is a chip: an address typed, pasted or picked from the

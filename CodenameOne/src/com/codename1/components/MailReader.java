@@ -31,6 +31,7 @@ import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
 import com.codename1.ui.Label;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
@@ -38,6 +39,7 @@ import com.codename1.ui.events.BrowserNavigationCallback;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.layouts.GridLayout;
 import com.codename1.ui.util.EventDispatcher;
 import com.codename1.util.Base64;
 
@@ -45,7 +47,9 @@ import java.util.Date;
 import java.util.List;
 
 /// Shows one email: a header block with the sender's [Avatar], name, the
-/// recipients and the date, the body, and a button per attachment.
+/// recipients and the date, the body, a pill per attachment showing its
+/// kind, and, once [#addReplyListener(ActionListener)] has a listener, a bar
+/// with Reply, Reply all and Forward.
 ///
 /// An HTML body is shown in a [BrowserComponent] under a content security
 /// policy that runs no script and loads nothing from the network: a remote
@@ -66,9 +70,12 @@ import java.util.List;
 /// ```
 ///
 /// UIIDs: `MailReader`, `MailHeader`, `MailSubject`, `MailFrom`, `MailRecipients`,
-/// `MailDate`, `MailBody` and `MailAttachment`.
+/// `MailDate`, `MailBody`, `MailAttachment`, `MailActions` for the reply bar
+/// and `MailAction` for its buttons.
 public class MailReader extends Container {
     private final EventDispatcher attachmentListeners = new EventDispatcher();
+    private final EventDispatcher replyListeners = new EventDispatcher();
+    private ReplyKind replyKind;
     private ConversationMessage message;
     private Attachment selectedAttachment;
     private boolean loadRemoteImages;
@@ -148,14 +155,64 @@ public class MailReader extends Container {
         return selectedAttachment;
     }
 
+    /// What a reply button asks for.
+    public enum ReplyKind {
+        /// Reply to the sender.
+        REPLY,
+        /// Reply to the sender and every other recipient.
+        REPLY_ALL,
+        /// Forward the message.
+        FORWARD
+    }
+
+    /// Listens for the Reply, Reply all and Forward buttons, which are shown
+    /// only while a listener is attached. [#getReplyKind()] says which was
+    /// pressed; [MailComposer#replyTo(ConversationMessage, boolean)] and
+    /// [MailComposer#forward(ConversationMessage)] fill a composer for it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener; the event's source is this reader
+    public void addReplyListener(ActionListener l) {
+        replyListeners.addListener(l);
+        rebuild();
+    }
+
+    /// Stops listening for the reply buttons; the bar goes with the last
+    /// listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: a listener added before
+    public void removeReplyListener(ActionListener l) {
+        replyListeners.removeListener(l);
+        rebuild();
+    }
+
+    /// The reply button pressed last.
+    ///
+    /// #### Returns
+    ///
+    /// the kind, or null before any was pressed
+    public ReplyKind getReplyKind() {
+        return replyKind;
+    }
+
     private void rebuild() {
         removeAll();
         if (message != null) {
             add(BorderLayout.NORTH, createHeader(message));
             add(BorderLayout.CENTER, createBody(message));
+            Container south = new Container(BoxLayout.y());
             Component a = createAttachments(message);
             if (a != null) {
-                add(BorderLayout.SOUTH, a);
+                south.add(a);
+            }
+            if (replyListeners.hasListeners()) {
+                south.add(createReplyBar());
+            }
+            if (south.getComponentCount() > 0) {
+                add(BorderLayout.SOUTH, south);
             }
         }
         revalidateLater();
@@ -347,6 +404,7 @@ public class MailReader extends Container {
             }
             Button b = new Button(a.getName() == null ? "attachment" : a.getName(),
                     "MailAttachment");
+            FontImage.setMaterialIcon(b, MailComposer.iconFor(a.getMimeType()));
             b.addActionListener(new ActionListener() {
                 @Override
                 public void actionPerformed(ActionEvent evt) {
@@ -357,5 +415,28 @@ public class MailReader extends Container {
             row.add(b);
         }
         return row.getComponentCount() == 0 ? null : row;
+    }
+
+    private Component createReplyBar() {
+        Container bar = new Container(new GridLayout(1, 3));
+        bar.setUIID("MailActions");
+        bar.add(replyButton("Reply", FontImage.MATERIAL_REPLY, ReplyKind.REPLY));
+        bar.add(replyButton("Reply all", FontImage.MATERIAL_REPLY_ALL, ReplyKind.REPLY_ALL));
+        bar.add(replyButton("Forward", FontImage.MATERIAL_FORWARD, ReplyKind.FORWARD));
+        return bar;
+    }
+
+    private Button replyButton(String text, char icon, final ReplyKind kind) {
+        Button b = new Button(text, "MailAction");
+        FontImage.setMaterialIcon(b, icon);
+        b.setTextPosition(Component.BOTTOM);
+        b.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                replyKind = kind;
+                replyListeners.fireActionEvent(new ActionEvent(MailReader.this));
+            }
+        });
+        return b;
     }
 }

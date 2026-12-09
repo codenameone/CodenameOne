@@ -101,9 +101,13 @@ class MessagingJava002Snippet {
             reader.setMessage(latest);
             Form f = new Form(thread.getTitle(), new BorderLayout());
             f.add(BorderLayout.CENTER, reader);
-            f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_REPLY_ALL, e -> {
+            reader.addReplyListener(e -> {
                 MailComposer composer = new MailComposer();
-                composer.replyTo(latest, true);
+                if (reader.getReplyKind() == MailReader.ReplyKind.FORWARD) {
+                    composer.forward(latest);
+                } else {
+                    composer.replyTo(latest, reader.getReplyKind() == MailReader.ReplyKind.REPLY_ALL);
+                }
                 composer.addSendListener(send -> account.send(thread, composer.getDraft()));
                 Form reply = new Form("Reply", new BorderLayout());
                 reply.add(BorderLayout.CENTER, composer);

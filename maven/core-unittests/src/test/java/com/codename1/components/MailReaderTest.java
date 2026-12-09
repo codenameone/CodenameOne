@@ -36,7 +36,6 @@ import com.codename1.messaging.Direction;
 import com.codename1.messaging.Participant;
 import com.codename1.ui.Button;
 import com.codename1.ui.Container;
-import com.codename1.ui.layouts.BorderLayout;
 import java.util.Arrays;
 import java.util.Collections;
 
@@ -86,9 +85,8 @@ class MailReaderTest extends UITestBase {
         final Attachment[] got = new Attachment[1];
         r.addAttachmentListener(e -> got[0] = r.getSelectedAttachment());
         r.setMessage(m);
-        Container row = (Container) ((BorderLayout) r.getLayout()).getSouth();
-        assertEquals(1, row.getComponentCount());
-        ((Button) row.getComponentAt(0)).released();
+        assertNull(find(r, "i.png"), "an inline image is not listed as an attachment");
+        find(r, "report.pdf").released();
         assertSame(pdf, got[0]);
     }
 
@@ -107,5 +105,36 @@ class MailReaderTest extends UITestBase {
         assertFalse(links.shouldNavigate("file:///etc/passwd"));
         assertFalse(links.shouldNavigate("intent://scan#Intent;end"));
         assertFalse(links.shouldNavigate("myapp://pay"));
+    }
+
+    private static Button find(com.codename1.ui.Container c, String text) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            com.codename1.ui.Component k = c.getComponentAt(i);
+            if (k instanceof Button && text.equals(((Button) k).getText())) {
+                return (Button) k;
+            }
+            if (k instanceof com.codename1.ui.Container) {
+                Button b = find((com.codename1.ui.Container) k, text);
+                if (b != null) {
+                    return b;
+                }
+            }
+        }
+        return null;
+    }
+
+    @FormTest
+    void theReplyBarAppearsOnlyWithAListener() {
+        MailReader reader = new MailReader();
+        reader.setMessage(new com.codename1.messaging.ConversationMessage("1", "c",
+                new com.codename1.messaging.Participant("ann@example.com", "Ann"),
+                com.codename1.messaging.Direction.INCOMING, "hi"));
+        assertNull(find(reader, "Reply all"), "no listener, no buttons that do nothing");
+        int[] fired = new int[1];
+        reader.addReplyListener(e -> fired[0]++);
+        find(reader, "Reply all").pressed();
+        find(reader, "Reply all").released();
+        assertEquals(1, fired[0]);
+        assertEquals(MailReader.ReplyKind.REPLY_ALL, reader.getReplyKind());
     }
 }

@@ -139,6 +139,7 @@ public final class MessagingFigures {
             Form f = new Form("Offsite agenda", new BorderLayout());
             MailReader reader = new MailReader();
             reader.setMessage(offsite());
+            reader.addReplyListener(e -> { });
             f.add(BorderLayout.CENTER, reader);
             return f;
         }

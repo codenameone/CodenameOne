@@ -23,6 +23,8 @@
 package com.codename1.components;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import com.codename1.junit.FormTest;
@@ -90,5 +92,35 @@ class ConversationListTest extends UITestBase {
         Container row = (Container) list.getComponentAt(0);
         ((Button) row.getLeadComponent()).released();
         assertSame(a, got[0]);
+    }
+
+    @FormTest
+    void anEmptyListShowsItsEmptyState() {
+        ConversationList list = new ConversationList();
+        list.setConversations(java.util.Collections.<Conversation>emptyList());
+        assertTrue(list.getComponentAt(0) instanceof EmptyState);
+        com.codename1.ui.Label none = new com.codename1.ui.Label("Nothing");
+        list.setEmptyState(none);
+        assertSame(none, list.getComponentAt(0));
+    }
+
+    @FormTest
+    void onlyUnreadRowsOfABoundListSwipeToRead() {
+        MessagingBindingTest.FakeAccount account = new MessagingBindingTest.FakeAccount();
+        account.connect();
+        account.conv.setUnreadCount(2);
+        ConversationList list = new ConversationList();
+        list.bind(account, null);
+        flushSerialCalls();
+        assertEquals(1, list.getConversations().size());
+        assertTrue(list.getComponentAt(0) instanceof com.codename1.ui.SwipeableContainer);
+        account.conv.setUnreadCount(0);
+        list.updateConversation(account.conv);
+        assertFalse(list.getComponentAt(0) instanceof com.codename1.ui.SwipeableContainer);
+        list.unbind();
+        account.conv.setUnreadCount(1);
+        list.updateConversation(account.conv);
+        assertFalse(list.getComponentAt(0) instanceof com.codename1.ui.SwipeableContainer,
+                "an unbound list has no account to mark it read with");
     }
 }
