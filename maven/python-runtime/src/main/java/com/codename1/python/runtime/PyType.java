@@ -454,7 +454,7 @@ public final class PyType extends PyObject {
         PyInstance o = layout != null ? layout.create(this) : new PyInstance(this);
         if (solidBase != null && BuiltinSubclass.mutable(solidBase)) {
             // Filled by the builtin's __init__ (or the subclass's, through super()).
-            o.base = solidBase.factory.create(solidBase, Py.NO_ARGS, Py.NO_KW);
+            o.setBase(solidBase.factory.create(solidBase, Py.NO_ARGS, Py.NO_KW));
         }
         return o;
     }

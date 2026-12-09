@@ -66,7 +66,7 @@ public final class Typed {
     /// value, or for a mutable builtin an empty one when the class has an
     /// `__init__` of its own to fill it (see `PyType.newInstance`).
     public static <T extends PyInstance> T withBase(T o, PyType t, boolean ownInit, Object... args) {
-        o.base = t.factory.create(t, BuiltinSubclass.mutable(t) && ownInit ? Py.NO_ARGS : args, Py.NO_KW);
+        o.setBase(t.factory.create(t, BuiltinSubclass.mutable(t) && ownInit ? Py.NO_ARGS : args, Py.NO_KW));
         return o;
     }
 

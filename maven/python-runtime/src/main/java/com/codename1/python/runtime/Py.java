@@ -1159,9 +1159,9 @@ public final class Py {
         if (r == null) {
             r = Py.obj(b).radd(a);
             if (r == null) {
-                if (a instanceof String && b instanceof PyInstance && ((PyInstance) b).base instanceof String) {
+                if (a instanceof String && b instanceof PyInstance && ((PyInstance) b).baseValue() instanceof String) {
                     // a str subclass without __radd__ concatenates as the str it carries
-                    return ((String) a).concat((String) ((PyInstance) b).base);
+                    return ((String) a).concat((String) ((PyInstance) b).baseValue());
                 }
                 if (a instanceof String && !(b instanceof String)) {
                     throw typeError("can only concatenate str (not \"" + Py.typeOf(b).name + "\") to str");
@@ -2822,8 +2822,8 @@ public final class Py {
         if (o instanceof PyDict) {
             return (PyDict) o;
         }
-        if (o instanceof PyInstance && ((PyInstance) o).base instanceof PyDict) {
-            return (PyDict) ((PyInstance) o).base;
+        if (o instanceof PyInstance && ((PyInstance) o).baseValue() instanceof PyDict) {
+            return (PyDict) ((PyInstance) o).baseValue();
         }
         PyDict d = new PyDict();
         d.update(o);
