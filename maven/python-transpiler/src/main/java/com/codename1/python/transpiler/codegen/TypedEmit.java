@@ -3827,13 +3827,13 @@ final class TypedEmit {
             }
         }
         for (int i = 0; i < lists; i++) {
-            Ty lt = in.type(c.args.get(i), cur, sc);
+            Ty lt = in.type(c.args.get(i), tyFn(), sc);
             if (lt.k != Ty.K.LIST || lt.opt || in.guessed(c.args.get(i))) {
                 return false;
             }
         }
         if (en && c.args.size() == 2) {
-            Ty st = in.type(c.args.get(1), cur, sc);
+            Ty st = in.type(c.args.get(1), tyFn(), sc);
             if (st.k != Ty.K.INT || st.opt) {
                 return false;
             }
@@ -3895,7 +3895,7 @@ final class TypedEmit {
         for (int i = 0; i < lists; i++) {
             Ty el = els[i];
             String l = ls[i];
-            Ty at = in.type(c.args.get(i), cur, sc);
+            Ty at = in.type(c.args.get(i), tyFn(), sc);
             E item = el.k != Ty.K.INT && in.guessedSite(at) ? guessedElem(l + ".get(" + k + ")", el, b, ind + 2)
                     : el.k == Ty.K.FLOAT ? new E("Typed.atF(" + l + ", " + k + ")", Ty.FLOAT)
                     : new E(unbox(l + ".get(" + k + ")", el), el);
@@ -4158,7 +4158,7 @@ final class TypedEmit {
             shadow.keySet().removeAll(vars.keySet());
         }
         forgetPaths();
-        return new E(r, c.kind == Comp.Kind.LIST ? in.type(c, cur, sc) : Ty.OBJECT);
+        return new E(r, c.kind == Comp.Kind.LIST ? in.type(c, tyFn(), sc) : Ty.OBJECT);
     }
 
     /// `any(e for x in xs if c)` and `all(...)`: the loop run ahead of the
@@ -4890,7 +4890,7 @@ final class TypedEmit {
         boolean bools = true;
         for (Expr v : o.values) {
             // An inlined body's operands are typed in its own function.
-            Ty t = in.type(v, inlineArgs != null && inlineFn != null ? inlineFn : cur, sc);
+            Ty t = in.type(v, tyFn(), sc);
             bools &= t != null && !t.opt && t.k == Ty.K.BOOL;
         }
         String t = fresh();
@@ -5316,14 +5316,14 @@ final class TypedEmit {
     /// above zero: Python's remainder, never an overflow, and an int.
     private E modConstant(BinOp b) {
         Long k = intConstant(b.right);
-        Ty lt = in.type(b.left, cur, sc);
+        Ty lt = in.type(b.left, tyFn(), sc);
         if (lt == null || lt.opt || lt.k != Ty.K.INT) {
             return null;
         }
         if (k == null || k <= 0 || k > Integer.MAX_VALUE) {
             // `x % y` of two ints held as longs: the remainder is smaller
             // than `y`, so it is a long too; a zero `y` raises.
-            Ty rt = in.type(b.right, cur, sc);
+            Ty rt = in.type(b.right, tyFn(), sc);
             if (k != null || rt == null || rt.opt || rt.k != Ty.K.INT) {
                 return null;
             }
@@ -5361,14 +5361,14 @@ final class TypedEmit {
         if (b.right instanceof TupleExpr) {
             vals = ((TupleExpr) b.right).elts;
         } else {
-            Ty rt = in.type(b.right, cur, sc);
+            Ty rt = in.type(b.right, tyFn(), sc);
             if (rt == null || rt.opt || rt.k != Ty.K.STR && rt.k != Ty.K.INT) {
                 return null;
             }
             vals = java.util.Collections.singletonList(b.right);
         }
         for (Expr v : vals) {
-            Ty vt = v instanceof Starred ? null : in.type(v, cur, sc);
+            Ty vt = v instanceof Starred ? null : in.type(v, tyFn(), sc);
             if (vt == null || vt.opt || vt.k != Ty.K.STR && vt.k != Ty.K.INT) {
                 return null;
             }
@@ -6709,7 +6709,7 @@ final class TypedEmit {
             if (rep1 != null) {
                 // `[x] * n` makes the product alone (Py.repeat1), never the
                 // one-element list it repeats.
-                Ty pt = in.type(e, cur, sc);
+                Ty pt = in.type(e, tyFn(), sc);
                 String args = "(" + box(expr(rep1)) + ", " + box(expr(b.right)) + ")";
                 return pt != null && pt.k == Ty.K.LIST ? new E("Py.repeatList" + args, Ty.list(pt.sites, false))
                         : new E("Py.repeat1" + args, Ty.OBJECT);
@@ -6727,7 +6727,7 @@ final class TypedEmit {
                 return new E(sb.append(')').toString(), Ty.STR);
             }
             if ("%".equals(b.op) && b.left instanceof Constant && !(b.right instanceof TupleExpr)) {
-                Ty rt = in.type(b.right, cur, sc);
+                Ty rt = in.type(b.right, tyFn(), sc);
                 if (rt != null && !rt.opt && (rt.k == Ty.K.STR || rt.k == Ty.K.INT || rt.k == Ty.K.FLOAT)) {
                     String one = em.percentHead((Constant) b.left, 1);
                     if (one != null) {
@@ -7187,6 +7187,12 @@ final class TypedEmit {
     private Map<String, E> inlineArgs;
     /// The function an [#inlineReturnStmt] body belongs to; or null.
     private Infer.Fn inlineFn;
+
+    /// The function whose facts type an expression: an inlined body's own
+    /// while it is lowered in its caller.
+    private Infer.Fn tyFn() {
+        return inlineArgs != null && inlineFn != null ? inlineFn : cur;
+    }
     private Scope inlineScope;
 
     /// `(lambda x, y: body)(a, b)` as `body`, in this function: the arguments
@@ -7375,6 +7381,128 @@ final class TypedEmit {
         indent(pre, preInd);
         pre.append("}\n");
         return new E(res, call.t);
+    }
+
+    /// `recv.m(args)` as a statement of its own, for a method of a few
+    /// stores into `self`'s fields and their items (Queens'
+    /// `set_row_column(r, c, v)`): the callee's statements lowered before
+    /// it, typed in the callee, behind the test [#inlineReturnStmt] makes.
+    /// Each store is lowered as the callee lowers it, so what it raises and
+    /// what it leaves visible are the same; only the frame differs. Null
+    /// when the body is anything else, or a store cannot be lowered here.
+    private E inlineBlock(Infer.Fn f, E recv, List<E> args, E call, Call c) {
+        FunctionDef d = f.def;
+        // The call is the whole statement and its arguments are plain, so
+        // nothing of the statement runs before or after the body.
+        if (pre == null || condDepth != 0 || inlineArgs != null || f == cur //NOPMD CompareObjectsWithEquals - identity is meant
+                || !(curStmt instanceof ExprStmt) || ((ExprStmt) curStmt).value != c //NOPMD CompareObjectsWithEquals - identity is meant
+                || !plain(recv.c) || recv.t.k != Ty.K.INST || !d.decorators.isEmpty() || d.isAsync
+                || d.args.positional.size() != args.size() + 1 || !d.args.defaults.isEmpty()
+                || d.args.vararg != null || d.args.kwarg != null || !d.args.kwonly.isEmpty()) {
+            // The answer is dropped: the body below answers None anyway.
+            return null;
+        }
+        String self = d.args.positional.get(0).name;
+        if (!d.scope.cells.isEmpty()) {
+            return null;
+        }
+        Set<String> names = new HashSet<String>();
+        names.add(self);
+        StringBuilder guard = new StringBuilder(recv.c).append(".cls.patched");
+        Map<String, E> map = new HashMap<String, E>();
+        map.put(self, recv);
+        for (int i = 0; i < args.size(); i++) {
+            E x = args.get(i);
+            E y = x;
+            if (x.pk != null) {
+                return null;
+            }
+            if (x.ll != null && x.bg != null && plain(x.ll) && plain(x.bg)) {
+                guard.append(" || ").append(x.bg).append(" != null");
+                y = new E("Long.valueOf(" + x.ll + ")", Ty.INT, x.ll);
+            } else if (!plain(x.c) && !literal(x.c)
+                    && !(x.lc != null && plain(x.lc) && ("Long.valueOf(" + x.lc + ")").equals(x.c))) {
+                return null;
+            }
+            String p = d.args.positional.get(i + 1).name;
+            names.add(p);
+            map.put(p, y);
+        }
+        List<Stmt> body = d.body;
+        int from = !body.isEmpty() && body.get(0) instanceof ExprStmt && ((ExprStmt) body.get(0)).value instanceof Constant ? 1 : 0;
+        int to = body.size();
+        if (to > from && body.get(to - 1) instanceof Return) {
+            Expr v = ((Return) body.get(to - 1)).value;
+            if (v != null && !(v instanceof Constant && ((Constant) v).kind == Constant.Kind.NONE)) {
+                return null;
+            }
+            to--;
+        }
+        if (to - from < 2 || to - from > 4) {
+            // One store is #inlineStores' or not worth a block.
+            return null;
+        }
+        for (int i = from; i < to; i++) {
+            if (!(body.get(i) instanceof Assign)) {
+                return null;
+            }
+            Assign as = (Assign) body.get(i);
+            if (as.targets.size() != 1 || !selfExpr(as.value, names)) {
+                return null;
+            }
+            Expr t = as.targets.get(0);
+            Expr fld = t instanceof Subscript ? ((Subscript) t).value : t;
+            if (!(fld instanceof Attribute) || !(((Attribute) fld).value instanceof Name)
+                    || !self.equals(((Name) ((Attribute) fld).value).id)
+                    || t instanceof Subscript && !selfExpr(((Subscript) t).index, names)) {
+                return null;
+            }
+        }
+        StringBuilder savedPre = pre;
+        int savedInd = preInd;
+        Scope saved = sc;
+        Stmt savedStmt = curStmt;
+        boolean savedPure = stmtPure;
+        Expr savedTop = hoistTop;
+        StringBuilder out = new StringBuilder();
+        sc = d.scope;
+        inlineArgs = map;
+        inlineScope = d.scope;
+        inlineFn = f;
+        try {
+            for (int i = from; i < to; i++) {
+                Stmt st = body.get(i);
+                StringBuilder sb = new StringBuilder();
+                pre = new StringBuilder();
+                preInd = savedInd + 1;
+                curStmt = st;
+                stmtPure = callsArePure(st);
+                hoistTop = null;
+                stmt0(st, sb, savedInd + 1);
+                out.append(pre).append(sb);
+            }
+        } catch (Unsupported u) {
+            return null;
+        } finally {
+            inlineFn = null;
+            inlineArgs = null;
+            inlineScope = null;
+            sc = saved;
+            pre = savedPre;
+            preInd = savedInd;
+            curStmt = savedStmt;
+            stmtPure = savedPure;
+            hoistTop = savedTop;
+        }
+        indent(pre, preInd);
+        pre.append("if (").append(guard).append(") {\n");
+        indent(pre, preInd + 1);
+        pre.append("Typed.drop(").append(call.c).append(");\n");
+        indent(pre, preInd);
+        pre.append("} else {\n").append(out);
+        indent(pre, preInd);
+        pre.append("}\n");
+        return new E("Py.NONE", Ty.NONE);
     }
 
     /// `recv.m(args)` for a method that only stores constants and its own
@@ -8538,7 +8666,7 @@ final class TypedEmit {
         }
         ops.add(0, x);
         for (Expr o : ops) {
-            Ty t = in.type(o, cur, sc);
+            Ty t = in.type(o, tyFn(), sc);
             if (t.k != Ty.K.STR || t.opt) {
                 return null;
             }
@@ -9719,7 +9847,7 @@ final class TypedEmit {
                     // An argument is not known to be what a parameter's
                     // annotation names (Infer.callFn): the function object
                     // is called, and its guard picks the version to run.
-                    Ty rt = in.type(c, cur, sc);
+                    Ty rt = in.type(c, tyFn(), sc);
                     String g = genericCall("g(" + em.slot(n) + ")", c).c;
                     if (rt.k != Ty.K.INT && in.guessed(c)) {
                         return guessedElem(g, rt, null, 0);
@@ -9848,7 +9976,7 @@ final class TypedEmit {
                 if (fixed == null && LOWERED_BUILTINS.contains(n)) {
                     // What Infer#builtinValue answers for it, over values the
                     // runtime orders and adds as primitives.
-                    Ty rt = in.type(c, cur, sc);
+                    Ty rt = in.type(c, tyFn(), sc);
                     fixed = rt.wide() || rt.k == Ty.K.BOT || rt.opt ? null : rt;
                 }
                 return fixed == null ? g : new E(unbox(g.c, fixed), fixed);
@@ -10025,7 +10153,7 @@ final class TypedEmit {
                 // An argument nothing knows (Infer.callFn): the method is
                 // called as generic code calls it, and its guard picks the
                 // version to run.
-                Ty rt = in.type(c, cur, sc);
+                Ty rt = in.type(c, tyFn(), sc);
                 E id = inlineDoor(r, a, c, args, rt);
                 if (id != null) {
                     return id;
@@ -10099,6 +10227,9 @@ final class TypedEmit {
                 E inl = gb == null && c.keywords.isEmpty() ? inlineReturn(f, new E(recv, r.t.nonNone()), call, args, c) : null;
                 if (inl == null && gb == null) {
                     inl = inlineStores(f, new E(recv, r.t.nonNone()), args, call, c);
+                }
+                if (inl == null && gb == null && c.keywords.isEmpty()) {
+                    inl = inlineBlock(f, new E(recv, r.t.nonNone()), args, call, c);
                 }
                 if (inl != null) {
                     return inl;
@@ -10180,7 +10311,7 @@ final class TypedEmit {
         if (!g.t.wide() || !in.builtinCalls.contains(c)) {
             return g;
         }
-        Ty rt = in.type(c, cur, sc);
+        Ty rt = in.type(c, tyFn(), sc);
         if (rt.wide() || rt.k == Ty.K.BOT) {
             return g;
         }
@@ -10191,7 +10322,7 @@ final class TypedEmit {
         if (!in.slotCall(c)) {
             return g;
         }
-        Ty rt = in.type(c, cur, sc);
+        Ty rt = in.type(c, tyFn(), sc);
         if (rt.wide() || rt.k == Ty.K.BOT) {
             return g;
         }
@@ -10279,7 +10410,7 @@ final class TypedEmit {
         if (!javaSubclasses(owners, r.t.cls)) {
             return null;
         }
-        Ty t = in.type(a, cur, sc);
+        Ty t = in.type(a, tyFn(), sc);
         if (t == null || t.wide() || t.k == Ty.K.BOT || in.guessed(a)) {
             return null;
         }
@@ -10369,7 +10500,7 @@ final class TypedEmit {
             // through the guard, never a checked conversion that raises
             // where the guess was wrong. yaml's `_analyze_scalar(node.value)`
             // converted a str to a list.
-            if (!p.wide() && (!p.equals(in.type(c.args.get(i), cur, sc)) || objectSubst(c.args.get(i))
+            if (!p.wide() && (!p.equals(in.type(c.args.get(i), tyFn(), sc)) || objectSubst(c.args.get(i))
                     || in.guessed(c.args.get(i)) && !checkedSubst(c.args.get(i)))) {
                 return false;
             }
@@ -11885,7 +12016,7 @@ final class TypedEmit {
             return null;
         }
         Expr n = l == b.left ? b.right : b.left; //NOPMD CompareObjectsWithEquals - identity is meant
-        Ty t = in.type(n, cur, sc);
+        Ty t = in.type(n, tyFn(), sc);
         return t.k == Ty.K.INT && !t.opt ? n : null;
     }
 
