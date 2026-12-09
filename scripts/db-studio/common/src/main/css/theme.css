@@ -1,0 +1,122 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+/*
+ * The studio sits on the platform's own desktop theme (desktop.themeMode=native), as the
+ * Code Visualizer does. Only what the platform has no UIID for is styled here: the pane
+ * titles, the finding rows, the matrix cells and the status bar. Severity colors are read
+ * by the code, not from here, so the diagrams and the list agree.
+ */
+#Constants {
+    includeNativeBool: true;
+    defaultSourceDPIInt: "0";
+    fadeScrollBarBool: false;
+}
+
+Container {
+    --window-bg-color: #F3F3F3;
+    --window-bg-color-dark: #202020;
+    --view-bg-color: #FFFFFF;
+    --view-bg-color-dark: #1F1F1F;
+    --text-color: #1A1A1A;
+    --text-color-dark: #FFFFFF;
+    --text-secondary-color: #5F5F5F;
+    --text-secondary-color-dark: #A0A0A0;
+    --separator-color: #E0E0E0;
+    --separator-color-dark: #3A3A3A;
+    --accent-color: #2F6BFF;
+    --accent-color-dark: #4D86FF;
+}
+
+StudioPane {
+    background-color: var(--view-bg-color);
+    padding: 2mm;
+}
+
+StudioTitle {
+    cn1-derive: Label;
+    color: var(--text-color);
+    font-size: 3.4mm;
+    font-weight: bold;
+    padding: 1mm 0 1mm 0;
+}
+
+StudioSubtle {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    font-size: 2.4mm;
+}
+
+StudioNote {
+    background-color: #FFF6D6;
+    color: #3A3000;
+    border: 1px solid #E8C860;
+    padding: 1.5mm;
+    margin: 1mm;
+}
+
+StudioRow {
+    border-bottom: 1px solid var(--separator-color);
+    padding: 1mm 1.5mm 1mm 1.5mm;
+}
+
+StudioCell {
+    cn1-derive: Label;
+    color: #FFFFFF;
+    text-align: center;
+    padding: 1mm;
+    margin: 0.3mm;
+}
+
+StudioHeaderCell {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    font-weight: bold;
+    padding: 1mm;
+}
+
+StudioStatusBar {
+    background-color: var(--window-bg-color);
+    border-top: 1px solid var(--separator-color);
+    padding: 0.6mm 2mm 0.6mm 2mm;
+}
+
+StudioStatusText {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    font-size: 2.2mm;
+}
+
+StudioMono {
+    cn1-derive: TextArea;
+    font-family: "native:MainRegular";
+}
+
+@media (prefers-color-scheme: dark) {
+    StudioPane { background-color: var(--view-bg-color-dark); }
+    StudioTitle { color: var(--text-color-dark); }
+    StudioSubtle, StudioStatusText, StudioHeaderCell { color: var(--text-secondary-color-dark); }
+    StudioRow { border-bottom: 1px solid var(--separator-color-dark); }
+    StudioStatusBar { background-color: var(--window-bg-color-dark); border-top: 1px solid var(--separator-color-dark); }
+    StudioNote { background-color: #3A3210; color: #FFF2C0; border: 1px solid #8A7420; }
+}
