@@ -29,6 +29,7 @@ import com.codenameone.office.e2ee.DocumentCrypto;
 import com.codenameone.office.e2ee.MemberKeys;
 import com.codenameone.office.storage.BlobFolder;
 import com.codenameone.office.storage.BlobFolder.Blob;
+import com.codenameone.office.storage.IncrementalFolder;
 
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
@@ -83,6 +84,10 @@ public final class DriveRelay {
     // names already applied, so a poll reads only what is new
     private final Set<String> seen = new HashSet<String>();
     private final Map<String, String> presence = new LinkedHashMap<String, String>();
+    // the folder as its change feed last left it, when it has one: a blob that cannot
+    // be applied yet (a batch whose predecessor is not visible, a wrap or member not
+    // yet acceptable) stays here and is tried again, although the feed names it once
+    private final Map<String, Blob> view = new HashMap<String, Blob>();
     private long pushed;
     private long lastStamp;
 
@@ -180,7 +185,7 @@ public final class DriveRelay {
     ///
     /// - `IOException`: when the folder cannot be listed
     public int pull() throws IOException {
-        List<Blob> all = folder.list();
+        List<Blob> all = listing();
         List<Blob> members = new ArrayList<Blob>();
         List<Blob> wraps = new ArrayList<Blob>();
         List<Blob> snaps = new ArrayList<Blob>();
@@ -241,6 +246,14 @@ public final class DriveRelay {
             }
         }
         return applied;
+    }
+
+    private List<Blob> listing() throws IOException {
+        if (folder instanceof IncrementalFolder) {
+            ((IncrementalFolder) folder).update(view);
+            return new ArrayList<Blob>(view.values());
+        }
+        return folder.list();
     }
 
     private int applyOps(List<Blob> ops) {
