@@ -1046,6 +1046,7 @@ static JAVA_BOOLEAN cn1GcRootsIncomplete = JAVA_FALSE;
 // has decided to skip -- the point the existing message is already printed from. The
 // message used to say only that a capture failed, which is how a fix for two causes
 // shipped while a third went on skipping every cycle in a real application.
+static const char* cn1ThreadDumpPoolName(int off);
 #define CN1_GC_ROOT_MISS_MAX 8
 static struct {
     int site;
@@ -1054,6 +1055,13 @@ static struct {
     int stopError;
     int hasPthread;
     pthread_t pthread;      // named only when printed: see cn1GcNoteRootMiss
+    // The thread's top Java frames when it was missed (class, method, line), read
+    // without a lock -- a diagnostic. It says WHAT kept a virtual thread running
+    // past the claim wait, which is what a site-11 skip needs to be acted on.
+    int frames;
+    int frameClass[3];
+    int frameMethod[3];
+    int frameLine[3];
 } cn1GcRootMiss[CN1_GC_ROOT_MISS_MAX];
 static int cn1GcRootMissCount = 0;      // GC thread only; reset with the flag
 // Why the last stop attempt failed: an errno from pthread_kill, -1 for a timeout, -2 for
@@ -1074,6 +1082,19 @@ static void cn1GcNoteRootMiss(int site, struct ThreadLocalData* t) {
         cn1GcRootMiss[i].hasPthread = t != 0 && t->gcPthreadValid ? 1 : 0;
         if(cn1GcRootMiss[i].hasPthread) {
             cn1GcRootMiss[i].pthread = t->gcPthread;
+        }
+        cn1GcRootMiss[i].frames = 0;
+        if(t != 0) {
+            int off = t->callStackOffset;
+            if(off > CN1_MAX_STACK_CALL_DEPTH) {
+                off = 0;
+            }
+            for(int f = 0 ; f < 3 && off - 1 - f >= 0 ; f++) {
+                cn1GcRootMiss[i].frameClass[f] = t->callStackClass[off - 1 - f];
+                cn1GcRootMiss[i].frameMethod[f] = t->callStackMethod[off - 1 - f];
+                cn1GcRootMiss[i].frameLine[f] = t->callStackLine[off - 1 - f];
+                cn1GcRootMiss[i].frames = f + 1;
+            }
         }
     }
     cn1GcRootMissCount++;
@@ -7692,6 +7713,14 @@ void codenameOneGCSweep() {
             fprintf(stderr, "[GC]   site=%d thread=%ld lightweight=%d stopErr=%d name=%s\n",
                     cn1GcRootMiss[__m].site, cn1GcRootMiss[__m].threadId,
                     cn1GcRootMiss[__m].lightweight, cn1GcRootMiss[__m].stopError, __name);
+            for(int __f = 0 ; __f < cn1GcRootMiss[__m].frames ; __f++) {
+                int __c = cn1GcRootMiss[__m].frameClass[__f];
+                int __mm = cn1GcRootMiss[__m].frameMethod[__f];
+                if(__c >= 0 && __c < CN1_CONSTANT_POOL_SIZE && __mm >= 0 && __mm < CN1_CONSTANT_POOL_SIZE) {
+                    fprintf(stderr, "[GC]     at %s.%s:%d\n", cn1ThreadDumpPoolName(__c),
+                            cn1ThreadDumpPoolName(__mm), cn1GcRootMiss[__m].frameLine[__f]);
+                }
+            }
         }
         return;
     }
@@ -22314,4 +22343,87 @@ void cn1TracePinned(const char* what) {
     }
     fflush(stderr);
     pthread_mutex_unlock(&cn1TracePinnedLock);
+}
+
+/* CN1_THREAD_DUMP=1: `kill -QUIT <pid>` prints every live thread's Java stack --
+ * platform and virtual, running or parked -- to stderr, like the JVM's thread dump.
+ * The dump runs on a plain pthread that is never registered with the VM: it reads
+ * the stacks without locks (a diagnostic; a frame may be torn while its thread
+ * runs) and names frames from the C constant-pool table, so it allocates nothing
+ * and cannot block the collector or be blocked by whatever has hung. */
+#include <signal.h>
+extern const char * const constantPool[];
+extern struct ThreadLocalData** allThreads;
+static int cn1ThreadDumpPipe[2] = {-1, -1};
+static void cn1ThreadDumpSignal(int sig) {
+    (void)sig;
+    char b = 1;
+    if(cn1ThreadDumpPipe[1] >= 0) {
+        ssize_t ignored = write(cn1ThreadDumpPipe[1], &b, 1);
+        (void)ignored;
+    }
+}
+static void cn1ThreadDumpOne(struct ThreadLocalData* t) {
+    int off = t->callStackOffset;
+    if(off < 0 || off > CN1_MAX_STACK_CALL_DEPTH) {
+        off = 0;
+    }
+    fprintf(stderr, "\"thread-%lld\" depth=%d%s%s\n", (long long)t->threadId, off,
+            t->lightweightThread ? " lightweight" : "", t->threadActive ? " active" : "");
+    for(int i = off - 1, n = 0 ; i >= 0 && n < 64 ; i--, n++) {
+        int c = t->callStackClass[i];
+        int m = t->callStackMethod[i];
+        if(c < 0 || c >= CN1_CONSTANT_POOL_SIZE || m < 0 || m >= CN1_CONSTANT_POOL_SIZE) {
+            fprintf(stderr, "    at ?(%d).?(%d)\n", c, m);
+            continue;
+        }
+        fprintf(stderr, "    at %s.%s:%d\n", constantPool[c], constantPool[m], t->callStackLine[i]);
+    }
+}
+static void* cn1ThreadDumpLoop(void* arg) {
+    (void)arg;
+    char b;
+    for(;;) {
+        if(read(cn1ThreadDumpPipe[0], &b, 1) <= 0) {
+            if(errno == EINTR) {
+                continue;
+            }
+            return 0;
+        }
+        fprintf(stderr, "=== CN1 THREAD DUMP ===\n");
+        int n = 0;
+        if(allThreads != 0) {
+            for(int i = 0 ; i < NUMBER_OF_SUPPORTED_THREADS ; i++) {
+                struct ThreadLocalData* t = allThreads[i];
+                if(t != 0 && !t->threadKilled) {
+                    cn1ThreadDumpOne(t);
+                    n++;
+                }
+            }
+        }
+        fprintf(stderr, "=== END THREAD DUMP (%d threads) ===\n", n);
+        fflush(stderr);
+    }
+}
+__attribute__((constructor)) static void cn1ThreadDumpInstall(void) {
+    const char* env = getenv("CN1_THREAD_DUMP");
+    if(env == 0 || env[0] == 0 || env[0] == '0' || pipe(cn1ThreadDumpPipe) != 0) {
+        return;
+    }
+    pthread_t th;
+    if(pthread_create(&th, 0, cn1ThreadDumpLoop, 0) != 0) {
+        return;
+    }
+    pthread_detach(th);
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = cn1ThreadDumpSignal;
+    sa.sa_flags = SA_RESTART;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGQUIT, &sa, 0);
+}
+
+/* The C constant-pool string at `off`, for the GC skip report. */
+static const char* cn1ThreadDumpPoolName(int off) {
+    return constantPool[off];
 }
