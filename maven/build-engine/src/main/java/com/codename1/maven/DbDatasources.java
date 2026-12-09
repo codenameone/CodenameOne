@@ -58,13 +58,13 @@ public final class DbDatasources {
         /// A stable, readable id: the profile and key, or the file name.
         public final String id;
         /// Where it was found, for the menu: "application.properties: cn1.datasource.url".
-        public final String origin;
+        private final String origin;
         /// The JDBC URL, without credentials.
         public final String jdbcUrl;
-        public final String user;
-        public final String password;
+        private final String user;
+        private final String password;
         /// Why it cannot be opened (an unsupported engine), or null.
-        public final String unsupported;
+        private final String unsupported;
 
         Source(String id, String origin, String jdbcUrl, String user, String password, String unsupported) {
             this.id = id;
@@ -73,6 +73,24 @@ public final class DbDatasources {
             this.user = user;
             this.password = password;
             this.unsupported = unsupported;
+        }
+
+        /// Where it was found, for the menu.
+        public String getOrigin() {
+            return origin;
+        }
+
+        public String getUser() {
+            return user;
+        }
+
+        public String getPassword() {
+            return password;
+        }
+
+        /// Why it cannot be opened (an unsupported engine), or null.
+        public String getUnsupported() {
+            return unsupported;
         }
 
         @Override

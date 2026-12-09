@@ -24,7 +24,7 @@ The rules fall into four groups:
 * `PERF-*`: performance traps, such as a foreign key with no index or a repository query that filters on a column nothing indexes.
 * `XDB-*`: differences between engines, such as Oracle storing an empty string as null, identifiers longer than an engine allows, or a word one engine reserves.
 
-By default the check covers the engines the application targets: those its migration folders are written for and the engine of the database it connects to, with MySQL and MariaDB taken together. With neither, it covers every engine. `-Ddbstudio.dialects=postgresql,mysql` names the engines explicitly.
+By default the check covers the engines the application targets: the engines of its migration folders and the engine of the database it connects to, with MySQL and MariaDB taken together. With neither, it covers every engine. `-Ddbstudio.dialects=postgresql,mysql` names the engines explicitly.
 
 ==== Opening the studio
 
@@ -47,11 +47,11 @@ The *Summary* counts the errors, warnings and notes, charts the findings by grou
 
 image::img/db-studio-summary.png[The Summary view with finding counts and the entity by engine grid,scaledwidth=90%]
 
-The *ORM mapping* shows how each object is stored. A searchable list of entities, each colored by its worst finding, sits beside the selected entity's mapping: every field with its Java type, a line to the column it becomes, the SQL type the ORM creates for that column on the engine chosen at the top, and with a database connected, what the database really has. The line is green when they agree, amber when the types differ and red when the column is missing. Under the fields, each relation says what it becomes: a column holding the key of another table, a join table with its columns, or nothing in this table when the other side owns it.
+The *ORM mapping* shows how each object is stored. A searchable list of entities, each colored by its worst finding, sits beside the selected entity's mapping: every field with its Java type, a line to the column it becomes, the SQL type the ORM creates for that column on the engine chosen at the top, and with a database connected, what the database has. The line is green when they agree, amber when the types differ and red when the column is missing. Under the fields, each relation says what it becomes: a column holding the key of another table, a join table with its columns, or nothing in this table when the other side owns it.
 
 image::img/db-studio-mapping.png[The ORM mapping of an entity with each field joined to its column,scaledwidth=90%]
 
-The *Schema diagram* draws the tables with their columns and keys, and the foreign keys as arrows, laid out in layers, with tables that share no foreign key packed in rows beside them. A schema of more than 24 tables opens on those with findings; *All tables* shows every one, and *Find table* narrows the diagram to a table and its neighbors. Drag to pan, and zoom with the buttons or with Ctrl or Cmd and the wheel.
+The *Schema diagram* draws the tables with their columns and keys, and the foreign keys as arrows, laid out in layers, with tables that share no foreign key packed in rows beside them. A schema of more than 24 tables opens on those with findings; the *All tables* button shows every one, and *Find table* narrows the diagram to a table and its neighbors. Drag to pan, and zoom with the buttons or with Ctrl or Cmd and the wheel.
 
 image::img/db-studio-er.png[The schema diagram of the shop tables and their foreign keys,scaledwidth=90%]
 

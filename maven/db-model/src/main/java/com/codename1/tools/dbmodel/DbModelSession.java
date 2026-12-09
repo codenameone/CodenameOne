@@ -139,10 +139,10 @@ public final class DbModelSession {
 
     /// Opens the first configured database that answers. A server's local database is
     /// often not running; that is a note in the menu, not a failure of the studio.
-    private void autoConnect() {
+    private synchronized void autoConnect() {
         for (DbDatasources.Source s : sources) {
-            if (s.unsupported != null) {
-                failures.put(s.id, s.unsupported);
+            if (s.getUnsupported() != null) {
+                failures.put(s.id, s.getUnsupported());
                 continue;
             }
             if (reachable(s)) {
@@ -152,7 +152,7 @@ public final class DbModelSession {
         }
     }
 
-    private void connect(String id) {
+    private synchronized void connect(String id) {
         if ("none".equals(id)) {
             synchronized (this) {
                 options.url = null;
@@ -165,8 +165,8 @@ public final class DbModelSession {
         }
         for (DbDatasources.Source s : sources) {
             if (s.id.equals(id)) {
-                if (s.unsupported != null) {
-                    throw new IllegalArgumentException(s.unsupported);
+                if (s.getUnsupported() != null) {
+                    throw new IllegalArgumentException(s.getUnsupported());
                 }
                 if (!reachable(s)) {
                     throw new IllegalArgumentException("Could not connect to " + s.jdbcUrl + ": " + failures.get(s.id));
@@ -180,21 +180,21 @@ public final class DbModelSession {
 
     private synchronized void use(DbDatasources.Source s) {
         options.url = s.jdbcUrl;
-        options.user = s.user != null ? s.user : defaultUser;
+        options.user = s.getUser() != null ? s.getUser() : defaultUser;
         // CN1_DB_PASSWORD overrides what the configuration says, as on the command line.
         String env = System.getenv("CN1_DB_PASSWORD");
-        options.password = env != null ? env : s.password;
+        options.password = env != null ? env : s.getPassword();
         options.compare = "database";
         connected = s.id;
         failures.remove(s.id);
     }
 
-    private boolean reachable(DbDatasources.Source s) {
+    private synchronized boolean reachable(DbDatasources.Source s) {
         DbModelCLI.Options o = snapshot();
         o.url = s.jdbcUrl;
-        o.user = s.user != null ? s.user : defaultUser;
+        o.user = s.getUser() != null ? s.getUser() : defaultUser;
         String env = System.getenv("CN1_DB_PASSWORD");
-        o.password = env != null ? env : s.password;
+        o.password = env != null ? env : s.getPassword();
         int timeout = DriverManager.getLoginTimeout();
         DriverManager.setLoginTimeout(5);
         try (Connection c = DbModelCLI.connect(o)) {
@@ -214,8 +214,8 @@ public final class DbModelSession {
         Json.Writer w = new Json.Writer(sb).beginObject().name("connected").value(connected)
                 .name("url").value(options.url).name("sources").beginArray();
         for (DbDatasources.Source s : sources) {
-            w.beginObject().name("id").value(s.id).name("origin").value(s.origin).name("url").value(s.jdbcUrl)
-                    .name("user").value(s.user).name("problem").value(s.unsupported != null ? s.unsupported
+            w.beginObject().name("id").value(s.id).name("origin").value(s.getOrigin()).name("url").value(s.jdbcUrl)
+                    .name("user").value(s.getUser()).name("problem").value(s.getUnsupported() != null ? s.getUnsupported()
                     : failures.get(s.id)).endObject();
         }
         return sb.append("]}").toString();

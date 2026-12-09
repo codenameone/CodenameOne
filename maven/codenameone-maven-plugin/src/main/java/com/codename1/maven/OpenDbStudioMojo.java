@@ -128,7 +128,7 @@ public class OpenDbStudioMojo extends AbstractCN1Mojo {
             urls.add(url);
         }
         for (DbDatasources.Source s : DbDatasources.discover(project.getBasedir())) {
-            getLog().info("Database " + s.id + ": " + s.jdbcUrl + (s.unsupported == null ? "" : " (" + s.unsupported + ")"));
+            getLog().info("Database " + s.id + ": " + s.jdbcUrl + (s.getUnsupported() == null ? "" : " (" + s.getUnsupported() + ")"));
             urls.add(s.jdbcUrl);
         }
         List<String> resolved = new ArrayList<String>();
