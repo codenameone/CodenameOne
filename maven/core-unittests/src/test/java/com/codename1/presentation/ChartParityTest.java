@@ -25,6 +25,9 @@ package com.codename1.presentation;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Image;
 import com.codename1.ui.chart.Chart;
+import com.codename1.ui.chart.Series;
+import com.codename1.ui.chart.series.BarSeries;
+import com.codename1.ui.chart.series.LineSeries;
 import com.codename1.ui.chart.series.PieSeries;
 import com.codename1.ui.chart.series.ScatterSeries;
 import java.io.ByteArrayInputStream;
@@ -221,5 +224,68 @@ class ChartParityTest extends UITestBase {
         assertEquals(Chart.LEGEND_TOP, moved.getStyle().legendPosition);
         assertFalse(c.equals(c.withStyle(null)));
         assertNull(read(column("", "", "")).getStyle().pointColors);
+    }
+
+    // a bar group on axes 1/2 and a line group on axes 1/3, with value axes 2 and 3
+    private static String combo(String valAx2, String valAx3) {
+        return "<c:plotArea><c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>"
+                + "<c:ser><c:idx val=\"0\"/>" + fill("FF0000") + "<c:val>" + nums(10, 20) + "</c:val></c:ser>"
+                + "<c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart>"
+                + "<c:lineChart><c:grouping val=\"standard\"/>"
+                + "<c:ser><c:idx val=\"1\"/>" + fill("0000FF") + "<c:val>" + nums(1000, 3000) + "</c:val></c:ser>"
+                + "<c:axId val=\"1\"/><c:axId val=\"3\"/></c:lineChart>"
+                + "<c:catAx><c:axId val=\"1\"/></c:catAx>"
+                + "<c:valAx><c:axId val=\"2\"/>" + valAx2 + "</c:valAx>"
+                + "<c:valAx><c:axId val=\"3\"/>" + valAx3 + "</c:valAx></c:plotArea>";
+    }
+
+    @Test
+    void readsComboChartWithSecondaryAxis() throws IOException {
+        ChartElement c = read(combo("", "<c:scaling><c:max val=\"5000\"/></c:scaling>"
+                + "<c:axPos val=\"r\"/>" + title("Revenue")));
+        Chart ch = c.toChart();
+        assertEquals(2, ch.getSeries().size());
+        Series bar = ch.getSeries().get(0);
+        Series line = ch.getSeries().get(1);
+        assertTrue(bar instanceof BarSeries);
+        assertTrue(line instanceof LineSeries, String.valueOf(line));
+        assertFalse(bar.isSecondaryAxis());
+        assertTrue(line.isSecondaryAxis());
+        assertNotNull(ch.getSecondaryYAxis());
+        assertEquals("Revenue", ch.getSecondaryYAxis().getTitle());
+        // the bars still draw against the primary axis (the test graphics draws no lines)
+        assertTrue(count(draw(c), 0xFF0000) > 100);
+    }
+
+    @Test
+    void readsAxisNumberFormatAndMajorUnit() throws IOException {
+        ChartElement c = read(column("<c:axId val=\"1\"/><c:axId val=\"2\"/>",
+                "<c:catAx><c:axId val=\"1\"/></c:catAx><c:valAx><c:axId val=\"2\"/>"
+                + "<c:numFmt formatCode=\"&quot;$&quot;#,##0.00\" sourceLinked=\"0\"/>"
+                + "<c:majorUnit val=\"5\"/></c:valAx>", ""));
+        Chart ch = c.toChart();
+        assertEquals("$1,234.50", ch.getYAxis().format(1234.5, 0));
+        ch.getYAxis().setDataBounds(0, 20);
+        double[] t = ch.getYAxis().ticks(3);
+        assertTrue(t.length >= 4, String.valueOf(t.length));
+        assertEquals(5.0, t[1] - t[0], 1e-9);
+        ChartElement p = read(column("<c:axId val=\"1\"/><c:axId val=\"2\"/>",
+                "<c:catAx><c:axId val=\"1\"/></c:catAx><c:valAx><c:axId val=\"2\"/>"
+                + "<c:numFmt formatCode=\"0%\" sourceLinked=\"0\"/></c:valAx>", ""));
+        assertEquals("25%", p.toChart().getYAxis().format(0.25, 0));
+        assertNull(ChartNumberFormat.parse("General"));
+        assertEquals("12K", ChartNumberFormat.parse("#,##0,\"K\"").format(12345, 0));
+        assertEquals("-3.0 kg", ChartNumberFormat.parse("0.0 \"kg\"").format(-3, 0));
+    }
+
+    @Test
+    void drawsBarPointColors() throws IOException {
+        String dpt = "<c:dPt><c:idx val=\"1\"/>" + fill("00FF00") + "</c:dPt>";
+        String xml = "<c:plotArea><c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>"
+                + "<c:ser><c:idx val=\"0\"/>" + fill("FF0000") + dpt + "<c:val>" + nums(10, 20)
+                + "</c:val></c:ser></c:barChart></c:plotArea>";
+        Image img = draw(read(xml));
+        assertTrue(count(img, 0x00FF00) > 100, "the second bar is green");
+        assertTrue(count(img, 0xFF0000) > 100, "the first bar stays red");
     }
 }

@@ -99,6 +99,33 @@ final class PptxChartReader {
             percent = "percentStacked".equals(g);
         }
         List<PptxNode> sers = type.all("ser");
+        // a combo chart: bar, line and area groups sharing one plot, each series keeping its kind
+        List<String> serKinds = new ArrayList<String>();
+        List<PptxNode> serTypes = new ArrayList<PptxNode>();
+        for (int i = 0; i < sers.size(); i++) {
+            serKinds.add(null);
+            serTypes.add(type);
+        }
+        boolean combo = false;
+        if (comboable(tname)) {
+            sers = new ArrayList<PptxNode>(sers);
+            for (int i = 0; i < plot.children.size(); i++) {
+                PptxNode c = plot.children.get(i);
+                if (c == type || !comboable(c.name)) {
+                    continue;
+                }
+                String k = c.name.startsWith("line") ? ChartElement.LINE
+                        : c.name.startsWith("area") ? ChartElement.AREA
+                        : c.child("barDir") != null && "bar".equals(c.child("barDir").attr("val"))
+                        ? ChartElement.BAR : ChartElement.COLUMN;
+                for (PptxNode s : c.all("ser")) {
+                    sers.add(s);
+                    serKinds.add(k);
+                    serTypes.add(c);
+                    combo = true;
+                }
+            }
+        }
         int n = Math.min(MAX_SERIES, sers.size());
         String[] names = new String[n];
         double[][] values = new double[n][];
@@ -138,7 +165,8 @@ final class PptxChartReader {
         ChartElement out = new ChartElement(id, name, kind, x, y, w, h, 0, title, stacked,
                 chart.child("legend") != null, cats, names, values, anyColor ? colors : null,
                 view, percent);
-        ChartElement.Style st = style(chart, plot, type, sers, n, r);
+        ChartElement.Style st = style(chart, plot, type, sers, n, r,
+                combo ? serKinds : null, serTypes);
         return st == null ? out : out.withStyle(st);
     }
 
@@ -146,7 +174,8 @@ final class PptxChartReader {
     /// axis' scale, gridlines and title, the category axis' title, a pie's per-point colors
     /// and a bubble chart's sizes. Null when the chart has none of them.
     static ChartElement.Style style(PptxNode chart, PptxNode plot, PptxNode type,
-            List<PptxNode> sers, int n, PptxReader r) {
+            List<PptxNode> sers, int n, PptxReader r, List<String> serKinds,
+            List<PptxNode> serTypes) {
         int legendPos = -1;
         PptxNode legend = chart.child("legend");
         String lp = legend == null ? null : val(legend, "legendPos");
@@ -164,7 +193,10 @@ final class PptxChartReader {
         for (int i = 0; i < n && !showValues; i++) {
             showValues = shows(sers.get(i).child("dLbls"));
         }
-        PptxNode valAx = plot.child("valAx");
+        PptxNode valAx = axisOf(plot, type, "valAx");
+        if (valAx == null) {
+            valAx = plot.child("valAx");
+        }
         PptxNode catAx = plot.child("catAx");
         if (catAx == null) {
             catAx = plot.child("dateAx");
@@ -186,30 +218,40 @@ final class PptxChartReader {
             grid = valAx.child("majorGridlines") != null ? Boolean.TRUE : Boolean.FALSE;
             valueTitle = axisTitle(valAx);
         }
+        ChartElement.AxisStyle primary = valAx == null ? null : axisStyle(valAx, false);
+        String[] kinds = null;
+        boolean[] secondary = null;
+        ChartElement.AxisStyle second = null;
+        if (serKinds != null) {
+            kinds = new String[n];
+            secondary = new boolean[n];
+            for (int i = 0; i < n; i++) {
+                kinds[i] = serKinds.get(i);
+                PptxNode ax = axisOf(plot, serTypes.get(i), "valAx");
+                if (ax != null && valAx != null && ax != valAx) {
+                    secondary[i] = true;
+                    if (second == null) {
+                        second = axisStyle(ax, true);
+                    }
+                }
+            }
+        }
+        int[][] seriesPoints = null;
+        boolean pie = "pieChart".equals(type.name) || "pie3DChart".equals(type.name)
+                || "doughnutChart".equals(type.name);
+        for (int i = 0; i < n && !pie; i++) {
+            int[] pc = pointColors(sers.get(i), r);
+            if (pc != null) {
+                if (seriesPoints == null) {
+                    seriesPoints = new int[n][];
+                }
+                seriesPoints[i] = pc;
+            }
+        }
         if (catAx != null) {
             categoryTitle = axisTitle(catAx);
         }
-        int[] pointColors = null;
-        if (n > 0 && ("pieChart".equals(type.name) || "pie3DChart".equals(type.name)
-                || "doughnutChart".equals(type.name))) {
-            for (PptxNode d : sers.get(0).all("dPt")) {
-                long c = PptxDrawing.color(d.path("spPr", "solidFill"), r, PptxDrawing.NONE);
-                PptxNode ix = d.child("idx");
-                int idx = ix == null ? -1 : (int) ix.num("val", -1);
-                if (idx < 0 || idx >= MAX_POINTS || c == PptxDrawing.NONE) {
-                    continue;
-                }
-                if (pointColors == null || pointColors.length <= idx) {
-                    int[] grown = new int[idx + 1];
-                    for (int j = 0; j < grown.length; j++) {
-                        grown[j] = pointColors != null && j < pointColors.length
-                                ? pointColors[j] : -1;
-                    }
-                    pointColors = grown;
-                }
-                pointColors[idx] = PptxDrawing.rgb(c);
-            }
-        }
+        int[] pointColors = n > 0 && pie ? pointColors(sers.get(0), r) : null;
         double[][] bubbles = null;
         if ("bubbleChart".equals(type.name)) {
             bubbles = new double[n][];
@@ -219,11 +261,69 @@ final class PptxChartReader {
         }
         if (legendPos < 0 && !showValues && min == null && max == null && grid == null
                 && valueTitle == null && categoryTitle == null && pointColors == null
-                && bubbles == null) {
+                && bubbles == null && kinds == null && seriesPoints == null
+                && (primary == null || primary.format == null && primary.majorUnit == null)) {
             return null;
         }
         return new ChartElement.Style(legendPos, showValues, min, max, categoryTitle,
-                valueTitle, grid, pointColors, bubbles);
+                valueTitle, grid, pointColors, bubbles, kinds, secondary, primary, second,
+                seriesPoints);
+    }
+
+    private static boolean comboable(String typeName) {
+        return "barChart".equals(typeName) || "lineChart".equals(typeName)
+                || "areaChart".equals(typeName);
+    }
+
+    // the axis of the given element name a chart type's c:axId entries point at, or null
+    private static PptxNode axisOf(PptxNode plot, PptxNode type, String axisName) {
+        List<PptxNode> ids = type.all("axId");
+        for (PptxNode ax : plot.all(axisName)) {
+            String id = val(ax, "axId");
+            for (PptxNode i : ids) {
+                if (id != null && id.equals(i.attr("val"))) {
+                    return ax;
+                }
+            }
+        }
+        return null;
+    }
+
+    // a value axis' number format and major unit, and, for a secondary one, its scale and title
+    private static ChartElement.AxisStyle axisStyle(PptxNode ax, boolean full) {
+        PptxNode nf = ax.child("numFmt");
+        String fmt = nf == null || on(nf.attr("sourceLinked")) ? null : nf.attr("formatCode");
+        Double unit = decimal(val(ax, "majorUnit"));
+        if (unit != null && !(unit.doubleValue() > 0)) {
+            unit = null;
+        }
+        PptxNode sc = ax.child("scaling");
+        return new ChartElement.AxisStyle(full && sc != null ? decimal(val(sc, "min")) : null,
+                full && sc != null ? decimal(val(sc, "max")) : null, unit, fmt,
+                full ? axisTitle(ax) : null);
+    }
+
+    // a series' per-point fill colors from its c:dPt entries, -1 where a point has none
+    private static int[] pointColors(PptxNode ser, PptxReader r) {
+        int[] pointColors = null;
+        for (PptxNode d : ser.all("dPt")) {
+            long c = PptxDrawing.color(d.path("spPr", "solidFill"), r, PptxDrawing.NONE);
+            PptxNode ix = d.child("idx");
+            int idx = ix == null ? -1 : (int) ix.num("val", -1);
+            if (idx < 0 || idx >= MAX_POINTS || c == PptxDrawing.NONE) {
+                continue;
+            }
+            if (pointColors == null || pointColors.length <= idx) {
+                int[] grown = new int[idx + 1];
+                for (int j = 0; j < grown.length; j++) {
+                    grown[j] = pointColors != null && j < pointColors.length
+                            ? pointColors[j] : -1;
+                }
+                pointColors = grown;
+            }
+            pointColors[idx] = PptxDrawing.rgb(c);
+        }
+        return pointColors;
     }
 
     // true when a dLbls asks for values to show and is not deleted
