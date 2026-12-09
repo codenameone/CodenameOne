@@ -81,8 +81,18 @@ public final class DbModelCLI {
         int maxRows = 200;
     }
 
-    public static void main(String[] args) throws Exception {
-        System.exit(run(args, System.out, System.err));
+    /// Exit status: 0 clean, 1 findings at or above `--fail-on`, 2 bad arguments,
+    /// 3 the analysis itself failed (no database, bad credentials, unreadable classes),
+    /// which the build tools must not report as findings.
+    public static void main(String[] args) {
+        int status;
+        try {
+            status = run(args, System.out, System.err);
+        } catch (Exception e) {
+            System.err.println("db-model: " + e);
+            status = 3;
+        }
+        System.exit(status);
     }
 
     static int run(String[] args, PrintStream out, PrintStream err) throws Exception {
@@ -145,7 +155,12 @@ public final class DbModelCLI {
                 case "--project": o.project = new File(v); break;
                 case "--flavour": o.flavour = v; break;
                 case "--dialects": o.dialects = v; break;
-                case "--url": o.url = v; break;
+                case "--url":
+                    if (hasPassword(v)) {
+                        throw new IllegalArgumentException("--url must not carry a password; set CN1_DB_PASSWORD instead");
+                    }
+                    o.url = v;
+                    break;
                 case "--user": o.user = v; break;
                 case "--driver-jar": o.driverJar = v; break;
                 case "--compare": o.compare = v; break;
@@ -233,6 +248,29 @@ public final class DbModelCLI {
             throw new SQLException("No driver in " + o.driverJar + " accepts " + o.url);
         }
         return DriverManager.getConnection(o.url, props);
+    }
+
+    /// A `password=` parameter or `user:password@` in a JDBC URL. The URL lands on a
+    /// command line and in the studio's binding file, so the password may come only
+    /// from `CN1_DB_PASSWORD`.
+    static boolean hasPassword(String url) {
+        String u = url.replace(';', '&').replace('?', '&');
+        for (String part : u.split("&")) {
+            int eq = part.indexOf('=');
+            if (eq > 0 && part.substring(0, eq).trim().equalsIgnoreCase("password")) {
+                return true;
+            }
+        }
+        int scheme = url.indexOf("//");
+        if (scheme >= 0) {
+            int end = url.indexOf('/', scheme + 2);
+            String authority = url.substring(scheme + 2, end < 0 ? url.length() : end);
+            int at = authority.lastIndexOf('@');
+            return at > 0 && authority.substring(0, at).indexOf(':') >= 0;
+        }
+        // Oracle thin: jdbc:oracle:thin:user/password@host
+        int at = url.indexOf('@');
+        return url.regionMatches(true, 0, "jdbc:oracle:", 0, 12) && at > 0 && url.substring(0, at).indexOf('/') >= 0;
     }
 
     static String rulesJson() {

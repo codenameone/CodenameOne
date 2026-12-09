@@ -591,6 +591,9 @@ final class ToolSupport {
             if (status == 2) {
                 throw new GradleException("cn1DbCheck: the analyzer refused its arguments (see above)");
             }
+            if (status == 3) {
+                throw new GradleException("cn1DbCheck: the analysis failed (see above); this is not a finding");
+            }
             if (status != 0) {
                 throw new GradleException("cn1DbCheck: the mapping has findings at or above " + getFailOn().get()
                         + ". Run ./gradlew dbstudio to see them on diagrams.");

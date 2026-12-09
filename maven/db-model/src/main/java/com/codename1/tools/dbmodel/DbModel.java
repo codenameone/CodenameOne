@@ -50,6 +50,7 @@ public final class DbModel {
         in.engines = engines;
         in.actual = actual;
         in.actualEngine = actualEngine;
+        in.migrationIndexes = project.migrationIndexes();
         this.findings = Collections.unmodifiableList(Rules.run(in));
     }
 

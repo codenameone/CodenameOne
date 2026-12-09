@@ -110,6 +110,9 @@ public class DbCheckMojo extends AbstractCN1Mojo {
         if (status == 2) {
             throw new MojoExecutionException("cn1:db-check: the analyzer refused its arguments (see above)");
         }
+        if (status == 3) {
+            throw new MojoExecutionException("cn1:db-check: the analysis failed (see above); this is not a finding");
+        }
         if (status != 0) {
             throw new MojoFailureException("cn1:db-check: the mapping has findings at or above " + failOn
                     + ". Run mvn cn1:dbstudio to see them on diagrams, or set -Ddbstudio.failOn=never to only report.");

@@ -703,23 +703,25 @@ final class Views {
             c.add(heading("Rows (first 100)"));
             Container rows = new Container(new BorderLayout());
             c.add(rows);
-            answerInto(rows, service, "query SELECT * FROM " + quote(name));
+            String engine = Data.s(Data.map(model, "actual"), "engine", "");
+            answerInto(rows, service, "query SELECT * FROM " + quote(name,
+                    "mysql".equals(engine) || "mariadb".equals(engine) ? '`' : '"'));
         }
         return page(tableHeader, c);
     }
 
-    /// An identifier in ANSI double quotes. MySQL and MariaDB read those as a string
-    /// unless ANSI_QUOTES is on, so the table's rows show there only in that mode.
-    static String quote(String name) {
-        StringBuilder b = new StringBuilder("\"");
+    /// An identifier quoted with `q`: backticks on MySQL and MariaDB, which read double
+    /// quotes as a string unless ANSI_QUOTES is on, ANSI double quotes elsewhere.
+    static String quote(String name, char q) {
+        StringBuilder b = new StringBuilder().append(q);
         for (int k = 0; k < name.length(); k++) {
             char ch = name.charAt(k);
-            if (ch == '"') {
-                b.append('"');
+            if (ch == q) {
+                b.append(q);
             }
             b.append(ch);
         }
-        return b.append('"').toString();
+        return b.append(q).toString();
     }
 
     /// The answer of a `query` request as a table: the first row is the header.

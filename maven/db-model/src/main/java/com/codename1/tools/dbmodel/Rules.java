@@ -97,6 +97,8 @@ final class Rules {
         /// The schema to compare with, or null; and the engine it is on.
         Schema actual;
         Engine actualEngine;
+        /// The indexes the project's migration scripts declare, of any engine.
+        MigrationIndexes migrationIndexes = new MigrationIndexes();
     }
 
     static List<Finding> run(Input in) {
@@ -227,8 +229,10 @@ final class Rules {
                 if (f == null || table == null) {
                     continue;
                 }
-                if (table.leadingIndexOn(f.columnName)
-                        || !table.primaryKey.isEmpty() && table.primaryKey.get(0).equalsIgnoreCase(f.columnName)) {
+                // Served by the mapping's own indexes, the compared schema's, or a migration's.
+                Schema.Table real = in.actual == null ? null : in.actual.table(e.tableName);
+                if (table.leadingIndexOn(f.columnName) || real != null && real.leadingIndexOn(f.columnName)
+                        || in.migrationIndexes.leads(e.tableName, f.columnName)) {
                     served = true;
                 } else {
                     unindexed.add(f);
@@ -238,7 +242,8 @@ final class Rules {
                 OrmMappingSnapshot.Field f = unindexed.get(0);
                 add(out, "PERF-QUERY-UNINDEXED", "query:" + q.repository + "." + q.method,
                         simple(q.repository) + "." + q.method + " filters on " + e.tableName + "." + f.columnName
-                                + ", which no index starts with",
+                                + ", which no index starts with in the mapping"
+                                + (in.actual == null ? " or the migrations" : ", the migrations or the " + in.actual.source),
                         "Add @Index(fields = \"" + f.fieldName + "\") to @Entity on " + simple(e.binaryName) + ".");
             }
         }
@@ -477,7 +482,18 @@ final class Rules {
             if (c == null) {
                 continue;
             }
-            if (c.type.contains("CHAR") || c.type.startsWith("TEXT")) {
+            String type = c.type.toUpperCase(Locale.ROOT);
+            if (type.contains("TEXT") || type.contains("(MAX)") || type.contains("CLOB") || type.equals("BLOB")) {
+                // MySQL and MariaDB index a TEXT only with a prefix length, which the ORM
+                // never writes (error 1170); SQL Server never indexes a (MAX) column.
+                if (engine == Engine.MYSQL || engine == Engine.MARIADB || engine == Engine.SQLSERVER) {
+                    add(out, "XDB-INDEX-KEY-SIZE", "table:" + t.name, t.name + " " + what + " includes " + name
+                            + ", a " + c.type + " column " + engine.key + " cannot index",
+                            "Give the field a length with @Column(length) so it maps to VARCHAR.", engine);
+                    return;
+                }
+                bytes += 8;
+            } else if (type.contains("CHAR")) {
                 int size = c.size > 0 ? c.size : 255;
                 bytes += size * bytesPerChar(engine);
             } else {

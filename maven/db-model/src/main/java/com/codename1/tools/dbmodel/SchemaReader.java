@@ -203,6 +203,12 @@ final class SchemaReader {
         boolean auto = connection.getAutoCommit();
         connection.setAutoCommit(false);
         Statement st = connection.createStatement();
+        if (isOracle(connection)) {
+            // ojdbc's setReadOnly is SET TRANSACTION READ ONLY, which ends with the
+            // transaction; the rollback below ends it after every statement, so each
+            // statement opens a read-only transaction of its own.
+            st.execute("SET TRANSACTION READ ONLY");
+        }
         try {
             st.setMaxRows(maxRows);
             st.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
@@ -234,6 +240,11 @@ final class SchemaReader {
             connection.rollback();
             connection.setAutoCommit(auto);
         }
+    }
+
+    private static boolean isOracle(Connection connection) throws SQLException {
+        String product = connection.getMetaData().getDatabaseProductName();
+        return product != null && product.regionMatches(true, 0, "Oracle", 0, 6);
     }
 
     static boolean isReadOnly(String sql) {
@@ -272,7 +283,8 @@ final class SchemaReader {
     private static final String[] WRITE_WORDS = {"insert", "update", "delete", "merge", "upsert", "replace",
         "drop", "alter", "create", "truncate", "grant", "revoke", "call", "exec", "execute", "copy", "attach",
         "detach", "vacuum", "reindex", "lock", "set", "analyze", "into", "outfile", "dumpfile", "for", "do",
-        "handler", "load", "prepare", "deallocate"};
+        "handler", "load", "prepare", "deallocate", "commit", "rollback", "begin", "start", "savepoint",
+        "backup", "restore", "kill", "shutdown", "dbcc", "waitfor", "checkpoint"};
 
     /// Collects the words of `sql` outside quoted literals and comments, folded to lower
     /// case. Understands `--` line comments, `/* */` block comments and doubled quotes
@@ -288,7 +300,9 @@ final class SchemaReader {
         int n = sql.length();
         while (i < n) {
             char c = sql.charAt(i);
-            if (c == '#' || c == '$' || c == '\\') {
+            // '[' is SQL Server's identifier quote: [a'] is one name there, and reading
+            // the ' as a literal would hide everything after it from this scanner.
+            if (c == '#' || c == '$' || c == '\\' || c == '[') {
                 return false;
             }
             if (c == '-' && i + 1 < n && sql.charAt(i + 1) == '-') {

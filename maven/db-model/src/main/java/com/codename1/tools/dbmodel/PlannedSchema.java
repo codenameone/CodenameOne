@@ -50,7 +50,7 @@ final class PlannedSchema {
                     continue;
                 }
                 int kind = kind(f);
-                String type = type(f, kind, d);
+                String type = type(f, kind, d, keyColumn(entity, f));
                 boolean nullable = f.nullable && !f.id && !f.primitive
                         || engine == Engine.ORACLE && kind == Dialect.TEXT && f.temporal == 0 && !f.id && !f.autoIncrement;
                 Schema.Column column = new Schema.Column(f.columnName, type, nullable, size(type), f.autoIncrement, f.collation);
@@ -223,7 +223,29 @@ final class PlannedSchema {
         return Dialect.TEXT;
     }
 
+    /// SessionImpl.keyColumn: an id, a field some `@Index` names, or a to-one key column
+    /// takes the engine's bounded key type (VARCHAR(255) on MySQL) rather than the plain
+    /// one. A `unique` field does not; on MySQL it stays LONGTEXT, which is why the rules
+    /// report it.
+    static boolean keyColumn(OrmMappingSnapshot.Entity entity, OrmMappingSnapshot.Field f) {
+        if (f.id || f.relationField != null) {
+            return true;
+        }
+        for (OrmMappingSnapshot.Index ix : entity.indexes) {
+            for (String c : ix.columns) {
+                if (c.equalsIgnoreCase(f.columnName)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     static String type(OrmMappingSnapshot.Field f, int kind, Dialect d) {
+        return type(f, kind, d, f.id && !f.autoIncrement);
+    }
+
+    static String type(OrmMappingSnapshot.Field f, int kind, Dialect d, boolean key) {
         if (f.explicitSqlType != null) {
             return f.explicitSqlType.toUpperCase(Locale.ROOT);
         }
@@ -235,7 +257,7 @@ final class PlannedSchema {
             return "sqlserver".equals(n) ? "DATETIME2(3)" : "postgresql".equals(n) ? "TIMESTAMP(3)"
                     : "mysql".equals(n) ? "DATETIME(3)" : "TIMESTAMP";
         }
-        if (f.id && !f.autoIncrement) {
+        if (key && !f.autoIncrement) {
             String declaration = d.assignedKeyColumn(kind);
             int end = declaration.indexOf(" PRIMARY KEY");
             return (end < 0 ? d.columnType(kind) : declaration.substring(0, end).replace(" NOT NULL", ""))

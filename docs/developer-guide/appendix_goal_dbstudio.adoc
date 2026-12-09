@@ -59,7 +59,7 @@ image::img/db-studio-entity.png[The page of the Order entity with its fields and
 
 image::img/db-studio-table.png[The page of the Product table with its columns and first rows,scaledwidth=90%]
 
-The *SQL console* runs a read-only statement, or shows the engine's plan for it. A statement that writes is refused before it reaches the database. The connection itself is read only, every statement runs in a transaction that's rolled back, and a statement that runs longer than 30 seconds is canceled.
+The *SQL console* runs a read-only statement, or shows the engine's plan for it. A statement that writes is refused before it reaches the database, every statement runs in a transaction that's rolled back, and a statement that runs longer than 30 seconds is canceled. The connection is read only too, except on SQL Server, whose driver treats read only as a hint; connect there with an account that can only read.
 
 image::img/db-studio-sql.png[The SQL console showing the result of a grouped query,scaledwidth=90%]
 
@@ -91,7 +91,7 @@ The Gradle tasks take the same settings as `-P` properties.
 
 `dbstudio.url`::
 
-A JDBC URL of the database to compare with. Optional.
+A JDBC URL of the database to compare with. Optional. A URL that carries a password is refused.
 
 `dbstudio.user`::
 

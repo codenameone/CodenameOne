@@ -120,6 +120,76 @@ class DbModelTest {
     }
 
     @Test
+    void ordinaryNamesAreNotReserved() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("shop.Ticket", "package shop; " + IMPORTS + "@Entity public class Ticket { @Id public long id; "
+                + "public String status; public String name; public String type; public String value; }");
+        DbModel model = analyze(compile(s), "mysql,postgresql", null);
+        for (Finding f : model.getFindings()) {
+            assertFalse(f.rule.equals("XDB-RESERVED-WORD"), "not reserved on mysql or postgresql: " + f.subject);
+        }
+    }
+
+    @Test
+    void redTeamTwoBypassesAreRefused() {
+        assertFalse(SchemaReader.isReadOnly("SELECT [a'];COMMIT;DELETE FROM t;COMMIT--']"));
+        assertFalse(SchemaReader.isReadOnly("SELECT 1 WAITFOR DELAY '00:01'"));
+        assertTrue(SchemaReader.isReadOnly("SELECT * FROM `order`"));
+    }
+
+    @Test
+    void passwordsInUrlsAreRefused() {
+        assertTrue(DbModelCLI.hasPassword("jdbc:postgresql://h/db?user=a&password=x"));
+        assertTrue(DbModelCLI.hasPassword("jdbc:sqlserver://h;databaseName=d;Password=x"));
+        assertTrue(DbModelCLI.hasPassword("jdbc:mysql://a:x@h/db"));
+        assertTrue(DbModelCLI.hasPassword("jdbc:oracle:thin:a/x@h:1521/svc"));
+        assertFalse(DbModelCLI.hasPassword("jdbc:postgresql://h:5432/db?user=a"));
+        assertFalse(DbModelCLI.hasPassword("jdbc:oracle:thin:@h:1521/svc"));
+        assertFalse(DbModelCLI.hasPassword("jdbc:sqlite:/tmp/x.db"));
+    }
+
+    @Test
+    void unboundedTextIndexIsAnError() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        // @Column(unique) keeps the plain LONGTEXT on MySQL (SessionImpl.keyColumn), which
+        // MySQL cannot index; an @Index field or a to-one key gets VARCHAR(255) and passes.
+        s.put("shop.Tag", "package shop; " + IMPORTS + "@Entity(indexes=@Index(fields=\"slug\")) "
+                + "public class Tag { @Id public long id; @Column(unique=true) public String label; public String slug; }");
+        DbModel model = analyze(compile(s), "mysql", null);
+        boolean label = false;
+        for (Finding f : model.getFindings()) {
+            label |= f.rule.equals("XDB-INDEX-KEY-SIZE") && f.message.contains("label");
+        }
+        assertTrue(label, "unique LONGTEXT label: " + rules(model));
+        for (Finding f : model.getFindings()) {
+            assertFalse(f.rule.equals("XDB-INDEX-KEY-SIZE") && f.message.contains("slug"), f.message);
+        }
+    }
+
+    @Test
+    void migrationIndexesServeQueries() {
+        MigrationIndexes ix = new MigrationIndexes();
+        ix.read("CREATE TABLE `api_key` (\n  `id` varchar(36) NOT NULL,\n  `user_id` varchar(36) NOT NULL,\n"
+                + "  `email` varchar(90) NOT NULL UNIQUE,\n  `owner` bigint, -- KEY (owner) in a comment\n"
+                + "  PRIMARY KEY (`id`),\n  UNIQUE KEY `uk_hash` (`key_hash`),\n  KEY `idx_user` (`user_id`, `created`),\n"
+                + "  CONSTRAINT fk_owner FOREIGN KEY (owner) REFERENCES users (id)\n) ENGINE=InnoDB;\n"
+                + "CREATE UNIQUE INDEX IF NOT EXISTS ix_sku ON \"public\".\"product\" (\"sku\");\n"
+                + "ALTER TABLE orders ADD INDEX ix_placed (placed_at);\n"
+                + "ALTER TABLE orders ADD CONSTRAINT uq_ref UNIQUE (reference);\n"
+                + "/* CREATE INDEX ix_gone ON orders (note); */");
+        assertTrue(ix.leads("API_KEY", "user_id"));
+        assertTrue(ix.leads("api_key", "key_hash"));
+        assertTrue(ix.leads("api_key", "id"));
+        assertTrue(ix.leads("api_key", "email"), "a column's own UNIQUE");
+        assertTrue(ix.leads("product", "SKU"));
+        assertTrue(ix.leads("orders", "placed_at"));
+        assertTrue(ix.leads("orders", "reference"));
+        assertFalse(ix.leads("api_key", "created"), "second column of an index");
+        assertFalse(ix.leads("api_key", "owner"), "a foreign key is not an index on every engine");
+        assertFalse(ix.leads("orders", "note"), "commented out");
+    }
+
+    @Test
     void engineScopedRulesFollowTheTargets() throws Exception {
         DbModel model = analyze(compile(shop()), "sqlite,postgresql", null);
         assertNoRule(model, "XDB-EMPTY-STRING-NULL");

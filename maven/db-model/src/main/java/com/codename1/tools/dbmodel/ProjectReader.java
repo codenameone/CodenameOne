@@ -104,11 +104,31 @@ final class ProjectReader {
         return false;
     }
 
+    /// The indexes every migration script declares, whatever engine it is for.
+    MigrationIndexes migrationIndexes() {
+        MigrationIndexes out = new MigrationIndexes();
+        for (MigrationScript script : migrations) {
+            out.read(script.getText());
+        }
+        return out;
+    }
+
     /// Applies the scripts for SQLite (the common ones and the `sqlite`
     /// directory's) to an in-memory database and reads the schema they leave.
     /// A script SQLite cannot run is reported, and the schema up to it kept.
     Schema migrationSchema(List<String> problems) {
         if (migrations.isEmpty()) {
+            return null;
+        }
+        // Only scripts SQLite can run build this schema. A project whose scripts are
+        // all for another engine (a server on MySQL) would otherwise be compared with an
+        // empty schema and every table reported missing; it has nothing to compare here,
+        // and --url compares it with its real database instead.
+        boolean any = false;
+        for (MigrationScript script : migrations) {
+            any |= script.getVendor() == null || "sqlite".equals(script.getVendor());
+        }
+        if (!any) {
             return null;
         }
         try (Connection c = DriverManager.getConnection("jdbc:sqlite::memory:")) {
