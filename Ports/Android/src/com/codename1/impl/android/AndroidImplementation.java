@@ -14724,6 +14724,28 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         Log.d(Display.getInstance().getProperty("AppName", "CodenameOne"), content);
     }
 
+    /// Writes a Codename One log entry to logcat at the matching priority, so
+    /// warnings and errors survive a logcat filtered above debug (the default in
+    /// many tools and on release devices).
+    @Override
+    public void systemOut(String content, int level) {
+        String tag = Display.getInstance().getProperty("AppName", "CodenameOne");
+        switch (level) {
+            case com.codename1.io.Log.ERROR:
+                Log.e(tag, content);
+                break;
+            case com.codename1.io.Log.WARNING:
+                Log.w(tag, content);
+                break;
+            case com.codename1.io.Log.INFO:
+                Log.i(tag, content);
+                break;
+            default:
+                Log.d(tag, content);
+                break;
+        }
+    }
+
 
     /**
      * Indicates whether this is a Google certified device which means that it
