@@ -728,10 +728,9 @@ public final class Display extends CN1Constants {
         }
         Object[] pending = WHEN_INITIALIZED.toArray();
         WHEN_INITIALIZED.clear();
-        for (int i = 0; i < pending.length; i++) {
+        for (Object o : pending) {
             // instanceof, not a cast: the catch below must not be read as
             // handling a failed cast, which iOS would never throw.
-            Object o = pending[i];
             if (!(o instanceof Runnable)) {
                 continue;
             }

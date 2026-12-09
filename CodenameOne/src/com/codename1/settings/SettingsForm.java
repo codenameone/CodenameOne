@@ -176,8 +176,7 @@ public class SettingsForm extends Form {
 
     private List<Setting> rowsOf(List<Setting> all, String group) {
         List<Setting> out = new ArrayList<Setting>();
-        for (int i = 0; i < all.size(); i++) {
-            Setting s = all.get(i);
+        for (Setting s : all) {
             boolean sameGroup = group == null ? s.getGroup() == null : group.equals(s.getGroup());
             if (sameGroup && Settings.isVisible(s, advanced || filter.length() > 0) && matches(s)) {
                 // Insertion keeps the registration order between equal orders.
