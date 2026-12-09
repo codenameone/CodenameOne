@@ -186,6 +186,16 @@ class DbModelTest {
     }
 
     @Test
+    void sessionAnswersTheServeProtocol() throws Exception {
+        File classes = compile(shop());
+        DbModelSession session = DbModelSession.open("--classes", classes.getPath(), "--flavour", "client");
+        assertTrue(session.ask("summary").contains("\"entities\""));
+        assertTrue(session.ask("findings MAP - -").startsWith("["));
+        assertTrue(session.ask("nonsense").contains("error"));
+        assertFalse(session.hasDatabase());
+    }
+
+    @Test
     void everyEmittedRuleIsInTheCatalog() throws Exception {
         for (Finding f : analyze(compile(shop()), null, null).getFindings()) {
             assertNotNull(Rules.severity(f.rule));
