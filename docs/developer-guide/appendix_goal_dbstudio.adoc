@@ -1,7 +1,7 @@
 [#dbstudio]
 === DB Studio goals (`dbstudio` and `db-check`)
 
-DB Studio shows how the project's ORM entities map to tables, checks that mapping against every database engine Codename One supports, and points out what will break or run slowly. It reads the compiled entities the same way the build's annotation processor does, so what it reports is what the application will do.
+DB Studio shows how the project's ORM entities map to tables, checks that mapping against every database engine Codename One supports, and points out mappings that will fail or perform badly. It reads the compiled entities the same way the build's annotation processor does, so what it reports is what the application will do.
 
 Two goals share one analyzer:
 
@@ -15,7 +15,7 @@ Two goals share one analyzer:
 include::../demos/common/src/main/snippets/developer-guide/appendix-goal-dbstudio.sh[tag=appendix-goal-dbstudio-bash-001,indent=0]
 ----
 
-Each finding prints on one line: a rule ID, what it's about and a message, followed by the engines it applies to when it doesn't apply to all of them. The rule IDs are stable and the list is sorted, so the same classes always produce the same output. Errors fail the build by default; `-Ddbstudio.failOn=warning` fails on warnings too, and `never` only reports.
+Each finding prints on one line: a rule ID, what it's about and a message, followed by the engines it applies to when it doesn't apply to every engine. The rule IDs are stable and the list is sorted, so the same classes always produce the same output. Errors fail the build by default; `-Ddbstudio.failOn=warning` fails on warnings too, and `never` only reports.
 
 The rules fall into four groups:
 
