@@ -51,7 +51,7 @@ The *ORM mapping* shows how each object is stored. A searchable list of entities
 
 image::img/db-studio-mapping.png[The ORM mapping of an entity with each field joined to its column,scaledwidth=90%]
 
-The *Schema diagram* draws the tables with their columns and keys, and the foreign keys as arrows, laid out in layers, with tables that share no foreign key packed in rows beside them. A schema of more than 24 tables opens on those with findings; the *All tables* button shows every one, and *Find table* narrows the diagram to a table and its neighbors. Drag to pan, and zoom with the buttons or with Ctrl or Cmd and the wheel.
+The *Schema diagram* draws the tables with their columns and keys, and the foreign keys as arrows, laid out in layers, with tables that share no foreign key packed in rows beside them. A schema of more than 24 tables opens on those with findings; a click on *All tables* shows every one, and *Find table* narrows the diagram to a table and its neighbors. Drag to pan, and zoom with the buttons or with Ctrl or Cmd and the wheel.
 
 image::img/db-studio-er.png[The schema diagram of the shop tables and their foreign keys,scaledwidth=90%]
 

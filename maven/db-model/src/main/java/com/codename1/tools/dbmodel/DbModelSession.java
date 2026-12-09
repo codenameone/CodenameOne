@@ -91,11 +91,7 @@ public final class DbModelSession {
             }
             if (model == null) {
                 discover();
-                if (options.url == null) {
-                    autoConnect();
-                } else if (connected == null) {
-                    connected = "url";
-                }
+                startConnection();
             }
             if (model == null || "reload".equals(line)) {
                 model = DbModelCLI.analyze(options);
@@ -127,6 +123,16 @@ public final class DbModelSession {
         o.compare = options.compare;
         o.maxRows = options.maxRows;
         return o;
+    }
+
+    /// Connects to the application's database on the first request, unless a `--url`
+    /// already names one.
+    private synchronized void startConnection() {
+        if (options.url == null) {
+            autoConnect();
+        } else if (connected == null) {
+            connected = "url";
+        }
     }
 
     private synchronized void discover() {
