@@ -579,6 +579,7 @@ public class InterpBundleWriter {
         "cn1app/GraphQLClientBootstrap",
         "cn1app/IntentBootstrap",
         "cn1app/TelemetryBootstrap",
+        "cn1app/SettingsBootstrap",
         "com/codename1/router/generated/Routes",
     };
 

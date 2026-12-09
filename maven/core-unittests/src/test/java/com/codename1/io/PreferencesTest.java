@@ -58,6 +58,30 @@ class PreferencesTest extends UITestBase {
     }
 
     @EdtTest
+    void rewritingTheSameTypedValueIsNotAChange() {
+        // The prior value used to be read as its toString(), so it never equalled
+        // the Boolean or Integer being stored and every write looked like a change.
+        final int[] fired = new int[1];
+        final Object[] prior = new Object[1];
+        Preferences.set("flag", true);
+        Preferences.set("count", 3);
+        PreferenceListener l = (pref, before, after) -> {
+            fired[0]++;
+            prior[0] = before;
+        };
+        Preferences.addPreferenceListener("flag", l);
+        Preferences.addPreferenceListener("count", l);
+        Preferences.set("flag", true);
+        Preferences.set("count", 3);
+        assertEquals(0, fired[0]);
+        Preferences.set("count", 4);
+        assertEquals(1, fired[0]);
+        assertEquals(Integer.valueOf(3), prior[0], "the prior value is the stored object");
+        Preferences.removePreferenceListener("flag", l);
+        Preferences.removePreferenceListener("count", l);
+    }
+
+    @EdtTest
     void getAndSetPersistsDefaults() {
         assertEquals("fallback", Preferences.getAndSet("missingString", "fallback"));
         assertEquals("fallback", Preferences.get("missingString", ""));

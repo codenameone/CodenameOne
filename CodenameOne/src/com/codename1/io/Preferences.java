@@ -111,7 +111,10 @@ public final class Preferences {
         // not match its contents, and every preference in it read back as garbage.
         // Listeners fire outside the lock, they are free to call back in here.
         synchronized (Preferences.class) {
-            prior = get(pref, null);
+            // The stored object itself, not get(pref, null), which answers its
+            // toString(): a String never equals the Boolean or Integer about to
+            // be stored, so every typed write fired the listeners as a change.
+            prior = get().get(pref);
             if (o == null) {
                 get().remove(pref);
             } else {
@@ -133,7 +136,7 @@ public final class Preferences {
             for (Map.Entry<String, Object> entry : values.entrySet()) {
                 String pref = entry.getKey();
                 Object o = entry.getValue();
-                Object prior = get(pref, null);
+                Object prior = get().get(pref);
                 if (o == null) {
                     get().remove(pref);
                 } else {
@@ -211,7 +214,10 @@ public final class Preferences {
     public static void delete(String pref) {
         Object prior;
         synchronized (Preferences.class) {
-            prior = get(pref, null);
+            // The stored object itself, not get(pref, null), which answers its
+            // toString(): a String never equals the Boolean or Integer about to
+            // be stored, so every typed write fired the listeners as a change.
+            prior = get().get(pref);
             get().remove(pref);
             save();
         }
