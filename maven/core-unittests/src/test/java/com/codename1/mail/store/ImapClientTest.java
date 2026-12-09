@@ -59,6 +59,34 @@ class ImapClientTest {
     }
 
     @Test
+    void aDeeplyNestedReplyFailsInsteadOfOverflowingTheStack() throws Exception {
+        StringBuilder deep = new StringBuilder("* LIST ");
+        for (int i = 0; i < 2000; i++) {
+            deep.append('(');
+        }
+        ScriptedImapConnection c = new ScriptedImapConnection("* OK ready",
+                LOGIN, "A1 OK",
+                "A2 LIST \"\" \"*\"", deep + "\r\nA2 OK done");
+        ImapStore s = ImapStore.open(c.settings());
+        MailException err = assertThrows(MailException.class, s::listFolders);
+        assertTrue(err.getMessage().contains("nested"), err.getMessage());
+    }
+
+    @Test
+    void emptyLiteralsCannotGrowAReplyWithoutLimit() throws Exception {
+        StringBuilder flood = new StringBuilder();
+        for (int i = 0; i < 200; i++) {
+            flood.append("* LIST () \"/\" {0}\r\n");
+        }
+        ScriptedImapConnection c = new ScriptedImapConnection("* OK ready",
+                LOGIN, "A1 OK",
+                "A2 LIST \"\" \"*\"", flood + "x\r\nA2 OK done");
+        ImapStore s = ImapStore.open(c.settings().setMaxMessageSize(1000));
+        MailException err = assertThrows(MailException.class, s::listFolders);
+        assertTrue(err.getMessage().contains("maximum message size"), err.getMessage());
+    }
+
+    @Test
     void listsFoldersWithSpecialUseAndEncodedNames() throws Exception {
         ScriptedImapConnection c = new ScriptedImapConnection("* OK ready",
                 LOGIN, "A1 OK",

@@ -36,6 +36,9 @@ import java.util.List;
 /// as `BODY[HEADER.FIELDS (FROM TO)]` does; that is one value.
 @com.codename1.impl.SharedWithBackend
 final class ImapTokens {
+    private static final int MAX_DEPTH = 64;
+    private int depth;
+
     private final String line;
     private final List<byte[]> literals;
     private int pos;
@@ -76,9 +79,15 @@ final class ImapTokens {
                 return;
             }
             if (c == '(') {
+                // Real responses nest a handful of levels; a hostile server
+                // nesting thousands would overflow the stack.
+                if (++depth > MAX_DEPTH) {
+                    throw new MailException("The mail server nested a reply too deeply");
+                }
                 pos++;
                 List<Object> inner = new ArrayList<Object>();
                 values(inner, true);
+                depth--;
                 out.add(inner);
             } else if (c == '"') {
                 out.add(quoted());

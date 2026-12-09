@@ -316,6 +316,12 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
             } else {
                 whole.append(l);
             }
+            // Empty literals cost nothing above, so the text and the count
+            // need their own limit or {0} lines would grow this forever.
+            if (whole.length() > maxMessageSize || into.literals.size() > 100000) {
+                throw new MailException("The mail server sent more than "
+                        + "the maximum message size in one reply");
+            }
             l = readLine();
         }
         if (whole == null) {

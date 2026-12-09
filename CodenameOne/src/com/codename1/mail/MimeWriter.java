@@ -480,7 +480,26 @@ public final class MimeWriter {
         }
     }
 
+    private static void checkHeaderToken(String v, String what, boolean spaces) {
+        if (v == null || v.length() == 0 || v.length() > 900) {
+            throw new IllegalArgumentException("An attachment " + what + " is missing or too long");
+        }
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c < 0x20 || c > 0x7e || (!spaces && (c == ' ' || c == '<' || c == '>'))) {
+                throw new IllegalArgumentException("An attachment " + what
+                        + " has a character a mail header cannot carry");
+            }
+        }
+    }
+
     private void part(MimePart p) {
+        // Both reach the header raw: a CR or LF in either, say from a part
+        // copied out of received mail, would add headers or end the part.
+        checkHeaderToken(p.getType(), "type", true);
+        if (p.getContentId() != null) {
+            checkHeaderToken(p.getContentId(), "content id", false);
+        }
         boolean asciiName = p.getName() != null && !needsEncoding(p.getName());
         out.putAscii("Content-Type: ");
         out.putAscii(p.getType());
