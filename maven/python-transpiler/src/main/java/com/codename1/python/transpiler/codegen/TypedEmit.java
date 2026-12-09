@@ -811,6 +811,11 @@ final class TypedEmit {
     /// The entry of [SelfScalarFast]'s twin into typed method `f`, whose
     /// header `b` holds, when `f` is a plain method of `self` alone (`off`
     /// rules out the signatures with more on entry) of the twin's shape.
+    /// The [SelfScalarFast] twin of each typed method that has one: its
+    /// source, its self parameter and the forwarder to the full body; read
+    /// by [#inlineTwin] at a call site emitted after the method.
+    private final Map<Infer.Fn, String[]> scalarTwins = new HashMap<Infer.Fn, String[]>();
+
     private void selfScalarTwin(Infer.Fn f, boolean off, StringBuilder b) {
         boolean bool = f.ret.k == Ty.K.BOOL && !f.ret.opt;
         if (off || f.cls == null || f.names.size() != 1 || !f.def.decorators.isEmpty() || mayReadUnbound(f)
@@ -849,6 +854,7 @@ final class TypedEmit {
             return;
         }
         slow.append(twin);
+        scalarTwins.put(f, new String[] {twin, self, typed.get(f) + "$S"});
         // The typed method becomes a small entry -- the twin, then the full
         // body as a method of its own -- so the C compiler can inline the
         // entry into a hot caller: one call (the twin's) per call, not two
@@ -7383,6 +7389,60 @@ final class TypedEmit {
         return new E(res, call.t);
     }
 
+    /// `recv.m()` of a method with a [SelfScalarFast] twin (Bounce's
+    /// `ball.bounce()`) as the twin's body in place, behind the patched
+    /// test the bridge makes; when the twin bails, the full body runs
+    /// through its forwarder, as the typed method's own entry does. ParparVM
+    /// inlines no call, and the twin's two frames (entry and twin) cost
+    /// about as much as its few field updates. Null when the call is not
+    /// its statement's first evaluation or the method has no twin yet.
+    private E inlineTwin(Infer.Fn f, String recv, E call, Call c) {
+        String[] tw = scalarTwins.get(f);
+        boolean first = curStmt instanceof ExprStmt && ((ExprStmt) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof If && ((If) curStmt).test == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Return && ((Return) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Assign && ((Assign) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                && ((Assign) curStmt).targets.size() == 1 && ((Assign) curStmt).targets.get(0) instanceof Name;
+        boolean bool = call.t.k == Ty.K.BOOL && !call.t.opt;
+        if (tw == null || pre == null || condDepth != 0 || inlineArgs != null || !first
+                || !bool && call.t.k != Ty.K.NONE || tw[0].length() > 4000) {
+            return null;
+        }
+        String rv = fresh();
+        String q = fresh();
+        String res = fresh();
+        indent(pre, preInd);
+        pre.append(jt(f.params[0])).append(' ').append(rv).append(" = ").append(recv).append(";\n");
+        indent(pre, preInd);
+        pre.append(jt(call.t)).append(' ').append(res).append(";\n");
+        indent(pre, preInd);
+        String patched = call.c.replace("(" + recv, "(" + rv);
+        pre.append("if (").append(rv).append(".cls.patched) {\n");
+        indent(pre, preInd + 1);
+        pre.append(res).append(" = ").append(patched).append(";\n");
+        indent(pre, preInd);
+        pre.append("} else {\n");
+        indent(pre, preInd + 1);
+        pre.append("int ").append(q).append(" = -1;\n");
+        pre.append(SelfScalarFast.inlineAt(tw[0], tw[1], rv, q, q + "_b", "_" + q));
+        indent(pre, preInd + 1);
+        if (bool) {
+            pre.append(res).append(" = ").append(q).append(" >= 0 ? ").append(q).append(" != 0 : ")
+                    .append(tw[2]).append(".s(").append(rv).append(");\n");
+        } else {
+            pre.append(res).append(" = Py.NONE;\n");
+            indent(pre, preInd + 1);
+            pre.append("if (").append(q).append(" < 0) {\n");
+            indent(pre, preInd + 2);
+            pre.append(tw[2]).append(".s(").append(rv).append(");\n");
+            indent(pre, preInd + 1);
+            pre.append("}\n");
+        }
+        indent(pre, preInd);
+        pre.append("}\n");
+        return new E(res, call.t);
+    }
+
     /// `recv.m(args)` as a statement of its own, for a method of a few
     /// stores into `self`'s fields and their items (Queens'
     /// `set_row_column(r, c, v)`): the callee's statements lowered before
@@ -10230,6 +10290,9 @@ final class TypedEmit {
                 }
                 if (inl == null && gb == null && c.keywords.isEmpty()) {
                     inl = inlineBlock(f, new E(recv, r.t.nonNone()), args, call, c);
+                }
+                if (inl == null && gb == null && c.keywords.isEmpty() && args.isEmpty()) {
+                    inl = inlineTwin(f, recv, call, c);
                 }
                 if (inl != null) {
                     return inl;

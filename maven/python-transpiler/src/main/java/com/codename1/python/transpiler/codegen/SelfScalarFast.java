@@ -143,6 +143,27 @@ final class SelfScalarFast {
         }
     }
 
+    private static final java.util.regex.Pattern TWIN_LOCAL = java.util.regex.Pattern.compile("\\b(q[fltz]\\w*)");
+    private static final java.util.regex.Pattern TWIN_RETURN = java.util.regex.Pattern.compile("return ([^;]+);");
+
+    /// A twin [#emit] wrote, as statements of a caller: the body in a block
+    /// labelled `label` over `recv` (a plain local) for `self`, every local
+    /// renamed with `suffix`, and each `return v` an assignment of `v` to
+    /// `res` (an int the caller declares) that leaves the block. The twin
+    /// calls nothing and stores only where it returns, so it means the same
+    /// in place as in its own frame.
+    static String inlineAt(String twin, String self, String recv, String res, String label, String suffix) {
+        int open = twin.indexOf("{\n");
+        int close = twin.lastIndexOf("    }\n");
+        String b = twin.substring(open + 2, close);
+        b = TWIN_LOCAL.matcher(b).replaceAll("$1" + java.util.regex.Matcher.quoteReplacement(suffix));
+        b = b.replaceAll("\\b" + java.util.regex.Pattern.quote(self) + "\\b",
+                java.util.regex.Matcher.quoteReplacement(recv));
+        b = TWIN_RETURN.matcher(b).replaceAll(java.util.regex.Matcher.quoteReplacement("{ " + res + " = ")
+                + "$1" + java.util.regex.Matcher.quoteReplacement("; break " + label + "; }"));
+        return label + ": {\n" + b + "}\n";
+    }
+
     private static void indent(StringBuilder b, int ind) {
         for (int i = 0; i < ind; i++) {
             b.append("    ");
