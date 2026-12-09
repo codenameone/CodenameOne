@@ -10406,6 +10406,10 @@ final class TypedEmit {
                     // The bridge's patched test here, so the common path
                     // is one call, not two (ParparVM inlines neither).
                     E direct = result(f, typed.get(f) + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
+                    E flow = c.keywords.isEmpty() && plain(recv) ? inlineFlow(f, recv, al, call, direct, c) : null;
+                    if (flow != null) {
+                        return flow;
+                    }
                     if (direct.t.equals(call.t)) {
                         return new E("(" + Layouts.patchedTest(f.cls, f.def.name, recv) + " ? " + call.c + " : " + direct.c + ")", call.t);
                     }
@@ -13116,16 +13120,338 @@ final class TypedEmit {
         return o.toString();
     }
 
+    /// Call sites [#inlineFlow] marked, by number: the callee's typed name,
+    /// the declared type of the result, the result's local, then the Java
+    /// arguments, receiver first.
+    private final Map<Integer, String[]> flowSites = new HashMap<Integer, String[]>();
+    private static final Pattern FLOW_MARK = Pattern.compile("(?m)^([ ]*)\\w+ = \\w+\\(.*\\); //@cn1flow:(\\d+)$");
+    /// A Java local declaration in a lowered body: its type, then its name.
+    private static final Pattern JAVA_DECL = Pattern.compile(
+            "(?:^|[\\s(;{,])(?:final\\s+)?([A-Za-z_$][\\w.$]*(?:<[\\w.$<>,? ]*>)?(?:\\[\\])*)\\s+([A-Za-z_$][\\w$]*)\\s*(?==[^=]|;|,|\\))");
+    private static final Pattern JAVA_LABEL = Pattern.compile("(?m)^\\s*([A-Za-z_$][\\w$]*):\\s*(?:\\{|for|while|do)");
+    private static final Pattern ANON_CLASS = Pattern.compile("new [\\w.]+\\([^;]*\\)\\s*\\{");
+    private static final Set<String> JAVA_WORDS = new HashSet<String>(Arrays.asList("true", "false", "null", "new",
+            "return", "instanceof", "else", "this", "super", "class", "throw", "case", "default", "if", "while", "for"));
+
+    /// `recv.m(args)` of a small method WITH control flow (an `if` and its
+    /// early returns: Richards' `run_task`, called once per scheduler step)
+    /// as the method's own typed body in place, behind the patched test the
+    /// bridge makes. The site is written as the direct call, marked; when the
+    /// module's members are assembled, [#spliceFlows] replaces it with the
+    /// callee's finished Java body, its locals renamed and each `return` an
+    /// assignment and a break out of a labeled block. The body is the one
+    /// the callee was lowered to, so what it raises, stores and answers is
+    /// the same; only the frame (ParparVM inlines no call) is gone. Null
+    /// when the method has a loop, a `try`, a closure or more than a few
+    /// statements, or the call is not its statement's first evaluation.
+    private E inlineFlow(Infer.Fn f, String recv, String al, E call, E direct, Call c) {
+        FunctionDef d = f.def;
+        boolean first = curStmt instanceof ExprStmt && ((ExprStmt) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof If && ((If) curStmt).test == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Return && ((Return) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                || curStmt instanceof Assign && ((Assign) curStmt).value == c //NOPMD CompareObjectsWithEquals - identity is meant
+                && ((Assign) curStmt).targets.size() == 1 && flowTarget(((Assign) curStmt).targets.get(0));
+        String raw = typed.get(f) + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")";
+        if (pre == null || condDepth != 0 || inlineArgs != null || !first || f == cur || inGen //NOPMD CompareObjectsWithEquals - identity is meant
+                || !d.decorators.isEmpty() || d.isAsync || d.scope.hasYield || !d.scope.cells.isEmpty()
+                || d.args.vararg != null || d.args.kwarg != null || !d.args.kwonly.isEmpty()
+                || !raw.equals(direct.c) || !direct.t.equals(call.t) || call.t.k == Ty.K.INT) {
+            return null;
+        }
+        List<String> jargs = new ArrayList<String>();
+        jargs.add(recv);
+        if (!al.isEmpty()) {
+            for (String a : al.split(",", -1)) {
+                String x = a.trim();
+                if (!plain(x) && !literal(x)) {
+                    return null;
+                }
+                jargs.add(x);
+            }
+        }
+        int[] count = new int[1];
+        boolean[] hasIf = new boolean[1];
+        if (!flowBody(d.body, count, hasIf) || !hasIf[0] || count[0] > 12) {
+            return null;
+        }
+        int id = flowSites.size() + 1;
+        String res = fresh();
+        String[] site = new String[3 + jargs.size()];
+        site[0] = typed.get(f);
+        site[1] = jt(call.t);
+        site[2] = res;
+        for (int i = 0; i < jargs.size(); i++) {
+            site[3 + i] = jargs.get(i);
+        }
+        flowSites.put(id, site);
+        indent(pre, preInd);
+        pre.append(jt(call.t)).append(' ').append(res).append(";\n");
+        indent(pre, preInd);
+        pre.append("if (").append(Layouts.patchedTest(f.cls, d.name, recv)).append(") {\n");
+        indent(pre, preInd + 1);
+        pre.append(res).append(" = ").append(call.c).append(";\n");
+        indent(pre, preInd);
+        pre.append("} else {\n");
+        indent(pre, preInd + 1);
+        pre.append(res).append(" = ").append(raw).append("; //@cn1flow:").append(id).append('\n');
+        indent(pre, preInd);
+        pre.append("}\n");
+        return new E(res, call.t);
+    }
+
+    /// Whether a store into `t` evaluates nothing before its value does: a
+    /// name, or an attribute of a name (Richards' `self._current_task =
+    /// task.run_task()`), whose object Python reads after the value.
+    private static boolean flowTarget(Expr t) {
+        return t instanceof Name || t instanceof Attribute && ((Attribute) t).value instanceof Name;
+    }
+
+    /// Whether `body` holds only stores, expression statements, raises,
+    /// returns and `if`s, and no closure, comprehension, walrus or yield;
+    /// counting its statements and noting an `if`.
+    private static boolean flowBody(List<Stmt> body, int[] count, boolean[] hasIf) {
+        for (Stmt s : body) {
+            count[0]++;
+            if (s instanceof If) {
+                hasIf[0] = true;
+                If i = (If) s;
+                if (!flowExpr(i.test) || !flowBody(i.body, count, hasIf) || !flowBody(i.orelse, count, hasIf)) {
+                    return false;
+                }
+            } else if (s instanceof Assign || s instanceof AugAssign || s instanceof ExprStmt || s instanceof Return
+                    || s instanceof Pass || s instanceof Raise) {
+                if (!flowExpr(s)) {
+                    return false;
+                }
+            } else {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// Whether `o` holds no closure, comprehension, walrus, yield or
+    /// statement that opens a scope or a loop.
+    private static boolean flowExpr(Object o) {
+        boolean[] ok = {true};
+        Infer.Visit[] v = new Infer.Visit[1];
+        v[0] = x -> {
+            if (x instanceof Lambda || x instanceof Comp || x instanceof NamedExpr || x instanceof Yield
+                    || x instanceof Await || x instanceof Stmt && !(x instanceof Assign || x instanceof AugAssign
+                    || x instanceof ExprStmt || x instanceof Return || x instanceof Raise || x instanceof Pass)) {
+                ok[0] = false;
+            } else if (ok[0]) {
+                Infer.children(x, v[0]);
+            }
+        };
+        if (o instanceof Stmt) {
+            Infer.children(o, v[0]);
+        } else {
+            v[0].on(o);
+        }
+        return ok[0];
+    }
+
+    /// Body `b` with every site [#inlineFlow] marked replaced by its callee's
+    /// body from `byName` (as lowered, before any splice of its own). A site
+    /// whose callee is not a typed method of this module, or whose text is
+    /// not one this can rename with certainty, keeps its direct call.
+    private String spliceFlows(String b, Map<String, String> byName) {
+        if (b.indexOf("//@cn1flow:") < 0) {
+            return b;
+        }
+        Matcher m = FLOW_MARK.matcher(b);
+        StringBuilder out = new StringBuilder();
+        int last = 0;
+        while (m.find()) {
+            String[] site = flowSites.get(Integer.valueOf(m.group(2)));
+            String body = site == null ? null : byName.get(site[0]);
+            String rep = body == null ? null : flowText(body, site, m.group(1), m.group(2));
+            out.append(b, last, rep == null ? m.end() : m.start());
+            if (rep != null) {
+                out.append(rep);
+            }
+            last = m.end();
+        }
+        return out.append(b, last, b.length()).toString();
+    }
+
+    /// Callee method text `method` as statements assigning `site`'s result,
+    /// indented by `ind`; null when it cannot be renamed with certainty.
+    private static String flowText(String method, String[] site, String ind, String id) {
+        String head = "    static " + site[1] + " " + site[0] + "(";
+        int end = method.indexOf("\n    }\n");
+        int open = method.indexOf(") {\n");
+        if (!method.startsWith(head) || end < 0 || open < 0 || open > end || end > 6000) {
+            return null;
+        }
+        String params = method.substring(head.length(), open);
+        String text = method.substring(open + 4, end + 1);
+        if (params.contains("<") || text.contains("->") || text.contains("//@cn1flow:")
+                || ANON_CLASS.matcher(text).find()) {
+            return null;
+        }
+        String[] ps = params.isEmpty() ? new String[0] : params.split(", ");
+        if (ps.length != site.length - 3) {
+            return null;
+        }
+        String sfx = "_f" + id;
+        Map<String, String> ren = new HashMap<String, String>();
+        StringBuilder decl = new StringBuilder();
+        for (int i = 0; i < ps.length; i++) {
+            int sp = ps[i].lastIndexOf(' ');
+            if (sp < 0) {
+                return null;
+            }
+            String n = ps[i].substring(sp + 1);
+            ren.put(n, n + sfx);
+            decl.append(ind).append("    ").append(ps[i], 0, sp).append(' ').append(n).append(sfx).append(" = ")
+                    .append(site[3 + i]).append(";\n");
+        }
+        String code = stripStrings(text);
+        Matcher dm = JAVA_DECL.matcher(code);
+        while (dm.find()) {
+            if (!JAVA_WORDS.contains(dm.group(1)) && !JAVA_WORDS.contains(dm.group(2))) {
+                ren.put(dm.group(2), dm.group(2) + sfx);
+            }
+        }
+        Matcher lm = JAVA_LABEL.matcher(code);
+        while (lm.find()) {
+            ren.put(lm.group(1), lm.group(1) + sfx);
+        }
+        String label = "flow" + sfx;
+        String inner = ind + "    ";
+        StringBuilder o = new StringBuilder();
+        o.append(ind).append(label).append(": {\n").append(decl);
+        String body;
+        try {
+            body = rename(text, ren, site[2], label);
+        } catch (IllegalStateException e) {
+            return null;
+        }
+        for (String line : body.split("\n", -1)) {
+            if (line.isEmpty()) {
+                continue;
+            }
+            o.append(line.startsWith("        ") ? inner + line.substring(8) : line).append('\n');
+        }
+        return o.append(ind).append('}').toString();
+    }
+
+    /// Java text `t` with the locals in `ren` renamed (never a member after a
+    /// dot, never inside a literal), and each `return x;` written as
+    /// `{ res = x; break label; }`; null when a return cannot be delimited.
+    private static String rename(String t, Map<String, String> ren, String res, String label) {
+        StringBuilder o = new StringBuilder();
+        int i = 0;
+        int n = t.length();
+        while (i < n) {
+            char ch = t.charAt(i);
+            if (ch == '"' || ch == '\'') {
+                int j = literalEnd(t, i);
+                o.append(t, i, j);
+                i = j;
+            } else if (Character.isJavaIdentifierStart(ch) || Character.isDigit(ch)) {
+                int j = i;
+                while (j < n && Character.isJavaIdentifierPart(t.charAt(j))) {
+                    j++;
+                }
+                String w = t.substring(i, j);
+                boolean member = Character.isDigit(ch) || i > 0 && t.charAt(i - 1) == '.';
+                if ("return".equals(w) && !member && label != null) {
+                    int k = statementEnd(t, j);
+                    String v = k < 0 ? "" : t.substring(j, k).trim();
+                    if (v.isEmpty()) {
+                        throw new IllegalStateException("return in " + t);
+                    }
+                    o.append("{ ").append(res).append(" = ").append(rename(v, ren, null, null)).append("; break ")
+                            .append(label).append("; }");
+                    i = k + 1;
+                    continue;
+                }
+                String r = member ? null : ren.get(w);
+                o.append(r != null ? r : w);
+                i = j;
+            } else {
+                o.append(ch);
+                i++;
+            }
+        }
+        return o.toString();
+    }
+
+    /// The index after the string or char literal opening at `at`.
+    private static int literalEnd(String t, int at) {
+        char q = t.charAt(at);
+        int j = at + 1;
+        while (j < t.length() && t.charAt(j) != q) {
+            j += t.charAt(j) == '\\' ? 2 : 1;
+        }
+        return Math.min(j + 1, t.length());
+    }
+
+    /// Index of the `;` ending the statement from `at`, outside literals
+    /// and brackets; -1 if there is none.
+    private static int statementEnd(String t, int at) {
+        int depth = 0;
+        int i = at;
+        while (i < t.length()) {
+            char ch = t.charAt(i);
+            if (ch == '"' || ch == '\'') {
+                i = literalEnd(t, i);
+                continue;
+            }
+            if (ch == '(' || ch == '[' || ch == '{') {
+                depth++;
+            } else if (ch == ')' || ch == ']' || ch == '}') {
+                depth--;
+                if (depth < 0) {
+                    return -1;
+                }
+            } else if (ch == ';' && depth == 0) {
+                return i;
+            }
+            i++;
+        }
+        return -1;
+    }
+
+    /// `t` with the contents of its string and char literals blanked.
+    private static String stripStrings(String t) {
+        StringBuilder o = new StringBuilder(t.length());
+        int i = 0;
+        while (i < t.length()) {
+            char ch = t.charAt(i);
+            if (ch == '"' || ch == '\'') {
+                int j = literalEnd(t, i);
+                o.append(ch);
+                for (int k = i + 1; k < j - 1; k++) {
+                    o.append(' ');
+                }
+                o.append(ch);
+                i = j;
+            } else {
+                o.append(ch);
+                i++;
+            }
+        }
+        return o.toString();
+    }
+
     /// The typed methods and their helpers, as static members of the
     /// module class.
     String members() {
         StringBuilder o = new StringBuilder();
         o.append(entryDecls());
+        Map<String, String> byName = new HashMap<String, String>();
+        for (Map.Entry<Infer.Fn, String> e : bodies.entrySet()) {
+            byName.put(typed.get(e.getKey()), resolveForeign(e.getValue()));
+        }
         for (String b : bodies.values()) {
-            o.append(resolveForeign(b));
+            o.append(spliceFlows(resolveForeign(b), byName));
         }
         for (String b : longBodies.values()) {
-            o.append(resolveForeign(b));
+            o.append(spliceFlows(resolveForeign(b), byName));
         }
         o.append(foreignCtorHelpers());
         for (Layouts.Cls k : constructors) {
