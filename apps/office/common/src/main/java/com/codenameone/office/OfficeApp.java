@@ -661,6 +661,16 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     }
 
     /// An open file and what its menus and tools act on.
+    // keeps the kind and a picture of a file that saves back to a file of its own on the
+    // device, for its card in the file list
+    private void rememberLook(OpenDoc doc) {
+        if (doc == null || doc.target == null || doc.target.getId() == null) {
+            return;
+        }
+        byte[] png = com.codenameone.office.ui.Thumbnails.render(doc.editor);
+        deviceStorage().rememberLook(doc.target.getId(), doc.editor.getKind(), png);
+    }
+
     private final class OpenDoc {
         final OfficeFile file;
         final PartEditor editor;
@@ -1010,6 +1020,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 current.set(null, null);
                 current.setFile(null);
                 current.setSource(null);
+                rememberLook(this);
                 // the home screen names no file in the window title
                 com.codenameone.office.ui.DocumentWindow.closed(form);
                 showFiles();
@@ -1042,6 +1053,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         final Form f = new Form(file.getTitle(), new BorderLayout());
         final OpenDoc doc = new OpenDoc(id, file, editor, f);
         doc.target = targets.remove(file);
+        // a file of its own on the device gets its card's picture now, not only when it is
+        // closed: an app quit with the file open would otherwise never take one
+        CN.callSerially(() -> rememberLook(doc));
         openDoc = doc;
         final ToolStrips strips = new ToolStrips(editor);
         List<com.codename1.ui.Component> strip = strips.build(doc::undo, doc::redo, k -> insert(editor, k));

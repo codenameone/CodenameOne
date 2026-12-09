@@ -25,6 +25,7 @@ package com.codenameone.office.storage;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.io.Util;
 import com.codenameone.office.model.OfficeFile;
+import com.codenameone.office.model.PartKind;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -108,6 +109,113 @@ public final class LocalStorageProvider implements StorageProvider {
         if (paths.remove(path)) {
             writeRecent(paths);
         }
+        String look = lookFile(path);
+        if (fs().exists(look)) {
+            fs().delete(look);
+        }
+    }
+
+    /// Keeps how a file opened from elsewhere looks on its card: its kind and a picture of
+    /// it. A file in its own format carries neither (only a native file has a thumbnail
+    /// inside), so without this every such card showed the same blank document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file's path
+    ///
+    /// - `kind`: the kind it opened as
+    ///
+    /// - `png`: the thumbnail, or null or empty for none
+    public void rememberLook(String path, PartKind kind, byte[] png) {
+        if (path == null || kind == null || !isExternal(path)) {
+            return;
+        }
+        try (OutputStream out = fs().openOutputStream(lookFile(path))) {
+            out.write((path + "\n" + kind.getId() + "\n").getBytes("UTF-8"));
+            if (png != null) {
+                out.write(png);
+            }
+        } catch (IOException e) {
+            com.codename1.io.Log.e(e);
+        }
+    }
+
+    // the card of a remembered file: what rememberLook kept, else the kind its extension
+    // names and no picture
+    private void describe(FileEntry entry, String path, String ext) {
+        String look = lookFile(path);
+        FileSystemStorage fs = fs();
+        if (fs.exists(look)) {
+            try (InputStream in = fs.openInputStream(look)) {
+                byte[] data = Util.readInputStream(in);
+                int a = indexOf(data, 0);
+                int b = a < 0 ? -1 : indexOf(data, a + 1);
+                // the path is kept too, so two paths that hash alike never share a card
+                if (b > 0 && path.equals(new String(data, 0, a, "UTF-8"))) {
+                    PartKind kind = PartKind.forId(new String(data, a + 1, b - a - 1, "UTF-8"));
+                    byte[] png = null;
+                    if (data.length > b + 1) {
+                        png = new byte[data.length - b - 1];
+                        System.arraycopy(data, b + 1, png, 0, png.length);
+                    }
+                    if (kind != null) {
+                        entry.describe(kind, png);
+                        return;
+                    }
+                }
+            } catch (IOException e) {
+                com.codename1.io.Log.e(e);
+            }
+        }
+        entry.describe(kindOf(ext), null);
+    }
+
+    private static int indexOf(byte[] data, int from) {
+        for (int i = from; i < data.length; i++) {
+            if (data[i] == '\n') {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /// The kind a file in a format opens as, from its extension.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ext`: the extension, without the dot
+    ///
+    /// #### Returns
+    ///
+    /// the kind; a document for anything not known to be another
+    static PartKind kindOf(String ext) {
+        String[] decks = {"pptx", "ppt", "pps", "ppsx", "odp", "key", "cn1slides"};
+        String[] sheets = {"xlsx", "xls", "xlsm", "ods", "csv", "tsv", "numbers"};
+        String[] drawings = {"svg", "psd", "sketch", "fig", "png", "jpg", "jpeg", "gif", "webp", "cn1art"};
+        if (in(ext, decks)) {
+            return PartKind.DECK;
+        }
+        if (in(ext, sheets)) {
+            return PartKind.SHEET;
+        }
+        if (in(ext, drawings)) {
+            return PartKind.DRAWING;
+        }
+        return PartKind.DOCUMENT;
+    }
+
+    private static boolean in(String ext, String[] all) {
+        for (String e : all) {
+            if (e.equalsIgnoreCase(ext)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // one file per remembered path, named by a hash of it
+    private String lookFile(String path) {
+        return dir + "look-" + Integer.toHexString(path.hashCode()) + ".bin";
     }
 
     private List<String> recent() {
@@ -227,7 +335,9 @@ public final class LocalStorageProvider implements StorageProvider {
                 String name = p.substring(lastSlash(p) + 1);
                 int dot = name.lastIndexOf('.');
                 FileEntry entry = new FileEntry(p, dot > 0 ? name.substring(0, dot) : name, recentTime(fs, p));
-                out.add(entry.format(dot > 0 ? name.substring(dot + 1) : ""));
+                String ext = dot > 0 ? name.substring(dot + 1) : "";
+                describe(entry, p, ext);
+                out.add(entry.format(ext));
             }
         }
         Collections.sort(out, NEWEST_FIRST);
