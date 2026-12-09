@@ -2966,6 +2966,12 @@ public final class HttpServer {
     static HttpServer start(String host, int port, int backlog, int workerCount,
                             Handler handler, Tls tls, WebSocketRoutes webSockets,
                             Tracer tracer) throws IOException {
+        // The class library's host, as Backend installs it: it is what lets a
+        // java.util.concurrent wait on one of this server's virtual threads nap
+        // instead of blocking the host under it. A server started without the
+        // framework (a bare handler) otherwise ran with the default host, and two
+        // Semaphore waiters took both hosts. Idempotent.
+        ClassLibraryHost.install();
         // BEFORE THE BIND, because the two arms failed this differently and both
         // badly. Java SE's Executors.newFixedThreadPool throws for a non-positive
         // count -- but only after the listener and the reactor are open, so the

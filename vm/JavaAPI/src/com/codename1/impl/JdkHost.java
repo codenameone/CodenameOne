@@ -111,6 +111,22 @@ public abstract class JdkHost {
         task.run();
     }
 
+    /// Whether the calling thread must wait by napping outside every monitor
+    /// instead of in Object.wait or a native sleep: true for a cheap thread that
+    /// shares its OS thread with others, so that blocking it blocks them all (a
+    /// backend virtual thread holding no monitor). False by default, and always
+    /// false on an OS thread of its own.
+    public boolean napsCurrentThread() {
+        return false;
+    }
+
+    /// Lets the calling thread's OS thread run others until about
+    /// `deadlineMillis` (System.currentTimeMillis), possibly returning sooner.
+    /// Only called after [#napsCurrentThread] answered true.
+    public void napUntil(long deadlineMillis) {
+        Thread.yield();
+    }
+
     /// The decimal separator, grouping separator and currency symbol of the
     /// device's locale, any of them null when unknown; or null when the
     /// platform cannot tell.

@@ -46,6 +46,22 @@ final class ClassLibraryHost extends JdkHost {
         }
     }
 
+    /// A virtual thread holding no monitor: VirtualThread.isVirtual() answers
+    /// false for a pinned one, which then keeps Object.wait -- the wait that
+    /// releases a monitor its caller holds reentrantly. Without this every
+    /// java.util.concurrent wait (Semaphore, CountDownLatch, the queues,
+    /// futures) on a virtual thread blocked its host in pthread_cond_wait, and
+    /// every other virtual thread on that host with it.
+    @Override
+    public boolean napsCurrentThread() {
+        return VirtualThread.isVirtual();
+    }
+
+    @Override
+    public void napUntil(long deadlineMillis) {
+        HttpServer.napUntil(deadlineMillis);
+    }
+
     @Override
     public java.io.InputStream resource(String absolute) {
         String[] chunks = EmbeddedResources.chunks(absolute);

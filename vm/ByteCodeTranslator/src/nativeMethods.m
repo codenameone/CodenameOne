@@ -4031,6 +4031,17 @@ JAVA_VOID monitorExitBlock(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
 
 JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj, JAVA_LONG timeout, JAVA_INT nanos) {
     //printf("Waiting on mutex %i with timeout %i started", (int)obj->__codenameOneMutex, (int)timeout);
+#ifdef CN1_VIRTUAL_THREADS
+    // A wait here blocks the OS thread, and on a virtual thread that is its host
+    // and every virtual thread queued on it. java.util.concurrent's BlockingWait
+    // naps instead when nothing pins the caller; what still lands here is a
+    // monitor-held wait (LinkedBlockingQueue, ReentrantLock, LockSupport, or the
+    // application's own). Reported by CN1_TRACE_PINNED so a workload shows
+    // whether it reaches one.
+    if(cn1VirtualThreadCurrent() != 0) {
+        cn1TracePinned("Object.wait on a virtual thread (blocks its host)");
+    }
+#endif
     threadStateData->threadActive = JAVA_FALSE;
 
     struct CN1ThreadData* data = (struct CN1ThreadData*)cn1MonitorDataGet(obj);
