@@ -44,6 +44,8 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/g
 
 `ConversationList.bind` loads the folder and follows the account's events,
 so new mail moves its thread to the top and updates the unread badge.
+It shows placeholder rows while the folder loads and an empty state when
+there is nothing in it, and an unread thread swipes open to mark it read.
 While connected, `MailAccount` checks the inbox for new mail every two
 minutes; change that with `setPollInterval`, or call `checkNow()` when the
 app returns to the foreground or a push notification says mail arrived.
@@ -90,6 +92,10 @@ folder. Deleting a message moves it to the trash.
 account: it loads the newest page of history, appends what arrives,
 applies edits, reactions and receipts as they come, sends what the user
 types, and loads older history when the reader scrolls to the top.
+A long press or a right-click on a message opens a menu of what the
+account can do with it: Copy always, a few reactions when the account
+supports reactions, and Delete on your own messages when it supports
+deletion. `ChatView.setMessageCommands` replaces that menu.
 
 [source,java]
 ----

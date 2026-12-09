@@ -31,7 +31,9 @@ import com.codename1.messaging.Attachment;
 import com.codename1.messaging.ChatEntry;
 import com.codename1.messaging.Direction;
 import com.codename1.messaging.Participant;
+import com.codename1.ui.Command;
 import com.codename1.ui.Container;
+import com.codename1.ui.ContextMenu;
 import com.codename1.ui.Display;
 import com.codename1.ui.Label;
 import com.codename1.ui.events.ActionEvent;
@@ -105,6 +107,10 @@ import java.util.List;
 /// [#addLoadOlderListener(ActionListener)] for history, inserted with
 /// [#prependMessages(List)] without moving the reader's place, and
 /// [#setMaxRows(int)] bounds how many rows exist at once.
+///
+/// A long press or a secondary click on a bubble opens a [ContextMenu] of
+/// the commands [#setMessageCommands(MessageCommands)] gives for that entry;
+/// [MessagingBinding] supplies the ones its account can carry out.
 public class ChatView extends Container {
     /// Consecutive entries from one sender closer together than this share
     /// one name and avatar.
@@ -115,6 +121,7 @@ public class ChatView extends Container {
 
     private final MessageList messages;
     private final ChatInput input;
+    private MessageCommands messageCommands;
     private final Label typing;
     private final List<ChatEntry> history = new ArrayList<ChatEntry>();
     /// Parallel to `history`; null where an entry has no row (yet, or any more).
@@ -558,6 +565,13 @@ public class ChatView extends Container {
                 ? createBubble((ChatMessage) message) : createBubble(message);
         b.owner = this;
         row.bubble = b;
+        final ChatBubble pressed = b;
+        b.addContextMenuListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                showMessageMenu(pressed, evt);
+            }
+        });
         Container line = new Container(new FlowLayout(alignmentFor(message)));
         line.setUIID("ChatBubbleRow");
         if (message instanceof ChatMessage) {
@@ -815,6 +829,50 @@ public class ChatView extends Container {
             r.run();
         } else {
             Display.getInstance().callSerially(r);
+        }
+    }
+
+    /// Gives the commands a bubble's menu offers.
+    public interface MessageCommands {
+        /// The commands for `entry`, or null or none for no menu.
+        ///
+        /// #### Parameters
+        ///
+        /// - `entry`: the entry whose bubble was pressed
+        ///
+        /// #### Returns
+        ///
+        /// the commands
+        Command[] commandsFor(ChatEntry entry);
+    }
+
+    /// Sets what a long press or secondary click on a bubble offers.
+    ///
+    /// #### Parameters
+    ///
+    /// - `commands`: the source of each bubble's commands, or null for no menu
+    public void setMessageCommands(MessageCommands commands) {
+        messageCommands = commands;
+    }
+
+    /// The source of each bubble's menu.
+    ///
+    /// #### Returns
+    ///
+    /// the source, or null
+    public MessageCommands getMessageCommands() {
+        return messageCommands;
+    }
+
+    private void showMessageMenu(ChatBubble b, ActionEvent e) {
+        MessageCommands source = messageCommands;
+        if (source == null || b.getEntry() == null) {
+            return;
+        }
+        Command[] commands = source.commandsFor(b.getEntry());
+        if (commands != null && commands.length > 0) {
+            e.consume();
+            ContextMenu.show(b, e.getX(), e.getY(), commands);
         }
     }
 

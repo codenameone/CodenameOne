@@ -22,6 +22,8 @@
  */
 package com.codename1.components;
 
+import com.codename1.messaging.Capability;
+import com.codename1.messaging.ChatEntry;
 import com.codename1.messaging.Conversation;
 import com.codename1.messaging.ConversationMessage;
 import com.codename1.messaging.DeliveryStatus;
@@ -31,16 +33,26 @@ import com.codename1.messaging.MessagePage;
 import com.codename1.messaging.MessagingAccount;
 import com.codename1.messaging.MessagingEvent;
 import com.codename1.messaging.MessagingListener;
+import com.codename1.ui.Command;
+import com.codename1.ui.Display;
+import com.codename1.ui.FontImage;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.util.AsyncResource;
 import com.codename1.util.SuccessCallback;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /// Wires a [ChatView] to one conversation of a
 /// `com.codename1.messaging.MessagingAccount`: it loads the newest history,
 /// shows messages as they arrive and change, sends what the user types, and
 /// shows the typing indicator. It works the same for every account -- mail,
 /// chat services, or an `com.codename1.ai.LlmAccount`.
+///
+/// A bubble's menu offers what the account can do: Copy always, a few
+/// reactions when it supports [Capability#REACTIONS], and Delete on the
+/// user's own messages when it supports [Capability#DELETE].
 ///
 /// ```java
 /// void showConversation(ChatView chatView, MessagingAccount account,
@@ -51,6 +63,9 @@ import com.codename1.util.SuccessCallback;
 /// }
 /// ```
 public final class MessagingBinding {
+    /// Quick reactions: thumbs up, heart, face with tears of joy.
+    private static final String[] REACTIONS = {"\uD83D\uDC4D", "\u2764\uFE0F", "\uD83D\uDE02"};
+
     private final ChatView view;
     private final MessagingAccount account;
     private final Conversation conversation;
@@ -116,6 +131,12 @@ public final class MessagingBinding {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 b.sendInput();
+            }
+        });
+        view.setMessageCommands(new ChatView.MessageCommands() {
+            @Override
+            public Command[] commandsFor(ChatEntry entry) {
+                return b.commandsFor(entry);
             }
         });
         // Scrolling to the top of the view pages back through history.
@@ -190,9 +211,51 @@ public final class MessagingBinding {
         bound = false;
         account.removeListener(listener);
         view.setOnSend(null);
+        view.setMessageCommands(null);
         if (older != null) {
             view.removeLoadOlderListener(older);
         }
+    }
+
+    Command[] commandsFor(final ChatEntry entry) {
+        List<Command> out = new ArrayList<Command>();
+        final String text = entry.getText();
+        if (text != null && text.length() > 0) {
+            out.add(Command.createMaterial("Copy", FontImage.MATERIAL_CONTENT_COPY,
+                    new ActionListener() {
+                        @Override
+                        public void actionPerformed(ActionEvent evt) {
+                            Display.getInstance().copyToClipboard(text);
+                        }
+                    }));
+        }
+        // A message not yet on the service has nothing to react to or delete.
+        if (!(entry instanceof ConversationMessage) || !bound
+                || entry.getStatus() == DeliveryStatus.PENDING
+                || entry.getStatus() == DeliveryStatus.FAILED) {
+            return out.toArray(new Command[out.size()]);
+        }
+        final ConversationMessage m = (ConversationMessage) entry;
+        if (account.supports(Capability.REACTIONS)) {
+            for (final String emoji : REACTIONS) {
+                out.add(Command.create(emoji, null, new ActionListener() {
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+                        account.react(m, emoji, true);
+                    }
+                }));
+            }
+        }
+        if (account.supports(Capability.DELETE) && m.getDirection() == Direction.OUTGOING) {
+            out.add(Command.createMaterial("Delete", FontImage.MATERIAL_DELETE,
+                    new ActionListener() {
+                        @Override
+                        public void actionPerformed(ActionEvent evt) {
+                            account.delete(m);
+                        }
+                    }));
+        }
+        return out.toArray(new Command[out.size()]);
     }
 
     private void sendInput() {

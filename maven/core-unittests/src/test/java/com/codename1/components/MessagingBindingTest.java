@@ -54,6 +54,8 @@ class MessagingBindingTest extends UITestBase {
         int sent;
         volatile boolean offline;
         int loads;
+        /// When set, a load waits for it, so a test can act while one is in flight.
+        volatile java.util.concurrent.CountDownLatch gate;
 
         FakeAccount() {
             super("fake", Capability.HISTORY, Capability.EDIT);
@@ -82,6 +84,14 @@ class MessagingBindingTest extends UITestBase {
         @Override
         protected MessagePage doLoadMessages(Conversation c, String cursor, int limit) {
             loads++;
+            java.util.concurrent.CountDownLatch g = gate;
+            if (g != null) {
+                try {
+                    g.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             int end = cursor == null ? stored.size() : Integer.parseInt(cursor);
             int start = Math.max(0, end - limit);
             return new MessagePage(new ArrayList<ConversationMessage>(stored.subList(start, end)),
@@ -248,9 +258,13 @@ class MessagingBindingTest extends UITestBase {
     void aSecondLoadWhileOneIsInFlightIsIgnored() {
         final ChatView v = new ChatView();
         final FakeAccount a = new FakeAccount();
+        // Held, or a fast worker finishes the first page before the calls
+        // below, and they then rightly ask for the next one.
+        a.gate = new java.util.concurrent.CountDownLatch(1);
         MessagingBinding b = MessagingBinding.bind(v, a, a.conv, 3);
         b.loadOlder(3);
         b.loadOlder(3);
+        a.gate.countDown();
         until(() -> v.getEntries().size() == 3);
         flushSerialCalls();
         assertEquals(1, a.loads);
@@ -274,5 +288,19 @@ class MessagingBindingTest extends UITestBase {
         a.react(a.msg("1", "x"), "+1", true).except(t -> err[0] = t);
         until(() -> err[0] != null);
         assertTrue(err[0] instanceof UnsupportedOperationException);
+    }
+
+    @FormTest
+    void aBubbleMenuOffersOnlyWhatTheAccountCanDo() {
+        final ChatView v = new ChatView();
+        final FakeAccount a = new FakeAccount();
+        final MessagingBinding b = MessagingBinding.bind(v, a, a.conv, 3);
+        until(() -> v.getEntries().size() == 3);
+        com.codename1.ui.Command[] menu = v.getMessageCommands().commandsFor(v.getEntries().get(0));
+        // The fake supports neither reactions nor deletion.
+        assertEquals(1, menu.length);
+        assertEquals("Copy", menu[0].getCommandName());
+        b.unbind();
+        assertNull(v.getMessageCommands(), "an unbound view offers nothing it can no longer do");
     }
 }

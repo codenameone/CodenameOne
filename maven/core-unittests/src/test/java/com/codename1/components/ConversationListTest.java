@@ -111,8 +111,13 @@ class ConversationListTest extends UITestBase {
         account.conv.setUnreadCount(2);
         ConversationList list = new ConversationList();
         list.bind(account, null);
-        flushSerialCalls();
-        assertEquals(1, list.getConversations().size());
+        assertTrue(list.getComponentAt(0) instanceof Skeleton, "loading shows placeholders");
+        long end = System.currentTimeMillis() + 5000;
+        // The account answers from its worker thread.
+        while (list.getConversations().isEmpty()) {
+            assertTrue(System.currentTimeMillis() < end, "timed out");
+            flushSerialCalls();
+        }
         assertTrue(list.getComponentAt(0) instanceof com.codename1.ui.SwipeableContainer);
         account.conv.setUnreadCount(0);
         list.updateConversation(account.conv);
