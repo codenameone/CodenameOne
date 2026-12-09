@@ -676,6 +676,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         final PartEditor editor;
         final String[] fileId;
         final CollabSession[] session = new CollabSession[1];
+        // the encrypted drive session's dialog, for a file on Google Drive or OneDrive
+        com.codenameone.office.sync.drive.DriveSessionUi drive;
         final Form form;
         EditorShell shell;
         // the editor's commands with the host's (file, appearance) registered among them
@@ -895,7 +897,27 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 OfficeFile copy = OfficeFile.read(file.toBytes(), file.getPassword());
                 copy.setPartData(copy.getRoot().getId(), content);
                 copy.setTitle(title);
-                storage.save(null, title, copy.toBytes());
+                final byte[] bytes = copy.toBytes();
+                if (storage instanceof com.codenameone.office.storage.CloudProvider) {
+                    // on a drive the copy goes into a folder the person picks
+                    final com.codenameone.office.storage.CloudProvider cloud =
+                            (com.codenameone.office.storage.CloudProvider) storage;
+                    com.codenameone.office.storage.FolderPicker.pick(cloud, folder -> {
+                        try {
+                            if (folder == null) {
+                                cloud.save(null, title, bytes);
+                            } else {
+                                cloud.saveInto(folder, title + com.codenameone.office.storage.CloudProvider.EXTENSION,
+                                        bytes);
+                            }
+                            shell.setSaveStatus("Saved a copy as " + title);
+                        } catch (IOException ex) {
+                            Dialog.show("Cannot save a copy", ex.getMessage(), "OK", null);
+                        }
+                    });
+                    return;
+                }
+                storage.save(null, title, bytes);
                 shell.setSaveStatus("Saved a copy as " + title);
             } catch (IOException ex) {
                 Dialog.show("Cannot save a copy", ex.getMessage(), "OK", null);
@@ -985,6 +1007,18 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                         }));
                 return;
             }
+            if (storage instanceof com.codenameone.office.storage.CloudProvider) {
+                if (session[0] == null) {
+                    session[0] = startSession(fileId[0], file, editor);
+                }
+                if (drive == null) {
+                    drive = new com.codenameone.office.sync.drive.DriveSessionUi(form,
+                            (com.codenameone.office.storage.CloudProvider) storage, file.getTitle(),
+                            session[0].getDocument());
+                }
+                drive.show();
+                return;
+            }
             if (live != null) {
                 Dialog.show("Share", "This file is on " + storage.getName()
                         + " and everyone with access edits it live.", "OK", null);
@@ -1006,6 +1040,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 return;
             }
             closed = true;
+            if (drive != null) {
+                drive.leave();
+            }
             Runnable leave = () -> {
                 if (relay != null) {
                     relay.stop();
