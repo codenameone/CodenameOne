@@ -89,6 +89,28 @@ class TypedShapeTest {
     }
 
     @Test
+    void neverPatchedMethodHasNoPatchedTest() throws Exception {
+        // Nothing in the program writes Ball.step: its typed calls are sealed.
+        String j = main("class Ball:\n    def __init__(self, x):\n        self.x = x\n"
+                + "    def step(self):\n        self.x = self.x + 1\n        return self.x > 3\n\n"
+                + "def run(b):\n    n = 0\n    for i in range(5):\n        if b.step():\n            n = n + 1\n"
+                + "    return n\n\nprint(run(Ball(0)))\n");
+        assertTrue(j.contains(".sealed(new String[] {"), "the never-written method is registered sealed");
+        assertFalse(j.contains(".cls.patched"), "no call of a sealed method tests the class");
+    }
+
+    @Test
+    void runtimeBuiltClassKeepsPatchedTest() throws Exception {
+        // type(name, bases, ns) may override a compiled method unseen.
+        String j = main("class Ball:\n    def __init__(self, x):\n        self.x = x\n"
+                + "    def step(self):\n        return self.x + 1\n\n"
+                + "def run(b):\n    return b.step()\n\n"
+                + "S = type('S', (Ball,), {'step': lambda self: 42})\n"
+                + "print(run(Ball(0)), run(S(0)))\n");
+        assertFalse(j.contains(".sealed("), "a program building classes at run time seals nothing");
+    }
+
+    @Test
     void constantBoolIsMarked() throws Exception {
         String j = main("class T:\n    def __bool__(self):\n        \"\"\"Always.\"\"\"\n        return True\n\n"
                 + "print(bool(T()))\n");

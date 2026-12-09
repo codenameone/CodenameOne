@@ -188,6 +188,28 @@ public final class PyType extends PyObject {
         return this;
     }
 
+    /// Methods whose typed calls the transpiler emitted without a
+    /// [#patched] test, having proved over the whole program that nothing
+    /// writes them (WholeProgram.seal in the transpiler). Marking one
+    /// patched would leave those calls running the compiled body, so it
+    /// raises instead: a path the proof missed fails loudly.
+    private String[] sealedMethods;
+
+    public PyType sealed(String[] names) {
+        sealedMethods = names;
+        return this;
+    }
+
+    /// Raises if `attr` is a sealed method of `t` or a class above it.
+    private static void checkSealed(PyType t, String attr) {
+        for (PyType u = t; u != null; u = u.layoutParent()) {
+            if (contains(u.sealedMethods, attr)) {
+                throw Py.typeError("cannot replace method '" + attr + "' of class '" + u.name
+                        + "' at run time: the build proved nothing does and compiled its calls directly");
+            }
+        }
+    }
+
     /// Set for a frozen dataclass: generated code stores none of its fields
     /// directly (the transpiler gives it a layout only then), so the
     /// `__setattr__` and `__delattr__` the decorator adds after the class is
@@ -499,7 +521,10 @@ public final class PyType extends PyObject {
                 // subclass's kind. The fields stay compiled: bs4's
                 // BeautifulSoupHTMLParser overrides the handle_* hooks of
                 // HTMLParser, whose tokenizer it runs millions of times.
-                overrides |= beforeA && methodOf(a, k);
+                if (beforeA && methodOf(a, k)) {
+                    checkSealed(a, k);
+                    overrides = true;
+                }
             }
         }
         layout = a.layout;
@@ -591,6 +616,7 @@ public final class PyType extends PyObject {
                         + "' after it is built: its attributes are compiled");
             }
             // A compiled method t inherits counts as much as its own.
+            checkSealed(t, attr);
             for (PyType u = t; u != null && !t.patched; u = u.layoutParent()) {
                 if (contains(u.compiledMethods, attr)) {
                     t.patched = true;

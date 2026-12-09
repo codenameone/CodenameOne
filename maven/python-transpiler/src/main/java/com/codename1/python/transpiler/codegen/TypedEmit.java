@@ -6748,7 +6748,7 @@ final class TypedEmit {
                 // `SoupStrainer.includes_everything` in every match).
                 calls.add(pg);
                 E got = result(pg, typed.get(pg) + "(" + r.c + ")");
-                return new E("(" + r.c + ".cls.patched ? " + em.attrSite(a.attr) + ".get(" + r.c + ") : " + box(got) + ")",
+                return new E("(" + Layouts.patchedTest(pg.cls, a.attr, r.c) + " ? " + em.attrSite(a.attr) + ".get(" + r.c + ") : " + box(got) + ")",
                         Ty.OBJECT);
             }
             E below = fo == null && !r.t.opt && plain(r.c) ? subclassRead(r, a) : null;
@@ -7375,7 +7375,7 @@ final class TypedEmit {
             return null;
         }
         String patched = call.c.replace("(" + recv.c, "(" + rv.c);
-        return new E("(" + rv.c + ".cls.patched ? " + patched + " : " + conv(body0, call.t) + ")", call.t);
+        return new E("(" + Layouts.patchedTest(f.cls, f.def.name, rv.c) + " ? " + patched + " : " + conv(body0, call.t) + ")", call.t);
     }
 
     /// [#inlineReturn] as statements before the one the call is the first
@@ -7395,7 +7395,7 @@ final class TypedEmit {
             return null;
         }
         FunctionDef d = f.def;
-        StringBuilder guard = new StringBuilder(recv.c).append(".cls.patched");
+        StringBuilder guard = new StringBuilder(Layouts.patchedTest(f.cls, f.def.name, recv.c));
         Map<String, E> map = new HashMap<String, E>();
         map.put(self, recv);
         for (int i = 0; i < args.size(); i++) {
@@ -7481,7 +7481,7 @@ final class TypedEmit {
         pre.append(jt(call.t)).append(' ').append(res).append(";\n");
         indent(pre, preInd);
         String patched = call.c.replace("(" + recv, "(" + rv);
-        pre.append("if (").append(rv).append(".cls.patched) {\n");
+        pre.append("if (").append(Layouts.patchedTest(f.cls, f.def.name, rv)).append(") {\n");
         indent(pre, preInd + 1);
         pre.append(res).append(" = ").append(patched).append(";\n");
         indent(pre, preInd);
@@ -7532,7 +7532,7 @@ final class TypedEmit {
         }
         Set<String> names = new HashSet<String>();
         names.add(self);
-        StringBuilder guard = new StringBuilder(recv.c).append(".cls.patched");
+        StringBuilder guard = new StringBuilder(Layouts.patchedTest(f.cls, f.def.name, recv.c));
         Map<String, E> map = new HashMap<String, E>();
         map.put(self, recv);
         for (int i = 0; i < args.size(); i++) {
@@ -7727,7 +7727,7 @@ final class TypedEmit {
             pre.append(jt(call.t)).append(' ').append(res).append(";\n");
         }
         indent(pre, preInd);
-        pre.append("if (").append(rv.c).append(".cls.patched) {\n");
+        pre.append("if (").append(Layouts.patchedTest(f.cls, f.def.name, rv.c)).append(") {\n");
         indent(pre, preInd + 1);
         pre.append(res != null ? res + " = " + patched : "Typed.drop(" + patched + ")").append(";\n");
         indent(pre, preInd);
@@ -10403,7 +10403,7 @@ final class TypedEmit {
                     // is one call, not two (ParparVM inlines neither).
                     E direct = result(f, typed.get(f) + "(" + recv + (al.isEmpty() ? "" : ", " + al) + ")");
                     if (direct.t.equals(call.t)) {
-                        return new E("(" + recv + ".cls.patched ? " + call.c + " : " + direct.c + ")", call.t);
+                        return new E("(" + Layouts.patchedTest(f.cls, f.def.name, recv) + " ? " + call.c + " : " + direct.c + ")", call.t);
                     }
                 }
                 return call;
@@ -11210,7 +11210,8 @@ final class TypedEmit {
                 o.append(fb);
             } else {
                 String al = resolveForeign(x[2]);
-                o.append('(').append(x[0]).append(".cls.patched ? ").append(fb).append(" : ");
+                Infer.Fn xf = foreignFn.get(id);
+                o.append('(').append(Layouts.patchedTest(xf.cls, xf.def.name, x[0])).append(" ? ").append(fb).append(" : ");
                 if (x.length > 4) {
                     // The function this call borrowed goes back to its site.
                     o.append("KF").append(x[4]).append('(');
@@ -12883,7 +12884,7 @@ final class TypedEmit {
         if (site == null) {
             // Only a method some typed call reaches has a bridge or a slot
             // that is called; its site was taken when that call was lowered.
-            return "if (" + self + ".cls.patched) {\n    throw Py.runtimeError(\"unreachable\");\n}";
+            return "if (" + Layouts.patchedTest(f.cls, f.def.name, self) + ") {\n    throw Py.runtimeError(\"unreachable\");\n}";
         }
         String call = ar <= 13 ? site + ".call" + ar + "(" + self + a + ")"
                 : site + ".callN(" + self + ", new Object[] {null" + a + "})";
@@ -12895,7 +12896,7 @@ final class TypedEmit {
         } else {
             r = unbox(call, f.ret);
         }
-        return "if (" + self + ".cls.patched) {\n    return " + r + ";\n}";
+        return "if (" + Layouts.patchedTest(f.cls, f.def.name, self) + ") {\n    return " + r + ";\n}";
     }
 
     /// The group of methods `name` of `arity` arguments in the family of

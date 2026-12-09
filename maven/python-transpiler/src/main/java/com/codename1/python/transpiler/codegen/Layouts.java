@@ -136,6 +136,14 @@ final class Layouts {
         Infer.children(o, x -> collectBindings(x, own, subs));
     }
 
+    /// The test generated code puts before a typed call of method `m` of
+    /// `k` on `recv`: whether the class was patched at run time. A
+    /// constant `false` for a sealed method ([Cls#sealed]), which javac
+    /// folds away with the generic branch behind it.
+    static String patchedTest(Cls k, String m, String recv) {
+        return k != null && k.sealed.contains(m) ? "false" : recv + ".cls.patched";
+    }
+
     static final class Cls {
         final ClassDef def;
         final String javaName;
@@ -163,6 +171,10 @@ final class Layouts {
         /// `methods`, plus the plain methods with too many parameters for a
         /// generic dispatch: those `Infer` and the typed code still see.
         final Map<String, FunctionDef> typable = new LinkedHashMap<String, FunctionDef>();
+        /// The names of [#typable] whose typed calls omit the
+        /// `recv.cls.patched` test: no patch can reach them
+        /// (WholeProgram#seal argues why).
+        final Set<String> sealed = new HashSet<String>();
 
         /// Names the extra bases of this class bind, which the class
         /// reaches through its MRO after the compiled chain (see

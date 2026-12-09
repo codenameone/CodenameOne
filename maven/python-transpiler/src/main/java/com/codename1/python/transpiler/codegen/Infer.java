@@ -948,7 +948,7 @@ final class Infer {
 
     private final Map<String, Integer> moduleBindings = new HashMap<String, Integer>();
 
-    private final WholeProgram.Module facts;
+    final WholeProgram.Module facts;
 
     /// The plan the module was entered with, before a base in another
     /// module replanned it: what a run again starts from ([Program#fresh]).

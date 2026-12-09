@@ -453,6 +453,126 @@ public final class WholeProgram {
                 throw new IllegalStateException(b.toString());
             }
         }
+        if (main != null) {
+            seal();
+        }
+    }
+
+    /// Decides, per compiled class, the methods whose typed calls need no
+    /// `recv.cls.patched` test ([Layouts.Cls#sealed]).
+    ///
+    /// The test defends a typed direct call against the class resolving the
+    /// name to something else at run time. `PyType.patched` is set in two
+    /// places only: `PyType.changed`, when a class in the receiver's MRO
+    /// has an attribute of the name written or deleted after it was built,
+    /// and `PyType.borrowLayout`, when a class built at run time takes a
+    /// compiled class's layout and overrides one of its methods. A method
+    /// is sealed when neither can happen, which holds in an application
+    /// (`main` set: nothing outside the program extends it) that passed
+    /// strict mode, because:
+    ///
+    /// - every attribute write the program makes names its attribute: a
+    ///   computed setattr/delattr name is a strict error, `exec`/`eval` are
+    ///   refused, and a class's `__dict__` is a copy;
+    /// - a write by name that reaches the method's class, an ancestor or a
+    ///   descendant took the method out of `typable` already (the
+    ///   `morePatched` fixpoint) only when the name passes a by-name test
+    ///   (`__init__` deliberately does not, and keeps its typed calls behind
+    ///   the test), so here the name must never be stored at all on a class
+    ///   of the family or on an instance of one (`clsStored` does not tell
+    ///   the two apart), nor on a value of no known class, by a computed but
+    ///   enumerated name, by setattr/a patcher by literal, or deleted --
+    ///   anywhere;
+    /// - no class of the family (the method's class, its ancestors and every
+    ///   descendant) lets its class object or an instance go where the pass
+    ///   does not follow (loose), is open, decorated, has a metaclass or
+    ///   keyword, a base that is not its compiled parent, or merged mixins:
+    ///   runtime code (a decorator, `total_ordering`, a metaclass) is what
+    ///   could write to it unseen;
+    /// - nothing builds a class at run time (`type(name, bases, ns)`,
+    ///   `types.new_class`), the only way to get a layout-borrowing subclass
+    ///   once every class statement has a layout of its own.
+    ///
+    /// The generated layout registers the sealed names with the runtime
+    /// (`PyType.sealed`), which raises instead of marking such a method
+    /// patched, so a path this argument missed fails loudly instead of
+    /// silently running the compiled body.
+    private void seal() {
+        boolean[] dynamicClasses = new boolean[1];
+        for (Infer m : types.modules.values()) {
+            classBuilders(m.body, dynamicClasses);
+        }
+        if (dynamicClasses[0]) {
+            return;
+        }
+        List<Layouts.Cls> all = new ArrayList<Layouts.Cls>();
+        for (Infer m : types.modules.values()) {
+            all.addAll(m.layouts.all().values());
+        }
+        for (Layouts.Cls k : all) {
+            Layouts.Cls root = k;
+            while (root.parent != null) {
+                root = root.parent;
+            }
+            boolean clean = true;
+            Set<String> stored = new HashSet<String>();
+            for (Layouts.Cls x : all) {
+                Layouts.Cls r = x;
+                while (r.parent != null) {
+                    r = r.parent;
+                }
+                if (r == root) { //NOPMD CompareObjectsWithEquals - identity is meant
+                    clean &= sealable(x);
+                    Set<String> s = types.clsStored.get(x);
+                    if (s != null) {
+                        stored.addAll(s);
+                    }
+                }
+            }
+            Infer home = types.home.get(k);
+            if (!clean || home == null) {
+                continue;
+            }
+            for (String n : k.typable.keySet()) {
+                if (!stored.contains(n) && !types.dynStored.contains(n) && !types.computedStoredNames.contains(n)
+                        && !home.facts.methodPatched(n) && !home.facts.deletedName(n)) {
+                    k.sealed.add(n);
+                }
+            }
+        }
+    }
+
+    private boolean sealable(Layouts.Cls x) {
+        ClassDef d = x.def;
+        if (!x.compiled || types.loose.contains(x) || types.open.contains(x) || !d.decorators.isEmpty()
+                || d.dataclass || !d.keywords.isEmpty() || !x.mixedFrom.isEmpty()) {
+            return false;
+        }
+        int bases = 0;
+        for (Expr b : d.bases) {
+            if (!(b instanceof Name && "object".equals(((Name) b).id))) {
+                bases++;
+            }
+        }
+        return bases == (x.parent == null ? 0 : 1);
+    }
+
+    /// Sets `found[0]` at a call that may build a class at run time: a
+    /// three-argument `type(...)` or anything named `new_class`.
+    private static void classBuilders(Object o, boolean[] found) {
+        if (found[0]) {
+            return;
+        }
+        if (o instanceof Call) {
+            Call c = (Call) o;
+            if (c.func instanceof Name && "type".equals(((Name) c.func).id) && c.args.size() + c.keywords.size() > 1
+                    || c.func instanceof Name && "new_class".equals(((Name) c.func).id)
+                    || c.func instanceof Attribute && "new_class".equals(((Attribute) c.func).attr)) {
+                found[0] = true;
+                return;
+            }
+        }
+        Infer.children(o, x -> classBuilders(x, found));
     }
 
     /// Reads every module of the program (dotted name to body).

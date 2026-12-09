@@ -219,7 +219,7 @@ class ConformanceTest {
             // boxed through Typed.unret into the generic remainder.
             boolean pair = false;
             for (String v : generated.values()) {
-                pair |= java.util.regex.Pattern.compile("long t\\d+ = \\(v_r\\.cls\\.patched \\? Typed\\.retObj\\(")
+                pair |= java.util.regex.Pattern.compile("long t\\d+ = \\((?:v_r\\.cls\\.patched|false) \\? Typed\\.retObj\\(")
                         .matcher(v).find();
             }
             if (!pair) {
@@ -231,7 +231,7 @@ class ConformanceTest {
             // method called directly behind the patched test.
             boolean direct = false;
             for (String v : generated.values()) {
-                direct |= java.util.regex.Pattern.compile("\\(t\\d+\\.cls\\.patched \\? pt_TM_\\w+_run\\(t\\d+\\) : TM_\\w+_run\\(t\\d+\\)\\)")
+                direct |= java.util.regex.Pattern.compile("\\((?:t\\d+\\.cls\\.patched|false) \\? pt_TM_\\w+_run\\(t\\d+\\) : TM_\\w+_run\\(t\\d+\\)\\)")
                         .matcher(v).find();
             }
             if (!direct) {

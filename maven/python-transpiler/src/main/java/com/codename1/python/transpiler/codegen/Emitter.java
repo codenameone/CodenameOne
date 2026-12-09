@@ -5001,7 +5001,16 @@ public final class Emitter {
         for (String f : lc.allFields) {
             out.append(i++ == 0 ? "" : ", ").append(javaString(f));
         }
-        out.append("})").append(lc.def.dataclassFrozen ? ".storesThroughSetattr()" : "").append(";\n");
+        out.append("})").append(lc.def.dataclassFrozen ? ".storesThroughSetattr()" : "");
+        if (!lc.sealed.isEmpty()) {
+            out.append(".sealed(new String[] {");
+            i = 0;
+            for (String m : new java.util.TreeSet<String>(lc.sealed)) {
+                out.append(i++ == 0 ? "" : ", ").append(javaString(m));
+            }
+            out.append("})");
+        }
+        out.append(";\n");
         indent(out, ind);
         out.append("}\n");
     }
@@ -5212,7 +5221,7 @@ public final class Emitter {
                         .append(") {\n");
                 FunctionDef f = r == null ? null : r.methods.get(d[0]);
                 if (f != null && f.args.names().size() - 1 == ar && r.home == layouts) { //NOPMD CompareObjectsWithEquals - identity is meant
-                    o.append("            if (cls.patched || extra) {\n                return null;\n            }\n");
+                    o.append("            if (").append(Layouts.patchedTest(r, d[0], "this")).append(" || extra) {\n                return null;\n            }\n");
                     o.append("            return ").append(layouts.staticNames.get(f)).append("(this");
                     for (int i = 0; i < ar; i++) {
                         o.append(", a").append(i);
@@ -5875,7 +5884,7 @@ public final class Emitter {
             }
             branches++;
             String c = "((" + k.javaName + ") " + t + ")";
-            sb.append(first).append(" instanceof ").append(k.javaName).append(" && !").append(c).append(".cls.patched && !")
+            sb.append(first).append(" instanceof ").append(k.javaName).append(" && !").append(Layouts.patchedTest(r, name, c)).append(" && !")
                     .append(c).append(".extra ? ").append(layouts.staticNames.get(f)).append("(").append(t).append(args)
                     .append(") : ");
             first = t;
