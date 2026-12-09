@@ -477,6 +477,13 @@ public final class ChartElement extends SlideElement {
                     p.setColors(pc);
                 }
                 p.setShowValues(style.showValues);
+                String lp = style.labelPosition;
+                if ("ctr".equals(lp) || "inEnd".equals(lp) || "inBase".equals(lp)) {
+                    p.setLabelMode(PieSeries.LABELS_INSIDE);
+                } else if ("outEnd".equals(lp) || "bestFit".equals(lp) || style.showCategory) {
+                    // names are drawn only outside the pie
+                    p.setLabelMode(PieSeries.LABELS_OUTSIDE);
+                }
                 c.addSeries(p);
             }
             return c;
@@ -554,8 +561,15 @@ public final class ChartElement extends SlideElement {
                 made = l;
             } else {
                 int[][] spc = style.seriesPointColors;
-                BarSeries b = spc != null && i < spc.length && spc[i] != null
-                        ? new PointBarSeries(seriesNames[i], spc[i]) : new BarSeries(seriesNames[i]);
+                int[] pc = spc != null && i < spc.length ? spc[i] : null;
+                BarSeries b = pc != null || style.showCategory
+                        ? new SlideBarSeries(seriesNames[i], pc,
+                        style.showCategory ? labels(data[i].length) : null, style.showValues)
+                        : new BarSeries(seriesNames[i]);
+                int lp = labelPlace();
+                if (lp >= 0) {
+                    b.setLabelPosition(lp);
+                }
                 b.setData(null, data[i]);
                 if (stack) {
                     b.setStackGroup("stack");
@@ -563,13 +577,22 @@ public final class ChartElement extends SlideElement {
                 made = b;
             }
             color(made, i);
-            made.setShowValues(style.showValues);
+            made.setShowValues(style.showValues || style.showCategory && made instanceof BarSeries);
             if (anySecond && i < second.length && second[i]) {
                 made.setSecondaryAxis(true);
             }
             c.addSeries(made);
         }
         return c;
+    }
+
+    // a bar's value label place from the file's c:dLblPos, or -1 for the default
+    private int labelPlace() {
+        String p = style.labelPosition;
+        if ("ctr".equals(p) || "inEnd".equals(p) || "inBase".equals(p)) {
+            return BarSeries.LABELS_INSIDE;
+        }
+        return "outEnd".equals(p) ? BarSeries.LABELS_OUTSIDE : -1;
     }
 
     // the kind series `i` is drawn as: its own in a combo chart, else the chart's
@@ -720,18 +743,23 @@ public final class ChartElement extends SlideElement {
         final AxisStyle secondaryAxis;
         /// Per series, one 0xRRGGBB per point, or -1 for the series color.
         final int[][] seriesPointColors;
+        /// The data labels' place, as a `c:dLblPos` value such as `inEnd` or `outEnd`, or null.
+        final String labelPosition;
+        /// Whether data labels name their category.
+        final boolean showCategory;
 
         Style(int legendPosition, boolean showValues, Double min, Double max,
                 String categoryTitle, String valueTitle, Boolean grid, int[] pointColors,
                 double[][] bubbleSizes) {
             this(legendPosition, showValues, min, max, categoryTitle, valueTitle, grid,
-                    pointColors, bubbleSizes, null, null, null, null, null);
+                    pointColors, bubbleSizes, null, null, null, null, null, null, false);
         }
 
         Style(int legendPosition, boolean showValues, Double min, Double max,
                 String categoryTitle, String valueTitle, Boolean grid, int[] pointColors,
                 double[][] bubbleSizes, String[] seriesKinds, boolean[] secondary,
-                AxisStyle primaryAxis, AxisStyle secondaryAxis, int[][] seriesPointColors) {
+                AxisStyle primaryAxis, AxisStyle secondaryAxis, int[][] seriesPointColors,
+                String labelPosition, boolean showCategory) {
             this.legendPosition = legendPosition;
             this.showValues = showValues;
             this.min = min;
@@ -746,6 +774,8 @@ public final class ChartElement extends SlideElement {
             this.primaryAxis = primaryAxis;
             this.secondaryAxis = secondaryAxis;
             this.seriesPointColors = seriesPointColors;
+            this.labelPosition = labelPosition;
+            this.showCategory = showCategory;
         }
 
         @Override
@@ -762,7 +792,8 @@ public final class ChartElement extends SlideElement {
                     && java.util.Arrays.equals(seriesKinds, t.seriesKinds)
                     && java.util.Arrays.equals(secondary, t.secondary)
                     && same(primaryAxis, t.primaryAxis) && same(secondaryAxis, t.secondaryAxis)
-                    && java.util.Arrays.deepEquals(seriesPointColors, t.seriesPointColors);
+                    && java.util.Arrays.deepEquals(seriesPointColors, t.seriesPointColors)
+                    && same(labelPosition, t.labelPosition) && showCategory == t.showCategory;
         }
 
         @Override
@@ -840,19 +871,34 @@ public final class ChartElement extends SlideElement {
         }
     }
 
-    // a bar series whose points may each carry their own color
-    static final class PointBarSeries extends BarSeries {
+    // a bar series whose points may each carry their own color, and whose value labels may
+    // name their category
+    static final class SlideBarSeries extends BarSeries {
         private final int[] pointColors;
+        private final String[] categoryNames;
+        private final boolean withValue;
 
-        PointBarSeries(String name, int[] pointColors) {
+        SlideBarSeries(String name, int[] pointColors, String[] categoryNames,
+                boolean withValue) {
             super(name);
             this.pointColors = pointColors;
+            this.categoryNames = categoryNames;
+            this.withValue = withValue;
         }
 
         @Override
         protected int colorAt(ChartContext ctx, int i) {
-            return i >= 0 && i < pointColors.length && pointColors[i] >= 0 ? pointColors[i]
-                    : getColor();
+            return pointColors != null && i >= 0 && i < pointColors.length && pointColors[i] >= 0
+                    ? pointColors[i] : getColor();
+        }
+
+        @Override
+        protected String formatLabel(ChartContext ctx, int i, double value) {
+            String v = formatValue(ctx, value);
+            if (categoryNames == null || i < 0 || i >= categoryNames.length) {
+                return v;
+            }
+            return withValue ? categoryNames[i] + ", " + v : categoryNames[i];
         }
     }
 

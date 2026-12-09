@@ -193,6 +193,18 @@ final class PptxChartReader {
         for (int i = 0; i < n && !showValues; i++) {
             showValues = shows(sers.get(i).child("dLbls"));
         }
+        String labelPos = null;
+        boolean showCategory = false;
+        for (int i = -1; i < n; i++) {
+            PptxNode d = i < 0 ? type.child("dLbls") : sers.get(i).child("dLbls");
+            if (d == null || on(val(d, "delete"))) {
+                continue;
+            }
+            if (labelPos == null) {
+                labelPos = val(d, "dLblPos");
+            }
+            showCategory |= on(val(d, "showCatName"));
+        }
         PptxNode valAx = axisOf(plot, type, "valAx");
         if (valAx == null) {
             valAx = plot.child("valAx");
@@ -262,12 +274,13 @@ final class PptxChartReader {
         if (legendPos < 0 && !showValues && min == null && max == null && grid == null
                 && valueTitle == null && categoryTitle == null && pointColors == null
                 && bubbles == null && kinds == null && seriesPoints == null
+                && labelPos == null && !showCategory
                 && (primary == null || primary.format == null && primary.majorUnit == null)) {
             return null;
         }
         return new ChartElement.Style(legendPos, showValues, min, max, categoryTitle,
                 valueTitle, grid, pointColors, bubbles, kinds, secondary, primary, second,
-                seriesPoints);
+                seriesPoints, labelPos, showCategory);
     }
 
     private static boolean comboable(String typeName) {

@@ -129,6 +129,11 @@ public class PieSeries extends CategoricalSeries {
         return this;
     }
 
+    /// The label mode: `LABELS_OUTSIDE`, `LABELS_INSIDE` or `LABELS_NONE`.
+    public int getLabelMode() {
+        return labelMode;
+    }
+
     /// Text shown in the hole of a doughnut, usually the total.
     ///
     /// #### Parameters

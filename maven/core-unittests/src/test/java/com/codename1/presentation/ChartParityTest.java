@@ -288,4 +288,26 @@ class ChartParityTest extends UITestBase {
         assertTrue(count(img, 0x00FF00) > 100, "the second bar is green");
         assertTrue(count(img, 0xFF0000) > 100, "the first bar stays red");
     }
+
+    @Test
+    void readsDataLabelPositionAndCategoryLabels() throws IOException {
+        String lbl = "<c:dLbls><c:dLblPos val=\"inEnd\"/><c:showVal val=\"1\"/>"
+                + "<c:showCatName val=\"1\"/></c:dLbls>";
+        String xml = "<c:plotArea><c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>"
+                + "<c:ser><c:idx val=\"0\"/>" + fill("FF0000") + lbl
+                + "<c:cat><c:strRef><c:strCache><c:ptCount val=\"2\"/><c:pt idx=\"0\"><c:v>North</c:v></c:pt>"
+                + "<c:pt idx=\"1\"><c:v>South</c:v></c:pt></c:strCache></c:strRef></c:cat>"
+                + "<c:val>" + nums(10, 20) + "</c:val></c:ser></c:barChart></c:plotArea>";
+        Series s = read(xml).toChart().getSeries().get(0);
+        assertTrue(s instanceof ChartElement.SlideBarSeries);
+        ChartElement.SlideBarSeries b = (ChartElement.SlideBarSeries) s;
+        assertEquals(BarSeries.LABELS_INSIDE, b.getLabelPosition());
+        assertTrue(b.isShowValues());
+        assertEquals("South, 20", b.formatLabel(null, 1, 20));
+        String pie = "<c:plotArea><c:pieChart><c:ser><c:idx val=\"0\"/>"
+                + "<c:dLbls><c:dLblPos val=\"ctr\"/><c:showPercent val=\"1\"/></c:dLbls>"
+                + "<c:val>" + nums(1, 2) + "</c:val></c:ser></c:pieChart></c:plotArea>";
+        PieSeries p = (PieSeries) read(pie).toChart().getSeries().get(0);
+        assertEquals(PieSeries.LABELS_INSIDE, p.getLabelMode());
+    }
 }
