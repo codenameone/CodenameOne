@@ -25,6 +25,7 @@ package com.codename1.messaging;
 import com.codename1.impl.orm.Attribute;
 import com.codename1.impl.orm.SessionImpl;
 import com.codename1.impl.orm.SqlAccess;
+import com.codename1.io.Log;
 import com.codename1.io.outbox.Outbox;
 import com.codename1.io.outbox.OutboxMessage;
 import com.codename1.orm.session.PersistenceException;
@@ -195,9 +196,18 @@ public final class MessageStore {
     /// - `m`: the message; one with neither id nor client id is not stored
     public void save(ConversationMessage m) {
         try {
-            Long key = find(m.getId(), m.getClientId());
-            if (key == null && m.getId() == null && m.getClientId() == null) {
+            if (m.getId() == null && m.getClientId() == null) {
                 return;
+            }
+            Long byRemote = find("remote_id", m.getId());
+            Long byClient = find("client_id", m.getClientId());
+            Long key = byClient != null ? byClient : byRemote;
+            if (byClient != null && byRemote != null && !byClient.equals(byRemote)) {
+                // The service echoed the message before its send returned, so
+                // the echo got a row of its own. The queued row is the message;
+                // the echo's row goes, or history shows it twice.
+                sql.execute("DELETE FROM " + table + " WHERE " + q("key_id") + " = ?",
+                        new Object[] {byRemote});
             }
             Object[] values = values(m);
             if (key == null) {
@@ -234,24 +244,14 @@ public final class MessageStore {
         return sb.toString();
     }
 
-    private Long find(String remoteId, String clientId) throws IOException {
-        if (remoteId != null) {
-            List<Object[]> rows = sql.query("SELECT " + q("key_id") + " FROM " + table + " WHERE "
-                    + q("account") + " = ? AND " + q("remote_id") + " = ?",
-                    new Object[] {account, remoteId}, KEY_KINDS);
-            if (!rows.isEmpty()) {
-                return (Long) rows.get(0)[0];
-            }
+    private Long find(String column, String value) throws IOException {
+        if (value == null) {
+            return null;
         }
-        if (clientId != null) {
-            List<Object[]> rows = sql.query("SELECT " + q("key_id") + " FROM " + table + " WHERE "
-                    + q("account") + " = ? AND " + q("client_id") + " = ?",
-                    new Object[] {account, clientId}, KEY_KINDS);
-            if (!rows.isEmpty()) {
-                return (Long) rows.get(0)[0];
-            }
-        }
-        return null;
+        List<Object[]> rows = sql.query("SELECT " + q("key_id") + " FROM " + table + " WHERE "
+                + q("account") + " = ? AND " + q(column) + " = ?",
+                new Object[] {account, value}, KEY_KINDS);
+        return rows.isEmpty() ? null : (Long) rows.get(0)[0];
     }
 
     /// The values of every column after key_id, in COLUMNS order.
@@ -313,8 +313,14 @@ public final class MessageStore {
             String where = q("account") + " = ? AND " + q("conversation") + " = ?";
             if (cursor != null) {
                 int colon = cursor.indexOf(':');
-                Long ts = Long.valueOf(Long.parseLong(cursor.substring(0, colon)));
-                Long key = Long.valueOf(Long.parseLong(cursor.substring(colon + 1)));
+                Long ts;
+                Long key;
+                try {
+                    ts = Long.valueOf(Long.parseLong(cursor.substring(0, colon)));
+                    key = Long.valueOf(Long.parseLong(cursor.substring(colon + 1)));
+                } catch (RuntimeException bad) {
+                    throw new IllegalArgumentException("Not a cursor this store returned: " + cursor);
+                }
                 // (ts, key) < cursor: a key tiebreak, so equal times page exactly.
                 where += " AND (" + q("ts") + " < ? OR (" + q("ts") + " = ? AND " + q("key_id")
                         + " < ?))";
@@ -354,6 +360,9 @@ public final class MessageStore {
     ///
     /// the messages
     public List<ConversationMessage> search(String text, int limit) {
+        if (text == null) {
+            throw new IllegalArgumentException("text is required");
+        }
         try {
             // A LIKE pattern with ! escaping, which the dialect rewrites to what
             // it runs (GLOB on the device's SQLite).
@@ -432,8 +441,9 @@ public final class MessageStore {
     /// runtime error) leaves the queue and marks its row
     /// [DeliveryStatus#FAILED]. An `IOException` is retried with backoff.
     ///
-    /// It blocks on the network: call it off the EDT, when the account
-    /// connects and whenever a client wants to retry.
+    /// It blocks on the network: call it off the EDT and off the account's
+    /// own worker thread (so not from a provider's `do` methods), when the
+    /// account connects and whenever a client wants to retry.
     ///
     /// #### Parameters
     ///
@@ -452,7 +462,20 @@ public final class MessageStore {
     }
 
     int deliverQueued(MessagingAccount account, byte[] payload) throws IOException {
-        Object[] decoded = decode(payload);
+        if (account.isWorkerThread()) {
+            // send() queues on this very thread and get() would wait for it forever.
+            throw new IllegalStateException("flush blocks on the account's worker thread; "
+                    + "call it from another thread");
+        }
+        Object[] decoded;
+        try {
+            decoded = decode(payload);
+        } catch (IOException bad) {
+            // A payload that cannot be read never will be: retrying it would
+            // hold back everything queued after it.
+            Log.e(bad);
+            return Outbox.REJECTED;
+        }
         Conversation conversation = (Conversation) decoded[0];
         Draft draft = (Draft) decoded[1];
         AsyncResource<ConversationMessage> r = account.send(conversation, draft);

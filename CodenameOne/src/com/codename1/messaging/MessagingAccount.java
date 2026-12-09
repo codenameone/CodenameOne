@@ -641,6 +641,16 @@ public abstract class MessagingAccount {
         return out;
     }
 
+    /// Whether the caller is running on this account's worker thread, where
+    /// every `do` method runs.
+    ///
+    /// #### Returns
+    ///
+    /// true on the worker thread
+    public final synchronized boolean isWorkerThread() {
+        return worker != null && worker.isThisIt();
+    }
+
     private synchronized EasyThread worker() {
         if (worker == null || worker.isFinished()) {
             worker = EasyThread.start("Messaging " + name);

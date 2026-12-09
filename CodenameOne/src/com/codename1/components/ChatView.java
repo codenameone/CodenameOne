@@ -273,6 +273,43 @@ public class ChatView extends Container {
         return found[0];
     }
 
+    /// Replaces the shown entry with id `id` by `entry`, which may carry a
+    /// different id: a pending message becoming the one the service sent.
+    /// Safe from any thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id of the entry to replace
+    ///
+    /// - `entry`: its replacement
+    ///
+    /// #### Returns
+    ///
+    /// true if an entry with that id was shown
+    public boolean replaceMessage(final String id, final ChatEntry entry) {
+        final boolean[] found = new boolean[1];
+        onEdt(new Runnable() {
+            @Override
+            public void run() {
+                int i = indexOfId(id);
+                if (i < 0) {
+                    return;
+                }
+                history.set(i, entry);
+                Row row = rows.get(i);
+                if (row != null) {
+                    row.component.remove();
+                    rows.set(i, null);
+                    materialize(i);
+                    decorate(i + 1);
+                    messages.revalidateLater();
+                }
+                found[0] = true;
+            }
+        });
+        return found[0];
+    }
+
     /// Removes the shown entry with this id. Safe from any thread.
     ///
     /// #### Parameters

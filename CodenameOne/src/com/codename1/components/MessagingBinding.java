@@ -24,6 +24,8 @@ package com.codename1.components;
 
 import com.codename1.messaging.Conversation;
 import com.codename1.messaging.ConversationMessage;
+import com.codename1.messaging.DeliveryStatus;
+import com.codename1.messaging.Direction;
 import com.codename1.messaging.Draft;
 import com.codename1.messaging.MessagePage;
 import com.codename1.messaging.MessagingAccount;
@@ -54,6 +56,9 @@ public final class MessagingBinding {
     private final MessagingListener listener;
     private String olderCursor;
     private boolean bound = true;
+    private boolean loading;
+    private boolean firstPageLoaded;
+    private int sendCount;
     private ActionListener older;
 
     private MessagingBinding(ChatView view, MessagingAccount account, Conversation conversation) {
@@ -130,25 +135,36 @@ public final class MessagingBinding {
     ///
     /// - `limit`: the most messages to load
     public void loadOlder(int limit) {
-        final boolean first = olderCursor == null && view.getEntries().isEmpty();
+        // One page at a time: a second request would ask for the same cursor
+        // and prepend the same page twice.
+        if (loading || !bound) {
+            return;
+        }
+        final boolean first = !firstPageLoaded;
         if (!first && olderCursor == null) {
             view.setHasMoreHistory(false);
             return;
         }
+        loading = true;
         account.loadMessages(conversation, olderCursor, limit).except(
                 new SuccessCallback<Throwable>() {
                     @Override
                     public void onSucess(Throwable err) {
-                        // Let the next scroll to the top try again.
-                        view.setHasMoreHistory(true);
+                        loading = false;
+                        if (bound) {
+                            // Let the next scroll to the top try again.
+                            view.setHasMoreHistory(true);
+                        }
                     }
                 }).ready(
                 new SuccessCallback<MessagePage>() {
                     @Override
                     public void onSucess(MessagePage page) {
+                        loading = false;
                         if (!bound) {
                             return;
                         }
+                        firstPageLoaded = true;
                         olderCursor = page.getOlderCursor();
                         view.prependMessages(page.getMessages());
                         view.setHasMoreHistory(olderCursor != null);
@@ -185,11 +201,35 @@ public final class MessagingBinding {
         }
         view.getInput().clear();
         account.setTyping(conversation, false);
-        account.send(conversation, new Draft(text)).ready(
+        // The text shows at once as pending, so nothing typed vanishes: it
+        // becomes the sent message, or is marked failed where it stands.
+        String clientId = "local-" + (++sendCount) + "-" + System.currentTimeMillis();
+        final ConversationMessage pending = new ConversationMessage(clientId,
+                conversation.getId(), account.getSelf(), Direction.OUTGOING, text);
+        pending.setClientId(clientId);
+        pending.setTimestamp(System.currentTimeMillis());
+        pending.setStatus(DeliveryStatus.PENDING);
+        view.addMessage(pending);
+        account.send(conversation, new Draft(text).setClientId(clientId)).except(
+                new SuccessCallback<Throwable>() {
+                    @Override
+                    public void onSucess(Throwable err) {
+                        if (bound) {
+                            pending.setStatus(DeliveryStatus.FAILED);
+                            view.updateMessage(pending);
+                        }
+                    }
+                }).ready(
                 new SuccessCallback<ConversationMessage>() {
                     @Override
                     public void onSucess(ConversationMessage sent) {
-                        if (bound && sent != null && !view.updateMessage(sent)) {
+                        if (!bound || sent == null) {
+                            return;
+                        }
+                        // The service's echo may already have added it.
+                        if (view.updateMessage(sent)) {
+                            view.removeMessage(pending.getId());
+                        } else if (!view.replaceMessage(pending.getId(), sent)) {
                             view.addMessage(sent);
                         }
                     }
@@ -197,6 +237,11 @@ public final class MessagingBinding {
     }
 
     private void onEvent(MessagingEvent e) {
+        // A dispatch already queued when unbind ran must not reach the view,
+        // which may be bound to another conversation by now.
+        if (!bound) {
+            return;
+        }
         Conversation c = e.getConversation();
         ConversationMessage m = e.getMessage();
         boolean ours = c != null ? c.getId().equals(conversation.getId())
@@ -206,6 +251,10 @@ public final class MessagingBinding {
         }
         switch (e.getType()) {
             case MESSAGE_RECEIVED:
+                // An echo of what this binding sent replaces its pending bubble.
+                if (m.getClientId() != null && view.replaceMessage(m.getClientId(), m)) {
+                    break;
+                }
                 if (!view.updateMessage(m)) {
                     view.addMessage(m);
                 }

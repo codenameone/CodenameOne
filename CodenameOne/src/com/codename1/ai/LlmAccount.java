@@ -134,18 +134,27 @@ public class LlmAccount extends MessagingAccount {
         // The question first: a view adds entries in the order they arrive, and
         // send() itself resolves only after the whole reply has streamed.
         fireMessageReceived(conversation, sent);
-        fireMessageReceived(conversation, reply);
+        fireMessageReceived(conversation, snapshot(reply));
+        final ChatMessage userTurn;
+        synchronized (this) {
+            userTurn = history.get(history.size() - 1);
+        }
+        final boolean[] failed = new boolean[1];
         final StringBuilder text = new StringBuilder();
         ChatRequest req = (baseRequest == null ? ChatRequest.builder() : baseRequest.toBuilder())
                 .messages(request).build();
-        ChatResponse response = client.chatStream(req, new StreamingListener() {
+        ChatResponse response;
+        try {
+            response = client.chatStream(req, new StreamingListener() {
             @Override
             public void onContentDelta(String textDelta) {
                 synchronized (text) {
                     text.append(textDelta);
                     reply.setText(text.toString());
                 }
-                fireMessageUpdated(conversation, reply);
+                // A copy per event: the view reads it on the EDT while this
+                // thread keeps writing the reply.
+                fireMessageUpdated(conversation, snapshot(reply));
             }
 
             @Override
@@ -158,18 +167,45 @@ public class LlmAccount extends MessagingAccount {
 
             @Override
             public void onError(Throwable t) {
-                reply.setStatus(DeliveryStatus.FAILED);
+                synchronized (failed) {
+                    failed[0] = true;
+                }
             }
         }).get();
-        synchronized (this) {
-            if (response != null) {
-                reply.setText(response.getText());
+        } catch (RuntimeException e) {
+            response = null;
+            synchronized (failed) {
+                failed[0] = true;
             }
-            history.add(ChatMessage.assistant(reply.getText()));
-            reply.setStatus(DeliveryStatus.SENT);
         }
-        fireMessageUpdated(conversation, reply);
+        boolean err;
+        synchronized (failed) {
+            err = failed[0];
+        }
+        synchronized (this) {
+            if (err) {
+                // No answer to pair the question with: drop it from what the
+                // next request sends, so the model never sees a dangling turn.
+                history.remove(userTurn);
+                reply.setStatus(DeliveryStatus.FAILED);
+            } else {
+                if (response != null) {
+                    reply.setText(response.getText());
+                }
+                history.add(ChatMessage.assistant(reply.getText()));
+                reply.setStatus(DeliveryStatus.SENT);
+            }
+        }
+        fireMessageUpdated(conversation, snapshot(reply));
         return sent;
+    }
+
+    private static ConversationMessage snapshot(ConversationMessage m) {
+        ConversationMessage c = new ConversationMessage(m.getId(), m.getConversationId(),
+                m.getSender(), m.getDirection(), m.getText());
+        c.setTimestamp(m.getTimestamp());
+        c.setStatus(m.getStatus());
+        return c;
     }
 
     private ConversationMessage record(Participant who, Direction d, String text) {

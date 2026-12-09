@@ -52,6 +52,8 @@ class MessagingBindingTest extends UITestBase {
         final Participant ann = new Participant("ann", "Ann");
         final List<ConversationMessage> stored = new ArrayList<ConversationMessage>();
         int sent;
+        volatile boolean offline;
+        int loads;
 
         FakeAccount() {
             super("fake", Capability.HISTORY, Capability.EDIT);
@@ -79,6 +81,7 @@ class MessagingBindingTest extends UITestBase {
 
         @Override
         protected MessagePage doLoadMessages(Conversation c, String cursor, int limit) {
+            loads++;
             int end = cursor == null ? stored.size() : Integer.parseInt(cursor);
             int start = Math.max(0, end - limit);
             return new MessagePage(new ArrayList<ConversationMessage>(stored.subList(start, end)),
@@ -86,7 +89,10 @@ class MessagingBindingTest extends UITestBase {
         }
 
         @Override
-        protected ConversationMessage doSend(Conversation c, Draft d) {
+        protected ConversationMessage doSend(Conversation c, Draft d) throws java.io.IOException {
+            if (offline) {
+                throw new java.io.IOException("offline");
+            }
             ConversationMessage m = new ConversationMessage("s" + (sent++), "c", getSelf(),
                     Direction.OUTGOING, d.getText());
             m.setStatus(DeliveryStatus.SENT);
@@ -191,10 +197,64 @@ class MessagingBindingTest extends UITestBase {
         v.getInput().setText("hi Ann");
         v.getInput().getSendButton().pressed();
         v.getInput().getSendButton().released();
-        until(() -> v.getEntries().size() == 1);
+        until(() -> v.getEntries().size() == 1
+                && v.getEntries().get(0).getStatus() == DeliveryStatus.SENT);
         ChatEntry e = v.getEntries().get(0);
         assertEquals(Direction.OUTGOING, e.getDirection());
         assertEquals("hi Ann", e.getText());
+        assertEquals("s0", e.getId());
+    }
+
+    @FormTest
+    void anUnsentMessageStaysVisibleAsFailed() {
+        final ChatView v = new ChatView();
+        final FakeAccount a = new FakeAccount();
+        a.stored.clear();
+        a.offline = true;
+        MessagingBinding.bind(v, a, a.conv);
+        v.getInput().setText("are you there");
+        v.getInput().getSendButton().pressed();
+        v.getInput().getSendButton().released();
+        // Shown at once, before the send resolves.
+        assertEquals(1, v.getEntries().size());
+        assertEquals("are you there", v.getEntries().get(0).getText());
+        until(() -> v.getEntries().get(0).getStatus() == DeliveryStatus.FAILED);
+        assertEquals(1, v.getEntries().size());
+    }
+
+    @FormTest
+    void eventsAfterUnbindNeverReachTheView() {
+        final ChatView v = new ChatView();
+        final FakeAccount a = new FakeAccount();
+        a.stored.clear();
+        MessagingBinding b = MessagingBinding.bind(v, a, a.conv);
+        until(() -> a.loads == 1);
+        flushSerialCalls();
+        // Fired off the EDT, the event is queued with callSerially; unbind
+        // runs before that dispatch does.
+        Thread t = new Thread(() -> a.push(a.msg("late", "too late")));
+        t.start();
+        try {
+            t.join();
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+        b.unbind();
+        flushSerialCalls();
+        assertTrue(v.getEntries().isEmpty());
+    }
+
+    @FormTest
+    void aSecondLoadWhileOneIsInFlightIsIgnored() {
+        final ChatView v = new ChatView();
+        final FakeAccount a = new FakeAccount();
+        MessagingBinding b = MessagingBinding.bind(v, a, a.conv, 3);
+        b.loadOlder(3);
+        b.loadOlder(3);
+        until(() -> v.getEntries().size() == 3);
+        flushSerialCalls();
+        assertEquals(1, a.loads);
+        b.unbind();
     }
 
     @FormTest
