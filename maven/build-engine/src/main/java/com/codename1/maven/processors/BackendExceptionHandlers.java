@@ -65,7 +65,15 @@ final class BackendExceptionHandlers {
         int depth;
         int declared;
         String call;
+        /// Whether the declared type is itself a security failure, so the
+        /// handler names it on purpose rather than catching it by breadth.
+        boolean security;
     }
+
+    /// The failures the security chain owns; see [#dispatch].
+    static final String[] SECURITY = {
+        "com.codename1.backend.security.AccessDeniedException",
+        "com.codename1.backend.security.AuthenticationException"};
 
     private BackendExceptionHandlers() {
     }
@@ -184,6 +192,9 @@ final class BackendExceptionHandlers {
                 h.depth = chain.size();
                 h.declared = declared++;
                 h.call = body;
+                for (String s : SECURITY) {
+                    h.security |= chain.contains(s);
+                }
                 out.add(h);
             }
         }
@@ -260,9 +271,18 @@ final class BackendExceptionHandlers {
     /// The `instanceof` chain answering for `failure`, ending in `return null`.
     static String dispatch(List<Handler> handlers, String pad) {
         StringBuilder sb = new StringBuilder();
+        // A security failure reaches only a handler that declares a security
+        // type, as Spring's resolver gives it to an explicit
+        // @ExceptionHandler(AccessDeniedException.class). A broad handler --
+        // Exception, RuntimeException -- skips it, so the security chain still
+        // answers what nobody claimed on purpose.
+        StringBuilder guard = new StringBuilder();
+        for (String s : SECURITY) {
+            guard.append(" && !(failure instanceof ").append(s).append(')');
+        }
         for (Handler h : handlers) {
             sb.append(pad).append("if (failure instanceof ").append(h.exception.replace('$', '.'))
-              .append(") {\n");
+              .append(h.security ? "" : guard).append(") {\n");
             for (String line : h.call.split("\n")) {
                 sb.append(pad).append("    ").append(line).append('\n');
             }

@@ -106,6 +106,7 @@ public final class OAuth2AuthorizationServer {
     private final String fixedIssuer;
     private final String defaultAudience;
     private volatile RedirectUriValidator redirectUriValidator;
+    private volatile PrincipalAttributes principalAttributes;
     private final RegisteredClientRepository clients;
     private final OAuth2AuthorizationService authorizations;
     private final JwkSource keys;
@@ -225,6 +226,18 @@ public final class OAuth2AuthorizationServer {
         this.registration = policy;
     }
 
+    /// Replaces the check of an authorization request's `redirect_uri`; see
+    /// [RedirectUriValidator]. Null restores the built-in one.
+    public void redirectUriValidator(RedirectUriValidator validator) {
+        this.redirectUriValidator = validator;
+    }
+
+    /// Records facts about the signed-in principal on each authorization it grants; see
+    /// [PrincipalAttributes]. Null records none.
+    public void principalAttributes(PrincipalAttributes attributes) {
+        this.principalAttributes = attributes;
+    }
+
     /// Asks the user to approve an authorization when `policy` says so, as
     /// well as for every client whose
     /// [ClientSettings#isRequireAuthorizationConsent] is set, and shows
@@ -243,12 +256,6 @@ public final class OAuth2AuthorizationServer {
     /// @param policy which authorizations to ask about; null for only the
     /// clients that require it
     /// @param page the consent page; null for the built-in one
-    /// Replaces the check of an authorization request's `redirect_uri`; see
-    /// [RedirectUriValidator]. Null restores the built-in one.
-    public void redirectUriValidator(RedirectUriValidator validator) {
-        this.redirectUriValidator = validator;
-    }
-
     public void authorizationConsent(AuthorizationConsentPolicy policy, String page) {
         // The ticket travels to the page in its query string, so the page is
         // this server's own path or an https address: never plain http, where
@@ -875,6 +882,10 @@ public final class OAuth2AuthorizationServer {
             attributes.put("amr", amr);
         }
         attributes.put("authorities", authorities(authentication));
+        Map<String, Object> principal = principalAttributesOf(authentication);
+        if (principal != null) {
+            attributes.put(OAuth2TokenContext.PRINCIPAL_ATTRIBUTES, principal);
+        }
         if (!resources.isEmpty()) {
             attributes.put(RESOURCE, new ArrayList<Object>(resources));
         }
@@ -1255,6 +1266,53 @@ public final class OAuth2AuthorizationServer {
 
     /// Whether `uri` is one of the client's redirect addresses: the same text,
     /// or -- RFC 8252 -- the same `http` loopback address on another port.
+
+    /// The application's [PrincipalAttributes] for `authentication`, copied and checked
+    /// to be storable; null when there is no mapper or nothing to record.
+    private Map<String, Object> principalAttributesOf(Authentication authentication) {
+        PrincipalAttributes mapper = principalAttributes;
+        if (mapper == null) {
+            return null;
+        }
+        Map<String, Object> given = mapper.attributesOf(authentication);
+        if (given == null || given.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> copy = new LinkedHashMap<String, Object>();
+        for (Map.Entry<String, Object> e : given.entrySet()) {
+            if (e.getKey() == null) {
+                throw new IllegalArgumentException("A principal attribute has no name");
+            }
+            copy.put(e.getKey(), storable(e.getKey(), e.getValue()));
+        }
+        return copy;
+    }
+
+    /// A JSON-storable copy of `value`, or IllegalArgumentException naming `name`.
+    private static Object storable(String name, Object value) {
+        if (value == null || value instanceof String || value instanceof Number
+                || value instanceof Boolean) {
+            return value;
+        }
+        if (value instanceof java.util.Collection) {
+            List<Object> out = new ArrayList<Object>();
+            for (Object item : (java.util.Collection) value) {
+                out.add(storable(name, item));
+            }
+            return out;
+        }
+        if (value instanceof Map) {
+            Map<String, Object> out = new LinkedHashMap<String, Object>();
+            for (Object o : ((Map) value).entrySet()) {
+                Map.Entry e = (Map.Entry) o;
+                out.put(String.valueOf(e.getKey()), storable(name, e.getValue()));
+            }
+            return out;
+        }
+        throw new IllegalArgumentException("Principal attribute " + name + " holds a "
+                + value.getClass().getName() + "; only strings, numbers, booleans, lists and maps are stored");
+    }
+
     static boolean registered(RegisteredClient client, String uri) {
         if (uri.indexOf('#') >= 0) {
             return false;

@@ -262,6 +262,32 @@ final class Access extends BackendAccess {
     }
 
     @Override
+    public void attachSessions(Backend backend, HttpServer.Request request) {
+        request.sessions = backend.getSessions();
+    }
+
+    @Override
+    public String finishSessions(Backend backend, HttpServer.Request request) {
+        HttpServer.Response answered = Backend.finishHandshakeSessions(backend.getSessions(),
+                request, HttpServer.Response.text(200, ""));
+        String cookie = null;
+        List all = answered == null ? null : headers(answered);
+        for (int i = 0; all != null && i < all.size(); i++) {
+            String[] header = (String[]) all.get(i);
+            if (!"set-cookie".equalsIgnoreCase(header[0])) {
+                continue;
+            }
+            String value = header[1];
+            int semi = value.indexOf(';');
+            String pair = semi < 0 ? value : value.substring(0, semi);
+            if (pair.indexOf('=') > 0 && pair.indexOf('=') < pair.length() - 1) {
+                cookie = pair;
+            }
+        }
+        return cookie;
+    }
+
+    @Override
     public void napUntil(long deadlineMillis) {
         HttpServer.napUntil(deadlineMillis);
     }

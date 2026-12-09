@@ -4883,6 +4883,59 @@ public class BackendBeansTest {
 
     // ------------------------------------------------------------------ helpers
 
+    /// A handler that NAMES a security failure answers it, as Spring's resolver
+    /// gives an explicit `@ExceptionHandler(AccessDeniedException.class)` the
+    /// denial -- while a catch-all, local or global, still lets it through to
+    /// the chain's 403.
+    @Test
+    public void anExplicitSecurityHandlerAnswersADenialAndACatchAllStillDoesNot() throws Exception {
+        Map<String, String> s = secured();
+        s.put("com.example.Billing", SECURED
+                + "import com.codename1.backend.security.AccessDeniedException;\n"
+                + "@RestController public class Billing {\n"
+                + "    @PreAuthorize(\"hasRole('ADMIN')\") @GetMapping(\"/api/billing\")\n"
+                + "    public String billing() { return \"billing\"; }\n"
+                + "    @ExceptionHandler(AccessDeniedException.class) @ResponseStatus(403)\n"
+                + "    public String denied(AccessDeniedException e) { return \"no billing for you\"; }\n"
+                + "}\n");
+        s.put("com.example.Broad", SECURED
+                + "@RestController public class Broad {\n"
+                + "    @PreAuthorize(\"hasRole('ADMIN')\") @GetMapping(\"/api/broad\")\n"
+                + "    public String broad() { return \"broad\"; }\n"
+                + "    @ExceptionHandler(RuntimeException.class) @ResponseStatus(200)\n"
+                + "    public String swallow(RuntimeException e) { return \"swallowed\"; }\n"
+                + "}\n");
+        s.put("com.example.Errors", SECURED
+                + "@RestControllerAdvice public class Errors {\n"
+                + "    @ExceptionHandler(Exception.class) @ResponseStatus(418)\n"
+                + "    public String any(Exception e) { return \"handled:\" + e.getMessage(); }\n"
+                + "}\n");
+        File classes = compile(s);
+        RestControllerAnnotationProcessor proc = new RestControllerAnnotationProcessor();
+        proc.setDevTools(false);
+        assertNoErrors(process(classes, proc));
+        proc.generateWiring("com.example");
+        URLClassLoader loader = new URLClassLoader(new URL[] {classes.toURI().toURL()},
+                getClass().getClassLoader());
+        BackendApplication app = (BackendApplication) loader
+                .loadClass("com.example.BackendWiring").newInstance();
+        int port = freePort();
+        Properties settings = new Properties();
+        settings.setProperty(Config.SERVER_PORT, String.valueOf(port));
+        Backend.Builder builder = withApplication(Backend.builder(Config.of(settings, "dev")).quiet(), app);
+        BackendAccess.get().security(builder);
+        Backend backend = builder.start();
+        try {
+            assertEquals("HTTP 403: no billing for you", call(port, "/api/billing", "ada", "ada-pw"));
+            String broad = call(port, "/api/broad", "ada", "ada-pw");
+            assertTrue("a broad local handler must not answer a denial: " + broad,
+                    broad.startsWith("HTTP 403") && !broad.contains("swallowed")
+                    && !broad.contains("handled:"));
+        } finally {
+            backend.stop();
+        }
+    }
+
     /// #5993 end to end: an interceptor bean and a global advice wired by the
     /// build, running INSIDE the security chain -- a request it refuses meets
     /// neither, and a method-security denial passes a catch-all handler

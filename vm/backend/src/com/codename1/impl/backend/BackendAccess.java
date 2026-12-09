@@ -209,6 +209,15 @@ public abstract class BackendAccess {
     /// The session's session-scoped beans, grown to `count` slots.
     public abstract Object[] sessionBeans(HttpSession session, int count);
 
+    /// Gives a request built outside a server `backend`'s sessions, as the
+    /// server does on arrival, so code under test can call getSession on it.
+    public abstract void attachSessions(Backend backend, HttpServer.Request request);
+
+    /// Stores the session a request attached by [#attachSessions] used, as the
+    /// server does when it answers. Returns the `name=value` cookie that names
+    /// it, or null when the request did not create or rotate one.
+    public abstract String finishSessions(Backend backend, HttpServer.Request request);
+
     /// Sleeps until `deadlineMillis`, yielding a virtual thread rather than its host.
     public abstract void napUntil(long deadlineMillis);
 

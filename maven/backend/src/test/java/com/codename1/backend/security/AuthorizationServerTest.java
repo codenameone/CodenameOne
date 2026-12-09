@@ -61,6 +61,7 @@ import java.io.File;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -1560,6 +1561,51 @@ class AuthorizationServerTest {
             assertEquals("authorization_code", access.getClaimAsString("grant"));
             assertEquals("acme", OAuth2Testing.verify((String) tokens.get("id_token"), jwks)
                     .getClaimAsString("tenant"));
+        }
+    }
+
+    @Test
+    @DisplayName("principal attributes recorded at the grant reach the customizer on every refresh")
+    void principalAttributes() throws Exception {
+        final List<Object> seen = new ArrayList<Object>();
+        try (SecuredServer server = start(as -> as
+                .principalAttributes(authentication -> {
+                    Map<String, Object> recorded = new LinkedHashMap<String, Object>();
+                    recorded.put("sub", "sub-of-" + authentication.getName());
+                    recorded.put("tags", Arrays.asList("a", "b"));
+                    return recorded;
+                })
+                .tokenCustomizer(context -> {
+                    if (OAuth2TokenContext.ACCESS_TOKEN.equals(context.getTokenType())) {
+                        seen.add(context.getPrincipalAttributes().get("sub"));
+                        context.getClaims().claim("our_sub", context.getPrincipalAttributes().get("sub"));
+                    }
+                }))) {
+            String verifier = OAuth2Parameters.random(32);
+            Map tokens = json(token(server, "grant_type", "authorization_code", "client_id", "app",
+                    "code", code(server, "app", APP_REDIRECT, "openid", verifier), "redirect_uri",
+                    APP_REDIRECT, "code_verifier", verifier));
+            String jwks = server.get("/oauth2/jwks").body;
+            assertEquals("sub-of-ada", OAuth2Testing.verify((String) tokens.get("access_token"), jwks)
+                    .getClaimAsString("our_sub"));
+            Map renewed = json(token(server, "grant_type", "refresh_token", "client_id", "app",
+                    "refresh_token", (String) tokens.get("refresh_token")));
+            assertEquals("sub-of-ada", OAuth2Testing.verify((String) renewed.get("access_token"), jwks)
+                    .getClaimAsString("our_sub"));
+            assertEquals(Arrays.asList("sub-of-ada", "sub-of-ada"), seen);
+        }
+        // Without a mapper the customizer sees an empty map, never null.
+        final List<Object> empty = new ArrayList<Object>();
+        try (SecuredServer server = start(as -> as.tokenCustomizer(context ->
+                empty.add(context.getPrincipalAttributes())))) {
+            String verifier = OAuth2Parameters.random(32);
+            json(token(server, "grant_type", "authorization_code", "client_id", "app",
+                    "code", code(server, "app", APP_REDIRECT, "openid", verifier), "redirect_uri",
+                    APP_REDIRECT, "code_verifier", verifier));
+            assertFalse(empty.isEmpty());
+            for (Object one : empty) {
+                assertEquals(Collections.emptyMap(), one);
+            }
         }
     }
 }

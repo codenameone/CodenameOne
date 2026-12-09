@@ -228,6 +228,8 @@ public final class AuthorizationServerConfigurer extends SecurityConfigurer {
     private OAuth2TokenCustomizer customizer;
     private com.codename1.backend.security.oauth2.server.authorization.RedirectUriValidator
             redirectUriValidator;
+    private com.codename1.backend.security.oauth2.server.authorization.PrincipalAttributes
+            principalAttributes;
     private OidcUserInfoMapper userInfo;
     private RateLimiter verificationLimiter;
     private Clock clock;
@@ -344,6 +346,16 @@ public final class AuthorizationServerConfigurer extends SecurityConfigurer {
             com.codename1.backend.security.oauth2.server.authorization.RedirectUriValidator
                     validator) {
         this.redirectUriValidator = validator;
+        return this;
+    }
+
+    /// Records facts about the signed-in principal on each authorization, for a token
+    /// customizer to read; what Spring's stored `Authentication` was used for. See
+    /// [com.codename1.backend.security.oauth2.server.authorization.PrincipalAttributes].
+    public AuthorizationServerConfigurer principalAttributes(
+            com.codename1.backend.security.oauth2.server.authorization.PrincipalAttributes
+                    attributes) {
+        this.principalAttributes = attributes;
         return this;
     }
 
@@ -622,6 +634,7 @@ public final class AuthorizationServerConfigurer extends SecurityConfigurer {
         server.clientRegistration(registration);
         server.authorizationConsent(consent, consentPage);
         server.redirectUriValidator(redirectUriValidator);
+        server.principalAttributes(principalAttributes);
         backChannel.target = server.backChannelLogout();
         server.endSessionHandler(new AllHandlers(http.logoutHooks().handlers, backChannel));
         http.addFilter(new OAuth2AuthorizationServerFilter(server),

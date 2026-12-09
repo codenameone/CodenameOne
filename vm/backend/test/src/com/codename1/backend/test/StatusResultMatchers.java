@@ -163,8 +163,16 @@ public final class StatusResultMatchers {
         return is(501);
     }
 
+    public ResultMatcher isBadGateway() {
+        return is(502);
+    }
+
     public ResultMatcher isServiceUnavailable() {
         return is(503);
+    }
+
+    public ResultMatcher isGatewayTimeout() {
+        return is(504);
     }
 
     private static ResultMatcher isMatcher(final int status) {
