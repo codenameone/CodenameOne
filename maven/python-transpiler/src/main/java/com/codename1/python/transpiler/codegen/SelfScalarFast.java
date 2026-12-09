@@ -373,7 +373,10 @@ final class SelfScalarFast {
             if ("+".equals(u.op)) {
                 return x;
             }
-            return negated(x, "(-" + x + ")", ind);
+            // `0L - x`, not `-x`: ParparVM lowers LNEG to operand-stack code
+            // (a load, then `SP[-1].data.l *= -1`) where LSUB stays a register
+            // expression.
+            return negated(x, "(0L - " + x + ")", ind);
         }
         if (e instanceof Call) {
             String x = hold(expr(((Call) e).args.get(0), 'l', ind), ind);
