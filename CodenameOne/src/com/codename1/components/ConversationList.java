@@ -191,7 +191,7 @@ public class ConversationList extends Container {
                     @Override
                     public void run() {
                         // A rebind while this list loaded makes it stale.
-                        if (listener == bound) {
+                        if (listener == bound) { // NOPMD CompareObjectsWithEquals - is this binding still the current one
                             setConversations(value);
                         }
                     }
@@ -215,7 +215,7 @@ public class ConversationList extends Container {
         public void messagingEvent(MessagingEvent e) {
             Conversation c = e.getConversation();
             // An event queued before unbind or a rebind belongs to the old account.
-            if (c == null || listener != this) {
+            if (c == null || listener != this) { // NOPMD CompareObjectsWithEquals - is this binding still the current one
                 return;
             }
             if (e.getType() == MessagingEvent.Type.MESSAGE_RECEIVED

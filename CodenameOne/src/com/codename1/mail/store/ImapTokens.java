@@ -81,7 +81,8 @@ final class ImapTokens {
             if (c == '(') {
                 // Real responses nest a handful of levels; a hostile server
                 // nesting thousands would overflow the stack.
-                if (++depth > MAX_DEPTH) {
+                depth++;
+                if (depth > MAX_DEPTH) {
                     throw new MailException("The mail server nested a reply too deeply");
                 }
                 pos++;

@@ -318,8 +318,8 @@ public final class MessageStore {
                 try {
                     ts = Long.valueOf(Long.parseLong(cursor.substring(0, colon)));
                     key = Long.valueOf(Long.parseLong(cursor.substring(colon + 1)));
-                } catch (RuntimeException bad) {
-                    throw new IllegalArgumentException("Not a cursor this store returned: " + cursor);
+                } catch (RuntimeException bad) { // NOPMD PreserveStackTrace - a parse error says nothing the message does not
+                    throw new IllegalArgumentException("Not a cursor this store returned: " + cursor); // NOPMD PreserveStackTrace - see above
                 }
                 // (ts, key) < cursor: a key tiebreak, so equal times page exactly.
                 where += " AND (" + q("ts") + " < ? OR (" + q("ts") + " = ? AND " + q("key_id")

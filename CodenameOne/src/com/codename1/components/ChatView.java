@@ -666,7 +666,7 @@ public class ChatView extends Container {
         Participant x = a.getSender();
         Participant y = b.getSender();
         if (x == null || y == null) {
-            return x == y;
+            return x == y; // NOPMD CompareObjectsWithEquals - same instance, ids are checked next
         }
         return x.getId() != null && x.getId().equals(y.getId());
     }
@@ -776,7 +776,7 @@ public class ChatView extends Container {
     void bubbleTextChanged(ChatBubble bubble, String text) {
         int i = -1;
         for (int j = rows.size() - 1; j >= first; j--) {
-            if (rows.get(j) != null && rows.get(j).bubble == bubble) {
+            if (rows.get(j) != null && rows.get(j).bubble == bubble) { // NOPMD CompareObjectsWithEquals - finding this exact bubble
                 i = j;
                 break;
             }
