@@ -23,6 +23,8 @@
 package com.codename1.components;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -84,11 +86,65 @@ class MailComposerTest extends UITestBase {
         assertThrows(IllegalArgumentException.class, c::getDraft);
     }
 
+    private static com.codename1.ui.List<?> findList(com.codename1.ui.Container c) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            com.codename1.ui.Component k = c.getComponentAt(i);
+            if (k instanceof com.codename1.ui.List) {
+                return (com.codename1.ui.List<?>) k;
+            }
+            if (k instanceof com.codename1.ui.Container) {
+                com.codename1.ui.List<?> l = findList((com.codename1.ui.Container) k);
+                if (l != null) {
+                    return l;
+                }
+            }
+        }
+        return null;
+    }
+
     @FormTest
-    void addressBookFeedsSuggestions() {
+    void pickingASuggestionCommitsTheWholeAddress() throws Exception {
         MailComposer c = new MailComposer();
-        c.setAddressBook(java.util.Arrays.asList(new Participant("ann@example.com", "Ann")));
-        assertTrue(c.getToInput().getTextField() instanceof com.codename1.ui.AutoCompleteTextField);
+        c.setAddressBook(java.util.Arrays.asList(new Participant("ann@example.com", "Ann Lee")));
+        com.codename1.ui.Form f = new com.codename1.ui.Form(new com.codename1.ui.layouts.BorderLayout());
+        f.add(com.codename1.ui.layouts.BorderLayout.CENTER, c);
+        f.show();
+        flushSerialCalls();
+        com.codename1.ui.AutoCompleteTextField field =
+                (com.codename1.ui.AutoCompleteTextField) c.getToInput().getTextField();
+        field.setText("\"Ann");
+        field.showPopup();
+        flushSerialCalls();
+        com.codename1.ui.List<?> list = findList(f.getLayeredPane(field.getClass(), true));
+        assertNotNull(list, "the suggestions popup");
+        list.setSelectedIndex(0);
+        // What a tap on the suggestion fires.
+        java.lang.reflect.Method fire = com.codename1.ui.List.class.getDeclaredMethod("fireActionEvent");
+        fire.setAccessible(true);
+        fire.invoke(list);
+        flushSerialCalls();
+        assertEquals(java.util.Arrays.asList("\"Ann Lee\" <ann@example.com>"), c.getToInput().getValues(),
+                "the picked address, not the typed prefix");
+        assertEquals("", field.getText());
+    }
+
+    @FormTest
+    void aCommaInsideAQuotedNameDoesNotSplitIt() {
+        MailComposer c = new MailComposer();
+        c.getToInput().getTextField().setText("\"Doe, Jane\" <jane@example.com>, bob@example.com,");
+        assertEquals(java.util.Arrays.asList("\"Doe, Jane\" <jane@example.com>", "bob@example.com"),
+                c.getToInput().getValues());
+        Draft d = c.getDraft();
+        assertEquals("Doe, Jane", d.getTo().get(0).getDisplayName());
+    }
+
+    @FormTest
+    void aRecipientAddedToBccIsNeverHidden() {
+        MailComposer c = new MailComposer();
+        com.codename1.ui.Container bccRow = c.getBccInput().getParent();
+        assertTrue(bccRow.isHidden());
+        c.getBccInput().addValue("audit@example.com");
+        assertFalse(bccRow.isHidden());
     }
 
     @FormTest

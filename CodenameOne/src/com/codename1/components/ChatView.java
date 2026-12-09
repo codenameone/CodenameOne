@@ -32,6 +32,7 @@ import com.codename1.messaging.ChatEntry;
 import com.codename1.messaging.Direction;
 import com.codename1.messaging.Participant;
 import com.codename1.ui.Command;
+import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.ContextMenu;
 import com.codename1.ui.Display;
@@ -122,6 +123,14 @@ public class ChatView extends Container {
     private final MessageList messages;
     private final ChatInput input;
     private MessageCommands messageCommands;
+    // One listener for every bubble, registered only while there are
+    // commands: a context-menu listener makes the view hit-test pointers.
+    private final ActionListener menuListener = new ActionListener() {
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+            showMessageMenu(evt);
+        }
+    };
     private final Label typing;
     private final List<ChatEntry> history = new ArrayList<ChatEntry>();
     /// Parallel to `history`; null where an entry has no row (yet, or any more).
@@ -565,13 +574,6 @@ public class ChatView extends Container {
                 ? createBubble((ChatMessage) message) : createBubble(message);
         b.owner = this;
         row.bubble = b;
-        final ChatBubble pressed = b;
-        b.addContextMenuListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent evt) {
-                showMessageMenu(pressed, evt);
-            }
-        });
         Container line = new Container(new FlowLayout(alignmentFor(message)));
         line.setUIID("ChatBubbleRow");
         if (message instanceof ChatMessage) {
@@ -852,6 +854,11 @@ public class ChatView extends Container {
     ///
     /// - `commands`: the source of each bubble's commands, or null for no menu
     public void setMessageCommands(MessageCommands commands) {
+        if (commands != null && messageCommands == null) {
+            addContextMenuListener(menuListener);
+        } else if (commands == null && messageCommands != null) {
+            removeContextMenuListener(menuListener);
+        }
         messageCommands = commands;
     }
 
@@ -864,11 +871,16 @@ public class ChatView extends Container {
         return messageCommands;
     }
 
-    private void showMessageMenu(ChatBubble b, ActionEvent e) {
+    private void showMessageMenu(ActionEvent e) {
         MessageCommands source = messageCommands;
-        if (source == null || b.getEntry() == null) {
+        Component hit = getComponentAt(e.getX(), e.getY());
+        while (hit != null && hit != this && !(hit instanceof ChatBubble)) { // NOPMD CompareObjectsWithEquals - stop at this view
+            hit = hit.getParent();
+        }
+        if (source == null || !(hit instanceof ChatBubble) || ((ChatBubble) hit).getEntry() == null) {
             return;
         }
+        ChatBubble b = (ChatBubble) hit;
         Command[] commands = source.commandsFor(b.getEntry());
         if (commands != null && commands.length > 0) {
             e.consume();

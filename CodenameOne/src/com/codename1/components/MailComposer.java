@@ -116,6 +116,18 @@ public class MailComposer extends Container {
                 cc.getTextField().startEditingAsync();
             }
         });
+        // A recipient is never hidden: an app or a paste that fills Cc or Bcc
+        // unfolds them, so nobody is copied without the user seeing it.
+        ActionListener unfold = new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                if (!cc.getValues().isEmpty() || !bcc.getValues().isEmpty()) {
+                    showCopies();
+                }
+            }
+        };
+        cc.addActionListener(unfold);
+        bcc.addActionListener(unfold);
         Container header = BoxLayout.encloseY(toRow, ccRow, bccRow, row(labels[3], subject));
         header.setUIID("MailComposerHeader");
         attachmentRow.setUIID("Container");
@@ -494,6 +506,31 @@ public class MailComposer extends Container {
             getTextField().setColumns(5);
             // Not a space: a display name has spaces ("Ann Lee <ann@example.com>").
             setSeparators(",;");
+        }
+
+        @Override
+        protected boolean isSeparatorAt(String text, int index) {
+            if (!super.isSeparatorAt(text, index)) {
+                return false;
+            }
+            // Not inside a quoted name ("Doe, Jane") or an angle address.
+            boolean quoted = false;
+            int angle = 0;
+            int i = 0;
+            while (i < index) {
+                char c = text.charAt(i++);
+                if (c == '\\' && quoted) {
+                    // An escaped character inside quotes, skipped with it.
+                    i++;
+                } else if (c == '"') {
+                    quoted = !quoted;
+                } else if (!quoted && c == '<') {
+                    angle++;
+                } else if (!quoted && c == '>' && angle > 0) {
+                    angle--;
+                }
+            }
+            return !quoted && angle == 0;
         }
 
         @Override

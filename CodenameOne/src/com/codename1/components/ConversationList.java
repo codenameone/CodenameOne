@@ -251,10 +251,12 @@ public class ConversationList extends Container {
         if (account != null && listener != null) {
             account.removeListener(listener);
         }
+        boolean wasBound = account != null;
         account = null;
         listener = null;
-        if (loading) {
-            loading = false;
+        loading = false;
+        if (wasBound) {
+            // Rows built while bound swipe to mark read through that account.
             rebuild();
         }
     }

@@ -23,6 +23,7 @@
 package com.codename1.components;
 
 import com.codename1.ui.AutoCompleteTextField;
+import com.codename1.ui.CN;
 import com.codename1.ui.Container;
 import com.codename1.ui.TextField;
 import com.codename1.ui.events.ActionEvent;
@@ -96,7 +97,14 @@ public class ChipInput extends Container {
             ((AutoCompleteTextField) field).addListListener(new ActionListener() {
                 @Override
                 public void actionPerformed(ActionEvent evt) {
-                    commit();
+                    // The pick reaches the field after this listener, so
+                    // commit once it has.
+                    CN.callSerially(new Runnable() {
+                        @Override
+                        public void run() {
+                            commit();
+                        }
+                    });
                 }
             });
         }
@@ -318,6 +326,23 @@ public class ChipInput extends Container {
         return -1;
     }
 
+    /// Whether the character at `index` ends a value: by default, whether it
+    /// is one of [#getSeparators()]. Override it for values that may contain a
+    /// separator themselves, such as a quoted name in an address.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the field's text
+    ///
+    /// - `index`: a position in it
+    ///
+    /// #### Returns
+    ///
+    /// true to end a value there
+    protected boolean isSeparatorAt(String text, int index) {
+        return separators.indexOf(text.charAt(index)) >= 0;
+    }
+
     private void splitOnSeparator() {
         if (separators.length() == 0) {
             return;
@@ -330,7 +355,7 @@ public class ChipInput extends Container {
         boolean split = false;
         StringBuilder kept = new StringBuilder();
         for (int i = 0; i < t.length(); i++) {
-            if (separators.indexOf(t.charAt(i)) >= 0) {
+            if (isSeparatorAt(t, i)) {
                 String part = t.substring(start, i);
                 // A refused segment (a duplicate) stays in the field.
                 if (!addValue(part) && part.trim().length() > 0) {
