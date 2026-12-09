@@ -46,6 +46,44 @@ public final class DriveSessionUi {
     static final String INVITE = "Invite";
     static final String REMOVE = "Remove";
     static final String LEAVE = "Leave session";
+    static final String RESUME = "Rejoin your session";
+    static final String JOIN_CODE = "Join code";
+    private static final int JOIN_POLL_MS = 2000;
+    // the separator between a join code's editor kind and the session id: drive and
+    // OneDrive ids never contain it
+    private static final char KIND_SEPARATOR = ':';
+
+    /// The owner's session state, kept in the app's preferences.
+    static final DriveSession.Store PREFS = new DriveSession.Store() {
+        @Override
+        public String get(String key) {
+            return com.codename1.io.Preferences.get("office.drive." + key, (String) null);
+        }
+
+        @Override
+        public void put(String key, String value) {
+            if (value == null) {
+                com.codename1.io.Preferences.delete("office.drive." + key);
+            } else {
+                com.codename1.io.Preferences.set("office.drive." + key, value);
+            }
+        }
+    };
+
+    /// Told when a joined (or resumed) session's content has arrived, so the host opens an
+    /// editor of the right kind over the filled document.
+    public interface Joined {
+        /// The session's content is in `doc`.
+        ///
+        /// #### Parameters
+        ///
+        /// - `kind`: the editor kind the join code named (a `PartKind` name), or null
+        ///   when the code named none
+        /// - `session`: the session, live
+        /// - `doc`: the document the session fills; the editor binds to it
+        /// - `code`: the join code, which the new editor's Share dialog shows again
+        void joined(String kind, DriveSession session, CollabDocument doc, String code);
+    }
     private static final int POLL_MS = 5000;
 
     /// How a session is opened; the drive by default, a folder in memory in tests.
@@ -57,6 +95,21 @@ public final class DriveSessionUi {
         boolean canJoin();
 
         DriveSession join(String id) throws IOException;
+
+        // what others type to join, the session id with the editor kind in front
+        default String joinCode(DriveSession s) {
+            return s.getId();
+        }
+
+        // true where this device started a session for the open file earlier, before the
+        // app restarted
+        default boolean canResume() {
+            return false;
+        }
+
+        // opens the owner's session again, in an editor started from its snapshot
+        default void resume() {
+        }
     }
 
     private final Form form;
@@ -76,19 +129,23 @@ public final class DriveSessionUi {
     /// - `drive`: the drive the file is on, signed in
     /// - `title`: the document's title, which names a new session's folder
     /// - `doc`: the document being edited
-    public DriveSessionUi(Form form, final CloudProvider drive, final String title, final CollabDocument doc) {
+    public DriveSessionUi(Form form, final CloudProvider drive, final String title, final String fileId,
+            final String kind, final CollabDocument doc, final Runnable resume) {
         this(form, new Opener() {
             @Override
             public DriveSession start() throws IOException {
-                return DriveSession.start(drive, title, doc);
+                DriveSession s = DriveSession.start(drive, title, doc, PREFS);
+                if (fileId != null) {
+                    PREFS.put(FILE + fileId, code(kind, s.getId()));
+                }
+                return s;
             }
 
             @Override
             public boolean canJoin() {
                 // the editor's document already holds the open file's content, which a
-                // join would publish into the owner's session; joining needs an editor
-                // started empty from the session's snapshot, which the file list does
-                // not offer yet
+                // join would publish into the owner's session; joining opens an editor
+                // of its own from the file list instead (see showJoin)
                 return false;
             }
 
@@ -96,7 +153,249 @@ public final class DriveSessionUi {
             public DriveSession join(String id) throws IOException {
                 return DriveSession.join(drive, id, doc);
             }
+
+            @Override
+            public String joinCode(DriveSession s) {
+                return code(kind, s.getId());
+            }
+
+            @Override
+            public boolean canResume() {
+                return resume != null && resumeCode(PREFS, fileId) != null;
+            }
+
+            @Override
+            public void resume() {
+                resume.run();
+            }
         });
+    }
+
+    /// The dialog for an editor opened over a session that is already running: one
+    /// joined, or resumed by its owner. Polling starts at once.
+    ///
+    /// #### Parameters
+    ///
+    /// - `form`: the editor's form, which carries the poll timer
+    /// - `running`: the session
+    /// - `code`: its join code
+    public DriveSessionUi(Form form, DriveSession running, final String code) {
+        this(form, new Opener() {
+            @Override
+            public DriveSession start() throws IOException {
+                throw new IOException("This editor is already in a session");
+            }
+
+            @Override
+            public boolean canJoin() {
+                return false;
+            }
+
+            @Override
+            public DriveSession join(String id) throws IOException {
+                throw new IOException("This editor is already in a session");
+            }
+
+            @Override
+            public String joinCode(DriveSession s) {
+                return code;
+            }
+        });
+        session = running;
+        if (form != null) {
+            timer = UITimer.timer(POLL_MS, true, form, this::poll);
+        }
+    }
+
+    private static final String FILE = "file:";
+
+    /// The join code of the session this device started for a file, or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `store`: the store
+    /// - `fileId`: the file's id on the drive
+    ///
+    /// #### Returns
+    ///
+    /// the code, null when this device started none or forgot it
+    static String resumeCode(DriveSession.Store store, String fileId) {
+        if (fileId == null) {
+            return null;
+        }
+        String c = store.get(FILE + fileId);
+        return c != null && DriveSession.isOwnedHere(store, sessionId(c)) ? c : null;
+    }
+
+    /// The join code of the session this device started for a file, kept in the app's
+    /// preferences, or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fileId`: the file's id on the drive
+    ///
+    /// #### Returns
+    ///
+    /// the code, null when there is none to resume
+    public static String resumeCodeFor(String fileId) {
+        return resumeCode(PREFS, fileId);
+    }
+
+    /// The join code for a session: the editor kind, the separator and the id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: the editor kind, or null
+    /// - `id`: the session id
+    ///
+    /// #### Returns
+    ///
+    /// the code
+    static String code(String kind, String id) {
+        return kind == null ? id : kind + KIND_SEPARATOR + id;
+    }
+
+    /// The editor kind a join code names, or null for a bare session id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `code`: the code, trimmed
+    ///
+    /// #### Returns
+    ///
+    /// the kind
+    static String kindOf(String code) {
+        int i = code.indexOf(KIND_SEPARATOR);
+        return i <= 0 ? null : code.substring(0, i);
+    }
+
+    /// The session id in a join code.
+    ///
+    /// #### Parameters
+    ///
+    /// - `code`: the code, trimmed
+    ///
+    /// #### Returns
+    ///
+    /// the id
+    static String sessionId(String code) {
+        int i = code.indexOf(KIND_SEPARATOR);
+        return i <= 0 ? code : code.substring(i + 1);
+    }
+
+    /// Opens a session from its join code with an empty document, as an invited person
+    /// (or, when this device started the session, as its owner again), and waits for its
+    /// content. Nothing of any open file goes into the session.
+    ///
+    /// #### Parameters
+    ///
+    /// - `opener`: opens the session over a document, owner or not
+    /// - `code`: the join code
+    /// - `replica`: the new document's replica id
+    ///
+    /// #### Returns
+    ///
+    /// the waiting join
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: the drive refused, or this device has no secure storage for keys
+    static Joining begin(SessionOpener opener, String code, String replica) throws IOException {
+        String c = code.trim();
+        CollabDocument doc = new CollabDocument(replica);
+        return new Joining(opener.open(sessionId(c), doc), doc, c);
+    }
+
+    /// Opens a session over an empty document for [#begin].
+    interface SessionOpener {
+        DriveSession open(String id, CollabDocument doc) throws IOException;
+    }
+
+    /// A join waiting for the session's content.
+    static final class Joining {
+        final DriveSession session;
+        final CollabDocument doc;
+        final String code;
+
+        Joining(DriveSession session, CollabDocument doc, String code) {
+            this.session = session;
+            this.doc = doc;
+            this.code = code;
+        }
+
+        /// One exchange; true once there is content to open an editor over.
+        boolean step() throws IOException {
+            session.poll();
+            return session.hasContent();
+        }
+
+        void done(Joined to) {
+            to.joined(kindOf(code), session, doc, code);
+        }
+    }
+
+    /// The file list's Join dialog: asks for the join code, opens the session with an
+    /// empty document and, once its snapshot and edits arrived, hands it to `done`.
+    /// A code for a session this device started resumes it as the owner.
+    ///
+    /// #### Parameters
+    ///
+    /// - `drive`: the signed in drive
+    /// - `replica`: the new document's replica id
+    /// - `code`: the code to start with, or null to ask for one
+    /// - `done`: told when the content arrived
+    public static void showJoin(final CloudProvider drive, final String replica, String code, final Joined done) {
+        final Dialog d = new Dialog("Join encrypted session", BoxLayout.y());
+        final Label state = new Label(" ");
+        final TextField field = new TextField(code == null ? "" : code, JOIN_CODE);
+        final Button join = new Button(JOIN);
+        final UITimer[] timer = new UITimer[1];
+        final boolean[] busy = new boolean[1];
+        join.addActionListener(e -> {
+            String c = field.getText().trim();
+            if (c.length() == 0 || timer[0] != null) {
+                return;
+            }
+            try {
+                final Joining j = begin((id, doc) -> DriveSession.isOwnedHere(PREFS, id)
+                        ? DriveSession.resume(drive, id, doc, PREFS) : DriveSession.join(drive, id, doc), c, replica);
+                state.setText(DriveSession.WAITING);
+                timer[0] = UITimer.timer(JOIN_POLL_MS, true, d, () -> {
+                    if (busy[0]) {
+                        return;
+                    }
+                    busy[0] = true;
+                    try {
+                        if (j.step()) {
+                            timer[0].cancel();
+                            d.dispose();
+                            j.done(done);
+                        }
+                    } catch (IOException ex) {
+                        state.setText(ex.getMessage());
+                    } finally {
+                        busy[0] = false;
+                    }
+                });
+            } catch (IOException ex) {
+                state.setText(ex.getMessage());
+            }
+            d.revalidateLater();
+        });
+        Button cancel = new Button("Cancel");
+        cancel.addActionListener(e -> {
+            if (timer[0] != null) {
+                timer[0].cancel();
+            }
+            d.dispose();
+        });
+        d.addAll(new Label("Type the join code the person who shared the session sent you."), field, join,
+                state, cancel);
+        if (code != null) {
+            join.pressed();
+            join.released();
+        }
+        d.show();
     }
 
     DriveSessionUi(Form form, Opener opener) {
@@ -128,6 +427,11 @@ public final class DriveSessionUi {
             Button start = new Button(START);
             start.addActionListener(e -> open(body, true, null));
             body.add(start);
+            if (opener.canResume()) {
+                Button resume = new Button(RESUME);
+                resume.addActionListener(e -> opener.resume());
+                body.add(resume);
+            }
             if (opener.canJoin()) {
                 final TextField id = new TextField("", "Session id");
                 Button join = new Button(JOIN);
@@ -136,9 +440,9 @@ public final class DriveSessionUi {
             }
         } else {
             body.add(new Label("State: " + session.getState()));
-            TextField id = new TextField(session.getId());
+            TextField id = new TextField(opener.joinCode(session));
             id.setEditable(false);
-            body.add(new Label("Session id")).add(id);
+            body.add(new Label(JOIN_CODE)).add(id);
             for (String r : session.getRefused()) {
                 body.add(new Label(r + " has new keys and was not let in"));
             }

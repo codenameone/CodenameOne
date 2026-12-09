@@ -144,6 +144,31 @@ public final class CollabSession {
         if (initial != null) {
             doc.receiveAll(initial);
         }
+        return bind(file, editor, doc, pending, initial != null);
+    }
+
+    /// Opens an editor over a document another channel already filled: an encrypted
+    /// drive session's snapshot and the edits after it. The editor loads what the
+    /// document holds and never seeds it, so nothing of its own empty content is
+    /// published into the session; edits keep going into `doc`, where the channel
+    /// that filled it reads them.
+    ///
+    /// #### Parameters
+    ///
+    /// - `file`: the file the editor shows, normally a new empty one of the right kind
+    /// - `editor`: its editor
+    /// - `doc`: the filled document
+    ///
+    /// #### Returns
+    ///
+    /// the session, or `null` when the editor cannot collaborate
+    public static CollabSession attach(OfficeFile file, PartEditor editor, CollabDocument doc) {
+        return bind(file, editor, doc, null, true);
+    }
+
+    private static CollabSession bind(OfficeFile file, PartEditor editor, CollabDocument doc, OpLog pending,
+            boolean load) {
+        String replica = doc.getReplica();
         if (pending != null) {
             doc.receiveAll(pending.getOps());
         }
@@ -161,7 +186,7 @@ public final class CollabSession {
         file.setIdSuffix("~" + replica);
         CollabSession s = new CollabSession(file, doc, sync, pending);
         h.attach(s);
-        if (initial == null) {
+        if (!load) {
             sync.seed();
             s.publishParts();
             file.setCollabLog(OpCodec.encodeAll(doc.getLog()));

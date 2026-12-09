@@ -131,6 +131,26 @@ public class CollaborationTest {
         }
     }
 
+    /// An editor opened over a document an encrypted drive session already filled loads
+    /// that content rather than seeding its own empty file into it.
+    @Test
+    public void anEditorAttachedToAFilledDocumentLoadsItAndSeedsNothing() throws Exception {
+        onEdt(() -> {
+            Replica a = new Replica(new OfficeFile(PartKind.SHEET, "S"), "a");
+            sheet(a).setCellValue(0, 0, "top");
+            com.codename1.collab.CollabDocument filled = new com.codename1.collab.CollabDocument("j");
+            filled.receiveAll(new ArrayList<Op>(a.session.getDocument().getLog()));
+            OfficeFile jf = new OfficeFile(PartKind.SHEET, "Joined");
+            PartEditor ed = PartEditors.open(PartKind.SHEET, jf.getRoot().getData(), jf.getMarkup());
+            CollabSession s = CollabSession.attach(jf, ed, filled);
+            assertNotNull(s);
+            assertEquals("top", ((PartEditors.SheetEditor) ed).getWorkbook().getSheet(0).getCellValue(0, 0));
+            // loading may create shared objects this replica had not seen, never a second
+            // copy of the content: the joined editor saves what the owner's saves
+            assertEquals(new String(a.editor.save(), "UTF-8"), new String(ed.save(), "UTF-8"));
+        });
+    }
+
     @Test
     public void markdownSourceAndPageEditorsConverge() throws Exception {
         onEdt(this::markdownSourceAndPageEditorsConvergeOnEdt);

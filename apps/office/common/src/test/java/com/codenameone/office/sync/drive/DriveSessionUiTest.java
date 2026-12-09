@@ -227,4 +227,57 @@ public class DriveSessionUiTest {
         // only the owner changes who is in the session
         assertNull(button(body, DriveSessionUi.INVITE));
     }
+
+    /// A file whose session this device started offers to rejoin it, and the running
+    /// session shows the join code with the editor kind in front.
+    @Test
+    public void theOwnerIsOfferedToRejoinAndSeesTheJoinCode() {
+        final Recorder r = new Recorder();
+        final boolean[] resumed = new boolean[1];
+        DriveSessionUi ui = new DriveSessionUi(null, new DriveSessionUi.Opener() {
+            @Override
+            public DriveSession start() throws IOException {
+                return r.start();
+            }
+
+            @Override
+            public boolean canJoin() {
+                return false;
+            }
+
+            @Override
+            public DriveSession join(String id) {
+                return null;
+            }
+
+            @Override
+            public String joinCode(DriveSession s) {
+                return DriveSessionUi.code("DECK", s.getId());
+            }
+
+            @Override
+            public boolean canResume() {
+                return true;
+            }
+
+            @Override
+            public void resume() {
+                resumed[0] = true;
+            }
+        });
+        Container body = new Container();
+        ui.fill(body);
+        press(button(body, DriveSessionUi.RESUME));
+        assertTrue(resumed[0]);
+        press(button(body, DriveSessionUi.START));
+        assertTrue(labels(body).contains(DriveSessionUi.JOIN_CODE), labels(body));
+        String shown = null;
+        for (com.codename1.ui.Component c : body) {
+            if (shown == null && c instanceof com.codename1.ui.TextField) {
+                shown = ((com.codename1.ui.TextField) c).getText();
+            }
+        }
+        assertEquals("DECK", DriveSessionUi.kindOf(shown));
+        assertEquals(ui.getSession().getId(), DriveSessionUi.sessionId(shown));
+    }
 }

@@ -79,10 +79,32 @@
 /// downloaded, and the folder must also be unshared at the provider, or the removed
 /// member can still delete files (never forge or read new ones).
 ///
+/// #### Joining, resuming and coming back
+///
+/// A person joins with an empty document and a join code (`DriveSessionUi.showJoin`),
+/// the session id with the editor kind in front; the editor is opened only once the
+/// key and the snapshot arrived, over the filled document (`CollabSession.attach`), so
+/// nothing of a file of the joiner's own goes into the session.
+///
+/// The owner's device keeps who was invited, let in and removed, and the keys each
+/// member was first seen with (`DriveSession.Store`, the app's preferences). The
+/// document keys are not kept there: every epoch's key is wrapped for the owner's own
+/// device in the folder, so after a restart `DriveSession.resume` reads them back like
+/// any member would.
+///
+/// A removed person invited again gets a new epoch, wrapped for everyone in at that
+/// moment, and a snapshot under it; the keys of the epochs they missed are never
+/// wrapped for them. The snapshot is the document as it is then, so they see its
+/// current content, as any new member does, but not the individual edits stored while
+/// they were out.
+///
 /// #### Not done here
 ///
 /// The folder must be shared with each collaborator through the provider's own
 /// sharing, and with the `drive.file` scope a collaborator's app sees the shared
-/// folder only after opening it through the Google Picker. Large binary parts (images)
+/// folder only after opening it through the Google Picker (or Drive's "Open with"),
+/// which grants this app that folder. The Picker is a web API with no native
+/// counterpart and is not built in here; until it is, the invited person opens the
+/// folder with this app from Drive (Open with) once before joining. OneDrive needs nothing. Large binary parts (images)
 /// would go as `DocumentCrypto.BLOB` files; this package moves operations only.
 package com.codenameone.office.sync.drive;

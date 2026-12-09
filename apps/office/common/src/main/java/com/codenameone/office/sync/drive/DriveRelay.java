@@ -89,6 +89,8 @@ public final class DriveRelay {
     // yet acceptable) stays here and is tried again, although the feed names it once
     private final Map<String, Blob> view = new HashMap<String, Blob>();
     private long pushed;
+    // a snapshot or a batch from another replica was applied
+    private boolean received;
     private long lastStamp;
 
     /// A link.
@@ -233,6 +235,7 @@ public final class DriveRelay {
                 // another client compacted concurrently
                 doc.mergeSnapshot(s.substring(nl + 1));
                 seen.add(b.getName());
+                received = true;
             }
         }
         int applied = applyOps(ops);
@@ -301,6 +304,7 @@ public final class DriveRelay {
                     break;
                 }
                 doc.receiveAll(got);
+                received = true;
                 applied += got.size();
                 seen.add(b.getName());
             }
@@ -361,6 +365,9 @@ public final class DriveRelay {
             String n = b.getName();
             if (n != null && n.startsWith(MEMBER) && removed.contains(unhex(n.substring(MEMBER.length())))) {
                 folder.delete(b);
+                // forgotten, so the member's keys are read again if they are invited
+                // back and publish them anew under the same name
+                seen.remove(n);
             }
         }
         compact();
@@ -378,6 +385,16 @@ public final class DriveRelay {
     /// - `IOException`: on a network or service error
     public void publishPresence(String state) throws IOException {
         folder.put(PRESENCE + hex(replica), utf8(crypto.seal(DocumentCrypto.PRESENCE, replica, stamp(), utf8(state))));
+    }
+
+    /// Whether anything written by another replica, or an earlier one of this device,
+    /// was applied: a snapshot or a batch of operations.
+    ///
+    /// #### Returns
+    ///
+    /// true once the document holds the session's content
+    public boolean hasReceived() {
+        return received;
     }
 
     /// The other replicas' presence as last read by `pull`.

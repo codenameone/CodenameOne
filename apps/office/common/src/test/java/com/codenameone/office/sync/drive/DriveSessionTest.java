@@ -192,4 +192,159 @@ public class DriveSessionTest {
         assertEquals("one two", text(bobDoc));
         assertEquals(listed, f.listings);
     }
+
+    /// The owner's state as the app's preferences would keep it.
+    private static final class MapStore implements DriveSession.Store {
+        final java.util.Map<String, String> values = new java.util.HashMap<String, String>();
+
+        @Override
+        public String get(String key) {
+            return values.get(key);
+        }
+
+        @Override
+        public void put(String key, String value) {
+            if (value == null) {
+                values.remove(key);
+            } else {
+                values.put(key, value);
+            }
+        }
+    }
+
+    private static int filesFrom(DriveRelayTest.MemoryFolder f, String prefix) {
+        int n = 0;
+        for (String name : f.files.keySet()) {
+            if (name.startsWith(prefix)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /// A joiner opens with an empty document, waits for the owner's key, and is then
+    /// filled from the snapshot and the edits after it; nothing of its own goes in.
+    @Test
+    public void aJoinerIsFilledFromTheSnapshotAndPublishesNothingOfItsOwn() throws IOException {
+        final DriveRelayTest.MemoryFolder f = new DriveRelayTest.MemoryFolder();
+        final Sharing sharing = new Sharing();
+        CollabDocument aliceDoc = new CollabDocument("ra");
+        aliceDoc.getText("body").insert(0, "Plan");
+        DriveSession alice = new DriveSession(f, sharing, FOLDER, DeviceIdentity.generate("alice@example.com"),
+                aliceDoc, true);
+        sharing.owner = alice;
+        alice.invite("bob@example.com");
+        String code = DriveSessionUi.code("SHEET", FOLDER);
+        final DeviceIdentity bobId = DeviceIdentity.generate("bob@example.com");
+        DriveSessionUi.Joining j = DriveSessionUi.begin(
+                (id, doc) -> new DriveSession(f, sharing, id, bobId, doc, false), " " + code + " ", "rb");
+        assertEquals("SHEET", DriveSessionUi.kindOf(j.code));
+        assertEquals(FOLDER, j.session.getId());
+        assertFalse(j.step());
+        alice.poll();
+        assertTrue(j.step());
+        assertEquals("Plan", text(j.doc));
+        aliceDoc.getText("body").insert(4, "!");
+        alice.poll();
+        j.step();
+        assertEquals("Plan!", text(j.doc));
+        assertEquals(0, filesFrom(f, DriveRelay.OPS + DriveRelay.hex("rb")));
+        // and the joiner's edits reach the owner
+        j.doc.getText("body").insert(0, ">");
+        j.step();
+        alice.poll();
+        assertEquals(">Plan!", text(aliceDoc));
+    }
+
+    /// An owner reopening after a restart takes up its own session: the key comes from
+    /// the wrap for its own device, the document from the snapshot, and people invited
+    /// before the restart are still let in.
+    @Test
+    public void theOwnerResumesItsSessionAfterARestart() throws IOException {
+        DriveRelayTest.MemoryFolder f = new DriveRelayTest.MemoryFolder();
+        Sharing sharing = new Sharing();
+        MapStore store = new MapStore();
+        DeviceIdentity aliceId = DeviceIdentity.generate("alice@example.com");
+        CollabDocument aliceDoc = new CollabDocument("ra");
+        aliceDoc.getText("body").insert(0, "Plan");
+        DriveSession alice = new DriveSession(f, sharing, FOLDER, aliceId, aliceDoc, true, store, false);
+        sharing.owner = alice;
+        assertTrue(DriveSession.isOwnedHere(store, FOLDER));
+        alice.invite("bob@example.com");
+        alice.invite("carol@example.com");
+        CollabDocument bobDoc = new CollabDocument("rb");
+        DriveSession bob = new DriveSession(f, sharing, FOLDER, DeviceIdentity.generate("bob@example.com"),
+                bobDoc, false);
+        alice.poll();
+        bob.poll();
+        assertEquals("Plan", text(bobDoc));
+        alice.leave();
+
+        // the app restarts: a new, empty document and the state the store kept
+        CollabDocument again = new CollabDocument("ra2");
+        DriveSession resumed = new DriveSession(f, sharing, FOLDER, aliceId, again, true, store, true);
+        sharing.owner = resumed;
+        assertEquals(DriveSession.WAITING, resumed.getState());
+        bobDoc.getText("body").insert(4, " B");
+        bob.poll();
+        resumed.poll();
+        assertEquals(DriveSession.LIVE, resumed.getState());
+        assertTrue(resumed.hasContent());
+        assertEquals("Plan B", text(again));
+        assertTrue(resumed.isLetIn("bob@example.com"));
+        assertEquals(1, resumed.getEpoch());
+
+        // carol, invited before the restart, opens the session after it
+        CollabDocument carolDoc = new CollabDocument("rc");
+        DriveSession carol = new DriveSession(f, sharing, FOLDER, DeviceIdentity.generate("carol@example.com"),
+                carolDoc, false);
+        resumed.poll();
+        carol.poll();
+        assertEquals(DriveSession.LIVE, carol.getState());
+        assertEquals("Plan B", text(carolDoc));
+        again.getText("body").insert(0, "#");
+        resumed.poll();
+        bob.poll();
+        assertEquals("#Plan B", text(bobDoc));
+    }
+
+    /// A removed person invited again gets a new key generation, and never the key of the
+    /// one used while they were out; they read what is written from then on.
+    @Test
+    public void aReinvitedPersonGetsANewKeyButNotTheOneFromWhileTheyWereOut() throws IOException {
+        DriveRelayTest.MemoryFolder f = new DriveRelayTest.MemoryFolder();
+        Sharing sharing = new Sharing();
+        CollabDocument aliceDoc = new CollabDocument("ra");
+        aliceDoc.getText("body").insert(0, "Plan");
+        DriveSession alice = new DriveSession(f, sharing, FOLDER, DeviceIdentity.generate("alice@example.com"),
+                aliceDoc, true);
+        sharing.owner = alice;
+        alice.invite("bob@example.com");
+        DeviceIdentity bobId = DeviceIdentity.generate("bob@example.com");
+        DriveSession bob = new DriveSession(f, sharing, FOLDER, bobId, new CollabDocument("rb"), false);
+        alice.poll();
+        bob.poll();
+        alice.remove("bob@example.com");
+        assertEquals(2, alice.getEpoch());
+        aliceDoc.getText("body").insert(4, " (secret)");
+        alice.poll();
+        bob.leave();
+
+        alice.invite("bob@example.com");
+        CollabDocument back = new CollabDocument("rb2");
+        DriveSession bob2 = new DriveSession(f, sharing, FOLDER, bobId, back, false);
+        alice.poll();
+        assertTrue(alice.isLetIn("bob@example.com"));
+        assertEquals(3, alice.getEpoch());
+        bob2.poll();
+        assertEquals(DriveSession.LIVE, bob2.getState());
+        assertEquals(3, bob2.getEpoch());
+        String bobHex = DriveRelay.hex("bob@example.com");
+        assertEquals(0, filesFrom(f, DriveRelay.WRAP + "2~" + bobHex));
+        assertEquals(1, filesFrom(f, DriveRelay.WRAP + "3~" + bobHex));
+        aliceDoc.getText("body").insert(0, "#");
+        alice.poll();
+        bob2.poll();
+        assertEquals("#Plan (secret)", text(back));
+    }
 }

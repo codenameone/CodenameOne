@@ -76,6 +76,7 @@ import com.codenameone.office.voice.VoiceControl;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /// Quantum Office: the file list and the editor shell.
 public class OfficeApp extends Lifecycle implements com.codename1.system.URLCallback {
@@ -449,7 +450,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     }
 
     // where a file opened in another format is saved back to, handed from opening to its editor
-    private final java.util.Map<OfficeFile, SaveTarget> targets = new java.util.IdentityHashMap<OfficeFile, SaveTarget>();
+    private final Map<OfficeFile, SaveTarget> targets = new java.util.IdentityHashMap<OfficeFile, SaveTarget>();
 
     // the files of the device itself, which a file opened from the device is written back through
     private LocalStorageProvider deviceStorage() {
@@ -535,7 +536,12 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             m.item(k.getLabel(), key, AppMenus.CMD, () -> newFile(k));
         }
         m.end()
-                .item("Open...", 'o', AppMenus.CMD, this::openFile)
+                .item("Open...", 'o', AppMenus.CMD, this::openFile);
+        if (doc == null && storage instanceof com.codenameone.office.storage.CloudProvider) {
+            // an invitation to someone's encrypted drive session opens a new editor
+            m.item("Join Encrypted Session...", (char) 0, 0, () -> joinDriveSession(null));
+        }
+        m
                 .separator();
         if (doc != null) {
             // the registered host commands, so the menu, the command search and the MCP
@@ -649,7 +655,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
 
         @Override
-        public java.util.Map<String, String> getReplicaNames() {
+        public Map<String, String> getReplicaNames() {
             return file.getReplicaNames();
         }
 
@@ -1012,9 +1018,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     session[0] = startSession(fileId[0], file, editor);
                 }
                 if (drive == null) {
+                    final String id = fileId[0];
                     drive = new com.codenameone.office.sync.drive.DriveSessionUi(form,
-                            (com.codenameone.office.storage.CloudProvider) storage, file.getTitle(),
-                            session[0].getDocument());
+                            (com.codenameone.office.storage.CloudProvider) storage, file.getTitle(), id,
+                            file.getRoot().getKind().name(), session[0].getDocument(),
+                            () -> joinDriveSession(com.codenameone.office.sync.drive.DriveSessionUi.resumeCodeFor(id)));
                 }
                 drive.show();
                 return;
@@ -1094,6 +1102,13 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         // closed: an app quit with the file open would otherwise never take one
         CN.callSerially(() -> rememberLook(doc));
         openDoc = doc;
+        JoinedSession joined = joinedSessions.remove(file);
+        if (joined != null) {
+            // an editor opened over a joined (or resumed) drive session: it loads the
+            // session's document and never seeds it from its own empty content
+            doc.session[0] = CollabSession.attach(file, editor, joined.doc);
+            doc.drive = new com.codenameone.office.sync.drive.DriveSessionUi(f, joined.session, joined.code);
+        }
         final ToolStrips strips = new ToolStrips(editor);
         List<com.codename1.ui.Component> strip = strips.build(doc::undo, doc::redo, k -> insert(editor, k));
         final OfficeScripting scripting = new OfficeScripting(tools);
@@ -1318,7 +1333,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             CN.callSerially(() -> {
                 if (Dialog.show("Scripts", "This file has " + file.getMacros().size()
                         + " script(s). Run them? They can change this file.", "Run", "Not now")) {
-                    for (java.util.Map.Entry<String, String> m : file.getMacros().entrySet()) {
+                    for (Map.Entry<String, String> m : file.getMacros().entrySet()) {
                         String out = scripting.run(m.getKey(), m.getValue(), file.getMacroSignature(m.getKey()));
                         if (out.length() > 0) {
                             com.codename1.io.Log.p(m.getKey() + ": " + out);
@@ -1527,6 +1542,43 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     /// Starts collaboration on an open file, with an offline log keyed by its storage id.
     private static String newReplica() {
         return Long.toString(System.currentTimeMillis(), 36) + Integer.toString(RANDOM.nextInt(1 << 30), 36);
+    }
+
+    /// A drive session whose content arrived, waiting for its editor to open.
+    private static final class JoinedSession {
+        final com.codenameone.office.sync.drive.DriveSession session;
+        final com.codename1.collab.CollabDocument doc;
+        final String code;
+
+        JoinedSession(com.codenameone.office.sync.drive.DriveSession session, com.codename1.collab.CollabDocument doc,
+                String code) {
+            this.session = session;
+            this.doc = doc;
+            this.code = code;
+        }
+    }
+
+    private final Map<OfficeFile, JoinedSession> joinedSessions = new java.util.IdentityHashMap<OfficeFile, JoinedSession>();
+
+    // joins an encrypted drive session by its code (null asks for it): a new empty editor
+    // of the kind the code names is opened once the session's snapshot has arrived
+    private void joinDriveSession(String code) {
+        if (!(storage instanceof com.codenameone.office.storage.CloudProvider)) {
+            return;
+        }
+        com.codenameone.office.sync.drive.DriveSessionUi.showJoin(
+                (com.codenameone.office.storage.CloudProvider) storage, newReplica(), code,
+                (kind, session, cdoc, joinCode) -> {
+                    PartKind k = PartKind.DOCUMENT;
+                    for (PartKind p : PartKind.values()) {
+                        if (p.name().equals(kind)) {
+                            k = p;
+                        }
+                    }
+                    OfficeFile file = new OfficeFile(k, "Shared " + k.getLabel());
+                    joinedSessions.put(file, new JoinedSession(session, cdoc, joinCode));
+                    open(null, file);
+                });
     }
 
     private static CollabSession startSession(String id, OfficeFile file, PartEditor editor) {

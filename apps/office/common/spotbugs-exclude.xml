@@ -35,6 +35,19 @@
     <Class name="com.codenameone.office.sync.drive.DriveRelay"/>
     <Bug pattern="EI_EXPOSE_REP2"/>
   </Match>
+  <!-- A drive session keeps the store it is given (the app's preferences), and its
+       dialog the running session it shows and polls: shared collaborators, not state
+       to copy. -->
+  <Match>
+    <Class name="com.codenameone.office.sync.drive.DriveSession"/>
+    <Method name="&lt;init&gt;"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+  <Match>
+    <Class name="com.codenameone.office.sync.drive.DriveSessionUi"/>
+    <Method name="&lt;init&gt;"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
   <Match>
     <Package name="com.codenameone.office.sync"/>
     <Or>

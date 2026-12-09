@@ -83,6 +83,31 @@ public final class DriveSession {
         void unshare(String folderId, String email) throws IOException;
     }
 
+    /// Where an owner's device keeps what it needs to take its session up again after
+    /// the app restarts: who was invited, let in or removed, and the keys each member
+    /// was first seen with. No key material is kept here; the document keys are wrapped
+    /// for the owner's own device in the folder, like everyone else's.
+    public interface Store {
+        /// The value kept under a key.
+        ///
+        /// #### Parameters
+        ///
+        /// - `key`: the key
+        ///
+        /// #### Returns
+        ///
+        /// the value, null when there is none
+        String get(String key);
+
+        /// Keeps a value, or forgets it.
+        ///
+        /// #### Parameters
+        ///
+        /// - `key`: the key
+        /// - `value`: the value, null to forget it
+        void put(String key, String value);
+    }
+
     /// Waiting for the owner's device to wrap the document key for this one.
     public static final String WAITING = "Waiting for the owner to let this device in";
     /// Editing: edits are sealed and exchanged.
@@ -104,6 +129,10 @@ public final class DriveSession {
     private final List<MemberKeys> fresh = new ArrayList<MemberKeys>();
     private final Set<String> wrapped = new LinkedHashSet<String>();
     private final Set<String> refused = new LinkedHashSet<String>();
+    // people removed and not let in since: a returning one gets a fresh key generation,
+    // never the keys of the edits made while they were out
+    private final Set<String> removedOnce = new LinkedHashSet<String>();
+    private final Store store;
     private boolean left;
 
     /// Opens a session over a folder.
@@ -122,7 +151,30 @@ public final class DriveSession {
     /// - `IOException`: the folder could not be written
     public DriveSession(BlobFolder folder, Access access, String folderId, DeviceIdentity identity,
             CollabDocument doc, boolean owner) throws IOException {
+        this(folder, access, folderId, identity, doc, owner, null, false);
+    }
+
+    /// Opens a session over a folder, keeping the owner's state in `store`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `folder`: the session's folder
+    /// - `access`: the drive's sharing for it
+    /// - `folderId`: the folder's id, which others join with
+    /// - `identity`: this device's keys; its member is the account address
+    /// - `doc`: the document being edited; empty when joining or resuming
+    /// - `owner`: true for the person who started the session
+    /// - `store`: where the owner's state is kept, or null to keep nothing
+    /// - `resume`: true when the owner takes up a session it started earlier: the
+    ///   document key is not created again but read from the wraps for this device
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: the folder could not be written
+    public DriveSession(BlobFolder folder, Access access, String folderId, DeviceIdentity identity,
+            CollabDocument doc, boolean owner, Store store, boolean resume) throws IOException {
         this.access = access;
+        this.store = store;
         this.folderId = folderId;
         this.me = identity.getMember();
         this.owner = owner;
@@ -135,13 +187,17 @@ public final class DriveSession {
                 return trust(keys);
             }
         });
+        if (owner && resume) {
+            restore();
+        }
         relay.publishKeys(identity.publicKeys());
-        if (owner) {
+        if (owner && !resume) {
             relay.writeWraps(crypto.createFirstEpoch());
             relay.push();
             // a snapshot, so a member joins from the document as it is now rather than
             // from every edit ever made
             relay.compact();
+            save();
         }
     }
 
@@ -162,9 +218,31 @@ public final class DriveSession {
     ///
     /// - `IOException`: the drive refused, or this device has no secure storage for keys
     public static DriveSession start(CloudProvider drive, String title, CollabDocument doc) throws IOException {
+        return start(drive, title, doc, null);
+    }
+
+    /// Starts a session and keeps the owner's state in `store`, so this device can take
+    /// it up again after the app restarts ([#resume]).
+    ///
+    /// #### Parameters
+    ///
+    /// - `drive`: the signed in drive
+    /// - `title`: the document's title, which names the folder
+    /// - `doc`: the document being edited
+    /// - `store`: where the owner's state is kept, or null
+    ///
+    /// #### Returns
+    ///
+    /// the session
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: the drive refused, or this device has no secure storage for keys
+    public static DriveSession start(CloudProvider drive, String title, CollabDocument doc, Store store)
+            throws IOException {
         String account = drive.account();
         String id = drive.createFolder(null, title + " (encrypted session)");
-        return new DriveSession(drive.folder(id), access(drive), id, identity(account), doc, true);
+        return new DriveSession(drive.folder(id), access(drive), id, identity(account), doc, true, store, false);
     }
 
     /// Joins a session another person shared.
@@ -188,6 +266,44 @@ public final class DriveSession {
     /// - `IOException`: the drive refused, or this device has no secure storage for keys
     public static DriveSession join(CloudProvider drive, String folderId, CollabDocument doc) throws IOException {
         return new DriveSession(drive.folder(folderId), access(drive), folderId, identity(drive.account()), doc, false);
+    }
+
+    /// Takes up a session this person started earlier, after the app restarted. The
+    /// document is filled from the folder's snapshot once the key wrapped for this
+    /// device has been read, so it must start empty, as when joining.
+    ///
+    /// #### Parameters
+    ///
+    /// - `drive`: the signed in drive
+    /// - `folderId`: the session's id
+    /// - `doc`: an empty document
+    /// - `store`: where the session's state was kept
+    ///
+    /// #### Returns
+    ///
+    /// the session
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: the drive refused, or this device has no secure storage for keys
+    public static DriveSession resume(CloudProvider drive, String folderId, CollabDocument doc, Store store)
+            throws IOException {
+        return new DriveSession(drive.folder(folderId), access(drive), folderId, identity(drive.account()), doc,
+                true, store, true);
+    }
+
+    /// Whether the owner's state for a session was kept on this device.
+    ///
+    /// #### Parameters
+    ///
+    /// - `store`: the store
+    /// - `folderId`: the session's id
+    ///
+    /// #### Returns
+    ///
+    /// true when this device started the session
+    public static boolean isOwnedHere(Store store, String folderId) {
+        return store != null && store.get(STATE + folderId) != null;
     }
 
     private static DeviceIdentity identity(String account) throws IOException {
@@ -248,12 +364,24 @@ public final class DriveSession {
         }
         int applied = relay.pull();
         if (owner) {
+            boolean changed = false;
             for (MemberKeys k : fresh) {
                 String who = key(k.getMember());
                 if (!who.equals(key(me)) && invited.contains(who) && !wrapped.contains(who)) {
-                    relay.writeWraps(crypto.shareHistory(k));
+                    if (removedOnce.remove(who)) {
+                        // back after a removal: a new key generation, wrapped for everyone
+                        // in now, them included, and a snapshot under it; the keys of the
+                        // generations they missed are never wrapped for them
+                        relay.revoke(Collections.<String>emptyList());
+                    } else {
+                        relay.writeWraps(crypto.shareHistory(k));
+                    }
                     wrapped.add(who);
+                    changed = true;
                 }
+            }
+            if (changed) {
+                save();
             }
         }
         fresh.clear();
@@ -277,6 +405,7 @@ public final class DriveSession {
         requireOwner();
         access.share(folderId, email);
         invited.add(key(email));
+        save();
     }
 
     /// Removes a person: takes the drive's access away, then rotates the document key
@@ -294,10 +423,23 @@ public final class DriveSession {
         requireOwner();
         access.unshare(folderId, email);
         invited.remove(key(email));
-        wrapped.remove(key(email));
+        if (wrapped.remove(key(email))) {
+            removedOnce.add(key(email));
+        }
         // the member id as the device published it, which may differ in case
         String member = members.get(key(email));
         relay.revoke(Collections.singletonList(member == null ? email : member));
+        save();
+    }
+
+    /// Whether the session's content has arrived: the key is held and the snapshot or
+    /// edits were applied, so an editor can be opened over the document.
+    ///
+    /// #### Returns
+    ///
+    /// true once there is something to edit
+    public boolean hasContent() {
+        return crypto.getEpoch() >= 0 && relay.hasReceived();
     }
 
     /// Stops reading and writing the folder. The folder and its files stay on the drive.
@@ -387,6 +529,65 @@ public final class DriveSession {
     private void requireOwner() throws IOException {
         if (!owner) {
             throw new IOException("Only the person who started the session can change who is in it");
+        }
+    }
+
+    private static final String STATE = "state:";
+
+    // the owner's state, one entry per line as a tag and a hex encoded value; hex keeps
+    // any character of an address or a key out of the separators
+    private void save() {
+        if (!owner || store == null) {
+            return;
+        }
+        StringBuilder b = new StringBuilder();
+        line(b, "i", invited);
+        line(b, "w", wrapped);
+        line(b, "r", removedOnce);
+        for (Map.Entry<String, String> e : pinned.entrySet()) {
+            b.append("p ").append(DriveRelay.hex(e.getKey())).append(' ').append(DriveRelay.hex(e.getValue()))
+                    .append('\n');
+        }
+        store.put(STATE + folderId, b.toString());
+    }
+
+    private static void line(StringBuilder b, String tag, Set<String> values) {
+        for (String v : values) {
+            b.append(tag).append(' ').append(DriveRelay.hex(v)).append('\n');
+        }
+    }
+
+    private void restore() {
+        String s = store == null ? null : store.get(STATE + folderId);
+        if (s == null) {
+            return;
+        }
+        int at = 0;
+        while (at < s.length()) {
+            int nl = s.indexOf('\n', at);
+            if (nl < 0) {
+                nl = s.length();
+            }
+            String l = s.substring(at, nl);
+            at = nl + 1;
+            int sp = l.indexOf(' ');
+            if (sp < 0) {
+                continue;
+            }
+            String tag = l.substring(0, sp);
+            String rest = l.substring(sp + 1);
+            if ("i".equals(tag)) {
+                invited.add(DriveRelay.unhex(rest));
+            } else if ("w".equals(tag)) {
+                wrapped.add(DriveRelay.unhex(rest));
+            } else if ("r".equals(tag)) {
+                removedOnce.add(DriveRelay.unhex(rest));
+            } else if ("p".equals(tag)) {
+                int sp2 = rest.indexOf(' ');
+                if (sp2 > 0) {
+                    pinned.put(DriveRelay.unhex(rest.substring(0, sp2)), DriveRelay.unhex(rest.substring(sp2 + 1)));
+                }
+            }
         }
     }
 
