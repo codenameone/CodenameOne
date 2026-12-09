@@ -152,6 +152,8 @@ public final class DocumentLayout {
     private void run(Document doc) {
         pages.clear();
         pageSpecs.clear();
+        resident.clear();
+        live = null;
         hfActive = doc.headerFooters();
         hfPending = null;
         hfFirstNumber = 1;
@@ -160,35 +162,295 @@ public final class DocumentLayout {
             listFormats[i] = null;
         }
         noteCounter = 0;
-        List<Note> endnotes = new ArrayList<Note>();
-        List<Slice> slices = new ArrayList<Slice>();
         cur = spec;
-        List<Block> section = new ArrayList<Block>();
-        for (Block b : doc.blocks) {
-            if (b instanceof SectionBreak) {
-                slices.addAll(blocks(section, new Flow(bodyWidth()), endnotes));
-                section.clear();
-                SectionBreak br = (SectionBreak) b;
-                Slice mark = new Slice(0);
-                mark.section = override != null ? override : br.page;
-                mark.sectionNewPage = br.newPage && override == null;
-                mark.headers = br.headers;
-                slices.add(mark);
-                cur = mark.section;
-            } else {
-                section.add(b);
+        Paginator pg = new Paginator(new Source(), true);
+        pg.open(spec, null, Restart.TOP);
+        List<LayoutItem> items = pg.nextPage();
+        while (items != null) {
+            Restart r = pg.finished;
+            LayoutPage lp = new LayoutPage(this, pages.size(), pg.finishedSpec.width,
+                    pg.finishedSpec.height, r.block, r.pinned ? null : r);
+            pageSpecs.add(pg.finishedSpec);
+            if (r.pinned || resident.size() < cacheSize) {
+                lp.hold(items);
+                if (!r.pinned) {
+                    resident.add(lp);
+                }
+            }
+            pages.add(lp);
+            items = pg.nextPage();
+        }
+        // the state a far page's restart needs was captured on the way; what is left in the
+        // fields belongs to nobody
+        String count = String.valueOf(pages.size());
+        for (int p = 0; p < pages.size(); p++) {
+            LayoutPage lp = pages.get(p);
+            List<LayoutItem> held = lp.held();
+            if (held != null) {
+                List<LayoutItem> patched = numPages(held, count);
+                if (patched != held) { //NOPMD CompareObjectsWithEquals - whether a copy was made
+                    lp.hold(patched);
+                }
             }
         }
-        slices.addAll(blocks(section, new Flow(bodyWidth()), endnotes));
-        if (!endnotes.isEmpty()) {
-            Slice rule = new Slice(12);
-            rule.items.add(LayoutItem.line(0, 6, bodyWidth() / 3, 0, BORDER));
-            slices.add(rule);
-            for (Note n : endnotes) {
-                slices.addAll(noteSlices(n, bodyWidth()));
+    }
+
+    /// The items with every NUMPAGES field showing `count`, or the same list when it has none.
+    private static List<LayoutItem> numPages(List<LayoutItem> list, String count) {
+        List<LayoutItem> items = null;
+        for (int k = 0; k < list.size(); k++) {
+            LayoutItem it = list.get(k);
+            if ("NUMPAGES".equals(it.field)) {
+                if (items == null) {
+                    items = new ArrayList<LayoutItem>(list);
+                }
+                items.set(k, it.withText(count));
             }
         }
-        paginate(slices);
+        return items == null ? list : items;
+    }
+
+    // ------------------------------------------------------------------ lazy pages
+    //
+    // A long document is laid out once, front to back, but only the pages near what is shown
+    // keep their items: a word is an item, so a book held whole is gigabytes. Every page keeps
+    // its size and a restart point -- the state of the slicer before the block its first slice
+    // came from, which of that block's slices it starts with, and the state of the page
+    // numbering -- and its items are made again from there when asked for. Making a block's
+    // slices again from the same state gives the same slices, and paginating them from the
+    // same page gives the same page. A page whose making depends on more than that (notes,
+    // floats, several columns, repeated table headers, endnotes) keeps its items for good.
+
+    /// The cache size a new layout starts with.
+    static int defaultCacheSize = 8; //NOPMD AssignmentToNonFinalStatic - tests lay out eagerly by raising it
+
+    /// How many pages without a pinned reason keep their items at once.
+    int cacheSize = defaultCacheSize;
+
+    /// The pages holding remade items, oldest first.
+    private final List<LayoutPage> resident = new ArrayList<LayoutPage>();
+
+    /// The run that made the last remade page, kept so the page after it continues from it
+    /// instead of starting over: a reader going through the pages in order pays one layout.
+    private Paginator live;
+
+    /// The index of the page `live` makes next.
+    private int liveNext = -1;
+
+    /// The number of pages holding items now, pinned ones included.
+    int residentPages() {
+        int n = 0;
+        for (int p = 0; p < pages.size(); p++) {
+            if (pages.get(p).held() != null) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /// Makes the items of a page that dropped them, and drops the oldest remade page past the
+    /// cache.
+    void load(LayoutPage lp) {
+        int index = lp.getIndex();
+        Restart r = lp.restart();
+        Saved outer = new Saved();
+        outer.save(this);
+        Paginator pg;
+        if (live != null && liveNext == index) {
+            pg = live;
+            pg.state.load(this);
+        } else {
+            pg = replay(r);
+        }
+        List<LayoutItem> items = pg.nextPage();
+        pg.state.save(this);
+        outer.load(this);
+        live = pg;
+        liveNext = index + 1;
+        if (items == null) {
+            // cannot happen for a page pass one made; an empty page is still a page
+            items = new ArrayList<LayoutItem>();
+        }
+        lp.hold(numPages(items, String.valueOf(pages.size())));
+        resident.add(lp);
+        while (resident.size() > Math.max(1, cacheSize)) {
+            resident.remove(0).hold(null);
+        }
+    }
+
+    /// A run positioned at the start of the page a restart point describes.
+    private Paginator replay(Restart r) {
+        Source src = new Source();
+        r.gen.load(this, src);
+        List<Slice> block = new ArrayList<Slice>();
+        src.more(block);
+        Slice first = block.get(r.ordinal);
+        List<Slice> rest = new ArrayList<Slice>(block.subList(r.ordinal + 1, block.size()));
+        if (r.splitMax != null) {
+            for (int level = 0; level < r.splitMax.length; level++) {
+                List<Slice> parts = split(first, r.splitMax[level]);
+                int j = r.splitIdx[level];
+                List<Slice> after = new ArrayList<Slice>(parts.subList(j + 1, parts.size()));
+                after.addAll(rest);
+                rest = after;
+                first = parts.get(j);
+            }
+        }
+        Paginator pg = new Paginator(src, false);
+        pg.buf.add(first);
+        pg.buf.addAll(rest);
+        hfActive = r.hfActive;
+        hfPending = r.hfPending;
+        hfFirstNumber = r.hfFirstNumber;
+        pg.count = r.number - 1;
+        pg.page = new PageBuilder(this, r.spec, r.number);
+        if (r.mode == Restart.PLACE) {
+            pg.headersOf = first.table;
+            pg.placeOnly(first);
+            pg.i = 1;
+        } else {
+            // a section marker: the page it opened is open, the marker is spent
+            pg.i = 1;
+        }
+        return pg;
+    }
+
+    /// The fields the slicer and the page numbering change as they go.
+    static class Saved {
+        PageSpec cur;
+        final int[] listCounters = new int[9];
+        final String[] listFormats = new String[9];
+        int noteCounter;
+        String paraLanguage;
+        HeaderFooters hfActive;
+        HeaderFooters hfPending;
+        int hfFirstNumber;
+
+        void save(DocumentLayout l) {
+            cur = l.cur;
+            System.arraycopy(l.listCounters, 0, listCounters, 0, 9);
+            System.arraycopy(l.listFormats, 0, listFormats, 0, 9);
+            noteCounter = l.noteCounter;
+            paraLanguage = l.paraLanguage;
+            hfActive = l.hfActive;
+            hfPending = l.hfPending;
+            hfFirstNumber = l.hfFirstNumber;
+        }
+
+        void load(DocumentLayout l) {
+            l.cur = cur;
+            System.arraycopy(listCounters, 0, l.listCounters, 0, 9);
+            System.arraycopy(listFormats, 0, l.listFormats, 0, 9);
+            l.noteCounter = noteCounter;
+            l.paraLanguage = paraLanguage;
+            l.hfActive = hfActive;
+            l.hfPending = hfPending;
+            l.hfFirstNumber = hfFirstNumber;
+        }
+    }
+
+    /// The slicer's state before one block: the fields, the block and the section's flow.
+    static final class Gen extends Saved {
+        int block;
+        float flowWidth;
+        float flowY;
+        final List<float[]> floats = new ArrayList<float[]>();
+
+        void load(DocumentLayout l, Source src) {
+            load(l);
+            src.next = block;
+            src.flow = new Flow(flowWidth);
+            src.flow.y = flowY;
+            src.flow.floats.addAll(floats);
+        }
+    }
+
+    /// Where a page starts, enough to make it again.
+    static final class Restart {
+        /// The first page: the run starts from the top of the document.
+        static final int TOP = 0;
+        /// A page opened for a slice that did not fit: the slice is placed on it first.
+        static final int PLACE = 1;
+        /// A page opened by a section marker.
+        static final int AFTER = 2;
+
+        int mode;
+        Gen gen;
+        int ordinal;
+        float[] splitMax;
+        int[] splitIdx;
+        PageSpec spec;
+        int number;
+        HeaderFooters hfActive;
+        HeaderFooters hfPending;
+        int hfFirstNumber;
+        /// The top level block the page starts in, for finding a paragraph's pages.
+        int block;
+        /// True when the page keeps its items: it cannot be made again from here alone.
+        boolean pinned;
+    }
+
+    /// Slices the document's blocks one at a time, in order, as the paginator asks for them.
+    final class Source {
+        int next;
+        Flow flow;
+        final List<Note> endnotes = new ArrayList<Note>();
+        boolean done;
+
+        Source() {
+            flow = new Flow(bodyWidth());
+        }
+
+        /// Appends the next block's slices; false when the document is used up.
+        boolean more(List<Slice> out) {
+            List<Block> blocks = doc.blocks;
+            if (next < blocks.size()) {
+                Gen g = new Gen();
+                g.save(DocumentLayout.this);
+                g.block = next;
+                g.flowWidth = flow.width;
+                g.flowY = flow.y;
+                g.floats.addAll(flow.floats);
+                Block b = blocks.get(next);
+                next++;
+                List<Slice> made;
+                if (b instanceof SectionBreak) {
+                    SectionBreak br = (SectionBreak) b;
+                    Slice mark = new Slice(0);
+                    mark.section = override != null ? override : br.page;
+                    mark.sectionNewPage = br.newPage && override == null;
+                    mark.headers = br.headers;
+                    made = new ArrayList<Slice>();
+                    made.add(mark);
+                    cur = mark.section;
+                    flow = new Flow(bodyWidth());
+                } else {
+                    List<Block> one = new ArrayList<Block>(1);
+                    one.add(b);
+                    made = blocks(one, flow, endnotes);
+                }
+                for (int k = 0; k < made.size(); k++) {
+                    Slice s = made.get(k);
+                    s.gen = g;
+                    s.ordinal = k;
+                    out.add(s);
+                }
+                return true;
+            }
+            if (done) {
+                return false;
+            }
+            done = true;
+            if (!endnotes.isEmpty()) {
+                Slice rule = new Slice(12);
+                rule.items.add(LayoutItem.line(0, 6, bodyWidth() / 3, 0, BORDER));
+                out.add(rule);
+                for (Note n : endnotes) {
+                    out.addAll(noteSlices(n, bodyWidth()));
+                }
+            }
+            return true;
+        }
     }
 
     /// The page geometry used.
@@ -277,6 +539,13 @@ public final class DocumentLayout {
         /// On a section marker, the section's own headers and footers, or null when linked.
         HeaderFooters headers;
         boolean sectionNewPage;
+        /// The slicer state before the block this slice came from; null for endnotes.
+        Gen gen;
+        /// The slice's place among its block's slices.
+        int ordinal;
+        /// The splits that made this slice: each one's height limit and the part taken.
+        float[] splitMax;
+        int[] splitIdx;
 
         Slice(float height) {
             this.height = height;
@@ -1943,6 +2212,10 @@ public final class DocumentLayout {
         int sectionItems;
         final List<Slice> sectionSlices = new ArrayList<Slice>();
         boolean sectionHasNotes;
+        /// Where the page starts, while pass one is recording.
+        Restart restart;
+        /// True when the page cannot be made again from its restart point alone.
+        boolean pin;
 
         PageBuilder(DocumentLayout owner, PageSpec page, int number) {
             this.page = page;
@@ -1976,6 +2249,9 @@ public final class DocumentLayout {
         void startSection(PageSpec s, float at) {
             section = s;
             column = 0;
+            if (s.columns > 1) {
+                pin = true;
+            }
             y = new float[s.columns];
             notesHeight = new float[s.columns];
             columnEmpty = new boolean[s.columns];
@@ -2067,14 +2343,116 @@ public final class DocumentLayout {
         return hfActive;
     }
 
-    private void paginate(List<Slice> all) {
-        List<Slice> slices = new ArrayList<Slice>(all);
-        PageSpec sheet = spec;
-        PageBuilder page = new PageBuilder(this, sheet, 1);
-        List<Slice> headers = new ArrayList<Slice>();
-        Table headersOf = null;
-        for (int i = 0; i < slices.size(); i++) {
-            Slice s = slices.get(i);
+    /// Breaks the slices a source makes into pages, one page per call.
+    final class Paginator {
+        final Source src;
+        final boolean record;
+        final List<Slice> buf = new ArrayList<Slice>();
+        int i;
+        PageBuilder page;
+        int count;
+        final List<Slice> headers = new ArrayList<Slice>();
+        Table headersOf;
+        /// The fields as this run left them, while another run uses them.
+        final Saved state = new Saved();
+        /// A page finished in the middle of a step, handed out at the start of the next.
+        private List<LayoutItem> out;
+        /// The restart point and paper of the page `nextPage` returned last.
+        Restart finished;
+        PageSpec finishedSpec;
+
+        Paginator(Source src, boolean record) {
+            this.src = src;
+            this.record = record;
+        }
+
+        private boolean have(int n) {
+            while (buf.size() < n && src.more(buf)) {
+                // keep slicing
+            }
+            return buf.size() >= n;
+        }
+
+        /// Opens the next page, recording where it starts.
+        void open(PageSpec ps, Slice s, int mode) {
+            HeaderFooters a = hfActive;
+            HeaderFooters pd = hfPending;
+            int f = hfFirstNumber;
+            page = new PageBuilder(DocumentLayout.this, ps, count + 1);
+            if (!record) {
+                return;
+            }
+            Restart r = new Restart();
+            r.mode = mode;
+            r.spec = ps;
+            r.number = count + 1;
+            r.hfActive = a;
+            r.hfPending = pd;
+            r.hfFirstNumber = f;
+            if (s == null) {
+                r.block = 0;
+                // the first page is never remade from here: it holds its items
+                r.pinned = true;
+            } else {
+                r.gen = s.gen;
+                r.ordinal = s.ordinal;
+                r.splitMax = s.splitMax;
+                r.splitIdx = s.splitIdx;
+                r.block = s.gen == null ? doc.blocks.size() : s.gen.block;
+                r.pinned = s.gen == null || !s.gen.floats.isEmpty()
+                        || mode == Restart.PLACE && (!headers.isEmpty() || !s.notes.isEmpty())
+                        || mode == Restart.AFTER && !headers.isEmpty();
+            }
+            page.restart = r;
+        }
+
+        private void close() {
+            List<LayoutItem> items = finish(page);
+            count++;
+            Restart r = page.restart;
+            if (r != null && !r.pinned) {
+                r.pinned = page.pin || floating(items);
+            }
+            finished = r;
+            finishedSpec = page.page;
+            out = items;
+        }
+
+        /// Places a slice on the page just opened for it, as a step does after the break.
+        void placeOnly(Slice s) {
+            place(page, s);
+            if (s.header && s.table != null) {
+                headers.add(s);
+            }
+        }
+
+        /// The items of the next page, or null after the last.
+        List<LayoutItem> nextPage() {
+            while (true) {
+                if (out != null) {
+                    List<LayoutItem> r = out;
+                    out = null;
+                    return r;
+                }
+                if (page == null) {
+                    return null;
+                }
+                if (i > 512) {
+                    buf.subList(0, i).clear();
+                    i = 0;
+                }
+                if (!have(i + 1)) {
+                    close();
+                    page = null;
+                    continue;
+                }
+                step();
+                i++;
+            }
+        }
+
+        private void step() {
+            Slice s = buf.get(i);
             if (s.section != null) {
                 if (s.headers != null) {
                     hfPending = s.headers;
@@ -2082,21 +2460,30 @@ public final class DocumentLayout {
                 balance(page);
                 PageSpec next = s.section;
                 if (!page.empty && (s.sectionNewPage || !sameSheet(next, page.page))) {
-                    finish(page);
-                    page = new PageBuilder(this, next, pages.size() + 1);
+                    close();
+                    open(next, s, Restart.AFTER);
                 } else if (page.empty && !sameSheet(next, page.page)) {
-                    page = new PageBuilder(this, next, pages.size() + 1);
+                    Restart was = page.restart;
+                    open(next, was == null || was.mode == Restart.TOP ? null : s, Restart.AFTER);
                 } else {
                     page.startSection(next, page.lowest());
                 }
-                continue;
+                return;
             }
             float colH = page.frame() - page.sectionTop;
             if (s.need() > page.frame() + 0.01f && s.height > 0) {
-                List<Slice> parts = split(s, Math.max(10, page.frame()));
-                slices.remove(i);
-                slices.addAll(i, parts);
-                s = slices.get(i);
+                float max = Math.max(10, page.frame());
+                List<Slice> parts = split(s, max);
+                for (int j = 0; j < parts.size(); j++) {
+                    Slice part = parts.get(j);
+                    part.gen = s.gen;
+                    part.ordinal = s.ordinal;
+                    part.splitMax = appendF(s.splitMax, max);
+                    part.splitIdx = appendI(s.splitIdx, j);
+                }
+                buf.remove(i);
+                buf.addAll(i, parts);
+                s = buf.get(i);
             }
             if (s.table != headersOf) { //NOPMD CompareObjectsWithEquals - identity of the table being paged
                 headers.clear();
@@ -2113,9 +2500,9 @@ public final class DocumentLayout {
             }
             float need = s.need();
             float chain = s.height;
-            for (int k = i; k < slices.size() - 1 && slices.get(k).keepNext
-                    && slices.get(k + 1).section == null; k++) {
-                chain += slices.get(k + 1).need();
+            for (int k = i; have(k + 2) && buf.get(k).keepNext
+                    && buf.get(k + 1).section == null; k++) {
+                chain += buf.get(k + 1).need();
             }
             if (chain <= colH * 0.8f) {
                 need = Math.max(need, chain);
@@ -2124,21 +2511,21 @@ public final class DocumentLayout {
             float separator = noteParts.isEmpty() || !page.notes.get(c).isEmpty() ? 0 : 10;
             float room = page.frame() - page.y[c] - page.notesHeight[c] - separator - noteH;
             if (s.breakBefore && !page.empty) {
-                finish(page);
-                page = new PageBuilder(this, page.section, pages.size() + 1);
+                close();
+                open(page.section, s, Restart.PLACE);
             } else if (s.columnBreak && !page.columnEmpty[c]) {
                 if (c + 1 < page.section.columns) {
                     page.column = c + 1;
                 } else {
-                    finish(page);
-                    page = new PageBuilder(this, page.section, pages.size() + 1);
+                    close();
+                    open(page.section, s, Restart.PLACE);
                 }
             } else if (need > room + 0.01f && !page.columnEmpty[c]) {
                 if (c + 1 < page.section.columns) {
                     page.column = c + 1;
                 } else {
-                    finish(page);
-                    page = new PageBuilder(this, page.section, pages.size() + 1);
+                    close();
+                    open(page.section, s, Restart.PLACE);
                 }
                 if (s.table != null && !s.header && !headers.isEmpty()) {
                     for (Slice h : headers) {
@@ -2147,6 +2534,10 @@ public final class DocumentLayout {
                 }
             }
             place(page, s);
+            if (s.gen == null) {
+                // endnotes: a run made again from a body page has not collected them
+                page.pin = true;
+            }
             if (s.header && s.table != null) {
                 headers.add(s);
             }
@@ -2158,26 +2549,39 @@ public final class DocumentLayout {
                 page.notes.get(col).addAll(noteParts);
                 page.notesHeight[col] += noteH;
                 page.sectionHasNotes = true;
+                page.pin = true;
             }
         }
-        finish(page);
-        String count = String.valueOf(pages.size());
-        for (int p = 0; p < pages.size(); p++) {
-            LayoutPage lp = pages.get(p);
-            List<LayoutItem> items = null;
-            for (int k = 0; k < lp.getItems().size(); k++) {
-                LayoutItem it = lp.getItems().get(k);
-                if ("NUMPAGES".equals(it.field)) {
-                    if (items == null) {
-                        items = new ArrayList<LayoutItem>(lp.getItems());
-                    }
-                    items.set(k, it.withText(count));
-                }
-            }
-            if (items != null) {
-                pages.set(p, new LayoutPage(p, lp.getWidth(), lp.getHeight(), items));
+    }
+
+    private static boolean floating(List<LayoutItem> items) {
+        for (int k = 0; k < items.size(); k++) {
+            LayoutItem it = items.get(k);
+            if (it.picture != null && it.picture.isFloating()) {
+                return true;
             }
         }
+        return false;
+    }
+
+    private static float[] appendF(float[] a, float v) {
+        int n = a == null ? 0 : a.length;
+        float[] r = new float[n + 1];
+        if (n > 0) {
+            System.arraycopy(a, 0, r, 0, n);
+        }
+        r[n] = v;
+        return r;
+    }
+
+    private static int[] appendI(int[] a, int v) {
+        int n = a == null ? 0 : a.length;
+        int[] r = new int[n + 1];
+        if (n > 0) {
+            System.arraycopy(a, 0, r, 0, n);
+        }
+        r[n] = v;
+        return r;
     }
 
     /// Evens out the columns of the section that ends on this page, as a continuous section
@@ -2314,7 +2718,7 @@ public final class DocumentLayout {
         }
     }
 
-    private void finish(PageBuilder page) {
+    private List<LayoutItem> finish(PageBuilder page) {
         alignVertically(page);
         for (int c = 0; c < page.notes.size(); c++) {
             List<Slice> list = page.notes.get(c);
@@ -2370,8 +2774,7 @@ public final class DocumentLayout {
         if (override == null && ps.lineNumbers > 0) {
             lineNumbers(ps, page.items, all);
         }
-        pageSpecs.add(page.page);
-        pages.add(new LayoutPage(pages.size(), page.page.width, page.page.height, all));
+        return all;
     }
 
     /// Numbers the body's lines in the left margin of each column, restarting on every page.
@@ -2567,7 +2970,19 @@ public final class DocumentLayout {
     public float[] caretRect(TextPosition position) {
         float[] fallback = null;
         float[] floating = null;
-        for (int p = 0; p < pages.size(); p++) {
+        // only the pages the paragraph's block can reach: a far page would be laid out again
+        int from = 0;
+        int to = pages.size() - 1;
+        int b = topBlockOf(position.paragraphId);
+        if (b >= 0) {
+            while (from + 1 < pages.size() && pages.get(from + 1).block() < b) {
+                from++;
+            }
+            while (to > from && pages.get(to).block() > b) {
+                to--;
+            }
+        }
+        for (int p = from; p <= to; p++) {
             for (LayoutItem it : pages.get(p).getItems()) {
                 if (!position.paragraphId.equals(it.paragraphId)) {
                     continue;
@@ -2605,6 +3020,47 @@ public final class DocumentLayout {
             }
         }
         return fallback != null ? fallback : floating;
+    }
+
+    /// The index of the top level block holding a paragraph, itself or in a table, or -1 when
+    /// it is in none (a header, a footer or a note).
+    private int topBlockOf(String id) {
+        List<Block> list = doc.blocks;
+        for (int b = 0; b < list.size(); b++) {
+            if (holds(list.get(b), id)) {
+                return b;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean holds(Block x, String id) {
+        if (x instanceof Paragraph) {
+            return id.equals(((Paragraph) x).id);
+        }
+        if (x instanceof Table) {
+            Table t = (Table) x;
+            for (int r = 0; r < t.rows(); r++) {
+                for (int c = 0; c < t.columns(); c++) {
+                    for (Block in : t.cell(r, c)) {
+                        if (holds(in, id)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /// True when a page may hold a floating picture; a page that does keeps its items.
+    boolean mayHoldFloat(int page) {
+        return pages.get(page).restart() == null;
+    }
+
+    /// The items a page holds now, or null when it has dropped them.
+    List<LayoutItem> heldItems(int page) {
+        return pages.get(page).held();
     }
 
     // whether a text item is a right-to-left word: the platform draws its letters from the

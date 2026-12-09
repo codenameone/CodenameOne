@@ -1875,6 +1875,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private LayoutItem objectItem(String id) {
         DocumentLayout l = getLayout();
         for (int p = 0; p < l.getPageCount(); p++) {
+            if (!l.mayHoldFloat(p)) {
+                continue;
+            }
             for (LayoutItem it : l.getPage(p).getItems()) {
                 if (it.kind == LayoutItem.PICTURE && it.picture != null && it.paragraphId != null
                         && it.picture.isFloating() && id.equals(it.picture.id)) {
@@ -1930,6 +1933,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         DocumentLayout l = getLayout();
         LayoutItem first = null;
         for (int p = 0; p < l.getPageCount(); p++) {
+            if (!l.mayHoldFloat(p)) {
+                continue;
+            }
             for (LayoutItem it : l.getPage(p).getItems()) {
                 if (it.kind == LayoutItem.PICTURE && it.picture != null && it.paragraphId != null
                         && it.picture.isFloating() && !objectSelection.contains(it.picture.id)) {
@@ -3381,7 +3387,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private int pageOf(LayoutItem item) {
         DocumentLayout l = getLayout();
         for (int p = 0; p < l.getPageCount(); p++) {
-            if (l.getPage(p).getItems().contains(item)) {
+            // an item in hand came from a page holding its items
+            List<LayoutItem> held = l.heldItems(p);
+            if (held != null && held.contains(item)) {
                 return p;
             }
         }
@@ -3431,6 +3439,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         if (editable) {
             DocumentLayout l = getLayout();
             for (int p = 0; p < l.getPageCount(); p++) {
+                if (!l.mayHoldFloat(p)) {
+                    continue;
+                }
                 for (LayoutItem it : l.getPage(p).getItems()) {
                     if (it.kind != LayoutItem.PICTURE || it.picture == null || it.picture.shape == null
                             || !it.picture.isFloating() || it.paragraphId == null
