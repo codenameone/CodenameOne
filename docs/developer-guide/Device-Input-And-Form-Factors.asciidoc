@@ -125,6 +125,7 @@ reports `TYPE_TOUCH`, and a Windows pen reports `TYPE_STYLUS`, so the same drawi
 runs on a touch laptop as on a phone. `Display.getInstance().isTouchScreenDevice()` is true on those
 machines.
 
+[[foldable-devices]]
 === Foldable devices and posture
 
 Foldable and dual screen devices (Galaxy Fold, Galaxy Flip, Pixel Fold, Surface Duo) change shape

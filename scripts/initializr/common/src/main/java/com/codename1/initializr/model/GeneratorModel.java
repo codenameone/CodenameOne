@@ -147,6 +147,10 @@ public class GeneratorModel {
     /// generated before then.
     static final String LINGO_SINCE = BAZAAR_SINCE;
 
+    /// The first release the social network template is offered from. Before it
+    /// the template is neither offered nor generated.
+    static final String PLAZA_SINCE = BAZAAR_SINCE;
+
     /// The first release a template can be generated against.
     static String templateSince(Template template) {
         return template == Template.BASTION ? BASTION_SINCE
@@ -158,6 +162,7 @@ public class GeneratorModel {
                 : template == Template.SLATE ? SLATE_SINCE
                 : template == Template.FIELDLINE ? FIELDLINE_SINCE
                 : template == Template.LINGO ? LINGO_SINCE
+                : template == Template.PLAZA ? PLAZA_SINCE
                 : template == Template.BAZAAR ? BAZAAR_SINCE : JAVA_TIME_ENTITIES_SINCE;
     }
 
@@ -209,6 +214,9 @@ public class GeneratorModel {
     /// The language learning template's `--brand`, held to its theme.css the same way.
     public static final int LINGO_BRAND = 0x4f46e5;
 
+    /// The social network template's `--brand`, held to its theme.css the same way.
+    public static final int PLAZA_BRAND = 0x1f5eff;
+
     /// The commerce template's `--brand`, held to its theme.css the same way.
     public static final int BAZAAR_BRAND = 0x4f46e5;
 
@@ -232,6 +240,9 @@ public class GeneratorModel {
         }
         if (template == Template.LINGO) {
             return LINGO_BRAND;
+        }
+        if (template == Template.PLAZA) {
+            return PLAZA_BRAND;
         }
         if (template == Template.BAZAAR) {
             return BAZAAR_BRAND;
@@ -2255,6 +2266,8 @@ public class GeneratorModel {
             appendFieldSection(out, toLowerCaseInvariant(appName));
         } else if (template == Template.LINGO) {
             appendLingoSection(out, toLowerCaseInvariant(appName));
+        } else if (template == Template.PLAZA) {
+            appendPlazaSection(out, toLowerCaseInvariant(appName));
         } else if (template.isFullStack()) {
             boolean food = template == Template.SAVOR;
             boolean shop = template == Template.BAZAAR;
@@ -2464,6 +2477,37 @@ public class GeneratorModel {
                 .append("model to call; `backend/application.properties` says how.\n\n")
                 .append("`./mvnw -pl shared,backend -am -Dcodename1.platform=backend test` runs the ")
                 .append("engine's and the server's tests.\n\n");
+    }
+
+    /// The README section of the social network template: what the project is,
+    /// how to run it and the accounts its development profile creates.
+    private static void appendPlazaSection(StringBuilder out, String lower) {
+        out.append("## The app and its server\n\n")
+                .append("This project is a working social network: members, moderators and an admin mode in one ")
+                .append("app, chosen by the role of whoever signs in, and the server they talk to. The shape of the ")
+                .append("network (a microblog, a friends feed, a pin board or a forum) is a setting the admin ")
+                .append("edits in the app, not code.\n\n")
+                .append("- `shared/` is the contract: the REST interfaces and the objects they carry. The app's ")
+                .append("client and the server's dispatcher are both generated from it, so the two cannot drift.\n")
+                .append("- `backend/` is the server: accounts and roles, posts, comments and reactions, the feed, ")
+                .append("people, groups and notifications, search, the moderation queue and the database ")
+                .append("migrations. It is built to serve a large audience from small hardware behind a CDN, with ")
+                .append("cache headers, purge by key and batched counters.\n")
+                .append("- `common/` is the app: the schema-driven feed, the composer, people, groups and ")
+                .append("notifications, and the admin's network designer with a live preview. ")
+                .append("`src/main/css/theme.css` opens with the colours and corner radius every screen takes ")
+                .append("its look from.\n\n")
+                .append("Start the server, then, in a second terminal, the app:\n\n```\n")
+                .append("./run-server.sh\n")
+                .append("./run.sh\n```\n\n")
+                .append("On Windows: `run-server.bat`, then `run.bat`. Your IDE's run menu has both: ")
+                .append("\"Run Server\" and the simulator.\n\n")
+                .append("On the `dev` profile the server creates demonstration accounts, all with the ")
+                .append("password `").append(lower).append("-demo`: `member@").append(lower)
+                .append(".example` and `member2@").append(lower).append(".example`, members with some posts, ")
+                .append("`moderator@").append(lower).append(".example`, who works the moderation queue, and ")
+                .append("`admin@").append(lower).append(".example`, who designs the network.\n\n")
+                .append("`./mvnw -pl backend -am -Dcodename1.platform=backend test` runs the server's tests.\n\n");
     }
 
     /// The README chapter of the poker template: what the game is, its modules and

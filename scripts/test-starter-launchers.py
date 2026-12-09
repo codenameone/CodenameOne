@@ -125,8 +125,15 @@ with tempfile.TemporaryDirectory(prefix='cn1-launcher-') as directory:
 
     recorder = QuietServer(('127.0.0.1', 0), Recorder)
     threading.Thread(target=recorder.serve_forever, daemon=True).start()
+    # A temporary directory of this run's own. build.bat names its output copy
+    # %TEMP%\cn1-build-%RANDOM%%RANDOM%.log, and cmd.exe seeds %RANDOM% from the
+    # clock in seconds: two runs started in the same second (the fixture script
+    # runs several at once) shared one file and read each other's reason.
+    run_tmp = parent / 'tmp'
+    run_tmp.mkdir()
     env = dict(os.environ, MAVEN_USER_HOME=str(cache), CN1_TEST_RECORD=str(record), CN1_TEST_EXIT='0',
-               CN1_EVENTS_URL='http://127.0.0.1:%d/cn1-launcher-test' % recorder.server_address[1])
+               CN1_EVENTS_URL='http://127.0.0.1:%d/cn1-launcher-test' % recorder.server_address[1],
+               TEMP=str(run_tmp), TMP=str(run_tmp), TMPDIR=str(run_tmp))
     if windows:
         env.update(MVNW_USERNAME='wrapper-test-user', MVNW_PASSWORD='wrapper-test-password')
     env.pop('MVNW_REPOURL', None)

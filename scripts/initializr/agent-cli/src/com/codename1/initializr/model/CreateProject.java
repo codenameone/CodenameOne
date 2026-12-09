@@ -79,6 +79,7 @@ public final class CreateProject {
             case REEL: return "Video streaming: catalogue, player, downloads, DRM, profiles, Java backend.";
             case PULSE: return "Gym / studio: class schedule, bookings, memberships, check-in, Java backend.";
             case SLATE: return "Appointment booking: providers, rooms, deposits, waitlist, calendar sync, Java backend.";
+            case PLAZA: return "Social network (microblog, friends feed, pin board or forum) configured by schema, with a CDN-friendly Java backend.";
             default: return t.name();
         }
     }

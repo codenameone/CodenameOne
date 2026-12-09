@@ -185,6 +185,10 @@ include::Savor-Users-Guide.asciidoc[]
 
 include::Savor-Implementors-Guide.asciidoc[]
 
+include::Plaza-Users-Guide.asciidoc[]
+
+include::Plaza-Implementors-Guide.asciidoc[]
+
 include::Bazaar-Users-Guide.asciidoc[]
 
 include::Bazaar-Implementors-Guide.asciidoc[]

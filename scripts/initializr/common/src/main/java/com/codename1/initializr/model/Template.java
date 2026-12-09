@@ -196,7 +196,17 @@ public enum Template {
             "com.codenameone.examples.lingo", "Lingo", "/lingo-preview.jpg",
             "The language learning template is an app, a server and the contract module they share; "
                     + "an Initializr Gradle project is a single project.",
-            new String[0], "/lingo-modules.zip", "/lingo-settings.properties");
+            new String[0], "/lingo-modules.zip", "/lingo-settings.properties"),
+    // The same kind of template as WAYLINE: a social network an admin composes
+    // from a schema (microblog, friends feed, pin board or forum) and its
+    // CDN-friendly server, with the contract in the `shared` module both halves
+    // depend on. It is the project in scripts/plaza, and its resources come from
+    // `scripts/sync-initializr-template.py plaza`.
+    PLAZA(false, "/plaza-src.zip", "/plaza-css.zip", "/plaza-pom.xml",
+            "com.codenameone.examples.plaza", "Plaza", "/plaza-preview.jpg",
+            "The social network template is an app, a server and the contract module they share; "
+                    + "an Initializr Gradle project is a single project.",
+            new String[0], "/plaza-modules.zip", "/plaza-settings.properties");
 
     /// The resource holding the picture shown for a template that has no live
     /// preview, or null for one that has.
