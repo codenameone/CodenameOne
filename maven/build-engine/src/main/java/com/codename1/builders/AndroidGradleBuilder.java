@@ -1025,12 +1025,30 @@ public class AndroidGradleBuilder extends Executor {
         {"window", "com.codename1.impl.android.AndroidFoldablePosture.setSource("
                 + "new com.codename1.impl.android.window.WindowLayoutPostureSource());"},
         {"credentials", "com.codename1.io.webauthn.WebAuthnNativeImpl.setBackend("
-                + "new com.codename1.impl.android.credentials.CredentialManagerPasskeys());"}
+                + "new com.codename1.impl.android.credentials.CredentialManagerPasskeys());"},
+        {"camerax", "com.codename1.impl.android.AndroidCameraImpl.setBackend("
+                + "new com.codename1.impl.android.camerax.CameraXDirectBackend());"}
     };
 
     /// The [#LIBRARY_PROVIDERS] packages this build keeps: exactly those whose
     /// library the build bundles.
     private final java.util.Set<String> libraryProviders = new java.util.HashSet<String>();
+
+    /// Whether `dependencies` carries every CameraX artifact the port's camerax
+    /// package compiles against.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dependencies`: the build's Gradle dependency lines
+    ///
+    /// #### Returns
+    ///
+    /// true when camera-lifecycle, camera-view and camera-video are all present
+    static boolean bundlesCameraX(String dependencies) {
+        return dependencies.contains("androidx.camera:camera-lifecycle")
+                && dependencies.contains("androidx.camera:camera-view")
+                && dependencies.contains("androidx.camera:camera-video");
+    }
 
     /// Deletes every [#LIBRARY_PROVIDERS] package not in `kept`.
     ///
@@ -5854,6 +5872,14 @@ public class AndroidGradleBuilder extends Executor {
                 || request.getArg("android.gradleDep", "").contains("androidx.credentials:credentials"))) {
             libraryProviders.add("credentials");
         }
+        // The camerax package compiles against camera-lifecycle, camera-view and camera-video,
+        // which PlatformFeatureCatalog adds (into aiExtraGradleDependencies, filled well
+        // above) for com.codename1.camera and the camera-backed vision classes; a developer
+        // may also add them through gradleDependencies. Keep it only when all three are there.
+        if (bundlesCameraX(aiExtraGradleDependencies.toString() + "\n"
+                + request.getArg("gradleDependencies", ""))) {
+            libraryProviders.add("camerax");
+        }
         pruneLibraryProviders(srcDir, libraryProviders);
         File castPackage = new File(srcDir, "com/codename1/impl/android/cast");
         if (usesGoogleCast) {
@@ -9568,23 +9594,14 @@ public class AndroidGradleBuilder extends Executor {
 
     /// Classes of third-party libraries the Android port reaches only by reflection,
     /// as R8 class specifications. A `.**` entry covers a feature SDK's whole
-    /// package; a library most applications bundle anyway (`androidx.lifecycle`,
-    /// `androidx.core.util`) names its classes exactly, so the rest of it still
-    /// shrinks. `com.google.android.gms` and `com.google.firebase` are kept
+    /// package. `com.google.android.gms` and `com.google.firebase` are kept
     /// wholesale elsewhere. `ReflectedLibraryKeepRulesTest` fails when the port reflects on
     /// a class no entry matches.
     static final String[] REFLECTED_LIBRARY_CLASSES = {
         "androidx.browser.customtabs.**",
-        "androidx.camera.core.**",
-        "androidx.camera.lifecycle.**",
-        "androidx.camera.video.**",
-        "androidx.camera.view.**",
         "androidx.wear.tiles.**",
         "androidx.wear.watchface.complications.datasource.**",
-        "com.scottyab.rootbeer.**",
-        "androidx.lifecycle.ProcessLifecycleOwner",
-        "androidx.lifecycle.LifecycleOwner",
-        "androidx.core.util.Consumer"
+        "com.scottyab.rootbeer.**"
     };
 
     /// Keep rules for [#REFLECTED_LIBRARY_CLASSES].

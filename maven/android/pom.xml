@@ -193,6 +193,10 @@
                                      com.codename1.io.webauthn, which also adds the
                                      credentials dependency. -->
                                 <exclude>com/codename1/impl/android/credentials/**</exclude>
+                                <!-- CameraX for com.codename1.camera: compiled in the
+                                     generated app only when the build bundles CameraX
+                                     (the camera feature catalog entries). -->
+                                <exclude>com/codename1/impl/android/camerax/**</exclude>
                                 <!-- BillingSupport is written against the Play
                                      Billing ProductDetails API, which needs
                                      billing 8 or newer; cn1-binaries carries

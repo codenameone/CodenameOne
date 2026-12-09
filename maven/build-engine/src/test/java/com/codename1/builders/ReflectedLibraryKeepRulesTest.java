@@ -89,8 +89,8 @@ class ReflectedLibraryKeepRulesTest {
     @Test
     void rulesKeepEveryTableEntry() {
         String rules = AndroidGradleBuilder.reflectedLibraryKeepRules();
-        assertTrue(rules.contains("-keep class androidx.camera.core.** { *; }\n"));
-        assertTrue(rules.contains("-keep class androidx.lifecycle.ProcessLifecycleOwner { *; }\n"));
+        assertTrue(rules.contains("-keep class androidx.wear.tiles.** { *; }\n"));
+        assertTrue(rules.contains("-keep class com.scottyab.rootbeer.** { *; }\n"));
         assertTrue(rules.endsWith("\n\n"), "rules must end with a blank line before the next block");
     }
 

@@ -106,6 +106,28 @@ class AndroidLibraryProvidersTest {
     }
 
     @Test
+    void cameraxIsKeptExactlyWhenTheCatalogOrTheDeveloperBundlesCameraX() throws IOException {
+        String source = new String(Files.readAllBytes(
+                new File("src/main/java/com/codename1/builders/AndroidGradleBuilder.java").toPath()),
+                StandardCharsets.UTF_8);
+        assertTrue(source.contains("        if (bundlesCameraX(aiExtraGradleDependencies.toString() + \"\\n\"\n"
+                + "                + request.getArg(\"gradleDependencies\", \"\"))) {\n"
+                + "            libraryProviders.add(\"camerax\");"));
+        assertTrue(source.indexOf("aiExtraGradleDependencies.append(\"    implementation '\").append(gav)")
+                < source.indexOf("libraryProviders.add(\"camerax\")"),
+                "the catalog must have written its dependencies before the prune decision");
+        String catalog = "    implementation 'androidx.camera:camera-core:1.4.2'\n"
+                + "    implementation 'androidx.camera:camera-camera2:1.4.2'\n"
+                + "    implementation 'androidx.camera:camera-lifecycle:1.4.2'\n"
+                + "    implementation 'androidx.camera:camera-view:1.4.2'\n"
+                + "    implementation 'androidx.camera:camera-video:1.4.2'\n";
+        assertTrue(AndroidGradleBuilder.bundlesCameraX(catalog));
+        assertFalse(AndroidGradleBuilder.bundlesCameraX(""));
+        assertFalse(AndroidGradleBuilder.bundlesCameraX(
+                "    implementation 'androidx.camera:camera-core:1.4.2'\n"));
+    }
+
+    @Test
     void playIntegrityVersionsWithoutTheStandardApiFailTheBuild() throws BuildException {
         AndroidGradleBuilder.checkPlayIntegrityVersion(null);
         AndroidGradleBuilder.checkPlayIntegrityVersion("1.3.0");

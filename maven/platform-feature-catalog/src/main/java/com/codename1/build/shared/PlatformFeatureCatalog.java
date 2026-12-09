@@ -615,6 +615,9 @@ public final class PlatformFeatureCatalog {
                 .androidGradle("androidx.camera:camera-lifecycle:" + CAMERAX_VERSION)
                 .androidGradle("androidx.camera:camera-view:" + CAMERAX_VERSION)
                 .androidGradle("androidx.camera:camera-video:" + CAMERAX_VERSION)
+                // ProcessLifecycleOwner, which the camerax package binds the camera to;
+                // otherwise present only through appcompat.
+                .androidGradle("androidx.lifecycle:lifecycle-process:2.6.2")
                 .androidMinimumSdk(21)
                 .description("Cross-platform camera (preview + frames + photo + video)"));
 
@@ -649,6 +652,9 @@ public final class PlatformFeatureCatalog {
                     .androidGradle("androidx.camera:camera-lifecycle:" + CAMERAX_VERSION)
                     .androidGradle("androidx.camera:camera-view:" + CAMERAX_VERSION)
                     .androidGradle("androidx.camera:camera-video:" + CAMERAX_VERSION)
+                    // ProcessLifecycleOwner, which the camerax package binds the camera to;
+                    // otherwise present only through appcompat.
+                    .androidGradle("androidx.lifecycle:lifecycle-process:2.6.2")
                     .androidMinimumSdk(21)
                     .description("Camera for the " + cameraBacked[1]));
         }
