@@ -214,6 +214,17 @@ class ConformanceTest {
                 }
             }
         }
+        if ("closure_entry_call".equals(stem)) {
+            // The stored closures are entered through the body class test
+            // (TypedEmit.throughCall), the fast path the Richards tasks take.
+            boolean entered = false;
+            for (String v : generated.values()) {
+                entered |= v.contains("entry instanceof TB_");
+            }
+            if (!entered) {
+                throw new AssertionError("a closure called through a field was not entered by its body class");
+            }
+        }
         if ("inline_twin_order".equals(stem)) {
             // The callee is emitted after its caller and its twin is
             // inlined there all the same (TypedEmit.emitLong).

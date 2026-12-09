@@ -12912,7 +12912,7 @@ final class TypedEmit {
 
     /// The interface a closure's body implements to be entered typed, by
     /// signature, and the abstract body class implementing it with the
-    /// fixed-arity body: `TI_<n>` and `TB_<n>`.
+    /// fixed-arity body: `TB_<n>`.
     private final Map<String, Integer> entrySigs = new LinkedHashMap<String, Integer>();
     /// The entry interface each closure's body implements, by its typed fn.
     private final Map<Infer.Fn, Integer> entryOf = new HashMap<Infer.Fn, Integer>();
@@ -12981,7 +12981,10 @@ final class TypedEmit {
             al.append(i == 0 ? "" : ", ").append(arg(args.get(i), f0.params[i]));
         }
         String t = exprTemp("Object");
-        String ti = "TI_" + n;
+        // A class test and a virtual call, not an interface: only TB_n
+        // bodies ever declare the entry, and ParparVM's interface dispatch
+        // looks a row up per call where a virtual call reads the vtable.
+        String ti = "TB_" + n;
         String direct = "((" + ti + ") ((PyFunction) " + t + ").entry).t(" + al + ")";
         String g = generic.apply(t);
         Ty rt = f0.ret.k == Ty.K.BOT ? Ty.OBJECT : f0.ret;
@@ -13048,13 +13051,12 @@ final class TypedEmit {
                     arity--;
                 }
             }
-            o.append("    interface TI_").append(e.getValue()).append(" {\n        ").append(sig.substring(0, p))
-                    .append(" t(").append(ps).append(");\n    }\n");
             // The closure is its own body (PyFunction.FnN): one object per evaluation.
             o.append("    abstract static class TB_").append(e.getValue()).append(" extends PyFunction.Fn").append(arity)
-                    .append(" implements TI_").append(e.getValue()).append(" {\n        TB_").append(e.getValue())
+                    .append(" {\n        TB_").append(e.getValue())
                     .append("(String n, String[] p, int ps, boolean va, int ko, boolean vk, Object[] d, Object[] kd) {\n")
-                    .append("            super(n, p, ps, va, ko, vk, d, kd);\n        }\n    }\n");
+                    .append("            super(n, p, ps, va, ko, vk, d, kd);\n        }\n        public abstract ")
+                    .append(sig.substring(0, p)).append(" t(").append(ps).append(");\n    }\n");
         }
         return o.toString();
     }
