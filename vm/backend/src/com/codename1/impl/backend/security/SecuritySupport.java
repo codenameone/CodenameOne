@@ -83,4 +83,9 @@ public final class SecuritySupport {
     public static CsrfToken csrfToken(HttpServer.Request request) {
         return SecurityAccess.get().csrfToken(request);
     }
+
+    /// The name a view keeps out of an `hx-get` query, without making a token.
+    public static String csrfParameterName(HttpServer.Request request) {
+        return SecurityAccess.get().csrfParameterName(request);
+    }
 }

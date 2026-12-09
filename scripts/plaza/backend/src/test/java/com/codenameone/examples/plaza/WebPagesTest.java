@@ -87,6 +87,17 @@ class WebPagesTest {
 
     @Test
     void aVisitorReadsTheFeedFromASharedCache() throws Exception {
+        // More than a page of posts, so the feed ends in the htmx "More posts"
+        // link: an hx-get that once made the CSRF token -- and so a session --
+        // to keep the token's name out of its query, but only once a feed was
+        // long enough, which made this test depend on the tests before it.
+        // Spread over members so no preset's posts-per-hour limit applies.
+        for (int member = 0; member < 10; member++) {
+            String poster = People.member(accounts, "web-poster-" + member);
+            for (int iter = 0; iter < 6; iter++) {
+                publish(poster, "Filler " + member + "-" + iter);
+            }
+        }
         String who = People.member(accounts, "web-reader");
         publish(who, "Hello from the web feed");
         MockResponse feed = page("/web", null);
@@ -97,10 +108,11 @@ class WebPagesTest {
         assertEquals(FeedCaching.HEAD, feed.getHeader("Cache-Control"));
         assertEquals("Cookie, HX-Request", feed.getHeader("Vary"));
         // The same bytes for every visitor: no session, no token, no form.
-        assertNull(feed.getCookie("CN1SESSION"), () -> "a visitor page made a session; signed-in layout: "
-                + feed.getContentAsString().contains("signout") + ", form: "
-                + feed.getContentAsString().contains("<form"));
-        assertTrue(html.indexOf("_csrf") < 0, "a shared page carries a CSRF token");
+        assertTrue(html.contains("hx-get"), "the feed should end in the More posts link");
+        assertNull(feed.getCookie("CN1SESSION"), "a visitor page made a session");
+        // The More posts link names the parameter (hx-params="not _csrf") but a
+        // token would be a hidden input.
+        assertTrue(html.indexOf("name=\"_csrf\"") < 0, "a shared page carries a CSRF token");
     }
 
     @Test
