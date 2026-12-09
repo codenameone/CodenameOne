@@ -57,7 +57,7 @@ public class WellKnown {
     private final String microsoftClientId;
     private final String aiCatalog;
 
-    public WellKnown(@Value("${office.name:Codename One Office}") String name,
+    public WellKnown(@Value("${office.name:Quantum Office}") String name,
             @Value("${" + AccountSecurity.ISSUER_KEY + ":}") String issuer,
             @Value("${office.google.clientId:}") String googleClientId,
             @Value("${office.microsoft.clientId:}") String microsoftClientId,

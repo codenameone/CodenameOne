@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Codename One Office for the browser, serves it from its own backend and drives it
+# Builds Quantum Office for the browser, serves it from its own backend and drives it
 # with Playwright: the file list loads, a new document takes typed text, a spreadsheet takes
 # a value, nothing throws. Needs node with Playwright (scripts/ has the package.json).
 #

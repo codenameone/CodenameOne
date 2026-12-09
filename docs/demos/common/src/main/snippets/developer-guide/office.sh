@@ -1,4 +1,4 @@
-// Snippets of the Codename One Office chapters of the developer guide. Edit them here, not inline.
+// Snippets of the Quantum Office chapters of the developer guide. Edit them here, not inline.
 
 // tag::office-sh-users-1[]
 cd apps/office

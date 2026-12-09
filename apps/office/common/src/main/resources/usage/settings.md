@@ -28,7 +28,7 @@ Use a server sends the assistant's requests to an OpenAI-compatible endpoint. Fi
 Server settings, which only administrators can open, configures the Office server you are signed in to. Values fixed by the server's configuration are listed and cannot be changed here.
 
 ## settings.server.name
-Server name is the name the server shows to people signing in, such as Codename One Office. Press Save after changing it.
+Server name is the name the server shows to people signing in, such as Quantum Office. Press Save after changing it.
 
 ## settings.server.registration
 Registration decides who can create an account: open lets anyone sign up, invite needs an invitation, and closed stops new accounts.

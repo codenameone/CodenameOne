@@ -37,7 +37,7 @@ import com.codenameone.office.commands.Ask;
 import java.util.ArrayList;
 import java.util.List;
 
-/// Offers to make Codename One Office the default app for the office formats: once on a
+/// Offers to make Quantum Office the default app for the office formats: once on a
 /// desktop's first launch, and whenever the person opens Default App in the Office menu.
 ///
 /// The offer is ONE in-app checklist -- Documents, Spreadsheets and Presentations checked,
@@ -293,7 +293,7 @@ public final class DefaultApps {
         if (!shouldOfferOnLaunch()) {
             return;
         }
-        ask("Open these files with Codename One Office? You can change this later in Default App, "
+        ask("Open these files with Quantum Office? You can change this later in Default App, "
                 + "in the Office menu.", new String[] {"Make Default", "Don't Ask Again"}, true);
     }
 
@@ -303,7 +303,7 @@ public final class DefaultApps {
         Platform p = platform();
         if (!p.supported()) {
             Ask.tell(TITLE, "This system does not let an app make itself the default. "
-                    + "Choose Codename One Office in the system's Open With settings instead.");
+                    + "Choose Quantum Office in the system's Open With settings instead.");
             return;
         }
         boolean all = true;
@@ -311,10 +311,10 @@ public final class DefaultApps {
             all &= isMine(p, g);
         }
         if (all) {
-            Ask.tell(TITLE, "Codename One Office already opens all of these.");
+            Ask.tell(TITLE, "Quantum Office already opens all of these.");
             return;
         }
-        ask("Open these files with Codename One Office:", new String[] {"Make Default"}, false);
+        ask("Open these files with Quantum Office:", new String[] {"Make Default"}, false);
     }
 
     private static void ask(String text, String[] actions, boolean launch) {

@@ -162,7 +162,7 @@ public class SettingsEndpoint implements ServerSettingsApiServer {
                 explicit.append(k);
             }
         }
-        return new ServerSettingsDto(settings.get(ServerSettings.NAME, "Codename One Office"),
+        return new ServerSettingsDto(settings.get(ServerSettings.NAME, "Quantum Office"),
                 settings.get(ServerSettings.REGISTRATION, ""), settings.get(ServerSettings.SIGNIN_PROVIDERS, ""),
                 settings.get(ServerSettings.STORAGE_DIR, "data/blobs"), explicit.toString(),
                 settings.get(ServerSettings.PUBLIC_ADDRESS, ""));

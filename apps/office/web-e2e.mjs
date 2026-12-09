@@ -1,4 +1,4 @@
-// Drives Codename One Office in a browser. Run by run-web-e2e.sh, which serves the app.
+// Drives Quantum Office in a browser. Run by run-web-e2e.sh, which serves the app.
 //
 // The app paints into a canvas; what is on screen is read from the accessibility tree
 // the port keeps beside it, and clicks go to where it says a component is.

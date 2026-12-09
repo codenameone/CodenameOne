@@ -113,7 +113,7 @@ public class SecurityConfig {
             ServerSettings settings) throws IOException {
         // read per request from the source the signing chain uses, so the web
         // redirect follows a stored "Public address" without a restart
-        return AccountSecurity.clients(db, "cn1office", CLIENT_ID, "Codename One Office",
+        return AccountSecurity.clients(db, "cn1office", CLIENT_ID, "Quantum Office",
                 issuerSource(settings, issuer, config, port));
     }
 

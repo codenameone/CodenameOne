@@ -226,7 +226,7 @@ public class UsageGuideTest {
         for (String variant : UsageDocs.variants()) {
             boolean dark = variant.startsWith("dark");
             boolean phone = variant.endsWith("phone");
-            StringBuilder index = new StringBuilder("# Codename One Office user guide\n");
+            StringBuilder index = new StringBuilder("# Quantum Office user guide\n");
             String lastTab = null;
             for (Registered r : all.values()) {
                 OfficeCommand c = r.command;

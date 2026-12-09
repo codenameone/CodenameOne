@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Builds and runs the Codename One Office server.
+# Builds and runs the Quantum Office server.
 #
 #   server.sh build [--jvm|--native] [--web]
 #   server.sh run   [--jvm|--native] [--web] [--prebuilt] [--port N]
@@ -17,7 +17,7 @@
 #
 # `web` builds the app for the browser and stages it in target/webapp, which
 # takes about a minute; `--web` does that as part of a build or a run. A server
-# that finds the app there serves it at /, so http://localhost:8080/ is Codename One Office
+# that finds the app there serves it at /, so http://localhost:8080/ is Quantum Office
 # with nothing installed. It stays staged until the next `mvn clean`: build it
 # once, and again when the app changed.
 #

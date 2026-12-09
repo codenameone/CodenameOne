@@ -1,4 +1,4 @@
-# Codename One Office API over GraphQL. Every field an API key reads is checked
+# Quantum Office API over GraphQL. Every field an API key reads is checked
 # against the key's scopes; a signed-in session has them all. The content of an
 # end-to-end encrypted document is never readable here: the server holds only
 # ciphertext, so `content` answers an error while the metadata answers normally.

@@ -5,7 +5,7 @@
   <version>1.0-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>office</name>
-  <description>Codename One Office: documents, spreadsheets, presentations and drawings</description>
+  <description>Quantum Office: documents, spreadsheets, presentations and drawings</description>
   <url>https://www.codenameone.com</url>
   <licenses>
     <license>

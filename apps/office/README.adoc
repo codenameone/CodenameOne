@@ -1,7 +1,8 @@
-= Codename One Office
+= Quantum Office
 
-An office suite written in Codename One: documents, spreadsheets, slide decks
-and drawings in one app, with live collaboration that works offline, storage
+An office suite written in Codename One: documents (Quantum Docs),
+spreadsheets (Quantum Sheets), slide decks (Quantum Slides) and drawings
+(Quantum Draw) in one app, with live collaboration that works offline, storage
 on the device, Google Drive, OneDrive or a self-hosted server, an assistant
 that runs on the device or against any OpenAI-compatible server, MCP tools,
 and JavaScript and Python scripting.

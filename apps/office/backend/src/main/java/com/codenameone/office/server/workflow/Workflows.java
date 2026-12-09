@@ -272,7 +272,7 @@ public class Workflows {
         try {
             MailSender.current().send(Mail.to(a.substring(5)).subject("Approval waiting: " + w.getDocumentType())
                     .text("A " + w.getDocumentType() + " from " + w.getStarter()
-                            + " is waiting for your decision in Codename One Office.").build());
+                            + " is waiting for your decision in Quantum Office.").build());
         } catch (IOException | RuntimeException noMail) {
             // no transport configured: the inbox still lists it
         }

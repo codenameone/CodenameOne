@@ -77,7 +77,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-/// Codename One Office: the file list and the editor shell.
+/// Quantum Office: the file list and the editor shell.
 public class OfficeApp extends Lifecycle implements com.codename1.system.URLCallback {
     private static final java.util.Random RANDOM = new java.util.Random();
     // made in runApp: the simulator constructs the main class before Codename One
@@ -298,7 +298,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
     /// Shows the file list.
     void showFiles() {
-        Form f = new Form("Office", new BorderLayout());
+        Form f = new Form("Quantum Office", new BorderLayout());
         List<HomeScreen.Place> places = new ArrayList<HomeScreen.Place>();
         places.add(new HomeScreen.Place("local", "This device", FontImage.MATERIAL_LAPTOP_MAC));
         places.add(new HomeScreen.Place(SERVER, OfficeServer.isSignedIn() ? String.valueOf(OfficeServer.name())
@@ -512,18 +512,18 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     }
 
     private void appMenu(AppMenus m, final Form f) {
-        m.menu("Office")
-                .system("About Codename One Office", Command.DESKTOP_ROLE_ABOUT, (char) 0, 0, () -> about())
+        m.menu("Quantum Office")
+                .system("About Quantum Office", Command.DESKTOP_ROLE_ABOUT, (char) 0, 0, () -> about())
                 .separator()
                 .item("Assistant Settings...", ',', AppMenus.CMD, () -> AiSetup.show(f))
                 .item("Default App...", () -> DefaultApps.showSettings())
                 .separator()
-                .system("Quit Codename One Office", Command.DESKTOP_ROLE_QUIT, 'q', AppMenus.CMD,
+                .system("Quit Quantum Office", Command.DESKTOP_ROLE_QUIT, 'q', AppMenus.CMD,
                         () -> Display.getInstance().exitApplication());
     }
 
     private static void about() {
-        Dialog.show("Codename One Office", "Documents, spreadsheets, presentations and drawings, "
+        Dialog.show("Quantum Office", "Documents, spreadsheets, presentations and drawings, "
                 + "on every device, online or offline.", "OK", null);
     }
 
@@ -603,7 +603,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
     private static void helpMenu(AppMenus m) {
         m.menu("Help")
-                .item("Codename One Office Help", () -> Display.getInstance()
+                .item("Quantum Office Help", () -> Display.getInstance()
                         .execute("https://www.codenameone.com/developer-guide/"))
                 .item("Report a Problem", () -> Display.getInstance()
                         .execute("https://github.com/codenameone/CodenameOne/issues"));

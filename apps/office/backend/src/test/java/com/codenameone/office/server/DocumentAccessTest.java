@@ -136,7 +136,7 @@ class DocumentAccessTest {
     @Test
     void theServerDescribesItselfToAnyone() throws Exception {
         Map info = Json.parseObject(Http.body(mvc, get("/.well-known/cn1-office")));
-        assertEquals("Codename One Office", info.get("name"));
+        assertEquals("Quantum Office", info.get("name"));
         assertTrue(String.valueOf(info.get("ws")).endsWith("/ws/doc"), info.toString());
         assertTrue(info.get("api") instanceof String);
         // the client ids and the model catalog are advertised only when configured

@@ -20,7 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-/// The Codename One Office server: accounts, documents and the live channel
+/// The Quantum Office server: accounts, documents and the live channel
 /// that relays edits between the people working on one document.
 ///
 /// [SecurityConfig] says who may call what; [WellKnown] is how an app finds the

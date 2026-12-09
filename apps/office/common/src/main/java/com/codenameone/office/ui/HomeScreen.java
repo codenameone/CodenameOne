@@ -294,7 +294,7 @@ public final class HomeScreen {
         // the row's margin
         Container brand = new Container(new FlowLayout(Component.LEFT, Component.CENTER), "BrandRow");
         brand.add(mark);
-        brand.add(Shell.label("Office", "Brand"));
+        brand.add(Shell.label("Quantum Office", "Brand"));
         topPart.add(brand);
         Button openFile = Shell.button("Open a file", FontImage.MATERIAL_FOLDER_OPEN, "NewButton",
                 e -> host.openFile());
@@ -353,7 +353,7 @@ public final class HomeScreen {
         lead.addActionListener(e -> action.run());
         Container card = new Container(BoxLayout.y(), "TemplateCard");
         card.add(new KindArt(k, 30, 19));
-        card.add(Shell.label(k.getLabel(), "CardTitle"));
+        card.add(Shell.label(k.getAppName(), "CardTitle"));
         card.add(wrapping(hint(k), "CardMeta"));
         card.add(lead);
         card.setLeadComponent(lead);
@@ -366,7 +366,7 @@ public final class HomeScreen {
                 .getComponentStyle("CardTitle").getFont();
         int widest = 0;
         for (PartKind k : PartKind.values()) {
-            widest = Math.max(widest, f.stringWidth(k.getLabel()));
+            widest = Math.max(widest, f.stringWidth(k.getAppName()));
         }
         // card padding and border, the gap between cards and the page's own margins
         int card = widest + Shell.mm(12);

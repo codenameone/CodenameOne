@@ -20,7 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-/// The contract between Codename One Office and its server.
+/// The contract between Quantum Office and its server.
 ///
 /// Every interface here is a `@RestClient`: the app calls it, and the server's
 /// build turns the same declaration into the interface it implements, so the two

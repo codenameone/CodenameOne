@@ -141,7 +141,7 @@ public final class EditorShell {
         form.getContentPane().setUIID("ContentPane");
         Button tile = new Button("", tileUiid(kind));
         tile.setMaterialIcon(kind.getIcon(), 4.2f);
-        tile.setTooltip("All files");
+        tile.setTooltip(kind.getAppName() + ": all files");
         tile.setAccessibilityText("All files");
         tile.addActionListener(e -> host.home());
         title = new TextField(fileTitle);

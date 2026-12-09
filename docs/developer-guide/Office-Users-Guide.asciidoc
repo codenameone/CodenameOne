@@ -1,7 +1,7 @@
 [[office-users-guide]]
-== Codename One Office: Documents, sheets, slides and drawings
+== Quantum Office: Documents, sheets, slides and drawings
 
-Codename One Office is an office suite written in Codename One: one app that edits word processing documents, spreadsheets, slide decks and drawings, on phones, tablets, desktops and in the browser. Several people can edit the same file at once, online or offline, and their changes merge without conflicts. Files live on the device, in Google Drive, in OneDrive, or on a server you run yourself.
+Quantum Office is an office suite written in Codename One: one app that edits word processing documents (Quantum Docs), spreadsheets (Quantum Sheets), slide decks (Quantum Slides) and drawings (Quantum Draw), on phones, tablets, desktops and in the browser. Several people can edit the same file at once, online or offline, and their changes merge without conflicts. Files live on the device, in Google Drive, in OneDrive, or on a server you run yourself.
 
 The suite lives in `apps/office`. This chapter is about using it. The next chapter, <<office-implementors-guide>>, is about how it's built.
 

@@ -36,13 +36,13 @@ import java.io.IOException;
 /// The four kinds of part an Office file holds.
 public enum PartKind {
     /// A word-processing document, stored as `cn1doc`.
-    DOCUMENT("doc", "Document", FontImage.MATERIAL_DESCRIPTION),
+    DOCUMENT("doc", "Document", "Quantum Docs", FontImage.MATERIAL_DESCRIPTION),
     /// A workbook, stored as XLSX.
-    SHEET("sheet", "Spreadsheet", FontImage.MATERIAL_GRID_ON),
+    SHEET("sheet", "Spreadsheet", "Quantum Sheets", FontImage.MATERIAL_GRID_ON),
     /// A presentation, stored as `cn1slides`.
-    DECK("deck", "Presentation", FontImage.MATERIAL_SLIDESHOW),
+    DECK("deck", "Presentation", "Quantum Slides", FontImage.MATERIAL_SLIDESHOW),
     /// A drawing, stored in the art native format.
-    DRAWING("drawing", "Drawing", FontImage.MATERIAL_BRUSH);
+    DRAWING("drawing", "Drawing", "Quantum Draw", FontImage.MATERIAL_BRUSH);
 
     /// The preference holding the theme new documents start with, as `DocTheme#encode`
     /// wrote it; the Design tab's Set as default saves it.
@@ -50,11 +50,13 @@ public enum PartKind {
 
     private final String id;
     private final String label;
+    private final String appName;
     private final char icon;
 
-    PartKind(String id, String label, char icon) {
+    PartKind(String id, String label, String appName, char icon) {
         this.id = id;
         this.label = label;
+        this.appName = appName;
         this.icon = icon;
     }
 
@@ -74,6 +76,15 @@ public enum PartKind {
     /// the label
     public String getLabel() {
         return label;
+    }
+
+    /// The name of the Quantum Office app that edits this kind, such as Quantum Slides.
+    ///
+    /// #### Returns
+    ///
+    /// the app name
+    public String getAppName() {
+        return appName;
     }
 
     /// The material icon for the kind.

@@ -322,7 +322,7 @@ public final class LegacyMacroTools {
         StringBuilder b = new StringBuilder();
         b.append("Convert this ").append(m.getLanguage()).append(" module (").append(m.getType())
                 .append(") into a ").append(python ? "Python" : "JavaScript")
-                .append(" macro for Codename One Office. Do not run the original.\n\n")
+                .append(" macro for Quantum Office. Do not run the original.\n\n")
                 .append(MacroGuidelines.TEXT).append("\n\nThe macro reaches the open file only through the global `office`:\n");
         String[][] api = OfficeScripting.apiReference();
         for (String[] call : api) {

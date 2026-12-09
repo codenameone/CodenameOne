@@ -114,7 +114,7 @@ public final class ServerSettingsUi {
         final Dialog d = new Dialog(TITLE, BoxLayout.y());
         Container form = new Container(BoxLayout.y());
         form.setScrollableY(true);
-        final TextField name = field(form, "Server name", s.name(), "Codename One Office");
+        final TextField name = field(form, "Server name", s.name(), "Quantum Office");
         final TextField registration = field(form, "Registration", s.registration(), "open, invite or closed");
         final TextField providers = field(form, "Sign-in providers", s.signInProviders(),
                 "comma separated; empty offers every configured one");

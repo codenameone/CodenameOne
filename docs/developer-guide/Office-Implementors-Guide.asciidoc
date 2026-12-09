@@ -1,5 +1,5 @@
 [[office-implementors-guide]]
-== Codename One Office internals
+== Quantum Office internals
 
 `apps/office` is one Maven project with three modules:
 

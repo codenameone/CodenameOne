@@ -1,4 +1,4 @@
-# Codename One Office server, on the JVM.
+# Quantum Office server, on the JVM.
 #
 # Build the server first, from apps/office:
 #

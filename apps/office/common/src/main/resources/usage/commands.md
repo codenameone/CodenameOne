@@ -1,4 +1,4 @@
-# Codename One Office usage docs
+# Quantum Office usage docs
 
 One section per command id; help on a command shows its section.
 
