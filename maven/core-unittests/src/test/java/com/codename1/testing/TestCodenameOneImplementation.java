@@ -170,6 +170,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     private LocationManager locationManager;
     private com.codename1.bluetooth.Bluetooth bluetooth;
     private com.codename1.webrtc.spi.WebRtcBridge webRtcBridge;
+    private com.codename1.payment.terminal.spi.TapToPayBridge tapToPayBridge;
     private com.codename1.health.Health health;
     private L10NManager localizationManager;
     private ImageIO imageIO;
@@ -1702,6 +1703,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         locationManager = null;
         bluetooth = null;
         webRtcBridge = null;
+        tapToPayBridge = null;
         health = null;
         localizationManager = null;
         imageIO = null;
@@ -1889,6 +1891,16 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     @Override
     public com.codename1.webrtc.spi.WebRtcBridge getWebRtcBridge() {
         return webRtcBridge;
+    }
+
+    @Override
+    public com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
+        return tapToPayBridge;
+    }
+
+    /** Scripts the bridge {@link #getTapToPayBridge()} returns; cleared by {@link #reset()}. */
+    public void setTapToPayBridge(com.codename1.payment.terminal.spi.TapToPayBridge bridge) {
+        this.tapToPayBridge = bridge;
     }
 
     /** Scripts the bridge {@link #getWebRtcBridge()} returns; cleared by {@link #reset()}. */

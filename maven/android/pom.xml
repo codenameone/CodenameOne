@@ -142,6 +142,11 @@
                                      app that referenced com.codename1.webrtc; the
                                      builder deletes the package for everyone else. -->
                                 <exclude>com/codename1/impl/android/webrtc/**</exclude>
+                                <!-- Tap to Pay names the Stripe Terminal SDK, which
+                                     PlatformFeatureCatalog adds only for an app that
+                                     referenced com.codename1.payment.terminal.tap; the
+                                     builder deletes the package for everyone else. -->
+                                <exclude>com/codename1/impl/android/taptopay/**</exclude>
                                 <!-- The UnifiedPush glue names org.unifiedpush,
                                      which AndroidGradleBuilder adds only for a
                                      PushClient app that turned UnifiedPush on

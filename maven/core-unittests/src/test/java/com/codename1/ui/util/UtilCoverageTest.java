@@ -484,7 +484,14 @@ class UtilCoverageTest extends UITestBase {
             }
         });
         try {
+            // Bounded: a dialog the closer cannot reach used to spin here
+            // forever and hold the EDT, failing every later test in the JVM.
+            long deadline = System.currentTimeMillis() + 4000;
             while (!finished[0]) {
+                if (System.currentTimeMillis() > deadline) {
+                    throw new AssertionError("The modal showOn never returned; current form: "
+                            + Display.getInstance().getCurrent());
+                }
                 TestUtils.waitFor(20);
             }
         } finally {

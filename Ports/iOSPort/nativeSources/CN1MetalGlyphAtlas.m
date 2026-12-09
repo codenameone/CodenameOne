@@ -336,6 +336,7 @@ static int cn1AtlasInitialDim(void) {
         empty.bearingX = 0; empty.bearingY = 0;
         empty.bboxWidth = 0; empty.bboxHeight = 0;
         _slots[key] = empty;
+        [empty autorelease];   // _slots owns it; see the note at the end of this method
         return empty;
     }
 
@@ -526,6 +527,17 @@ static int cn1AtlasInitialDim(void) {
         [ownTex release];           // drop the +1 from newTextureWithDescriptor:
     }
     _slots[key] = slot;
+    // MRC: _slots retains the slot, so the +1 from alloc above must be given
+    // up or the slot can never be freed. It was not, and every slot leaked.
+    // That cost a few bytes per glyph until oversized glyphs got a texture of
+    // their own (a slot holds it via ownTexture): then the budget eviction
+    // above removed slots from _slots and freed nothing, display-size text on
+    // tvOS piled up GPU memory, and the hosted runner was lost inside the
+    // tvOS suite on every run. autorelease rather than release, because a
+    // caller drawing a string keeps this pointer while it asks for the next
+    // glyph, and that request may evict this one; the pool drains between
+    // frames.
+    [slot autorelease];
     return slot;
 }
 

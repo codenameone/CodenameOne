@@ -107,6 +107,14 @@ jobs:
         shell: bash
         run: scripts/check-ios-mrc-block-writes.py
 
+      # The release workflow's Instant TestFlight job runs only on a tag, so
+      # nothing else exercises it before a release: test its build picking,
+      # settings stamping and secret handling here, offline, on every PR.
+      - name: Unit-test the Instant TestFlight release script
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: python3 -m unittest discover -s scripts/cn1-device-runtime/store -p 'test_*.py'
+
       # Unit-test the gate's classification boundaries before the scan, so a
       # broken gate is reported as a broken gate rather than as a clean tree.
       - name: Unit-test the 16 KB page alignment gate

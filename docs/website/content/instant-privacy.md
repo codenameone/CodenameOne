@@ -29,7 +29,11 @@ typing the six-digit code that computer shows. It makes no other connection of
 its own and never downloads code from a server.
 
 A program you write or send may make its own network requests. Those belong to
-your program and go where your code sends them.
+your program and go where your code sends them. That includes cloud AI: a program can
+call an AI model provider such as OpenAI, Anthropic or Google only with an API
+key you type into your own program, and the request goes from the device
+straight to the provider you chose. The app has no AI provider or key of its
+own.
 
 ### What the app can access, and why
 
@@ -47,8 +51,15 @@ nowhere else.
 | Microphone | For your program, when it calls the audio capture API. |
 | Location (while in use) | For your program, when it calls the location API. |
 | Contacts | For your program, when it calls the contacts API. |
+| Saving to the photo library | For your program, when it saves an image through the gallery API. |
+| Calendar | For your program, when it reads or adds events through the calendar API. |
+| Reminders | For your program, when it reads or adds reminders through the reminders API. |
+| Face ID / Touch ID | For your program, when it asks you to confirm with biometrics. The check happens on the device; the app never sees your face or fingerprint, only whether the check passed. |
+| Motion sensors | For your program, when it reads motion or orientation, including VR head tracking. |
+| Bluetooth | For your program, when it connects to your own accessories, while the app is open. |
+| Notifications | For your program, when it schedules a local notification. Notifications are created on the device; nothing is sent from a server. |
 
-The camera, photo, microphone, location and contacts prompts are on iOS. On
+These prompts are on iOS. On
 Android the app asks only for network access (`INTERNET`, `ACCESS_NETWORK_STATE`).
 
 You can refuse any prompt; the editor and every program that does not need
