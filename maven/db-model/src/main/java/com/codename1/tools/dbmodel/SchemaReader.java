@@ -242,10 +242,49 @@ final class SchemaReader {
             // PRAGMA name = value changes the connection or the file.
             return false;
         }
+        boolean allowedFirst = false;
         for (String allowed : READ_ONLY) {
             if (allowed.equals(first)) {
-                return true;
+                allowedFirst = true;
+                break;
             }
+        }
+        return allowedFirst && !writesInside(s);
+    }
+
+    private static final String[] WRITE_WORDS = {"insert", "update", "delete", "merge", "upsert", "replace",
+        "drop", "alter", "create", "truncate", "grant", "revoke", "call", "exec", "execute", "copy", "attach",
+        "detach", "vacuum", "reindex", "lock", "set", "analyze", "into"};
+
+    /// Whether a word that writes appears anywhere outside a quoted literal:
+    /// `EXPLAIN ANALYZE DELETE ...` executes the delete on PostgreSQL, and
+    /// `WITH x AS (DELETE ... RETURNING *) SELECT ...` is a write that starts
+    /// with WITH. Over-refusing a read is fine; the console is read-only. The
+    /// transaction is still rolled back, so this is the first of two locks.
+    static boolean writesInside(String sql) {
+        int i = 0;
+        int n = sql.length();
+        while (i < n) {
+            char c = sql.charAt(i);
+            if (c == '\'' || c == '"' || c == '`') {
+                int close = sql.indexOf(c, i + 1);
+                i = close < 0 ? n : close + 1;
+                continue;
+            }
+            if (Character.isLetter(c)) {
+                int start = i;
+                while (i < n && (Character.isLetterOrDigit(sql.charAt(i)) || sql.charAt(i) == '_')) {
+                    i++;
+                }
+                String word = Schema.fold(sql.substring(start, i));
+                for (String w : WRITE_WORDS) {
+                    if (w.equals(word)) {
+                        return true;
+                    }
+                }
+                continue;
+            }
+            i++;
         }
         return false;
     }

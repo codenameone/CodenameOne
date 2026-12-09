@@ -146,7 +146,7 @@ final class ProjectReader {
     }
 
     /// Swallows the processor's log: the CLI's standard output is JSON.
-    private static final class QuietLog implements Log {
+    static final class QuietLog implements Log {
         @Override
         public boolean isDebugEnabled() {
             return false;

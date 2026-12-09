@@ -1,3 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <FindBugsFilter>
+    <!-- The SQL console runs what the user or an assistant typed, by design.
+         SchemaReader.isReadOnly refuses anything that writes before it gets
+         here, and the statement runs in a transaction that is rolled back. -->
+    <Match>
+        <Class name="com.codename1.tools.dbmodel.DbModelCLI"/>
+        <Method name="answer"/>
+        <Bug pattern="SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE"/>
+    </Match>
+    <!-- Applies the project's own migration scripts to a private in-memory
+         SQLite database to learn the schema they produce. -->
+    <Match>
+        <Class name="com.codename1.tools.dbmodel.ProjectReader"/>
+        <Method name="migrationSchema"/>
+        <Bug pattern="SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE"/>
+    </Match>
+    <!-- A command line tool loading the JDBC driver jar it was pointed at;
+         there is no security manager to privilege against. -->
+    <Match>
+        <Class name="com.codename1.tools.dbmodel.DbModelCLI"/>
+        <Method name="connect"/>
+        <Bug pattern="DP_CREATE_CLASSLOADER_INSIDE_DO_PRIVILEGED"/>
+    </Match>
 </FindBugsFilter>

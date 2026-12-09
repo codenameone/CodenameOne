@@ -552,7 +552,7 @@ final class Rules {
                     add(out, "MAP-NULLABLE-FIELD", col, p.name + "." + pc.name
                             + " is NOT NULL, and the field can hold null", "Mark the field @Required or allow NULL in the column.",
                             engine);
-                } else if (!pc.nullable && ac.nullable && !pc.autoIncrement) {
+                } else if (!pc.nullable && ac.nullable && !pc.autoIncrement && !pc.primitive) {
                     add(out, "MAP-NULLABLE-COLUMN", col, p.name + "." + pc.name + " accepts NULL, which the field cannot hold",
                             "Add NOT NULL to the column, or make the field nullable.", engine);
                 }

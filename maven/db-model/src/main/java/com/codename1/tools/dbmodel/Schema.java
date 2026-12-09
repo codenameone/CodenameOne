@@ -78,8 +78,6 @@ public final class Schema {
         final List<String> primaryKey = new ArrayList<String>();
         final List<ForeignKey> foreignKeys = new ArrayList<ForeignKey>();
         final List<Index> indexes = new ArrayList<Index>();
-        /// Rows, when known (live database only); -1 otherwise.
-        long rows = -1;
 
         Table(String name) {
             this.name = name;
@@ -126,6 +124,9 @@ public final class Schema {
         /// The column has a default, so an insert may leave it out. Known for a
         /// live database only.
         boolean hasDefault;
+        /// Planned only: a primitive field, which never writes null. The ORM
+        /// still creates its column nullable, so a nullable one is no gap.
+        boolean primitive;
 
         Column(String name, String type, boolean nullable, int size, boolean autoIncrement, String collation) {
             this.name = name;

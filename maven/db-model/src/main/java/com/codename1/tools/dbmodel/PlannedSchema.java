@@ -53,7 +53,9 @@ final class PlannedSchema {
                 String type = type(f, kind, d);
                 boolean nullable = f.nullable && !f.id && !f.primitive
                         || engine == Engine.ORACLE && kind == Dialect.TEXT && f.temporal == 0 && !f.id && !f.autoIncrement;
-                table.columns.add(new Schema.Column(f.columnName, type, nullable, size(type), f.autoIncrement, f.collation));
+                Schema.Column column = new Schema.Column(f.columnName, type, nullable, size(type), f.autoIncrement, f.collation);
+                column.primitive = f.primitive;
+                table.columns.add(column);
                 if (f.id) {
                     table.primaryKey.add(f.columnName);
                 }
@@ -122,8 +124,16 @@ final class PlannedSchema {
             ownerFk.targetColumns.add(key);
         }
         t.foreignKeys.add(ownerFk);
+        boolean ordered = r.orderColumn != null && r.orderColumn.length() > 0;
+        boolean keyed = r.mapKey != null && r.mapKey.length() > 0;
         if (r.element || target == null) {
-            t.columns.add(new Schema.Column(r.targetColumn, "", true, -1, false, null));
+            // createElementTable: a Set with no position is keyed by its value,
+            // anything else by the position (or the map key) beside the owner.
+            boolean byValue = !ordered && !keyed;
+            t.columns.add(new Schema.Column(r.targetColumn, "", !byValue, -1, false, null));
+            if (byValue) {
+                t.primaryKey.add(r.targetColumn);
+            }
         } else {
             List<String> targetKeys = keyColumns(target);
             Schema.ForeignKey targetFk = new Schema.ForeignKey("", target.tableName);
@@ -131,7 +141,10 @@ final class PlannedSchema {
             for (String key : targetKeys) {
                 String col = r.targetColumn + (targetKeys.size() == 1 ? "" : "_" + key);
                 t.columns.add(new Schema.Column(col, keyType(target, key, d), false, -1, false, null));
-                t.primaryKey.add(col);
+                if (!ordered) {
+                    // An ordered list is keyed by its position, not its target.
+                    t.primaryKey.add(col);
+                }
                 targetFk.columns.add(col);
                 targetFk.targetColumns.add(key);
                 ix.columns.add(col);
@@ -139,8 +152,15 @@ final class PlannedSchema {
             t.foreignKeys.add(targetFk);
             t.indexes.add(ix);
         }
-        if (r.orderColumn != null && r.orderColumn.length() > 0) {
+        if (ordered) {
             t.columns.add(new Schema.Column(r.orderColumn, "INTEGER", false, -1, false, null));
+        }
+        if (keyed && (r.element || target == null)) {
+            t.columns.add(new Schema.Column(r.mapKey, d.assignedKeyColumn(Dialect.TEXT)
+                    .replace(" PRIMARY KEY", "").replace(" NOT NULL", ""), false, -1, false, null));
+            t.primaryKey.add(r.mapKey);
+        } else if (ordered && (r.element || target == null || !keyed)) {
+            t.primaryKey.add(r.orderColumn);
         }
         return t;
     }

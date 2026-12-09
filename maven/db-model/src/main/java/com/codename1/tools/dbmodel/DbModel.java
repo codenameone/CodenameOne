@@ -239,7 +239,8 @@ public final class DbModel {
         w.beginObject().name("name").value(t.name).name("columns").beginArray();
         for (Schema.Column c : t.columns) {
             w.beginObject().name("name").value(c.name).name("type").value(c.type).name("nullable").value(c.nullable)
-                    .name("generated").value(c.autoIncrement).endObject();
+                    .name("generated").value(c.autoIncrement).name("collation").value(c.collation == null ? "" : c.collation)
+                    .endObject();
         }
         w.endArray().name("primaryKey").beginArray();
         for (String k : t.primaryKey) {
@@ -247,7 +248,7 @@ public final class DbModel {
         }
         w.endArray().name("foreignKeys").beginArray();
         for (Schema.ForeignKey fk : t.foreignKeys) {
-            w.beginObject().name("columns").beginArray();
+            w.beginObject().name("name").value(fk.name).name("columns").beginArray();
             for (String c : fk.columns) {
                 w.value(c);
             }

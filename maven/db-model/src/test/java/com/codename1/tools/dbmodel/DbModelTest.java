@@ -185,6 +185,51 @@ class DbModelTest {
         assertTrue(a.startsWith("{\"summary\":"));
     }
 
+    /// The planner mirrors SessionImpl.createTables(); this holds the two
+    /// together. The build's processor generates the models, the ORM creates
+    /// the tables on SQLite, and the analyzer must find nothing to map.
+    @Test
+    void plannedSchemaMatchesWhatTheOrmCreates() throws Exception {
+        Map<String, String> s = shop();
+        s.put("shop.Tag", "package shop; " + IMPORTS + "@Entity public class Tag { @Id public long id; "
+                + "@Column(type=\"VARCHAR(40)\", unique=true) public String label; @Version public int version; "
+                + "@ManyToMany public java.util.List<Customer> customers; }");
+        File classes = compile(s);
+        Map<String, com.codename1.maven.annotations.AnnotatedClass> index =
+                com.codename1.maven.annotations.ClassScanner.scan(classes);
+        com.codename1.maven.annotations.ProcessorContext ctx = new com.codename1.maven.annotations.ProcessorContext(
+                classes, Files.createTempDirectory(tmp, "gen").toFile(), index,
+                new ProjectReader.QuietLog(), null, null, null,
+                Collections.<String>emptyList(), "UTF-8", Collections.<String>emptyList());
+        com.codename1.maven.processors.OrmAnnotationProcessor proc = new com.codename1.maven.processors.OrmAnnotationProcessor();
+        proc.start(ctx);
+        for (com.codename1.maven.annotations.AnnotatedClass c : index.values()) {
+            if (!c.getAllAnnotationDescriptors().isEmpty()) {
+                proc.processClass(c, ctx);
+            }
+        }
+        proc.finish(ctx);
+        assertFalse(ctx.hasErrors(), String.valueOf(ctx.getErrors()));
+        File db = new File(Files.createTempDirectory(tmp, "db").toFile(), "shop.db");
+        try (java.net.URLClassLoader loader = new java.net.URLClassLoader(new java.net.URL[]{classes.toURI().toURL()},
+                getClass().getClassLoader())) {
+            loader.loadClass("cn1app.DaoBootstrap").getDeclaredConstructor().newInstance();
+            com.codename1.orm.EntityManager em = com.codename1.orm.EntityManager.open(
+                    new com.codename1.impl.javase.SEDatabase(java.sql.DriverManager.getConnection("jdbc:sqlite:" + db)));
+            com.codename1.orm.session.Session session = em.openSession();
+            try {
+                session.createTables();
+            } finally {
+                session.close();
+                em.close();
+            }
+        }
+        DbModel model = analyze(classes, "sqlite", "jdbc:sqlite:" + db);
+        for (Finding f : model.getFindings()) {
+            assertFalse(f.rule.startsWith("MAP-"), f.rule + " " + f.subject + ": " + f.message);
+        }
+    }
+
     @Test
     void sessionAnswersTheServeProtocol() throws Exception {
         File classes = compile(shop());
@@ -217,6 +262,10 @@ class DbModelTest {
 
     @Test
     void readOnlyGuard() {
+        assertFalse(SchemaReader.isReadOnly("EXPLAIN ANALYZE DELETE FROM orders"));
+        assertFalse(SchemaReader.isReadOnly("with gone as (delete from orders returning *) select * from gone"));
+        assertFalse(SchemaReader.isReadOnly("select * into copy_of from orders"));
+        assertTrue(SchemaReader.isReadOnly("select 'delete' as word from orders where note = 'update'"));
         assertTrue(SchemaReader.isReadOnly("select * from t"));
         assertTrue(SchemaReader.isReadOnly("  WITH x AS (select 1) select * from x;"));
         assertFalse(SchemaReader.isReadOnly("delete from t"));
