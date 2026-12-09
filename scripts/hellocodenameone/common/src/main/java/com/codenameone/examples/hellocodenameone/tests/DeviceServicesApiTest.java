@@ -30,6 +30,7 @@ import com.codename1.media.Cast;
 import com.codename1.media.MediaLibrary;
 import com.codename1.media.PictureInPicture;
 import com.codename1.payment.PlatformPay;
+import com.codename1.security.DeviceIntegrity;
 import com.codename1.system.AppUpdates;
 import com.codename1.system.Battery;
 import com.codename1.system.Permissions;
@@ -116,7 +117,10 @@ public class DeviceServicesApiTest extends BaseTest {
                 "isGranted agrees with check");
         log("mediaLibrary=" + MediaLibrary.isSupported() + " pip=" + PictureInPicture.isSupported()
                 + " pay=" + PlatformPay.isSupported() + " bgIndependent="
-                + BackgroundTransfer.isProcessIndependent());
+                + BackgroundTransfer.isProcessIndependent()
+                // With android.playIntegrity on, the Android build keeps and compiles the
+                // port's Play Integrity package; this reference is why that build needs it.
+                + " attestation=" + DeviceIntegrity.isAttestationSupported());
         if (!PictureInPicture.isSupported()) {
             assertBool(!PictureInPicture.isActive(), "unsupported PiP is inactive");
             assertBool(!PictureInPicture.enter(16, 9), "unsupported PiP enter answers false");

@@ -1011,6 +1011,87 @@ public class AndroidGradleBuilder extends Executor {
         return out.toString();
     }
 
+    /// Optional port packages that call a library directly instead of by
+    /// reflection: `{package under com/codename1/impl/android, the stub statement
+    /// that registers its provider}`. Each compiles only against a dependency the
+    /// builder adds for the same condition that keeps the package, so the port
+    /// itself never names the library and builds the same for every store, while
+    /// R8 shrinks and obfuscates the library like any other code.
+    static final String[][] LIBRARY_PROVIDERS = {
+        {"integrity", "com.codename1.impl.android.GoogleServices.setIntegrityProvider("
+                + "new com.codename1.impl.android.integrity.PlayIntegrityProvider());"},
+        {"review", "com.codename1.impl.android.AppReviewSupport.setProvider("
+                + "new com.codename1.impl.android.review.PlayInAppReviewProvider());"}
+    };
+
+    /// The [#LIBRARY_PROVIDERS] packages this build keeps: exactly those whose
+    /// library the build bundles.
+    private final java.util.Set<String> libraryProviders = new java.util.HashSet<String>();
+
+    /// Deletes every [#LIBRARY_PROVIDERS] package not in `kept`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `srcDir`: the generated project's Java source root
+    /// - `kept`: the packages whose library the build bundles
+    static void pruneLibraryProviders(File srcDir, java.util.Set<String> kept) {
+        for (String[] row : LIBRARY_PROVIDERS) {
+            if (!kept.contains(row[0])) {
+                deleteProviderPackage(new File(srcDir, "com/codename1/impl/android/" + row[0]));
+            }
+        }
+    }
+
+    /// The stub statements that register each kept [#LIBRARY_PROVIDERS] package.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kept`: the packages whose library the build bundles
+    ///
+    /// #### Returns
+    ///
+    /// Java statements, empty when none is kept
+    static String libraryProviderRegistrations(java.util.Set<String> kept) {
+        StringBuilder out = new StringBuilder();
+        for (String[] row : LIBRARY_PROVIDERS) {
+            if (kept.contains(row[0])) {
+                out.append("            ").append(row[1]).append('\n');
+            }
+        }
+        return out.toString();
+    }
+
+    /// Fails the build for an `android.playIntegrityVersion` older than 1.3.0, the
+    /// first release with `StandardIntegrityManager`, which the integrity package
+    /// compiles against. Without this the generated project fails to compile in a
+    /// file the developer never wrote.
+    ///
+    /// #### Parameters
+    ///
+    /// - `version`: the requested version, or null for the default
+    static void checkPlayIntegrityVersion(String version) throws BuildException {
+        if (version == null || version.trim().length() == 0) {
+            return;
+        }
+        String[] parts = version.trim().split("[.-]");
+        int major = parseLeadingInt(parts.length > 0 ? parts[0] : "");
+        int minor = parseLeadingInt(parts.length > 1 ? parts[1] : "0");
+        if (major < 1 || (major == 1 && minor < 3)) {
+            throw new BuildException("android.playIntegrityVersion=" + version + " is older than 1.3.0, "
+                    + "the first Play Integrity release Codename One supports. Remove the hint or raise it.");
+        }
+    }
+
+    private static int parseLeadingInt(String s) {
+        int v = 0;
+        int i = 0;
+        while (i < s.length() && Character.isDigit(s.charAt(i))) {
+            v = v * 10 + (s.charAt(i) - '0');
+            i++;
+        }
+        return i == 0 ? -1 : v;
+    }
+
 
     static boolean compileSdkSupportsExclusiveLocation(int compileSdk) {
         return compileSdk >= EXCLUSIVE_LOCATION_MIN_COMPILE_SDK;
@@ -5748,6 +5829,14 @@ public class AndroidGradleBuilder extends Executor {
         }
 
         pruneOptionalPlayProviders(srcDir, usesPlatformPay, usesAppUpdates, usesGoogleCast);
+        if (playIntegrity
+                || request.getArg("gradleDependencies", "").contains("com.google.android.play:integrity")) {
+            libraryProviders.add("integrity");
+        }
+        if (usesAppReview) {
+            libraryProviders.add("review");
+        }
+        pruneLibraryProviders(srcDir, libraryProviders);
         File castPackage = new File(srcDir, "com/codename1/impl/android/cast");
         if (usesGoogleCast) {
             String receiver = request.getArg("android.googleCastReceiverAppId", "").trim();
@@ -7397,6 +7486,7 @@ public class AndroidGradleBuilder extends Executor {
         }
         inviteRegisterInstall += optionalPlayProviderRegistrations(usesPlatformPay, usesAppUpdates,
                 usesGoogleCast);
+        inviteRegisterInstall += libraryProviderRegistrations(libraryProviders);
 
         String consumableCode;
         consumableCode = "public boolean isConsumable(String sku) {\n"
@@ -7489,6 +7579,7 @@ public class AndroidGradleBuilder extends Executor {
         String playIntegrityCall = "";
         if (playIntegrity) {
             if (!request.getArg("gradleDependencies", "").contains("com.google.android.play:integrity")) {
+                checkPlayIntegrityVersion(request.getArg("android.playIntegrityVersion", null));
                 String integrityVersion = request.getArg("android.playIntegrityVersion", "1.4.0");
                 request.putArgument(
                         "gradleDependencies",
@@ -9465,8 +9556,6 @@ public class AndroidGradleBuilder extends Executor {
     /// wholesale elsewhere. `ReflectedLibraryKeepRulesTest` fails when the port reflects on
     /// a class no entry matches.
     static final String[] REFLECTED_LIBRARY_CLASSES = {
-        "com.google.android.play.core.integrity.**",
-        "com.google.android.play.core.review.**",
         "androidx.browser.customtabs.**",
         "androidx.camera.core.**",
         "androidx.camera.lifecycle.**",

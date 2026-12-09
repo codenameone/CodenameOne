@@ -89,8 +89,7 @@ class ReflectedLibraryKeepRulesTest {
     @Test
     void rulesKeepEveryTableEntry() {
         String rules = AndroidGradleBuilder.reflectedLibraryKeepRules();
-        assertTrue(rules.contains("-keep class com.google.android.play.core.integrity.** { *; }\n"));
-        assertTrue(rules.contains("-keep class com.google.android.play.core.review.** { *; }\n"));
+        assertTrue(rules.contains("-keep class androidx.camera.core.** { *; }\n"));
         assertTrue(rules.contains("-keep class androidx.lifecycle.ProcessLifecycleOwner { *; }\n"));
         assertTrue(rules.endsWith("\n\n"), "rules must end with a blank line before the next block");
     }
@@ -109,10 +108,14 @@ class ReflectedLibraryKeepRulesTest {
             known.put(k[0], Integer.valueOf(k[1]));
         }
         assertEquals(known, dynamic, "a reflective lookup by a computed name changed; check what it loads");
-        assertTrue(classes.containsKey("com.google.android.play.core.integrity.IntegrityManagerFactory"),
-                "scan did not see the constant-named integrity factory: " + classes.keySet());
-        assertTrue(classes.containsKey("com.google.android.play.core.review.ReviewManagerFactory"),
-                "scan did not see the constant-named review factory");
+        assertTrue(classes.containsKey("com.scottyab.rootbeer.RootBeer"),
+                "scan did not see the RootBeer lookup: " + classes.keySet());
+        // Play Integrity and in-app review are called directly from builder-kept
+        // provider packages now; a reflective lookup creeping back would need a
+        // keep rule this table no longer has.
+        for (String c : classes.keySet()) {
+            assertFalse(c.startsWith("com.google.android.play.core."), "reflective Play Core lookup: " + c);
+        }
         assertTrue(classes.containsKey(
                 "androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester"),
                 "scan did not join a literal split across +");

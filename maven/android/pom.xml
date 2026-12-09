@@ -175,6 +175,15 @@
                                 <exclude>com/codename1/impl/android/cast/**</exclude>
                                 <!-- Google Pay for PlatformPay, kept only when the app uses it. -->
                                 <exclude>com/codename1/impl/android/wallet/**</exclude>
+                                <!-- Play Integrity for DeviceIntegrity: compiled in the
+                                     generated app only for the android.playIntegrity
+                                     hint, which also adds the integrity dependency;
+                                     the stub registers it with GoogleServices. -->
+                                <exclude>com/codename1/impl/android/integrity/**</exclude>
+                                <!-- Play In-App Review: compiled in the generated app
+                                     only when the app uses the app-review API, which
+                                     also adds the review dependency. -->
+                                <exclude>com/codename1/impl/android/review/**</exclude>
                                 <!-- BillingSupport is written against the Play
                                      Billing ProductDetails API, which needs
                                      billing 8 or newer; cn1-binaries carries
