@@ -22,10 +22,7 @@
  */
 package com.codename1.maven;
 
-import org.apache.maven.artifact.Artifact;
 import org.apache.maven.artifact.DependencyResolutionRequiredException;
-import org.apache.maven.artifact.resolver.ArtifactResolutionRequest;
-import org.apache.maven.artifact.resolver.ArtifactResolutionResult;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
@@ -88,11 +85,11 @@ public class DbCheckMojo extends AbstractCN1Mojo {
         } catch (DependencyResolutionRequiredException e) {
             throw new MojoExecutionException("Could not read the compile class path", e);
         }
-        String version = pluginVersion();
-        List<File> cp = resolve("com.codenameone", DbStudioSupport.ANALYZER_ARTIFACT, version);
+        String version = dbStudioVersion();
+        List<File> cp = resolveTransitively("com.codenameone", DbStudioSupport.ANALYZER_ARTIFACT, version);
         String[] driver = DbStudioSupport.driverFor(url);
         if (driver != null) {
-            cp.addAll(resolve(driver[0], driver[1], driver[2]));
+            cp.addAll(resolveTransitively(driver[0], driver[1], driver[2]));
         }
         List<String> command = new ArrayList<String>();
         command.add(new File(System.getProperty("java.home"), "bin" + File.separator + "java").getAbsolutePath());
@@ -173,39 +170,4 @@ public class DbCheckMojo extends AbstractCN1Mojo {
         }
     }
 
-    private List<File> resolve(String groupId, String artifactId, String version) throws MojoFailureException {
-        Artifact artifact = repositorySystem.createArtifact(groupId, artifactId, version, "jar");
-        ArtifactResolutionResult result = repositorySystem.resolve(new ArtifactResolutionRequest()
-                .setLocalRepository(localRepository)
-                .setRemoteRepositories(new ArrayList<org.apache.maven.artifact.repository.ArtifactRepository>(
-                        remoteRepositories))
-                .setResolveTransitively(true)
-                .setOffline(offline)
-                .setArtifact(artifact));
-        String failure = resolutionFailure(result);
-        List<File> files = new ArrayList<File>();
-        if (result != null && result.getArtifacts() != null) {
-            for (Artifact a : result.getArtifacts()) {
-                if (a.getFile() != null && !files.contains(a.getFile())) {
-                    files.add(a.getFile());
-                }
-            }
-        }
-        if (failure != null || files.isEmpty()) {
-            throw new MojoFailureException("Could not resolve " + groupId + ":" + artifactId + ":" + version
-                    + (failure == null ? "" : ": " + failure));
-        }
-        return files;
-    }
-
-    private String pluginVersion() {
-        if (pluginArtifacts != null) {
-            for (Artifact a : pluginArtifacts) {
-                if ("codenameone-maven-plugin".equals(a.getArtifactId()) && "com.codenameone".equals(a.getGroupId())) {
-                    return a.getVersion();
-                }
-            }
-        }
-        return "8.0-SNAPSHOT";
-    }
 }
