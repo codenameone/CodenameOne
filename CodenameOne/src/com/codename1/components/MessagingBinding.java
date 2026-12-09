@@ -54,6 +54,7 @@ public final class MessagingBinding {
     private final MessagingListener listener;
     private String olderCursor;
     private boolean bound = true;
+    private ActionListener older;
 
     private MessagingBinding(ChatView view, MessagingAccount account, Conversation conversation) {
         this.view = view;
@@ -102,7 +103,7 @@ public final class MessagingBinding {
     ///
     /// the binding, to [#unbind()] later
     public static MessagingBinding bind(ChatView view, MessagingAccount account,
-            Conversation conversation, int pageSize) {
+            Conversation conversation, final int pageSize) {
         final MessagingBinding b = new MessagingBinding(view, account, conversation);
         account.addListener(b.listener);
         view.setOnSend(new ActionListener() {
@@ -111,6 +112,14 @@ public final class MessagingBinding {
                 b.sendInput();
             }
         });
+        // Scrolling to the top of the view pages back through history.
+        b.older = new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                b.loadOlder(pageSize);
+            }
+        };
+        view.addLoadOlderListener(b.older);
         b.loadOlder(pageSize);
         return b;
     }
@@ -123,9 +132,17 @@ public final class MessagingBinding {
     public void loadOlder(int limit) {
         final boolean first = olderCursor == null && view.getEntries().isEmpty();
         if (!first && olderCursor == null) {
+            view.setHasMoreHistory(false);
             return;
         }
-        account.loadMessages(conversation, olderCursor, limit).ready(
+        account.loadMessages(conversation, olderCursor, limit).except(
+                new SuccessCallback<Throwable>() {
+                    @Override
+                    public void onSucess(Throwable err) {
+                        // Let the next scroll to the top try again.
+                        view.setHasMoreHistory(true);
+                    }
+                }).ready(
                 new SuccessCallback<MessagePage>() {
                     @Override
                     public void onSucess(MessagePage page) {
@@ -134,6 +151,7 @@ public final class MessagingBinding {
                         }
                         olderCursor = page.getOlderCursor();
                         view.prependMessages(page.getMessages());
+                        view.setHasMoreHistory(olderCursor != null);
                         if (first && !page.getMessages().isEmpty()) {
                             account.markRead(conversation, null);
                         }
@@ -155,6 +173,9 @@ public final class MessagingBinding {
         bound = false;
         account.removeListener(listener);
         view.setOnSend(null);
+        if (older != null) {
+            view.removeLoadOlderListener(older);
+        }
     }
 
     private void sendInput() {

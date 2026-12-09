@@ -179,20 +179,24 @@ public class MailReader extends Container {
         String name = from == null ? "" : displayName(from);
         Container who = new Container(new BorderLayout());
         who.add(BorderLayout.WEST, new Avatar(name, from == null ? null : from.getAvatar()));
-        Container lines = BoxLayout.encloseY(new Label(name, "MailFrom"));
+        // The date shares the sender's line only, so a long recipient list
+        // wraps across the full width instead of running under it.
+        Container fromLine = new Container(new BorderLayout());
+        fromLine.add(BorderLayout.CENTER, new Label(name, "MailFrom"));
+        if (m.getTimestamp() > 0) {
+            fromLine.add(BorderLayout.EAST, new Label(new SimpleDateFormat("MMM d, HH:mm")
+                    .format(new Date(m.getTimestamp())), "MailDate"));
+        }
+        Container lines = BoxLayout.encloseY(fromLine);
         String to = recipients("To: ", m.getTo());
         if (to != null) {
-            lines.add(new Label(to, "MailRecipients"));
+            lines.add(new SpanLabel(to, "MailRecipients"));
         }
         String cc = recipients("Cc: ", m.getCc());
         if (cc != null) {
-            lines.add(new Label(cc, "MailRecipients"));
+            lines.add(new SpanLabel(cc, "MailRecipients"));
         }
         who.add(BorderLayout.CENTER, lines);
-        if (m.getTimestamp() > 0) {
-            who.add(BorderLayout.EAST, new Label(new SimpleDateFormat("MMM d, HH:mm")
-                    .format(new Date(m.getTimestamp())), "MailDate"));
-        }
         header.add(who);
         return header;
     }

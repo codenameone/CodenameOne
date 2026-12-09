@@ -317,20 +317,20 @@ public class ConversationList extends Container {
         return null;
     }
 
-    /// The last message's subject or first line, with the sender's name in a group.
+    /// The first line of the last message's text, with the sender's name in a
+    /// group. A mail thread's title is already its subject, so its preview is
+    /// the body, falling back to the subject only for a mail with no text.
     static String preview(Conversation c) {
         ConversationMessage m = c.getLastMessage();
         if (m == null) {
             return c.getTopic() == null ? "" : c.getTopic();
         }
-        String text = m.getSubject() != null && c.getKind() == ConversationKind.MAIL_THREAD
-                ? m.getSubject() : m.getText();
+        String text = firstLine(m.getText());
+        if (text == null && c.getKind() == ConversationKind.MAIL_THREAD) {
+            text = m.getSubject();
+        }
         if (text == null) {
             text = m.getAttachments().isEmpty() ? "" : m.getAttachments().get(0).getName();
-        }
-        int nl = text == null ? -1 : text.indexOf('\n');
-        if (nl >= 0) {
-            text = text.substring(0, nl);
         }
         Participant s = m.getSender();
         if (s != null && !s.isSelf() && c.getKind() != ConversationKind.DIRECT
@@ -338,6 +338,25 @@ public class ConversationList extends Container {
             return s.getDisplayName() + ": " + text;
         }
         return text == null ? "" : text;
+    }
+
+    /// The first line of `text` that is not blank, or null.
+    private static String firstLine(String text) {
+        if (text == null) {
+            return null;
+        }
+        int start = 0;
+        int len = text.length();
+        while (start < len) {
+            int nl = text.indexOf('\n', start);
+            int end = nl < 0 ? len : nl;
+            String line = text.substring(start, end).trim();
+            if (line.length() > 0) {
+                return line;
+            }
+            start = end + 1;
+        }
+        return null;
     }
 
     /// The time of day for today, otherwise the date.

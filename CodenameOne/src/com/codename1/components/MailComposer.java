@@ -28,6 +28,7 @@ import com.codename1.messaging.ConversationMessage;
 import com.codename1.messaging.Draft;
 import com.codename1.messaging.Participant;
 import com.codename1.ui.Button;
+import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Label;
 import com.codename1.ui.TextArea;
@@ -62,10 +63,10 @@ import java.util.List;
 /// UIIDs: `MailComposer`, `MailComposerField`, `MailComposerLabel`,
 /// `MailComposerBody`, `MailAttachment` and `MailComposerSend`.
 public class MailComposer extends Container {
-    private final TextField to = field("To");
-    private final TextField cc = field("Cc");
-    private final TextField bcc = field("Bcc");
-    private final TextField subject = field("Subject");
+    private final TextField to = field(null);
+    private final TextField cc = field(null);
+    private final TextField bcc = field(null);
+    private final TextField subject = field(null);
     private final TextArea body = new TextArea(8, 40);
     private final Container attachmentRow = new Container(new FlowLayout());
     private final List<Attachment> attachments = new ArrayList<Attachment>();
@@ -79,8 +80,12 @@ public class MailComposer extends Container {
         setUIID("MailComposer");
         body.setUIID("MailComposerBody");
         body.setGrowByContent(true);
-        Container fields = BoxLayout.encloseY(row("To", to), row("Cc", cc), row("Bcc", bcc),
-                row("Subject", subject));
+        // Every label is as wide as the widest, so the fields start in one column.
+        Label[] labels = {new Label("To", "MailComposerLabel"), new Label("Cc", "MailComposerLabel"),
+            new Label("Bcc", "MailComposerLabel"), new Label("Subject", "MailComposerLabel")};
+        Component.setSameWidth(labels);
+        Container fields = BoxLayout.encloseY(row(labels[0], to), row(labels[1], cc),
+                row(labels[2], bcc), row(labels[3], subject));
         Button send = new Button("Send", "MailComposerSend");
         send.addActionListener(new ActionListener() {
             @Override
@@ -88,14 +93,15 @@ public class MailComposer extends Container {
                 sendListeners.fireActionEvent(new ActionEvent(MailComposer.this));
             }
         });
-        Container top = new Container(new BorderLayout());
-        top.add(BorderLayout.CENTER, fields);
-        top.add(BorderLayout.EAST, send);
-        add(BorderLayout.NORTH, top);
+        add(BorderLayout.NORTH, fields);
         Container center = BoxLayout.encloseY(body);
         center.setScrollableY(true);
         add(BorderLayout.CENTER, center);
-        add(BorderLayout.SOUTH, attachmentRow);
+        // Send sits at the end of the bottom bar, after the attachments.
+        Container bottom = new Container(new BorderLayout());
+        bottom.add(BorderLayout.CENTER, attachmentRow);
+        bottom.add(BorderLayout.EAST, send);
+        add(BorderLayout.SOUTH, bottom);
     }
 
     private static TextField field(String hint) {
@@ -104,9 +110,9 @@ public class MailComposer extends Container {
         return f;
     }
 
-    private static Container row(String label, TextField f) {
+    private static Container row(Label label, TextField f) {
         Container c = new Container(new BorderLayout());
-        c.add(BorderLayout.WEST, new Label(label, "MailComposerLabel"));
+        c.add(BorderLayout.WEST, label);
         c.add(BorderLayout.CENTER, f);
         return c;
     }

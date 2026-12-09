@@ -144,6 +144,22 @@ class MessagingBindingTest extends UITestBase {
     }
 
     @FormTest
+    void scrollingToTheTopLoadsOlderHistory() {
+        final ChatView v = new ChatView();
+        final FakeAccount a = new FakeAccount();
+        final MessagingBinding b = MessagingBinding.bind(v, a, a.conv, 3);
+        until(() -> v.getEntries().size() == 3);
+        v.reachedTop();
+        until(() -> v.getEntries().size() == 5);
+        assertEquals("h0", v.getEntries().get(0).getId());
+        // The account has nothing older: reaching the top again asks for nothing.
+        v.reachedTop();
+        flushSerialCalls();
+        assertEquals(5, v.getEntries().size());
+        b.unbind();
+    }
+
+    @FormTest
     void liveEventsAddUpdateAndRemove() {
         final ChatView v = new ChatView();
         final FakeAccount a = new FakeAccount();

@@ -72,9 +72,12 @@ class ConversationListTest extends UITestBase {
         assertEquals("Ann: line one", ConversationList.preview(g));
         Conversation d = conv("d", ConversationKind.DIRECT, "Ann", "hello", 1);
         assertEquals("hello", ConversationList.preview(d));
-        Conversation m = conv("m", ConversationKind.MAIL_THREAD, "Ann", "body", 1);
+        Conversation m = conv("m", ConversationKind.MAIL_THREAD, "Ann", "\n  \nbody\nmore", 1);
         m.getLastMessage().setSubject("Quarterly report");
-        assertEquals("Quarterly report", ConversationList.preview(m));
+        assertEquals("body", ConversationList.preview(m), "a mail previews its body");
+        Conversation e = conv("e", ConversationKind.MAIL_THREAD, "Ann", null, 1);
+        e.getLastMessage().setSubject("Quarterly report");
+        assertEquals("Quarterly report", ConversationList.preview(e), "no text: the subject");
     }
 
     @FormTest
