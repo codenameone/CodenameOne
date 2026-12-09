@@ -692,6 +692,30 @@ typedef struct {
  * the transfer cannot give it. Both packaging targets are OpenSSL. Plain http:// is not checked here either:
  * prior knowledge sends the HTTP/2 preface first, and an HTTP/1.1 server reads
  * that as the unknown method PRI, not as the caller's request. */
+/*
+ * Whether libcurl's TLS backend is the very OpenSSL this binary links, so that the
+ * SSL* it hands out can be read with this binary's SSL_get0_alpn_selected.
+ * CURLSSLBACKEND_OPENSSL also names LibreSSL, BoringSSL and any other OpenSSL major:
+ * macOS's /usr/lib/libcurl is LibreSSL, and a Mac link took it beside Homebrew's
+ * OpenSSL 3, so every HTTP/2-required request failed as "the server negotiated no
+ * protocol" -- APNs among them -- while the server had offered h2. Reading another
+ * library's SSL* is undefined; refusing as unverifiable says what is wrong.
+ */
+static int cn1WebCurlSharesOurOpenSsl(void) {
+    static int cached = -1;
+    if(cached < 0) {
+        const curl_version_info_data* v = curl_version_info(CURLVERSION_NOW);
+        const char* s = v == NULL ? NULL : v->ssl_version;
+        int same = 0;
+        if(s != NULL && strncmp(s, "OpenSSL/", 8) == 0) {
+            unsigned long ours = (unsigned long)OpenSSL_version_num() >> 28;
+            same = (unsigned long)strtoul(s + 8, NULL, 10) == ours;
+        }
+        cached = same;
+    }
+    return cached;
+}
+
 static int cn1WebRequireH2Prereq(void* clientp, char* primaryIp, char* localIp,
                                  int primaryPort, int localPort) {
     CN1WebH2Check* check = (CN1WebH2Check*)clientp;
@@ -702,7 +726,7 @@ static int cn1WebRequireH2Prereq(void* clientp, char* primaryIp, char* localIp,
     }
     if(curl_easy_getinfo(check->curl, CURLINFO_TLS_SSL_PTR, &info) != CURLE_OK
             || info == NULL || info->backend != CURLSSLBACKEND_OPENSSL
-            || info->internals == NULL) {
+            || info->internals == NULL || !cn1WebCurlSharesOurOpenSsl()) {
         check->refused = 1;
         check->unverifiable = 1;
         return CURL_PREREQFUNC_ABORT;
@@ -1634,9 +1658,10 @@ JAVA_LONG com_codename1_backend_Web_performImpl___long_java_lang_String_java_lan
         }
     }
     if(rc != CURLE_OK && h2check.unverifiable) {
-        strncpy(r->error, "HTTP/2 is required, and this libcurl's TLS backend cannot "
-                "report the negotiated protocol before sending (OpenSSL is needed); "
-                "the request was not sent", CURL_ERROR_SIZE - 1);
+        snprintf(r->error, CURL_ERROR_SIZE, "HTTP/2 is required, and this libcurl's TLS "
+                "backend (%s) is not the OpenSSL this binary links (%s), so the negotiated "
+                "protocol cannot be read before sending; the request was not sent",
+                curl_version_info(CURLVERSION_NOW)->ssl_version, OpenSSL_version(OPENSSL_VERSION));
     } else if(rc != CURLE_OK && h2check.refused) {
         snprintf(r->error, CURL_ERROR_SIZE, "HTTP/2 is required, and the server "
                 "negotiated %s%s; the request was not sent",
