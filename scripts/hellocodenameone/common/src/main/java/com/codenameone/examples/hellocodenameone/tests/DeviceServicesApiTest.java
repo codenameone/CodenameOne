@@ -26,6 +26,7 @@ import com.codename1.desktop.DesktopNotifications;
 import com.codename1.desktop.GlobalHotkeys;
 import com.codename1.desktop.SystemTray;
 import com.codename1.io.BackgroundTransfer;
+import com.codename1.io.webauthn.WebAuthnClient;
 import com.codename1.media.Cast;
 import com.codename1.media.MediaLibrary;
 import com.codename1.media.PictureInPicture;
@@ -119,8 +120,10 @@ public class DeviceServicesApiTest extends BaseTest {
                 + " pay=" + PlatformPay.isSupported() + " bgIndependent="
                 + BackgroundTransfer.isProcessIndependent()
                 // With android.playIntegrity on, the Android build keeps and compiles the
-                // port's Play Integrity package; this reference is why that build needs it.
-                + " attestation=" + DeviceIntegrity.isAttestationSupported());
+                // port's Play Integrity package, and referencing WebAuthnClient keeps its
+                // androidx.credentials package: these references are how CI compiles them.
+                + " attestation=" + DeviceIntegrity.isAttestationSupported()
+                + " passkeys=" + WebAuthnClient.isSupported());
         if (!PictureInPicture.isSupported()) {
             assertBool(!PictureInPicture.isActive(), "unsupported PiP is inactive");
             assertBool(!PictureInPicture.enter(16, 9), "unsupported PiP enter answers false");

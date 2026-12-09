@@ -1023,7 +1023,9 @@ public class AndroidGradleBuilder extends Executor {
         {"review", "com.codename1.impl.android.AppReviewSupport.setProvider("
                 + "new com.codename1.impl.android.review.PlayInAppReviewProvider());"},
         {"window", "com.codename1.impl.android.AndroidFoldablePosture.setSource("
-                + "new com.codename1.impl.android.window.WindowLayoutPostureSource());"}
+                + "new com.codename1.impl.android.window.WindowLayoutPostureSource());"},
+        {"credentials", "com.codename1.io.webauthn.WebAuthnNativeImpl.setBackend("
+                + "new com.codename1.impl.android.credentials.CredentialManagerPasskeys());"}
     };
 
     /// The [#LIBRARY_PROVIDERS] packages this build keeps: exactly those whose
@@ -5845,6 +5847,13 @@ public class AndroidGradleBuilder extends Executor {
         if (request.getArg("gradleDependencies", "").contains("androidx.window:window-java")) {
             libraryProviders.add("window");
         }
+        // The same condition that adds androidx.credentials further down (or a coordinate
+        // the developer added by hand, which that block then leaves alone).
+        if (usesWebauthn && (useAndroidX
+                || request.getArg("gradleDependencies", "").contains("androidx.credentials:credentials")
+                || request.getArg("android.gradleDep", "").contains("androidx.credentials:credentials"))) {
+            libraryProviders.add("credentials");
+        }
         pruneLibraryProviders(srcDir, libraryProviders);
         File castPackage = new File(srcDir, "com/codename1/impl/android/cast");
         if (usesGoogleCast) {
@@ -9570,7 +9579,6 @@ public class AndroidGradleBuilder extends Executor {
         "androidx.camera.lifecycle.**",
         "androidx.camera.video.**",
         "androidx.camera.view.**",
-        "androidx.credentials.**",
         "androidx.wear.tiles.**",
         "androidx.wear.watchface.complications.datasource.**",
         "com.scottyab.rootbeer.**",

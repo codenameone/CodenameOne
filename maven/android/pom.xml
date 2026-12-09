@@ -188,6 +188,11 @@
                                      generated app only for android.foldableSupport=true,
                                      which also adds window-java. -->
                                 <exclude>com/codename1/impl/android/window/**</exclude>
+                                <!-- androidx.credentials for WebAuthn: compiled in the
+                                     generated app only when it references
+                                     com.codename1.io.webauthn, which also adds the
+                                     credentials dependency. -->
+                                <exclude>com/codename1/impl/android/credentials/**</exclude>
                                 <!-- BillingSupport is written against the Play
                                      Billing ProductDetails API, which needs
                                      billing 8 or newer; cn1-binaries carries

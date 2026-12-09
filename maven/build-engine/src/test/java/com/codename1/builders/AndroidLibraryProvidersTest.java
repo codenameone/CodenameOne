@@ -97,6 +97,10 @@ class AndroidLibraryProvidersTest {
                 + "            String reviewVersion = request.getArg(\"android.appReview.version\", \"2.0.1\");"));
         assertTrue(source.contains("        if (request.getArg(\"gradleDependencies\", \"\").contains(\"androidx.window:window-java\")) {\n"
                 + "            libraryProviders.add(\"window\");"));
+        assertTrue(source.contains("        if (usesWebauthn && useAndroidX) {\n"),
+                "androidx.credentials is added for usesWebauthn && useAndroidX");
+        assertTrue(source.contains("        if (usesWebauthn && (useAndroidX\n"),
+                "the credentials package is kept for the same condition");
         assertTrue(source.contains("\"\\n\"+compile+\" \\\"androidx.window:window-java:\" +"),
                 "android.foldableSupport must add window-java, which carries the callback adapter");
     }
