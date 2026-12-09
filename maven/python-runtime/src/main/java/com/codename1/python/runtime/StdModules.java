@@ -276,6 +276,123 @@ public final class StdModules {
         return b.toString();
     }
 
+    /// The Python frames of an exception's traceback as `(filename, lineno,
+    /// name)` tuples, outermost first, from the frame that caught it down to
+    /// the one that raised. The exception's Java stack runs on past the
+    /// catching frame to the program's entry; the frames the caller of this
+    /// shares with it, outermost first, are that tail, and the last of them
+    /// is the catching frame. A traceback that is not a raised exception's
+    /// (or a build with no Python frames on its stack) has none.
+    static Object traceFrames(Object tb) {
+        if (!(tb instanceof PyTraceback)) {
+            return new PyList();
+        }
+        java.util.List<StackTraceElement> raised = pythonFrames(((PyTraceback) tb).source.getStackTrace());
+        java.util.List<StackTraceElement> here = pythonFrames(new Throwable().getStackTrace());
+        int common = 0;
+        while (common < raised.size() && common < here.size()) {
+            StackTraceElement a = raised.get(raised.size() - 1 - common);
+            StackTraceElement b = here.get(here.size() - 1 - common);
+            if (!a.getClassName().equals(b.getClassName()) || !String.valueOf(a.getMethodName()).equals(b.getMethodName())) {
+                break;
+            }
+            common++;
+        }
+        int end = common == 0 ? raised.size() : raised.size() - common + 1;
+        java.util.List<Object> out = new java.util.ArrayList<Object>();
+        for (int i = end - 1; i >= 0; i--) {
+            StackTraceElement f = raised.get(i);
+            StackTraceElement callee = i > 0 ? raised.get(i - 1) : null;
+            String name = frameName(f, callee);
+            if (name != null) {
+                out.add(new PyTuple(new Object[] {Py.str(String.valueOf(f.getFileName())), PyInt.of(f.getLineNumber()), Py.str(name)}));
+            }
+        }
+        return new PyList(out.toArray());
+    }
+
+    /// A translated method name: typed or not, function, local or method.
+    private static final java.util.regex.Pattern FRAME_METHOD = java.util.regex.Pattern.compile("(T?)([FLM])_(.*)");
+
+    /// The Python function a translated method runs, from the name the
+    /// transpiler gave it (`TF_f` and `F_f` a function, `TM_Cls_m` and `M_Cls_m`
+    /// a method of a class named `L<n>_Cls`, `TL_f` a function typed whole),
+    /// or null where the frame is only plumbing: the generic twin of a typed
+    /// method, or a constructor call's `CB<n>` helper, or the `run` of the object a function is passed around as
+    /// (which runs a named function; a lambda's own `run` calls other code
+    /// and is `<lambda>`). A method's class and name are split at the first
+    /// underscore after the class's `L<n>_`, so a class name with an
+    /// underscore reads as part of the method's.
+    private static String frameName(StackTraceElement f, StackTraceElement callee) {
+        String mn = f.getMethodName();
+        if (mn == null || "exec".equals(mn)) {
+            return "<module>";
+        }
+        if (mn.startsWith("lambda$")) {
+            return "<lambda>";
+        }
+        if (mn.matches("CB[0-9]+")) {
+            return null; // the call site's helper that constructs a class
+        }
+        String cn = f.getClassName();
+        int dollar = cn.lastIndexOf('$');
+        boolean anonymous = dollar >= 0 && dollar + 1 < cn.length() && Character.isDigit(cn.charAt(dollar + 1));
+        String cm = callee == null ? "" : String.valueOf(callee.getMethodName());
+        if (anonymous) {
+            return cm.matches("(TF|TM|TL|F|M)_.*") ? null : "<lambda>";
+        }
+        // The prefix is TF, TL, TM, F or M, then an underscore (T for typed).
+        java.util.regex.Matcher pm = FRAME_METHOD.matcher(mn);
+        if (!pm.matches()) {
+            return mn;
+        }
+        String rest = pm.group(3);
+        boolean method = pm.group(2).charAt(0) == 'M';
+        if (pm.group(1).isEmpty() && cm.length() == mn.length() + 1 && cm.charAt(0) == 'T' && cm.endsWith(mn)) {
+            return null; // the generic twin of a typed method
+        }
+        if (method) {
+            int us = rest.indexOf('_');
+            if (us > 0 && us + 1 < rest.length() && isLocalClassTag(rest.charAt(0))) {
+                int cut = rest.indexOf('_', us + 1);
+                rest = cut < 0 ? rest.substring(us + 1) : rest.substring(cut + 1);
+            }
+        }
+        int d = rest.lastIndexOf('$');
+        if (d > 0 && d + 1 < rest.length() && rest.substring(d + 1).matches("[0-9]+")) {
+            rest = rest.substring(0, d);
+        }
+        return rest;
+    }
+
+    private static boolean isLocalClassTag(char c) {
+        return c == 'L' || c == 'M' || c == 'A';
+    }
+
+    /// The Python frames of a Java stack, innermost first: those the build's
+    /// line mapping names, less a lambda that only calls the method holding
+    /// a function's body.
+    private static java.util.List<StackTraceElement> pythonFrames(StackTraceElement[] st) {
+        java.util.List<StackTraceElement> frames = new java.util.ArrayList<StackTraceElement>();
+        StackTraceElement previous = null;
+        for (StackTraceElement f : st) {
+            StackTraceElement callee = previous;
+            previous = f;
+            String file = f.getFileName();
+            if (file == null || !file.endsWith(".py") || f.getLineNumber() <= 0) {
+                continue;
+            }
+            String m = f.getMethodName();
+            if (m != null && m.startsWith("lambda$") && callee != null
+                    && f.getClassName().equals(callee.getClassName())
+                    && !String.valueOf(callee.getMethodName()).startsWith("lambda$")) {
+                continue;
+            }
+            frames.add(f);
+        }
+        return frames;
+    }
+
     /// `sys._getframe(depth)`: the Python frame `depth` calls above the one
     /// that asked, found on the Java stack as a traceback is. It holds what
     /// libraries read of a frame -- `f_globals` (a snapshot of its module's
@@ -1677,6 +1794,7 @@ public final class StdModules {
         impl.setAttr("version", m.getAttrOrNull("version_info"));
         impl.setAttr("hexversion", PyInt.of(0x030D00F0L));
         m.setAttr("implementation", impl);
+        m.setAttr("_tb_frames", PyBuiltin.positional("_tb_frames", a -> traceFrames(a[0])));
         m.setAttr("_getframe", PyBuiltin.positional("_getframe",
                 a -> frame(a.length == 0 ? 0 : (int) Py.asLong(a[0]))));
         Object[] argv = new Object[Py.argv.length];

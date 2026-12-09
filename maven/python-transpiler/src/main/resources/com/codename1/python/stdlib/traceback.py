@@ -1,8 +1,9 @@
 """Formatting exceptions the way CPython's `traceback` module does.
 
 The translated program has no frame objects, so the stack part of a
-traceback is empty: `extract_tb` and `extract_stack` answer empty
-`StackSummary` lists and a formatted traceback holds the header, the chained
+traceback holds only what the Java stack records: `extract_tb` answers the
+frames of an exception's stack (function name, line number) and
+`extract_stack` an empty `StackSummary`; a formatted traceback holds the header, the chained
 exceptions and each exception's last line. Everything a program usually
 reads -- `format_exc().splitlines()[-1]`, `format_exception_only` -- matches
 CPython.
@@ -30,6 +31,12 @@ class FrameSummary:
     def __iter__(self):
         return iter([self.filename, self.lineno, self.name, self.line])
 
+    def __getitem__(self, pos):
+        return (self.filename, self.lineno, self.name, self.line)[pos]
+
+    def __len__(self):
+        return 4
+
     def __repr__(self):
         return "<FrameSummary file %s, line %s in %s>" % (self.filename, self.lineno, self.name)
 
@@ -56,8 +63,32 @@ class StackSummary(list):
         return out
 
 
+def _source_line(filename, lineno):
+    try:
+        with open(filename) as f:
+            for i, text in enumerate(f, 1):
+                if i == lineno:
+                    return text.strip()
+    except Exception:
+        pass
+    return ""
+
+
 def extract_tb(tb, limit=None):
-    return StackSummary()
+    """The frames of a traceback, outermost first, from the frame that
+    caught the exception to the one that raised it; empty where the build
+    records no Python frames."""
+    result = StackSummary()
+    if tb is None:
+        return result
+    for filename, lineno, name in sys._tb_frames(tb):
+        result.append(FrameSummary(filename, lineno, name, line=_source_line(filename, lineno)))
+    if limit is not None:
+        if limit >= 0:
+            del result[limit:]
+        else:
+            del result[:limit]
+    return result
 
 
 def extract_stack(f=None, limit=None):

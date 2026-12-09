@@ -48,7 +48,7 @@ public final class PyException extends RuntimeException {
             PyInstance i = (PyInstance) value;
             Object tb = i.own("__traceback__");
             if (tb == null || tb == Py.NONE) { //NOPMD CompareObjectsWithEquals - identity is meant
-                i.setAttrDirect("__traceback__", new PyInstance(Py.TRACEBACK_TYPE));
+                i.setAttrDirect("__traceback__", new PyTraceback(this));
             }
         }
     }

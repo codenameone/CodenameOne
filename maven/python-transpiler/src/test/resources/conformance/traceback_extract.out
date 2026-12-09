@@ -1,0 +1,38 @@
+['show', 'leaf']
+leaf show 2 4
+5 leaf True
+[5]
+True
+['show', 'outer', 'middle', 'leaf']
+leaf show 4 4
+5 leaf True
+[13, 9, 5]
+True
+['show', 'run']
+run show 2 4
+18 run True
+[18]
+True
+['show', '<lambda>', 'outer', 'middle', 'leaf']
+leaf show 5 4
+5 leaf True
+[41, 13, 9, 5]
+True
+['show', 'via_lambda', '<lambda>', 'leaf']
+leaf show 4 4
+5 leaf True
+[23, 22, 5]
+True
+leaf
+1
+[]
+['show', '<lambda>', '__init__']
+__init__ show 3 4
+55 __init__ True
+[63, 55]
+True
+['show', 'do_it', 'inner']
+inner show 3 4
+59 inner True
+[60, 59]
+True
