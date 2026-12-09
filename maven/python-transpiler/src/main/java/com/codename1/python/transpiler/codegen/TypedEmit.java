@@ -849,13 +849,21 @@ final class TypedEmit {
             return;
         }
         slow.append(twin);
+        // The typed method becomes a small entry -- the twin, then the full
+        // body as a method of its own -- so the C compiler can inline the
+        // entry into a hot caller: one call (the twin's) per call, not two
+        // through a frame sized for the whole body.
+        String full = typed.get(f) + "$s";
         if (bool) {
-            b.append("        {\n            int q = ").append(name).append('(').append(self)
-                    .append(");\n            if (q >= 0) {\n                return q != 0;\n            }\n        }\n");
+            b.append("        int q = ").append(name).append('(').append(self)
+                    .append(");\n        return q >= 0 ? q != 0 : ").append(full).append('(').append(self)
+                    .append(");\n    }\n    static ");
         } else {
-            b.append("        if (").append(name).append('(').append(self).append(") >= 0) {\n            return Py.NONE;\n")
-                    .append("        }\n");
+            b.append("        if (").append(name).append('(').append(self).append(") < 0) {\n            ")
+                    .append(full).append('(').append(self).append(");\n        }\n        return Py.NONE;\n    }\n")
+                    .append("    static ");
         }
+        b.append(retJ(f)).append(' ').append(full).append('(').append(jt(f.params[0])).append(' ').append(self).append(") {\n");
     }
 
     /// Whether a local of `f` may be read before it is assigned (a read of
