@@ -33,6 +33,7 @@ import com.codename1.messaging.MessagingEvent;
 import com.codename1.messaging.MessagingListener;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
+import com.codename1.util.AsyncResource;
 import com.codename1.util.SuccessCallback;
 
 /// Wires a [ChatView] to one conversation of a
@@ -146,33 +147,33 @@ public final class MessagingBinding {
             return;
         }
         loading = true;
-        account.loadMessages(conversation, olderCursor, limit).except(
-                new SuccessCallback<Throwable>() {
-                    @Override
-                    public void onSucess(Throwable err) {
-                        loading = false;
-                        if (bound) {
-                            // Let the next scroll to the top try again.
-                            view.setHasMoreHistory(true);
-                        }
-                    }
-                }).ready(
-                new SuccessCallback<MessagePage>() {
-                    @Override
-                    public void onSucess(MessagePage page) {
-                        loading = false;
-                        if (!bound) {
-                            return;
-                        }
-                        firstPageLoaded = true;
-                        olderCursor = page.getOlderCursor();
-                        view.prependMessages(page.getMessages());
-                        view.setHasMoreHistory(olderCursor != null);
-                        if (first && !page.getMessages().isEmpty()) {
-                            account.markRead(conversation, null);
-                        }
-                    }
-                });
+        AsyncResource<MessagePage> r = account.loadMessages(conversation, olderCursor, limit);
+        r.except(new SuccessCallback<Throwable>() {
+            @Override
+            public void onSucess(Throwable err) {
+                loading = false;
+                if (bound) {
+                    // Let the next scroll to the top try again.
+                    view.setHasMoreHistory(true);
+                }
+            }
+        });
+        r.ready(new SuccessCallback<MessagePage>() {
+            @Override
+            public void onSucess(MessagePage page) {
+                loading = false;
+                if (!bound) {
+                    return;
+                }
+                firstPageLoaded = true;
+                olderCursor = page.getOlderCursor();
+                view.prependMessages(page.getMessages());
+                view.setHasMoreHistory(olderCursor != null);
+                if (first && !page.getMessages().isEmpty()) {
+                    account.markRead(conversation, null);
+                }
+            }
+        });
     }
 
     /// True if older history can be loaded.
@@ -210,30 +211,30 @@ public final class MessagingBinding {
         pending.setTimestamp(System.currentTimeMillis());
         pending.setStatus(DeliveryStatus.PENDING);
         view.addMessage(pending);
-        account.send(conversation, new Draft(text).setClientId(clientId)).except(
-                new SuccessCallback<Throwable>() {
-                    @Override
-                    public void onSucess(Throwable err) {
-                        if (bound) {
-                            pending.setStatus(DeliveryStatus.FAILED);
-                            view.updateMessage(pending);
-                        }
-                    }
-                }).ready(
-                new SuccessCallback<ConversationMessage>() {
-                    @Override
-                    public void onSucess(ConversationMessage sent) {
-                        if (!bound || sent == null) {
-                            return;
-                        }
-                        // The service's echo may already have added it.
-                        if (view.updateMessage(sent)) {
-                            view.removeMessage(pending.getId());
-                        } else if (!view.replaceMessage(pending.getId(), sent)) {
-                            view.addMessage(sent);
-                        }
-                    }
-                });
+        AsyncResource<ConversationMessage> r = account.send(conversation, new Draft(text).setClientId(clientId));
+        r.except(new SuccessCallback<Throwable>() {
+            @Override
+            public void onSucess(Throwable err) {
+                if (bound) {
+                    pending.setStatus(DeliveryStatus.FAILED);
+                    view.updateMessage(pending);
+                }
+            }
+        });
+        r.ready(new SuccessCallback<ConversationMessage>() {
+            @Override
+            public void onSucess(ConversationMessage sent) {
+                if (!bound || sent == null) {
+                    return;
+                }
+                // The service's echo may already have added it.
+                if (view.updateMessage(sent)) {
+                    view.removeMessage(pending.getId());
+                } else if (!view.replaceMessage(pending.getId(), sent)) {
+                    view.addMessage(sent);
+                }
+            }
+        });
     }
 
     private void onEvent(MessagingEvent e) {
