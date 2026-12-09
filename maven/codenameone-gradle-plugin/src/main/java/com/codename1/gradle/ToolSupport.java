@@ -158,16 +158,32 @@ final class ToolSupport {
         });
     }
 
-    /// The JDBC driver `-Pdbstudio.url` needs, resolved only when a task that reads it runs.
+    /// The JDBC drivers `-Pdbstudio.url` and the databases the application's own
+    /// configuration names need, resolved only when a task that reads them runs.
     private static Provider<Object> driver(Project project) {
         return project.provider(() -> {
-            String[] d = com.codename1.maven.DbStudioSupport.driverFor(
-                    project.getProviders().gradleProperty("dbstudio.url").getOrNull());
-            if (d == null) {
+            java.util.List<String> urls = new java.util.ArrayList<String>();
+            String given = project.getProviders().gradleProperty("dbstudio.url").getOrNull();
+            if (given != null) {
+                urls.add(given);
+            }
+            for (com.codename1.maven.DbDatasources.Source s
+                    : com.codename1.maven.DbDatasources.discover(project.getRootDir())) {
+                urls.add(s.jdbcUrl);
+            }
+            java.util.Map<String, org.gradle.api.artifacts.Dependency> deps
+                    = new java.util.LinkedHashMap<String, org.gradle.api.artifacts.Dependency>();
+            for (String u : urls) {
+                String[] d = com.codename1.maven.DbStudioSupport.driverFor(u);
+                if (d != null && !deps.containsKey(d[1])) {
+                    deps.put(d[1], project.getDependencies().create(d[0] + ":" + d[1] + ":" + d[2]));
+                }
+            }
+            if (deps.isEmpty()) {
                 return java.util.Collections.emptyList();
             }
             return project.getConfigurations().detachedConfiguration(
-                    project.getDependencies().create(d[0] + ":" + d[1] + ":" + d[2]));
+                    deps.values().toArray(new org.gradle.api.artifacts.Dependency[0]));
         });
     }
 

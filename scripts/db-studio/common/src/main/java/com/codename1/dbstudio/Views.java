@@ -64,7 +64,6 @@ final class Views {
     static final String[] CATEGORIES = {"ORM", "MAP", "PERF", "XDB"};
 
     private static final int BOX_W = 220;
-    private static final int BOX_H = 56;
 
     private Views() {
     }
@@ -230,7 +229,9 @@ final class Views {
     static Component matrix(final DbStudio app, Map<String, Object> model) {
         Map<String, Object> m = Data.map(model, "matrix");
         List<String> engines = Data.strings(m, "engines");
-        List<Map<String, Object>> rows = Data.maps(m, "rows");
+        List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>(Data.maps(m, "rows"));
+        // Worst first, so the entities that need attention are at the top.
+        java.util.Collections.sort(rows, (x, y) -> rowRank(x) - rowRank(y));
         if (rows.isEmpty()) {
             return new Label("No entities", "StudioSubtle");
         }
@@ -243,7 +244,7 @@ final class Views {
             final String entity = Data.s(row, "entity", "");
             Button name = new Button(Data.simple(entity));
             name.setUIID("StudioRowName");
-            name.addActionListener(ev -> app.go("entity", entity));
+            name.addActionListener(ev -> app.go("mapping", entity));
             grid.add(name);
             for (String cell : Data.strings(row, "cells")) {
                 Label l = new Label(cellText(cell), "StudioCell");
@@ -253,6 +254,19 @@ final class Views {
             }
         }
         return grid;
+    }
+
+    private static int rowRank(Map<String, Object> row) {
+        int best = 3;
+        int count = 0;
+        for (String cell : Data.strings(row, "cells")) {
+            int r = rank(cell);
+            best = Math.min(best, r);
+            if (r < 3) {
+                count++;
+            }
+        }
+        return best * 100 - count;
     }
 
     private static String cellText(String severity) {
@@ -303,48 +317,6 @@ final class Views {
         return g;
     }
 
-    /// Entities on the left, the tables they map to on the right; the link from an entity
-    /// to its table, and the box of each, takes the color of its worst finding. Relations
-    /// between entities are dashed.
-    static Component mapping(final DbStudio app, Map<String, Object> model) {
-        DefaultGraphModel g = new DefaultGraphModel();
-        List<Map<String, Object>> entities = Data.maps(model, "entities");
-        Map<String, Object> schema = schema(model);
-        int y = 0;
-        for (Map<String, Object> e : entities) {
-            String name = Data.s(e, "name", "");
-            String table = Data.s(e, "table", "");
-            String worst = worst(model, name, table);
-            GraphNode n = new GraphNode("e:" + name, Data.simple(name), 0, y, BOX_W, BOX_H);
-            n.setStyleKey(worst);
-            n.setDescription(Data.maps(e, "fields").size() + " fields, " + Data.maps(e, "relations").size() + " relations");
-            n.setTooltip(name);
-            n.setUserData(new String[]{"entity", name});
-            n.setPinned(true);
-            g.addNode(n);
-            String tid = "t:" + Data.asciiLower(table);
-            if (g.getNode(tid) == null) {
-                GraphNode t = new GraphNode(tid, table, BOX_W * 2, y, BOX_W, BOX_H);
-                Map<String, Object> ts = tableIn(schema, table);
-                t.setStyleKey(ts == null ? "ERROR" : "table");
-                t.setDescription(ts == null ? "missing" : Data.maps(ts, "columns").size() + " columns");
-                t.setUserData(new String[]{"table", table});
-                t.setPinned(true);
-                g.addNode(t);
-            }
-            GraphEdge link = new GraphEdge("map:" + name, n.getId(), tid);
-            link.setStyleKey(worst);
-            link.setTargetArrow(GraphEdge.ARROW_FILLED);
-            g.addEdge(link);
-            y += BOX_H + 48;
-        }
-        if (entities.isEmpty()) {
-            return new SpanLabel("The project has no @Entity classes, or they are not compiled yet.");
-        }
-        return page(header("ORM mapping", "Each entity on the left and the table it maps to on the right. The colour is the worst finding; "
-                + "double-click a card to open it. Relations between tables are in the schema diagram."), graph(app, g));
-    }
-
     /// The tables and their foreign keys, laid out in layers. `focus`, when given,
     /// narrows the diagram to that table and its neighbours.
     static Component er(final DbStudio app, Map<String, Object> model, String focus) {
@@ -355,7 +327,25 @@ final class Views {
         }
         DefaultGraphModel g = new DefaultGraphModel();
         List<String> keep = null;
-        if (focus != null && focus.length() > 0) {
+        boolean all = "*".equals(focus);
+        boolean overview = !all && (focus == null || focus.length() == 0) && tables.size() > 24;
+        if (overview) {
+            // A hundred tables at once is unreadable: start from those with findings and
+            // what they reference, at most 24; "All tables" and a search show the rest.
+            keep = new ArrayList<String>();
+            for (Map<String, Object> t : tables) {
+                String name = Data.s(t, "name", "");
+                if (!"OK".equals(worst(model, null, name)) && keep.size() < 24) {
+                    keep.add(Data.asciiLower(name));
+                }
+            }
+            for (int k = 0; k < tables.size() && keep.size() < 24; k++) {
+                String name = Data.asciiLower(Data.s(tables.get(k), "name", ""));
+                if (!keep.contains(name)) {
+                    keep.add(name);
+                }
+            }
+        } else if (!all && focus != null && focus.length() > 0) {
             keep = new ArrayList<String>();
             keep.add(Data.asciiLower(focus));
             for (Map<String, Object> t : tables) {
@@ -381,16 +371,32 @@ final class Views {
                 fkCols.addAll(Data.strings(fk, "columns"));
             }
             List<Map<String, Object>> columns = Data.maps(t, "columns");
-            String[] card = new String[columns.size() + 2];
+            // Keys first, then the rest, at most twelve rows: a wide table is a card, not a wall.
+            List<String> rowsOut = new ArrayList<String>();
+            for (int pass = 0; pass < 2; pass++) {
+                for (Map<String, Object> col : columns) {
+                    String cn = Data.s(col, "name", "");
+                    boolean key = pk.contains(cn) || fkCols.contains(cn);
+                    if (key == (pass == 0)) {
+                        rowsOut.add((pk.contains(cn) ? "P" : fkCols.contains(cn) ? "F" : " ") + "|" + cn + "|"
+                                + Data.s(col, "type", ""));
+                    }
+                }
+            }
+            int cap = 12;
+            if (rowsOut.size() > cap) {
+                int more = rowsOut.size() - (cap - 1);
+                rowsOut = new ArrayList<String>(rowsOut.subList(0, cap - 1));
+                rowsOut.add(" |+" + more + " more columns|");
+            }
+            String[] card = new String[rowsOut.size() + 2];
             card[0] = "table";
             card[1] = name;
-            for (int k = 0; k < columns.size(); k++) {
-                String cn = Data.s(columns.get(k), "name", "");
-                card[k + 2] = (pk.contains(cn) ? "P" : fkCols.contains(cn) ? "F" : " ") + "|" + cn + "|"
-                        + Data.s(columns.get(k), "type", "");
+            for (int k = 0; k < rowsOut.size(); k++) {
+                card[k + 2] = rowsOut.get(k);
             }
             GraphNode n = new GraphNode("t:" + Data.asciiLower(name), name, 0, 0, BOX_W,
-                    TableCardRenderer.HEADER + Math.max(1, columns.size()) * TableCardRenderer.ROW + 6);
+                    TableCardRenderer.HEADER + Math.max(1, rowsOut.size()) * TableCardRenderer.ROW + 6);
             n.setStyleKey(worst(model, null, name));
             n.setTooltip(name + ": " + columns.size() + " columns");
             n.setUserData(card);
@@ -412,12 +418,115 @@ final class Views {
         LayeredArrangement a = new LayeredArrangement();
         a.setDirection(LayeredArrangement.LEFT_TO_RIGHT);
         a.arrange(g).apply(g);
+        gridIsolated(g);
         Map<String, Object> s = schema;
         String what = "compared".equals(Data.s(s, "source", "")) || "database".equals(Data.s(s, "source", ""))
                 ? "The " + Data.s(s, "engine", "") + " database" : "The tables the ORM plans on " + Data.s(s, "engine", "");
-        return page(header(keep == null ? "Schema diagram" : "Schema diagram: " + focus, what
-                + ", with foreign keys as arrows. The colour of a card is its worst finding; double-click opens it."),
-                graph(app, g));
+        final NodeGraph graph = graph(app, g);
+        graph.setZoomRange(0.15f, 4f);
+        Button in = tool("+", false);
+        in.addActionListener(e -> graph.zoomAt(1.25f, graph.getAbsoluteX() + graph.getWidth() / 2,
+                graph.getAbsoluteY() + graph.getHeight() / 2));
+        Button out = tool("\u2212", false);
+        out.addActionListener(e -> graph.zoomAt(0.8f, graph.getAbsoluteX() + graph.getWidth() / 2,
+                graph.getAbsoluteY() + graph.getHeight() / 2));
+        Button fit = tool("Fit", false);
+        fit.addActionListener(e -> graph.fitToView());
+        Button allTables = tool(all ? "Overview" : "All " + tables.size() + " tables", all);
+        allTables.addActionListener(e -> app.go("er", all ? "" : "*"));
+        final com.codename1.ui.TextField find = new com.codename1.ui.TextField("", "Find table", 14,
+                com.codename1.ui.TextField.ANY);
+        find.setUIID("StudioFilter");
+        find.setDoneListener(e -> {
+            String q = Data.asciiLower(find.getText().trim());
+            for (Map<String, Object> t : tables) {
+                String name = Data.s(t, "name", "");
+                if (q.length() > 0 && Data.asciiLower(name).indexOf(q) >= 0) {
+                    app.go("er", name);
+                    return;
+                }
+            }
+        });
+        String title = all ? "Schema diagram: all tables" : overview ? "Schema diagram: " + keep.size() + " of "
+                + tables.size() + " tables" : keep == null ? "Schema diagram" : "Schema diagram: " + focus;
+        return page(header(title, what + ", with foreign keys as arrows. The color of a card is its worst finding; "
+                + "drag to pan, Ctrl or Cmd with the wheel to zoom, double-click a card to open the table.",
+                find, out, in, fit, allTables), graph);
+    }
+
+    /// Packs the diagram: the layered layout places each group of tables joined by
+    /// foreign keys well, but leaves the groups far apart and stacks every unconnected
+    /// table in one column, which fitting shrinks to dots. Each group keeps its own
+    /// layout and is moved, as a block, into rows about as wide as the whole is tall.
+    static void gridIsolated(DefaultGraphModel g) {
+        List<GraphNode> nodes = g.getNodes();
+        java.util.Map<String, String> parent = new java.util.HashMap<String, String>();
+        for (GraphNode n : nodes) {
+            parent.put(n.getId(), n.getId());
+        }
+        for (GraphEdge e : g.getEdges()) {
+            String a = root(parent, e.getSourceId());
+            String b = root(parent, e.getTargetId());
+            if (a != null && b != null && !a.equals(b)) {
+                parent.put(a, b);
+            }
+        }
+        java.util.Map<String, List<GraphNode>> groups = new java.util.LinkedHashMap<String, List<GraphNode>>();
+        for (GraphNode n : nodes) {
+            String r = root(parent, n.getId());
+            List<GraphNode> list = groups.get(r);
+            if (list == null) {
+                list = new ArrayList<GraphNode>();
+                groups.put(r, list);
+            }
+            list.add(n);
+        }
+        // Largest groups first, so the connected part of the schema leads.
+        List<List<GraphNode>> ordered = new ArrayList<List<GraphNode>>(groups.values());
+        java.util.Collections.sort(ordered, (x, y) -> y.size() - x.size());
+        double area = 0;
+        double widest = 0;
+        List<double[]> boxes = new ArrayList<double[]>();
+        for (List<GraphNode> group : ordered) {
+            double x0 = Double.MAX_VALUE;
+            double y0 = Double.MAX_VALUE;
+            double x1 = -Double.MAX_VALUE;
+            double y1 = -Double.MAX_VALUE;
+            for (GraphNode n : group) {
+                x0 = Math.min(x0, n.getX());
+                y0 = Math.min(y0, n.getY());
+                x1 = Math.max(x1, n.getX() + n.getWidth());
+                y1 = Math.max(y1, n.getY() + n.getHeight());
+            }
+            boxes.add(new double[]{x0, y0, x1 - x0, y1 - y0});
+            area += (x1 - x0 + 40) * (y1 - y0 + 40);
+            widest = Math.max(widest, x1 - x0);
+        }
+        double rowWidth = Math.max(widest, Math.sqrt(area) * 1.6);
+        double x = 0;
+        double y = 0;
+        double rowHeight = 0;
+        for (int k = 0; k < ordered.size(); k++) {
+            double[] box = boxes.get(k);
+            if (x > 0 && x + box[2] > rowWidth) {
+                x = 0;
+                y += rowHeight + 40;
+                rowHeight = 0;
+            }
+            for (GraphNode n : ordered.get(k)) {
+                n.setPosition(n.getX() - box[0] + x, n.getY() - box[1] + y);
+            }
+            x += box[2] + 40;
+            rowHeight = Math.max(rowHeight, box[3]);
+        }
+    }
+
+    private static String root(java.util.Map<String, String> parent, String id) {
+        String r = id;
+        while (r != null && !r.equals(parent.get(r))) {
+            r = parent.get(r);
+        }
+        return r;
     }
 
     /// A view's header: title, an optional subtitle under it, and tools on the right.
@@ -591,69 +700,6 @@ final class Views {
             }
         }
         return best;
-    }
-
-    static Component entity(final DbStudio app, Map<String, Object> model, String name) {
-        Map<String, Object> e = null;
-        for (Map<String, Object> x : Data.maps(model, "entities")) {
-            if (Data.s(x, "name", "").equals(name) || Data.simple(Data.s(x, "name", "")).equals(name)) {
-                e = x;
-            }
-        }
-        if (e == null) {
-            return new SpanLabel("No entity " + name);
-        }
-        final String full = Data.s(e, "name", "");
-        final String table = Data.s(e, "table", "");
-        Container c = body();
-        Button t = tool("Table " + table, false);
-        t.addActionListener(ev -> app.go("table", table));
-        Container entityHeader = header(Data.simple(full), full + ". Maps to table " + table
-                + ", key generation: " + Data.s(e, "generation", "") + ".", t);
-        List<Map<String, Object>> fields = Data.maps(e, "fields");
-        Object[][] data = new Object[fields.size()][];
-        for (int k = 0; k < fields.size(); k++) {
-            Map<String, Object> f = fields.get(k);
-            data[k] = new Object[]{Data.s(f, "field", ""), Data.s(f, "column", ""), Data.s(f, "javaType", ""),
-                Data.s(f, "explicitType", ""), flags(f)};
-        }
-        c.add(heading("Fields"));
-        c.add(plainTable(new DefaultTableModel(new String[]{"Field", "Column", "Java type", "SQL type", "Flags"}, data)));
-        List<Map<String, Object>> rels = Data.maps(e, "relations");
-        if (!rels.isEmpty()) {
-            c.add(heading("Relations"));
-            Object[][] rd = new Object[rels.size()][];
-            for (int k = 0; k < rels.size(); k++) {
-                Map<String, Object> r = rels.get(k);
-                rd[k] = new Object[]{Data.s(r, "field", ""), Data.s(r, "kind", ""), Data.simple(Data.s(r, "target", "")),
-                    Data.s(r, "mappedBy", ""), Data.b(r, "lazy") ? "lazy" : "eager",
-                    Data.s(r, "mappedBy", "").length() > 0 ? "" : Data.s(r, "joinTable", "")};
-            }
-            c.add(plainTable(new DefaultTableModel(new String[]{"Field", "Kind", "Target", "Mapped by", "Fetch", "Join table"}, rd)));
-        }
-        c.add(heading("Findings"));
-        int n = 0;
-        for (Map<String, Object> f : Data.maps(model, "findings")) {
-            if (about(f, full, table)) {
-                c.add(findingRow(app, f));
-                n++;
-            }
-        }
-        if (n == 0) {
-            c.add(new Label("None", "StudioSubtle"));
-        }
-        return page(entityHeader, c);
-    }
-
-    private static String flags(Map<String, Object> f) {
-        StringBuilder b = new StringBuilder();
-        String[] keys = {"id", "generated", "version", "unique", "nullable"};
-        for (String k : keys) {
-            if (Data.b(f, k)) {
-                b.append(b.length() == 0 ? "" : ", ").append(k);
-            }
-        }
-        return b.toString();
     }
 
     static Component table(final DbStudio app, Map<String, Object> model, final String name, ModelService service) {

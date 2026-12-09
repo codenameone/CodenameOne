@@ -26,6 +26,7 @@ import com.codename1.maven.processors.OrmMappingSnapshot;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /// One analysis: the project's mapping, the schema it is checked against, the
 /// tables the ORM would create on each target engine, and the findings. This
@@ -134,8 +135,9 @@ public final class DbModel {
         w.endObject();
         w.name("entities").beginArray();
         if (project.mapping != null) {
+            Map<Engine, Schema> plans = plans();
             for (OrmMappingSnapshot.Entity e : project.mapping.getEntities()) {
-                writeEntity(w, e);
+                writeEntity(w, e, plans);
             }
         }
         w.endArray();
@@ -178,7 +180,7 @@ public final class DbModel {
         for (OrmMappingSnapshot.Entity e : project.mapping.getEntities()) {
             if (e.binaryName.equals(name) || e.binaryName.endsWith("." + name)) {
                 StringBuilder sb = new StringBuilder();
-                writeEntity(new Json.Writer(sb), e);
+                writeEntity(new Json.Writer(sb), e, plans());
                 return sb.toString();
             }
         }
@@ -197,25 +199,84 @@ public final class DbModel {
         return sb.toString();
     }
 
-    private static void writeEntity(Json.Writer w, OrmMappingSnapshot.Entity e) {
+    private Map<Engine, Schema> plans() {
+        Map<Engine, Schema> out = new java.util.LinkedHashMap<Engine, Schema>();
+        for (Engine e : engines) {
+            out.put(e, PlannedSchema.plan(project.mapping, e));
+        }
+        return out;
+    }
+
+    /// One entity and how each of its fields is stored: the column, the SQL type the ORM
+    /// plans for it on every engine, and the type the compared schema really has (or
+    /// `missing`). A relation says what it becomes: a key column pointing at the target's
+    /// key, a join or element table with its columns, or nothing on this side (`mappedBy`).
+    private void writeEntity(Json.Writer w, OrmMappingSnapshot.Entity e, Map<Engine, Schema> plans) {
+        boolean generated = false;
+        for (OrmMappingSnapshot.Field f : e.fields) {
+            generated |= f.id && f.autoIncrement;
+        }
+        Schema.Table real = actual == null ? null : actual.table(e.tableName);
         w.beginObject().name("name").value(e.binaryName).name("table").value(e.tableName)
                 .name("parent").value(e.parent).name("hierarchyRoot").value(e.hierarchyRoot)
                 .name("discriminator").value(e.discriminatorValue).name("record").value(e.record)
-                .name("generation").value(e.generation == 1 ? "uuid" : e.generation == 2 ? "sequence"
-                        : e.generation == 3 ? "table" : "identity").name("fields").beginArray();
+                .name("tableExists").value(actual == null ? null : real == null ? "no" : "yes")
+                .name("generation").value(!generated ? "assigned" : e.generation == 1 ? "uuid" : e.generation == 2
+                        ? "sequence" : e.generation == 3 ? "table" : "identity").name("fields").beginArray();
         for (OrmMappingSnapshot.Field f : e.fields) {
             w.beginObject().name("field").value(f.fieldName).name("column").value(f.columnName)
                     .name("javaType").value(f.javaType).name("kind").value(f.kind)
                     .name("explicitType").value(f.explicitSqlType).name("nullable").value(f.nullable)
                     .name("id").value(f.id).name("generated").value(f.autoIncrement).name("version").value(f.version)
-                    .name("unique").value(f.unique).name("relation").value(f.relationField).endObject();
+                    .name("unique").value(f.unique).name("relation").value(f.relationField)
+                    .name("collation").value(f.collation).name("types").beginObject();
+            for (Map.Entry<Engine, Schema> plan : plans.entrySet()) {
+                Schema.Table t = plan.getValue().table(e.tableName);
+                Schema.Column c = t == null ? null : t.column(f.columnName);
+                w.name(plan.getKey().key).value(c == null ? null : c.type);
+            }
+            w.endObject();
+            if (actual != null) {
+                Schema.Column c = real == null ? null : real.column(f.columnName);
+                w.name("actualType").value(c == null ? "missing" : c.type)
+                        .name("actualNullable").value(c != null && c.nullable);
+            }
+            w.endObject();
         }
         w.endArray().name("relations").beginArray();
+        Schema first = plans.isEmpty() ? null : plans.values().iterator().next();
         for (OrmMappingSnapshot.Relation r : e.relations) {
             w.beginObject().name("field").value(r.field).name("kind").value(r.kind).name("target").value(r.target)
                     .name("mappedBy").value(r.mappedBy).name("joinTable").value(r.many ? r.joinTable : null)
                     .name("lazy").value(r.lazy).name("nullable").value(r.nullable).name("cascade").value(r.cascade)
-                    .name("orderBy").value(r.orderBy).name("orderColumn").value(r.orderColumn).endObject();
+                    .name("orderBy").value(r.orderBy).name("orderColumn").value(r.orderColumn);
+            OrmMappingSnapshot.Entity target = null;
+            for (OrmMappingSnapshot.Entity x : project.mapping.getEntities()) {
+                if (x.binaryName.equals(r.target)) {
+                    target = x;
+                }
+            }
+            w.name("targetTable").value(target == null ? null : target.tableName);
+            // The columns this side stores: the key columns of a to-one, or nothing.
+            w.name("columns").beginArray();
+            for (OrmMappingSnapshot.Field f : e.fields) {
+                if (r.field.equals(f.relationField)) {
+                    w.value(f.columnName);
+                }
+            }
+            w.endArray().name("targetColumns").beginArray();
+            if (target != null) {
+                for (String k : PlannedSchema.keyColumns(target)) {
+                    w.value(k);
+                }
+            }
+            w.endArray();
+            Schema.Table join = r.many && r.joinTable != null && first != null ? first.table(r.joinTable) : null;
+            if (join != null) {
+                w.name("joinColumns");
+                writeTable(w, join);
+            }
+            w.endObject();
         }
         w.endArray().name("indexes").beginArray();
         for (OrmMappingSnapshot.Index ix : e.indexes) {

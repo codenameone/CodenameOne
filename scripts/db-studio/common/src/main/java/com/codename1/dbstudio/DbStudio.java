@@ -25,7 +25,11 @@ package com.codename1.dbstudio;
 import com.codename1.components.SpanLabel;
 import com.codename1.io.Log;
 import com.codename1.system.Lifecycle;
+import com.codename1.io.Preferences;
 import com.codename1.ui.Button;
+import com.codename1.ui.Command;
+import com.codename1.ui.Font;
+import com.codename1.ui.plaf.Style;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
@@ -67,6 +71,10 @@ public class DbStudio extends Lifecycle {
     private String note;
     private int shown;
     private Component current;
+    /// The databases the application's configuration names, from the `datasources` answer.
+    private Map<String, Object> datasources;
+    /// The text size the View menu sets, 1 for the theme's own.
+    private float fontScale = Preferences.get("dbstudio.fontScale", 1f);
 
     public static void setService(ModelService s) {
         service = s;
@@ -107,6 +115,7 @@ public class DbStudio extends Lifecycle {
         form.add(BorderLayout.WEST, sidebar);
         form.add(BorderLayout.CENTER, main);
         form.add(BorderLayout.SOUTH, south);
+        installMenus();
         setCenter(new Label("Analysing " + (service == null ? "nothing" : service.getRoot()) + "...", "StudioSubtle"));
         form.show();
         if (service != null) {
@@ -169,6 +178,7 @@ public class DbStudio extends Lifecycle {
         }
         final Map<String, Object> answer = Data.parse(service.ask("model"));
         final String failure = Data.error(answer);
+        final Map<String, Object> sources = Data.parse(service.ask("datasources"));
         CN.callSeriallyAndWait(new Runnable() {
             @Override
             public void run() {
@@ -178,6 +188,7 @@ public class DbStudio extends Lifecycle {
                     loadFailure = null;
                     model = answer;
                 }
+                datasources = Data.error(sources) == null ? sources : null;
                 rebuildSidebar();
             }
         });
@@ -205,13 +216,13 @@ public class DbStudio extends Lifecycle {
         } else if ("summary".equals(v)) {
             c = Views.summary(this, model);
         } else if ("mapping".equals(v)) {
-            c = Views.mapping(this, model);
+            c = MappingView.show(this, model, target);
         } else if ("er".equals(v)) {
             c = Views.er(this, model, target);
         } else if ("findings".equals(v)) {
             c = Views.findings(this, model, target);
         } else if ("entity".equals(v)) {
-            c = Views.entity(this, model, target);
+            c = MappingView.show(this, model, target);
         } else if ("table".equals(v)) {
             c = Views.table(this, model, target, service);
         } else if ("sql".equals(v)) {
@@ -235,7 +246,172 @@ public class DbStudio extends Lifecycle {
         current = c;
         center.add(BorderLayout.CENTER, c);
         if (form != null) {
+            applyFontScale(form);
             form.revalidate();
+        }
+    }
+
+    // ------------------------------------------------------------------ connections
+
+    /// Switches the studio to another of the application's databases, or to none, and
+    /// re-analyses against it; off the EDT, since connecting can take seconds.
+    void connectAsync(final String id) {
+        status.setText("Connecting to " + id + "...");
+        Display.getInstance().startThread(new Runnable() {
+            @Override
+            public void run() {
+                final String answer = service.ask("connect " + id);
+                final String failure = Data.error(Data.parse(answer));
+                if (failure != null) {
+                    CN.callSerially(new Runnable() {
+                        @Override
+                        public void run() {
+                            status.setText(failure);
+                            com.codename1.ui.Dialog.show("Could not connect", failure, "OK", null);
+                        }
+                    });
+                    return;
+                }
+                reload(false);
+                final String v = "loading".equals(view) ? "summary" : view;
+                final String t = target;
+                CN.callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        build(v, t);
+                    }
+                });
+            }
+        }, "dbstudio-connect").start();
+    }
+
+    Map<String, Object> getDatasources() {
+        return datasources;
+    }
+
+    // ------------------------------------------------------------------ menus and zoom
+
+    /// The window's menu bar: File, View (the views and text size) and Database (the
+    /// application's databases). Installed where the window has a native menu bar.
+    private void installMenus() {
+        if (!CN.isDesktop() || form.getToolbar() == null) {
+            return;
+        }
+        com.codename1.ui.Toolbar tb = form.getToolbar();
+        Command reload = Command.create("Reload Project", null, e -> reloadAsync(true));
+        reload.setDesktopMenu(Command.DESKTOP_MENU_FILE);
+        reload.setDesktopShortcut('r');
+        tb.addCommandToSideMenu(reload);
+        tb.addCommandToSideMenu(Command.createDesktopRole(Command.DESKTOP_ROLE_QUIT,
+                e -> Display.getInstance().exitApplication()));
+        for (int k = 0; k < VIEWS.length; k++) {
+            final String v = VIEWS[k];
+            Command go = Command.create(VIEW_TITLES[k], null, e -> go(v, ""));
+            go.setDesktopMenu(Command.DESKTOP_MENU_VIEW);
+            go.setDesktopShortcut((char) ('1' + k));
+            tb.addCommandToSideMenu(go);
+        }
+        tb.addCommandToSideMenu(Command.createDesktopSeparator(Command.DESKTOP_MENU_VIEW));
+        Command bigger = Command.create("Zoom In", null, e -> zoomFonts(fontScale * 1.15f));
+        bigger.setDesktopMenu(Command.DESKTOP_MENU_VIEW);
+        bigger.setDesktopShortcut('=');
+        tb.addCommandToSideMenu(bigger);
+        Command smaller = Command.create("Zoom Out", null, e -> zoomFonts(fontScale / 1.15f));
+        smaller.setDesktopMenu(Command.DESKTOP_MENU_VIEW);
+        smaller.setDesktopShortcut('-');
+        tb.addCommandToSideMenu(smaller);
+        Command actual = Command.create("Actual Size", null, e -> zoomFonts(1f));
+        actual.setDesktopMenu(Command.DESKTOP_MENU_VIEW);
+        actual.setDesktopShortcut('0');
+        tb.addCommandToSideMenu(actual);
+        tb.addCommandToSideMenu(Command.createDesktopRole(Command.DESKTOP_ROLE_FULL_SCREEN, e -> {
+            Display d = Display.getInstance();
+            if (d.isInFullScreenMode()) {
+                d.exitFullScreen();
+            } else {
+                d.requestFullScreen();
+            }
+        }));
+        Command chooser = Command.create("Switch Database...", null, e -> chooseDatabase());
+        chooser.setDesktopMenu("Database");
+        chooser.setDesktopShortcut('d');
+        tb.addCommandToSideMenu(chooser);
+        Command disconnect = Command.create("Disconnect", null, e -> connectAsync("none"));
+        disconnect.setDesktopMenu("Database");
+        tb.addCommandToSideMenu(disconnect);
+        Command console = Command.create("SQL Console", null, e -> go("sql", ""));
+        console.setDesktopMenu("Database");
+        console.setDesktopShortcut('e');
+        tb.addCommandToSideMenu(console);
+    }
+
+    /// The databases the application uses, each a button that connects to it.
+    void chooseDatabase() {
+        com.codename1.ui.Dialog d = new com.codename1.ui.Dialog("Databases", BoxLayout.y());
+        List<Map<String, Object>> sources = Data.maps(datasources, "sources");
+        String on = Data.s(datasources, "connected", "");
+        if (sources.isEmpty()) {
+            d.add(new SpanLabel("The project configures no database: no cn1.datasource.url or "
+                    + "spring.datasource.url in application.properties, and no simulator database."));
+        }
+        for (Map<String, Object> src : sources) {
+            final String id = Data.s(src, "id", "");
+            String problem = Data.s(src, "problem", "");
+            com.codename1.components.SpanButton b = new com.codename1.components.SpanButton(
+                    (id.equals(on) ? "\u2713 " : "") + id + "\n" + Data.s(src, "url", "")
+                    + (problem.length() > 0 ? "\n" + problem : ""));
+            b.setTextUIID(id.equals(on) ? "StudioNavOn" : "StudioNav");
+            b.addActionListener(e -> {
+                d.dispose();
+                connectAsync(id);
+            });
+            d.add(b);
+        }
+        Button close = new Button("Cancel");
+        close.setUIID("StudioTool");
+        close.addActionListener(e -> d.dispose());
+        d.add(close);
+        d.show();
+    }
+
+    void zoomFonts(float scale) {
+        fontScale = Math.max(0.6f, Math.min(2.5f, scale));
+        Preferences.set("dbstudio.fontScale", fontScale);
+        if (form != null) {
+            applyFontScale(form);
+            form.revalidate();
+            form.repaint();
+        }
+    }
+
+    float getFontScale() {
+        return fontScale;
+    }
+
+    /// Scales every font under `root` from the size the theme gave it, which each
+    /// component remembers the first time, so zooming twice never compounds.
+    private void applyFontScale(Component root) {
+        Style[] styles = {root.getUnselectedStyle(), root.getSelectedStyle(), root.getPressedStyle(),
+            root.getDisabledStyle()};
+        for (int k = 0; k < styles.length; k++) {
+            String key = "dbstudio.font" + k;
+            Font base = (Font) root.getClientProperty(key);
+            if (base == null) {
+                base = styles[k].getFont();
+                if (base == null) {
+                    continue;
+                }
+                root.putClientProperty(key, base);
+            }
+            if (base.isTTFNativeFont()) {
+                styles[k].setFont(fontScale == 1f ? base : base.derive(base.getPixelSize() * fontScale, base.getStyle()));
+            }
+        }
+        if (root instanceof Container) {
+            Container c = (Container) root;
+            for (int i = 0; i < c.getComponentCount(); i++) {
+                applyFontScale(c.getComponentAt(i));
+            }
         }
     }
 
@@ -291,13 +467,26 @@ public class DbStudio extends Lifecycle {
         for (int k = 0; k < VIEWS.length; k++) {
             sidebar.add(nav(VIEW_TITLES[k], VIEWS[k], ""));
         }
-        List<Map<String, Object>> entities = Data.maps(model, "entities");
-        if (!entities.isEmpty()) {
-            sidebar.add(new Label("ENTITIES", "StudioSection"));
-            for (Map<String, Object> e : entities) {
-                String name = Data.s(e, "name", "");
-                sidebar.add(nav(Data.simple(name), "entity", name));
+        sidebar.add(new Label("DATABASE", "StudioSection"));
+        String on = Data.s(datasources, "connected", "");
+        List<Map<String, Object>> sources = Data.maps(datasources, "sources");
+        for (Map<String, Object> src : sources) {
+            final String id = Data.s(src, "id", "");
+            Button b = new Button(id);
+            b.setUIID(id.equals(on) ? "StudioNavOn" : "StudioNav");
+            String problem = Data.s(src, "problem", "");
+            if (problem.length() > 0 && !id.equals(on)) {
+                b.getAllStyles().setFgColor(Views.NEUTRAL);
             }
+            b.addActionListener(e -> connectAsync(id));
+            sidebar.add(b);
+        }
+        if (on.length() == 0) {
+            Label none = new Label(sources.isEmpty() ? "None configured" : "Not connected", "StudioSubtle");
+            none.getAllStyles().setPaddingLeft(Display.getInstance().convertToPixels(3.6f));
+            sidebar.add(none);
+        } else if ("url".equals(on)) {
+            sidebar.add(nav("Command-line URL", "sql", ""));
         }
         List<String> tables = tableNames();
         if (!tables.isEmpty()) {

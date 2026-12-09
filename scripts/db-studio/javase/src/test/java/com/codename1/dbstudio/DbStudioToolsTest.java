@@ -109,11 +109,12 @@ class DbStudioToolsTest {
 
     @Test
     void eachViewShowsWhatItNames() throws Exception {
-        call("db_show", "{\"view\":\"mapping\",\"note\":\"Entities and their tables\"}");
-        NodeGraph mapping = find(center(), NodeGraph.class);
-        assertNotNull(mapping, "the mapping view is a diagram");
-        assertEquals("ERROR", mapping.getModel().getNode("e:shop.Purchase").getStyleKey(), "Purchase lacks a column");
-        assertNotNull(mapping.getModel().getNode("t:purchase"), "its table is beside it");
+        call("db_show", "{\"view\":\"mapping\",\"target\":\"shop.Purchase\",\"note\":\"Entities and their tables\"}");
+        boolean missing = false;
+        for (MappingView.Connector line : findAll(center(), MappingView.Connector.class)) {
+            missing |= line.getColor() == Views.ERROR;
+        }
+        assertTrue(missing, "Purchase.note has no column in the database, and its line says so");
         assertEquals("Entities and their tables", call("db_state", "{}").get("note"));
         shot("mapping");
 
@@ -130,7 +131,7 @@ class DbStudioToolsTest {
 
         Map<String, Object> s = call("db_show", "{\"view\":\"entity\",\"target\":\"shop.Customer\"}");
         assertEquals("entity", s.get("view"));
-        assertNotNull(find(center(), Table.class), "an entity lists its fields");
+        assertNotNull(find(center(), MappingView.Connector.class), "an entity maps its fields to columns");
         shot("entity");
 
         assertTrue(Data.error(call("db_show", "{\"view\":\"nope\"}")) != null);
@@ -174,6 +175,19 @@ class DbStudioToolsTest {
         final Component[] c = new Component[1];
         Display.getInstance().callSeriallyAndWait(() -> c[0] = app.getCurrentCenter());
         return c[0];
+    }
+
+    private static <T> java.util.List<T> findAll(Component c, Class<T> type) {
+        java.util.List<T> out = new java.util.ArrayList<T>();
+        if (type.isInstance(c)) {
+            out.add(type.cast(c));
+        }
+        if (c instanceof Container) {
+            for (int i = 0; i < ((Container) c).getComponentCount(); i++) {
+                out.addAll(findAll(((Container) c).getComponentAt(i), type));
+            }
+        }
+        return out;
     }
 
     private static <T> T find(Component c, Class<T> type) {

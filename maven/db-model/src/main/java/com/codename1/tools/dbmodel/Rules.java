@@ -572,7 +572,7 @@ final class Rules {
         if (t.contains("CHAR") || t.contains("TEXT") || t.contains("CLOB") || t.contains("STRING")) {
             return "text";
         }
-        if (t.contains("BOOL") || t.equals("BIT")) {
+        if (t.contains("BOOL") || t.equals("BIT") || t.equals("BIT(1)")) {
             return "boolean";
         }
         if (t.contains("DATE") || t.contains("TIME")) {

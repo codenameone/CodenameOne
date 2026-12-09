@@ -121,12 +121,34 @@ public class OpenDbStudioMojo extends AbstractCN1Mojo {
         }
         List<File> classpath = new ArrayList<File>(resolveDesktopTool(TOOL, dbStudioVersion(),
                 "To work on DB Studio itself, build scripts/db-studio with -Pexecutable-jar."));
-        String[] driver = DbStudioSupport.driverFor(url);
-        if (driver != null) {
-            for (File f : resolveTransitively(driver[0], driver[1], driver[2])) {
-                if (!classpath.contains(f)) {
-                    classpath.add(f);
+        // The driver of every database the studio may connect to: the one given, and those
+        // the application's own configuration names, which the studio opens on its own.
+        List<String> urls = new ArrayList<String>();
+        if (url != null) {
+            urls.add(url);
+        }
+        for (DbDatasources.Source s : DbDatasources.discover(project.getBasedir())) {
+            getLog().info("Database " + s.id + ": " + s.jdbcUrl + (s.unsupported == null ? "" : " (" + s.unsupported + ")"));
+            urls.add(s.jdbcUrl);
+        }
+        List<String> resolved = new ArrayList<String>();
+        for (String u : urls) {
+            String[] driver = DbStudioSupport.driverFor(u);
+            if (driver == null || resolved.contains(driver[1])) {
+                continue;
+            }
+            resolved.add(driver[1]);
+            try {
+                for (File f : resolveTransitively(driver[0], driver[1], driver[2])) {
+                    if (!classpath.contains(f)) {
+                        classpath.add(f);
+                    }
                 }
+            } catch (org.apache.maven.plugin.MojoFailureException | RuntimeException e) {
+                if (u.equals(url)) {
+                    throw e;
+                }
+                getLog().warn("Could not resolve the " + driver[1] + " driver; " + u + " will not open: " + e.getMessage());
             }
         }
         getLog().info("Launching Codename One DB Studio on " + project.getBasedir()

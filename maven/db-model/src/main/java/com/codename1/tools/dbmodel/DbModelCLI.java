@@ -183,7 +183,7 @@ public final class DbModelCLI {
 
     static DbModel analyze(Options o) throws IOException, SQLException {
         ProjectReader project = ProjectReader.read(o.classes, o.classpath, o.project, o.flavour);
-        List<Engine> engines = Engine.parse(o.dialects);
+        List<Engine> engines = o.dialects != null ? Engine.parse(o.dialects) : targets(project, o.url);
         String compare = o.compare != null ? o.compare : o.url != null ? "database"
                 : project.migrations.isEmpty() ? "none" : "migrations";
         List<String> problems = new ArrayList<String>();
@@ -202,6 +202,36 @@ public final class DbModelCLI {
             actualEngine = Engine.SQLITE;
         }
         return new DbModel(project, engines, actual, actualEngine, problems);
+    }
+
+    /// The engines a project targets when `--dialects` does not say: those its migration
+    /// folders are written for and that of the database it connects to. A MySQL folder
+    /// serves MariaDB too, as the backend reads it. With nothing to go by, every engine.
+    static List<Engine> targets(ProjectReader project, String url) {
+        java.util.Set<Engine> out = new java.util.LinkedHashSet<Engine>();
+        for (com.codename1.maven.processors.MigrationScript m : project.migrations) {
+            Engine e = m.getVendor() == null ? null : Engine.forKey(m.getVendor());
+            if (e != null) {
+                out.add(e);
+            }
+        }
+        if (url != null) {
+            out.add(Engine.forUrl(url));
+        }
+        if (out.contains(Engine.MYSQL) || out.contains(Engine.MARIADB)) {
+            out.add(Engine.MYSQL);
+            out.add(Engine.MARIADB);
+        }
+        if (out.isEmpty()) {
+            return Engine.parse(null);
+        }
+        List<Engine> ordered = new ArrayList<Engine>();
+        for (Engine e : Engine.values()) {
+            if (out.contains(e)) {
+                ordered.add(e);
+            }
+        }
+        return ordered;
     }
 
     /// A read-only connection. The engine enforces it, which is what stops a SELECT of a

@@ -403,6 +403,11 @@ NodeGraphEdgeLabel {
 }
 
 @media (prefers-color-scheme: dark) {
+    StudioMapListPane { background-color: var(--window-bg-color-dark); border-right: 1px solid var(--separator-color-dark); }
+    StudioMapList { background-color: var(--window-bg-color-dark); }
+    StudioMapBox { background-color: var(--card-bg-color-dark); border: 1px solid var(--separator-color-dark); }
+    StudioMapName { color: var(--text-color-dark); }
+    StudioMapType { color: var(--text-secondary-color-dark); }
     StudioPane, StudioSidebar, StudioStatusBar { background-color: var(--window-bg-color-dark); }
     StudioSidebar { border-right: 1px solid var(--separator-color-dark); }
     StudioStatusBar { border-top: 1px solid var(--separator-color-dark); }
@@ -423,4 +428,37 @@ NodeGraphEdgeLabel {
     NodeGraphNode, NodeGraphNodeSelected { background-color: var(--control-bg-color-dark); color: var(--text-color-dark); }
     NodeGraphGrid { color: var(--separator-color-dark); }
     StudioNote { background-color: #1D2A48; color: #DCE6FF; }
+}
+
+/* ORM mapping sheet: the entity list and a box per field and per column. */
+StudioMapListPane {
+    background-color: var(--window-bg-color);
+    border-right: 1px solid var(--separator-color);
+    padding: 1.5mm 0 0 0;
+}
+StudioMapList {
+    padding: 0 0 2mm 0;
+}
+StudioMapBox {
+    background-color: var(--card-bg-color);
+    border: 1px solid var(--separator-color);
+    border-radius: 1.2mm;
+    padding: 1mm 2mm 1mm 2mm;
+    margin: 0.6mm 0 0.6mm 0;
+}
+StudioMapName {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    font-size: 2.8mm;
+    color: var(--text-color);
+    padding: 0;
+    margin: 0;
+}
+StudioMapType {
+    cn1-derive: Label;
+    font-family: "native:MainRegular";
+    font-size: 2.4mm;
+    color: var(--text-secondary-color);
+    padding: 0;
+    margin: 0;
 }
