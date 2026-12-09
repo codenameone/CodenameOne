@@ -25,11 +25,18 @@ package com.codename1.components;
 import com.codename1.ai.ChatMessage;
 import com.codename1.ai.Role;
 import com.codename1.l10n.SimpleDateFormat;
+import com.codename1.messaging.Attachment;
 import com.codename1.messaging.ChatEntry;
 import com.codename1.messaging.DeliveryStatus;
 import com.codename1.messaging.Direction;
 import com.codename1.messaging.Reaction;
+import com.codename1.ui.Button;
+import com.codename1.ui.EncodedImage;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Image;
 import com.codename1.ui.Label;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
 
@@ -99,6 +106,8 @@ public class ChatBubble extends Container {
 
     private Label footer;
     private Container reactionsRow;
+    private Container attachmentsBox;
+    private Label quote;
 
     private void addEntryDecorations(ChatEntry e) {
         footer = new Label(footerText(e));
@@ -106,10 +115,104 @@ public class ChatBubble extends Container {
         reactionsRow = new Container(new FlowLayout());
         reactionsRow.setUIID("ChatBubbleReactions");
         fillReactions(e);
+        attachmentsBox = new Container(new BoxLayout(BoxLayout.Y_AXIS));
+        attachmentsBox.setUIID("ChatBubbleAttachments");
+        fillAttachments(e);
         Container south = new Container(new BoxLayout(BoxLayout.Y_AXIS));
+        south.add(attachmentsBox);
         south.add(reactionsRow);
         south.add(footer);
         add(BorderLayout.SOUTH, south);
+        quote = new Label();
+        quote.setUIID("ChatBubbleQuote");
+        quote.setHidden(true);
+        add(BorderLayout.NORTH, quote);
+        body.setHidden(e.getText().length() == 0 && !e.getAttachments().isEmpty());
+    }
+
+    /// Shows the entry this one replies to above its text, as `who: text`.
+    /// [ChatView] calls it with the quoted entry when it is in the view.
+    ///
+    /// #### Parameters
+    ///
+    /// - `who`: the quoted sender's name, or null
+    ///
+    /// - `text`: the quoted text, shortened by the caller; null hides the quote
+    public void setQuote(String who, String text) {
+        if (quote == null) {
+            return;
+        }
+        if (text == null) {
+            quote.setHidden(true);
+            return;
+        }
+        quote.setText(who == null || who.length() == 0 ? text : who + ": " + text);
+        quote.setHidden(false);
+    }
+
+    private void fillAttachments(ChatEntry e) {
+        attachmentsBox.removeAll();
+        for (Attachment a : e.getAttachments()) {
+            attachmentsBox.add(createAttachment(a));
+        }
+        attachmentsBox.setHidden(e.getAttachments().isEmpty());
+    }
+
+    /// The component for one attachment: the picture for an image whose bytes
+    /// are at hand, else a button naming the file. Tapping either tells
+    /// [ChatView#addAttachmentListener(ActionListener)]. Override to render
+    /// other kinds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `a`: the attachment
+    ///
+    /// #### Returns
+    ///
+    /// the component
+    protected com.codename1.ui.Component createAttachment(Attachment a) {
+        Button b = new Button();
+        b.addActionListener(new AttachmentTap(this, a));
+        byte[] data = a.getData();
+        Image img = null;
+        if (a.isImage() && data != null) {
+            try {
+                img = EncodedImage.create(data);
+            } catch (RuntimeException err) {
+                img = null;
+            }
+        }
+        if (img != null) {
+            int max = Display.getInstance().getDisplayWidth() * 3 / 5;
+            if (img.getWidth() > max) {
+                img = img.scaledWidth(max);
+            }
+            b.setIcon(img);
+            b.setUIID("ChatAttachmentImage");
+        } else {
+            b.setText(a.getName() == null ? "file" : a.getName());
+            b.setUIID("ChatAttachment");
+            FontImage.setMaterialIcon(b, FontImage.MATERIAL_ATTACH_FILE);
+        }
+        return b;
+    }
+
+    /// Hands a tapped attachment to the owning view.
+    private static final class AttachmentTap implements ActionListener {
+        private final ChatBubble bubble;
+        private final Attachment attachment;
+
+        AttachmentTap(ChatBubble bubble, Attachment attachment) {
+            this.bubble = bubble;
+            this.attachment = attachment;
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+            if (bubble.owner != null) {
+                bubble.owner.attachmentTapped(bubble.message, attachment);
+            }
+        }
     }
 
     private void fillReactions(ChatEntry e) {
@@ -176,6 +279,9 @@ public class ChatBubble extends Container {
                 if (footer != null) {
                     footer.setText(footerText(entry));
                     fillReactions(entry);
+                    fillAttachments(entry);
+                    body.setHidden(entry.getText().length() == 0
+                            && !entry.getAttachments().isEmpty());
                 }
                 revalidateLater();
             }

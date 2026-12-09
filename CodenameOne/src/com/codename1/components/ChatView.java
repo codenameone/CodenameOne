@@ -26,19 +26,28 @@ import com.codename1.ai.ChatMessage;
 import com.codename1.ai.MessagePart;
 import com.codename1.ai.Role;
 import com.codename1.ai.TextPart;
+import com.codename1.l10n.SimpleDateFormat;
+import com.codename1.messaging.Attachment;
 import com.codename1.messaging.ChatEntry;
 import com.codename1.messaging.Direction;
+import com.codename1.messaging.Participant;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.Label;
+import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.ScrollListener;
+import com.codename1.ui.plaf.UIManager;
+import com.codename1.ui.util.EventDispatcher;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Calendar;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 
 /// A scrollable, theme-aware chat surface.
@@ -82,19 +91,91 @@ import java.util.List;
 /// `ChatBubbleAssistant`, `ChatBubbleSystem`, `ChatBubbleText`,
 /// `ChatTypingIndicator`, `ChatInput`, `ChatInputField`,
 /// `ChatSendButton`, `ChatAttachButton`, `ChatVoiceButton`.
+///
+/// #### Messaging entries
+///
+/// Entries that are not AI turns -- chat and mail from a
+/// `com.codename1.messaging.MessagingAccount` -- get more: a day separator
+/// (`ChatDaySeparator`) above the first entry of each day, the sender's
+/// name (`ChatSenderName`) and [Avatar] beside the first of a run of
+/// entries from one sender (later ones use `ChatRowContinued`), the quoted
+/// entry a reply answers (`ChatBubbleQuote`), attachments
+/// (`ChatAttachment`, `ChatAttachmentImage`), reactions and a footer with
+/// time and delivery ticks. Scrolling to the top asks
+/// [#addLoadOlderListener(ActionListener)] for history, inserted with
+/// [#prependMessages(List)] without moving the reader's place, and
+/// [#setMaxRows(int)] bounds how many rows exist at once.
 public class ChatView extends Container {
-    private final Container messages;
+    /// Consecutive entries from one sender closer together than this share
+    /// one name and avatar.
+    private static final long GROUP_GAP = 5 * 60 * 1000L;
+    /// How much of the history becomes rows when the reader reaches the top.
+    private static final int PAGE = 30;
+    private static final int QUOTE_LENGTH = 80;
+
+    private final MessageList messages;
     private final ChatInput input;
     private final Label typing;
     private final List<ChatEntry> history = new ArrayList<ChatEntry>();
-    private final List<ChatBubble> bubbles = new ArrayList<ChatBubble>();
+    /// Parallel to `history`; null where an entry has no row (yet, or any more).
+    private final List<Row> rows = new ArrayList<Row>();
+    /// Index of the oldest entry with a row; every later entry has one.
+    private int first;
+    private int maxRows;
+    private boolean showAvatars = true;
+    private boolean showSenders = true;
+    private boolean hasMoreHistory = true;
+    private boolean loadingOlder;
+    private final EventDispatcher olderListeners = new EventDispatcher();
+    private final EventDispatcher attachmentListeners = new EventDispatcher();
+    private Attachment selectedAttachment;
+    private ChatEntry selectedAttachmentEntry;
+
+    /// One entry's row: the component in the list, its bubble and, for a
+    /// messaging entry, the parts grouping shows and hides.
+    static final class Row {
+        Container component;
+        ChatBubble bubble;
+        Label day;
+        Avatar avatar;
+        Label sender;
+    }
+
+    /// The scrolling list, with the scroll position the view adjusts as rows
+    /// come and go above what the reader is looking at.
+    static final class MessageList extends Container {
+        MessageList() {
+            super(new BoxLayout(BoxLayout.Y_AXIS));
+        }
+
+        void scrollBy(int dy) {
+            setScrollY(Math.max(0, getScrollY() + dy));
+        }
+    }
+
+    /// Asks for older history when the list is scrolled to its top.
+    private static final class TopWatcher implements ScrollListener {
+        private final ChatView view;
+
+        TopWatcher(ChatView view) {
+            this.view = view;
+        }
+
+        @Override
+        public void scrollChanged(int x, int y, int oldX, int oldY) {
+            if (y <= 0 && oldY > 0) {
+                view.reachedTop();
+            }
+        }
+    }
 
     public ChatView() {
         super(new BorderLayout());
         setUIID("ChatView");
-        messages = new Container(new BoxLayout(BoxLayout.Y_AXIS));
+        messages = new MessageList();
         messages.setUIID("ChatViewMessages");
         messages.setScrollableY(true);
+        messages.addScrollListener(new TopWatcher(this));
         typing = new Label("...");
         typing.setUIID("ChatTypingIndicator");
         typing.setVisible(false);
@@ -137,15 +218,29 @@ public class ChatView extends Container {
     }
 
     /// Inserts older entries above everything shown, as a history page loads,
-    /// without scrolling. Safe from any thread.
+    /// keeping what the reader is looking at in place. Safe from any thread.
+    /// Ends the request [#addLoadOlderListener(ActionListener)] made; pass an
+    /// empty list, or call [#setHasMoreHistory(boolean)], when there is no more.
     ///
     /// #### Parameters
     ///
     /// - `older`: the entries, oldest first
     public void prependMessages(final List<? extends ChatEntry> older) {
-        for (int i = older.size() - 1; i >= 0; i--) {
-            insert(older.get(i), 0);
-        }
+        onEdt(new Runnable() {
+            @Override
+            public void run() {
+                loadingOlder = false;
+                if (older.isEmpty()) {
+                    hasMoreHistory = false;
+                    return;
+                }
+                int before = contentHeight();
+                for (int i = older.size() - 1; i >= 0; i--) {
+                    insertNow(older.get(i), 0, false);
+                }
+                keepPlace(before);
+            }
+        });
     }
 
     /// Replaces the shown entry with the same id by `entry`: an edit, a
@@ -166,7 +261,11 @@ public class ChatView extends Container {
                 int i = indexOfId(entry.getId());
                 if (i >= 0) {
                     history.set(i, entry);
-                    bubbles.get(i).updateEntry(entry);
+                    Row row = rows.get(i);
+                    if (row != null) {
+                        row.bubble.updateEntry(entry);
+                        quote(i);
+                    }
                     found[0] = true;
                 }
             }
@@ -190,15 +289,165 @@ public class ChatView extends Container {
             public void run() {
                 int i = indexOfId(id);
                 if (i >= 0) {
-                    ChatBubble b = bubbles.remove(i);
+                    Row row = rows.remove(i);
                     history.remove(i);
-                    b.getParent().remove();
-                    messages.revalidateLater();
+                    if (row != null) {
+                        row.component.remove();
+                        messages.revalidateLater();
+                    }
+                    if (i < first) {
+                        first--;
+                    }
+                    decorate(i);
                     found[0] = true;
                 }
             }
         });
         return found[0];
+    }
+
+    /// Whether incoming entries show their sender's avatar beside the first
+    /// bubble of each run. On by default; a one-to-one conversation may turn it
+    /// off. Affects entries added afterwards and those re-decorated.
+    ///
+    /// #### Parameters
+    ///
+    /// - `show`: true to show avatars
+    public void setShowAvatars(boolean show) {
+        showAvatars = show;
+    }
+
+    /// Whether incoming entries show their sender's name above the first
+    /// bubble of each run. On by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `show`: true to show names
+    public void setShowSenders(boolean show) {
+        showSenders = show;
+    }
+
+    /// Bounds how many entries have rows at once, so a long conversation does
+    /// not keep thousands of components alive. Rows scrolled far above are
+    /// released as new entries arrive and rebuilt from the kept entries when
+    /// the reader scrolls back up. 0, the default, keeps every row.
+    ///
+    /// #### Parameters
+    ///
+    /// - `max`: the most rows, 0 for no limit
+    public void setMaxRows(int max) {
+        maxRows = Math.max(0, max);
+    }
+
+    /// Whether older history may exist beyond the first entry. While true,
+    /// reaching the top of the list asks the listeners of
+    /// [#addLoadOlderListener(ActionListener)] for more.
+    ///
+    /// #### Parameters
+    ///
+    /// - `more`: false once the start of the conversation is shown
+    public void setHasMoreHistory(boolean more) {
+        hasMoreHistory = more;
+        loadingOlder = false;
+    }
+
+    /// Called, on the EDT, when the reader scrolls to the top and older
+    /// history may exist. Load a page and hand it to
+    /// [#prependMessages(List)]; no further request comes until then.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addLoadOlderListener(ActionListener l) {
+        olderListeners.addListener(l);
+    }
+
+    /// Removes a listener added with [#addLoadOlderListener(ActionListener)].
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeLoadOlderListener(ActionListener l) {
+        olderListeners.removeListener(l);
+    }
+
+    /// Called when an attachment in a bubble is tapped; read it with
+    /// [#getSelectedAttachment()].
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addAttachmentListener(ActionListener l) {
+        attachmentListeners.addListener(l);
+    }
+
+    /// Removes a listener added with [#addAttachmentListener(ActionListener)].
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeAttachmentListener(ActionListener l) {
+        attachmentListeners.removeListener(l);
+    }
+
+    /// The attachment last tapped.
+    ///
+    /// #### Returns
+    ///
+    /// the attachment, or null
+    public Attachment getSelectedAttachment() {
+        return selectedAttachment;
+    }
+
+    /// The entry holding the attachment last tapped.
+    ///
+    /// #### Returns
+    ///
+    /// the entry, or null
+    public ChatEntry getSelectedAttachmentEntry() {
+        return selectedAttachmentEntry;
+    }
+
+    /// Entry `i`'s row, or null when it has none; for tests.
+    Row row(int i) {
+        return rows.get(i);
+    }
+
+    void attachmentTapped(ChatEntry entry, Attachment a) {
+        selectedAttachment = a;
+        selectedAttachmentEntry = entry;
+        attachmentListeners.fireActionEvent(new ActionEvent(this));
+    }
+
+    void reachedTop() {
+        if (first > 0) {
+            int before = contentHeight();
+            int from = Math.max(0, first - PAGE);
+            for (int i = first - 1; i >= from; i--) {
+                materialize(i);
+            }
+            keepPlace(before);
+            return;
+        }
+        if (hasMoreHistory && !loadingOlder && olderListeners.hasListeners()) {
+            loadingOlder = true;
+            olderListeners.fireActionEvent(new ActionEvent(this));
+        }
+    }
+
+    private int contentHeight() {
+        return messages.getComponentForm() == null ? -1 : messages.getScrollDimension().getHeight();
+    }
+
+    /// After rows were added above the view, moves the scroll position down by
+    /// their height so the reader's place stays put.
+    private void keepPlace(int before) {
+        if (before < 0) {
+            messages.revalidateLater();
+            return;
+        }
+        messages.revalidate();
+        messages.scrollBy(messages.getScrollDimension().getHeight() - before);
     }
 
     private int indexOfId(String id) {
@@ -223,38 +472,220 @@ public class ChatView extends Container {
 
     private ChatBubble insert(final ChatEntry message, final int index) {
         final ChatBubble[] out = new ChatBubble[1];
-        Runnable r = new Runnable() {
+        onEdt(new Runnable() {
             @Override
             public void run() {
-                ChatBubble b = message instanceof ChatMessage
-                        ? createBubble((ChatMessage) message) : createBubble(message);
-                Container row = new Container(new FlowLayout(alignmentFor(message)));
-                row.setUIID("ChatBubbleRow");
-                row.add(b);
-                b.owner = ChatView.this;
-                if (index < 0) {
-                    history.add(message);
-                    bubbles.add(b);
-                    messages.add(row);
-                    messages.revalidateLater();
-                    messages.scrollComponentToVisible(b);
-                } else {
-                    history.add(index, message);
-                    bubbles.add(index, b);
-                    messages.addComponent(index, row);
-                    messages.revalidateLater();
-                }
-                out[0] = b;
+                out[0] = insertNow(message, index, true);
             }
-        };
-        if (Display.getInstance().isEdt()) {
-            r.run();
-        } else {
-            // Wait for the EDT to insert so we can return the bubble
-            // synchronously to the caller.
-            Display.getInstance().callSeriallyAndWait(r);
-        }
+        });
         return out[0];
+    }
+
+    private ChatBubble insertNow(ChatEntry message, int index, boolean scroll) {
+        int at = index < 0 ? history.size() : index;
+        history.add(at, message);
+        rows.add(at, null);
+        if (at < first) {
+            first++;
+            return null;
+        }
+        Row row = materialize(at);
+        decorate(at + 1);
+        // A newly shown entry may be the one a later entry quotes.
+        for (int i = at + 1; i < history.size(); i++) {
+            if (message.getId() != null && message.getId().equals(history.get(i).getReplyToId())) {
+                quote(i);
+            }
+        }
+        if (index < 0) {
+            trim();
+            messages.revalidateLater();
+            if (scroll) {
+                messages.scrollComponentToVisible(row.bubble);
+            }
+        }
+        return row.bubble;
+    }
+
+    /// Builds the row for entry `i`, whose neighbours below already have rows.
+    private Row materialize(int i) {
+        ChatEntry message = history.get(i);
+        Row row = new Row();
+        ChatBubble b = message instanceof ChatMessage
+                ? createBubble((ChatMessage) message) : createBubble(message);
+        b.owner = this;
+        row.bubble = b;
+        Container line = new Container(new FlowLayout(alignmentFor(message)));
+        line.setUIID("ChatBubbleRow");
+        if (message instanceof ChatMessage) {
+            line.add(b);
+            row.component = line;
+        } else {
+            row.day = new Label();
+            row.day.setUIID("ChatDaySeparator");
+            row.day.getAllStyles().setAlignment(CENTER);
+            if (message.getDirection() == Direction.INCOMING) {
+                row.avatar = createAvatar(message.getSender());
+                line.add(row.avatar);
+            }
+            Container column = new Container(new BoxLayout(BoxLayout.Y_AXIS));
+            row.sender = new Label(senderName(message.getSender()));
+            row.sender.setUIID("ChatSenderName");
+            column.add(row.sender);
+            column.add(b);
+            line.add(column);
+            Container stack = new Container(new BoxLayout(BoxLayout.Y_AXIS));
+            stack.setUIID("Container");
+            stack.add(row.day);
+            stack.add(line);
+            row.component = stack;
+        }
+        rows.set(i, row);
+        messages.addComponent(i - first < 0 ? 0 : i - first, row.component);
+        if (i < first) {
+            first = i;
+        }
+        decorate(i);
+        quote(i);
+        return row;
+    }
+
+    /// Releases rows from the top while more than [#setMaxRows(int)] exist.
+    private void trim() {
+        if (maxRows <= 0) {
+            return;
+        }
+        int removed = 0;
+        while (history.size() - first > maxRows) {
+            Row row = rows.get(first);
+            removed += row.component.getOuterHeight();
+            row.component.remove();
+            rows.set(first, null);
+            first++;
+        }
+        if (removed > 0) {
+            messages.scrollBy(-removed);
+        }
+    }
+
+    /// The avatar beside an incoming entry. Override to load pictures from
+    /// [Participant#getAvatarUrl()].
+    ///
+    /// #### Parameters
+    ///
+    /// - `sender`: the sender, possibly null
+    ///
+    /// #### Returns
+    ///
+    /// the avatar
+    protected Avatar createAvatar(Participant sender) {
+        Avatar a = new Avatar(senderName(sender), sender == null ? null : sender.getAvatar());
+        a.setSize(8);
+        return a;
+    }
+
+    private static String senderName(Participant p) {
+        if (p == null) {
+            return "";
+        }
+        return p.getDisplayName() != null ? p.getDisplayName() : p.getId();
+    }
+
+    /// Shows or hides entry `i`'s day separator, name and avatar from the
+    /// entry before it.
+    private void decorate(int i) {
+        if (i < 0 || i >= history.size() || rows.get(i) == null || rows.get(i).day == null) {
+            return;
+        }
+        Row row = rows.get(i);
+        ChatEntry e = history.get(i);
+        ChatEntry prev = i > 0 ? history.get(i - 1) : null;
+        boolean newDay = e.getTimestamp() > 0 && (prev == null || prev.getTimestamp() <= 0
+                || !sameDay(prev.getTimestamp(), e.getTimestamp()));
+        row.day.setText(newDay ? dayLabel(e.getTimestamp()) : "");
+        row.day.setHidden(!newDay);
+        boolean continues = !newDay && prev != null && !(prev instanceof ChatMessage)
+                && prev.getDirection() == e.getDirection() && sameSender(prev, e)
+                && (e.getTimestamp() <= 0 || prev.getTimestamp() <= 0
+                || Math.abs(e.getTimestamp() - prev.getTimestamp()) < GROUP_GAP);
+        boolean incoming = e.getDirection() == Direction.INCOMING;
+        row.sender.setHidden(!incoming || !showSenders || continues
+                || row.sender.getText().length() == 0);
+        if (row.avatar != null) {
+            row.avatar.setHidden(!showAvatars);
+            // A continuation keeps the avatar's space, so bubbles line up.
+            row.avatar.setVisible(!continues);
+        }
+        row.component.setUIID(continues ? "ChatRowContinued" : "Container");
+    }
+
+    private static boolean sameSender(ChatEntry a, ChatEntry b) {
+        Participant x = a.getSender();
+        Participant y = b.getSender();
+        if (x == null || y == null) {
+            return x == y;
+        }
+        return x.getId() != null && x.getId().equals(y.getId());
+    }
+
+    /// Shows the quote of the entry `i` replies to, when that entry is here.
+    private void quote(int i) {
+        Row row = rows.get(i);
+        ChatEntry e = history.get(i);
+        if (row == null || e.getReplyToId() == null || e instanceof ChatMessage) {
+            return;
+        }
+        int q = indexOfId(e.getReplyToId());
+        if (q < 0) {
+            row.bubble.setQuote(null, UIManager.getInstance().localize("ChatView.earlierMessage",
+                    "Earlier message"));
+            return;
+        }
+        ChatEntry quoted = history.get(q);
+        String text = quoted.getText();
+        if (text.length() == 0 && !quoted.getAttachments().isEmpty()) {
+            text = quoted.getAttachments().get(0).getName();
+        }
+        text = text == null ? "" : text.replace('\n', ' ');
+        if (text.length() > QUOTE_LENGTH) {
+            text = text.substring(0, QUOTE_LENGTH - 3) + "...";
+        }
+        row.bubble.setQuote(senderName(quoted.getSender()), text);
+    }
+
+    static boolean sameDay(long a, long b) {
+        Calendar x = Calendar.getInstance();
+        x.setTime(new Date(a));
+        Calendar y = Calendar.getInstance();
+        y.setTime(new Date(b));
+        return x.get(Calendar.YEAR) == y.get(Calendar.YEAR)
+                && x.get(Calendar.MONTH) == y.get(Calendar.MONTH)
+                && x.get(Calendar.DAY_OF_MONTH) == y.get(Calendar.DAY_OF_MONTH);
+    }
+
+    /// The text of the separator above the first entry of a day: Today,
+    /// Yesterday, or the date. Override to change it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `time`: a time on that day
+    ///
+    /// #### Returns
+    ///
+    /// the label
+    protected String dayLabel(long time) {
+        long now = System.currentTimeMillis();
+        if (sameDay(time, now)) {
+            return UIManager.getInstance().localize("ChatView.today", "Today");
+        }
+        if (sameDay(time, now - 24L * 60 * 60 * 1000)) {
+            return UIManager.getInstance().localize("ChatView.yesterday", "Yesterday");
+        }
+        Calendar c = Calendar.getInstance();
+        int year = c.get(Calendar.YEAR);
+        c.setTime(new Date(time));
+        String pattern = c.get(Calendar.YEAR) == year ? "EEE, MMM d" : "MMM d, yyyy";
+        return new SimpleDateFormat(pattern).format(new Date(time));
     }
 
     /// Appends an empty assistant/peer bubble that subsequent
@@ -271,10 +702,10 @@ public class ChatView extends Container {
     /// bubble. Safe to call off-EDT. No-op when there is no
     /// bubble yet.
     public void appendToLastMessage(String delta) {
-        if (bubbles.isEmpty()) {
+        if (rows.isEmpty() || rows.get(rows.size() - 1) == null) {
             return;
         }
-        bubbles.get(bubbles.size() - 1).appendText(delta);
+        rows.get(rows.size() - 1).bubble.appendText(delta);
     }
 
     /// Replaces the stored message for a bubble whose text has changed, so
@@ -286,8 +717,14 @@ public class ChatView extends Container {
     /// a single text part -- one holding an image, say -- is left alone
     /// entirely. Called on the EDT by [ChatBubble].
     void bubbleTextChanged(ChatBubble bubble, String text) {
-        int i = bubbles.indexOf(bubble);
-        if (i < 0 || i >= history.size()) {
+        int i = -1;
+        for (int j = rows.size() - 1; j >= first; j--) {
+            if (rows.get(j) != null && rows.get(j).bubble == bubble) {
+                i = j;
+                break;
+            }
+        }
+        if (i < 0) {
             return;
         }
         if (!(history.get(i) instanceof ChatMessage)) {

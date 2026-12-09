@@ -795,6 +795,13 @@ ConversationTitleUnread { cn1-derive: ConversationTitle; font-weight: bold; }
 ConversationPreview { background-color: transparent; color: #5d5d5d; padding: 0.5mm 0 0 2mm; margin: 0; font-size: 2.5mm; }
 ConversationTime { background-color: transparent; color: #5d5d5d; padding: 0; margin: 0; font-size: 2mm; text-align: right; }
 ConversationUnread { background-color: #0067c0; color: #ffffff; padding: 0.3mm 1.2mm 0.3mm 1.2mm; margin: 0.5mm 0 0 0; font-size: 2mm; font-weight: bold; text-align: center; border-radius: 2mm; }
+ChatDaySeparator { cn1-derive: Label; background-color: transparent; color: #5d5d5d; padding: 2mm 0 1mm 0; margin: 0; font-size: 2.2mm; text-align: center; }
+ChatSenderName { cn1-derive: Label; background-color: transparent; color: #5d5d5d; padding: 1mm 0 0 2mm; margin: 0; font-size: 2.2mm; font-weight: bold; }
+ChatRowContinued { background-color: transparent; padding: 0; margin: 0; }
+ChatBubbleQuote { cn1-derive: Label; background-color: transparent; color: #5d5d5d; padding: 0 0 1mm 0; margin: 0; font-size: 2.2mm; font-style: italic; }
+ChatBubbleAttachments { background-color: transparent; padding: 0; margin: 0; }
+ChatAttachment { cn1-derive: Button; background-color: transparent; color: #0067c0; padding: 1mm 0 1mm 0; margin: 0; font-size: 2.5mm; text-align: left; border: none; }
+ChatAttachmentImage { cn1-derive: Button; background-color: transparent; padding: 0; margin: 0 0 1mm 0; border: none; }
 MailReader { background-color: transparent; padding: 0; margin: 0; }
 MailHeader { background-color: transparent; padding: 3mm; margin: 0; border-bottom: 1px solid #e5e5e5; }
 MailSubject { background-color: transparent; color: #1a1a1a; padding: 0 0 2mm 0; margin: 0; font-size: 4mm; font-weight: bold; }
@@ -1015,6 +1022,10 @@ RightSideCommand.hover { color: var(--text-color, #1a1a1a); background-color: #e
     ConversationPreview { color: #9b9b9b; }
     ConversationTime { color: #9b9b9b; }
     ConversationUnread { background-color: #4cc2ff; color: #000000; }
+    ChatDaySeparator { color: #9b9b9b; }
+    ChatSenderName { color: #9b9b9b; }
+    ChatBubbleQuote { color: #9b9b9b; }
+    ChatAttachment { color: #4cc2ff; }
     MailHeader { border-bottom: 1px solid #3d3d3d; }
     MailSubject { color: #ffffff; }
     MailFrom { color: #ffffff; }
