@@ -146,9 +146,7 @@ public class LlmAccount extends MessagingAccount {
                 .messages(request).build();
         // Read as Object inside the try, cast after it: on iOS a failed cast
         // never throws, so a handler around one would not run.
-        Object result;
-        try {
-            AsyncResource<?> stream = client.chatStream(req, new StreamingListener() {
+        StreamingListener listener = new StreamingListener() {
             @Override
             public void onContentDelta(String textDelta) {
                 synchronized (text) {
@@ -174,7 +172,10 @@ public class LlmAccount extends MessagingAccount {
                     failed[0] = true;
                 }
             }
-        });
+        };
+        Object result;
+        try {
+            AsyncResource<?> stream = client.chatStream(req, listener);
             result = stream.get();
         } catch (RuntimeException e) {
             result = null;
