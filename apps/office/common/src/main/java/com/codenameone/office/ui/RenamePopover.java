@@ -101,7 +101,8 @@ public final class RenamePopover {
         d.setTransitionInAnimator(com.codename1.ui.animations.CommonTransitions.createEmpty());
         d.setTransitionOutAnimator(com.codename1.ui.animations.CommonTransitions.createEmpty());
         if (CN.isDesktop()) {
-            // typing goes straight into the name, as it does on a Mac
+            // the name opens selected, so typing replaces it, as a Mac rename field does
+            field.selectAll();
             CN.callSerially(field::startEditingAsync);
         }
         // under the title, pointing up at it, as a Mac title's popover opens

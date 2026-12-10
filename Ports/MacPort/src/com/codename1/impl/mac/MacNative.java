@@ -186,6 +186,13 @@ class MacNative {
 
     native void macTextInputSetOwnerWindow(int windowId);
 
+    /// Selects the whole text of the live editing session; nothing when none is active.
+    native void macTextInputSelectAll();
+
+    /// The live session's selection as start in the high 32 bits and end in the low,
+    /// or -1 when no session is active.
+    native long macTextInputSelection();
+
     native int macMonitorForMainWindow();
 
     native String macMonitorName(int monitor);

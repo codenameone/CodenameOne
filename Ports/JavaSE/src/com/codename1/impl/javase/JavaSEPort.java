@@ -15451,10 +15451,71 @@ public class JavaSEPort extends CodenameOneImplementation {
         editingInProgress = l;
         currentlyEditingField = cmp;
         currentSwingEditor = tf;
+        bindMenuShortcutEditKeys(tf);
         if (keyboardController != null && keyboardController.isEnabled() && getScreenCoordinates() != null) {
             keyboardController.editingStarted(cmp, constraint);
         }
         new Thread(l).start();
+    }
+
+    /// Select All, Cut, Copy and Paste on the platform's menu shortcut key (Command on a
+    /// Mac). The look and feel binds them to Control, so in a Mac simulator Command-A typed
+    /// into a field reached the window's menu bar instead of the field.
+    private static void bindMenuShortcutEditKeys(javax.swing.text.JTextComponent tf) {
+        int mask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMask();
+        InputMap input = tf.getInputMap();
+        input.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_A, mask), javax.swing.text.DefaultEditorKit.selectAllAction);
+        input.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_C, mask), javax.swing.text.DefaultEditorKit.copyAction);
+        input.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_X, mask), javax.swing.text.DefaultEditorKit.cutAction);
+        input.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_V, mask), javax.swing.text.DefaultEditorKit.pasteAction);
+    }
+
+    /// @inheritDoc
+    ///
+    /// On the AWT thread, where the Swing editor lives; queued after the edit start, which
+    /// puts the caret at 0 as its last step.
+    @Override
+    public void selectAllNativeEditorText(final Component c) {
+        if (!isEditingText(c)) {
+            return;
+        }
+        EventQueue.invokeLater(new Runnable() {
+            public void run() {
+                javax.swing.text.JTextComponent ed = currentSwingEditor;
+                if (ed != null && currentlyEditingField == c) {
+                    ed.selectAll();
+                }
+            }
+        });
+    }
+
+    /// @inheritDoc
+    @Override
+    public int[] getNativeEditorSelection(final Component c) {
+        if (!isEditingText(c)) {
+            return null;
+        }
+        final int[][] out = new int[1][];
+        Runnable r = new Runnable() {
+            public void run() {
+                javax.swing.text.JTextComponent ed = currentSwingEditor;
+                if (ed != null) {
+                    out[0] = new int[] {ed.getSelectionStart(), ed.getSelectionEnd()};
+                }
+            }
+        };
+        if (EventQueue.isDispatchThread()) {
+            r.run();
+        } else {
+            try {
+                EventQueue.invokeAndWait(r);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            } catch (java.lang.reflect.InvocationTargetException ex) {
+                return null;
+            }
+        }
+        return out[0];
     }
 
     @Override

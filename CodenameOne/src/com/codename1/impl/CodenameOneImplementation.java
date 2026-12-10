@@ -728,6 +728,28 @@ public abstract class CodenameOneImplementation {
         return isNativeEditorVisible(c);
     }
 
+    /// Selects the whole text of the native editor editing `c`. Does nothing when `c` is not
+    /// being edited or the port has no native editor. See `com.codename1.ui.TextArea#selectAll()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the text component being edited
+    public void selectAllNativeEditorText(Component c) {
+    }
+
+    /// The selection of the native editor editing `c`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the text component being edited
+    ///
+    /// #### Returns
+    ///
+    /// the start and end offsets, or null when `c` is not being edited or the port cannot tell
+    public int[] getNativeEditorSelection(Component c) {
+        return null;
+    }
+
     /// Called when TextArea text is changed.  Can be used by the native
     /// implementation to trigger an update to the native editor if in async edit
     /// mode.

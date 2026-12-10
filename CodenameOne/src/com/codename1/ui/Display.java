@@ -2660,6 +2660,12 @@ public final class Display extends CN1Constants {
         lastKeyPressed = 0;
         previousKeyPressed = 0;
         impl.editStringImpl(cmp, maxSize, constraint, text, initiatingKeycode);
+        if (cmp instanceof TextArea && ((TextArea) cmp).selectAllOnEdit) {
+            // asked for before the editor existed (TextArea.selectAll): the editor has just
+            // put its caret at the end, so the selection goes in after it
+            ((TextArea) cmp).selectAllOnEdit = false;
+            impl.selectAllNativeEditorText(cmp);
+        }
     }
 
     /// Allows us to stop editString on the given text component

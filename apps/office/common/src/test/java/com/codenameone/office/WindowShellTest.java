@@ -161,6 +161,31 @@ public class WindowShellTest {
         assertNotNull(field, "a click opens the rename popover");
         assertEquals("Plans", text(field), "with the name in its field");
         shot("rename-popover");
+        // the name paints in the field while it is being edited, not only in the model
+        int[] px = UserInput.snapshot();
+        final int[] geo = new int[3];
+        UserInput.onEdt(() -> {
+            geo[0] = Display.getInstance().getCurrent().getWidth();
+            geo[1] = field.getAbsoluteX();
+            geo[2] = field.getAbsoluteY();
+        });
+        int dark = 0;
+        int inset = 4;
+        for (int y = geo[2] + inset; y < geo[2] + field.getHeight() - inset; y++) {
+            for (int x = geo[1] + inset; x < geo[1] + field.getWidth() - inset; x++) {
+                int p = px[y * geo[0] + x];
+                int lum = (((p >> 16) & 0xff) + ((p >> 8) & 0xff) + (p & 0xff)) / 3;
+                if (lum < 100) {
+                    dark++;
+                }
+            }
+        }
+        assertTrue(dark > 30, "the name's text paints inside the field: " + dark + " dark pixels");
+        // and it opens selected, so typing replaces it
+        UserInput.onEdt(() -> assertTrue(((TextField) field).isEditing(), "the field is being edited"));
+        UserInput.sleep(300);
+        UserInput.onEdt(() -> assertEquals("Plans", ((TextField) field).getSelectedText(),
+                "the whole name is selected"));
         UserInput.onEdt(() -> ((TextField) field).setText("Something else"));
         // Escape closes the popover (the desktop's Escape disposes the dialog on top)
         UserInput.onEdt(() -> ((Dialog) Display.getInstance().getCurrent()).dispose());
