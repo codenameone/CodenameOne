@@ -283,7 +283,11 @@ final class NativeSlidesFormat {
                 x.raw("<text").attr("l", fmt(t.left)).attr("t", fmt(t.top))
                         .attr("r", fmt(t.right)).attr("b", fmt(t.bottom))
                         .attr("anchor", t.anchor).attr("autofit", t.autofit)
-                        .attr("wrap", String.valueOf(t.wrap)).raw(">");
+                        .attr("wrap", String.valueOf(t.wrap));
+                if (t.columns > 1) {
+                    x.attr("cols", String.valueOf(t.columns)).attr("colGap", fmt(t.columnGap));
+                }
+                x.raw(">");
                 BlockXml.write(x, t.blocks);
                 x.raw("</text>");
             }
@@ -685,9 +689,12 @@ final class NativeSlidesFormat {
                         String anchor = x.attr("anchor");
                         String autofit = x.attr("autofit");
                         boolean wrap = !"false".equals(x.attr("wrap"));
+                        int cols = (int) f(x, "cols", 1);
+                        float colGap = f(x, "colGap", 0);
                         List<Block> blocks = new ArrayList<Block>();
                         readBlocks(x, blocks, blockIds);
-                        text = new TextFrame(blocks, l, t, r, b, anchor, autofit, wrap);
+                        text = new TextFrame(blocks, l, t, r, b, anchor, autofit, wrap, cols,
+                                colGap);
                     } else {
                         x.skipElement();
                     }

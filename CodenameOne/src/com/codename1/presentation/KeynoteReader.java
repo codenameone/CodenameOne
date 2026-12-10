@@ -1233,6 +1233,14 @@ final class KeynoteReader {
             if (anchor != null) {
                 text = text.withAnchor(anchor);
             }
+            float[] cols = textColumns(style, 0);
+            if (cols != null && cols[0] > 1) {
+                // Keynote keeps the gap as a fraction of the text's width, the box less its
+                // side insets; the model keeps points
+                float body = Math.max(0, g[2] - text.left - text.right);
+                float gap = cols[1] < 1 ? cols[1] * body : cols[1];
+                text = text.withColumns((int) cols[0], gap);
+            }
         }
         ShapeElement se = new ShapeElement(nextId("e"), null, geometry, g[0], g[1], g[2],
                 g[3], g[4], false, flipV, fill, line, text, role, null);
@@ -1323,6 +1331,58 @@ final class KeynoteReader {
             }
         }
         return parent == style ? null : textAnchor(parent, depth + 1);
+    }
+
+    /// The columns of a text box's or placeholder's text: field 4 of the
+    /// `TSWP.ShapeStylePropertiesArchive`, a `TSWP.ColumnsArchive` whose field 1 holds equal
+    /// columns (count in field 1, the gap in field 2 as a fraction of the text's width) and
+    /// field 2 unequal ones (count in field 1). Taken from the parent style when the style
+    /// sets none; null when no style in the chain says. Returns the count and the gap.
+    private float[] textColumns(long style, int depth) throws IOException {
+        if (style < 0 || depth > 16 || typeOf(style) != T_TEXT_SHAPE_STYLE) {
+            return null;
+        }
+        Protobuf st = object(style, T_TEXT_SHAPE_STYLE);
+        if (st == null) {
+            return null;
+        }
+        long parent = -1;
+        while (st.next()) {
+            if (st.field() == 1 && st.wireType() == Protobuf.BYTES) {
+                Protobuf base = sub(st.message(), 1);
+                while (base != null && base.next()) {
+                    if (base.field() == 3 && base.wireType() == Protobuf.BYTES) {
+                        parent = ref(base);
+                    }
+                }
+            } else if (st.field() == 11 && st.wireType() == Protobuf.BYTES) {
+                Protobuf props = st.message();
+                while (props.next()) {
+                    if (props.field() == 4 && props.wireType() == Protobuf.BYTES) {
+                        return columns(props.message());
+                    }
+                }
+            }
+        }
+        return parent == style ? null : textColumns(parent, depth + 1);
+    }
+
+    private static float[] columns(Protobuf c) throws IOException {
+        float[] r = {1, 0};
+        while (c.next()) {
+            if ((c.field() == 1 || c.field() == 2) && c.wireType() == Protobuf.BYTES) {
+                Protobuf eq = c.message();
+                while (eq.next()) {
+                    if (eq.field() == 1 && eq.wireType() == Protobuf.VARINT) {
+                        r[0] = Math.max(1, Math.min(12, (int) eq.varint()));
+                    } else if (eq.field() == 2 && eq.wireType() == Protobuf.FIXED32) {
+                        float gap = eq.float32();
+                        r[1] = gap >= 0 && gap < 1000 ? gap : 0;
+                    }
+                }
+            }
+        }
+        return r;
     }
 
     /// The first and last points of a connection line's path (field 7 of a

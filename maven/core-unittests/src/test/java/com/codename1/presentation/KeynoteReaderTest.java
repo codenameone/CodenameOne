@@ -503,4 +503,21 @@ class KeynoteReaderTest extends UITestBase {
         assertEquals(TextFrame.BOTTOM, ((ShapeElement) els.get(0)).text.anchor);
         assertEquals(TextFrame.MIDDLE, ((ShapeElement) els.get(1)).text.anchor);
     }
+
+    @Test
+    void textBoxStyleGivesItsColumnsThroughItsParent() throws IOException {
+        // text box 32's style 92 sets nothing but its parent 93, whose ColumnsArchive (field 4
+        // of the properties) asks for two equal columns with a gap of 5% of the text's width
+        Archive a = oneSlide(new Pb().ref(7, 32));
+        a.add(32, 2011, new Pb().m(1, new Pb().m(1, drawable(0, 100, 400, 100)).ref(2, 92))
+                .ref(2, 52));
+        a.add(52, 2001, new Pb().s(3, "One\nTwo\nThree\nFour"));
+        a.add(92, 2025, new Pb().m(1, new Pb().m(1, new Pb().ref(3, 93))).m(11, new Pb()));
+        a.add(93, 2025, new Pb().m(11, new Pb().m(4, new Pb().m(1,
+                new Pb().v(1, 2).f(2, 0.05f)))));
+        TextFrame t = ((ShapeElement) read(pack(a, false)).getSlides().get(0).elements.get(0))
+                .text;
+        assertEquals(2, t.columns);
+        assertEquals(0.05f * (400 - t.left - t.right), t.columnGap, 0.01f);
+    }
 }

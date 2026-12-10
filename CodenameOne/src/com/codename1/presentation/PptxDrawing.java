@@ -692,7 +692,15 @@ final class PptxDrawing {
         String anchor = TextFrame.TOP;
         String fit = TextFrame.FIT_NONE;
         boolean wrap = true;
+        int cols = 1;
+        float colGap = 0;
         for (PptxNode b : bodies) {
+            if (b.attr("numCol") != null) {
+                cols = (int) b.num("numCol", 1);
+            }
+            if (b.attr("spcCol") != null) {
+                colGap = Math.max(0, Math.min(1000, pt(b.num("spcCol", 0))));
+            }
             for (int k = 0; k < 4; k++) {
                 if (b.attr(names[k]) != null) {
                     ins[k] = Math.max(0, Math.min(1000, pt(b.num(names[k], 0))));
@@ -722,7 +730,8 @@ final class PptxDrawing {
         for (int i = 0; i < ps.size() && i < 10000; i++) {
             blocks.add(paragraph(ps.get(i), lists, cascade, r, part));
         }
-        return new TextFrame(blocks, ins[0], ins[1], ins[2], ins[3], anchor, fit, wrap);
+        return new TextFrame(blocks, ins[0], ins[1], ins[2], ins[3], anchor, fit, wrap, cols,
+                colGap);
     }
 
     /// The text blocks of a body, for table cells and notes.

@@ -63,7 +63,7 @@ final class OdpReader {
         "draw:stroke-dash", "svg:stroke-width", "svg:stroke-color", "svg:stroke-opacity",
         "draw:marker-start", "draw:marker-end", "draw:textarea-vertical-align",
         "fo:padding", "fo:padding-left", "fo:padding-top", "fo:padding-right",
-        "fo:padding-bottom", "fo:wrap-option", "draw:auto-grow-height", "style:shrink-to-fit",
+        "fo:padding-bottom", "fo:column-count", "fo:column-gap", "fo:wrap-option", "draw:auto-grow-height", "style:shrink-to-fit",
         "fo:clip", "presentation:background-visible",
         "presentation:background-objects-visible", "presentation:transition-type",
         "presentation:duration", "presentation:transition-speed", "smil:type",
@@ -470,6 +470,9 @@ final class OdpReader {
                 depth++;
                 if (x.name.endsWith("-properties")) {
                     capture(x, s.props);
+                } else if ("columns".equals(x.name)) {
+                    // a graphic style's style:columns: a text box's columns
+                    capture(x, s.props);
                 } else if ("tab-stops".equals(x.name)) {
                     s.tabs = tabStops(x);
                     depth--;
@@ -758,8 +761,17 @@ final class OdpReader {
         } else if ("true".equals(p.get("draw:auto-grow-height"))) {
             fit = TextFrame.FIT_RESIZE;
         }
+        int cols = 1;
+        String cc = p.get("fo:column-count");
+        if (cc != null) {
+            try {
+                cols = Integer.parseInt(cc.trim());
+            } catch (NumberFormatException e) {
+                cols = 1;
+            }
+        }
         return new TextFrame(blocks, l, t, r, b, anchor, fit,
-                !"no-wrap".equals(p.get("fo:wrap-option")));
+                !"no-wrap".equals(p.get("fo:wrap-option")), cols, len(p.get("fo:column-gap"), 0));
     }
 
     // ------------------------------------------------------------------ geometry

@@ -93,6 +93,36 @@ public final class PageSpec {
                 VALIGN_TOP, 0, 0, 0, 0);
     }
 
+    /// A text box's geometry whose text runs in columns: a column fills to the box's
+    /// bottom before the next one starts, as a slide's multi-column text box does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `width`: the box width, more than its side insets together
+    ///
+    /// - `height`: the box height, more than its top and bottom insets together
+    ///
+    /// - `top`: the top inset
+    ///
+    /// - `right`: the right inset
+    ///
+    /// - `bottom`: the bottom inset
+    ///
+    /// - `left`: the left inset
+    ///
+    /// - `columns`: the number of columns
+    ///
+    /// - `columnGap`: the space between two columns in points
+    ///
+    /// #### Returns
+    ///
+    /// the geometry
+    public static PageSpec box(float width, float height, float top, float right, float bottom, float left,
+            int columns, float columnGap) {
+        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, -1, 0, 0, NUMBER_DECIMAL,
+                1, -1, -1, 0, VALIGN_TOP, 0, 0, 0, 0);
+    }
+
     private PageSpec(float width, float height, float top, float right, float bottom, float left,
             int columns, float columnGap, int pageColor, float borderWidth, int borderColor,
             int numberFormat, int numberStart, float headerDistance, float footerDistance,

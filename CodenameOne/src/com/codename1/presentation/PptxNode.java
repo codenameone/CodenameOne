@@ -43,7 +43,7 @@ final class PptxNode {
     private static final String[] ATTRS = {"noMove", "dist", "blurRad", "id", "name", "descr", "type", "idx", "x", "y", "cx", "cy",
         "rot", "flipH", "flipV", "prst", "fmla", "val", "sz", "b", "i", "u", "strike", "algn",
         "lvl", "marL", "indent", "typeface", "r:id", "r:embed", "r:link", "l", "t", "r",
-        "lIns", "tIns", "rIns", "bIns", "anchor", "wrap", "w", "h", "gridSpan", "rowSpan",
+        "lIns", "tIns", "rIns", "bIns", "numCol", "spcCol", "anchor", "wrap", "w", "h", "gridSpan", "rowSpan",
         "hMerge", "vMerge", "showMasterSp", "show", "spd", "dur", "advTm", "advClick", "dir",
         "presetClass", "presetID", "presetSubtype", "nodeType", "spid", "Id", "Type", "Target",
         "TargetMode", "lastClr", "ang", "pos", "startAt", "char", "baseline", "firstRow",
