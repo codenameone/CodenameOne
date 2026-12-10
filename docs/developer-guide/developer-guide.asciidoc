@@ -187,6 +187,10 @@ include::Savor-Users-Guide.asciidoc[]
 
 include::Savor-Implementors-Guide.asciidoc[]
 
+include::Plaza-Users-Guide.asciidoc[]
+
+include::Plaza-Implementors-Guide.asciidoc[]
+
 include::Bazaar-Users-Guide.asciidoc[]
 
 include::Bazaar-Implementors-Guide.asciidoc[]
@@ -349,6 +353,8 @@ include::Build-Hints.asciidoc[]
 include::signing.asciidoc[]
 
 include::App-Store-Submission.asciidoc[]
+
+include::Store-Listing-Assets.asciidoc[]
 
 = Platform guides
 

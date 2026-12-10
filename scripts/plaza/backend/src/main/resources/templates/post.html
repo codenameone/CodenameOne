@@ -1,0 +1,12 @@
+<!-- cn1:model page com.codenameone.examples.plaza.web.Page -->
+<!-- cn1:model post com.codenameone.examples.plaza.web.PostCard -->
+<!-- cn1:model comments java.util.List<com.codenameone.examples.plaza.web.CommentView> -->
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{layout :: head}"></head>
+<body><header th:replace="~{layout :: header}"></header>
+<main id="main" class="wrap"><div class="feed cards"><article th:replace="~{card :: card}"></article></div>
+<section id="comments" class="thread" th:if="${page.comments}"><div th:fragment="thread" id="thread"><h2 th:text="${page.heading}">Comments</h2>
+<div th:each="c : ${comments}" class="c" th:classappend="${c.depth + (c.removed ? ' gone' : '')}"><a th:href="${c.authorUrl}"><span class="av" th:text="${c.initial}">A</span></a><div><a class="name" th:href="${c.authorUrl}"><b th:text="${c.authorName}">Name</b></a> <span class="meta" th:text="${c.when}">1h</span><p th:text="${c.text}">Text</p></div></div>
+<form th:if="${page.signedIn}" class="say" method="post" th:action="${page.back + '/comment'}" th:attr="hx-post=${page.back + '/comment'}" hx-target="#thread" hx-swap="outerHTML"><textarea name="text" required maxlength="2000" placeholder="Add a comment" aria-label="Add a comment"></textarea><button class="btn" type="submit">Send</button></form>
+<p th:unless="${page.signedIn}"><a class="btn ghost" href="/web/signin">Sign in to comment</a></p></div></section></main>
+<footer th:replace="~{layout :: footer}"></footer></body></html>

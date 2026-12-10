@@ -2,6 +2,20 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Finding existing functionality
+
+Before writing a new class, helper, component or tool, or reporting that Codename
+One lacks something, grep
+`scripts/initializr/common/src/main/resources/skill/references/capabilities/`
+(`grep -ri`; the files are small but numerous, never read them all) for the word
+you would use and its synonyms from other stacks. It is generated
+from the sources (`scripts/gen-capability-index.py`) and lists every public core
+type, notable methods, every `cn1:` goal, skill tool and MCP server (BuildCloud is
+`codenameone-cloud`), with Android / iOS / web /
+Flutter / Swing names. When a search there misses something that exists, add the
+words you tried to `scripts/capability-index/aliases.txt` and regenerate; the
+`source-gates.yml` step fails if the committed index is stale.
+
 ## Build System
 
 The project is transitioning from Ant to Maven. **Maven is the preferred build system.**
@@ -166,7 +180,7 @@ build plugins share), `project-model` (the project-layout API),
 `design-import` (the Design Import engine),
 `android-res-compiler` and `android-compat` (the Android compatibility
 runtime), `codenameone-gradle-plugin`, `javac` (the in-tree Java compiler,
-`vm/JavaCompiler`), `code-model` (the code visualizer's analyzer) and `python-transpiler`, plus `python-runtime` in a step of
+`vm/JavaCompiler`), `code-model` (the code visualizer's analyzer), `db-model` (DB Studio's ORM and schema analyzer) and `python-transpiler`, plus `python-runtime` in a step of
 its own on JDK 17 (it compiles at release 17), then enforces the result in
 `.github/scripts/generate-quality-report.py`. `cil-translator` and
 `unity-compat` (the Unity compatibility translator and runtime) are held to the
@@ -185,7 +199,7 @@ it runs only when the Unity tree itself changes, so a change to the core's
   `vm/ByteCodeTranslator/`, `maven/codenameone-maven-plugin/`,
   `maven/build-engine/`, `maven/project-model/`, `maven/design-import/`,
   `maven/android-res-compiler/`, `maven/android-compat/`,
-  `maven/codenameone-gradle-plugin/`, `maven/javac/`, `maven/code-model/`,
+  `maven/codenameone-gradle-plugin/`, `maven/javac/`, `maven/code-model/`, `maven/db-model/`,
   `maven/python-transpiler/`, `maven/python-runtime/`,
   `maven/cil-translator/`, `maven/unity-compat/`), scoped to the
   class or method it applies to and with a comment explaining why. Keep the
@@ -200,7 +214,7 @@ To reproduce the SpotBugs gate locally:
 ```bash
 source tools/env.sh   # JDK 8
 cd maven && mvn -B -DskipTests=true -Pcompile-android \
-  -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac,code-model -am verify
+  -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac,code-model,db-model -am verify
 mvn -B -DunitTests -DskipTests=true -pl core-unittests verify
 mvn -B -DskipTests=true -f ../vm/ByteCodeTranslator/pom.xml verify
 ```

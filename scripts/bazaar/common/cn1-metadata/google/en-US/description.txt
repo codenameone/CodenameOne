@@ -1,0 +1,13 @@
+Shop independent stores in one app, with one cart for each store and a checkout that takes seconds.
+
+SHOP
+- Browse stores and today's drops, and search every store at once.
+- Keep a cart per store; discount codes and gift cards apply at checkout.
+- Follow each order from packed to delivered.
+
+SELL
+- A register that keeps selling when the network drops, and syncs when it returns.
+- The day's sales, orders and stock on one dashboard.
+- Stock counts that update with every sale and every delivery.
+
+Bazaar is a sample app built with Codename One.

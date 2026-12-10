@@ -469,20 +469,35 @@ class UtilCoverageTest extends UITestBase {
         final boolean nativeMode = Dialog.isDefaultNativeWindowMode();
         Dialog.setDefaultNativeWindowMode(false);
         final boolean[] stop = new boolean[1];
-        CN.callSerially(new Runnable() {
+        // Polled from a thread of its own, one callSerially per tick, never a
+        // runnable that re-queues itself. A self re-queuing closer keeps the
+        // serial queue non-empty forever, and Display.flushEdt() loops until that
+        // queue is empty: when any flush ran above the modal loop (DisplayTest's
+        // flushEdt did, in CI) the flush never returned, the modal loop under it
+        // could not unwind, and the EDT livelocked with pendingSerialCalls=1.
+        // Between these ticks the queue is empty, so a flush can finish.
+        final Runnable closeOnce = new Runnable() {
             public void run() {
-                if (finished[0] || stop[0]) {
-                    return;
-                }
-                // Re-queue BEFORE touching the dialog: an exception from
-                // dispose() would otherwise end the chain with the dialog open.
-                CN.callSerially(this);
                 Form current = Display.getInstance().getCurrent();
                 if (current instanceof Dialog) {
                     ((Dialog) current).dispose();
                 }
             }
-        });
+        };
+        Thread closer = new Thread(new Runnable() {
+            public void run() {
+                while (!finished[0] && !stop[0]) {
+                    CN.callSerially(closeOnce);
+                    try {
+                        Thread.sleep(20);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                }
+            }
+        }, "glass-tutorial-dialog-closer");
+        closer.setDaemon(true);
+        closer.start();
         try {
             // Bounded: a dialog the closer cannot reach used to spin here
             // forever and hold the EDT, failing every later test in the JVM.

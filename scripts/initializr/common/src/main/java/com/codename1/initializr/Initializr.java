@@ -469,7 +469,7 @@ public class Initializr extends Lifecycle {
         }
         Template[] apps = {Template.WAYLINE, Template.SAVOR, Template.BAZAAR, Template.SKIRMISH, Template.DASH, Template.SPLAT, Template.PAPERCUT, Template.LEDGE, Template.TELLS, Template.PARLEY,
             Template.BASTION, Template.REEL, Template.PULSE,
-            Template.SLATE, Template.FIELDLINE, Template.LINGO};
+            Template.SLATE, Template.FIELDLINE, Template.LINGO, Template.PLAZA};
         int offered = 0;
         for (Template app : apps) {
             if (GeneratorModel.isTemplateOffered(app)) {
@@ -523,6 +523,7 @@ public class Initializr extends Lifecycle {
                 : template == Template.SLATE ? "Appointment booking"
                 : template == Template.FIELDLINE ? "Field service"
                 : template == Template.LINGO ? "Language learning"
+                : template == Template.PLAZA ? "Social network"
                 : template == Template.BAZAAR ? "Commerce platform"
                 : template.IS_KOTLIN ? "Empty app, Kotlin" : "Empty app, Java";
     }
