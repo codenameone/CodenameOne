@@ -224,11 +224,19 @@ static __thread struct cn1OffloadSignal* cn1OffloadFree = 0;
 
 static void* cn1OffloadWorker(void* unused) {
     (void)unused;
+    int wasBusy = 0;
     for(;;) {
         struct cn1OffloadJob* job;
         struct cn1OffloadSignal* sig;
         int fd;
         pthread_mutex_lock(&cn1OffloadLock);
+        /* Released under the lock, as it was taken, so the enqueue's "no idle
+           thread" test never counts a thread that has finished its call but
+           has not yet come back for work. */
+        if(wasBusy) {
+            __atomic_sub_fetch(&cn1OffloadBusy, 1, __ATOMIC_RELAXED);
+            wasBusy = 0;
+        }
         while(cn1OffloadHead == 0) {
             pthread_cond_wait(&cn1OffloadReady, &cn1OffloadLock);
         }
@@ -239,6 +247,7 @@ static void* cn1OffloadWorker(void* unused) {
         }
         __atomic_sub_fetch(&cn1OffloadQueued, 1, __ATOMIC_RELAXED);
         __atomic_add_fetch(&cn1OffloadBusy, 1, __ATOMIC_RELAXED);
+        wasBusy = 1;
         pthread_mutex_unlock(&cn1OffloadLock);
         {
             long long now = cn1OffloadNowMicros();
@@ -252,7 +261,6 @@ static void* cn1OffloadWorker(void* unused) {
         }
 
         job->fn(job->arg);
-        __atomic_sub_fetch(&cn1OffloadBusy, 1, __ATOMIC_RELAXED);
 
         /*
          * The descriptor is read out BEFORE `done` is published, and the job is
@@ -589,8 +597,13 @@ static void cn1UringAnnounce(int err) {
     if(err == 0) {
         /* Never back to 1 after a revoke: a later host's ring passing its
            round trip does not undo a policy that refuses the calls. */
-        if(!__atomic_load_n(&cn1UringRevoked, __ATOMIC_ACQUIRE)) {
-            __atomic_store_n(&cn1UringActive, 1, __ATOMIC_RELEASE);
+        /* Store, then re-check: a revoke that ran between a check and the
+           store would otherwise be overwritten. The revoker sets Revoked
+           before clearing Active, so with sequential consistency one of the
+           two always sees the other and Active ends at 0. */
+        __atomic_store_n(&cn1UringActive, 1, __ATOMIC_SEQ_CST);
+        if(__atomic_load_n(&cn1UringRevoked, __ATOMIC_SEQ_CST)) {
+            __atomic_store_n(&cn1UringActive, 0, __ATOMIC_SEQ_CST);
         }
     }
     if(__atomic_exchange_n(&cn1UringAnnounced, 1, __ATOMIC_ACQ_REL)) {
@@ -741,8 +754,9 @@ static struct cn1Uring* cn1UringSetup(int* err) {
  * "io_uring".
  */
 static void cn1UringRevoke(int err) {
-    __atomic_store_n(&cn1UringActive, 0, __ATOMIC_RELEASE);
-    if(__atomic_exchange_n(&cn1UringRevoked, 1, __ATOMIC_ACQ_REL)) {
+    int already = __atomic_exchange_n(&cn1UringRevoked, 1, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&cn1UringActive, 0, __ATOMIC_SEQ_CST);
+    if(already) {
         return;
     }
     /* The fallback announcement's own format, so the LAST "local file I/O:" line

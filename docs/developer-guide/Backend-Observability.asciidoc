@@ -374,7 +374,8 @@ drops to 0 if `io_uring` is refused after start, and the server logs that too.
 `cn1.io.uring.fallbacks` the ones that went to the pool instead: a host whose
 ring could not be set up, an operation the kernel's ring does not support, or a
 full queue. On Linux, fallbacks that keep rising while `cn1.io.uring` reads 1
-mean `io_uring` is only partly in use. `cn1.io.pool.operations` counts everything
+mean `io_uring` is only partly in use. While it reads 0, every file call is a
+fallback, so the counter only repeats what the gauge already says. `cn1.io.pool.operations` counts everything
 the pool ran, SQLite queries included, which never go through a ring.
 * `cn1.io.pool.queued` above zero means calls are waiting for a pool thread, and
 `cn1.io.pool.busy` equal to `cn1.io.pool.threads` means every thread is taken.
