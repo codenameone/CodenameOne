@@ -1233,9 +1233,9 @@ public class SlideView extends Container {
             TextBoxLayout tl = TextBoxLayout.of(textEdit.frame, e.width, e.height,
                     renderer.getMeasurer());
             Component c = textEdit.view;
-            c.setX(Math.round(a[0] + e.x * a[2]));
+            c.setX(Math.round(a[0] + (e.x + tl.offsetX) * a[2]));
             c.setY(Math.round(a[1] + (e.y + tl.offsetY) * a[2]));
-            c.setWidth(Math.max(1, Math.round(e.width * a[2])));
+            c.setWidth(Math.max(1, Math.round((e.width - 2 * tl.offsetX) * a[2])));
             c.setHeight(Math.max(1, Math.round(Math.max(tl.usedHeight, e.height - tl.offsetY)
                     * a[2])));
             textEdit.view.setFixedScale(a[2] * tl.shrink);

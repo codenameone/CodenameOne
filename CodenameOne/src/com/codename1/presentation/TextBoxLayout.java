@@ -22,10 +22,14 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.DocumentLayout;
 import com.codename1.wordprocessing.LayoutItem;
 import com.codename1.wordprocessing.LayoutPage;
 import com.codename1.wordprocessing.Measurer;
+import com.codename1.wordprocessing.Paragraph;
+import com.codename1.wordprocessing.RichText;
+import com.codename1.wordprocessing.TextStyle;
 
 /// The text of a shape laid out in its box: the word processing layout, where its first line
 /// starts, and how much it was shrunk to fit.
@@ -40,14 +44,20 @@ public final class TextBoxLayout {
     /// Where the layout's top is in the box, in box points: the anchor's offset.
     public final float offsetY;
 
+    /// Where the layout's left is in the box, in box points: negative when a `FIT_GROW`
+    /// frame grew about its centre to hold its widest word, 0 otherwise.
+    public final float offsetX;
+
     /// The factor the text is drawn at, 1 unless the frame shrinks text to fit.
     public final float shrink;
 
     /// The height the text uses in box points, insets included.
     public final float usedHeight;
 
-    private TextBoxLayout(DocumentLayout layout, float offsetY, float shrink, float usedHeight) {
+    private TextBoxLayout(DocumentLayout layout, float offsetX, float offsetY, float shrink,
+            float usedHeight) {
         this.layout = layout;
+        this.offsetX = offsetX;
         this.offsetY = offsetY;
         this.shrink = shrink;
         this.usedHeight = usedHeight;
@@ -71,6 +81,11 @@ public final class TextBoxLayout {
     public static TextBoxLayout of(TextFrame frame, float width, float height,
             Measurer measurer) {
         float shrink = 1;
+        float grow = 0;
+        if (TextFrame.FIT_GROW.equals(frame.autofit) && frame.wrap && frame.columns == 1) {
+            grow = Math.max(0, widestWord(frame, measurer) + frame.left + frame.right - width);
+            width += grow;
+        }
         DocumentLayout l = new DocumentLayout(frame.toDocument(width, height), measurer);
         float used = used(l, frame);
         if (TextFrame.FIT_SHRINK.equals(frame.autofit) && used > height && used > 0) {
@@ -113,7 +128,47 @@ public final class TextBoxLayout {
                 off = height - u;
             }
         }
-        return new TextBoxLayout(l, off, shrink, u);
+        return new TextBoxLayout(l, -grow / 2, off, shrink, u);
+    }
+
+    /// The width of the widest run of text between two spaces in a frame's paragraphs; a
+    /// word may change style part way and is measured run by run.
+    static float widestWord(TextFrame frame, Measurer m) {
+        float widest = 0;
+        for (Block b : frame.blocks) {
+            if (!(b instanceof Paragraph)) {
+                continue;
+            }
+            RichText t = ((Paragraph) b).text;
+            float word = 0;
+            for (int r = 0; r < t.runCount(); r++) {
+                String s = t.runText(r);
+                TextStyle st = t.runStyle(r);
+                if (s == null || st == null) {
+                    word = 0;
+                    continue;
+                }
+                int start = 0;
+                for (int i = 0; i <= s.length(); i++) {
+                    boolean gap = i < s.length() && isGap(s.charAt(i));
+                    if (gap || i == s.length()) {
+                        if (i > start) {
+                            word += m.width(s.substring(start, i), st);
+                            widest = Math.max(widest, word);
+                        }
+                        if (gap) {
+                            word = 0;
+                        }
+                        start = i + 1;
+                    }
+                }
+            }
+        }
+        return widest;
+    }
+
+    private static boolean isGap(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\u2028';
     }
 
     private static float used(DocumentLayout l, TextFrame frame) {
