@@ -47,18 +47,8 @@ env:
   BENCH_MODULES: parparvm,swing-compat,javafx-compat,fxml-compiler,codenameone-maven-plugin,cn1app-archetype
 
 jobs:
-  # The gate every PR workflow waits on: a PR missing a golden is known to
-  # fail as a whole, so nothing here runs until Golden capture
-  # (golden-capture.yml) has committed them.
-  golden-plan:
-    if: github.event.pull_request.draft != true
-    uses: ./.github/workflows/golden-plan.yml
-    permissions:
-      contents: read
-
   linux:
-    needs: golden-plan
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
+    if: ${{ github.event.pull_request.draft != true }}
     name: Linux (x64, Xvfb)
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -118,8 +108,7 @@ jobs:
           if-no-files-found: ignore
 
   macos:
-    needs: golden-plan
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
+    if: ${{ github.event.pull_request.draft != true }}
     name: macOS (arm64)
     runs-on: macos-latest
     timeout-minutes: 240
@@ -200,8 +189,7 @@ jobs:
           if-no-files-found: ignore
 
   windows:
-    needs: golden-plan
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
+    if: ${{ github.event.pull_request.draft != true }}
     name: Windows (x64)
     runs-on: windows-latest
     timeout-minutes: 240

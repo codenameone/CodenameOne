@@ -27,20 +27,11 @@
 #   ablation-arms, vm-tests, backend-*, python-backend-native, release-jars
 #                                     -> ParparVM JVM tests (Linux); the
 #                                        quality-report-previews-parparvm push is in vm-tests
-#
-# golden-capture.sh dispatches this file for scripts/linux and scripts/windows;
-# a capture runs only the screenshot legs whose rendering is the golden (the
-# Linux legs and the native Windows x64 leg).
 name: Linux native build + run (GTK3, x64 + arm64)
 
 on:
   workflow_dispatch:
     inputs:
-      cn1ss_capture:
-        description: Golden capture only (golden-capture.yml) - the tests without goldens, for the log; the full suite runs
-        required: false
-        default: ''
-        type: string
   schedule:
     - cron: '45 1 * * *'
   # Publishing a release attaches the JavaAPI and ByteCodeTranslator jars
@@ -119,11 +110,8 @@ jobs:
             mvn -B -pl codenameone-maven-plugin,cn1-ads-mock,compose-compat,rive-runtime,backend,backend-test -am \
             -DskipTests '-Dmaven.javadoc.skip=true' '-Plocal-dev-javase' install
 
-      - name: Enter golden capture mode
+      - name: Collect screenshots that have no golden
         uses: ./.github/actions/cn1ss-capture
-        with:
-          tests: ${{ inputs.cn1ss_capture }}
-          mode: ${{ inputs.cn1ss_capture != '' && 'capture' || 'harvest' }}
 
       - name: Build hellocodenameone-common (JDK 17)
         run: |
@@ -460,10 +448,7 @@ jobs:
         # A timed-out CMake parent can leave compiler children running. Do not
         # measure performance after a failed build/suite with that extra load.
         # The earlier failure still fails this job and its logs are uploaded.
-        # Not in a capture either: that run renders goldens, and the gate's
-        # timing runs pushed the x64 capture past the job timeout, so the
-        # compare job never got its screenshots.
-        if: ${{ success() && inputs.cn1ss_capture == '' }}
+        if: ${{ success() }}
         # Names this pull request's overlay (perf-baseline/pr/<number>.json) in the
         # comment. A workflow_dispatch run carries no pull request, so the gate asks gh.
         env:
@@ -577,9 +562,7 @@ jobs:
           retention-days: 14
 
       - name: Fail on a ParparVM performance regression (${{ matrix.arch }})
-        # Not in a capture (cn1ss_capture): that run exists to render goldens,
-        # and a timing gate failing it only marks the capture red.
-        if: ${{ (success() || failure()) && inputs.cn1ss_capture == '' }}
+        if: ${{ (success() || failure()) }}
         run: vm/selfhost/ci-perf-gate.sh verdict artifacts/linux-port/raw/perf
 
   # The musl target. The default build is glibc (old-targeted, portable across
@@ -592,8 +575,6 @@ jobs:
   build-run-musl:
     name: build + run suite (musl, Alpine x64)
     needs: [prepare-suite]
-    # No golden directory of its own, so a golden capture skips it.
-    if: ${{ (inputs.cn1ss_capture == '') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -730,11 +711,8 @@ jobs:
           path: artifacts/linux-port/demo-arm64
         continue-on-error: true
 
-      - name: Enter golden capture mode
+      - name: Collect screenshots that have no golden
         uses: ./.github/actions/cn1ss-capture
-        with:
-          tests: ${{ inputs.cn1ss_capture }}
-          mode: ${{ inputs.cn1ss_capture != '' && 'capture' || 'harvest' }}
 
       - name: Post screenshots to PR
         shell: bash
@@ -875,7 +853,7 @@ jobs:
           # the publish actually succeeded.
           gh workflow run website-docs.yml --ref master -f deploy_production=true
 
-      - name: Upload golden capture
+      - name: Upload screenshots that have no golden
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -884,7 +862,6 @@ jobs:
           if-no-files-found: ignore
 
   wincross-build:
-    if: ${{ inputs.cn1ss_capture == '' }}  # a capture renders scripts/windows on the native x64 leg alone
     needs: [prepare-suite]
     name: cross-build suite exe (Linux, x64 + WebView2)
     runs-on: ubuntu-24.04
@@ -1154,9 +1131,7 @@ jobs:
     # the freshness window the public table keeps showing it -- the current
     # Windows failure masked by a stale pass. The workflow still goes red because
     # run-on-windows itself failed.
-    # Not in a capture: the native x64 leg's rendering is the golden.
     if: >-
-      inputs.cn1ss_capture == '' &&
       (
       !cancelled() &&
       (github.event_name == 'pull_request' || github.event_name == 'push' ||
@@ -1194,11 +1169,8 @@ jobs:
           name: windows-cross-screenshot-raw
           path: artifacts/windows-port/raw-x64
 
-      - name: Enter golden capture mode
+      - name: Collect screenshots that have no golden
         uses: ./.github/actions/cn1ss-capture
-        with:
-          tests: ${{ inputs.cn1ss_capture }}
-          mode: ${{ inputs.cn1ss_capture != '' && 'capture' || 'harvest' }}
 
       - name: Post screenshots to PR
         shell: bash
@@ -1324,7 +1296,7 @@ jobs:
           # the publish actually succeeded.
           gh workflow run website-docs.yml --ref master -f deploy_production=true
 
-      - name: Upload golden capture
+      - name: Upload screenshots that have no golden
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -1350,7 +1322,6 @@ jobs:
   # a compile-and-link sweep, not a behaviour suite, and what each arm DOES is its own
   # gate's business.
   ablation-arms:
-    if: ${{ inputs.cn1ss_capture == '' }}  # not a screenshot suite
     runs-on: ubuntu-latest
     env:
       CN1_NATIVE_VERIFY: strict
@@ -1392,7 +1363,6 @@ jobs:
           if-no-files-found: warn
 
   vm-tests:
-    if: ${{ inputs.cn1ss_capture == '' }}  # not a screenshot suite
     runs-on: ubuntu-24.04
     env:
       CN1_NATIVE_VERIFY: strict
@@ -1872,7 +1842,6 @@ jobs:
   # has to match the committed manifest so the suite cannot quietly shrink to the
   # cases it happens to pass.
   backend-compiled-tests:
-    if: ${{ inputs.cn1ss_capture == '' }}  # not a screenshot suite
     # The backend test framework's two runners over one test source: surefire on
     # the JVM, then the same classes translated by ParparVM into a native test
     # binary (cn1:backend-test), the way an application's own tests run when it
@@ -1961,7 +1930,6 @@ jobs:
           retention-days: 14
 
   python-backend-native:
-    if: ${{ inputs.cn1ss_capture == '' }}  # not a screenshot suite
     # The Flask and FastAPI samples built NATIVELY (ParparVM, clang) and
     # driven over sockets by the same client as the JVM run. The only place
     # Python handlers run on the backend's virtual threads, so the only run
@@ -2035,7 +2003,6 @@ jobs:
           JAVA17_HOME: ${{ env.JDK_17_HOME }}
 
   backend-websocket-conformance:
-    if: ${{ inputs.cn1ss_capture == '' }}  # not a screenshot suite
     name: WebSocket conformance (Autobahn)
     runs-on: ubuntu-24.04
     env:
@@ -2127,8 +2094,7 @@ jobs:
             vm/ByteCodeTranslator/target/ByteCodeTranslator-1.0-SNAPSHOT.jar
 
   vm-tests-windows:
-    # Not a screenshot suite: a golden capture skips it.
-    if: ${{ inputs.cn1ss_capture == '' && github.event_name != 'release' }}
+    if: ${{ github.event_name != 'release' }}
     name: clean-target (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
     env:
@@ -2502,11 +2468,8 @@ jobs:
           }
           if (-not $ok) { throw "mvn install failed after all retries" }
 
-      - name: Enter golden capture mode
+      - name: Collect screenshots that have no golden
         uses: ./.github/actions/cn1ss-capture
-        with:
-          tests: ${{ inputs.cn1ss_capture }}
-          mode: ${{ inputs.cn1ss_capture != '' && 'capture' || 'harvest' }}
 
       # The suite classes, the libraries it ships and the test server, built
       # once by prepare-suite (they are architecture- and OS-independent).
@@ -2662,9 +2625,7 @@ jobs:
           retention-days: 14
 
       - name: Fail on a ParparVM performance regression (x64)
-        # Not in a capture (cn1ss_capture): that run exists to render goldens,
-        # and a timing gate failing it only marks the capture red.
-        if: ${{ (success() || failure()) && inputs.cn1ss_capture == '' }}
+        if: ${{ (success() || failure()) }}
         shell: bash
         run: vm/selfhost/ci-perf-gate.sh verdict artifacts/windows-port/raw/perf
 
@@ -2681,10 +2642,8 @@ jobs:
     # the performance verdict. Requiring success let an x64 perf regression skip the
     # whole arm64 leg, its screenshots and its own perf gate included. An x64 failure
     # before the upload still fails here, at the download, with its own message.
-    # Not in a golden capture: the x64 leg's rendering is the golden
-    # (golden-capture.sh), and this leg is held to it by the normal run.
     if: >-
-      inputs.cn1ss_capture == '' && (
+      (
       !cancelled() && needs.windows-port-screenshot.result != 'skipped' &&
       (github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
       )
@@ -2904,9 +2863,7 @@ jobs:
           retention-days: 14
 
       - name: Fail on a ParparVM performance regression (arm64)
-        # Not in a capture (cn1ss_capture): that run exists to render goldens,
-        # and a timing gate failing it only marks the capture red.
-        if: ${{ (success() || failure()) && inputs.cn1ss_capture == '' }}
+        if: ${{ (success() || failure()) }}
         shell: bash
         run: vm/selfhost/ci-perf-gate.sh verdict artifacts/windows-port/raw/perf
 
@@ -2949,11 +2906,8 @@ jobs:
         with:
           name: windows-port-screenshot-raw-x64
           path: artifacts/windows-port/raw
-      - name: Enter golden capture mode
+      - name: Collect screenshots that have no golden
         uses: ./.github/actions/cn1ss-capture
-        with:
-          tests: ${{ inputs.cn1ss_capture }}
-          mode: ${{ inputs.cn1ss_capture != '' && 'capture' || 'harvest' }}
 
       - name: Post x64 screenshots to PR
         shell: bash
@@ -3023,12 +2977,10 @@ jobs:
         with:
           name: windows-native-x64-diagnostics
           path: artifacts/windows-port/port-status-windows-x64.json
-          # A capture (cn1ss_capture) renders goldens and writes no port
-          # status; requiring the file failed every capture's comment job.
-          if-no-files-found: ${{ inputs.cn1ss_capture != '' && 'ignore' || 'error' }}
+          if-no-files-found: error
           retention-days: 14
 
-      - name: Upload golden capture
+      - name: Upload screenshots that have no golden
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -3072,11 +3024,8 @@ jobs:
         with:
           name: windows-port-screenshot-raw-arm64
           path: artifacts/windows-port/raw
-      - name: Enter golden capture mode
+      - name: Collect screenshots that have no golden
         uses: ./.github/actions/cn1ss-capture
-        with:
-          tests: ${{ inputs.cn1ss_capture }}
-          mode: ${{ inputs.cn1ss_capture != '' && 'capture' || 'harvest' }}
 
       - name: Post arm64 screenshots to PR
         shell: bash
@@ -3140,12 +3089,10 @@ jobs:
         with:
           name: port-status-windows-arm64
           path: artifacts/windows-port/port-status-windows-arm64.json
-          # A capture (cn1ss_capture) renders goldens and writes no port
-          # status; requiring the file failed every capture's comment job.
-          if-no-files-found: ${{ inputs.cn1ss_capture != '' && 'ignore' || 'error' }}
+          if-no-files-found: error
           retention-days: 14
 
-      - name: Upload golden capture
+      - name: Upload screenshots that have no golden
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -3169,8 +3116,7 @@ jobs:
   # Windows-host toolchain as a second real-compiler check beyond the Linux
   # xwin leg. Compile-only (/c): any compile error fails the job.
   widgetboard-compile-check:
-    # Not a screenshot suite: a golden capture skips it.
-    if: ${{ inputs.cn1ss_capture == '' && github.event_name != 'release' }}
+    if: ${{ github.event_name != 'release' }}
     name: widgetboard-compile-check (x64)
     runs-on: windows-latest
     env:

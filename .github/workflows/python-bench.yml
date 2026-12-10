@@ -51,20 +51,10 @@ env:
   CPYTHON_VERSION: '3.13.9'
 
 jobs:
-  # The gate every PR workflow waits on: a PR missing a golden is known to
-  # fail as a whole, so nothing here runs until Golden capture
-  # (golden-capture.yml) has committed them.
-  golden-plan:
-    if: github.event.pull_request.draft != true
-    uses: ./.github/workflows/golden-plan.yml
-    permissions:
-      contents: read
-
   # JDK 8 for the core (the container bakes both JDKs and cn1-binaries, as
   # flutter-bench's framework job explains), JDK 17 for the runtime.
   framework:
-    needs: golden-plan
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
+    if: ${{ github.event.pull_request.draft != true }}
     name: framework
     runs-on: ubuntu-latest
     container: ghcr.io/codenameone/codenameone/pr-ci-container:latest
@@ -117,9 +107,9 @@ jobs:
           retention-days: 1
 
   measure:
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
+    if: ${{ github.event.pull_request.draft != true }}
     name: jvm
-    needs: [golden-plan, framework]
+    needs: framework
     # Pinned: setup-python has no CPYTHON_VERSION build for ubuntu-latest
     # (26.04), and the baselines are measured against that exact version.
     runs-on: ubuntu-24.04
@@ -168,9 +158,9 @@ jobs:
           path: python-bench.json
 
   parparvm:
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
+    if: ${{ github.event.pull_request.draft != true }}
     name: parparvm
-    needs: [golden-plan, framework]
+    needs: framework
     runs-on: ubuntu-24.04
     # Two native builds in sequence: the conformance binary (~25 min) and ONE
     # -O3 ThinLTO binary holding every kernel (parparvm_table.py). A build per

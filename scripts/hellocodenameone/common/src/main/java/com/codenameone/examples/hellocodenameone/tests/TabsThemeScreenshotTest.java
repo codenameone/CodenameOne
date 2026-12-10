@@ -33,8 +33,7 @@ import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.Layout;
 
 public class TabsThemeScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     // A tab bar is not a watch UI; the glass tab bar collapses its labels into
     // one spot on the round watch layout, which no watch app would ship.
     @Override

@@ -35,8 +35,7 @@ import com.codename1.ui.layouts.Layout;
 /// A horizontal `StepFlow` on its second step with the first done, above a
 /// vertical one whose second step is marked as an error, in light and dark.
 public class StepFlowScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     @Override
     public boolean runTest() {
         if (CN.isWatch()) {
