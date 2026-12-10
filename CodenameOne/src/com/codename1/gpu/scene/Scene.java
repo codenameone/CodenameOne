@@ -24,6 +24,7 @@ package com.codename1.gpu.scene;
 
 import com.codename1.gpu.Environment;
 import com.codename1.gpu.PostProcess;
+import com.codename1.ui.Image;
 
 /// The root of what is drawn, as three.js `Scene`: add meshes, lights and
 /// groups to it and hand it to a `SceneView`.
@@ -41,4 +42,16 @@ public class Scene extends Object3D {
     public Environment environment;
     /// Post-processing (three.js `EffectComposer` with its passes), or null.
     public PostProcess postProcessing;
+    /// An equirectangular panorama drawn behind everything, or null for the
+    /// `background` color (three.js `scene.background = texture` with
+    /// equirectangular mapping). A `CubeTexture` gives one with `getImage()`.
+    public Image backgroundImage;
+    /// Brightness of `backgroundImage`, as three.js `backgroundIntensity`.
+    public float backgroundIntensity = 1f;
+    /// An equirectangular panorama every PBR material reflects and is lit
+    /// by, baked once into the environment map (three.js `scene.environment
+    /// = texture`). Null leaves the environment map alone.
+    public Image environmentImage;
+    /// Brightness of `environmentImage`'s light.
+    public float environmentIntensity = 1f;
 }

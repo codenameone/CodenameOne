@@ -5,15 +5,15 @@
 # Codename One column: Class or Class.member under com.codename1.gpu.scene unless qualified.
 three.js	category	codename one	status	note
 Object3D	core	Object3D	done	position/rotation/scale fields, add/remove/traverse/lookAt/getObjectByName
-Object3D.quaternion	core	Object3D.setQuaternion	partial	quaternion is set/get through methods; rotation and quaternion are not kept in sync, the last one set wins
+Object3D.quaternion	core	Object3D.setQuaternion	done	set and read through methods (float[4]); rotation follows it and an edit of rotation takes over, as in three.js
 Object3D.matrixAutoUpdate	core		unsupported	world matrices are recomputed every frame
 Object3D.layers	core	Object3D.layers	done	
 Object3D.renderOrder	core	Object3D.renderOrder	done	stable sort; blended ties stay back to front
 Object3D.frustumCulled	core	Object3D.frustumCulled	done	bounding sphere against the view planes
 Group	core	Group	done	
 Scene	core	Scene	done	background is an 0xRRGGBB int
-Scene.background	core	Scene.background	partial	solid color only; texture and cube backgrounds: use Scene.environment sky
-Scene.environment	core	Scene.environment	partial	engine Environment (sky, hemisphere, exposure, tone mapping); no PMREM image based lighting
+Scene.background	core	Scene.backgroundImage	done	a 0xRRGGBB int in Scene.background, or an equirectangular panorama in Scene.backgroundImage (a CubeTexture via getImage())
+Scene.environment	core	Scene.environmentImage	done	an equirectangular panorama in Scene.environmentImage, baked once into the image based lighting map; Scene.environment is the engine Environment (sky, exposure, tone mapping)
 Scene.fog	core	Scene.fog	done	
 BufferGeometry	core	BufferGeometry	done	setPositions/setNormals/setUvs/setIndex instead of setAttribute; 65536 vertices max
 BufferAttribute	core	BufferGeometry.setPositions	partial	attributes are float arrays on the geometry; custom attributes are not supported
@@ -100,7 +100,7 @@ AnimationAction	animation	AnimationAction	done	play/stop/reset/setLoop/fadeIn/fa
 KeyframeTrack	animation	KeyframeTrack	done	position, quaternion and scale; Vector/QuaternionKeyframeTrack
 GLTFLoader	loader	GLTFLoader	done	synchronous parse(bytes or stream); embedded buffers only
 TextureLoader	loader	SceneMaterial.mapImage	done	load an Image with Codename One and assign it to mapImage
-CubeTextureLoader	loader		planned	
+CubeTextureLoader	loader	CubeTextureLoader	done	takes six Images or streams, px nx py ny pz nz; the CubeTexture is resampled to a panorama
 RGBELoader	loader	com.codename1.gpu.EnvironmentMaps	partial	environment lighting comes from EnvironmentMaps and Environment
 OBJLoader	loader	OBJLoader	done	.mtl is not read; materials are named by usemtl
 FBXLoader	loader		unsupported	convert to glTF

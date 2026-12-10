@@ -24,10 +24,13 @@ package com.codename1.gpu.scene;
 
 import com.codename1.gpu.Camera;
 import com.codename1.gpu.Environment;
+import com.codename1.gpu.EnvironmentMaps;
 import com.codename1.gpu.GraphicsDevice;
 import com.codename1.gpu.Light;
 import com.codename1.gpu.Material;
 import com.codename1.gpu.PrimitiveType;
+import com.codename1.gpu.Texture;
+import com.codename1.ui.Image;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -51,6 +54,12 @@ public class SceneRenderer {
     // the six planes of the camera's view, a, b, c, d each, inside positive
     private final float[] planes = new float[24];
     private SceneCamera frameCamera;
+    private MeshNode sky;
+    private Image skyImage;
+    private Image bakedImage;
+    private float bakedIntensity;
+    private Texture bakedMap;
+    private Environment bakedInto;
     private Camera frameEngineCamera;
     private int width = 1;
     private int height = 1;
@@ -107,6 +116,7 @@ public class SceneRenderer {
                 && device.beginPostProcess(scene.postProcessing, width, height);
         device.clear(0xff000000 | (scene.background & 0xffffff), true, true);
         device.setCamera(engineCamera);
+        drawBackground(device, scene, camera, engineCamera);
         for (int i = 0; i < opaque.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             draw(device, opaque.get(i));
         }
@@ -234,9 +244,77 @@ public class SceneRenderer {
         } else if (scene.environment == null) {
             env.setFog(0xff808080, 0f, 0f);
         }
+        applyEnvironmentImage(device, scene, env);
         addLocalLights(env, key);
         device.setEnvironment(env);
         return shadows;
+    }
+
+    // scene.environmentImage is baked once per image and set on whichever
+    // environment the frame uses; a bake costs tens of milliseconds
+    private void applyEnvironmentImage(GraphicsDevice device, Scene scene, Environment env) {
+        Image img = scene.environmentImage;
+        if (img == null) {
+            if (bakedMap != null && bakedInto != null && bakedInto.getEnvironmentMap() == bakedMap) { // NOPMD CompareObjectsWithEquals - identity is the intent
+                bakedInto.setEnvironmentMap(null);
+            }
+            bakedInto = null;
+            return;
+        }
+        if (img != bakedImage || bakedIntensity != scene.environmentIntensity) { // NOPMD CompareObjectsWithEquals - identity is the intent
+            if (bakedMap != null) {
+                device.dispose(bakedMap);
+            }
+            bakedMap = EnvironmentMaps.fromImage(device, img, scene.environmentIntensity);
+            bakedImage = img;
+            bakedIntensity = scene.environmentIntensity;
+        }
+        if (env.getEnvironmentMap() != bakedMap) { // NOPMD CompareObjectsWithEquals - identity is the intent
+            env.setEnvironmentMap(bakedMap);
+        }
+        bakedInto = env;
+    }
+
+    // An inward facing sphere around the camera, textured by the panorama in
+    // the layout EnvironmentMaps reads, drawn first without depth.
+    private void drawBackground(GraphicsDevice device, Scene scene, SceneCamera camera, Camera engineCamera) {
+        Image img = scene.backgroundImage;
+        if (img == null) {
+            return;
+        }
+        if (sky == null) {
+            BufferGeometry g = new BufferGeometry().fromSurface(48, 24, (u, v, out) -> {
+                double phi = 2 * Math.PI * (u - 0.5);
+                double theta = Math.PI * v;
+                double st = Math.sin(theta);
+                out[0] = (float) (Math.cos(phi) * st);
+                out[1] = (float) Math.cos(theta);
+                out[2] = (float) (Math.sin(phi) * st);
+                out[3] = -out[0];
+                out[4] = -out[1];
+                out[5] = -out[2];
+            });
+            MeshBasicMaterial m = new MeshBasicMaterial();
+            m.side = SceneMaterial.DOUBLE_SIDE;
+            m.depthTest = false;
+            m.depthWrite = false;
+            m.fog = false;
+            sky = new MeshNode(g, m);
+            sky.frustumCulled = false;
+        }
+        SceneMaterial m = sky.material;
+        if (img != skyImage) { // NOPMD CompareObjectsWithEquals - identity is the intent
+            m.mapImage = img;
+            skyImage = img;
+        }
+        int c = Math.max(0, Math.min(255, (int) (scene.backgroundIntensity * 255f + 0.5f)));
+        m.color = (c << 16) | (c << 8) | c;
+        float[] eye = camera.getMatrixWorld();
+        sky.position.set(eye[12], eye[13], eye[14]);
+        float r = engineCamera.getFar() * 0.5f;
+        sky.scale.set(r, r, r);
+        sky.updateMatrixWorld();
+        draw(device, sky);
     }
 
     private void addLocalLights(Environment env, SceneLight key) {

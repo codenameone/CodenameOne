@@ -28,6 +28,8 @@ com.codename1.gpu.scene |  | com.codename1.gpu.scene | A three.js-shaped scene g
 com.codename1.gpu.shader |  | com.codename1.gpu.shader | Portable custom shading for com.codename1.gpu. | 
 com.codename1.gpu.shaders |  | com.codename1.gpu.shaders | A library of ready made shaders built on com.codename1.gpu.shader, to mix and match into a scene: water, terrain, foliage, surfaces, toon styles, effects, liquids and skies, plus ScenePresets that set the light, sky a... | 
 ConeGeometry |  | com.codename1.gpu.scene.ConeGeometry | A cone along Y with its tip up, as three.js ConeGeometry. | 
+CubeTexture |  | com.codename1.gpu.scene.CubeTexture | Six square images facing +X, -X, +Y, -Y, +Z and -Z, as three.js CubeTexture. | 
+CubeTextureLoader |  | com.codename1.gpu.scene.CubeTextureLoader | Builds a CubeTexture from six images, as three.js CubeTextureLoader. | 
 CubicBezierCurve3 |  | com.codename1.gpu.scene.CubicBezierCurve3 | A cubic Bezier curve, as three.js CubicBezierCurve3. | 
 Curve |  | com.codename1.gpu.scene.Curve | A 3D curve from t = 0 to 1, as three.js Curve: subclasses define getPoint, and paths, tubes and camera rails build on it. | 
 CylinderGeometry |  | com.codename1.gpu.scene.CylinderGeometry | A cylinder, or a truncated cone, along Y centred on the origin, as three.js CylinderGeometry. | 
@@ -123,6 +125,7 @@ Shape |  | com.codename1.gpu.scene.Shape | A filled 2D outline with optional hol
 ShapeGeometry |  | com.codename1.gpu.scene.ShapeGeometry | A flat, filled Shape on the XY plane facing +Z, as three.js ShapeGeometry. | 
 ShapeUtils |  | com.codename1.gpu.scene.ShapeUtils | Polygon helpers, as three.js ShapeUtils: signed area, winding, and triangulation of an outline with holes. | 
 Skeleton |  | com.codename1.gpu.scene.Skeleton | The bones of a skinned model and the inverse of each one's rest transform, as three.js Skeleton. | 
+SkinnedMesh |  | com.codename1.gpu.scene.SkinnedMesh | A mesh deformed by a Skeleton, as three.js SkinnedMesh. | 
 Sky |  | com.codename1.gpu.shaders.Sky | Sky domes: draw an inside-out sphere (Primitives.sphere(r, 24, 32, true)) around the camera with a Material.Type.UNLIT material and setFogged(false). | 
 Sphere |  | com.codename1.gpu.scene.Sphere | A sphere, as three.js Sphere: bounds and overlap tests. | 
 SphereGeometry |  | com.codename1.gpu.scene.SphereGeometry | A UV sphere centred on the origin, as three.js SphereGeometry. | 
