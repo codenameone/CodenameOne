@@ -464,14 +464,22 @@ public class SettingsForm extends Form {
             boolean secret = (constraint & TextArea.PASSWORD) != 0;
             TextField entry = new TextField(v == null || secret ? "" : v, setting.getTitle(), 20, constraint);
             Command ok = new Command("OK");
-            Command picked = Dialog.show(setting.getTitle(), entry, ok, new Command("Cancel"));
+            Command clear = new Command("Clear");
+            Command picked = secret
+                    ? Dialog.show(setting.getTitle(), entry, ok, clear, new Command("Cancel"))
+                    : Dialog.show(setting.getTitle(), entry, ok, new Command("Cancel"));
+            if (secret && clear.equals(picked)) {
+                ((TextSetting) setting).set("");
+                refresh();
+                return;
+            }
             if (!ok.equals(picked)) {
                 return;
             }
             String text = entry.getText().trim();
             if (secret && entry.getText().length() == 0) {
                 // The field opens empty so the secret is never shown; OK on an
-                // untouched field keeps it rather than erasing it.
+                // untouched field keeps it rather than erasing it. Clear erases.
                 return;
             }
             try {
