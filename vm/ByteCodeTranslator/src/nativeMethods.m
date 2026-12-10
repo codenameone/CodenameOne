@@ -6977,10 +6977,6 @@ static void cn1ResolveRun(void* arg) {
     freeaddrinfo(res);
 }
 
-#ifdef CN1_VIRTUAL_THREADS
-typedef void (*cn1OffloadFn)(void* arg);
-extern void cn1BackendOffload(cn1OffloadFn fn, void* arg);
-#endif
 
 JAVA_OBJECT java_net_InetAddress_resolveImpl___java_lang_String_R_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT name) {
     struct cn1ResolveJob job;
@@ -7001,7 +6997,11 @@ JAVA_OBJECT java_net_InetAddress_resolveImpl___java_lang_String_R_byte_1ARRAY(CO
     }
     CN1_YIELD_THREAD;
 #ifdef CN1_VIRTUAL_THREADS
-    cn1BackendOffload(cn1ResolveRun, &job);
+    if(cn1VirtualThreadOffloadHook != 0) {
+        cn1VirtualThreadOffloadHook(cn1ResolveRun, &job);
+    } else {
+        cn1ResolveRun(&job);
+    }
 #else
     cn1ResolveRun(&job);
 #endif

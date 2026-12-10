@@ -865,3 +865,12 @@ int cn1BackendUringOpenat2(int dirFd, const char* path, void* how, size_t howSiz
 #endif /* CN1_HAVE_URING */
 
 #endif
+
+#ifdef CN1_VIRTUAL_THREADS
+/* The translator's natives (host-name lookup) reach the offload through this
+ * hook, so a plain app links without the backend. */
+extern void (*cn1VirtualThreadOffloadHook)(void (*fn)(void* arg), void* arg);
+__attribute__((constructor)) static void cn1BackendInstallOffload(void) {
+    cn1VirtualThreadOffloadHook = cn1BackendOffload;
+}
+#endif

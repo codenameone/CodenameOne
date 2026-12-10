@@ -485,6 +485,7 @@ int cn1VirtualThreadYieldReason(struct cn1VirtualThread* vt) {
 }
 
 void (*cn1VirtualThreadNapHook)(void* threadStateData, long long untilMillis) = 0;
+void (*cn1VirtualThreadOffloadHook)(void (*fn)(void* arg), void* arg) = 0;
 
 int* cn1VirtualThreadWaitNap(void) {
     struct cn1VirtualThread* vt = cn1CurrentVirtualThread;

@@ -158,6 +158,11 @@ int cn1VirtualThreadPinned(void);
  * on. Holding another monitor as well, it is pinned and blocks as before.
  */
 extern void (*cn1VirtualThreadNapHook)(void* threadStateData, long long untilMillis);
+/* Runs fn(arg) off the virtual-thread host (a blocking libc call such as
+ * getaddrinfo). The backend installs it; NULL in a plain app, where the caller
+ * runs fn inline. A hook, not a direct call: the translator's natives must link
+ * without the backend's native sources. */
+extern void (*cn1VirtualThreadOffloadHook)(void (*fn)(void* arg), void* arg);
 
 /* The running virtual thread's nap backoff for Object.wait (ms), or 0 off one. */
 int* cn1VirtualThreadWaitNap(void);
