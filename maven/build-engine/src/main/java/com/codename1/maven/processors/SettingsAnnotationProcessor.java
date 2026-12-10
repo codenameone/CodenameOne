@@ -48,7 +48,8 @@ import java.util.Set;
 /// `<SimpleName>Cn1Settings` beside it, whose static `register()` creates one
 /// `com.codename1.settings.Setting` per `@Preference` field and
 /// `@PreferenceAction` method, loads each field from `Preferences` once the
-/// display is initialized (`Display.callWhenInitialized`), and writes the field
+/// display is initialized (`Display.callWhenInitialized`; registration itself
+/// waits too, so the owner's static initializer never runs before init), and writes the field
 /// back on every change -- plain field assignments and method calls,
 /// no reflection. A single `cn1app.SettingsBootstrap` calls every `register()`;
 /// the per-build application stub instantiates it before `Display.init` (see
@@ -293,6 +294,29 @@ public final class SettingsAnnotationProcessor extends AbstractAnnotationProcess
                 return a.cls.getBinaryName().compareTo(b.cls.getBinaryName());
             }
         });
+        // Two declarations on one key would share one stored value, and the
+        // settings screen would show only the one registered last.
+        Map<String, String> keys = new LinkedHashMap<String, String>();
+        for (Group g : accepted) {
+            String owner = g.cls.getSourceName();
+            String simpleOwner = owner.substring(owner.lastIndexOf('.') + 1);
+            for (Member m : g.members) {
+                String key = m.action ? simpleOwner + "." + m.name + "()"
+                        : m.values.getStringOrDefault("key", "");
+                if (key.length() == 0) {
+                    key = simpleOwner + "." + m.name;
+                }
+                String where = owner + "." + m.name;
+                String earlier = keys.put(key, where);
+                if (earlier != null) {
+                    ctx.error(g.cls, "@Preference " + where + " uses the key \"" + key + "\", already used by "
+                            + earlier + "; set key to tell them apart");
+                }
+            }
+        }
+        if (ctx.hasErrors()) {
+            return;
+        }
         Map<String, String> sources = new LinkedHashMap<String, String>();
         for (Group g : accepted) {
             sources.put(g.generatedBinary, generateGroupSource(g));
@@ -344,7 +368,18 @@ public final class SettingsAnnotationProcessor extends AbstractAnnotationProcess
         sb.append("@SuppressWarnings({\"all\"})\n");
         sb.append("public final class ").append(g.generatedSimple).append(" {\n");
         sb.append("    private ").append(g.generatedSimple).append("() {\n    }\n\n");
+        // Everything waits for Display.init: the bootstrap runs before it on a
+        // device, and reading a field here would run the owner's static
+        // initializer, which may open resources, create images or read
+        // Preferences -- none of which exists yet.
         sb.append("    public static void register() {\n");
+        sb.append("        com.codename1.ui.Display.callWhenInitialized(new Runnable() {\n");
+        sb.append("            public void run() {\n");
+        sb.append("                registerNow();\n");
+        sb.append("            }\n");
+        sb.append("        });\n");
+        sb.append("    }\n\n");
+        sb.append("    static void registerNow() {\n");
         String simpleOwner = owner.substring(owner.lastIndexOf('.') + 1);
         for (Member m : g.members) {
             sb.append("        {\n");
@@ -447,17 +482,11 @@ public final class SettingsAnnotationProcessor extends AbstractAnnotationProcess
                     .append(" == null ? names[0] : ").append(ref).append(".name(), names, null);\n");
             read = "constants[s.getSelectedIndex()]";
         }
-        // Loading reads Preferences, which needs storage, and the bootstrap runs
-        // before Display.init on a device. Read earlier, Preferences would cache an
-        // empty table and save it over the user's file on its next write.
-        sb.append("            com.codename1.ui.Display.callWhenInitialized(new Runnable() {\n");
-        sb.append("                public void run() {\n");
+        // registerNow runs after Display.init, so Preferences has its storage.
+        sb.append("            ").append(ref).append(" = ").append(read).append(";\n");
+        sb.append("            s.addChangeListener(new ").append(S).append("SettingListener() {\n");
+        sb.append("                public void settingChanged(").append(S).append("Setting changed) {\n");
         sb.append("                    ").append(ref).append(" = ").append(read).append(";\n");
-        sb.append("                    s.addChangeListener(new ").append(S).append("SettingListener() {\n");
-        sb.append("                        public void settingChanged(").append(S).append("Setting changed) {\n");
-        sb.append("                            ").append(ref).append(" = ").append(read).append(";\n");
-        sb.append("                        }\n");
-        sb.append("                    });\n");
         sb.append("                }\n");
         sb.append("            });\n");
     }

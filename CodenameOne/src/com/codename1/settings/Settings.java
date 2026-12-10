@@ -118,7 +118,8 @@ public final class Settings {
         return setting;
     }
 
-    /// Unregisters the setting stored under `key`. Its stored value is kept.
+    /// Unregisters the setting stored under `key` and drops its change
+    /// listeners. Its stored value is kept.
     ///
     /// #### Returns
     ///
@@ -126,7 +127,10 @@ public final class Settings {
     public static Setting remove(String key) {
         for (int i = 0; i < SETTINGS.size(); i++) {
             if (SETTINGS.get(i).getKey().equals(key)) {
-                return SETTINGS.remove(i);
+                Setting removed = SETTINGS.remove(i);
+                // Like a replaced one, a removed setting stops listening.
+                removed.detach();
+                return removed;
             }
         }
         return null;

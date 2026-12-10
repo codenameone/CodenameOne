@@ -123,31 +123,34 @@ public class SettingsAnnotationProcessorTest {
     }
 
     @Test
-    public void registeringBeforeDisplayInitTouchesNoStorage() throws Exception {
-        File classes = compile(PREFS);
+    public void registeringBeforeDisplayInitTouchesNothing() throws Exception {
+        File classes = compile(PREFS
+                .replace("public class DisplayPrefs {", "public class DisplayPrefs {\n"
+                        + "    public static int initialized;\n"
+                        + "    static { initialized++; }"));
         ProcessorContext ctx = run(classes, null);
         assertFalse(String.valueOf(ctx.getErrors()), ctx.hasErrors());
         assertContains(groupSource(classes, null), "com.codename1.ui.Display.callWhenInitialized(new Runnable()");
         // The builders run the bootstrap before Display.init. Here no display is
-        // initialized at all: register() must add the settings and leave the
-        // fields alone, since loading them would read Preferences without storage.
+        // initialized at all: register() must queue everything and leave the
+        // owner class alone, since its static initializer may need the display.
         URLClassLoader loader = new URLClassLoader(new URL[] {classes.toURI().toURL()},
                 getClass().getClassLoader());
-        Class<?> owner = Class.forName("com.example.DisplayPrefs", true, loader);
         Class<?> gen = Class.forName("com.example.DisplayPrefsCn1Settings", true, loader);
         assertFalse(com.codename1.ui.Display.isInitialized());
+        int before = com.codename1.settings.Settings.getAll().size();
         gen.getMethod("register").invoke(null);
-        assertEquals(14, owner.getField("fontSize").getInt(null));
-        com.codename1.settings.Setting size = com.codename1.settings.Settings.get("DisplayPrefs.fontSize");
-        assertTrue(size instanceof com.codename1.settings.IntSetting);
-        assertEquals(14, ((com.codename1.settings.IntSetting) size).getDefault());
-        assertEquals("Display", size.getGroup());
-        assertTrue(size.isRequiresRestart());
-        assertEquals(com.codename1.settings.Setting.VISIBILITY_DEBUG,
-                com.codename1.settings.Settings.get("DisplayPrefs.crash()").getVisibility());
-        for (com.codename1.settings.Setting s : com.codename1.settings.Settings.getAll()) {
-            com.codename1.settings.Settings.remove(s.getKey());
-        }
+        assertEquals(before, com.codename1.settings.Settings.getAll().size());
+        assertTrue(com.codename1.settings.Settings.get("DisplayPrefs.fontSize") == null);
+        Class<?> owner = Class.forName("com.example.DisplayPrefs", false, loader);
+        // Reading the counter initializes the class: it must be the first time.
+        assertEquals(1, owner.getField("initialized").getInt(null));
+    }
+
+    @Test
+    public void aKeyUsedTwiceIsRefused() throws Exception {
+        assertRefused("@Preference(key = \"same\") public static boolean a;\n"
+                + "    @Preference(key = \"same\") public static int b;");
     }
 
     @Test
