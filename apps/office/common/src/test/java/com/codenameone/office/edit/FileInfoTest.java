@@ -71,7 +71,9 @@ public class FileInfoTest {
         FileInfo info = FileInfo.of(file, ed, path, storage.getName());
         assertEquals("Report", info.get(FileInfo.NAME));
         assertEquals("Document", info.get(FileInfo.KIND));
-        assertEquals(path, info.get(FileInfo.WHERE), "a local file's place is its full path");
+        assertEquals(path.startsWith("file://") ? path.substring(7) : path, info.get(FileInfo.WHERE),
+                "a local file's place is its full path, without the URL scheme");
+        assertTrue(!info.get(FileInfo.WHERE).startsWith("file:"), "no scheme shows");
         assertEquals("2.0 KB", info.get(FileInfo.SIZE));
         assertEquals(null, info.get("Location"), "said once, as Where");
         assertEquals(null, info.get("Path"));

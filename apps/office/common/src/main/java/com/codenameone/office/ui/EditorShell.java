@@ -317,7 +317,10 @@ public final class EditorShell {
         String shown = text.length() == 0 ? "" : "\u2014 " + text;
         if (!shown.equals(saveStatus.getText())) {
             saveStatus.setText(shown);
-            saveStatus.getParent().revalidateLater();
+            // the bar, not the title block: a block's own pass keeps the width the bar gave it,
+            // which held no room for the status, so "Edited" was set and laid out at no size
+            Container bar = topBar != null ? topBar : saveStatus.getParent();
+            bar.revalidateLater();
         }
     }
 

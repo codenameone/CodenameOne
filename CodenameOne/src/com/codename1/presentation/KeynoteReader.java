@@ -801,7 +801,11 @@ final class KeynoteReader {
                     }
                 }
                 String name = dataFile(data);
-                if (name != null) {
+                if (name != null && !isPdf(name)) {
+                    // a PDF (Keynote's vector backgrounds) has no decoder here: drawn as a
+                    // picture it painted nothing, and the theme's dark slides came out white
+                    // with their white text invisible. The tint Keynote stores beside it is
+                    // the colour the image is made of, and stands in for it.
                     return Fill.picture(new Picture(nextId("e") + "p", parts.get(name),
                             mime(name), 1, 1, null));
                 }
@@ -953,6 +957,11 @@ final class KeynoteReader {
         Collections.sort(st);
         Collections.sort(mt);
         return st.isEmpty() ? mt : st;
+    }
+
+    /// Whether a data file is a PDF, which no picture decoder reads.
+    static boolean isPdf(String name) {
+        return name.endsWith(".pdf") || name.endsWith(".PDF");
     }
 
     static String mime(String name) {
@@ -1150,9 +1159,10 @@ final class KeynoteReader {
     /// zero, and its path holds the size it has grown to. An older Keynote (as of 2017-2018)
     /// wrote every title and body this way, and read as given each was a box a point high,
     /// so no slide showed its title or bullets. The stored position is then where the box
-    /// grows from: the middle of its width, and the bottom of its height, which matches the
-    /// thumbnails Keynote saved for those slides.
-    static void autoSize(float[] g, float[] natural) {
+    /// grows from: the middle of its width, and the edge of its height the text anchors to
+    /// (`anchor`, null for a box with no text: the bottom), which matches the thumbnails
+    /// Keynote saved for those slides.
+    static void autoSize(float[] g, float[] natural, String anchor) {
         int flags = (int) g[5];
         if (flags < 0 || natural[0] <= 0 || natural[1] <= 0) {
             return;
@@ -1162,8 +1172,15 @@ final class KeynoteReader {
             g[0] -= natural[0] / 2;
         }
         if ((flags & 2) == 0 && g[3] <= 1) {
+            // the height grows away from the stored y as the text anchors: up from it for
+            // bottom-anchored text, both ways for middle, down for top. Taking every box as
+            // growing up put a title slide's top-anchored author line a box higher than
+            // Keynote, over the title, and a heading stored at y 29 off the top of the slide.
             g[3] = natural[1];
-            g[1] -= natural[1];
+            if (TextFrame.TOP.equals(anchor)) {
+                return;
+            }
+            g[1] -= TextFrame.MIDDLE.equals(anchor) ? natural[1] / 2 : natural[1];
         }
     }
 
@@ -1213,7 +1230,7 @@ final class KeynoteReader {
         }
         float[] g = geometry(drawable);
         if (natural != null) {
-            autoSize(g, natural);
+            autoSize(g, natural, text == null ? null : textAnchor(style, 0));
         }
         boolean flipV = false;
         if (ends != null) {
@@ -1232,6 +1249,12 @@ final class KeynoteReader {
             String anchor = textAnchor(style, 0);
             if (anchor != null) {
                 text = text.withAnchor(anchor);
+            }
+            if (textShrinks(style, 0)) {
+                // Keynote's "Shrink text to fit", on by default in a theme's body placeholder:
+                // without it the text set at its full size and overflowed or wrapped where
+                // Keynote's own preview shows it smaller and on fewer lines
+                text = text.withAutofit(TextFrame.FIT_SHRINK);
             }
             float[] cols = textColumns(style, 0);
             if (cols != null && cols[0] > 1) {
@@ -1331,6 +1354,38 @@ final class KeynoteReader {
             }
         }
         return parent == style ? null : textAnchor(parent, depth + 1);
+    }
+
+    /// Whether a text box's or placeholder's text shrinks to fit it: field 1 of the
+    /// `TSWP.ShapeStylePropertiesArchive`, taken from the parent style when the style sets
+    /// none; false when no style in the chain says.
+    private boolean textShrinks(long style, int depth) throws IOException {
+        if (style < 0 || depth > 16 || typeOf(style) != T_TEXT_SHAPE_STYLE) {
+            return false;
+        }
+        Protobuf st = object(style, T_TEXT_SHAPE_STYLE);
+        if (st == null) {
+            return false;
+        }
+        long parent = -1;
+        while (st.next()) {
+            if (st.field() == 1 && st.wireType() == Protobuf.BYTES) {
+                Protobuf base = sub(st.message(), 1);
+                while (base != null && base.next()) {
+                    if (base.field() == 3 && base.wireType() == Protobuf.BYTES) {
+                        parent = ref(base);
+                    }
+                }
+            } else if (st.field() == 11 && st.wireType() == Protobuf.BYTES) {
+                Protobuf props = st.message();
+                while (props.next()) {
+                    if (props.field() == 1 && props.wireType() == Protobuf.VARINT) {
+                        return props.varint() != 0;
+                    }
+                }
+            }
+        }
+        return parent != style && textShrinks(parent, depth + 1);
     }
 
     /// The columns of a text box's or placeholder's text: field 4 of the
@@ -1628,6 +1683,7 @@ final class KeynoteReader {
         long data = -1;
         long mask = -1;
         long style = -1;
+        long raster = -1;
         while (p.next()) {
             if (p.field() == 1 && p.wireType() == Protobuf.BYTES) {
                 drawable = p.message();
@@ -1637,7 +1693,19 @@ final class KeynoteReader {
                 data = ref(p);
             } else if (p.field() == 5 && p.wireType() == Protobuf.BYTES) {
                 mask = ref(p);
+            } else if (p.field() > 11 && p.field() < 24 && p.wireType() == Protobuf.BYTES) {
+                long r = ref(p);
+                String n = dataFile(r);
+                if (n != null && !isPdf(n)) {
+                    raster = r;
+                }
             }
+        }
+        if (raster >= 0 && isPdf(String.valueOf(dataFile(data)))) {
+            // a PDF image (a theme's vector art) has no decoder here and drew as an empty
+            // white box; Keynote keeps a raster rendering of it beside the PDF (the
+            // "-small-" file), which is what the slide shows instead
+            data = raster;
         }
         float[] g = geometry(drawable);
         float[] crop = new float[4];
@@ -1873,7 +1941,7 @@ final class KeynoteReader {
     /// label (the "None" style every title uses) and for picture and number labels, which are
     /// not read yet.
     private Paragraph listed(Paragraph p, long listStyle, int level) throws IOException {
-        Object[] out = new Object[3];
+        Object[] out = new Object[4];
         listLevel(listStyle, level, out, 0);
         if (!(out[0] instanceof Integer) || ((Integer) out[0]).intValue() != LABEL_TEXT
                 || !(out[1] instanceof String) || ((String) out[1]).trim().length() == 0) {
@@ -1886,12 +1954,22 @@ final class KeynoteReader {
         // past the level's indent or a large bullet ran into the first letters
         float size = p.text.runCount() > 0 ? p.text.runStyle(0).size : 0;
         float own = Math.max(0, indent - LAYOUT_LIST_INDENT * level + size * BULLET_GAP);
+        // the label stands at the level's label indent (field 12), not just left of the text:
+        // a hanging first-line indent reaching back to it puts it there, and keeps Keynote's
+        // gap between a check mark and its words that the layout's default label room lost
+        float label = out[3] instanceof Float ? ((Float) out[3]).floatValue() : 0;
+        float text = own + LAYOUT_LIST_INDENT * (level + 1);
+        if (text - label > LAYOUT_LIST_INDENT) {
+            q = q.withIndents(own, label - text, q.rightIndent);
+            return q;
+        }
         return own > 0 ? q.withIndent(own) : q;
     }
 
     /// One level of a `TSWP.ListStyleArchive` (2023), resolved through its parents: the label
     /// type in `out[0]` (field 11, one entry per level), the label character in `out[1]`
-    /// (field 16) and the level's indent in `out[2]` (field 13). A style that overrides only
+    /// (field 16), the level's indent in `out[2]` (field 13) and its label's indent in
+    /// `out[3]` (field 12). A style that overrides only
     /// the character, as a slide's own list style does, takes the type from its parent.
     private void listLevel(long id, int level, Object[] out, int depth) throws IOException {
         Protobuf st = depth > 16 ? null : object(id, T_LIST_STYLE);
@@ -1906,6 +1984,7 @@ final class KeynoteReader {
         int types = 0;
         int labels = 0;
         int indents = 0;
+        int labelIndents = 0;
         while (st.next()) {
             int f = st.field();
             if (f == 11 && st.wireType() == Protobuf.VARINT) {
@@ -1920,6 +1999,12 @@ final class KeynoteReader {
                     out[1] = v;
                 }
                 labels++;
+            } else if (f == 12 && st.wireType() == Protobuf.FIXED32) {
+                float v = st.float32();
+                if (labelIndents == level && v >= 0 && v < 2000) {
+                    out[3] = Float.valueOf(v);
+                }
+                labelIndents++;
             } else if (f == 13 && st.wireType() == Protobuf.FIXED32) {
                 float v = st.float32();
                 if (indents == level && v >= 0 && v < 2000) {

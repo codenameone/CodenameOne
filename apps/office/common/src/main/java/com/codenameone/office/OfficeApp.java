@@ -89,6 +89,15 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     private static final int AUTOSAVE_DELAY = 1500;
     // the file open in an editor, written before the app goes to the background
     private OpenDoc openDoc;
+
+    /// Where File > Export To asks for a place to write the export: the platform's save
+    /// dialog. A journey test answers it in place of the native dialog the simulator would open.
+    interface SaveDialogs {
+        void show(com.codename1.io.filechooser.SaveFileRequest req,
+                com.codename1.util.SuccessCallback<com.codename1.io.filechooser.FileDialogResult> done);
+    }
+
+    static SaveDialogs saveDialogs = (req, done) -> Display.getInstance().showSaveDialog(req, done);
     private final List<com.codename1.ai.Tool> tools = EditorTools.create(current, this::openPath);
 
     // the tools above, as the desktop MCP server offers them
@@ -538,7 +547,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     private final Map<OfficeFile, SaveTarget> targets = new java.util.IdentityHashMap<OfficeFile, SaveTarget>();
 
     // the files of the device itself, which a file opened from the device is written back through
-    private LocalStorageProvider deviceStorage() {
+    final LocalStorageProvider deviceStorage() {
         return storage instanceof LocalStorageProvider ? (LocalStorageProvider) storage : new LocalStorageProvider();
     }
 
@@ -581,6 +590,15 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     // opens a file from the device, edited in place: Save writes it back in its own format, or
     // asks for a writable one when its format can only be read. Null when opened, else why not
     final String openPath(String path) {
+        // a package (a .key folder) can arrive with its trailing separator
+        while (path.length() > 1 && (path.endsWith("/") || path.endsWith("\\"))) {
+            path = path.substring(0, path.length() - 1);
+        }
+        // a bare absolute path (a command line's argument, a script's) is the file it names;
+        // the file system answers only for its file:// form and refused it as invalid
+        if (path.startsWith("/")) {
+            path = "file://" + path;
+        }
         try {
             String ext = Imports.extension(path);
             // a deck opens with its movies and sounds left in the file, never read whole
@@ -588,9 +606,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             if (deck != null) {
                 LocalStorageProvider device = deviceStorage();
                 SaveTarget target = new SaveTarget(device, path, PartKind.DECK, ext);
-                if (!target.needsName()) {
-                    device.remember(path);
-                }
+                // a .key it cannot write back is still a file the person opened
+                device.remember(path);
                 targets.put(deck, target);
                 open(null, deck);
                 return null;
@@ -602,11 +619,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 SaveTarget target = new SaveTarget(device, path, opened.getRoot().getKind(), ext);
                 target.setSource(data);
                 target.setApprovals(opened);
-                if (!target.needsName()) {
-                    device.remember(path);
-                }
                 targets.put(opened, target);
             }
+            // every file opened from the device is on the recent list, as Keynote lists a
+            // .pptx it opened: one it cannot write back is still a file the person opened
+            deviceStorage().remember(path);
             open(null, opened);
             return null;
         } catch (IOException ex) {
@@ -890,6 +907,12 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         deviceStorage().rememberLook(doc.target.getId(), doc.editor.getKind(), png);
     }
 
+    // what the title says after the name when a file opens: nothing for a file that came
+    // from somewhere, "Not saved yet" for a new one only
+    static String saveStatusOnOpen(String id, SaveTarget target) {
+        return id == null && target == null ? "Not saved yet" : "";
+    }
+
     private final class OpenDoc {
         final OfficeFile file;
         final PartEditor editor;
@@ -999,7 +1022,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         /// the document is unchanged since the last version.
         void autoVersion(String name, String kind) {
             DocumentView page = documentView();
-            if (page == null) {
+            // a Word or ODF file opened from the disk holds no versions: one kept automatically
+            // made every Save ask whether to drop "saved versions", and an export mark the
+            // untouched file Edited
+            if (page == null || target != null) {
                 return;
             }
             java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
@@ -1093,7 +1119,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     file.setPartData(file.getRoot().getId(), editor.save());
                     com.codenameone.office.search.LocalSearch.get().update(target.getId(), file, false);
                     edited = false;
-                    shell.setSaveStatus("Saved to " + target.getStorageName());
+                    // saved as it stands: the title names nothing after it, as Keynote shows a saved file
+                    shell.setSaveStatus("");
                     AppMenus saved = AppMenus.of(form);
                     if (saved != null) {
                         saved.sync();
@@ -1258,7 +1285,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     .content((result, out) -> out.write(data));
             req.title("Download as ." + ext);
             req.addFilter(new com.codename1.io.filechooser.FileTypeFilter("." + ext).extensions(ext));
-            Display.getInstance().showSaveDialog(req, result -> {
+            saveDialogs.show(req, result -> {
                 if (result != null && result.getError() != null) {
                     Dialog.show("Cannot export", String.valueOf(result.getError().getMessage()), "OK", null);
                 }
@@ -1570,7 +1597,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     }
                 });
         doc.shell.setLocation(doc.where());
-        doc.shell.setSaveStatus(id == null ? "Not saved yet" : "Saved to " + storage.getName());
+        // a file opened from the device or the storage is saved as it stands, so its title names
+        // nothing after it, as Keynote and Pages show it; a foreign format (a .key, a .doc) that
+        // will be written as another type says so only when it is saved, never "Not saved yet"
+        doc.shell.setSaveStatus(saveStatusOnOpen(id, doc.target));
         // the window's file and unsaved dot (a Mac title's proxy icon and folder menu)
         com.codenameone.office.ui.DocumentWindow.opened(f, doc.localPath());
         final String barKind = editor.getKind().name();

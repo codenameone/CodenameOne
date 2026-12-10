@@ -520,4 +520,24 @@ class KeynoteReaderTest extends UITestBase {
         assertEquals(2, t.columns);
         assertEquals(0.05f * (400 - t.left - t.right), t.columnGap, 0.01f);
     }
+
+    @Test
+    void shrinkTextToFitComesThroughTheParentStyle() throws IOException {
+        // the Debugging deck's two-column Agenda: Keynote shrinks the body placeholder's text
+        // (field 1 of the properties, set on the parent style) so its fifth item stays in the
+        // first column; read without it the text set at full size and wrapped
+        Archive a = oneSlide(new Pb().ref(7, 32).ref(7, 33));
+        a.add(32, 2011, new Pb().m(1, new Pb().m(1, drawable(0, 100, 400, 100)).ref(2, 92))
+                .ref(2, 52));
+        a.add(33, 2011, new Pb().m(1, new Pb().m(1, drawable(0, 300, 400, 100)).ref(2, 94))
+                .ref(2, 53));
+        a.add(52, 2001, new Pb().s(3, "One\nTwo"));
+        a.add(53, 2001, new Pb().s(3, "Three"));
+        a.add(92, 2025, new Pb().m(1, new Pb().m(1, new Pb().ref(3, 93))).m(11, new Pb()));
+        a.add(93, 2025, new Pb().m(11, new Pb().v(1, 1)));
+        a.add(94, 2025, new Pb().m(11, new Pb().v(1, 0)));
+        List<SlideElement> els = read(pack(a, false)).getSlides().get(0).elements;
+        assertEquals(TextFrame.FIT_SHRINK, ((ShapeElement) els.get(0)).text.autofit);
+        assertEquals(TextFrame.FIT_NONE, ((ShapeElement) els.get(1)).text.autofit);
+    }
 }

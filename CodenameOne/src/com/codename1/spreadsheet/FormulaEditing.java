@@ -191,6 +191,12 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
         }
         Form form = editor.getComponentForm();
         if (form != null && layer == null) {
+            if (popup.getParent() != null) {
+                // still in the layer an earlier detach() took off the form: re-initializing the
+                // form (a dialog closing over the sheet) attached again and threw, so every
+                // dialog dismissed after a cell edit -- Rename's among them -- did nothing
+                popup.remove();
+            }
             layer = new PopupLayer(popup, editor);
             Container pane = form.getFormLayeredPane(FormulaEditing.class, true);
             pane.add(layer);
