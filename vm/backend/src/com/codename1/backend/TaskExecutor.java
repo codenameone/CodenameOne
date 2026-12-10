@@ -320,7 +320,22 @@ public final class TaskExecutor {
     /// Called from one of this executor's own tasks -- one that stops the
     /// server -- that task is not waited for: it cannot finish until this
     /// returns. The HTTP drain leaves out the request that stopped it the same way.
-    public synchronized void shutdown(long waitMillis) {
+    public void shutdown(long waitMillis) {
+        // abandoned() runs here, off this executor's monitor: under it, one that
+        // takes a lock a task holds while calling execute() would deadlock.
+        java.util.ArrayList told = new java.util.ArrayList();
+        shutdownLocked(waitMillis, told);
+        for (int i = 0; i < told.size(); i++) {
+            Tasks.Abandonable a = (Tasks.Abandonable) told.get(i);
+            try {
+                a.abandoned();
+            } catch (Throwable err) {
+                System.err.println("Task " + a + " failed while being abandoned: " + err);
+            }
+        }
+    }
+
+    private synchronized void shutdownLocked(long waitMillis, java.util.List told) {
         shutdown = true;
         notifyAll();
         boolean fromOwnTask = RUNNING.get() == this; //NOPMD CompareObjectsWithEquals - the executor itself, by identity
@@ -359,11 +374,7 @@ public final class TaskExecutor {
             }
             Object inner = queued instanceof Counted ? ((Counted) queued).task : queued;
             if (inner instanceof Tasks.Abandonable) {
-                try {
-                    ((Tasks.Abandonable) inner).abandoned();
-                } catch (Throwable err) {
-                    System.err.println("Task " + inner + " failed while being abandoned: " + err);
-                }
+                told.add(inner);
             }
         }
         queue.clear();

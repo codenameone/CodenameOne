@@ -4035,6 +4035,14 @@ static JAVA_LONG cn1WaitNowMillis(void) {
     gettimeofday(&now, NULL);
     return (JAVA_LONG)now.tv_sec * 1000 + now.tv_usec / 1000;
 }
+/* The wait's own deadline: monotonic, so an NTP step neither stretches a
+ * wait(timeout) by the step nor ends it at once as a false timeout. The nap
+ * hook takes wall time, but only for one short step at a time. */
+static JAVA_LONG cn1WaitMonoMillis(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (JAVA_LONG)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
 #endif
 
 JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj, JAVA_LONG timeout, JAVA_INT nanos) {
@@ -4062,7 +4070,7 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
             /* Read holding the monitor; notify bumps it holding the monitor too,
              * so a notify after this line is never missed. */
             int seq = __atomic_load_n(&napData->notifySeq, __ATOMIC_SEQ_CST);
-            JAVA_LONG nowMillis = cn1WaitNowMillis();
+            JAVA_LONG nowMillis = cn1WaitMonoMillis();
             /* The whole timeout, not one nap: a caller that waits ONCE and reads
              * any return as "timed out" (Condition.await(timeout) does) must not
              * time out after a millisecond. 0 = until notified. */
@@ -4089,7 +4097,7 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
             while(1) {
                 JAVA_LONG step = *nap;
                 if(deadline != 0) {
-                    JAVA_LONG left = deadline - cn1WaitNowMillis();
+                    JAVA_LONG left = deadline - cn1WaitMonoMillis();
                     if(left <= 0) {
                         break;
                     }
@@ -4226,6 +4234,10 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
 JAVA_VOID java_lang_Object_notify__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
     //printf("Notifying mutex %i", (int)obj->__codenameOneMutex);
     struct CN1ThreadData* data = (struct CN1ThreadData*)cn1MonitorDataGet(obj);
+    if(data == NULL) {
+        /* Never locked, so nothing can be waiting on it. */
+        return;
+    }
     __atomic_add_fetch(&data->notifySeq, 1, __ATOMIC_SEQ_CST);
     pthread_cond_signal(&data->__codenameOneCondition);
 }
@@ -4233,6 +4245,10 @@ JAVA_VOID java_lang_Object_notify__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) 
 JAVA_VOID java_lang_Object_notifyAll__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
     //printf("Notifying all mutex threads %i", (int)obj->__codenameOneMutex);
     struct CN1ThreadData* data = (struct CN1ThreadData*)cn1MonitorDataGet(obj);
+    if(data == NULL) {
+        /* Never locked, so nothing can be waiting on it. */
+        return;
+    }
     __atomic_add_fetch(&data->notifySeq, 1, __ATOMIC_SEQ_CST);
     pthread_cond_broadcast(&data->__codenameOneCondition);
 }
