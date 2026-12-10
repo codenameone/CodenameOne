@@ -78,6 +78,13 @@ final class KeynoteReader {
     private static final int T_SHAPE_INFO = 2011;
     private static final int T_CHAR_STYLE = 2021;
     private static final int T_PARA_STYLE = 2022;
+    private static final int T_LIST_STYLE = 2023;
+    // the label type of a list level (TSWP.ListStyleArchive field 11) that draws a character
+    private static final int LABEL_TEXT = 2;
+    // the indent DocumentLayout already adds per list level, taken out of Keynote's own
+    private static final float LAYOUT_LIST_INDENT = 18;
+    // the room a character bullet takes before its text, as a fraction of the text size
+    private static final float BULLET_GAP = 0.55f;
     private static final int T_SHAPE = 3004;
     private static final int T_IMAGE = 3005;
     private static final int T_SHAPE_STYLE = 3016;
@@ -1677,6 +1684,9 @@ final class KeynoteReader {
         List<Long> styles = new ArrayList<Long>();
         List<int[]> paraRuns = new ArrayList<int[]>();
         List<Long> paraStyles = new ArrayList<Long>();
+        List<int[]> listRuns = new ArrayList<int[]>();
+        List<Long> listStyles = new ArrayList<Long>();
+        List<int[]> levelRuns = new ArrayList<int[]>();
         while (s.next()) {
             if (s.field() == 3 && s.wireType() == Protobuf.BYTES) {
                 text.append(s.string());
@@ -1688,6 +1698,16 @@ final class KeynoteReader {
                 for (int k = 1; k < paraStyles.size(); k++) {
                     if (paraStyles.get(k).longValue() < 0) {
                         paraStyles.set(k, paraStyles.get(k - 1));
+                    }
+                }
+            } else if (s.field() == 6 && s.wireType() == Protobuf.BYTES) {
+                readLevels(s.message(), levelRuns);
+            } else if (s.field() == 7 && s.wireType() == Protobuf.BYTES) {
+                readRuns(s.message(), listRuns, listStyles);
+                // as for paragraph styles, an entry with no list style continues the one before
+                for (int k = 1; k < listStyles.size(); k++) {
+                    if (listStyles.get(k).longValue() < 0) {
+                        listStyles.set(k, listStyles.get(k - 1));
                     }
                 }
             } else if (s.field() == 8 && s.wireType() == Protobuf.BYTES) {
@@ -1720,7 +1740,16 @@ final class KeynoteReader {
                     pos = next;
                 }
                 Paragraph para0 = new Paragraph(nextId("p"), b.build());
-                blocks.add(para[1] == null ? para0 : para0.withAlign((String) para[1]));
+                if (para[1] != null) {
+                    para0 = para0.withAlign((String) para[1]);
+                }
+                int lk = styleIndex(listRuns, start);
+                if (lk >= 0 && listStyles.get(lk).longValue() >= 0 && i > start) {
+                    int vk = styleIndex(levelRuns, start);
+                    int level = vk < 0 ? 0 : Math.max(0, Math.min(8, levelRuns.get(vk)[1]));
+                    para0 = listed(para0, listStyles.get(lk).longValue(), level);
+                }
+                blocks.add(para0);
                 start = i + 1;
             }
         }
@@ -1746,6 +1775,87 @@ final class KeynoteReader {
                 if (at > last && at < Integer.MAX_VALUE) {
                     runs.add(new int[] {(int) at});
                     styles.add(Long.valueOf(styleId));
+                }
+            }
+        }
+    }
+
+    // the paragraph level table (a storage's field 6): entries of a character index and a level
+    private static void readLevels(Protobuf table, List<int[]> runs) throws IOException {
+        while (table.next()) {
+            if (table.field() == 1 && table.wireType() == Protobuf.BYTES) {
+                Protobuf e = table.message();
+                long at = 0;
+                long level = 0;
+                while (e.next()) {
+                    if (e.field() == 1 && e.wireType() == Protobuf.VARINT) {
+                        at = e.varint();
+                    } else if (e.field() == 2 && e.wireType() == Protobuf.VARINT) {
+                        level = e.varint();
+                    }
+                }
+                int last = runs.isEmpty() ? -1 : runs.get(runs.size() - 1)[0];
+                if (at > last && at < Integer.MAX_VALUE) {
+                    runs.add(new int[] {(int) at, (int) Math.min(8, level)});
+                }
+            }
+        }
+    }
+
+    /// A paragraph as its list style shows it at `level`: a bulleted paragraph when that level
+    /// draws a character, indented as Keynote indents the level; unchanged for a level with no
+    /// label (the "None" style every title uses) and for picture and number labels, which are
+    /// not read yet.
+    private Paragraph listed(Paragraph p, long listStyle, int level) throws IOException {
+        Object[] out = new Object[3];
+        listLevel(listStyle, level, out, 0);
+        if (!(out[0] instanceof Integer) || ((Integer) out[0]).intValue() != LABEL_TEXT
+                || !(out[1] instanceof String) || ((String) out[1]).trim().length() == 0) {
+            return p;
+        }
+        float indent = out[2] instanceof Float ? ((Float) out[2]).floatValue() : 0;
+        Paragraph q = p.withList(Paragraph.BULLET, level).withListFormat(((String) out[1]).trim());
+        // the layout draws the bullet just left of the text and stops at the box's edge, so
+        // the text starts a bullet's width (about half the text size, as Keynote spaces it)
+        // past the level's indent or a large bullet ran into the first letters
+        float size = p.text.runCount() > 0 ? p.text.runStyle(0).size : 0;
+        float own = Math.max(0, indent - LAYOUT_LIST_INDENT * level + size * BULLET_GAP);
+        return own > 0 ? q.withIndent(own) : q;
+    }
+
+    /// One level of a `TSWP.ListStyleArchive` (2023), resolved through its parents: the label
+    /// type in `out[0]` (field 11, one entry per level), the label character in `out[1]`
+    /// (field 16) and the level's indent in `out[2]` (field 13). A style that overrides only
+    /// the character, as a slide's own list style does, takes the type from its parent.
+    private void listLevel(long id, int level, Object[] out, int depth) throws IOException {
+        Protobuf st = depth > 16 ? null : object(id, T_LIST_STYLE);
+        if (st == null) {
+            return;
+        }
+        long parent = parentStyle(st);
+        if (parent >= 0 && parent != id) {
+            listLevel(parent, level, out, depth + 1);
+        }
+        st = object(id, T_LIST_STYLE);
+        int types = 0;
+        int labels = 0;
+        int indents = 0;
+        while (st.next()) {
+            int f = st.field();
+            if (f == 11 && st.wireType() == Protobuf.VARINT) {
+                long v = st.varint();
+                if (types++ == level) {
+                    out[0] = Integer.valueOf((int) v);
+                }
+            } else if (f == 16 && st.wireType() == Protobuf.BYTES) {
+                String v = st.string();
+                if (labels++ == level) {
+                    out[1] = v;
+                }
+            } else if (f == 13 && st.wireType() == Protobuf.FIXED32) {
+                float v = st.float32();
+                if (indents++ == level && v >= 0 && v < 2000) {
+                    out[2] = Float.valueOf(v);
                 }
             }
         }

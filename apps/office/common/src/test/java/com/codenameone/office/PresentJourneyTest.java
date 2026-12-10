@@ -151,6 +151,155 @@ public class PresentJourneyTest {
                 "an exception the EDT did not handle is logged, never an error dialog");
     }
 
+    // ink rows of a rendered slide: {top, bottom, leftmost ink x} for each run of rows with ink
+    private static java.util.List<int[]> inkBands(int[] px, int w, int h) {
+        java.util.List<int[]> bands = new java.util.ArrayList<int[]>();
+        int top = -1;
+        int left = w;
+        for (int y = 0; y <= h; y++) {
+            int rowLeft = -1;
+            for (int x = 0; y < h && x < w; x++) {
+                int c = px[y * w + x];
+                if (((c >> 16) & 0xff) + ((c >> 8) & 0xff) + (c & 0xff) < 384) {
+                    rowLeft = x;
+                    break;
+                }
+            }
+            if (rowLeft >= 0) {
+                if (top < 0) {
+                    top = y;
+                    left = w;
+                }
+                left = Math.min(left, rowLeft);
+            } else if (top >= 0) {
+                bands.add(new int[] {top, y, left});
+                top = -1;
+            }
+        }
+        return bands;
+    }
+
+    @Test
+    public void aKeynoteListKeepsOneSizeAndShowsItsBullets() throws Exception {
+        final String path = KeyFixture.write("bullets.key", KeyFixture.bulletDeck());
+        final String[] problem = new String[1];
+        UserInput.onEdt(() -> problem[0] = app.openPath(path));
+        UserInput.settle();
+        assertNull(problem[0], "the deck opens");
+        SlideView v = UserInput.byType(SlideView.class);
+        final com.codename1.presentation.Presentation deck = v.getModel().getPresentation();
+        ShapeElement box = null;
+        for (SlideElement e : deck.slides.get(0).elements) {
+            if (e instanceof ShapeElement && ((ShapeElement) e).text != null) {
+                box = (ShapeElement) e;
+            }
+        }
+        assertNotNull(box, "the list is on the slide");
+        java.util.List<com.codename1.wordprocessing.Block> blocks = box.text.blocks;
+        assertEquals(3, blocks.size());
+        for (com.codename1.wordprocessing.Block b : blocks) {
+            com.codename1.wordprocessing.Paragraph p = (com.codename1.wordprocessing.Paragraph) b;
+            assertEquals(71f, p.text.runStyle(0).size, 0.01f,
+                    "a paragraph with no style of its own continues the one before it");
+            assertEquals(com.codename1.wordprocessing.Paragraph.BULLET, p.list,
+                    "the list style says it is bulleted, through its parent");
+            assertEquals("\u2726", p.listFormat, "with the slide's own bullet character");
+        }
+        // drawn: three lines of the same height, each with ink (its bullet) left of its text
+        final int w = 960;
+        final int h = 540;
+        final int[][] px = new int[1][];
+        UserInput.onEdt(() -> {
+            Image img = Image.createImage(w, h, 0xffffffff);
+            new com.codename1.presentation.SlideRenderer().paint(img.getGraphics(), deck,
+                    deck.slides.get(0), 0, 0, 0.5f);
+            px[0] = img.getRGB();
+        });
+        java.util.List<int[]> bands = inkBands(px[0], w, h);
+        assertEquals(3, bands.size(), "three lines of ink");
+        int[] first = bands.get(0);
+        int textLeft = Math.round((100 + 4) * 0.5f);
+        for (int[] b : bands) {
+            int bh = b[1] - b[0];
+            assertTrue(Math.abs(bh - (first[1] - first[0])) <= 3,
+                    "every line is drawn the same size: " + bh + " vs " + (first[1] - first[0]));
+            assertTrue(bh > 71 * 0.5f * 0.5f, "at the paragraph style's 71 pt: " + bh);
+            assertTrue(b[2] < textLeft + 10, "each line starts with its bullet: " + b[2]);
+        }
+        // and the text itself starts past the bullet
+        int col = first[2];
+        boolean gap = false;
+        for (int x = col; x < col + 80 && !gap; x++) {
+            boolean ink = false;
+            for (int y = first[0]; y < first[1]; y++) {
+                int c = px[0][y * w + x];
+                if (((c >> 16) & 0xff) + ((c >> 8) & 0xff) + (c & 0xff) < 384) {
+                    ink = true;
+                    break;
+                }
+            }
+            gap = !ink && x > col + 4;
+        }
+        assertTrue(gap, "a bullet stands apart from the text it marks");
+    }
+
+    @Test
+    public void aKeynotePackageFromFinderOpensThroughItsDirectoryUrl() throws Exception {
+        // Finder hands a package document to the native Mac app as a directory URL ending in
+        // a slash; the app once refused it as "Office cannot open . files"
+        java.io.File pkg = new java.io.File("target/journey/package deck.key").getAbsoluteFile();
+        pkg.mkdirs();
+        java.io.FileOutputStream out = new java.io.FileOutputStream(new java.io.File(pkg, "Index.zip"));
+        try {
+            out.write(KeyFixture.bulletDeck());
+        } finally {
+            out.close();
+        }
+        final String url = "file://" + pkg.toURI().getRawPath();
+        assertTrue(url.endsWith(".key/"), url);
+        final String path = ExternalOpens.toPath(url);
+        final String[] problem = new String[1];
+        UserInput.onEdt(() -> problem[0] = app.openPath(path));
+        UserInput.settle();
+        assertNull(problem[0], "the package opens");
+        SlideView v = UserInput.byType(SlideView.class);
+        assertNotNull(v, "as a deck");
+        assertEquals(1, v.getModel().getPresentation().slides.size());
+    }
+
+    @Test
+    public void theSlideFillsTheEditorWithTheNotesClosedAsKeynoteOpensIt() throws Exception {
+        SlideView v = openDeck("notes.key");
+        assertFalse(v.getNotesView().isVisible() && v.getNotesView().getHeight() > 0,
+                "no empty notes page sits under the slide");
+    }
+
+    @Test
+    public void theControlBarAppearsOnPointerMoveAndLeavesWhenItRests() throws Exception {
+        openDeck("bar.key");
+        final Presenting p = play();
+        assertFalse(p.isControlsShown(), "the show starts as the slide alone");
+        final com.codename1.ui.Container top = p.getAudienceWindow() != null
+                ? p.getAudienceWindow() : p.getAudienceForm();
+        UserInput.onEdt(() -> top.pointerHover(new int[] {top.getWidth() / 2},
+                new int[] {top.getHeight() / 2}));
+        UserInput.settle();
+        assertTrue(p.isControlsShown(), "moving the pointer shows the controls");
+        Component exit = null;
+        for (Component c : collect(top)) {
+            if ("presentExit".equals(c.getName())) {
+                exit = c;
+            }
+        }
+        assertNotNull(exit);
+        float mm = exit.getStyle().getFont().getHeight()
+                / (float) Display.getInstance().convertToPixels(1f);
+        assertTrue(mm >= 3.5f, "the controls read from a chair: " + mm + " mm text");
+        UserInput.sleep(Presenting.CONTROLS_IDLE_MS + 700);
+        UserInput.settle();
+        assertFalse(p.isControlsShown(), "and leave once the pointer rests");
+    }
+
     private static Presenting play() {
         Component button = null;
         for (Component c : UserInput.shown()) {

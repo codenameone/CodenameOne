@@ -66,6 +66,13 @@ public final class Presenting {
     private Button narration;
     private Button presenterToggle;
     private boolean ended;
+    // the control bar's holder, shown while the pointer moves and hidden once it rests
+    private Component controls;
+    private long lastMove;
+    private boolean hideScheduled;
+
+    /// How long the control bar stays after the pointer last moved, in milliseconds.
+    public static final int CONTROLS_IDLE_MS = 2500;
 
     private Presenting(Form editor, SlideShow show) {
         this.editor = editor;
@@ -123,7 +130,11 @@ public final class Presenting {
         Container content = new Container(new LayeredLayout());
         content.setUIID("SlideShowForm");
         content.add(show);
-        content.add(controlBar());
+        controls = controlBar();
+        // Keynote's show is the slide alone: its controls appear when the pointer moves and
+        // leave when it rests, never covering the slide while presenting
+        controls.setVisible(false);
+        content.add(controls);
         Monitor[] monitors = Desktop.isSupported() ? Desktop.getInstance().getMonitors() : new Monitor[0];
         if (monitors.length > 0) {
             Monitor main = Desktop.getInstance().getPrimaryMonitor();
@@ -150,7 +161,13 @@ public final class Presenting {
             audienceWindow.setFocused(show);
             return;
         }
-        audienceForm = new Form("Presenting", new BorderLayout());
+        audienceForm = new Form("Presenting", new BorderLayout()) {
+            @Override
+            public void pointerHover(int[] x, int[] y) {
+                super.pointerHover(x, y);
+                pointerMoved();
+            }
+        };
         audienceForm.setUIID("SlideShowForm");
         audienceForm.getToolbar().hideToolbar();
         audienceForm.add(BorderLayout.CENTER, content);
@@ -166,7 +183,13 @@ public final class Presenting {
     }
 
     private Window borderless(String title, Rectangle bounds, Container content) {
-        Window w = new Window(title, new BorderLayout());
+        Window w = new Window(title, new BorderLayout()) {
+            @Override
+            public void pointerHover(int[] x, int[] y) {
+                super.pointerHover(x, y);
+                pointerMoved();
+            }
+        };
         w.setDecorated(false);
         w.setResizable(false);
         w.setAlwaysOnTop(true);
@@ -193,7 +216,10 @@ public final class Presenting {
         bar.getAllStyles().setBgColor(0x202428);
         bar.getAllStyles().setBgTransparency(170);
         bar.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
-        bar.getAllStyles().setPadding(1, 1, 2, 2);
+        bar.getAllStyles().setPadding(1.5f, 1.5f, 3, 3);
+        bar.getAllStyles().setMarginUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
+        bar.getAllStyles().setMarginBottom(6);
+        bar.getAllStyles().setBorder(com.codename1.ui.plaf.RoundRectBorder.create().cornerRadius(2));
         Container holder = BorderLayout.south(FlowLayout.encloseCenter(bar));
         holder.setName("presentControls");
         return holder;
@@ -204,7 +230,13 @@ public final class Presenting {
         b.setUIID("PresentControl");
         b.getAllStyles().setFgColor(0xffffff);
         b.getAllStyles().setBgTransparency(0);
-        FontImage.setMaterialIcon(b, icon, 3.5f);
+        // sized to be read from a chair, as Keynote's are: the theme's small toolbar text and
+        // a 3.5 mm icon made a strip nobody could read on a projected display
+        b.getAllStyles().setFont(com.codename1.ui.Font.createTrueTypeFont(
+                com.codename1.ui.Font.NATIVE_MAIN_REGULAR, 4f));
+        b.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
+        b.getAllStyles().setPadding(1, 1, 2, 2);
+        FontImage.setMaterialIcon(b, icon, 6f);
         // a click on the bar must not also reach the slide under it
         b.setFocusable(false);
         b.addActionListener(e -> {
@@ -213,6 +245,48 @@ public final class Presenting {
             show.requestFocus();
         });
         return b;
+    }
+
+    /// The pointer moved over the show: the control bar appears and stays until the pointer
+    /// has rested for `CONTROLS_IDLE_MS`. One pending check at a time, rescheduled for what
+    /// is left of the wait, so a moving pointer starts no timer per event.
+    void pointerMoved() {
+        if (ended || controls == null) {
+            return;
+        }
+        lastMove = System.currentTimeMillis();
+        if (!controls.isVisible()) {
+            controls.setVisible(true);
+            controls.getParent().repaint();
+        }
+        if (!hideScheduled) {
+            hideScheduled = true;
+            CN.setTimeout(CONTROLS_IDLE_MS, () -> hideIfIdle());
+        }
+    }
+
+    private void hideIfIdle() {
+        hideScheduled = false;
+        if (ended || controls == null || !controls.isVisible()) {
+            return;
+        }
+        long rest = lastMove + CONTROLS_IDLE_MS - System.currentTimeMillis();
+        if (rest > 0) {
+            hideScheduled = true;
+            CN.setTimeout((int) rest, () -> hideIfIdle());
+            return;
+        }
+        controls.setVisible(false);
+        controls.getParent().repaint();
+    }
+
+    /// Whether the control bar shows now.
+    ///
+    /// #### Returns
+    ///
+    /// true while the pointer has moved within the last `CONTROLS_IDLE_MS`
+    public boolean isControlsShown() {
+        return controls != null && controls.isVisible();
     }
 
     private void refreshBar() {

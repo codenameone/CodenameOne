@@ -115,6 +115,14 @@ final class ExternalOpens {
         if (!rest.startsWith("/")) {
             return null;
         }
+        // macOS hands over a document package (a Keynote, Pages or Numbers file is a folder)
+        // as a directory URL ending in a slash; kept, the name had no extension after its
+        // last slash and the native app refused the deck as "cannot open . files"
+        int end = rest.length();
+        while (end > 1 && rest.charAt(end - 1) == '/') {
+            end--;
+        }
+        rest = rest.substring(0, end);
         String decoded = decode(rest);
         return decoded == null ? null : "file://" + decoded;
     }

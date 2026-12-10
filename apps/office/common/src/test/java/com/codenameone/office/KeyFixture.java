@@ -212,14 +212,61 @@ final class KeyFixture {
         return zip(e);
     }
 
+    /// A deck whose one slide holds a three-bullet list in the shape a 2017-2018 Keynote
+    /// writes it: the paragraph style table names a style for the first paragraph only (a
+    /// slide-local 71 pt style over the master's 112 pt Title style), the list style table
+    /// names a slide-local list style that overrides only the bullet character (U+2726) over
+    /// the master's "Bullet" style, which alone says the levels draw a character, and the
+    /// level table puts every paragraph at level 0.
+    static byte[] bulletDeck() throws IOException {
+        Archive a = new Archive();
+        a.add(1, 1, new Pb().ref(2, 2));
+        a.add(2, 2, new Pb().m(3, new Pb().ref(2, 11)).m(4, pair(1920, 1080)));
+        a.add(11, 4, new Pb().ref(2, 21));
+        a.add(21, 5, new Pb().ref(7, 31));
+        Pb geo = new Pb().m(1, pair(100, 300)).m(2, pair(1700, 600)).v(3, 0);
+        Pb shape = new Pb().m(1, new Pb().m(1, geo));
+        a.add(31, 2011, new Pb().m(1, shape).ref(2, 41));
+        Pb paras = new Pb().m(1, new Pb().v(1, 0).ref(2, 100)).m(1, new Pb().v(1, 4))
+                .m(1, new Pb().v(1, 8));
+        Pb levels = new Pb().m(1, new Pb().v(1, 0).v(2, 0).v(3, 0));
+        Pb lists = new Pb().m(1, new Pb().v(1, 0).ref(2, 110));
+        a.add(41, 2001, new Pb().s(3, "One\nTwo\nThree").m(5, paras).m(6, levels).m(7, lists));
+        a.add(100, 2022, new Pb().m(1, new Pb().ref(3, 101).v(4, 1))
+                .m(11, new Pb().f(3, 71f).s(5, "HelveticaNeue-Thin")));
+        a.add(101, 2022, new Pb().m(1, new Pb().s(1, "Title"))
+                .m(11, new Pb().f(3, 112f).s(5, "Helvetica-Light")));
+        a.add(110, 2023, new Pb().m(1, new Pb().ref(3, 111).v(4, 1)).f(12, 0.7f)
+                .s(16, "\u2726").s(16, "\u2022"));
+        Pb bullet = new Pb().m(1, new Pb().s(1, "Bullet"));
+        for (int i = 0; i < 9; i++) {
+            bullet.v(11, 2);
+        }
+        for (int i = 0; i < 9; i++) {
+            bullet.f(13, 50f * i);
+        }
+        for (int i = 0; i < 9; i++) {
+            bullet.s(16, "\u2022");
+        }
+        a.add(111, 2023, bullet);
+        Map<String, byte[]> e = new LinkedHashMap<String, byte[]>();
+        e.put("Index/Document.iwa", iwa(a.raw()));
+        return zip(e);
+    }
+
     /// Writes the deck to a file and answers its `file://` path, as the Open dialog does.
     static String write(String name, String title) throws IOException {
+        return write(name, deck(title));
+    }
+
+    /// Writes deck bytes to a file and answers its `file://` path.
+    static String write(String name, byte[] deck) throws IOException {
         File dir = new File("target/journey").getAbsoluteFile();
         dir.mkdirs();
         File f = new File(dir, name);
         FileOutputStream out = new FileOutputStream(f);
         try {
-            out.write(deck(title));
+            out.write(deck);
         } finally {
             out.close();
         }

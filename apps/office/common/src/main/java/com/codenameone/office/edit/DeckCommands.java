@@ -64,6 +64,10 @@ final class DeckCommands {
     private DeckCommands(SlideView view, PresentationModel model) {
         this.view = view;
         this.model = model;
+        // Keynote opens a deck with the presenter notes closed and the slide fitted to the
+        // whole canvas; shown by default, the empty notes page sat under every slide as a
+        // stray white sheet. View > Speaker notes opens them.
+        showNotes(false);
     }
 
     /// Adds the commands to a set.
