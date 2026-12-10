@@ -432,7 +432,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/R
 
 `Login` and its subclasses (Google, Facebook, Auth0), `FirebaseAuth` and `OidcClient` make those two calls themselves, so an app built on one of them needs only the first two steps. `signedIn()` costs nothing once this installation has made its key: a marker in Android's no-backup directory records it, so a restored installation makes a key of its own. `signedOut()` deletes the key, so a user who signed out isn't signed back in on their next device. A key the server refuses is deleted too.
 
-On iOS, in the simulator, on the web, and on Android before version 9 or without an up-to-date Google Play services app, every call does nothing and answers `false`. iOS has no such requirement, and its passkeys already sync through iCloud Keychain.
+On iOS, in the simulator, on the web, and on Android before version 9, or where Play services are out of date, every call does nothing and answers `false`. iOS has no such requirement, and its passkeys already sync through iCloud Keychain.
 
 ==== The server
 

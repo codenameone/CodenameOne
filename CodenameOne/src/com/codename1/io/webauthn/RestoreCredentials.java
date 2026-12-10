@@ -59,7 +59,7 @@ import java.util.Map;
 ///
 /// public void start() {
 ///     RestoreCredentials.restore().ready(signedIn -> {
-///         if (signedIn) { showHome(); } else { showLogin(); }
+///         Log.p(signedIn ? "signed in again" : "show the sign-in form");
 ///     });
 /// }
 ///
@@ -298,19 +298,17 @@ public final class RestoreCredentials {
         return out;
     }
 
-    private static EasyThread worker;
-
     /// One thread runs every operation, in the order they were asked for, so a
     /// sign-out followed quickly by a sign-in cannot finish in the other order
     /// and leave the marker disagreeing with the key.
     private static EasyThread worker() {
-        // No lock (Codename One core is EDT-first): the worst a first-call
-        // race can do is start a second worker once, which costs ordering
-        // between those two calls only.
-        if (worker == null) {
-            worker = EasyThread.start("RestoreCredentials");
-        }
-        return worker;
+        return Worker.THREAD;
+    }
+
+    /// Holder: the class initializer starts the thread on first use, which the
+    /// VM makes safe without a lock.
+    private static final class Worker {
+        static final EasyThread THREAD = EasyThread.start("RestoreCredentials");
     }
 
     /// One operation, run on its own thread because every step blocks.

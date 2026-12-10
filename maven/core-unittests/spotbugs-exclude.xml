@@ -169,12 +169,6 @@
         <Class name="~com\.codename1\.calendar\..*" />
         <Bug pattern="SIC_INNER_SHOULD_BE_STATIC_ANON" />
     </Match>
-    <!-- RestoreCredentials.worker is created lazily without a lock, as core avoids locks; a race starts a second worker once. -->
-    <Match>
-        <Class name="com.codename1.io.webauthn.RestoreCredentials" />
-        <Method name="worker" />
-        <Bug pattern="LI_LAZY_INIT_STATIC" />
-    </Match>
     <!-- RestoreCredentials.JsonPost is a one-shot request; identity equality is right. -->
     <Match>
         <Class name="com.codename1.io.webauthn.RestoreCredentials$JsonPost" />
