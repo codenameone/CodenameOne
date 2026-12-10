@@ -262,19 +262,100 @@ public class LazyDeckSaveTest {
     }
 
     @Test
-    public void passwordSaveAsOdpIsStillRefused() throws Exception {
+    public void passwordSaveAsOdpStreamsEncryptsEachEntryAndKeepsTheClipPlaying() throws Exception {
+        SealedSpool.sweep();
+        before = existing();
         String d = dir("lazy-locked-odp");
-        String path = deckFile(d, "deck.pptx");
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        // a run of an older version may have left a plain deck in this folder
+        String[] stale = fs.exists(d) ? fs.listFiles(d) : null;
+        for (int i = 0; stale != null && i < stale.length; i++) {
+            fs.delete(d + stale[i]);
+        }
+        String pptx = deckFile(d, "source.pptx");
+        String path = d + "deck.odp";
+        OutputStream plainOut = fs.openOutputStream(path);
+        try {
+            Presentation.read(pptx, Presentation.Format.PPTX).write(plainOut, Presentation.Format.ODP);
+        } finally {
+            plainOut.close();
+        }
+        fs.delete(pptx);
         OfficeFile f = Imports.readDeck(path);
         PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(f);
-        SaveTarget t = new SaveTarget(new LocalStorageProvider(d), null, PartKind.DECK, "odp");
+        assertTrue(onlyClip(ed.getModel().getPresentation()).isStreamed());
+        SaveTarget t = new SaveTarget(new LocalStorageProvider(d), path, PartKind.DECK, "odp");
+        // round 1 encrypts from the plain file, round 2 from the encrypted file it replaced
+        for (int round = 1; round <= 2; round++) {
+            edit(ed, "Locked " + round);
+            t.save(ed, "deck", "s3cret");
+            assertFalse(fs.exists(d + ".deck.odp.saving"));
+            assertFalse(fs.exists(d + ".deck.odp.replaced"));
+            byte[] saved = readAll(path);
+            java.util.Map<String, byte[]> parts = com.codename1.impl.office.ZipParts.read(
+                    new java.io.ByteArrayInputStream(saved), "OpenDocument package");
+            assertTrue(new String(parts.get("META-INF/manifest.xml"), "UTF-8").indexOf("encryption-data") >= 0);
+            assertTrue(parts.get("content.xml")[0] != '<', "content.xml is encrypted, round " + round);
+            // the existing whole-package reader opens it
+            Presentation back = Presentation.read(
+                    com.codename1.impl.office.PackageCrypto.unlock(saved, "s3cret"));
+            assertArrayEquals(clip(), onlyClip(back).data(), "saved round " + round);
+            assertEquals(round, back.getSlides().get(0).elements.size() - 1);
+            // the open deck plays its clip decrypted on demand from the protected file itself
+            Picture playing = onlyClip(ed.getModel().getPresentation());
+            assertTrue(playing.isStreamed());
+            assertEquals(path, playing.streamFile());
+            assertArrayEquals(clip(), playing.data(), "round " + round);
+            assertNoPlainOdp(d);
+        }
+        // reopened lazily with the password, the clip still decrypts from the file
+        Presentation lazy = Presentation.read(path, Presentation.Format.ODP, "s3cret");
+        assertTrue(onlyClip(lazy).isStreamed());
+        assertEquals(path, onlyClip(lazy).streamFile());
+        assertArrayEquals(clip(), onlyClip(lazy).data());
+        assertNoPlainOdp(d);
         boolean refused = false;
         try {
-            t.save(ed, "copy", "pw");
+            Presentation.read(path, Presentation.Format.ODP, "wrong");
         } catch (java.io.IOException e) {
-            refused = e.getMessage().indexOf(".pptx") >= 0;
+            refused = true;
         }
         assertTrue(refused);
+    }
+
+    // no file this test wrote, in the document folder, the app's home or its temporary
+    // directory, holds the deck in the clear: a ZIP whose content.xml is readable XML or that
+    // carries the clip, or any file with a run of the clip's bytes
+    private static void assertNoPlainOdp(String docs) throws Exception {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        byte[] c = clip();
+        String window = new String(c, 2000, 256, "ISO-8859-1");
+        String[] dirs = {docs, fs.getAppHomePath(), SealedSpool.tempDir()};
+        for (String dir : dirs) {
+            String[] names = fs.listFiles(dir);
+            for (int i = 0; names != null && i < names.length; i++) {
+                String n = dir + names[i];
+                if (before.contains(n) || fs.isDirectory(n) || fs.getLength(n) < 4) {
+                    continue;
+                }
+                byte[] b = readAll(n);
+                assertFalse(new String(b, "ISO-8859-1").indexOf(window) >= 0, "clip in the clear at " + n);
+                if (b[0] != 'P' || b[1] != 'K') {
+                    continue;
+                }
+                java.util.Map<String, byte[]> parts;
+                try {
+                    parts = com.codename1.impl.office.ZipParts.read(new java.io.ByteArrayInputStream(b), "package");
+                } catch (java.io.IOException notZip) {
+                    continue;
+                }
+                byte[] content = parts.get("content.xml");
+                assertFalse(content != null && content.length > 0 && content[0] == '<', "plain deck left at " + n);
+                for (byte[] part : parts.values()) {
+                    assertFalse(java.util.Arrays.equals(part, c), "plain clip left at " + n);
+                }
+            }
+        }
     }
 
     private static byte[] readAll(String path) throws Exception {

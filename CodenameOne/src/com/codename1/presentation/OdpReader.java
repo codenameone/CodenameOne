@@ -153,11 +153,20 @@ final class OdpReader {
     /// picture read when it is played or saved. Null for an encrypted package, which is read
     /// whole to be decrypted.
     static Presentation read(String path) throws IOException {
+        return read(path, null);
+    }
+
+    /// Reads a package file as [#read(String)] does; with a password, a package encrypted
+    /// entry by entry is read too, its clips left encrypted in the file and decrypted only
+    /// when played or saved. Null for what must be read whole to be decrypted: wholesome
+    /// encryption, or any encrypted package when there is no password.
+    static Presentation read(String path, String password) throws IOException {
         Map<String, ClipSource> left = new HashMap<String, ClipSource>();
         Map<String, byte[]> parts = ZipParts.readFile(path, KIND, ZipParts.MAX_TOTAL, PACKAGE_CEILING, left);
         byte[] manifest = parts.get("META-INF/manifest.xml");
-        if (manifest != null && new String(manifest, "UTF-8").indexOf("encryption-data") >= 0
-                || parts.containsKey("encrypted-package")) {
+        if ((manifest != null && new String(manifest, "UTF-8").indexOf("encryption-data") >= 0
+                || parts.containsKey("encrypted-package"))
+                && !com.codename1.impl.office.OdfCrypto.decryptParts(parts, left, password)) {
             return null;
         }
         OdpReader r = new OdpReader(parts);

@@ -345,17 +345,6 @@ public final class SaveTarget {
             throw new IOException("A deck that streams its clips is saved as .pptx or .odp, not ." + format);
         }
         boolean locked = password != null && password.length() > 0;
-        if (locked && f != Presentation.Format.PPTX) {
-            // Not streamed for OpenDocument yet. ODF encrypts per entry: each is deflated, its
-            // first KiB hashed into the manifest, AES-CBC encrypted with its own IV and salt and
-            // stored, so a ZIP writer must know the encrypted size and CRC before the entry's
-            // local header (or write data descriptors), and the clips would then need a source
-            // that decrypts and inflates one entry of the protected file on demand, as
-            // EncryptedPackageFile does for agile OOXML segments. Until both exist the save is
-            // refused rather than writing a plain copy of the deck to storage.
-            throw new IOException("A deck that streams its clips from its file is saved with a password "
-                    + "as .pptx; save it as .pptx or remove the password");
-        }
         FileSystemStorage fs = FileSystemStorage.getInstance();
         String name = title + "." + ext;
         String target = provider instanceof LocalStorageProvider
@@ -389,22 +378,27 @@ public final class SaveTarget {
         }
     }
 
-    // A password save of a deck that streams its clips. The deck is written into a sealed
+    // A password save of a deck that streams its clips. A .pptx is written into a sealed
     // spool (app-private, encrypted under a key held only in memory), encrypted from there in
     // 4096-byte segments into a temporary file beside the target, and that is renamed over
-    // the target. The clips then decrypt from the protected target itself when they play:
+    // the target. An .odp needs no spool: OpenDocument encrypts entry by entry, so
+    // Presentation.writeEncryptedOdp streams each entry -- a clip straight from the file it
+    // plays from -- through deflate and AES-CBC into the temporary file (twice per clip, to
+    // learn the stored size and CRC its header needs, rather than spooling it). The clips then decrypt from the protected target itself when they play:
     // no plain copy of the deck exists on storage at any moment.
     private void saveLocked(Presentation deck, Presentation.Format f, String name, String target, String password)
             throws IOException {
         FileSystemStorage fs = FileSystemStorage.getInstance();
-        SealedSpool spool = SealedSpool.create();
+        SealedSpool spool = f == Presentation.Format.PPTX ? SealedSpool.create() : null;
         String encrypted = null;
         try {
-            java.io.OutputStream out = spool.openOutput();
-            try {
-                deck.write(out, f);
-            } finally {
-                out.close();
+            if (spool != null) {
+                java.io.OutputStream out = spool.openOutput();
+                try {
+                    deck.write(out, f);
+                } finally {
+                    out.close();
+                }
             }
             if (target != null) {
                 String old = provider.localPath(id);
@@ -413,7 +407,7 @@ public final class SaveTarget {
                 if (fs.exists(encrypted)) {
                     fs.delete(encrypted);
                 }
-                encrypt(spool, encrypted, password);
+                encrypt(deck, spool, encrypted, password);
                 swapIn(encrypted, target);
                 ((LocalStorageProvider) provider).remember(target);
                 // nothing plays between the rename and these: the clips that read the replaced
@@ -429,14 +423,31 @@ public final class SaveTarget {
                 id = target;
             } else {
                 encrypted = SealedSpool.tempDir() + "office-locked-" + System.currentTimeMillis() + "." + ext;
-                encrypt(spool, encrypted, password);
+                encrypt(deck, spool, encrypted, password);
                 id = provider.saveAsFile(id, name, encrypted);
             }
         } finally {
             if (encrypted != null && fs.exists(encrypted)) {
                 fs.delete(encrypted);
             }
-            spool.delete();
+            if (spool != null) {
+                spool.delete();
+            }
+        }
+    }
+
+    // the protected file: from the spool for a .pptx, streamed from the deck for an .odp
+    private static void encrypt(Presentation deck, SealedSpool spool, String encrypted, String password)
+            throws IOException {
+        if (spool != null) {
+            encrypt(spool, encrypted, password);
+            return;
+        }
+        java.io.OutputStream out = FileSystemStorage.getInstance().openOutputStream(encrypted);
+        try {
+            deck.writeEncryptedOdp(out, password);
+        } finally {
+            out.close();
         }
     }
 

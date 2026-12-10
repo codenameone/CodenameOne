@@ -58,6 +58,11 @@ public final class ClipSource {
     private Fetch fetch;
     // the encrypted package the file is, read a segment at a time, or null for a plain file
     private EncryptedPackageFile encrypted;
+    // an OpenDocument entry encrypted on its own: the derived key, the IV and the manifest's
+    // checksum of the first KiB, or null for an entry that is not
+    private byte[] odfKey;
+    private byte[] odfIv;
+    private byte[] odfChecksum;
 
     /// Brings a clip that is not on this device yet into a file, the first time it is
     /// played or saved: a clip a peer shares in a live session, downloaded to a cache file.
@@ -102,7 +107,16 @@ public final class ClipSource {
     ///
     /// true for a clip in an encrypted package
     public boolean isEncrypted() {
-        return encrypted != null;
+        return encrypted != null || odfKey != null;
+    }
+
+    // the entry is encrypted as an OpenDocument package encrypts it (OdfCrypto): the stored
+    // bytes are its cipher text, CRC'd by the ZIP, and `plainSize` is what they decrypt to
+    void decryptWith(byte[] key, byte[] iv, byte[] checksum, long plainSize) {
+        odfKey = key;
+        odfIv = iv;
+        odfChecksum = checksum;
+        size = plainSize;
     }
 
     /// Points this source at where the same clip now is, after a save replaced the file it
@@ -123,6 +137,9 @@ public final class ClipSource {
         fileLength = other.fileLength;
         fileModified = other.fileModified;
         encrypted = other.encrypted;
+        odfKey = other.odfKey;
+        odfIv = other.odfIv;
+        odfChecksum = other.odfChecksum;
         fetch = other.fetch;
     }
 
@@ -261,6 +278,15 @@ public final class ClipSource {
                     throw changed();
                 }
                 skipFully(in, ZipParts.u16(h, 26) + ZipParts.u16(h, 28));
+                if (odfKey != null) {
+                    // the cipher text is held to the ZIP's CRC, the decrypted start to the
+                    // manifest's checksum, and what it inflates to to the manifest's size
+                    InputStream raw = new Checked(in, compressed, crc, this); // NOPMD CloseResource - returned to the caller, who closes it
+                    InputStream plain = new OdfCbcStreams.Decrypting(raw, odfKey, odfIv, odfChecksum); // NOPMD CloseResource - returned to the caller, who closes it
+                    data = new Checked(new InflaterInputStream(plain, new Inflater(true)), size, -1, this);
+                    ok = true;
+                    return data;
+                }
                 InputStream raw = new Checked(in, compressed, -1, this); // NOPMD CloseResource - returned to the caller, who closes it
                 data = method == 8 ? new InflaterInputStream(raw, new Inflater(true)) : raw;
             } else {

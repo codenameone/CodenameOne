@@ -129,6 +129,8 @@ final class OdpWriter {
 
     private final Presentation pres;
     private final ZipArchiveOutputStream zip;
+    // encrypts entry by entry instead of `zip` when the package is written with a password
+    private com.codename1.impl.office.OdfCrypto.PackageWriter encrypted;
     private final Map<String, String> autoStyles = new LinkedHashMap<String, String>();
     private final Map<String, String> gradients = new LinkedHashMap<String, String>();
     private final Map<Picture, String> fillImages = new LinkedHashMap<Picture, String>();
@@ -155,11 +157,18 @@ final class OdpWriter {
 
     private OdpWriter(Presentation p, OutputStream out) {
         pres = p;
-        zip = new ZipArchiveOutputStream(out);
+        zip = out == null ? null : new ZipArchiveOutputStream(out);
     }
 
     static void write(Presentation p, OutputStream out) throws IOException {
         new OdpWriter(p, out).run();
+    }
+
+    // an OpenDocument package encrypted entry by entry, its clips streamed into it
+    static void write(Presentation p, OutputStream out, String password) throws IOException {
+        OdpWriter w = new OdpWriter(p, null);
+        w.encrypted = new com.codename1.impl.office.OdfCrypto.PackageWriter(out, password);
+        w.run();
     }
 
     /// A hash of how `s` is written in `p`: its page, the automatic styles, gradients and
@@ -243,6 +252,16 @@ final class OdpWriter {
             put(name, p.data());
             return;
         }
+        if (encrypted != null) {
+            final Picture clip = p;
+            encrypted.put(name, new com.codename1.impl.office.OdfCrypto.PackageWriter.Source() {
+                @Override
+                public InputStream open() throws IOException {
+                    return clip.openStream();
+                }
+            });
+            return;
+        }
         // a clip left in its package goes straight from there into the zip, never whole in memory
         InputStream in = p.openStream();
         try {
@@ -263,6 +282,10 @@ final class OdpWriter {
     private void put(String name, byte[] data) throws IOException {
         if (parts != null) {
             parts.update(data, 0, data.length);
+        }
+        if (encrypted != null) {
+            encrypted.put(name, data);
+            return;
         }
         zip.putNextEntry(new ZipEntry(name));
         zip.write(data, 0, data.length);
@@ -383,17 +406,11 @@ final class OdpWriter {
 
     private void run() throws IOException {
         byte[] mime = StringUtil.getBytes(MIME);
-        ZipEntry first = new ZipEntry("mimetype");
-        first.setMethod(ZipArchiveOutputStream.STORED);
-        first.setSize(mime.length);
-        first.setCompressedSize(mime.length);
-        CRC32 crc = new CRC32();
-        crc.update(mime, 0, mime.length);
-        first.setCrc(crc.getValue());
-        zip.putNextEntry(first);
-        zip.write(mime, 0, mime.length);
-        zip.closeEntry();
-
+        if (encrypted != null) {
+            encrypted.putPlain("mimetype", mime);
+        } else {
+            mimetype(mime);
+        }
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         XmlOut x = new XmlOut(body);
         for (int i = 0; i < pres.slides.size(); i++) {
@@ -408,8 +425,27 @@ final class OdpWriter {
         narrationPart();
         put("styles.xml", StringUtil.getBytes(styles()));
         put("meta.xml", StringUtil.getBytes(meta()));
-        put("META-INF/manifest.xml", StringUtil.getBytes(manifestXml()));
+        byte[] manifestBytes = StringUtil.getBytes(manifestXml());
+        if (encrypted != null) {
+            // the manifest stays readable and names each entry's encryption
+            encrypted.finish(manifestBytes);
+            return;
+        }
+        put("META-INF/manifest.xml", manifestBytes);
         zip.finish();
+    }
+
+    private void mimetype(byte[] mime) throws IOException {
+        ZipEntry first = new ZipEntry("mimetype");
+        first.setMethod(ZipArchiveOutputStream.STORED);
+        first.setSize(mime.length);
+        first.setCompressedSize(mime.length);
+        CRC32 crc = new CRC32();
+        crc.update(mime, 0, mime.length);
+        first.setCrc(crc.getValue());
+        zip.putNextEntry(first);
+        zip.write(mime, 0, mime.length);
+        zip.closeEntry();
     }
 
     private void content(byte[] body) throws IOException {

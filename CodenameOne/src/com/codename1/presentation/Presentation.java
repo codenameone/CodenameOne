@@ -564,7 +564,7 @@ public final class Presentation {
         reattach(from, to, format, null);
     }
 
-    /// Opens a password protected PowerPoint file on this device without decrypting its
+    /// Opens a password protected PowerPoint or OpenDocument file on this device without decrypting its
     /// movies and sounds: they stay encrypted in the file and only the bytes of a clip that is
     /// played or saved are decrypted, a 4096-byte segment at a time. Nothing decrypted is
     /// written to storage. Any other file is read as [#read(String, Format)] reads it.
@@ -588,7 +588,41 @@ public final class Presentation {
                 && com.codename1.impl.office.EncryptedPackageFile.isCompoundFile(path)) {
             return PptxReader.read(com.codename1.impl.office.EncryptedPackageFile.open(path, password));
         }
+        if (password != null && format == Format.ODP && isZip(path)) {
+            Presentation odp = OdpReader.read(path, password);
+            if (odp != null) {
+                return odp;
+            }
+            InputStream in = com.codename1.io.FileSystemStorage.getInstance().openInputStream(path);
+            try {
+                return read(in, format, password);
+            } finally {
+                in.close();
+            }
+        }
         return read(path, format);
+    }
+
+    /// Writes the presentation as an OpenDocument package encrypted entry by entry
+    /// (AES-256-CBC, PBKDF2), as LibreOffice wrote before 24.2. Unlike
+    /// [#write(OutputStream, Format, String)] nothing is held whole: a movie or sound left in
+    /// its file is read from there and encrypted a buffer at a time, so a deck that streams
+    /// its clips is saved with a password without a plain copy anywhere. Reading the file
+    /// back with [#read(String, Format, String)] leaves its clips encrypted in it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the destination, which is not closed
+    /// - `password`: the password, not empty
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the stream fails or a clip cannot be read
+    public void writeEncryptedOdp(OutputStream out, String password) throws IOException {
+        if (password == null || password.length() == 0) {
+            throw new IllegalArgumentException("A password is required");
+        }
+        OdpWriter.write(this, out, password);
     }
 
     /// Points every clip read from `from` at the same clip in `to`, a copy of this
