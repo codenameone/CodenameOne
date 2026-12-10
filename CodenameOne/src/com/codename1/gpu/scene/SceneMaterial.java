@@ -22,9 +22,11 @@
  */
 package com.codename1.gpu.scene;
 
+import com.codename1.gpu.GraphicsDevice;
 import com.codename1.gpu.Material;
 import com.codename1.gpu.RenderState;
 import com.codename1.gpu.Texture;
+import com.codename1.ui.Image;
 
 /// The base of the three.js-shaped materials (three.js `Material`). Each one
 /// configures an engine `com.codename1.gpu.Material`; the engine writes the
@@ -52,6 +54,10 @@ public abstract class SceneMaterial {
     public int side = FRONT_SIDE;
     /// The color texture, or null.
     public Texture map;
+    /// An image to use as `map`, uploaded on first draw. This is what three.js
+    /// `new TextureLoader().load(url)` ports to: load the `Image` with
+    /// Codename One (resources, storage, network) and assign it here.
+    public Image mapImage;
     /// Whether depth is tested.
     public boolean depthTest = true;
     /// Whether depth is written; transparent materials usually turn it off.
@@ -62,6 +68,7 @@ public abstract class SceneMaterial {
     public boolean visible = true;
 
     private final Material engine;
+    private Image uploadedImage;
     private final RenderState state = RenderState.opaque();
 
     /// Creates a material over an engine material type.
@@ -93,6 +100,19 @@ public abstract class SceneMaterial {
                 : side == BACK_SIDE ? RenderState.CullMode.FRONT : RenderState.CullMode.BACK);
         configure(engine);
         return engine;
+    }
+
+    /// Called on the GPU thread before each draw, so a material can upload
+    /// textures it was given as images. Subclasses call `super.prepare`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `device`: the device about to draw
+    protected void prepare(GraphicsDevice device) {
+        if (mapImage != null && mapImage != uploadedImage) { // NOPMD CompareObjectsWithEquals
+            uploadedImage = mapImage;
+            map = device.createTexture(mapImage);
+        }
     }
 
     /// Copies the subclass's own fields into the engine material.

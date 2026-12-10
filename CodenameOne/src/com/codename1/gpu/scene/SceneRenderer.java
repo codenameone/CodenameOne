@@ -114,6 +114,7 @@ public class SceneRenderer {
 
     private void draw(GraphicsDevice device, MeshNode m) {
         m.geometry.setPrimitiveType(m.primitiveType());
+        m.material.prepare(device);
         Material em = m.material.toEngineMaterial();
         em.setCastShadows(m.castShadow);
         em.setReceiveShadows(m.receiveShadow);
