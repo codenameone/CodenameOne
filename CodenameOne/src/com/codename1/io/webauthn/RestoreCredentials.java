@@ -304,6 +304,9 @@ public final class RestoreCredentials {
     /// sign-out followed quickly by a sign-in cannot finish in the other order
     /// and leave the marker disagreeing with the key.
     private static EasyThread worker() {
+        // No lock (Codename One core is EDT-first): the worst a first-call
+        // race can do is start a second worker once, which costs ordering
+        // between those two calls only.
         if (worker == null) {
             worker = EasyThread.start("RestoreCredentials");
         }
