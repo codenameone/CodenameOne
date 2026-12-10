@@ -381,7 +381,7 @@ public final class OdfCrypto {
                 }
             }
             blocks.add(new String[] {path, entry, data, algorithm, OoxmlCrypto.element(block, "start-key-generation"),
-                OoxmlCrypto.element(block, "key-derivation")});
+                    OoxmlCrypto.element(block, "key-derivation")});
         }
         Map<String, byte[]> keys = new HashMap<String, byte[]>();
         Map<String, byte[]> plain = new HashMap<String, byte[]>();

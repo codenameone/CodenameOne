@@ -31,6 +31,23 @@ APP="$1"; shift
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 
+# A native bundle runs as a copy under its own bundle identifier. The keychain service of
+# SecureStorage is the bundle identifier, and an item another build wrote (every local build
+# is signed anew) is readable only after macOS asks for the login password: the first save
+# then waits on that system prompt, inside SecItemCopyMatching on the EDT, until the timeout.
+# A journey identifier of its own, emptied before each run, never meets an item it did not
+# write, and leaves the real application's keychain items alone.
+if [ -d "$APP" ]; then
+  rm -rf "$OUT/app"; mkdir -p "$OUT/app"
+  cp -Rc "$APP" "$OUT/app/" 2>/dev/null || cp -R "$APP" "$OUT/app/"
+  APP="$OUT/app/$(basename "$APP")"
+  plist="$APP/Contents/Info.plist"
+  JID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist").journey"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $JID" "$plist"
+  codesign --force --deep --sign - "$APP" >/dev/null 2>&1
+  while security delete-generic-password -s "$JID" >/dev/null 2>&1; do :; done
+fi
+
 launch() { # $1 script; runs the app until it quits or the timeout passes
   local script="$1" pid
   if [ -d "$APP" ]; then

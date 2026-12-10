@@ -233,12 +233,22 @@ public final class HomeScreen {
         } else {
             long now = System.currentTimeMillis();
             for (final FileEntry fe : files) {
+                boolean ambiguous = false;
+                for (FileEntry other : files) {
+                    if (other == fe) { // NOPMD CompareObjectsWithEquals - the same entry, not an equal one
+                        continue;
+                    }
+                    if (other.getTitle() != null && other.getTitle().equalsIgnoreCase(fe.getTitle())) {
+                        ambiguous = true;
+                        break;
+                    }
+                }
                 Button delete = new Button("", "CardMeta");
                 delete.setMaterialIcon(FontImage.MATERIAL_DELETE, 3.4f);
                 delete.setName("delete-" + fe.getId());
                 delete.setAccessibilityText("Delete " + fe.getTitle());
                 delete.addActionListener(ev -> host.delete(fe));
-                Component card = withDelete(fileCard(fe, now, () -> host.open(fe)), delete);
+                Component card = withDelete(fileCard(fe, now, ambiguous, () -> host.open(fe)), delete);
                 cards.add(card);
                 titles.add(fe.getTitle() == null ? "" : fe.getTitle());
                 recent.add(card);
@@ -421,10 +431,59 @@ public final class HomeScreen {
         return c;
     }
 
-    private static Component fileCard(FileEntry fe, long now, final Runnable action) {
+    /// The name a card shows. Two files of one name (a `.key` and a `.pptx` saved side by
+    /// side) would read as two identical cards, so then the name carries its extension, as
+    /// Finder and Keynote's file list show it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fe`: the file
+    ///
+    /// - `ambiguous`: whether another listed file has the same name
+    ///
+    /// #### Returns
+    ///
+    /// the name to show
+    static String cardTitle(FileEntry fe, boolean ambiguous) {
+        String t = fe.getTitle() == null ? "" : fe.getTitle();
+        String ext = fe.getFormat();
+        return ambiguous && ext != null && ext.length() > 0 ? t + "." + ext : t;
+    }
+
+    /// The line under a card's name: when it was really edited, or else when it was opened
+    /// here -- opening is never an edit -- and, for two files of one name, the folder that
+    /// holds it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fe`: the file
+    ///
+    /// - `now`: the current time
+    ///
+    /// - `ambiguous`: whether another listed file has the same name
+    ///
+    /// #### Returns
+    ///
+    /// the line
+    static String cardMeta(FileEntry fe, long now, boolean ambiguous) {
+        String when = fe.getModified() > 0 || fe.getOpened() <= 0 ? Shell.ago("Edited", fe.getModified(), now)
+                : Shell.ago("Opened", fe.getOpened(), now);
+        if (fe.getNativeSuite() != null) {
+            when = fe.getNativeSuite() + " file - " + when;
+        }
+        String where = fe.getLocation();
+        return ambiguous && where != null ? when + " - in " + where : when;
+    }
+
+    private static Component fileCard(FileEntry fe, long now, boolean ambiguous, final Runnable action) {
         Button lead = new Button();
         lead.setUIID("Container");
-        lead.setAccessibilityText(fe.getTitle());
+        String shown = cardTitle(fe, ambiguous);
+        lead.setAccessibilityText(shown);
+        if (fe.getLocation() != null) {
+            // the full place on hover, as Finder shows it
+            lead.setTooltip(fe.getId());
+        }
         lead.addActionListener(e -> action.run());
         Container card = new Container(BoxLayout.y(), "FileCard");
         PartKind kind = fe.getKind() == null ? PartKind.DOCUMENT : fe.getKind();
@@ -448,9 +507,8 @@ public final class HomeScreen {
         Label icon = new Label("", "CardMeta");
         icon.setMaterialIcon(kind.getIcon(), 3.4f);
         icon.getAllStyles().setFgColor(KindArt.colorOf(kind));
-        Container text = BoxLayout.encloseY(Shell.label(fe.getTitle(), "CardTitle"),
-                Shell.label(fe.getNativeSuite() == null ? Shell.ago(fe.getModified(), now)
-                        : fe.getNativeSuite() + " file - " + Shell.ago(fe.getModified(), now), "CardMeta"));
+        Container text = BoxLayout.encloseY(Shell.label(shown, "CardTitle"),
+                Shell.label(cardMeta(fe, now, ambiguous), "CardMeta"));
         info.add(BorderLayout.WEST, icon);
         info.add(BorderLayout.CENTER, text);
         card.add(info);

@@ -218,6 +218,27 @@ public class ScreenMeasurer implements Measurer {
     @Override
     public float descent(TextStyle style) {
         Font f = measuring(style, style.size);
-        return (f.getHeight() - f.getAscent()) / (float) PIXELS_PER_POINT;
+        return lineHeight(f.getHeight(), style.size * PIXELS_PER_POINT) / PIXELS_PER_POINT
+                - f.getAscent() / (float) PIXELS_PER_POINT;
+    }
+
+    /// The height of a line of a font, from the height the platform reports. A font whose
+    /// ascent and descent add up to its size and no more, Helvetica and Helvetica Light, has
+    /// no line gap in its metrics at all; Keynote, Pages and every AppKit text view set it at
+    /// 1.2 times its size (an `NSLayoutManager` answers 120 for Helvetica at 100, where it
+    /// answers 122 for Montserrat, whose metrics carry their own gap), and so does this.
+    /// Without it two lines of Helvetica Light sat a fifth of a line tighter than in Keynote.
+    ///
+    /// #### Parameters
+    ///
+    /// - `height`: the height the font reports, in pixels
+    ///
+    /// - `size`: the font size, in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the line height in pixels
+    static float lineHeight(float height, float size) {
+        return height <= size * 1.05f ? Math.max(height, size * 1.2f) : height;
     }
 }

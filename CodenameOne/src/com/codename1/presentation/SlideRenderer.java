@@ -458,7 +458,7 @@ public class SlideRenderer {
         if (s.text != null && !s.text.blocks.isEmpty() && s.width > 1 && s.height > 1) {
             TextBoxLayout tl = textLayout(s, p.measurer(), cache);
             if (tl.layout.getPageCount() > 0) {
-                p.text(tl.layout.getPage(0).getItems(), tl.layout.getMeasurer(), s.x,
+                p.text(tl.layout.getPage(0).getItems(), tl.layout.getMeasurer(), s.x + tl.offsetX,
                         s.y + tl.offsetY, tl.shrink);
             }
         }

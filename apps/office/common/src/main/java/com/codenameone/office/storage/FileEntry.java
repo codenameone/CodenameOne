@@ -159,4 +159,60 @@ public final class FileEntry {
         this.nativeSuite = suite;
         return this;
     }
+
+    private long opened;
+
+    /// When the file was last opened here, for a file whose modification time the platform
+    /// does not report.
+    ///
+    /// #### Returns
+    ///
+    /// milliseconds since the epoch, or 0 when unknown
+    public long getOpened() {
+        return opened;
+    }
+
+    /// Records when the file was last opened here. Opening is never an edit: the card says
+    /// "Opened" for this time and "Edited" only for a real modification time.
+    ///
+    /// #### Parameters
+    ///
+    /// - `time`: milliseconds since the epoch
+    ///
+    /// #### Returns
+    ///
+    /// this entry
+    public FileEntry opened(long time) {
+        this.opened = time;
+        return this;
+    }
+
+    /// The time the file list sorts by: the modification time, else the open time.
+    ///
+    /// #### Returns
+    ///
+    /// milliseconds since the epoch
+    public long getSortTime() {
+        return modified > 0 ? modified : opened;
+    }
+
+    /// Where the file lives, for telling apart two files of one name: the folder that holds
+    /// it, or null for a file in the app's own storage.
+    ///
+    /// #### Returns
+    ///
+    /// the folder's name, or null
+    public String getLocation() {
+        if (id == null) {
+            return null;
+        }
+        int slash = Math.max(id.lastIndexOf('/'), id.lastIndexOf('\\'));
+        if (slash <= 0) {
+            return null;
+        }
+        String dir = id.substring(0, slash);
+        int prev = Math.max(dir.lastIndexOf('/'), dir.lastIndexOf('\\'));
+        String name = dir.substring(prev + 1);
+        return name.length() == 0 ? null : name;
+    }
 }

@@ -637,7 +637,7 @@ final class PptxWriter {
             for (long[] v : first) {
                 if (v[2] > start && v[1] < end || v[1] == start) {
                     narrationPlan.get((int) v[0]).add(new long[] {a, Math.max(0, start - v[1]),
-                        Math.max(0, v[1] - start)});
+                            Math.max(0, v[1] - start)});
                     placed = true;
                 }
             }

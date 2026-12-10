@@ -1184,6 +1184,15 @@ final class KeynoteReader {
         }
     }
 
+    /// Whether a box's geometry flags (`geometry`'s sixth value, -1 when it has none) say
+    /// its width is not fixed: Keynote sizes such a box to its text, so its stored width is
+    /// only the width the text had when it was last saved, in whatever font was at hand.
+    /// "APMs" at 81 points is 241 points of Montserrat Bold in a box stored 220 wide, which
+    /// Keynote shows on one line and the layout broke into "APM" and "s".
+    static boolean sizesToText(float flags) {
+        return flags >= 0 && ((int) flags & 1) == 0;
+    }
+
     /// The natural size of a `TSD.PathSourceArchive`: field 2 of its bezier source (field 5),
     /// or null when it has none.
     private static float[] naturalSize(Protobuf path) throws IOException {
@@ -1255,6 +1264,12 @@ final class KeynoteReader {
                 // without it the text set at its full size and overflowed or wrapped where
                 // Keynote's own preview shows it smaller and on fewer lines
                 text = text.withAutofit(TextFrame.FIT_SHRINK);
+            } else if (sizesToText(g[5])) {
+                text = text.withAutofit(TextFrame.FIT_GROW);
+            }
+            float[] pad = textPadding(style, 0);
+            if (pad != null) {
+                text = text.withInsets(pad[0], pad[1], pad[2], pad[3]);
             }
             float[] cols = textColumns(style, 0);
             if (cols != null && cols[0] > 1) {
@@ -1420,6 +1435,53 @@ final class KeynoteReader {
             }
         }
         return parent == style ? null : textColumns(parent, depth + 1);
+    }
+
+    /// A text box's or placeholder's insets, left, top, right and bottom in points: field 6
+    /// of the `TSWP.ShapeStylePropertiesArchive`, a `TSWP.PaddingArchive` of four floats
+    /// (an absent float is 0, so an empty one is no inset at all), taken from the parent
+    /// style when the style sets none; null when no style in the chain says. Without it every
+    /// box had PowerPoint's 7.2 and 3.6, and a box Keynote grew to exactly the width of its
+    /// word with no inset, "DevOps" at 40 points, broke it into "DevOp" and "s".
+    private float[] textPadding(long style, int depth) throws IOException {
+        if (style < 0 || depth > 16 || typeOf(style) != T_TEXT_SHAPE_STYLE) {
+            return null;
+        }
+        Protobuf st = object(style, T_TEXT_SHAPE_STYLE);
+        if (st == null) {
+            return null;
+        }
+        long parent = -1;
+        while (st.next()) {
+            if (st.field() == 1 && st.wireType() == Protobuf.BYTES) {
+                Protobuf base = sub(st.message(), 1);
+                while (base != null && base.next()) {
+                    if (base.field() == 3 && base.wireType() == Protobuf.BYTES) {
+                        parent = ref(base);
+                    }
+                }
+            } else if (st.field() == 11 && st.wireType() == Protobuf.BYTES) {
+                Protobuf props = st.message();
+                while (props.next()) {
+                    if (props.field() == 6 && props.wireType() == Protobuf.BYTES) {
+                        return padding(props.message());
+                    }
+                }
+            }
+        }
+        return parent == style ? null : textPadding(parent, depth + 1);
+    }
+
+    static float[] padding(Protobuf p) throws IOException {
+        float[] r = {0, 0, 0, 0};
+        while (p.next()) {
+            int f = p.field();
+            if (f >= 1 && f <= 4 && p.wireType() == Protobuf.FIXED32) {
+                float v = p.float32();
+                r[f - 1] = v >= 0 && v < 1000 ? v : 0;
+            }
+        }
+        return r;
     }
 
     private static float[] columns(Protobuf c) throws IOException {

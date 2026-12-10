@@ -57,6 +57,11 @@ public final class TextFrame {
     /// The box grows to fit the text.
     public static final String FIT_RESIZE = "resize";
 
+    /// The box grows sideways about its centre until its widest word fits, as a Keynote
+    /// text box sized to its text does: such a box never breaks a word, however much
+    /// narrower its stored width is than the word in the font at hand.
+    public static final String FIT_GROW = "grow";
+
     /// The blocks, never null.
     public final List<Block> blocks;
 
@@ -75,7 +80,7 @@ public final class TextFrame {
     /// `TOP`, `MIDDLE` or `BOTTOM`.
     public final String anchor;
 
-    /// `FIT_NONE`, `FIT_SHRINK` or `FIT_RESIZE`.
+    /// `FIT_NONE`, `FIT_SHRINK`, `FIT_RESIZE` or `FIT_GROW`.
     public final String autofit;
 
     /// False when lines do not wrap at the box's width.
@@ -113,7 +118,7 @@ public final class TextFrame {
     ///
     /// - `anchor`: `TOP`, `MIDDLE` or `BOTTOM`
     ///
-    /// - `autofit`: `FIT_NONE`, `FIT_SHRINK` or `FIT_RESIZE`
+    /// - `autofit`: `FIT_NONE`, `FIT_SHRINK`, `FIT_RESIZE` or `FIT_GROW`
     ///
     /// - `wrap`: whether lines wrap
     public TextFrame(List<Block> blocks, float left, float top, float right, float bottom,
@@ -137,7 +142,7 @@ public final class TextFrame {
     ///
     /// - `anchor`: `TOP`, `MIDDLE` or `BOTTOM`
     ///
-    /// - `autofit`: `FIT_NONE`, `FIT_SHRINK` or `FIT_RESIZE`
+    /// - `autofit`: `FIT_NONE`, `FIT_SHRINK`, `FIT_RESIZE` or `FIT_GROW`
     ///
     /// - `wrap`: whether lines wrap
     ///
@@ -160,7 +165,8 @@ public final class TextFrame {
         this.right = Math.max(0, right);
         this.bottom = Math.max(0, bottom);
         this.anchor = MIDDLE.equals(anchor) || BOTTOM.equals(anchor) ? anchor : TOP;
-        this.autofit = FIT_SHRINK.equals(autofit) || FIT_RESIZE.equals(autofit) ? autofit
+        this.autofit = FIT_SHRINK.equals(autofit) || FIT_RESIZE.equals(autofit)
+                || FIT_GROW.equals(autofit) ? autofit
                 : FIT_NONE;
         this.wrap = wrap;
         this.columns = Math.max(1, Math.min(12, columns));
@@ -317,7 +323,7 @@ public final class TextFrame {
     ///
     /// #### Parameters
     ///
-    /// - `value`: `FIT_NONE`, `FIT_SHRINK` or `FIT_RESIZE`
+    /// - `value`: `FIT_NONE`, `FIT_SHRINK`, `FIT_RESIZE` or `FIT_GROW`
     ///
     /// #### Returns
     ///

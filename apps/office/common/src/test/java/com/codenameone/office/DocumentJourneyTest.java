@@ -438,4 +438,69 @@ public class DocumentJourneyTest {
             throw new IllegalStateException("cannot delete " + f);
         }
     }
+
+    // the order the native run took: rename first, then edit, Save and Get Info, close, reopen
+    private void renameFirst(String name, PartKind kind, String ext, String path) throws Exception {
+        String s = name.replace(' ', '-');
+        final String[] problem = new String[1];
+        UserInput.onEdt(() -> problem[0] = app.openPath(path));
+        UserInput.settle();
+        assertNull(problem[0], "it opens: " + path);
+        menu("File/Rename...");
+        UserInput.onEdt(() -> {
+            TextField field = null;
+            for (Component c : all(Display.getInstance().getCurrent(), new ArrayList<Component>())) {
+                if (c instanceof TextField) {
+                    field = (TextField) c;
+                }
+            }
+            assertNotNull(field, "the popover has a name field");
+            field.setText(name + " moved");
+            field.fireDoneEvent();
+        });
+        UserInput.settle();
+        answer(s + "-r1-renaming", "Save", "Continue", ".pptx", "OK");
+        String t = shot(s + "-r1-renamed");
+        assertTrue(t.contains(name + " moved"), "renamed: " + t);
+        edit(kind);
+        menu("File/Save");
+        answer(s + "-r2-save", "Save", "Continue", ".pptx", "OK");
+        menu("File/Get Info");
+        t = shot(s + "-r3-info");
+        assertTrue(t.contains(name + " moved"), "Get Info names the new name: " + t);
+        UserInput.onEdt(() -> {
+            Form f = Display.getInstance().getCurrent();
+            if (f instanceof Dialog) {
+                ((Dialog) f).dispose();
+            }
+        });
+        UserInput.settle();
+        menu("File/Close");
+        answer(s + "-r4-close", "Save", "OK");
+        String moved = path.substring(0, path.lastIndexOf('/') + 1) + name + " moved" + path.substring(path.lastIndexOf('.'));
+        assertTrue(new File(moved.substring(7)).exists(), "the file is under its new name: " + moved);
+        assertFalse(new File(path.substring(7)).exists(), "and not under the old one: " + path);
+        UserInput.onEdt(() -> problem[0] = app.openPath(moved));
+        UserInput.settle();
+        assertNull(problem[0], "it reopens: " + moved);
+        t = shot(s + "-r5-reopened");
+        assertTrue(t.contains(name + " moved"), "reopened under its new name: " + t);
+        menu("File/Close");
+        answer(s + "-r5-close", "Don't save", "OK");
+    }
+
+    @Test
+    public void renameFirstDocx() throws Exception {
+        renameFirst("First docx", PartKind.DOCUMENT, "docx", write("First docx", PartKind.DOCUMENT, "docx"));
+    }
+
+    @Test
+    public void renameFirstPptx() throws Exception {
+        renameFirst("First pptx", PartKind.DECK, "pptx", write("First pptx", PartKind.DECK, "pptx"));
+    }
+
+    @Test
+    public void renameFirstXlsx() throws Exception {
+        renameFirst("First xlsx", PartKind.SHEET, "xlsx", write("First xlsx", PartKind.SHEET, "xlsx"));
+    }
 }

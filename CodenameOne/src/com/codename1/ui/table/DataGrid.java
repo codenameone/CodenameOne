@@ -24,7 +24,10 @@ package com.codename1.ui.table;
 
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.CodeEditor;
 import com.codename1.ui.Display;
+import com.codename1.ui.TextArea;
+import com.codename1.ui.TextField;
 import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.ScrollSurface;
@@ -2897,6 +2900,9 @@ public class DataGrid extends ScrollSurface {
             return;
         }
         refreshLayout();
+        if (typeToEdit(keyCode)) {
+            return;
+        }
         int ga = Display.getInstance().getGameAction(keyCode);
         boolean extend = Display.getInstance().isShiftKeyDown() && multiRow();
         // a cell range also stretches sideways
@@ -2956,6 +2962,101 @@ public class DataGrid extends ScrollSurface {
             default:
                 super.keyPressed(keyCode);
         }
+    }
+
+    /// The key code the desktop port delivers for F2 while a grid has the focus. F2's own
+    /// virtual key code is 113, which is also a lowercase `q` and the desktop port's right soft
+    /// key, so the grid would read it as a typed letter.
+    public static final int KEY_CODE_F2 = -0xF2;
+
+    // A spreadsheet's keyboard, on the selected cell when it may be edited: a printable key
+    // starts an edit that replaces the content with that character, F2 edits in place, and
+    // Delete or Backspace clears the selected cells. Enter reaches the same edit as FIRE.
+    private boolean typeToEdit(int keyCode) {
+        if (lead < 0 || leadColumn < 0 || leadColumn >= vis.length || !isCellEditable(lead, leadColumn)) {
+            return false;
+        }
+        Display d = Display.getInstance();
+        if (d.isMetaKeyDown() || d.isControlKeyDown() || d.isAltKeyDown()) {
+            // a shortcut, never a character
+            return false;
+        }
+        if (keyCode == KEY_CODE_F2) {
+            editCellAt(lead, leadColumn);
+            return true;
+        }
+        if (keyCode == 127 || keyCode == 8) {
+            clearSelectedCells();
+            return true;
+        }
+        if (keyCode < 33 || keyCode >= 0xFFFF || d.getGameAction(keyCode) != 0) {
+            // space stays FIRE: it toggles a check box and opens the editor
+            return false;
+        }
+        GridColumn c = vis[leadColumn];
+        if (c.resolveKind(rows.value(lead, c.getModelColumn())) == GridColumn.Kind.BOOLEAN) {
+            return false;
+        }
+        // the edit starts on the release: started on the press, the release would reach the
+        // new editor, and an editor that types on the release would type the key twice
+        pendingTypedKey = keyCode;
+        return true;
+    }
+
+    private int pendingTypedKey;
+
+    @Override
+    public void keyReleased(int keyCode) {
+        int typed = pendingTypedKey;
+        pendingTypedKey = 0;
+        if (typed == 0 || typed != keyCode || editor != null || lead < 0 || leadColumn < 0
+                || leadColumn >= vis.length) {
+            super.keyReleased(keyCode);
+            return;
+        }
+        if (!editCellAt(lead, leadColumn)) {
+            return;
+        }
+        if (editor instanceof TextArea) {
+            TextArea t = (TextArea) editor;
+            t.setText(String.valueOf((char) keyCode));
+            if (t instanceof TextField) {
+                ((TextField) t).setCursorPosition(1);
+            }
+        } else if (editor instanceof CodeEditor) {
+            // a spreadsheet's formula editor
+            CodeEditor t = (CodeEditor) editor;
+            t.setText(String.valueOf((char) keyCode));
+            t.setCursorPosition(1);
+        }
+    }
+
+    private void clearSelectedCells() {
+        int r1 = lead;
+        int r2 = lead;
+        if (selectionMode == SelectionMode.CELL_RANGE && anchor >= 0 && !selectedAll) {
+            r1 = Math.min(anchor, lead);
+            r2 = Math.max(anchor, lead);
+        }
+        int[] cols = getSelectedColumnRange();
+        for (int r = r1; r <= r2; r++) {
+            for (int col = cols[0]; col <= cols[1]; col++) {
+                if (isCellEditable(r, col)) {
+                    GridColumn c = vis[col];
+                    if (rows.value(r, c.getModelColumn()) != null) {
+                        rows.setValue(r, c.getModelColumn(), null);
+                    }
+                }
+            }
+        }
+        repaint();
+    }
+
+    // the selected cell takes letters as text, so the form must not read one as a soft key
+    @Override
+    protected boolean consumesRawTextInput() {
+        return editor == null && lead >= 0 && leadColumn >= 0 && leadColumn < vis.length
+                && isCellEditable(lead, leadColumn);
     }
 
     private void moveLead(int row, int col, boolean extend) {
