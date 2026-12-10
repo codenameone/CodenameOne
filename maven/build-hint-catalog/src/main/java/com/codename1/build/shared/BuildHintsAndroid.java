@@ -1004,6 +1004,16 @@ final class BuildHintsAndroid {
                 .def("Exceptions, InnerClasses, Signature, Deprecated, SourceFile, LineNumberTable, *Annotation*, EnclosingMethod")
                 .platform("android"));
 
+        h.add(new Hint("android.dontOptimize")
+                .group(HintGroup.ANDROID)
+                .type(HintType.BOOLEAN)
+                .def("false")
+                .platform("android")
+                .doc("true/false (defaults to `false`). Release builds let R8 optimize the code as well as "
+                        + "shrink and obfuscate it, which Google Play requires of apps with more than 10 MB of "
+                        + "DEX code. Set to `true` to pass `-dontoptimize` to R8 again, if an optimized build "
+                        + "misbehaves and you need to rule the optimizer out."));
+
         h.add(new Hint("android.pushSound")
                 .group(HintGroup.ANDROID)
                 .type(HintType.STRING)

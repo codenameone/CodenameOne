@@ -1846,6 +1846,7 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         // Standard Play Integrity requests answer fast only once the token provider is
         // prepared; doing it now keeps the warm-up off the first protected action.
         GoogleServices.prewarmStandardIntegrity(getContext());
+        registerTrimCallback(getContext());
         // The nearby bridge is cached for the life of the process while
         // Android recreates the activity freely -- a configuration change,
         // or "Don't keep activities". An association chooser opened by the
@@ -5644,7 +5645,96 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
      * @inheritDoc
      */
     public Object createSoftWeakRef(Object o) {
-        return new SoftReference(o);
+        SoftReference ref = new SoftReference(o);
+        // Only cache VALUES are tracked. Core also uses soft references as handles
+        // to objects that are alive elsewhere (JavascriptContext's JS objects,
+        // MigLayout's link and grid registries); clear() empties a reference even
+        // while its object is strongly held, so clearing those would break them
+        // while freeing nothing. Images, bitmaps and pixel/encoded arrays are what
+        // the caches hold and what every holder rebuilds. Weakly keyed: once the
+        // cache drops the reference the entry goes too.
+        if (o instanceof com.codename1.ui.Image || o instanceof Bitmap
+                || o instanceof int[] || o instanceof byte[]) {
+            LIVE_SOFT_REFS.put(ref, Boolean.TRUE);
+        }
+        return ref;
+    }
+
+    /**
+     * Every soft reference this port handed out, so {@link #trimCaches()} can
+     * clear them. ART clears a SoftReference only when the heap is close to
+     * exhausted, so without this a backgrounded app kept every decoded bitmap
+     * behind an EncodedImage, every scaled copy and every cached mask until it
+     * was killed. Google Play measures exactly that memory (P90 anonymous RSS
+     * and bitmap memory of background and cached processes), and the iOS port
+     * drops the equivalent map when it enters the background. Synchronized
+     * because caches are created on the EDT and on worker threads alike.
+     */
+    private static final Map<SoftReference, Boolean> LIVE_SOFT_REFS =
+            Collections.synchronizedMap(new java.util.WeakHashMap<SoftReference, Boolean>());
+
+    // Set once the application-context trim callback is registered.
+    private static final java.util.concurrent.atomic.AtomicBoolean TRIM_CALLBACK_REGISTERED =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * Registers {@link #trimCaches()} on the APPLICATION context, once per process.
+     * An activity callback stops arriving once the activity is destroyed, yet a
+     * cached process with no activity is exactly the state Google Play samples,
+     * and a service-only process never has an activity at all.
+     */
+    private static void registerTrimCallback(Context ctx) {
+        if (ctx == null || !TRIM_CALLBACK_REGISTERED.compareAndSet(false, true)) {
+            return;
+        }
+        Context app = ctx.getApplicationContext();
+        if (app == null) {
+            // A context built before attachBaseContext has no application yet.
+            app = ctx;
+        }
+        app.registerComponentCallbacks(new android.content.ComponentCallbacks2() {
+            @Override
+            public void onTrimMemory(int level) {
+                // UI_HIDDEN (20) is the app leaving the foreground; every higher
+                // level means the process is a reclaim candidate. The RUNNING_*
+                // levels (below 20) arrive while visible and are left alone.
+                if (level >= TRIM_MEMORY_UI_HIDDEN) {
+                    trimCaches();
+                }
+            }
+
+            @Override
+            public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+                // Nothing to trim on a configuration change.
+            }
+
+            @Override
+            public void onLowMemory() {
+                // Arrives while visible too; clearing every image cache then
+                // re-decodes what is on screen. Background trimming covers it.
+            }
+        });
+    }
+
+    /**
+     * Releases every image cache that rebuilds on demand. Called when the UI is
+     * no longer visible (onTrimMemory at TRIM_MEMORY_UI_HIDDEN or above). Images
+     * the application holds directly stay alive; only the cache references are
+     * emptied, and every holder of one rebuilds its value when it answers null.
+     */
+    static void trimCaches() {
+        SoftReference[] refs;
+        synchronized (LIVE_SOFT_REFS) {
+            refs = LIVE_SOFT_REFS.keySet().toArray(new SoftReference[0]);
+            LIVE_SOFT_REFS.clear();
+        }
+        for (SoftReference r : refs) {
+            if (r != null) {
+                r.clear();
+            }
+        }
+        // No System.gc(): the cleared bitmaps are unreachable now, and ART's own
+        // background collection reclaims them (and their native pixel memory).
     }
 
     /**
