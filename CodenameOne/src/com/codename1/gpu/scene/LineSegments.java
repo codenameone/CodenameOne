@@ -42,4 +42,29 @@ public class LineSegments extends MeshNode {
     protected PrimitiveType primitiveType() {
         return PrimitiveType.LINES;
     }
+
+    /// Writes each vertex's distance along the line into the geometry's UVs,
+    /// which `LineDashedMaterial` reads, as three.js `computeLineDistances`.
+    ///
+    /// #### Returns
+    ///
+    /// this line
+    public LineSegments computeLineDistances() {
+        float[] p = geometry.getPositions();
+        int n = p.length / 3;
+        float[] uv = new float[n * 2];
+        for (int i = 1; i < n; i++) {
+            // each pair starts where the previous pair ended
+            if (i % 2 == 0) {
+                uv[i * 2] = uv[i * 2 - 2];
+                continue;
+            }
+            float dx = p[i * 3] - p[i * 3 - 3];
+            float dy = p[i * 3 + 1] - p[i * 3 - 2];
+            float dz = p[i * 3 + 2] - p[i * 3 - 1];
+            uv[i * 2] = uv[i * 2 - 2] + (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        geometry.setUvs(uv);
+        return this;
+    }
 }

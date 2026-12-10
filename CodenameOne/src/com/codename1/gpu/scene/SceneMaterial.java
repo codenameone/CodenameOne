@@ -22,7 +22,9 @@
  */
 package com.codename1.gpu.scene;
 
+import com.codename1.gpu.Camera;
 import com.codename1.gpu.GraphicsDevice;
+import com.codename1.gpu.Light;
 import com.codename1.gpu.Material;
 import com.codename1.gpu.RenderState;
 import com.codename1.gpu.Texture;
@@ -125,6 +127,19 @@ public abstract class SceneMaterial {
     ///
     /// - `m`: the engine material
     protected abstract void configure(Material m);
+
+    /// Called by the renderer before each draw with the frame's camera and
+    /// main light, so a material can feed them to its shader.
+    ///
+    /// #### Parameters
+    ///
+    /// - `camera`: the scene camera
+    ///
+    /// - `engineCamera`: its engine camera for this frame
+    ///
+    /// - `light`: the engine's main light
+    void beforeDraw(SceneCamera camera, Camera engineCamera, Light light) {
+    }
 
     /// Whether objects using this material must be drawn after the opaque
     /// ones, sorted back to front.

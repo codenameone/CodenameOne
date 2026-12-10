@@ -51,6 +51,7 @@ public class SceneRenderer {
     // the six planes of the camera's view, a, b, c, d each, inside positive
     private final float[] planes = new float[24];
     private SceneCamera frameCamera;
+    private Camera frameEngineCamera;
     private int width = 1;
     private int height = 1;
 
@@ -87,6 +88,7 @@ public class SceneRenderer {
         }
         Camera engineCamera = camera.toEngineCamera((float) width / height);
         frustum(engineCamera.getViewProjection());
+        frameEngineCamera = engineCamera;
         collect(scene, camera);
         sortByRenderOrder(opaque);
         boolean shadows = configureLights(device, scene);
@@ -126,6 +128,7 @@ public class SceneRenderer {
         }
         g.setPrimitiveType(type);
         m.material.prepare(device);
+        m.material.beforeDraw(frameCamera, frameEngineCamera, light);
         Material em = m.material.toEngineMaterial();
         em.setCastShadows(m.castShadow);
         em.setReceiveShadows(m.receiveShadow);

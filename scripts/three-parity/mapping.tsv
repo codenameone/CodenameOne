@@ -52,14 +52,14 @@ MeshBasicMaterial	material	MeshBasicMaterial	done
 MeshLambertMaterial	material	MeshLambertMaterial	done	
 MeshPhongMaterial	material	MeshPhongMaterial	done	specular color not supported
 MeshStandardMaterial	material	MeshStandardMaterial	done	metalnessMap and roughnessMap are one packed metalnessRoughnessMap
-MeshPhysicalMaterial	material		planned	clearcoat, transmission and sheen need engine shading models
-MeshToonMaterial	material		planned	
-MeshNormalMaterial	material		planned	
-MeshDepthMaterial	material		planned	
-MeshMatcapMaterial	material		planned	
+MeshPhysicalMaterial	material	MeshPhysicalMaterial	partial	clearcoat and sheen as extra lobes of the main light; transmission blends without refraction; no iridescence or anisotropy
+MeshToonMaterial	material	MeshToonMaterial	done	two tones without a gradient map; main light and ambient only
+MeshNormalMaterial	material	MeshNormalMaterial	done	view space normals
+MeshDepthMaterial	material	MeshDepthMaterial	done	white near to black far
+MeshMatcapMaterial	material	MeshMatcapMaterial	done	
 PointsMaterial	material	PointsMaterial	partial	size is recorded; point size support depends on the backend
 LineBasicMaterial	material	LineBasicMaterial	done	linewidth is always 1, as on most three.js platforms
-LineDashedMaterial	material		planned	
+LineDashedMaterial	material	LineDashedMaterial	done	with Line/LineSegments.computeLineDistances
 SpriteMaterial	material	SpriteMaterial	done	
 ShaderMaterial	material	com.codename1.gpu.shader.ShaderMaterial	unsupported	no GLSL; build the effect from ShaderNode graphs, which compile to GLSL and Metal
 RawShaderMaterial	material	com.codename1.gpu.shader.ShaderMaterial	unsupported	same as ShaderMaterial
