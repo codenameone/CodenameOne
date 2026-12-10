@@ -129,10 +129,14 @@ public final class WebAuthnAuthenticationFilter implements SecurityFilter {
             }
             WebAuthnRelyingPartyOperations.Assertion assertion = operations.authenticate(
                     PublicKeyCredentialRequestOptions.fromMap(waiting), answer);
-            if (restore && !WebAuthnRegistrationFilter.RESTORE_LABEL.equals(
-                    assertion.getCredential().getLabel())) {
-                throw new WebAuthnException(WebAuthnException.CREDENTIAL_NOT_ALLOWED,
-                        "Only a restore key signs in here; this is a passkey");
+            boolean isRestoreKey = WebAuthnRegistrationFilter.RESTORE_LABEL.equals(
+                    assertion.getCredential().getLabel());
+            if (restore != isRestoreKey) {
+                // Each endpoint takes its own kind only: a restore key never
+                // signs in as a passkey, even if an authenticator reported UV.
+                throw new WebAuthnException(WebAuthnException.CREDENTIAL_NOT_ALLOWED, restore
+                        ? "Only a restore key signs in here; this is a passkey"
+                        : "A restore key signs in only at the restore endpoint");
             }
             UserDetails user = user(assertion.getUser().getName());
             authentication = new WebAuthnAuthentication(assertion.getUser(),
@@ -141,6 +145,8 @@ public final class WebAuthnAuthenticationFilter implements SecurityFilter {
             // A restore key never verifies the user: Android reads it with no
             // UI. Google Play's zero-tap restoration asks for no second step,
             // and the key is device bound and end-to-end encrypted in transit.
+            // That is why the default skips mfa even on a chain that enforces
+            // it; restoreCredentialsRequireSecondFactor(true) is the opt-in.
             verified = assertion.isUserVerified() || (restore && !restoreSecondFactor);
         } catch (AuthenticationException refused) {
             signIn.failure(request);

@@ -156,19 +156,10 @@ public final class CredentialManagerPasskeys implements PasskeyBackend {
     }
 
     public void clearRestore(final Activity activity, final Result result) {
-        // Google's guide clears twice: the app's ordinary credential state,
-        // then the restore key itself.
-        final CredentialManager manager = CredentialManager.create(activity);
-        manager.clearCredentialStateAsync(new ClearCredentialStateRequest(), null, INLINE,
-                new CredentialManagerCallback<Void, ClearCredentialException>() {
-                    public void onResult(Void ignored) {
-                        clearRestoreKey(manager, result);
-                    }
-
-                    public void onError(ClearCredentialException err) {
-                        clearRestoreKey(manager, result);
-                    }
-                });
+        // Only the restore key. The plain ClearCredentialStateRequest would
+        // also sign the user out of every other provider (Google sign-in
+        // included), which is the app's call, not ours.
+        clearRestoreKey(CredentialManager.create(activity), result);
     }
 
     private static void clearRestoreKey(CredentialManager manager, final Result result) {

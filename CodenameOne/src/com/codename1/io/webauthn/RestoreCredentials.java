@@ -29,6 +29,7 @@ import com.codename1.io.Log;
 import com.codename1.io.NetworkManager;
 import com.codename1.io.Util;
 import com.codename1.util.AsyncResource;
+import com.codename1.util.EasyThread;
 import com.codename1.util.StringUtil;
 import java.io.IOException;
 import java.io.InputStream;
@@ -260,7 +261,10 @@ public final class RestoreCredentials {
     ///
     /// - `in`: true after a sign-in, false after a sign-out
     public static void notifySignInChanged(boolean in) {
-        if (getServer() == null && in) {
+        // Without a server the app has not opted in: neither direction may
+        // touch Credential Manager, or every sign-out of an app that never
+        // heard of restore keys would reach the platform.
+        if (getServer() == null) {
             return;
         }
         if (provider() == null) {
@@ -290,8 +294,20 @@ public final class RestoreCredentials {
 
     private static <T> AsyncResource<T> start(int op, String json) {
         AsyncResource<T> out = new AsyncResource<T>();
-        new Thread(new Op<T>(op, json, out), "RestoreCredentials").start();
+        worker().run(new Op<T>(op, json, out));
         return out;
+    }
+
+    private static EasyThread worker;
+
+    /// One thread runs every operation, in the order they were asked for, so a
+    /// sign-out followed quickly by a sign-in cannot finish in the other order
+    /// and leave the marker disagreeing with the key.
+    private static EasyThread worker() {
+        if (worker == null) {
+            worker = EasyThread.start("RestoreCredentials");
+        }
+        return worker;
     }
 
     /// One operation, run on its own thread because every step blocks.

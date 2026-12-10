@@ -191,7 +191,12 @@ public class WebAuthnNativeImpl implements WebAuthnNative, RestoreCredentialsNat
             }
         });
         try {
-            latch.await();
+            // Credential Manager may never call back when the activity is
+            // destroyed mid-ceremony; do not hold the operation thread forever.
+            if (!latch.await(2, java.util.concurrent.TimeUnit.MINUTES)) {
+                throw new WebAuthnException(WebAuthnException.ABORTED,
+                        "Credential ceremony timed out");
+            }
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
             throw new WebAuthnException(WebAuthnException.ABORTED,
