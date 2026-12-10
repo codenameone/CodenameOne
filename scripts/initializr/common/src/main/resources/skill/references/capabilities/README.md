@@ -60,12 +60,13 @@ JDK subset (`references/java-api-subset.md`).
 - `kanban.md` -- com.codename1.kanban: Boards as data: columns, the cards in them, and the swimlanes across them.
 - `l10n.md` -- com.codename1.l10n: The Localization API allows developers to adapt their applications to different geographic locales and conventions.
 - `location.md` -- com.codename1.location: Abstraction of location services (GPS/Geofencing etc.) providing user global positioning and monitoring over such changes both in the foreground and background.
+- `mail.md` -- com.codename1.mail: Email, shared by the device and the server: MimeWriter and MimeParser for the message format, Address for RFC 5322 addresses, HtmlText for the plain text alternative of an HTML body, and MailServerSettings for the ser...
 - `mapping.md` -- com.codename1.mapping: Runtime entry points for the build-time JSON / XML mapping framework.
 - `maps.md` -- com.codename1.maps: The mapping API allows developers to use maps in their applications, add layers on top of the map and to enhance the API with additional Layers, Providers and functionality.
 - `mcp-servers.md` -- MCP servers
 - `mcp.md` -- com.codename1.mcp: Model Context Protocol (MCP) headless API for Codename One applications.
 - `media.md` -- com.codename1.media: Video and Audio playback support are handled within this package using the com.codename1.media.Media & com.codename1.media.MediaManager APIs.
-- `messaging.md` -- com.codename1.messaging: Send e-mail messages through underlying platforms e-mail clients or thru the Codename One cloud.
+- `messaging.md` -- com.codename1.messaging: Messaging: one API for mail, chat services and AI conversations, plus the platform mail composer.
 - `methods.md` -- Methods that are a capability of their own
 - `migration.md` -- com.codename1.migration: Versioned database migrations, shared by applications and the Codename One backend.
 - `nearby.md` -- com.codename1.nearby: Nearby devices: how far away one is, which one is yours, and how to send it something.
