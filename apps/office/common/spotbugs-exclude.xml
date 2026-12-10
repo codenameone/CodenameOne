@@ -256,4 +256,10 @@
         <Class name="office.Office"/>
         <Bug pattern="EI_EXPOSE_STATIC_REP2,MS_EXPOSE_REP"/>
     </Match>
+    <!-- the scripted journey (CN1_OFFICE_JOURNEY) is a test run that must end its process
+         even when the platform's own exit does not -->
+    <Match>
+        <Class name="com.codenameone.office.Journey"/>
+        <Bug pattern="DM_EXIT"/>
+    </Match>
 </FindBugsFilter>

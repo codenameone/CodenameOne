@@ -1250,7 +1250,15 @@ public class SlideShow extends Container {
         Component video = m.isVideo() ? m.getVideoComponent() : null;
         if (video != null) {
             video.putClientProperty("cn1$slideElement", clip);
+            // the show keeps the keyboard: a movie's player took the focus when it was added,
+            // and from then on Right, Left and Space went to the player and the show stood
+            // still on the movie's slide (found by the Office native journey)
+            video.setFocusable(false);
+            boolean hadFocus = hasFocus();
             add(video);
+            if (hadFocus) {
+                requestFocus();
+            }
             setShouldLayout(true);
             revalidateLater();
         }

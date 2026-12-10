@@ -56,8 +56,20 @@ extern void CN1MacWindowDeliverResize(int windowId, int width, int height);
  */
 
 @implementation CN1MacWindow
+// A borderless NSWindow answers NO by default, so a window shown undecorated -- a
+// presentation's full-screen show -- never became key: the show was on screen and every
+// arrow, Space and Escape went to the document window behind it (found by the Office
+// native journey, which reads isWindowFocused). The window the application asked for is a
+// window to type into; a utility window is a CN1MacPanel and keeps NSPanel's answer.
 - (BOOL)canBecomeKeyWindow {
-    return self.cn1AcceptsKey && [super canBecomeKeyWindow];
+    if (!self.cn1AcceptsKey) {
+        return NO;
+    }
+    return (self.styleMask & NSWindowStyleMaskTitled) == 0 || [super canBecomeKeyWindow];
+}
+
+- (BOOL)canBecomeMainWindow {
+    return (self.styleMask & NSWindowStyleMaskTitled) == 0 || [super canBecomeMainWindow];
 }
 @end
 

@@ -14,6 +14,7 @@
 # `rw:` to also rename, save and reopen it -- on a scratch copy in DIR, never the original.
 # Exits non-zero when any check fails or a run leaves no report.
 set -u
+export LC_ALL=C
 OUT="${TMPDIR:-/tmp}/office-journey-$$"
 TIMEOUT=300
 while [ $# -gt 0 ]; do

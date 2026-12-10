@@ -228,7 +228,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
     // ---- read by Journey, the scripted user journey; nothing else calls these ----
 
-    com.codenameone.office.ui.EditorShell journeyShell() {
+    EditorShell journeyShell() {
         return openDoc == null ? null : openDoc.shell;
     }
 

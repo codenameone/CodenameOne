@@ -23,6 +23,7 @@
 package com.codenameone.office;
 
 import com.codename1.io.FileSystemStorage;
+import com.codename1.io.Log;
 import com.codename1.io.Util;
 import com.codename1.presentation.SlideShow;
 import com.codename1.presentation.SlideView;
@@ -79,7 +80,7 @@ final class Journey implements Runnable {
     private final OfficeApp app;
     private final List<String> steps;
     private final boolean quitAtEnd;
-    private final StringBuilder report = new StringBuilder();
+    private final StringBuilder report = new StringBuilder(); //NOPMD AvoidStringBufferField - the report grows for the whole run
     private final List<String> exceptions = new ArrayList<String>();
     private final List<String> problems = new ArrayList<String>();
     private final List<String> dialogs = new ArrayList<String>();
@@ -150,7 +151,7 @@ final class Journey implements Runnable {
         try {
             text = read(script);
         } catch (IOException ex) {
-            com.codename1.io.Log.p("Journey script unreadable: " + script);
+            Log.p("Journey script unreadable: " + script);
             return false;
         }
         start(app, text, true);
@@ -191,20 +192,16 @@ final class Journey implements Runnable {
         for (int i = 0; i < steps.size(); i++) {
             final String line = steps.get(i);
             if (System.currentTimeMillis() - started > deadline) {
-                edt(new Runnable() {
-                    public void run() {
-                        obs("deadline", "passed before " + line);
-                        problems.add("deadline passed before " + line);
-                    }
+                edt(() -> {
+                    obs("deadline", "passed before " + line);
+                    problems.add("deadline passed before " + line);
                 });
                 break;
             }
             final int no = i + 1;
-            edt(new Runnable() {
-                public void run() {
-                    stepNo = no;
-                    step = line;
-                }
+            edt(() -> {
+                stepNo = no;
+                step = line;
             });
             if ("quit".equals(line)) {
                 break;
@@ -212,19 +209,19 @@ final class Journey implements Runnable {
             perform(line);
             // a step that left a prompt up (an error, or a question nobody asked for) is
             // recorded and dismissed, so the journey carries on and says what it saw
-            edt(new Runnable() {
-                public void run() {
-                    dismissDialog();
-                }
+            edt(() -> {
+                dismissDialog();
             });
         }
-        edt(new Runnable() {
-            public void run() {
-                finish();
-            }
+        edt(() -> {
+            finish();
         });
         if (quitAtEnd) {
-            Display.getInstance().exitApplication();
+            // on the EDT, as the Quit menu does; called from this thread the native app
+            // stayed up until the runner's timeout killed it
+            CN.callSerially(() -> Display.getInstance().exitApplication());
+            sleep(8000);
+            System.exit(0);
         }
     }
 
@@ -252,10 +249,8 @@ final class Journey implements Runnable {
         } else if ("open".equals(cmd)) {
             open(arg);
         } else if ("state".equals(cmd)) {
-            edt(new Runnable() {
-                public void run() {
-                    state();
-                }
+            edt(() -> {
+                state();
             });
         } else if ("shot".equals(cmd)) {
             shot(arg);
@@ -268,15 +263,13 @@ final class Journey implements Runnable {
         } else if ("narration".equals(cmd)) {
             narration();
         } else if ("rename".equals(cmd)) {
-            edt(new Runnable() {
-                public void run() {
-                    EditorShell shell = app.journeyShell();
-                    if (shell != null) {
-                        renamedTo = arg;
-                        shell.rename(arg);
-                    }
-                    obs("title", app.journeyTitle());
+            edt(() -> {
+                EditorShell shell = app.journeyShell();
+                if (shell != null) {
+                    renamedTo = arg;
+                    shell.rename(arg);
                 }
+                obs("title", app.journeyTitle());
             });
             sleep(500);
         } else if ("info".equals(cmd)) {
@@ -284,19 +277,15 @@ final class Journey implements Runnable {
         } else if ("save".equals(cmd)) {
             command("file.save");
             sleep(1500);
-            edt(new Runnable() {
-                public void run() {
-                    obs("saveStatus", saveStatusText());
-                    obs("path", app.journeyLocalPath());
-                }
+            edt(() -> {
+                obs("saveStatus", saveStatusText());
+                obs("path", app.journeyLocalPath());
             });
         } else if ("reopen".equals(cmd)) {
             reopen();
         } else {
-            edt(new Runnable() {
-                public void run() {
-                    problems.add("unknown step " + step);
-                }
+            edt(() -> {
+                problems.add("unknown step " + step);
             });
         }
         if (!"wait".equals(cmd) && !"shot".equals(cmd) && !"out".equals(cmd) && !"deadline".equals(cmd)) {
@@ -306,10 +295,8 @@ final class Journey implements Runnable {
 
     private void open(String path) {
         final String p = path.startsWith("file:") ? path : "file://" + path;
-        edt(new Runnable() {
-            public void run() {
-                opened = p;
-            }
+        edt(() -> {
+            opened = p;
         });
         // Finder's route: the platform's open-URL callback
         app.shouldApplicationHandleURL(p, null);
@@ -318,23 +305,19 @@ final class Journey implements Runnable {
             sleep(250);
         }
         sleep(2000);
-        edt(new Runnable() {
-            public void run() {
-                openedOk = app.journeyEditor() != null;
-                obs("opened", String.valueOf(openedOk));
-                PartEditor ed = app.journeyEditor();
-                isDeck = ed != null && EditorTools.slideView(ed) != null;
-                state();
-            }
+        edt(() -> {
+            openedOk = app.journeyEditor() != null;
+            obs("opened", String.valueOf(openedOk));
+            PartEditor ed = app.journeyEditor();
+            isDeck = ed != null && EditorTools.slideView(ed) != null;
+            state();
         });
     }
 
     private boolean hasDoc() {
         final boolean[] r = new boolean[1];
-        edt(new Runnable() {
-            public void run() {
-                r[0] = app.journeyEditor() != null;
-            }
+        edt(() -> {
+            r[0] = app.journeyEditor() != null;
         });
         return r[0];
     }
@@ -390,50 +373,52 @@ final class Journey implements Runnable {
     }
 
     private void present() {
-        edt(new Runnable() {
-            public void run() {
-                PartEditor ed = app.journeyEditor();
-                SlideView slides = ed == null ? null : EditorTools.slideView(ed);
-                if (slides == null) {
-                    obs("present", "not a deck");
-                    return;
-                }
-                // Slide > Play from Start
-                ToolStrips.present(slides.getModel(), 0);
+        edt(() -> {
+            PartEditor ed = app.journeyEditor();
+            SlideView slides = ed == null ? null : EditorTools.slideView(ed);
+            if (slides == null) {
+                obs("present", "not a deck");
+                return;
             }
+            // Slide > Play from Start
+            ToolStrips.present(slides.getModel(), 0);
         });
         sleep(1500);
-        edt(new Runnable() {
-            public void run() {
-                Presenting p = Presenting.active();
-                if (p == null) {
-                    if (isDeck) {
-                        problems.add("present: no show started");
-                    }
-                    return;
+        edt(() -> {
+            Presenting p = Presenting.active();
+            if (p == null) {
+                if (isDeck) {
+                    problems.add("present: no show started");
                 }
-                presented = true;
-                Window w = p.getAudienceWindow();
-                if (w != null) {
-                    Rectangle b = w.getWindowBounds();
-                    Rectangle m = Desktop.getInstance().getPrimaryMonitor().getBounds();
-                    fullScreen = b != null && m != null && b.getX() <= m.getX() && b.getY() <= m.getY()
-                            && b.getX() + b.getWidth() >= m.getX() + m.getWidth()
-                            && b.getY() + b.getHeight() >= m.getY() + m.getHeight();
-                    fullScreenDetail = "window " + b + " monitor " + m;
-                    windowFocused = w.isWindowFocused();
-                    obs("windowFocused", String.valueOf(windowFocused));
-                    obs("focusOwner", String.valueOf(w.getFocused() == p.getShow()));
-                } else {
-                    fullScreen = CN.isInFullScreenMode();
-                    fullScreenDetail = "form full screen " + fullScreen;
-                }
-                obs("fullScreen", fullScreenDetail);
-                SlideShow s = p.getShow();
-                hasNarration = s.hasRecording();
-                obs("slide", String.valueOf(s.getSlideIndex()));
-                obs("narration", hasNarration ? (s.isPlayingRecording() ? "playing" : "stopped") : "none");
+                return;
             }
+            presented = true;
+            Window w = p.getAudienceWindow();
+            if (w != null) {
+                Rectangle b = w.getWindowBounds();
+                Rectangle m = Desktop.getInstance().getPrimaryMonitor().getBounds();
+                fullScreen = b != null && m != null && b.getX() <= m.getX() && b.getY() <= m.getY()
+                        && b.getX() + b.getWidth() >= m.getX() + m.getWidth()
+                        && b.getY() + b.getHeight() >= m.getY() + m.getHeight();
+                fullScreenDetail = "window " + b + " monitor " + m;
+                windowFocused = w.isWindowFocused();
+                obs("windowFocused", String.valueOf(windowFocused));
+                obs("focusOwner", String.valueOf(w.getFocused() == p.getShow())); //NOPMD CompareObjectsWithEquals - the show itself
+            } else {
+                // a port with no full-screen mode (a phone, the simulator) shows the form over
+                // the whole display, which is all it can do
+                Form f = p.getAudienceForm();
+                boolean whole = f != null && f.getWidth() >= Display.getInstance().getDisplayWidth()
+                        && f.getHeight() >= Display.getInstance().getDisplayHeight();
+                fullScreen = CN.isInFullScreenMode() || !CN.isFullScreenSupported() && whole;
+                fullScreenDetail = "form: full-screen mode " + CN.isInFullScreenMode() + ", supported "
+                        + CN.isFullScreenSupported() + ", covers the display " + whole;
+            }
+            obs("fullScreen", fullScreenDetail);
+            SlideShow s = p.getShow();
+            hasNarration = s.hasRecording();
+            obs("slide", String.valueOf(s.getSlideIndex()));
+            obs("narration", hasNarration ? (s.isPlayingRecording() ? "playing" : "stopped") : "none");
         });
     }
 
@@ -452,147 +437,136 @@ final class Journey implements Runnable {
             code = Integer.parseInt(name);
         }
         final int[] before = new int[]{-1, 0};
-        edt(new Runnable() {
-            public void run() {
-                Presenting p = Presenting.active();
-                if (p == null) {
-                    return;
-                }
-                before[0] = p.getShow().getSlideIndex();
-                before[1] = p.getShow().getBuildStep();
-                Window w = p.getAudienceWindow();
-                // the window's own key path, as the port delivers a key to that window
-                if (w != null) {
-                    Desktop.getInstance().windowKeyPressed(w.getWindowId(), code);
-                    Desktop.getInstance().windowKeyReleased(w.getWindowId(), code);
-                } else {
-                    Display.getInstance().keyPressed(code);
-                    Display.getInstance().keyReleased(code);
-                }
+        edt(() -> {
+            Presenting p = Presenting.active();
+            if (p == null) {
+                return;
+            }
+            before[0] = p.getShow().getSlideIndex();
+            before[1] = p.getShow().getBuildStep();
+            Window w = p.getAudienceWindow();
+            // the window's own key path, as the port delivers a key to that window
+            if (w != null) {
+                Desktop.getInstance().windowKeyPressed(w.getWindowId(), code);
+                Desktop.getInstance().windowKeyReleased(w.getWindowId(), code);
+            } else {
+                Display.getInstance().keyPressed(code);
+                Display.getInstance().keyReleased(code);
             }
         });
         sleep(900);
         final boolean escape = code == 27;
         final boolean back = "left".equals(name);
-        edt(new Runnable() {
-            public void run() {
-                if (before[0] < 0) {
-                    obs("key", "no show");
-                    return;
-                }
-                Presenting p = Presenting.active();
-                if (escape) {
-                    escapeTried = true;
-                    escaped = p == null;
-                    obs("ended", String.valueOf(escaped));
-                    // the editor is back
-                    obs("form", String.valueOf(CN.getCurrentForm() == null ? null : CN.getCurrentForm().getTitle()));
-                    return;
-                }
-                keysTried++;
-                if (p == null) {
-                    keyDetail += " " + step + ":show-ended";
-                    return;
-                }
-                int idx = p.getShow().getSlideIndex();
-                int build = p.getShow().getBuildStep();
-                boolean moved = back ? idx < before[0] || build < before[1] && idx == before[0]
-                        : idx > before[0] || build > before[1] && idx == before[0];
-                if (moved) {
-                    keysMoved++;
-                } else {
-                    keyDetail += " " + step + ":" + before[0] + "->" + idx;
-                }
-                obs("slide", idx + "." + build);
+        edt(() -> {
+            if (before[0] < 0) {
+                obs("key", "no show");
+                return;
+            }
+            Presenting p = Presenting.active();
+            if (escape) {
+                escapeTried = true;
+                escaped = p == null;
+                obs("ended", String.valueOf(escaped));
+                // the editor is back
+                obs("form", String.valueOf(CN.getCurrentForm() == null ? null : CN.getCurrentForm().getTitle()));
+                return;
+            }
+            keysTried++;
+            if (p == null) {
+                keyDetail += " " + step + ":show-ended";
+                return;
+            }
+            int idx = p.getShow().getSlideIndex();
+            int build = p.getShow().getBuildStep();
+            boolean moved = back ? idx < before[0] || build < before[1] && idx == before[0]
+                    : idx > before[0] || build > before[1] && idx == before[0];
+            if (moved) {
+                keysMoved++;
+            } else {
+                keyDetail += " " + step + ":" + before[0] + "->" + idx;
+            }
+            obs("slide", idx + "." + build);
+            Window w = p.getAudienceWindow();
+            if (w != null) {
+                // where a real key would go: the window AppKit made key, and the component
+                // in it that has the focus
+                Component fo = w.getFocused();
+                obs("focus", w.isWindowFocused() + " " + (fo == null ? "none" : fo.getClass().getName()));
             }
         });
     }
 
     private void pointer() {
-        edt(new Runnable() {
-            public void run() {
-                Presenting p = Presenting.active();
-                if (p == null) {
-                    return;
-                }
-                controlsTried = true;
-                int x = p.getShow().getAbsoluteX() + p.getShow().getWidth() / 2;
-                int y = p.getShow().getAbsoluteY() + p.getShow().getHeight() / 2;
-                Window w = p.getAudienceWindow();
-                if (w != null) {
-                    Desktop.getInstance().windowPointerHover(w.getWindowId(), new int[]{x}, new int[]{y});
-                    Desktop.getInstance().windowPointerHover(w.getWindowId(), new int[]{x + 7}, new int[]{y + 5});
-                } else {
-                    Display.getInstance().pointerHover(new int[]{x}, new int[]{y});
-                    Display.getInstance().pointerHover(new int[]{x + 7}, new int[]{y + 5});
-                }
+        edt(() -> {
+            Presenting p = Presenting.active();
+            if (p == null) {
+                return;
+            }
+            controlsTried = true;
+            int x = p.getShow().getAbsoluteX() + p.getShow().getWidth() / 2;
+            int y = p.getShow().getAbsoluteY() + p.getShow().getHeight() / 2;
+            Window w = p.getAudienceWindow();
+            if (w != null) {
+                Desktop.getInstance().windowPointerHover(w.getWindowId(), new int[]{x}, new int[]{y});
+                Desktop.getInstance().windowPointerHover(w.getWindowId(), new int[]{x + 7}, new int[]{y + 5});
+            } else {
+                Display.getInstance().pointerHover(new int[]{x}, new int[]{y});
+                Display.getInstance().pointerHover(new int[]{x + 7}, new int[]{y + 5});
             }
         });
         sleep(400);
-        edt(new Runnable() {
-            public void run() {
-                Presenting p = Presenting.active();
-                controlsShown = p != null && p.isControlsShown();
-                obs("controls", String.valueOf(controlsShown));
-            }
+        edt(() -> {
+            Presenting p = Presenting.active();
+            controlsShown = p != null && p.isControlsShown();
+            obs("controls", String.valueOf(controlsShown));
         });
     }
 
     private void narration() {
         final int[] pos = new int[]{-1, -1};
         final boolean[] has = new boolean[1];
-        edt(new Runnable() {
-            public void run() {
-                Presenting p = Presenting.active();
-                if (p != null && p.getShow().hasRecording()) {
-                    has[0] = true;
-                    pos[0] = p.getShow().getNarrationPosition();
-                }
+        edt(() -> {
+            Presenting p = Presenting.active();
+            if (p != null && p.getShow().hasRecording()) {
+                has[0] = true;
+                pos[0] = p.getShow().getNarrationPosition();
             }
         });
         if (!has[0]) {
-            edt(new Runnable() {
-                public void run() {
-                    obs("narration", "none");
-                }
+            edt(() -> {
+                obs("narration", "none");
             });
             return;
         }
         sleep(2500);
-        edt(new Runnable() {
-            public void run() {
-                Presenting p = Presenting.active();
-                narrationTried = true;
-                if (p != null) {
-                    pos[1] = p.getShow().getNarrationPosition();
-                }
-                narrationAdvanced = pos[1] > pos[0];
-                narrationDetail = pos[0] + "ms -> " + pos[1] + "ms";
-                obs("narrationPosition", narrationDetail);
+        edt(() -> {
+            Presenting p = Presenting.active();
+            narrationTried = true;
+            if (p != null) {
+                pos[1] = p.getShow().getNarrationPosition();
             }
+            narrationAdvanced = pos[1] > pos[0];
+            narrationDetail = pos[0] + "ms -> " + pos[1] + "ms";
+            obs("narrationPosition", narrationDetail);
         });
     }
 
     private void info() {
         command("file.info");
         sleep(1200);
-        edt(new Runnable() {
-            public void run() {
-                infoTried = true;
-                Form f = CN.getCurrentForm();
-                infoShown = f instanceof Dialog || f != null && findUiid(f, "InfoPanel") != null
-                        || hasOpenDialog();
-                obs("info", String.valueOf(infoShown));
-            }
+        edt(() -> {
+            infoTried = true;
+            Form f = CN.getCurrentForm();
+            infoShown = f instanceof Dialog || f != null && findUiid(f, "InfoPanel") != null
+                    || hasOpenDialog();
+            obs("info", String.valueOf(infoShown));
         });
         shot(stepNo + "-info-panel");
-        edt(new Runnable() {
-            public void run() {
-                // the panel is what was asked for, not a prompt to report
-                Form f = CN.getCurrentForm();
-                if (f instanceof Dialog) {
-                    ((Dialog) f).dispose();
-                }
+        edt(() -> {
+            // the panel is what was asked for, not a prompt to report
+            Form f = CN.getCurrentForm();
+            if (f instanceof Dialog) {
+                ((Dialog) f).dispose();
             }
         });
         sleep(500);
@@ -605,40 +579,32 @@ final class Journey implements Runnable {
 
     private void reopen() {
         final String[] path = new String[1];
-        edt(new Runnable() {
-            public void run() {
-                reopenTried = true;
-                path[0] = app.journeyLocalPath();
-                obs("closing", path[0]);
-            }
+        edt(() -> {
+            reopenTried = true;
+            path[0] = app.journeyLocalPath();
+            obs("closing", path[0]);
         });
         command("file.close");
         sleep(1500);
         if (path[0] == null) {
-            edt(new Runnable() {
-                public void run() {
-                    problems.add("reopen: the file has no path on the device");
-                }
+            edt(() -> {
+                problems.add("reopen: the file has no path on the device");
             });
             return;
         }
         open(path[0]);
-        edt(new Runnable() {
-            public void run() {
-                reopenedTitle = app.journeyTitle();
-                obs("reopenedTitle", reopenedTitle);
-            }
+        edt(() -> {
+            reopenedTitle = app.journeyTitle();
+            obs("reopenedTitle", reopenedTitle);
         });
     }
 
     private void command(final String id) {
-        edt(new Runnable() {
-            public void run() {
-                CommandSet cmds = app.journeyCommands();
-                String why = cmds == null ? "no file open" : cmds.run(id, null);
-                if (why != null) {
-                    obs("command", id + ": " + why);
-                }
+        edt(() -> {
+            CommandSet cmds = app.journeyCommands();
+            String why = cmds == null ? "no file open" : cmds.run(id, null);
+            if (why != null) {
+                obs("command", id + ": " + why);
             }
         });
     }
@@ -675,28 +641,26 @@ final class Journey implements Runnable {
         if (out == null) {
             return;
         }
-        edt(new Runnable() {
-            public void run() {
-                try {
-                    Presenting p = Presenting.active();
-                    Container root = p != null && p.getAudienceWindow() != null
-                            ? p.getAudienceWindow().asContainer() : CN.getCurrentForm();
-                    if (root == null || root.getWidth() <= 0 || root.getHeight() <= 0) {
-                        return;
-                    }
-                    Image img = Image.createImage(root.getWidth(), root.getHeight(), 0xff000000);
-                    root.paintComponent(img.getGraphics(), true);
-                    OutputStream os = FileSystemStorage.getInstance().openOutputStream(out + "/" + safe(name) + ".png");
-                    try {
-                        ImageIO.getImageIO().save(img, os, ImageIO.FORMAT_PNG, 1f);
-                    } finally {
-                        os.close();
-                    }
-                } catch (IOException ex) {
-                    obs("shot", name + ": " + ex);
-                } catch (RuntimeException ex) {
-                    obs("shot", name + ": " + ex);
+        edt(() -> {
+            try {
+                Presenting p = Presenting.active();
+                Container root = p != null && p.getAudienceWindow() != null
+                        ? p.getAudienceWindow().asContainer() : CN.getCurrentForm();
+                if (root == null || root.getWidth() <= 0 || root.getHeight() <= 0) {
+                    return;
                 }
+                Image img = Image.createImage(root.getWidth(), root.getHeight(), 0xff000000);
+                root.paintComponent(img.getGraphics(), true);
+                OutputStream os = FileSystemStorage.getInstance().openOutputStream(out + "/" + safe(name) + ".png");
+                try {
+                    ImageIO.getImageIO().save(img, os, ImageIO.FORMAT_PNG, 1f);
+                } finally {
+                    os.close();
+                }
+            } catch (IOException ex) {
+                obs("shot", name + ": " + ex);
+            } catch (RuntimeException ex) {
+                obs("shot", name + ": " + ex);
             }
         });
     }
@@ -768,7 +732,7 @@ final class Journey implements Runnable {
                     os.close();
                 }
             } catch (IOException ex) {
-                com.codename1.io.Log.e(ex);
+                Log.e(ex);
             }
         }
     }

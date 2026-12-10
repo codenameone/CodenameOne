@@ -37,8 +37,9 @@
 /// blocked window would then hold the keyboard while its view discarded
 /// everything typed into it, so the keystrokes reached nothing at all.
 ///
-/// canBecomeKeyWindow still defers to super when the gate is open, so a
-/// borderless window keeps answering what it answered before.
+/// With the gate open, a titled window defers to super and a borderless one
+/// answers YES: AppKit's default NO kept an undecorated window (a presentation's
+/// show) from ever receiving a key.
 @interface CN1MacWindow : NSWindow
 @property (nonatomic, assign) BOOL cn1AcceptsKey;
 @end
