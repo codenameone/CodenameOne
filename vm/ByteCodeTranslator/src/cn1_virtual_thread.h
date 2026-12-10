@@ -147,6 +147,23 @@ int cn1VirtualThreadYieldIfVirtual(void);
  */
 int cn1VirtualThreadPinned(void);
 
+/*
+ * OBJECT.WAIT ON A VIRTUAL THREAD.
+ *
+ * pthread_cond_wait would block the host and every virtual thread on it. When
+ * the monitor being waited on is the ONLY one the virtual thread holds, wait
+ * releases it, naps through this hook (installed by the backend server, which
+ * owns the scheduler; null without one), takes it back and returns. That is a
+ * spurious wakeup, which Object.wait is allowed and every correct caller loops
+ * on. Holding another monitor as well, it is pinned and blocks as before.
+ */
+extern void (*cn1VirtualThreadNapHook)(void* threadStateData, long long untilMillis);
+
+/* The running virtual thread's nap backoff for Object.wait (ms), or 0 off one. */
+int* cn1VirtualThreadWaitNap(void);
+/* The monitor that backoff belongs to: a wait on a different one starts again at 1 ms. */
+void** cn1VirtualThreadWaitNapObject(void);
+
 /* The running virtual thread's monitor count, or 0 off one. */
 extern __thread int* cn1VirtualThreadMonitorCount;
 
@@ -291,6 +308,8 @@ struct cn1VirtualThread;
 
 static inline int   cn1VirtualThreadYieldIfVirtual(void) { return 0; }
 static inline int   cn1VirtualThreadPinned(void) { return 0; }
+static inline int*  cn1VirtualThreadWaitNap(void) { return 0; }
+static inline void** cn1VirtualThreadWaitNapObject(void) { return 0; }
 static inline void  cn1VirtualThreadMonitorEntered(void) { }
 static inline void  cn1VirtualThreadMonitorExited(void) { }
 static inline void  cn1VirtualThreadGcScanBegin(void) { }

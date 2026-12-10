@@ -25,7 +25,10 @@ package com.demo;
 import com.codename1.backend.HttpServer;
 import com.codename1.backend.WebClient;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * java.util.concurrent waits on virtual threads must not hold their host.
@@ -39,11 +42,20 @@ import java.util.concurrent.Semaphore;
  *
  * "/latch" does the same through a CountDownLatch the slow request counts down.
  *
+ * "/queue", "/lock" and "/monitor" are the waits that sit directly on
+ * Object.wait under a monitor -- a LinkedBlockingQueue take, a ReentrantLock
+ * held across the outbound call, and a plain synchronized wait/notifyAll --
+ * which blocked the host until Object.wait learned to nap on a virtual thread
+ * holding only the monitor it waits on.
+ *
  * Usage: VtWait PORT. vtwait.py drives it and exits 1 unless every request
  * answers 200 in time.
  */
 public class VtWait {
     static final Semaphore ONE = new Semaphore(1);
+    static final ReentrantLock LOCK = new ReentrantLock();
+    static final Object MONITOR = new Object();
+    static boolean monitorBusy;
 
     public static void main(String[] args) throws Exception {
         final int port = Integer.parseInt(args[0]);
@@ -71,6 +83,45 @@ public class VtWait {
                     }).start();
                     done.await();
                     return HttpServer.Response.text(200, "latched");
+                }
+                if (target.startsWith("/queue")) {
+                    final LinkedBlockingQueue<String> handoff = new LinkedBlockingQueue<String>();
+                    new Thread(new Runnable() {
+                        public void run() {
+                            String got = "failed";
+                            try {
+                                got = "status " + client.get(slow).getStatus();
+                            } catch (Exception ignored) {
+                            }
+                            handoff.offer(got);
+                        }
+                    }).start();
+                    String got = handoff.poll(30, TimeUnit.SECONDS);
+                    return HttpServer.Response.text(got == null ? 504 : 200, String.valueOf(got));
+                }
+                if (target.startsWith("/lock")) {
+                    LOCK.lock();
+                    try {
+                        return HttpServer.Response.text(client.get(slow).getStatus(), "locked");
+                    } finally {
+                        LOCK.unlock();
+                    }
+                }
+                if (target.startsWith("/monitor")) {
+                    synchronized (MONITOR) {
+                        while (monitorBusy) {
+                            MONITOR.wait();
+                        }
+                        monitorBusy = true;
+                    }
+                    try {
+                        return HttpServer.Response.text(client.get(slow).getStatus(), "monitor");
+                    } finally {
+                        synchronized (MONITOR) {
+                            monitorBusy = false;
+                            MONITOR.notifyAll();
+                        }
+                    }
                 }
                 ONE.acquire();
                 try {

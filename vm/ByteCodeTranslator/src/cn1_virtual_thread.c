@@ -62,6 +62,8 @@ struct cn1VirtualThread {
     int    yieldReason; /* CN1_VT_YIELD_* -- why it last gave up its host */
     int    monitors;    /* monitors held; while above zero it is PINNED -- see
                          * cn1VirtualThreadPinned */
+    int    waitNap;     /* Object.wait nap backoff, ms -- see cn1VirtualThreadNapHook */
+    void*  waitNapObject; /* the monitor waitNap was growing for; compared, never dereferenced */
     int    running;     /* executing on some OS thread right now */
     /*
      * The collector's claim on this virtual thread's pending-allocation table.
@@ -480,6 +482,18 @@ void cn1VirtualThreadSetYieldReason(int reason) {
 
 int cn1VirtualThreadYieldReason(struct cn1VirtualThread* vt) {
     return vt == 0 ? CN1_VT_YIELD_IO : vt->yieldReason;
+}
+
+void (*cn1VirtualThreadNapHook)(void* threadStateData, long long untilMillis) = 0;
+
+int* cn1VirtualThreadWaitNap(void) {
+    struct cn1VirtualThread* vt = cn1CurrentVirtualThread;
+    return vt == 0 ? 0 : &vt->waitNap;
+}
+
+void** cn1VirtualThreadWaitNapObject(void) {
+    struct cn1VirtualThread* vt = cn1CurrentVirtualThread;
+    return vt == 0 ? 0 : &vt->waitNapObject;
 }
 
 int cn1VirtualThreadPinned(void) {

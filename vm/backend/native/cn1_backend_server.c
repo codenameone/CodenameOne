@@ -1268,6 +1268,24 @@ JAVA_INT com_codename1_backend_Reactor_waitImpl___int_int_1ARRAY_int_R_int(CODEN
  * named in native sources as used, and nothing in Java calls this one. */
 extern JAVA_VOID com_codename1_backend_HttpServer_serveVirtual___int(CODENAME_ONE_THREAD_STATE, JAVA_INT fd);
 
+#ifdef CN1_VIRTUAL_THREADS
+/*
+ * Object.wait's nap on a virtual thread (see cn1VirtualThreadNapHook): the same
+ * HttpServer.napUntil that BlockingWait and the connection pool nap through, so
+ * every nap goes through one scheduler table. Installed at load: a virtual thread
+ * only ever exists on a host this server runs, so the hook is only reached there.
+ */
+extern JAVA_VOID com_codename1_backend_HttpServer_napUntil___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG untilMillis);
+
+static void cn1BackendWaitNap(void* threadState, long long untilMillis) {
+    com_codename1_backend_HttpServer_napUntil___long((struct ThreadLocalData*)threadState, (JAVA_LONG)untilMillis);
+}
+
+__attribute__((constructor)) static void cn1BackendInstallWaitNap(void) {
+    cn1VirtualThreadNapHook = cn1BackendWaitNap;
+}
+#endif
+
 /* The most descriptors one wait can name. A database or TLS socket needs one;
  * libcurl can have a second open while it races an IPv4 and an IPv6 connect. */
 #define CN1_BACKEND_VT_MAX_WAIT 8

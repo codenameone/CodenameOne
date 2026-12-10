@@ -4033,12 +4033,64 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
     //printf("Waiting on mutex %i with timeout %i started", (int)obj->__codenameOneMutex, (int)timeout);
 #ifdef CN1_VIRTUAL_THREADS
     // A wait here blocks the OS thread, and on a virtual thread that is its host
-    // and every virtual thread queued on it. java.util.concurrent's BlockingWait
-    // naps instead when nothing pins the caller; what still lands here is a
-    // monitor-held wait (LinkedBlockingQueue, ReentrantLock, LockSupport, or the
-    // application's own). Reported by CN1_TRACE_PINNED so a workload shows
-    // whether it reaches one.
+    // and every virtual thread queued on it. So a virtual thread that holds only
+    // the monitor it waits on naps instead (cn1VirtualThreadNapHook): that covers
+    // every wait-under-its-own-monitor -- LinkedBlockingQueue, ReentrantLock,
+    // ReentrantReadWriteLock, StampedLock, LockSupport, Thread.join, the
+    // application's own. Only a wait holding ANOTHER monitor too still blocks,
+    // and CN1_TRACE_PINNED reports it. demo/vtwait covers both kinds.
     if(cn1VirtualThreadCurrent() != 0) {
+        struct CN1ThreadData* napData = (struct CN1ThreadData*)cn1MonitorDataGet(obj);
+        int* held = cn1VirtualThreadMonitorCount;
+        int* nap = cn1VirtualThreadWaitNap();
+        void** napObject = cn1VirtualThreadWaitNapObject();
+        /* Unpinned but for this monitor, a scheduler to nap on, and no interrupt
+         * already pending (that path below throws without waiting, as before). */
+        if(cn1VirtualThreadNapHook != 0 && held != 0 && nap != 0 && napData != 0
+                && napData->ownerThread == CN1_MONITOR_SELF()
+                && napData->counter > 0 && *held == napData->counter
+                && !__atomic_load_n(&threadStateData->interrupted, __ATOMIC_SEQ_CST)) {
+            int reentries = napData->counter;
+            /* 1 ms, doubling to 20 while the same monitor keeps being waited on
+             * (the caller's loop), as BlockingWait naps: a notify is seen at most
+             * one nap late, and an idle waiter costs 50 looks a second. */
+            if(*napObject != (void*)obj) {
+                *napObject = (void*)obj;
+                *nap = 1;
+            }
+            JAVA_LONG step = *nap;
+            if(timeout > 0 || nanos > 0) {
+                JAVA_LONG asked = timeout + (nanos > 0 ? 1 : 0);
+                if(asked < step) {
+                    step = asked;
+                }
+            }
+            *nap = *nap >= 10 ? 20 : *nap * 2;
+            /* Release it exactly as monitorExit would, all reentries at once. The
+             * mutex is the host's pthread's, and a virtual thread never changes
+             * host, so the same OS thread unlocks it now and locks it again below. */
+            napData->ownerThread = 0;
+            napData->counter = 0;
+            *held -= reentries;
+            pthread_mutex_unlock(&napData->__codenameOneMutex);
+            struct timeval napNow;
+            gettimeofday(&napNow, NULL);
+            JAVA_LONG nowMillis = (JAVA_LONG)napNow.tv_sec * 1000 + napNow.tv_usec / 1000;
+            /* HttpServer.napUntil: records the deadline and yields. It throws
+             * nothing but OutOfMemoryError from boxing the deadline; that would
+             * leave this monitor released under the caller's monitorExit, the
+             * same as any OOM inside a synchronized block's bookkeeping. */
+            cn1VirtualThreadNapHook(threadStateData, nowMillis + step);
+            for(int iter = 0 ; iter < reentries ; iter++) {
+                monitorEnter(threadStateData, obj);
+            }
+            if(__atomic_load_n(&threadStateData->interrupted, __ATOMIC_SEQ_CST)) {
+                threadStateData->interrupted = JAVA_FALSE;
+                *napObject = 0;
+                throwException(threadStateData, java_lang_Thread_newInterruptedException___R_java_lang_InterruptedException(threadStateData));
+            }
+            return;
+        }
         cn1TracePinned("Object.wait on a virtual thread (blocks its host)");
     }
 #endif
