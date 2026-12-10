@@ -438,6 +438,16 @@ public class SlideShow extends Container {
         return recording != null;
     }
 
+    /// Where the narration's sound is, in milliseconds into the segment playing.
+    ///
+    /// #### Returns
+    ///
+    /// the position the platform's player reports, or -1 when no narration sound is playing
+    public int getNarrationPosition() {
+        Media m = narration;
+        return recording != null && m != null && m.isPlaying() ? m.getTime() : -1;
+    }
+
     // the narration segment playing, or -1
     int narrationSegment() {
         return recording == null ? -1 : narrationSegment;

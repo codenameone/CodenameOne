@@ -124,6 +124,28 @@ public class PresentJourneyTest {
     }
 
     @Test
+    public void anAgentStartsTheShowWithItsNarrationAndReadsItBack() throws Exception {
+        openDeck("agent-present.key");
+        final String[] out = new String[2];
+        UserInput.onEdt(() -> {
+            try {
+                for (com.codename1.ai.Tool t : app.agentTools()) {
+                    if (t.getName().equals("deck_present")) {
+                        out[0] = t.invoke("{\"from\":0}");
+                    }
+                }
+            } catch (Exception e) {
+                out[0] = e.toString();
+            }
+        });
+        UserInput.settle();
+        assertNotNull(Presenting.active(), "the tool starts the show");
+        assertTrue(out[0] != null && out[0].indexOf("\"presenting\":true") >= 0, out[0]);
+        UserInput.onEdt(() -> out[1] = com.codenameone.office.edit.EditorTools.showState());
+        assertTrue(out[1].indexOf("\"slide\":0") >= 0, out[1]);
+    }
+
+    @Test
     public void openingTheDeckShowsItsTitleAndNoError() throws Exception {
         SlideView v = openDeck("title.key");
         Slide first = v.getModel().getPresentation().slides.get(0);

@@ -90,6 +90,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     // the file open in an editor, written before the app goes to the background
     private OpenDoc openDoc;
     private final List<com.codename1.ai.Tool> tools = EditorTools.create(current, this::openPath);
+
+    // the tools above, as the desktop MCP server offers them
+    List<com.codename1.ai.Tool> agentTools() {
+        return tools;
+    }
     // documents Finder (or another app) asks this one to open, cold launch and warm
     private final ExternalOpens externalOpens = new ExternalOpens(this::openPath);
 
