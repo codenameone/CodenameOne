@@ -1704,6 +1704,15 @@ public final class DocumentLayout {
                 && measurer.width(q.text.substring(0, n + 1), q.style) <= room) {
             n++;
         }
+        // a path or a compound breaks after its last slash or hyphen that fits, as Keynote and
+        // Word break "retro/rim/j2me/winphone7", rather than between two letters of a name
+        for (int k = n; k > 0; k--) {
+            char c = q.text.charAt(k - 1);
+            if (c == '/' || c == '-' || c == '\\') {
+                n = k;
+                break;
+            }
+        }
         Piece head = new Piece();
         head.kind = Piece.WORD;
         head.style = q.style;

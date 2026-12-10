@@ -1722,7 +1722,10 @@ final class KeynoteReader {
             char c = i < len ? all.charAt(i) : '\n';
             if (c == '\n' || c == PARAGRAPH_SEPARATOR || c == '\r') {
                 int pk = styleIndex(paraRuns, start);
-                Object[] para = new Object[] {TextStyle.DEFAULT, null};
+                // style, alignment, line spacing multiple, space before, space after: Keynote's
+                // defaults are single spacing and no paragraph spacing, not a word processor's
+                Object[] para = new Object[] {TextStyle.DEFAULT, null, Float.valueOf(1),
+                    Float.valueOf(0), Float.valueOf(0)};
                 if (pk >= 0) {
                     paraStyle(paraStyles.get(pk).longValue(), para, 0);
                 }
@@ -1739,7 +1742,10 @@ final class KeynoteReader {
                     b.append(all.substring(pos, next), ts);
                     pos = next;
                 }
-                Paragraph para0 = new Paragraph(nextId("p"), b.build());
+                Paragraph para0 = new Paragraph(nextId("p"), "Normal", Paragraph.LEFT,
+                        Paragraph.NO_LIST, 0, 0, ((Float) para[3]).floatValue(),
+                        ((Float) para[4]).floatValue(), 0, ((Float) para[2]).floatValue(), false,
+                        false, b.build());
                 if (para[1] != null) {
                     para0 = para0.withAlign((String) para[1]);
                 }
@@ -1904,10 +1910,37 @@ final class KeynoteReader {
                         long a = pp.varint();
                         out[1] = a == 1 ? Paragraph.RIGHT : a == 2 ? Paragraph.CENTER
                                 : a == 3 ? Paragraph.JUSTIFY : a == 0 ? Paragraph.LEFT : null;
+                    } else if (pp.field() == 8 && pp.wireType() == Protobuf.BYTES) {
+                        float m = lineSpacing(pp.message());
+                        if (m > 0) {
+                            out[2] = Float.valueOf(m);
+                        }
+                    } else if ((pp.field() == 14 || pp.field() == 15)
+                            && pp.wireType() == Protobuf.FIXED32) {
+                        float v = pp.float32();
+                        if (v >= 0 && v < 2000) {
+                            out[pp.field() == 15 ? 3 : 4] = Float.valueOf(v);
+                        }
                     }
                 }
             }
         }
+    }
+
+    /// A `TSWP.LineSpacingArchive`: mode (field 1, 0 relative) and amount (field 2). The
+    /// multiple of a relative spacing; 0 for the other modes (minimum, exact, between), which
+    /// a multiple cannot express and which therefore keep single spacing.
+    static float lineSpacing(Protobuf ls) throws IOException {
+        long mode = 0;
+        float amount = 1;
+        while (ls.next()) {
+            if (ls.field() == 1 && ls.wireType() == Protobuf.VARINT) {
+                mode = ls.varint();
+            } else if (ls.field() == 2 && ls.wireType() == Protobuf.FIXED32) {
+                amount = ls.float32();
+            }
+        }
+        return mode == 0 && amount > 0.1f && amount < 10 ? amount : 0;
     }
 
     // field 3 of a style's TSS.StyleArchive (its field 1): the parent style, or -1

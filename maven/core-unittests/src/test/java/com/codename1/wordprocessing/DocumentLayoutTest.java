@@ -106,6 +106,16 @@ class DocumentLayoutTest extends UITestBase {
     }
 
     @FormTest
+    void aLongPathBreaksAfterASlashNotBetweenLetters() {
+        // 16 characters fit a line; "retro/rim/j2me/winphone7" breaks after "j2me/", as Keynote
+        // breaks it, never as "retro/rim/j2me/w" + "inphone7"
+        DocumentLayout l = layout(para("p", "retro/rim/j2me/winphone7"));
+        List<LayoutItem> t = texts(l.getPage(0));
+        assertEquals("retro/rim/j2me/", t.get(0).text);
+        assertEquals("winphone7", t.get(1).text);
+    }
+
+    @FormTest
     void alignmentAndJustification() {
         Paragraph centered = para("c", "ab").withAlign(Paragraph.CENTER);
         Paragraph right = para("r", "ab").withAlign(Paragraph.RIGHT);
