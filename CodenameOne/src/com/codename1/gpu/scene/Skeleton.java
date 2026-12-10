@@ -37,6 +37,7 @@ public class Skeleton {
     /// The inverse of each bone's world transform at rest, 16 floats each.
     public final List<float[]> boneInverses = new ArrayList<float[]>();
     private float[] boneMatrices = new float[0];
+    private final float[] scratch = new float[16];
 
     /// Creates a skeleton and takes the bones' current pose as the rest pose.
     ///
@@ -103,7 +104,7 @@ public class Skeleton {
         if (boneMatrices.length != n * 16) {
             boneMatrices = new float[n * 16];
         }
-        float[] tmp = new float[16];
+        float[] tmp = scratch;
         for (int i = 0; i < n; i++) {
             Matrix4.multiply(bones.get(i).getMatrixWorld(), boneInverses.get(i), tmp);
             System.arraycopy(tmp, 0, boneMatrices, i * 16, 16);

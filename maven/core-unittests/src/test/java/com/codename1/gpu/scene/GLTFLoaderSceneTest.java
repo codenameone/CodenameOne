@@ -187,4 +187,44 @@ class GLTFLoaderSceneTest {
         assertEquals(0f, -m[9], 1e-4f);
         assertEquals(-1f, -m[10], 1e-4f);
     }
+
+    @Test
+    void skinnedMeshFollowsItsBones() throws Exception {
+        GLTFLoader.Result gltf = GLTFLoader.parse(com.codename1.gaming.AnimatedModelTest.armGltf());
+        final SkinnedMesh[] found = new SkinnedMesh[1];
+        gltf.scene.traverse(o -> {
+            if (o instanceof SkinnedMesh) {
+                found[0] = (SkinnedMesh) o;
+            }
+        });
+        SkinnedMesh body = found[0];
+        assertNotNull(body);
+        assertEquals(2, body.skeleton.bones.size());
+        assertEquals("arm", body.skeleton.bones.get(1).name);
+        gltf.scene.updateMatrixWorld();
+        body.skin();
+        float[] p = body.geometry.getPositions();
+        assertEquals(1f, p[3], 1e-5f);
+        assertEquals(1f, p[4], 1e-5f);
+
+        AnimationMixer mixer = new AnimationMixer(gltf.scene);
+        AnimationAction bend = mixer.clipAction(AnimationClip.findByName(gltf.animations, "Bend"));
+        bend.setLoop(AnimationAction.LOOP_ONCE);
+        bend.clampWhenFinished = true;
+        bend.play();
+        mixer.update(1f);
+        gltf.scene.updateMatrixWorld();
+        body.skin();
+        p = body.geometry.getPositions();
+        float[][] expected = {{0, 1, 0}, {0, 2, 0}, {-1, 1, 0}};
+        for (int v = 0; v < 3; v++) {
+            for (int c = 0; c < 3; c++) {
+                assertEquals(expected[v][c], p[v * 3 + c], 1e-4f, "vertex " + v + " axis " + c);
+            }
+        }
+        float[] n = body.geometry.getNormals();
+        assertEquals(1f, (float) Math.sqrt(n[3] * n[3] + n[4] * n[4] + n[5] * n[5]), 1e-4f);
+        body.pose();
+        assertEquals(1f, body.geometry.getPositions()[3], 1e-5f);
+    }
 }

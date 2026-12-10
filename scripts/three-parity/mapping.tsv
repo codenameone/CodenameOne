@@ -76,10 +76,10 @@ Line	object	Line	done
 LineSegments	object	LineSegments	done	
 LineLoop	object	LineLoop	done	
 Sprite	object	Sprite	done	
-SkinnedMesh	object	com.codename1.gaming.AnimatedModel	partial	GLTFLoader shows skinned meshes in their bind pose; gaming.AnimatedModel skins
+SkinnedMesh	object	SkinnedMesh	done	four bones per vertex, skinned on the CPU; GLTFLoader builds them
 LOD	object	LOD	done	
 Bone	object	Bone	done	
-Skeleton	object	Skeleton	partial	bone and skinning matrices are computed; the scene renderer does not skin meshes yet (see SkinnedMesh)
+Skeleton	object	Skeleton	done	
 PerspectiveCamera	camera	PerspectiveCamera	done	aspect 0 follows the view
 OrthographicCamera	camera	OrthographicCamera	partial	the frustum is centred; top - bottom sets the height, width follows the view
 Camera.updateProjectionMatrix	camera	PerspectiveCamera.updateProjectionMatrix	done	no-op; projection rebuilt per frame

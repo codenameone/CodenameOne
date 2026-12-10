@@ -26,6 +26,7 @@ import com.codename1.gpu.GltfLoader;
 import com.codename1.gpu.GltfScene;
 import com.codename1.gpu.GraphicsDevice;
 import com.codename1.gpu.Material;
+import com.codename1.gpu.Matrix4;
 import com.codename1.io.Util;
 
 import java.io.IOException;
@@ -61,7 +62,7 @@ import java.util.List;
 ///
 /// Loading is synchronous; three.js's callback `load(url, onLoad)` becomes a
 /// plain call, which may run on any thread before the result is added to a
-/// scene. Skinned meshes are shown in their bind pose (see the parity table).
+/// scene. Skinned meshes become `SkinnedMesh`, deformed by their skeleton.
 public final class GLTFLoader {
     private GLTFLoader() {
     }
@@ -101,9 +102,17 @@ public final class GLTFLoader {
         Result r = new Result();
         r.source = gs;
         Object3D[] nodes = new Object3D[gs.getNodeCount()];
+        boolean[] joint = new boolean[nodes.length];
+        for (int i = 0; i < gs.getSkinCount(); i++) {
+            for (int j : gs.getSkin(i).getJoints()) {
+                if (j >= 0 && j < joint.length) {
+                    joint[j] = true;
+                }
+            }
+        }
         for (int i = 0; i < nodes.length; i++) {
             GltfScene.Node n = gs.getNode(i);
-            Group g = new Group();
+            Object3D g = joint[i] ? new Bone() : new Group();
             g.name = n.getName();
             float[] t = n.getTranslation();
             float[] q = n.getRotation();
@@ -131,6 +140,26 @@ public final class GLTFLoader {
         for (int i = 0; i < materials.length; i++) {
             materials[i] = new GltfMaterial(gs, gs.getMaterial(i));
         }
+        Skeleton[] skeletons = new Skeleton[gs.getSkinCount()];
+        for (int i = 0; i < skeletons.length; i++) {
+            GltfScene.Skin skin = gs.getSkin(i);
+            int[] js = skin.getJoints();
+            float[] ibm = skin.getInverseBindMatrices();
+            List<Bone> bones = new ArrayList<Bone>();
+            List<float[]> inverses = new ArrayList<float[]>();
+            for (int k = 0; k < js.length; k++) {
+                // a joint outside the node list keeps its slot with a bone at the origin
+                bones.add(js[k] >= 0 && js[k] < nodes.length ? (Bone) nodes[js[k]] : new Bone());
+                float[] inv = new float[16];
+                if (ibm != null && ibm.length >= (k + 1) * 16) {
+                    System.arraycopy(ibm, k * 16, inv, 0, 16);
+                } else {
+                    Matrix4.setIdentity(inv);
+                }
+                inverses.add(inv);
+            }
+            skeletons[i] = new Skeleton(bones, inverses);
+        }
         for (int i = 0; i < gs.getPrimitiveCount(); i++) {
             GltfScene.Primitive p = gs.getPrimitive(i);
             BufferGeometry geo = new BufferGeometry();
@@ -146,8 +175,15 @@ public final class GLTFLoader {
             }
             int mi = p.getMaterial();
             SceneMaterial mat = mi >= 0 && mi < materials.length ? materials[mi] : new MeshStandardMaterial();
-            MeshNode mesh = new MeshNode(geo, mat);
             int node = p.getNode();
+            int skinIndex = node >= 0 && node < nodes.length ? gs.getNode(node).getSkin() : -1;
+            MeshNode mesh;
+            if (p.isSkinned() && skinIndex >= 0 && skinIndex < skeletons.length) {
+                mesh = new SkinnedMesh(geo, mat).setSkinWeights(p.getJoints(), p.getWeights())
+                        .bind(skeletons[skinIndex]);
+            } else {
+                mesh = new MeshNode(geo, mat);
+            }
             if (node >= 0 && node < nodes.length) {
                 nodes[node].add(mesh);
             } else {
