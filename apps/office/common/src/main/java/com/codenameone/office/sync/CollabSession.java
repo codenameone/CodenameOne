@@ -61,6 +61,7 @@ public final class CollabSession {
     private final CollabDocument doc;
     private final OfficeFile file;
     private final PartSync sync;
+    private ClipBlobs clipBlobs;
     private final OpLog pending;
     private Transport transport;
     private final List<Op> unsent = new ArrayList<Op>();
@@ -89,8 +90,19 @@ public final class CollabSession {
     ///
     /// the session, or null when the editor does not support collaboration
     public static CollabSession start(OfficeFile file, PartEditor editor, String replica, OpLog pending) {
+        return start(file, editor, replica, pending, null);
+    }
+
+    /// As [#start(OfficeFile, PartEditor, String, OpLog)], keeping a deck's streamed clips
+    /// as blobs in `blobs` rather than inline.
+    ///
+    /// #### Parameters
+    ///
+    /// - `blobs`: where a deck's clips go, or null to send them inline
+    public static CollabSession start(OfficeFile file, PartEditor editor, String replica, OpLog pending,
+            ClipBlobs blobs) {
         String log = file.getCollabLog();
-        return begin(file, editor, replica, pending, null, log == null ? null : OpCodec.decodeAll(log));
+        return begin(file, editor, replica, pending, null, log == null ? null : OpCodec.decodeAll(log), blobs);
     }
 
     /// Starts a session on a document a server relays, once the server has said what it
@@ -119,14 +131,25 @@ public final class CollabSession {
     /// the session, or `null` when this replica must wait for the owner to seed
     public static CollabSession join(OfficeFile file, PartEditor editor, String replica, OpLog pending,
             String snapshot, List<Op> serverOps, boolean owner) {
+        return join(file, editor, replica, pending, snapshot, serverOps, owner, null);
+    }
+
+    /// As [#join(OfficeFile, PartEditor, String, OpLog, String, List, boolean)], keeping a
+    /// deck's streamed clips as blobs in `blobs`; a joiner's clips are fetched from there.
+    ///
+    /// #### Parameters
+    ///
+    /// - `blobs`: where a deck's clips are kept, or null to send them inline
+    public static CollabSession join(OfficeFile file, PartEditor editor, String replica, OpLog pending,
+            String snapshot, List<Op> serverOps, boolean owner, ClipBlobs blobs) {
         if (snapshot != null || serverOps != null && !serverOps.isEmpty()) {
             return begin(file, editor, replica, pending, snapshot,
-                    serverOps == null ? new ArrayList<Op>() : serverOps);
+                    serverOps == null ? new ArrayList<Op>() : serverOps, blobs);
         }
         if (!owner) {
             return null;
         }
-        CollabSession s = start(file, editor, replica, pending);
+        CollabSession s = start(file, editor, replica, pending, blobs);
         if (s != null) {
             // the server has nothing: what this replica seeded, or loaded from the file,
             // is the whole document as far as anyone else will ever know
@@ -137,14 +160,14 @@ public final class CollabSession {
     }
 
     private static CollabSession begin(OfficeFile file, PartEditor editor, String replica, OpLog pending,
-            String snapshot, List<Op> initial) {
+            String snapshot, List<Op> initial, ClipBlobs blobs) {
         // a compacted server document: its snapshot is the same as every operation it folded
         CollabDocument doc = snapshot == null ? new CollabDocument(replica)
                 : CollabDocument.fromSnapshot(replica, snapshot);
         if (initial != null) {
             doc.receiveAll(initial);
         }
-        return bind(file, editor, doc, pending, initial != null);
+        return bind(file, editor, doc, pending, initial != null, blobs);
     }
 
     /// Opens an editor over a document another channel already filled: an encrypted
@@ -163,11 +186,34 @@ public final class CollabSession {
     ///
     /// the session, or `null` when the editor cannot collaborate
     public static CollabSession attach(OfficeFile file, PartEditor editor, CollabDocument doc) {
-        return bind(file, editor, doc, null, true);
+        return bind(file, editor, doc, null, true, null);
+    }
+
+    /// As [#attach(OfficeFile, PartEditor, CollabDocument)], resolving a deck's clip
+    /// references through `blobs`: each is fetched when it is first played.
+    ///
+    /// #### Parameters
+    ///
+    /// - `blobs`: where the session keeps a deck's clips, or null
+    public static CollabSession attach(OfficeFile file, PartEditor editor, CollabDocument doc, ClipBlobs blobs) {
+        return bind(file, editor, doc, null, true, blobs);
+    }
+
+    /// Starts keeping a deck's streamed clips as blobs in a session that is already running,
+    /// writing every clip held inline again as a reference. Nothing for another kind of part.
+    ///
+    /// #### Parameters
+    ///
+    /// - `blobs`: where the clips go
+    public void shareClips(ClipBlobs blobs) {
+        if (sync instanceof DeckSync) {
+            clipBlobs = blobs;
+            ((DeckSync) sync).shareClips(blobs);
+        }
     }
 
     private static CollabSession bind(OfficeFile file, PartEditor editor, CollabDocument doc, OpLog pending,
-            boolean load) {
+            boolean load, ClipBlobs blobs) {
         String replica = doc.getReplica();
         if (pending != null) {
             doc.receiveAll(pending.getOps());
@@ -183,8 +229,14 @@ public final class CollabSession {
             doc.removeListener(h);
             return null;
         }
+        if (blobs != null && sync instanceof DeckSync) {
+            ((DeckSync) sync).setClipBlobs(blobs);
+        }
         file.setIdSuffix("~" + replica);
         CollabSession s = new CollabSession(file, doc, sync, pending);
+        if (blobs != null && sync instanceof DeckSync) {
+            s.clipBlobs = blobs;
+        }
         h.attach(s);
         if (!load) {
             sync.seed();
@@ -304,6 +356,10 @@ public final class CollabSession {
     /// Stops mirroring.
     public void close() {
         sync.detach();
+        if (clipBlobs != null) {
+            // the clips fetched for this session leave the device with it
+            clipBlobs.close();
+        }
     }
 
     private SharedMap parts() {

@@ -134,6 +134,25 @@ public final class DriveSession {
     private final Set<String> removedOnce = new LinkedHashSet<String>();
     private final Store store;
     private boolean left;
+    private final BlobFolder clipFolder;
+    private final String replica;
+    private com.codenameone.office.sync.ClipBlobs clipBlobs;
+
+    /// The name of the folder inside a session's folder that holds its clips: each clip
+    /// piece is a sealed blob there, apart from the relay's own files, so a poll of the
+    /// session folder never lists them.
+    public static final String CLIPS = "clips";
+
+    /// Hands the owner's deck the session's clip store before the first snapshot is written,
+    /// so the snapshot carries references to the clips instead of the clips.
+    public interface Clips {
+        /// Starts keeping the deck's clips in `blobs`.
+        ///
+        /// #### Parameters
+        ///
+        /// - `blobs`: the session's sealed clip store
+        void share(com.codenameone.office.sync.ClipBlobs blobs);
+    }
 
     /// Opens a session over a folder.
     ///
@@ -173,7 +192,34 @@ public final class DriveSession {
     /// - `IOException`: the folder could not be written
     public DriveSession(BlobFolder folder, Access access, String folderId, DeviceIdentity identity,
             CollabDocument doc, boolean owner, Store store, boolean resume) throws IOException {
+        this(folder, access, folderId, identity, doc, owner, store, resume, null, null);
+    }
+
+    /// Opens a session over a folder whose clips are kept in `clipFolder`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `folder`: the session's folder
+    /// - `access`: the drive's sharing for it
+    /// - `folderId`: the folder's id, which others join with
+    /// - `identity`: this device's keys; its member is the account address
+    /// - `doc`: the document being edited; empty when joining or resuming
+    /// - `owner`: true for the person who started the session
+    /// - `store`: where the owner's state is kept, or null to keep nothing
+    /// - `resume`: true when the owner takes up a session it started earlier
+    /// - `clipFolder`: the session's clip folder ([#CLIPS]), or null to send clips inline
+    /// - `clips`: for a new session's owner, what moves the deck's clips into that folder
+    ///   before the first snapshot; null otherwise
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: the folder could not be written
+    public DriveSession(BlobFolder folder, Access access, String folderId, DeviceIdentity identity,
+            CollabDocument doc, boolean owner, Store store, boolean resume, BlobFolder clipFolder, Clips clips)
+            throws IOException {
         this.access = access;
+        this.clipFolder = clipFolder;
+        this.replica = doc.getReplica();
         this.store = store;
         this.folderId = folderId;
         this.me = identity.getMember();
@@ -193,6 +239,9 @@ public final class DriveSession {
         relay.publishKeys(identity.publicKeys());
         if (owner && !resume) {
             relay.writeWraps(crypto.createFirstEpoch());
+            if (clips != null && getClipBlobs() != null) {
+                clips.share(getClipBlobs());
+            }
             relay.push();
             // a snapshot, so a member joins from the document as it is now rather than
             // from every edit ever made
@@ -241,8 +290,45 @@ public final class DriveSession {
     public static DriveSession start(CloudProvider drive, String title, CollabDocument doc, Store store)
             throws IOException {
         String account = drive.account();
+        return start(drive, title, doc, store, null);
+    }
+
+    /// Starts a session whose deck keeps its clips as sealed blobs in the session's
+    /// [#CLIPS] folder.
+    ///
+    /// #### Parameters
+    ///
+    /// - `drive`: the signed in drive
+    /// - `title`: the document's title, which names the folder
+    /// - `doc`: the document being edited
+    /// - `store`: where the owner's state is kept, or null
+    /// - `clips`: moves the deck's clips into the session's clip store, or null
+    ///
+    /// #### Returns
+    ///
+    /// the session
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: the drive refused, or this device has no secure storage for keys
+    public static DriveSession start(CloudProvider drive, String title, CollabDocument doc, Store store, Clips clips)
+            throws IOException {
+        String account = drive.account();
         String id = drive.createFolder(null, title + " (encrypted session)");
-        return new DriveSession(drive.folder(id), access(drive), id, identity(account), doc, true, store, false);
+        // inside the session folder, so sharing the session shares its clips
+        BlobFolder clipFolder = clips == null ? null : drive.folder(drive.createFolder(id, CLIPS));
+        return new DriveSession(drive.folder(id), access(drive), id, identity(account), doc, true, store, false,
+                clipFolder, clips);
+    }
+
+    // the session's clip folder, or null when the owner made none
+    private static BlobFolder findClips(CloudProvider drive, String folderId) throws IOException {
+        for (com.codenameone.office.storage.FileEntry f : drive.listFolders(folderId)) {
+            if (CLIPS.equals(f.getTitle())) {
+                return drive.folder(f.getId());
+            }
+        }
+        return null;
     }
 
     /// Joins a session another person shared.
@@ -265,7 +351,8 @@ public final class DriveSession {
     ///
     /// - `IOException`: the drive refused, or this device has no secure storage for keys
     public static DriveSession join(CloudProvider drive, String folderId, CollabDocument doc) throws IOException {
-        return new DriveSession(drive.folder(folderId), access(drive), folderId, identity(drive.account()), doc, false);
+        return new DriveSession(drive.folder(folderId), access(drive), folderId, identity(drive.account()), doc, false,
+                null, false, findClips(drive, folderId), null);
     }
 
     /// Takes up a session this person started earlier, after the app restarted. The
@@ -289,7 +376,7 @@ public final class DriveSession {
     public static DriveSession resume(CloudProvider drive, String folderId, CollabDocument doc, Store store)
             throws IOException {
         return new DriveSession(drive.folder(folderId), access(drive), folderId, identity(drive.account()), doc,
-                true, store, true);
+                true, store, true, findClips(drive, folderId), null);
     }
 
     /// Whether the owner's state for a session was kept on this device.
@@ -438,6 +525,20 @@ public final class DriveSession {
     /// #### Returns
     ///
     /// true once there is something to edit
+    public com.codenameone.office.sync.ClipBlobs getClipBlobs() {
+        if (clipBlobs == null && clipFolder != null) {
+            clipBlobs = new com.codenameone.office.sync.ClipBlobs(com.codenameone.office.sync.ClipBlobs.over(clipFolder),
+                    crypto.clipSealer(replica));
+        }
+        return clipBlobs;
+    }
+
+    /// Whether the session's content has arrived: the key is held and the snapshot or
+    /// edits were applied, so an editor can be opened over the document.
+    ///
+    /// #### Returns
+    ///
+    /// true once it has
     public boolean hasContent() {
         return crypto.getEpoch() >= 0 && relay.hasReceived();
     }

@@ -122,6 +122,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             // a clip file a slide show played, or a spool a save wrote, that a crash or a kill
             // left behind
             com.codenameone.office.edit.SealedSpool.sweep();
+            // clips a shared deck fetched in a session the app never closed
+            com.codenameone.office.sync.ClipBlobs.sweepCache();
         }
         super.start();
         if (resuming) {
@@ -1068,7 +1070,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     drive = new com.codenameone.office.sync.drive.DriveSessionUi(form,
                             (com.codenameone.office.storage.CloudProvider) storage, file.getTitle(), id,
                             file.getRoot().getKind().name(), session[0].getDocument(),
-                            () -> joinDriveSession(com.codenameone.office.sync.drive.DriveSessionUi.resumeCodeFor(id)));
+                            () -> joinDriveSession(com.codenameone.office.sync.drive.DriveSessionUi.resumeCodeFor(id)),
+                            blobs -> session[0].shareClips(blobs));
                 }
                 drive.show();
                 return;
@@ -1151,7 +1154,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         if (joined != null) {
             // an editor opened over a joined (or resumed) drive session: it loads the
             // session's document and never seeds it from its own empty content
-            doc.session[0] = CollabSession.attach(file, editor, joined.doc);
+            doc.session[0] = CollabSession.attach(file, editor, joined.doc, joined.session.getClipBlobs());
             doc.drive = new com.codenameone.office.sync.drive.DriveSessionUi(f, joined.session, joined.code);
         }
         final ToolStrips strips = new ToolStrips(editor);
@@ -1640,8 +1643,13 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         // confirms it stored it; edits from an earlier visit that never got through are
         // still here and go out on this connection
         final OpLog log = new OpLog("office-pending-server-" + id);
+        // a deck's clips travel as blobs beside the session, sealed under the document key
+        // when the document is end-to-end encrypted; a joiner fetches each when it is played
+        final com.codenameone.office.sync.ClipBlobs blobs = new com.codenameone.office.sync.ClipBlobs(
+                new com.codenameone.office.server.RelayClipStore(OfficeServer.documents(), id),
+                crypto == null ? null : crypto.clipSealer(replica));
         RelayTransport relay = new RelayTransport(id,
-                (snap, ops, owner) -> CollabSession.join(file, editor, replica, log, snap, ops, owner), live);
+                (snap, ops, owner) -> CollabSession.join(file, editor, replica, log, snap, ops, owner, blobs), live);
         live.setOnSaveCopy(() -> {
             try {
                 file.setPartData(file.getRoot().getId(), editor.save());

@@ -34,6 +34,7 @@ import com.codename1.presentation.Slide;
 import com.codename1.presentation.SlideElement;
 import com.codename1.util.Base64;
 
+import com.codename1.wordprocessing.Picture;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -126,6 +127,46 @@ public final class DeckSync implements PartSync {
     /// - `blobs`: where the session keeps the clips, or null to send them inline
     public void setClipBlobs(ClipBlobs blobs) {
         this.blobs = blobs;
+    }
+
+    /// Starts keeping the clips as blobs in a document that already holds them inline: every
+    /// element holding a streamed clip is written again, as a reference, so the next snapshot
+    /// carries references only. Used when a session starts over a deck that was being edited.
+    ///
+    /// #### Parameters
+    ///
+    /// - `blobs`: where the session keeps the clips
+    public void shareClips(ClipBlobs blobs) {
+        this.blobs = blobs;
+        issuing = true;
+        doc.beginGroup();
+        try {
+            for (Slide s : model.getPresentation().slides) {
+                for (SlideElement e : s.elements) {
+                    if (holdsStreamedClip(e)) {
+                        elementData().put(e.id, elementOf(s, e));
+                    }
+                }
+            }
+        } finally {
+            doc.endGroup();
+            issuing = false;
+        }
+    }
+
+    private static boolean holdsStreamedClip(SlideElement e) {
+        if (e instanceof com.codename1.presentation.PictureElement) {
+            Picture m = ((com.codename1.presentation.PictureElement) e).media;
+            return m != null && m.isStreamed();
+        }
+        if (e instanceof com.codename1.presentation.GroupElement) {
+            for (SlideElement c : ((com.codename1.presentation.GroupElement) e).children) {
+                if (holdsStreamedClip(c)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     // the slide with its streamed clips as references (outgoing) or the references as

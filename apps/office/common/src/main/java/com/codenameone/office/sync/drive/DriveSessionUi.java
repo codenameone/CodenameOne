@@ -131,10 +131,25 @@ public final class DriveSessionUi {
     /// - `doc`: the document being edited
     public DriveSessionUi(Form form, final CloudProvider drive, final String title, final String fileId,
             final String kind, final CollabDocument doc, final Runnable resume) {
+        this(form, drive, title, fileId, kind, doc, resume, null);
+    }
+
+    /// The dialog for one open document whose deck keeps its clips in the session's clip
+    /// folder, sealed, rather than inside the session's snapshot.
+    ///
+    /// #### Parameters
+    ///
+    /// - `form`: the document's form, which carries the poll timer
+    /// - `drive`: the drive the file is on, signed in
+    /// - `title`: the document's title, which names a new session's folder
+    /// - `doc`: the document being edited
+    /// - `clips`: moves a deck's clips into a new session's clip store, or null
+    public DriveSessionUi(Form form, final CloudProvider drive, final String title, final String fileId,
+            final String kind, final CollabDocument doc, final Runnable resume, final DriveSession.Clips clips) {
         this(form, new Opener() {
             @Override
             public DriveSession start() throws IOException {
-                DriveSession s = DriveSession.start(drive, title, doc, PREFS);
+                DriveSession s = DriveSession.start(drive, title, doc, PREFS, clips);
                 if (fileId != null) {
                     PREFS.put(FILE + fileId, code(kind, s.getId()));
                 }

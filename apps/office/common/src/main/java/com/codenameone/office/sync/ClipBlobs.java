@@ -123,6 +123,8 @@ public final class ClipBlobs {
     private final Map<String, Picture> local = new HashMap<String, Picture>();
     // the references turned into fetchable clips, so one clip is fetched once
     private final Map<String, Picture> remote = new HashMap<String, Picture>();
+    // the cache files this session fetched, deleted when it closes
+    private final java.util.List<String> fetched = new java.util.ArrayList<String>();
 
     /// Clips kept in a store.
     ///
@@ -257,7 +259,7 @@ public final class ClipBlobs {
 
     String fetch(String hash, long length, String base) throws IOException {
         FileSystemStorage fs = FileSystemStorage.getInstance();
-        String dir = fs.getAppHomePath() + "clip-cache/";
+        String dir = cacheDir();
         fs.mkdir(dir);
         String target = dir + hash;
         if (fs.exists(target) && fs.getLength(target) == length) {
@@ -296,7 +298,46 @@ public final class ClipBlobs {
             fs.delete(target);
         }
         fs.rename(part, hash);
+        fetched.add(target);
         return target;
+    }
+
+    /// The app-private folder fetched clips are cached in.
+    static String cacheDir() {
+        return FileSystemStorage.getInstance().getAppHomePath() + "clip-cache/";
+    }
+
+    /// Deletes the clips this session fetched: a session's clips stay on the device only
+    /// while it is open. Call when the session ends.
+    public void close() {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        for (String f : fetched) {
+            if (fs.exists(f)) {
+                fs.delete(f);
+            }
+        }
+        fetched.clear();
+        remote.clear();
+    }
+
+    /// Empties the clip cache, including what a session that never closed (the app was
+    /// killed) left behind. Call once at startup, before any session opens.
+    public static void sweepCache() {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String dir = cacheDir();
+        if (!fs.exists(dir)) {
+            return;
+        }
+        try {
+            String[] all = fs.listFiles(dir);
+            if (all != null) {
+                for (String n : all) {
+                    fs.delete(dir + n);
+                }
+            }
+        } catch (IOException e) {
+            // an unreadable cache folder is swept on the next start
+        }
     }
 
     private String blobName(String hash) {
