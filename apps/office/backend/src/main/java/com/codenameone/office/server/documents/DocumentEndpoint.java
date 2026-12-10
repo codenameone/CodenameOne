@@ -168,7 +168,7 @@ public class DocumentEndpoint implements DocumentApiServer {
         try {
             data = java.util.Base64.getDecoder().decode(blob.data());
         } catch (IllegalArgumentException bad) {
-            throw new com.codename1.backend.ResponseStatusException(400, "The blob is not Base64");
+            throw new com.codename1.backend.ResponseStatusException(400, "The blob is not Base64"); //NOPMD PreserveStackTrace - the client's error, answered as a status
         }
         documents.putBlob(Caller.name(), id, name, data);
         return new BlobDto("");

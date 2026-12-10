@@ -289,7 +289,6 @@ public final class DriveSession {
     /// - `IOException`: the drive refused, or this device has no secure storage for keys
     public static DriveSession start(CloudProvider drive, String title, CollabDocument doc, Store store)
             throws IOException {
-        String account = drive.account();
         return start(drive, title, doc, store, null);
     }
 

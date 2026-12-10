@@ -209,7 +209,7 @@ public final class SealedSpool {
         if (length < 0) {
             throw new IOException("The spool is still being written");
         }
-        final InputStream in = FileSystemStorage.getInstance().openInputStream(path);
+        final InputStream in = FileSystemStorage.getInstance().openInputStream(path); //NOPMD CloseResource - closed by the returned stream
         return new InputStream() {
             private byte[] seg = new byte[0];
             private int pos;

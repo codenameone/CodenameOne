@@ -29,6 +29,19 @@
     <Class name="com.codenameone.office.server.PrivacyController"/>
     <Bug pattern="EI_EXPOSE_REP2"/>
   </Match>
+  <!-- RelayClipStore keeps the REST client it is handed: a collaborator (a fake in tests),
+       not state to copy. -->
+  <Match>
+    <Class name="com.codenameone.office.server.RelayClipStore"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+  <!-- DriveSession hands out its clip store: the editor's deck reads and writes clips
+       through that very store, so a copy would be a different session. -->
+  <Match>
+    <Class name="com.codenameone.office.sync.drive.DriveSession"/>
+    <Method name="getClipBlobs"/>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
   <!-- DriveRelay keeps the folder, crypto state and document it links: they are shared
        collaborators by design, not state to copy. -->
   <Match>
