@@ -105,49 +105,46 @@ public class TorusKnotGeometry extends BufferGeometry {
                              int radialSegments, final int p, final int q) {
         final float[] a = new float[3];
         final float[] b = new float[3];
-        fromSurface(Math.max(3, tubularSegments), Math.max(3, radialSegments), new Surface() {
-            @Override
-            public void point(float u, float v, float[] out) {
-                double t = u * p * Math.PI * 2;
-                curve(t, a);
-                curve(t + 0.01, b);
-                float tx = b[0] - a[0];
-                float ty = b[1] - a[1];
-                float tz = b[2] - a[2];
-                float nx = b[0] + a[0];
-                float ny = b[1] + a[1];
-                float nz = b[2] + a[2];
-                // binormal = T x N, normal = B x T
-                float bx = ty * nz - tz * ny;
-                float by = tz * nx - tx * nz;
-                float bz = tx * ny - ty * nx;
-                nx = by * tz - bz * ty;
-                ny = bz * tx - bx * tz;
-                nz = bx * ty - by * tx;
-                float bl = len(bx, by, bz);
-                float nl = len(nx, ny, nz);
-                double ang = v * Math.PI * 2;
-                float cx = (float) -Math.cos(ang);
-                float cy = (float) Math.sin(ang);
-                float dx = (cx * nx / nl + cy * bx / bl);
-                float dy = (cx * ny / nl + cy * by / bl);
-                float dz = (cx * nz / nl + cy * bz / bl);
-                out[0] = a[0] + tube * dx;
-                out[1] = a[1] + tube * dy;
-                out[2] = a[2] + tube * dz;
-                out[3] = dx;
-                out[4] = dy;
-                out[5] = dz;
-            }
-
-            private void curve(double t, float[] o) {
-                double qp = (double) q / p * t;
-                double cs = Math.cos(qp);
-                o[0] = (float) (radius * (2 + cs) * 0.5 * Math.cos(t));
-                o[1] = (float) (radius * (2 + cs) * 0.5 * Math.sin(t));
-                o[2] = (float) (radius * Math.sin(qp) * 0.5);
-            }
+        fromSurface(Math.max(3, tubularSegments), Math.max(3, radialSegments), (u, v, out) -> {
+            double t = u * p * Math.PI * 2;
+            curve(t, a, radius, p, q);
+            curve(t + 0.01, b, radius, p, q);
+            float tx = b[0] - a[0];
+            float ty = b[1] - a[1];
+            float tz = b[2] - a[2];
+            float nx = b[0] + a[0];
+            float ny = b[1] + a[1];
+            float nz = b[2] + a[2];
+            // binormal = T x N, normal = B x T
+            float bx = ty * nz - tz * ny;
+            float by = tz * nx - tx * nz;
+            float bz = tx * ny - ty * nx;
+            nx = by * tz - bz * ty;
+            ny = bz * tx - bx * tz;
+            nz = bx * ty - by * tx;
+            float bl = len(bx, by, bz);
+            float nl = len(nx, ny, nz);
+            double ang = v * Math.PI * 2;
+            float cx = (float) -Math.cos(ang);
+            float cy = (float) Math.sin(ang);
+            float dx = (cx * nx / nl + cy * bx / bl);
+            float dy = (cx * ny / nl + cy * by / bl);
+            float dz = (cx * nz / nl + cy * bz / bl);
+            out[0] = a[0] + tube * dx;
+            out[1] = a[1] + tube * dy;
+            out[2] = a[2] + tube * dz;
+            out[3] = dx;
+            out[4] = dy;
+            out[5] = dz;
         });
+    }
+
+    private static void curve(double t, float[] o, float radius, int p, int q) {
+        double qp = (double) q / p * t;
+        double cs = Math.cos(qp);
+        o[0] = (float) (radius * (2 + cs) * 0.5 * Math.cos(t));
+        o[1] = (float) (radius * (2 + cs) * 0.5 * Math.sin(t));
+        o[2] = (float) (radius * Math.sin(qp) * 0.5);
     }
 
     private static float len(float x, float y, float z) {

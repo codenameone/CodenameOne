@@ -25,8 +25,18 @@ package com.codename1.gpu.scene;
 /// Measures time between frames, as three.js `Clock`.
 ///
 /// ```java
+/// import com.codename1.gpu.scene.*;
+///
+/// Scene scene = new Scene();
+/// PerspectiveCamera camera = new PerspectiveCamera(60, 0, 0.1f, 100);
+/// camera.position.set(0, 1.5f, 4);
+/// scene.add(new HemisphereLight(0xffffff, 0x334455, 1f));
+/// MeshNode cube = new MeshNode(new BoxGeometry(1, 1, 1), new MeshStandardMaterial(0x44aa88));
+/// scene.add(cube);
 /// Clock clock = new Clock();
-/// view.setAnimationLoop(() -> mixer.update(clock.getDelta()));
+/// SceneView view = new SceneView(scene, camera);
+/// form.add(BorderLayout.CENTER, view);
+/// view.setAnimationLoop(t -> cube.rotation.y += clock.getDelta());
 /// ```
 public class Clock {
     private long start = -1;

@@ -39,10 +39,22 @@ import java.util.List;
 /// materials and animation clips over it.
 ///
 /// ```java
-/// GLTFLoader.Result gltf = GLTFLoader.parse(getResourceAsStream("/robot.glb"));
+/// import com.codename1.gpu.scene.*;
+/// import com.codename1.io.Util;
+///
+/// Scene scene = new Scene();
+/// PerspectiveCamera camera = new PerspectiveCamera(60, 0, 0.1f, 100);
+/// camera.position.set(0, 1.5f, 4);
+/// scene.add(new HemisphereLight(0xffffff, 0x334455, 1f));
+/// GLTFLoader.Result gltf = GLTFLoader.parse(Util.readInputStream(
+///         Display.getInstance().getResourceAsStream(null, "/robot.glb")));
 /// scene.add(gltf.scene);
 /// AnimationMixer mixer = new AnimationMixer(gltf.scene);
 /// mixer.clipAction(gltf.animations.get(0)).play();
+/// Clock clock = new Clock();
+/// SceneView view = new SceneView(scene, camera);
+/// form.add(BorderLayout.CENTER, view);
+/// view.setAnimationLoop(t -> mixer.update(clock.getDelta()));
 /// ```
 ///
 /// Loading is synchronous; three.js's callback `load(url, onLoad)` becomes a

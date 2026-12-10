@@ -65,22 +65,19 @@ public class TorusGeometry extends BufferGeometry {
     ///
     /// - `tubularSegments`: segments around the ring, at least 3
     public TorusGeometry(final float radius, final float tube, int radialSegments, int tubularSegments) {
-        fromSurface(Math.max(3, tubularSegments), Math.max(3, radialSegments), new Surface() {
-            @Override
-            public void point(float u, float v, float[] out) {
-                double phi = u * Math.PI * 2;
-                double psi = v * Math.PI * 2;
-                float cp = (float) Math.cos(phi);
-                float sp = (float) Math.sin(phi);
-                float cs = (float) Math.cos(psi);
-                float ss = (float) Math.sin(psi);
-                out[0] = (radius + tube * cs) * cp;
-                out[1] = (radius + tube * cs) * sp;
-                out[2] = tube * ss;
-                out[3] = cs * cp;
-                out[4] = cs * sp;
-                out[5] = ss;
-            }
+        fromSurface(Math.max(3, tubularSegments), Math.max(3, radialSegments), (u, v, out) -> {
+            double phi = u * Math.PI * 2;
+            double psi = v * Math.PI * 2;
+            float cp = (float) Math.cos(phi);
+            float sp = (float) Math.sin(phi);
+            float cs = (float) Math.cos(psi);
+            float ss = (float) Math.sin(psi);
+            out[0] = (radius + tube * cs) * cp;
+            out[1] = (radius + tube * cs) * sp;
+            out[2] = tube * ss;
+            out[3] = cs * cp;
+            out[4] = cs * sp;
+            out[5] = ss;
         });
     }
 }

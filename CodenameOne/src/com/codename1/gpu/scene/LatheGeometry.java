@@ -46,33 +46,30 @@ public class LatheGeometry extends BufferGeometry {
         if (pts < 2) {
             throw new IllegalArgumentException("a lathe profile needs at least two points");
         }
-        fromSurface(Math.max(3, segments), pts - 1, new Surface() {
-            @Override
-            public void point(float u, float v, float[] out) {
-                int i = Math.round(v * (pts - 1));
-                float r = profile[i * 2];
-                float y = profile[i * 2 + 1];
-                // profile tangent by central difference; normal is it turned
-                int i0 = Math.max(0, i - 1);
-                int i1 = Math.min(pts - 1, i + 1);
-                float dr = profile[i1 * 2] - profile[i0 * 2];
-                float dy = profile[i1 * 2 + 1] - profile[i0 * 2 + 1];
-                float nr = dy;
-                float ny = -dr;
-                float l = (float) Math.sqrt(nr * nr + ny * ny);
-                if (l == 0f) {
-                    l = 1f;
-                }
-                double phi = u * Math.PI * 2;
-                float s = (float) Math.sin(phi);
-                float c = (float) Math.cos(phi);
-                out[0] = r * s;
-                out[1] = y;
-                out[2] = r * c;
-                out[3] = nr / l * s;
-                out[4] = ny / l;
-                out[5] = nr / l * c;
+        fromSurface(Math.max(3, segments), pts - 1, (u, v, out) -> {
+            int i = Math.round(v * (pts - 1));
+            float r = profile[i * 2];
+            float y = profile[i * 2 + 1];
+            // profile tangent by central difference; normal is it turned
+            int i0 = Math.max(0, i - 1);
+            int i1 = Math.min(pts - 1, i + 1);
+            float dr = profile[i1 * 2] - profile[i0 * 2];
+            float dy = profile[i1 * 2 + 1] - profile[i0 * 2 + 1];
+            float nr = dy;
+            float ny = -dr;
+            float l = (float) Math.sqrt(nr * nr + ny * ny);
+            if (l == 0f) {
+                l = 1f;
             }
+            double phi = u * Math.PI * 2;
+            float s = (float) Math.sin(phi);
+            float c = (float) Math.cos(phi);
+            out[0] = r * s;
+            out[1] = y;
+            out[2] = r * c;
+            out[3] = nr / l * s;
+            out[4] = ny / l;
+            out[5] = nr / l * c;
         });
     }
 }

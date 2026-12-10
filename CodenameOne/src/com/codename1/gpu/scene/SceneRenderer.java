@@ -49,7 +49,6 @@ public class SceneRenderer {
     private float[] depths = new float[16];
     private int width = 1;
     private int height = 1;
-    private float time;
 
     /// Records the drawing surface's size.
     ///
@@ -78,7 +77,6 @@ public class SceneRenderer {
     ///
     /// - `timeSeconds`: animation time for shaders and post-processing
     public void render(GraphicsDevice device, Scene scene, SceneCamera camera, float timeSeconds) {
-        time = timeSeconds;
         scene.updateMatrixWorld();
         if (camera.getParent() == null) {
             camera.updateMatrixWorld();
@@ -86,9 +84,9 @@ public class SceneRenderer {
         collect(scene);
         Camera engineCamera = camera.toEngineCamera((float) width / height);
         boolean shadows = configureLights(device, scene);
-        device.setTime(time);
+        device.setTime(timeSeconds);
         if (shadows && device.beginShadowPass(light)) {
-            for (int i = 0; i < opaque.size(); i++) {
+            for (int i = 0; i < opaque.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
                 MeshNode m = opaque.get(i);
                 if (m.castShadow) {
                     draw(device, m);
@@ -100,15 +98,15 @@ public class SceneRenderer {
                 && device.beginPostProcess(scene.postProcessing, width, height);
         device.clear(0xff000000 | (scene.background & 0xffffff), true, true);
         device.setCamera(engineCamera);
-        for (int i = 0; i < opaque.size(); i++) {
+        for (int i = 0; i < opaque.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             draw(device, opaque.get(i));
         }
         sortBackToFront(engineCamera);
-        for (int i = 0; i < blended.size(); i++) {
+        for (int i = 0; i < blended.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             draw(device, blended.get(i));
         }
         if (post) {
-            device.endPostProcess(time);
+            device.endPostProcess(timeSeconds);
         }
     }
 
@@ -160,7 +158,7 @@ public class SceneRenderer {
         int ab = 0;
         SceneLight key = null;
         HemisphereLight hemi = null;
-        for (int i = 0; i < lights.size(); i++) {
+        for (int i = 0; i < lights.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             SceneLight l = lights.get(i);
             if (l instanceof AmbientLight) {
                 int c = l.scaledColor();

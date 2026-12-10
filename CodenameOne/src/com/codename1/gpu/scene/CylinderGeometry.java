@@ -95,20 +95,17 @@ public class CylinderGeometry extends BufferGeometry {
         final int rs = Math.max(3, radialSegments);
         final float slope = (radiusBottom - radiusTop) / height;
         final float nl = (float) Math.sqrt(1 + slope * slope);
-        fromSurface(rs, Math.max(1, heightSegments), new Surface() {
-            @Override
-            public void point(float u, float v, float[] out) {
-                double phi = u * Math.PI * 2;
-                float s = (float) Math.sin(phi);
-                float c = (float) Math.cos(phi);
-                float r = radiusTop + (radiusBottom - radiusTop) * v;
-                out[0] = r * s;
-                out[1] = height / 2f - v * height;
-                out[2] = r * c;
-                out[3] = s / nl;
-                out[4] = slope / nl;
-                out[5] = c / nl;
-            }
+        fromSurface(rs, Math.max(1, heightSegments), (u, v, out) -> {
+            double phi = u * Math.PI * 2;
+            float s = (float) Math.sin(phi);
+            float c = (float) Math.cos(phi);
+            float r = radiusTop + (radiusBottom - radiusTop) * v;
+            out[0] = r * s;
+            out[1] = height / 2f - v * height;
+            out[2] = r * c;
+            out[3] = s / nl;
+            out[4] = slope / nl;
+            out[5] = c / nl;
         });
         if (!openEnded) {
             if (radiusTop > 0f) {

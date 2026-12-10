@@ -564,4 +564,13 @@
             <Class name="com.codename1.pos.PosSession" />
         </Or>
     </Match>
+    <!-- com.codename1.gpu.scene mirrors three.js, whose objects are plain
+         public fields the application assigns (mesh.castShadow = true,
+         scene.fog = ..., controls.autoRotate = true). The framework only
+         reads them, so SpotBugs sees fields nothing writes; the writer is
+         application code. -->
+    <Match>
+        <Bug pattern="UWF_UNWRITTEN_PUBLIC_OR_PROTECTED_FIELD" />
+        <Package name="com.codename1.gpu.scene" />
+    </Match>
 </FindBugsFilter>

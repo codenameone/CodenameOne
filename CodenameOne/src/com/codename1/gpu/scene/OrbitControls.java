@@ -174,11 +174,6 @@ public class OrbitControls {
                 lastY = e.getY();
             }
         });
-        view.addPointerReleasedListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                active[0] = false;
-            }
-        });
+        view.addPointerReleasedListener(e -> active[0] = false);
     }
 }

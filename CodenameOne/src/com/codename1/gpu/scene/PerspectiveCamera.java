@@ -27,8 +27,15 @@ import com.codename1.gpu.Camera;
 /// A camera with perspective, as three.js `PerspectiveCamera`.
 ///
 /// ```java
-/// PerspectiveCamera camera = new PerspectiveCamera(75, 1, 0.1f, 1000);
+/// import com.codename1.gpu.scene.*;
+///
+/// Scene scene = new Scene();
+/// scene.add(new MeshNode(new TorusKnotGeometry(), new MeshStandardMaterial(0xffaa33)));
+/// scene.add(new DirectionalLight(0xffffff, 1.5f));
+/// PerspectiveCamera camera = new PerspectiveCamera(75, 0, 0.1f, 1000);
 /// camera.position.z = 5;
+/// SceneView view = new SceneView(scene, camera);
+/// form.add(BorderLayout.CENTER, view);
 /// ```
 ///
 /// With `aspect` left at 0, the renderer uses the view's own aspect each

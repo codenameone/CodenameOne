@@ -32,10 +32,22 @@ import java.util.List;
 /// `update` once per frame with the time since the last frame.
 ///
 /// ```java
+/// import com.codename1.gpu.scene.*;
+/// import com.codename1.io.Util;
+///
+/// Scene scene = new Scene();
+/// PerspectiveCamera camera = new PerspectiveCamera(60, 0, 0.1f, 100);
+/// camera.position.set(0, 1.5f, 4);
+/// scene.add(new HemisphereLight(0xffffff, 0x334455, 1f));
+/// GLTFLoader.Result gltf = GLTFLoader.parse(Util.readInputStream(
+///         Display.getInstance().getResourceAsStream(null, "/robot.glb")));
+/// scene.add(gltf.scene);
 /// AnimationMixer mixer = new AnimationMixer(gltf.scene);
 /// AnimationAction walk = mixer.clipAction(AnimationClip.findByName(gltf.animations, "Walk"));
 /// walk.play();
 /// Clock clock = new Clock();
+/// SceneView view = new SceneView(scene, camera);
+/// form.add(BorderLayout.CENTER, view);
 /// view.setAnimationLoop(t -> mixer.update(clock.getDelta()));
 /// ```
 ///
@@ -68,8 +80,8 @@ public class AnimationMixer {
     ///
     /// the action, not yet playing
     public AnimationAction clipAction(AnimationClip clip) {
-        for (int i = 0; i < actions.size(); i++) {
-            if (actions.get(i).clip == clip) {
+        for (int i = 0; i < actions.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
+            if (actions.get(i).clip == clip) { // NOPMD CompareObjectsWithEquals - identity is the intent
                 return actions.get(i);
             }
         }
@@ -80,7 +92,7 @@ public class AnimationMixer {
 
     /// Stops every action.
     public void stopAllAction() {
-        for (int i = 0; i < actions.size(); i++) {
+        for (int i = 0; i < actions.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             actions.get(i).stop();
         }
     }
@@ -102,7 +114,7 @@ public class AnimationMixer {
     public void update(float deltaSeconds) {
         float dt = deltaSeconds * timeScale;
         // Pass 1: total weight per target per path, so poses normalize.
-        for (int i = 0; i < actions.size(); i++) {
+        for (int i = 0; i < actions.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             AnimationAction a = actions.get(i);
             if (!a.isRunning() && a.weight <= 0f) {
                 continue;
@@ -119,7 +131,7 @@ public class AnimationMixer {
     /// target, so two actions at full weight average rather than add.
     private float normalizer(AnimationAction a) {
         float total = 0f;
-        for (int i = 0; i < actions.size(); i++) {
+        for (int i = 0; i < actions.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             AnimationAction o = actions.get(i);
             if (o.isRunning() && o.weight > 0f && sharesTargets(o.clip, a.clip)) {
                 total += o.weight;
@@ -129,14 +141,14 @@ public class AnimationMixer {
     }
 
     private static boolean sharesTargets(AnimationClip x, AnimationClip y) {
-        return x == y || x.targets == y.targets;
+        return x == y || x.targets == y.targets; // NOPMD CompareObjectsWithEquals - identity is the intent
     }
 
     private boolean first(AnimationAction a) {
-        for (int i = 0; i < actions.size(); i++) {
+        for (int i = 0; i < actions.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             AnimationAction o = actions.get(i);
             if (o.isRunning() && o.weight > 0f && sharesTargets(o.clip, a.clip)) {
-                return o == a;
+                return o == a; // NOPMD CompareObjectsWithEquals - identity is the intent
             }
         }
         return true;

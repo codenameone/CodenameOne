@@ -30,6 +30,8 @@ import com.codename1.gpu.Renderer;
 /// three.js `WebGLRenderer` canvas plus `renderer.setAnimationLoop`.
 ///
 /// ```java
+/// import com.codename1.gpu.scene.*;
+///
 /// Scene scene = new Scene();
 /// PerspectiveCamera camera = new PerspectiveCamera(75, 0, 0.1f, 1000);
 /// camera.position.z = 5;

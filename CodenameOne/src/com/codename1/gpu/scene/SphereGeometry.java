@@ -82,21 +82,18 @@ public class SphereGeometry extends BufferGeometry {
     public SphereGeometry(final float radius, int widthSegments, int heightSegments,
                           final float phiStart, final float phiLength,
                           final float thetaStart, final float thetaLength) {
-        fromSurface(Math.max(3, widthSegments), Math.max(2, heightSegments), new Surface() {
-            @Override
-            public void point(float u, float v, float[] out) {
-                double phi = phiStart + u * phiLength;
-                double theta = thetaStart + v * thetaLength;
-                float nx = (float) (Math.sin(theta) * Math.sin(phi));
-                float ny = (float) Math.cos(theta);
-                float nz = (float) (Math.sin(theta) * Math.cos(phi));
-                out[0] = nx * radius;
-                out[1] = ny * radius;
-                out[2] = nz * radius;
-                out[3] = nx;
-                out[4] = ny;
-                out[5] = nz;
-            }
+        fromSurface(Math.max(3, widthSegments), Math.max(2, heightSegments), (u, v, out) -> {
+            double phi = phiStart + u * phiLength;
+            double theta = thetaStart + v * thetaLength;
+            float nx = (float) (Math.sin(theta) * Math.sin(phi));
+            float ny = (float) Math.cos(theta);
+            float nz = (float) (Math.sin(theta) * Math.cos(phi));
+            out[0] = nx * radius;
+            out[1] = ny * radius;
+            out[2] = nz * radius;
+            out[3] = nx;
+            out[4] = ny;
+            out[5] = nz;
         });
     }
 }

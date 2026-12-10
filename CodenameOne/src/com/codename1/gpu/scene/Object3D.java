@@ -35,11 +35,19 @@ import java.util.Map;
 /// inherit its transform.
 ///
 /// ```java
+/// import com.codename1.gpu.scene.*;
+///
+/// Scene scene = new Scene();
+/// PerspectiveCamera camera = new PerspectiveCamera(60, 0, 0.1f, 100);
+/// camera.position.set(0, 1.5f, 4);
+/// scene.add(new HemisphereLight(0xffffff, 0x334455, 1f));
 /// Group arm = new Group();
 /// arm.position.set(0f, 1f, 0f);
 /// arm.add(new MeshNode(new BoxGeometry(0.2f, 1f, 0.2f), new MeshStandardMaterial()));
 /// scene.add(arm);
 /// arm.rotation.z = 0.5f; // the box swings with it
+/// SceneView view = new SceneView(scene, camera);
+/// form.add(BorderLayout.CENTER, view);
 /// ```
 ///
 /// Orientation comes from `rotation` (Euler angles, radians) unless
@@ -84,7 +92,7 @@ public class Object3D {
     /// this object
     public Object3D add(Object3D... objects) {
         for (Object3D o : objects) {
-            if (o == this || o == null) {
+            if (o == this || o == null) { // NOPMD CompareObjectsWithEquals - identity is the intent
                 continue;
             }
             if (o.parent != null) {
@@ -152,7 +160,7 @@ public class Object3D {
     /// - `visitor`: called once per object
     public void traverse(Visitor visitor) {
         visitor.visit(this);
-        for (int i = 0; i < children.size(); i++) {
+        for (int i = 0; i < children.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             children.get(i).traverse(visitor);
         }
     }
@@ -168,7 +176,7 @@ public class Object3D {
             return;
         }
         visitor.visit(this);
-        for (int i = 0; i < children.size(); i++) {
+        for (int i = 0; i < children.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             children.get(i).traverseVisible(visitor);
         }
     }
@@ -186,7 +194,7 @@ public class Object3D {
         if (n.equals(name)) {
             return this;
         }
-        for (int i = 0; i < children.size(); i++) {
+        for (int i = 0; i < children.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             Object3D o = children.get(i).getObjectByName(n);
             if (o != null) {
                 return o;
@@ -326,7 +334,7 @@ public class Object3D {
         } else {
             Matrix4.multiply(parent.matrixWorld, matrix, matrixWorld);
         }
-        for (int i = 0; i < children.size(); i++) {
+        for (int i = 0; i < children.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             children.get(i).updateMatrixWorld();
         }
     }

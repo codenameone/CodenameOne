@@ -31,9 +31,19 @@ import java.util.List;
 /// `Raycaster`.
 ///
 /// ```java
+/// import com.codename1.gpu.scene.*;
+///
+/// Scene scene = new Scene();
+/// PerspectiveCamera camera = new PerspectiveCamera(60, 0, 0.1f, 100);
+/// camera.position.set(0, 1.5f, 4);
+/// scene.add(new HemisphereLight(0xffffff, 0x334455, 1f));
+/// MeshNode cube = new MeshNode(new BoxGeometry(1, 1, 1), new MeshStandardMaterial(0x44aa88));
+/// scene.add(cube);
+/// scene.updateMatrixWorld();
 /// Raycaster ray = new Raycaster();
-/// ray.setFromCamera(ndcX, ndcY, camera, aspect);
-/// List<Raycaster.Intersection> hits = ray.intersectObject(scene, true);
+/// ray.setFromCamera(0f, 0f, camera, 1f); // the centre of a square view
+/// java.util.List<Raycaster.Intersection> hits = ray.intersectObject(scene, true);
+/// form.add(BorderLayout.CENTER, new Label(hits.isEmpty() ? "missed" : "hit at " + hits.get(0).distance));
 /// ```
 ///
 /// Tests run on the CPU against triangles, after a bounding sphere check.

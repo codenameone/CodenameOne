@@ -53,16 +53,13 @@ public class PlaneGeometry extends BufferGeometry {
     ///
     /// - `heightSegments`: cells along y
     public PlaneGeometry(final float width, final float height, int widthSegments, int heightSegments) {
-        fromSurface(Math.max(1, widthSegments), Math.max(1, heightSegments), new Surface() {
-            @Override
-            public void point(float u, float v, float[] out) {
-                out[0] = (u - 0.5f) * width;
-                out[1] = (0.5f - v) * height;
-                out[2] = 0f;
-                out[3] = 0f;
-                out[4] = 0f;
-                out[5] = 1f;
-            }
+        fromSurface(Math.max(1, widthSegments), Math.max(1, heightSegments), (u, v, out) -> {
+            out[0] = (u - 0.5f) * width;
+            out[1] = (0.5f - v) * height;
+            out[2] = 0f;
+            out[3] = 0f;
+            out[4] = 0f;
+            out[5] = 1f;
         });
         flipV(this);
     }

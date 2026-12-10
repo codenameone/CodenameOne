@@ -89,16 +89,13 @@ public class BoxGeometry extends BufferGeometry {
                       final float ux, final float uy, final float uz,
                       final float vx, final float vy, final float vz,
                       final float nx, final float ny, final float nz, int us, int vs) {
-        BufferGeometry f = new BufferGeometry().fromSurface(us, vs, new Surface() {
-            @Override
-            public void point(float u, float v, float[] out) {
-                out[0] = ox + ux * u + vx * v;
-                out[1] = oy + uy * u + vy * v;
-                out[2] = oz + uz * u + vz * v;
-                out[3] = nx;
-                out[4] = ny;
-                out[5] = nz;
-            }
+        BufferGeometry f = new BufferGeometry().fromSurface(us, vs, (u, v, out) -> {
+            out[0] = ox + ux * u + vx * v;
+            out[1] = oy + uy * u + vy * v;
+            out[2] = oz + uz * u + vz * v;
+            out[3] = nx;
+            out[4] = ny;
+            out[5] = nz;
         });
         merge(f);
     }

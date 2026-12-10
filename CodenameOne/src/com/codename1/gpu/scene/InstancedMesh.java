@@ -29,11 +29,23 @@ import com.codename1.gpu.Matrix4;
 /// `InstancedMesh`.
 ///
 /// ```java
-/// InstancedMesh trees = new InstancedMesh(cone, green, 500);
+/// import com.codename1.gpu.scene.*;
+/// import com.codename1.gpu.Matrix4;
+///
+/// Scene scene = new Scene();
+/// PerspectiveCamera camera = new PerspectiveCamera(60, 0, 0.1f, 100);
+/// camera.position.set(0, 1.5f, 4);
+/// scene.add(new HemisphereLight(0xffffff, 0x334455, 1f));
+/// InstancedMesh trees = new InstancedMesh(new ConeGeometry(0.2f, 0.6f),
+///         new MeshStandardMaterial(0x2e8b57), 500);
 /// for (int i = 0; i < 500; i++) {
-///     trees.setMatrixAt(i, Matrix4.translation(x[i], 0, z[i]));
+///     float a = i * 2.4f;
+///     float r = 0.3f * (float) Math.sqrt(i);
+///     trees.setMatrixAt(i, Matrix4.translation(r * (float) Math.cos(a), 0, r * (float) Math.sin(a)));
 /// }
 /// scene.add(trees);
+/// SceneView view = new SceneView(scene, camera);
+/// form.add(BorderLayout.CENTER, view);
 /// ```
 public class InstancedMesh extends MeshNode {
     private final float[] matrices;

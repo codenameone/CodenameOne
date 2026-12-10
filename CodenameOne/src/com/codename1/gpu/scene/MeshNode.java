@@ -29,9 +29,17 @@ import com.codename1.gpu.PrimitiveType;
 /// draws, and both packages are usually imported together.
 ///
 /// ```java
+/// import com.codename1.gpu.scene.*;
+///
+/// Scene scene = new Scene();
+/// PerspectiveCamera camera = new PerspectiveCamera(60, 0, 0.1f, 100);
+/// camera.position.set(0, 1.5f, 4);
+/// scene.add(new HemisphereLight(0xffffff, 0x334455, 1f));
 /// MeshNode cube = new MeshNode(new BoxGeometry(1, 1, 1),
 ///         new MeshStandardMaterial(0x44aa88));
 /// scene.add(cube);
+/// SceneView view = new SceneView(scene, camera);
+/// form.add(BorderLayout.CENTER, view);
 /// ```
 public class MeshNode extends Object3D {
     /// The vertex data.

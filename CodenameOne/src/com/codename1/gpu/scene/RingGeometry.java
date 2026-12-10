@@ -50,18 +50,15 @@ public class RingGeometry extends BufferGeometry {
     ///
     /// - `thetaSegments`: segments around, at least 3
     public RingGeometry(final float innerRadius, final float outerRadius, int thetaSegments) {
-        fromSurface(Math.max(3, thetaSegments), 1, new Surface() {
-            @Override
-            public void point(float u, float v, float[] out) {
-                double a = u * Math.PI * 2;
-                float r = innerRadius + (outerRadius - innerRadius) * v;
-                out[0] = (float) Math.cos(a) * r;
-                out[1] = (float) Math.sin(a) * r;
-                out[2] = 0f;
-                out[3] = 0f;
-                out[4] = 0f;
-                out[5] = 1f;
-            }
+        fromSurface(Math.max(3, thetaSegments), 1, (u, v, out) -> {
+            double a = u * Math.PI * 2;
+            float r = innerRadius + (outerRadius - innerRadius) * v;
+            out[0] = (float) Math.cos(a) * r;
+            out[1] = (float) Math.sin(a) * r;
+            out[2] = 0f;
+            out[3] = 0f;
+            out[4] = 0f;
+            out[5] = 1f;
         });
     }
 }
