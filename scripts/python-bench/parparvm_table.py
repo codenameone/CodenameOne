@@ -72,11 +72,15 @@ def build_all(kernels, m2):
 
 public class PyBench {
     public static void main(String[] args) {
+        if (args.length == 0) {
+            System.err.println("usage: kernels_all <kernel> [args]");
+            System.exit(2);
+        }
         com.codename1.ui.Display.init(null);
         com.codename1.generated.python.PythonModules.registerAll();
         String[] rest = new String[args.length - 1];
         System.arraycopy(args, 1, rest, 0, rest.length);
-        com.codename1.python.runtime.Py.setArgv(args[0], rest);
+        com.codename1.python.runtime.Py.setArgv(args[0] + ".py", rest);
         int status = 0;
         com.codename1.python.runtime.Gil.enter();
         try {
@@ -95,7 +99,16 @@ public class PyBench {
 """ % cases)
     env = dict(os.environ, PY_MAIN="", PY_SOURCES=stage, PY_DRIVER=os.path.join(stage, "PyBench.java"),
                PY_EXTRA_FILES=" ".join(os.path.join(HERE, "kernels", k + ".py") for k in kernels))
-    subprocess.run([os.path.join(HERE, "build_parparvm.sh"), ALL] + ([m2] if m2 else []), check=True, env=env)
+    # The build's output goes to a log, never stdout: stdout is the markdown
+    # table, which CI tees into the job summary.
+    log = os.path.join(stage, "build.log")
+    with open(log, "w") as out:
+        rc = subprocess.run([os.path.join(HERE, "build_parparvm.sh"), ALL] + ([m2] if m2 else []),
+                            env=env, stdout=out, stderr=subprocess.STDOUT).returncode
+    if rc != 0:
+        with open(log) as f:
+            sys.stderr.write("".join(f.readlines()[-60:]))
+        raise RuntimeError("native build failed (%s)" % log)
 
 
 def main():
