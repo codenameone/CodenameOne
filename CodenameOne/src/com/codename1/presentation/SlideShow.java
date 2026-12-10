@@ -357,6 +357,11 @@ public class SlideShow extends Container {
         return recording != null;
     }
 
+    // the narration segment playing, or -1
+    int narrationSegment() {
+        return recording == null ? -1 : narrationSegment;
+    }
+
     // where the recording is, in milliseconds: the narration's own position while it plays,
     // so a long narration and the slides cannot drift apart, else the wall clock
     long recordingTime() {

@@ -24,15 +24,11 @@ package com.codenameone.office.edit;
 
 import com.codename1.impl.office.PackagePassthrough;
 import com.codename1.io.FileSystemStorage;
-import com.codename1.presentation.GroupElement;
-import com.codename1.presentation.PictureElement;
 import com.codename1.presentation.Presentation;
 import com.codename1.presentation.Slide;
-import com.codename1.presentation.SlideElement;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.Workbook;
 import com.codename1.wordprocessing.Document;
-import com.codename1.wordprocessing.Picture;
 import com.codename1.wordprocessing.MarkupIssue;
 import com.codename1.wordprocessing.MarkupProfile;
 import com.codenameone.office.commands.Ask;
@@ -432,32 +428,9 @@ public final class SaveTarget {
     }
 
     private static boolean streamsFrom(Presentation deck, String path) {
-        List<Picture> clips = new ArrayList<Picture>();
-        collect(deck.getSlides(), clips);
-        for (Picture p : clips) {
-            if (path.equals(p.streamFile())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static void collect(List<Slide> slides, List<Picture> out) {
-        for (Slide s : slides) {
-            collectElements(s.elements, out);
-        }
-    }
-
-    private static void collectElements(List<SlideElement> in,
-            List<Picture> out) {
-        for (SlideElement e : in) {
-            if (e instanceof PictureElement
-                    && ((PictureElement) e).media != null) {
-                out.add(((PictureElement) e).media);
-            } else if (e instanceof GroupElement) {
-                collectElements(((GroupElement) e).children, out);
-            }
-        }
+        // the slides' clips and the recorded narration: a Keynote deck whose narration plays
+        // from the .key must keep that file after its first save as .pptx
+        return deck.streamsFrom(path);
     }
 
     /// Writes the BibTeX database of a LaTeX document beside it when a source changed; an
@@ -617,10 +590,10 @@ public final class SaveTarget {
             sheetLosses(((PartEditors.SheetEditor) editor).getWorkbook(), format, out);
         } else if (editor instanceof PartEditors.DocEditor) {
             docLosses((PartEditors.DocEditor) editor, format, out);
-        } else if (editor instanceof PartEditors.DeckEditor
+        } else if (editor instanceof PartEditors.DeckEditor && "odp".equals(format)
                 && ((PartEditors.DeckEditor) editor).getModel().getPresentation().hasRecording()) {
-            // a Keynote narration: no writer keeps it. The Keynote file itself is never
-            // written (Keynote is read only), so the narration still plays from it
+            // a Keynote narration: PPTX and the native format keep it, OpenDocument has no
+            // place for a recording's timeline, so only an ODP save loses it
             out.add("the recorded narration");
         }
         // Decks: PptxWriter and OdpWriter both write every other slide feature the model holds

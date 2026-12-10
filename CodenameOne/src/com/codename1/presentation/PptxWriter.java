@@ -233,6 +233,7 @@ final class PptxWriter {
         for (int i = 0; i < pres.slides.size(); i++) {
             slideNumbers.put(pres.slides.get(i).id, Integer.valueOf(i + 1));
         }
+        planNarration();
         for (int i = 0; i < pres.slides.size(); i++) {
             Slide s = pres.slides.get(i);
             slideRels.add(presRels.add(rel("slide"), "slides/slide" + (i + 1) + ".xml", false));
@@ -278,7 +279,9 @@ final class PptxWriter {
         long cy = Math.max(914400, Math.min(51206400, Math.round((double) pres.height * 12700)));
         x.raw("<p:sldSz").attr("cx", String.valueOf(cx)).attr("cy", String.valueOf(cy))
                 .raw("/><p:notesSz").attr("cx", NOTES_W).attr("cy", NOTES_H)
-                .raw("/></p:presentation>");
+                .raw("/>");
+        narrationTable(x);
+        x.raw("</p:presentation>");
         part("ppt/presentation.xml", CT_PML + "presentation.main+xml", b, x);
     }
 
@@ -465,6 +468,9 @@ final class PptxWriter {
         if ("wav".equals(ext)) {
             return "audio/wav";
         }
+        if ("m4a".equals(ext)) {
+            return "audio/mp4";
+        }
         return "bin".equals(ext) ? "application/octet-stream" : "image/" + ext;
     }
 
@@ -496,6 +502,16 @@ final class PptxWriter {
         }
         if ("audio/mpeg".equalsIgnoreCase(m)) {
             return "mp3";
+        }
+        if ("audio/mp4".equalsIgnoreCase(m) || "audio/x-m4a".equalsIgnoreCase(m)
+                || "audio/m4a".equalsIgnoreCase(m) || "audio/aac".equalsIgnoreCase(m)) {
+            return "m4a";
+        }
+        if ("audio/wav".equalsIgnoreCase(m) || "audio/x-wav".equalsIgnoreCase(m)) {
+            return "wav";
+        }
+        if ("audio/quicktime".equalsIgnoreCase(m)) {
+            return "mov";
         }
         return "image/svg+xml".equalsIgnoreCase(m) ? "svg" : "bin";
     }
@@ -537,6 +553,181 @@ final class PptxWriter {
             put("ppt/" + target, p);
         }
         return rels.add(rel("image"), "../" + target, false);
+    }
+
+    // ------------------------------------------------------------------ narration
+
+    /// The URI of the presentation extension holding a recorded narration's exact timeline.
+    static final String NARRATION_EXT = "{6E1C9B52-0F3D-4C8A-9B7E-3A5D2C1F4E80}";
+    /// The namespace of the elements inside that extension.
+    static final String NARRATION_NS = "http://www.codenameone.com/office/narration";
+
+    // the transparent 1x1 PNG a narration's hidden sound shape shows, as PowerPoint's own
+    // narration shapes show a speaker icon off the slide
+    private static final byte[] NARRATION_ICON = {-119, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13,
+        73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, -60, -119, 0, 0, 0, 11, 73,
+        68, 65, 84, 120, -100, 99, 96, 0, 2, 0, 0, 5, 0, 1, 122, 94, -85, 63, 0, 0, 0, 0, 73, 69,
+        78, 68, -82, 66, 96, -126};
+    private Picture narrationIcon;
+    // per slide (by index): {audio segment, delay from the slide's arrival, offset into the
+    // segment}, each a hidden sound shape on that slide
+    private List<List<long[]>> narrationPlan;
+    // per slide (by index): how long its first visit lasted in the recording, or -1
+    private int[] narrationAdvance;
+    // the narration shapes the slide being written holds: {shape id, delay, offset}
+    private final List<long[]> narrationNodes = new ArrayList<long[]>();
+
+    // A recording is written twice. PowerPoint's own view of it, which PowerPoint plays: each
+    // slide advances after the time its first visit took (advTm) and carries a hidden sound
+    // shape per narration segment heard on it, flagged isNarration in the slide's timing and
+    // started there after a delay, from an offset into the segment. The audio is AAC and the
+    // tree has no encoder, so a segment that spans slides is never cut: the whole segment is
+    // stored once and every slide it is heard on plays it from its own offset. And the exact
+    // timeline -- every step with its build, revisits included, and each segment's start --
+    // in an extension of presentation.xml, which the reader prefers, since advTm alone cannot
+    // say when builds were taken or that a slide was shown twice.
+    private void planNarration() {
+        Recording r = pres.getRecording();
+        if (r == null || pres.slides.isEmpty()) {
+            return;
+        }
+        int count = pres.slides.size();
+        narrationPlan = new ArrayList<List<long[]>>();
+        for (int i = 0; i < count; i++) {
+            narrationPlan.add(new ArrayList<long[]>());
+        }
+        narrationAdvance = new int[count];
+        for (int i = 0; i < count; i++) {
+            narrationAdvance[i] = -1;
+        }
+        // the visits: runs of steps on one slide, {slide index, start, end}
+        List<long[]> visits = new ArrayList<long[]>();
+        for (int i = 0; i < r.steps(); i++) {
+            Integer number = slideNumbers.get(r.stepSlide(i));
+            if (number == null) {
+                continue;
+            }
+            long index = number.intValue() - 1;
+            long[] last = visits.isEmpty() ? null : visits.get(visits.size() - 1);
+            if (last != null && last[0] == index) {
+                continue;
+            }
+            if (last != null) {
+                last[2] = r.stepAt(i);
+            }
+            visits.add(new long[] {index, r.stepAt(i), Math.max(r.duration, r.stepAt(i))});
+        }
+        boolean[] seen = new boolean[count];
+        List<long[]> first = new ArrayList<long[]>();
+        for (int i = 0; i < visits.size(); i++) {
+            long[] v = visits.get(i);
+            int index = (int) v[0];
+            if (!seen[index]) {
+                seen[index] = true;
+                first.add(v);
+                // the last visit runs to the end of the recording: the show stays there
+                narrationAdvance[index] = i == visits.size() - 1 ? -1
+                        : (int) Math.min(Integer.MAX_VALUE, v[2] - v[1]);
+            }
+        }
+        for (int a = 0; a < r.audioSegments(); a++) {
+            long start = r.audioAt(a);
+            long end = a + 1 < r.audioSegments() ? r.audioAt(a + 1) : Long.MAX_VALUE;
+            boolean placed = false;
+            for (long[] v : first) {
+                if (v[2] > start && v[1] < end || v[1] == start) {
+                    narrationPlan.get((int) v[0]).add(new long[] {a, Math.max(0, start - v[1]),
+                        Math.max(0, v[1] - start)});
+                    placed = true;
+                }
+            }
+            if (!placed) {
+                narrationPlan.get(first.isEmpty() ? 0 : (int) first.get(0)[0])
+                        .add(new long[] {a, first.isEmpty() ? start : 0, 0});
+            }
+        }
+    }
+
+    // the transition of slide n, advancing after its first visit's length in the recording;
+    // the recorded timing replaces the transition's own markup, which would say otherwise
+    private Transition narrationAdvance(Slide s, int n) {
+        Transition t = s.transition;
+        if (narrationAdvance == null || narrationAdvance[n - 1] < 0) {
+            return t;
+        }
+        return (t == null ? Transition.DEFAULT : t).withAdvanceAfter(narrationAdvance[n - 1]);
+    }
+
+    // the hidden sound shapes of slide n, off the slide's left edge
+    private void narrationShapes(XmlOut x, int n) throws IOException {
+        narrationNodes.clear();
+        if (narrationPlan == null) {
+            return;
+        }
+        Recording r = pres.getRecording();
+        for (long[] item : narrationPlan.get(n - 1)) {
+            Picture clip = r.audio((int) item[0]);
+            if (clip == null) {
+                continue;
+            }
+            String target = clip(clip, null);
+            String link = rels.add(rel("audio"), target, false);
+            String embed = rels.add(MEDIA_REL, target, false);
+            while (keptIds.contains(Integer.valueOf(nextShape))) {
+                nextShape++;
+            }
+            int id = nextShape++;
+            narrationNodes.add(new long[] {id, item[1], item[2]});
+            x.raw("<p:pic><p:nvPicPr><p:cNvPr").attr("id", id)
+                    .attr("name", "Narration " + (item[0] + 1)).raw("/><p:cNvPicPr><a:picLocks"
+                    + " noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr><a:audioFile")
+                    .attr("r:link", link).raw("/><p:extLst><p:ext uri=\"{DAA4B4D4-6D71-4841-9C94-"
+                    + "3DA8B5FE2B6C}\"><p14:media xmlns:p14=\"http://schemas.microsoft.com/office/"
+                    + "powerpoint/2010/main\"").attr("r:embed", embed)
+                    .raw("/></p:ext></p:extLst></p:nvPr></p:nvPicPr><p:blipFill>");
+            if (narrationIcon == null) {
+                narrationIcon = new Picture("narration-icon", NARRATION_ICON, "image/png", 1, 1, null);
+            }
+            blip(x, narrationIcon);
+            x.raw("<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off"
+                    + " x=\"-609600\" y=\"0\"/><a:ext cx=\"304800\" cy=\"304800\"/></a:xfrm>"
+                    + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>");
+        }
+    }
+
+    // the exact timeline, as an extension of presentation.xml
+    private void narrationTable(XmlOut x) throws IOException {
+        Recording r = pres.getRecording();
+        if (r == null || narrationPlan == null) {
+            return;
+        }
+        x.raw("<p:extLst><p:ext").attr("uri", NARRATION_EXT).raw("><cn1n:recording")
+                .attr("xmlns:cn1n", NARRATION_NS).attr("duration", String.valueOf(r.duration))
+                .raw(">");
+        for (int i = 0; i < r.steps(); i++) {
+            Integer number = slideNumbers.get(r.stepSlide(i));
+            if (number != null) {
+                x.raw("<cn1n:step").attr("at", String.valueOf(r.stepAt(i)))
+                        .attr("slide", number.toString()).attr("build", r.stepBuild(i)).raw("/>");
+            }
+        }
+        // the advance each slide had before the recording's timing replaced it, for the reader
+        for (int i = 0; i < narrationAdvance.length; i++) {
+            if (narrationAdvance[i] >= 0) {
+                Transition t = pres.slides.get(i).transition;
+                x.raw("<cn1n:advance").attr("slide", i + 1).attr("ms", narrationAdvance[i])
+                        .attr("was", t == null ? -1 : t.advanceAfter).raw("/>");
+            }
+        }
+        for (int a = 0; a < r.audioSegments(); a++) {
+            Picture clip = r.audio(a);
+            if (clip != null) {
+                // clip() wrote the media while writing the slides; this only looks it up
+                x.raw("<cn1n:audio").attr("at", String.valueOf(r.audioAt(a)))
+                        .attr("target", clip(clip, null).substring(3)).raw("/>");
+            }
+        }
+        x.raw("</cn1n:recording></p:ext></p:extLst>");
     }
 
     // ------------------------------------------------------------------ slides
@@ -610,6 +801,7 @@ final class PptxWriter {
         if (open) {
             x.raw("<!--/cn1-inherited-->");
         }
+        narrationShapes(x, n);
         x.raw("</p:spTree></p:cSld>");
         String[] map = s.getColorMapOverride();
         if (map == null) {
@@ -621,13 +813,13 @@ final class PptxWriter {
             }
             x.raw("/></p:clrMapOvr>");
         }
-        transition(x, s.transition);
+        transition(x, narrationAdvance(s, n));
         // builds unedited since the read: a save over the source package (PackagePassthrough)
         // puts the source's own timing here, which holds what the builds do not
         if (s.isTimingUneditedSinceRead()) {
             x.raw("<!--cn1-timing-read-->");
         }
-        PptxTiming.write(x, s.builds, shapeIds, textShapes);
+        PptxTiming.write(x, s.builds, shapeIds, textShapes, narrationNodes);
         x.raw("</p:sld>");
         String name = "ppt/slides/slide" + n + ".xml";
         if (s.notes != null && !s.notes.isEmpty()) {

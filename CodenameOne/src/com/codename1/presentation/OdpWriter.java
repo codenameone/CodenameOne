@@ -53,6 +53,13 @@ import java.util.zip.ZipEntry;
 /// application resolves the master page. Charts are embedded chart objects with their data
 /// in a local table, diagrams are written as the group of shapes they render to, and builds
 /// become a main animation sequence in the `anim:` vocabulary.
+///
+/// A recorded narration (Keynote's "Record Slideshow") is not written. OpenDocument has a
+/// show-wide sound and per-slide `presentation:duration`, but nothing for the builds a
+/// recording takes at their moments, a slide shown twice, or a narration paused and resumed
+/// in several segments; and no reader, ours included, would play the result as the
+/// recording. The app names the narration among what an ODP save loses; PPTX and the native
+/// format keep it.
 final class OdpWriter {
     private static final String MIME = "application/vnd.oasis.opendocument.presentation";
     private static final String CHART_MIME = "application/vnd.oasis.opendocument.chart";

@@ -42,20 +42,35 @@ final class PptxTiming {
 
     static void write(XmlOut x, List<Build> builds, Map<String, Integer> ids,
             Map<String, Boolean> text) throws IOException {
-        if (builds == null) {
-            return;
-        }
+        write(x, builds, ids, text, new ArrayList<long[]>());
+    }
+
+    /// As above, with the slide's narration shapes ({shape id, delay, offset}, milliseconds)
+    /// started beside the main sequence: each after its delay from the slide's arrival, from
+    /// its offset into the sound, playing on across the slides that follow.
+    static void write(XmlOut x, List<Build> builds, Map<String, Integer> ids,
+            Map<String, Boolean> text, List<long[]> narration) throws IOException {
         List<Build> usable = new ArrayList<Build>();
-        for (Build b : builds) {
+        for (int i = 0; builds != null && i < builds.size(); i++) {
+            Build b = builds.get(i);
             boolean kind = Build.ENTRANCE.equals(b.kind) || Build.EXIT.equals(b.kind);
             if (kind && b.elementId != null && ids.containsKey(b.elementId)) {
                 usable.add(b);
             }
         }
         if (usable.isEmpty()) {
+            if (narration.isEmpty()) {
+                return;
+            }
+            PptxTiming t = new PptxTiming(x);
+            x.raw("<p:timing><p:tnLst><p:par><p:cTn id=\"1\" dur=\"indefinite\" restart=\"never\""
+                    + " nodeType=\"tmRoot\"><p:childTnLst>");
+            t.narration(narration);
+            x.raw("</p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>");
             return;
         }
-        new PptxTiming(x).sequence(usable, ids);
+        PptxTiming t = new PptxTiming(x);
+        t.sequence(usable, ids, narration);
         List<String> listed = new ArrayList<String>();
         for (Build b : usable) {
             if (text.containsKey(b.elementId) && !listed.contains(b.elementId)) {
@@ -75,7 +90,27 @@ final class PptxTiming {
         x.raw("</p:timing>");
     }
 
-    private void sequence(List<Build> builds, Map<String, Integer> ids) throws IOException {
+    // the narration's start commands and sound nodes, children of the timing root
+    private void narration(List<long[]> narration) throws IOException {
+        for (long[] n : narration) {
+            String spid = String.valueOf(n[0]);
+            x.raw("<p:par><p:cTn").attr("id", nextId++).attr("fill", "hold")
+                    .raw("><p:stCondLst><p:cond").attr("delay", String.valueOf(n[1]))
+                    .raw("/></p:stCondLst><p:childTnLst><p:cmd type=\"call\"")
+                    .attr("cmd", "playFrom(" + (n[2] / 1000) + "." + (n[2] % 1000 / 100) + ")")
+                    .raw("><p:cBhvr><p:cTn").attr("id", nextId++)
+                    .raw(" dur=\"1\" fill=\"hold\"/><p:tgtEl><p:spTgt").attr("spid", spid)
+                    .raw("/></p:tgtEl></p:cBhvr></p:cmd></p:childTnLst></p:cTn></p:par>");
+            x.raw("<p:audio isNarration=\"1\"><p:cMediaNode vol=\"80000\" numSld=\"999\""
+                    + " showWhenStopped=\"0\"><p:cTn").attr("id", nextId++)
+                    .raw(" fill=\"hold\" display=\"0\"><p:stCondLst><p:cond delay=\"indefinite\"/>"
+                    + "</p:stCondLst></p:cTn><p:tgtEl><p:spTgt").attr("spid", spid)
+                    .raw("/></p:tgtEl></p:cMediaNode></p:audio>");
+        }
+    }
+
+    private void sequence(List<Build> builds, Map<String, Integer> ids, List<long[]> narration)
+            throws IOException {
         x.raw("<p:timing><p:tnLst><p:par><p:cTn id=\"1\" dur=\"indefinite\" restart=\"never\""
                 + " nodeType=\"tmRoot\"><p:childTnLst><p:seq concurrent=\"1\" nextAc=\"seek\">"
                 + "<p:cTn id=\"2\" dur=\"indefinite\" nodeType=\"mainSeq\"><p:childTnLst>");
@@ -138,7 +173,9 @@ final class PptxTiming {
         x.raw("</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt=\"onPrev\" delay=\"0\">"
                 + "<p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst>"
                 + "<p:cond evt=\"onNext\" delay=\"0\"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond>"
-                + "</p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst>");
+                + "</p:nextCondLst></p:seq>");
+        narration(narration);
+        x.raw("</p:childTnLst></p:cTn></p:par></p:tnLst>");
     }
 
     private static int preset(String effect) {

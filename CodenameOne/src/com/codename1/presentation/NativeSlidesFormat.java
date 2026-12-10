@@ -64,6 +64,7 @@ final class NativeSlidesFormat {
         for (Slide s : p.slides) {
             slide(x, s);
         }
+        recording(x, p.getRecording());
         x.raw("</presentation>");
         x.flush();
         zip.closeEntry();
@@ -162,6 +163,54 @@ final class NativeSlidesFormat {
         } else {
             x.raw("/>");
         }
+    }
+
+    // a recorded narration: its steps by slide id, and each audio segment as a picture block
+    private static void recording(XmlOut x, Recording r) throws IOException {
+        if (r == null) {
+            return;
+        }
+        x.raw("<recording").attr("duration", String.valueOf(r.duration)).raw(">");
+        for (int i = 0; i < r.steps(); i++) {
+            x.raw("<step").attr("at", String.valueOf(r.stepAt(i))).attr("slide", r.stepSlide(i))
+                    .attr("build", r.stepBuild(i)).raw("/>");
+        }
+        for (int i = 0; i < r.audioSegments(); i++) {
+            if (r.audio(i) != null) {
+                x.raw("<audio").attr("at", String.valueOf(r.audioAt(i))).raw(">");
+                picture(x, r.audio(i));
+                x.raw("</audio>");
+            }
+        }
+        x.raw("</recording>");
+    }
+
+    private static Recording readRecording(XmlScanner x) throws IOException {
+        Recording r = new Recording((long) x.doubleAttr("duration", 0));
+        Set<String> blockIds = new HashSet<String>();
+        for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
+            if (ev == XmlScanner.EOF) {
+                throw truncated();
+            }
+            if (ev != XmlScanner.START) {
+                continue;
+            }
+            if ("step".equals(x.name) && x.attr("slide") != null) {
+                r.addStep((long) x.doubleAttr("at", 0), x.attr("slide"), (int) x.doubleAttr("build", 0));
+                x.skipElement();
+            } else if ("audio".equals(x.name)) {
+                long at = (long) x.doubleAttr("at", 0);
+                List<Block> b = new ArrayList<Block>();
+                readBlocks(x, b, blockIds);
+                Picture p = firstPicture(b);
+                if (p != null) {
+                    r.addAudio(at, p);
+                }
+            } else {
+                x.skipElement();
+            }
+        }
+        return r.steps() == 0 && r.audioSegments() == 0 ? null : r;
     }
 
     private static void picture(XmlOut x, Picture p) throws IOException {
@@ -359,6 +408,7 @@ final class NativeSlidesFormat {
         Theme theme = Theme.DEFAULT;
         List<Slide> slides = new ArrayList<Slide>();
         Set<String> ids = new HashSet<String>();
+        Recording recording = null;
         for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
             if (ev == XmlScanner.EOF) {
                 throw truncated();
@@ -371,11 +421,14 @@ final class NativeSlidesFormat {
                 x.skipElement();
             } else if ("slide".equals(x.name)) {
                 slides.add(readSlide(x, ids));
+            } else if ("recording".equals(x.name)) {
+                recording = readRecording(x);
             } else {
                 x.skipElement();
             }
         }
-        return new Presentation(w, h, slides, theme, title, next, null);
+        Presentation out = new Presentation(w, h, slides, theme, title, next, null);
+        return recording == null ? out : out.withRecording(recording);
     }
 
     private static Theme readTheme(XmlScanner x) {

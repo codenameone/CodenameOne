@@ -839,7 +839,8 @@ public final class PartEditors {
         for (Slide s : deck.getSlides()) {
             out.add(s.withElements(stripClips(s.elements)));
         }
-        return deck.withSlides(out);
+        // the native writer keeps a narration's audio, which would read it from the file too
+        return deck.withSlides(out).withoutRecording();
     }
 
     private static List<SlideElement> stripClips(List<SlideElement> in) {

@@ -540,6 +540,7 @@ public final class Presentation {
     public void reattach(String path, Format format) throws IOException {
         List<Picture> mine = new ArrayList<Picture>();
         streamedMedia(slides, mine);
+        streamedNarration(recording, mine);
         boolean any = false;
         for (Picture p : mine) {
             any |= path.equals(p.streamFile());
@@ -548,7 +549,9 @@ public final class Presentation {
             return;
         }
         List<Picture> fresh = new ArrayList<Picture>();
-        streamedMedia(read(path, format).slides, fresh);
+        Presentation again = read(path, format);
+        streamedMedia(again.slides, fresh);
+        streamedNarration(again.recording, fresh);
         if (fresh.size() != mine.size()) {
             throw new IOException("The saved file " + path + " holds " + fresh.size() + " clips, not "
                     + mine.size());
@@ -579,13 +582,57 @@ public final class Presentation {
     }
 
     /// Whether the presentation carries a narration recorded over the show (Keynote's
-    /// "Record Slideshow"). No format this class writes keeps it.
+    /// "Record Slideshow"). The native and PowerPoint formats keep it: PowerPoint plays it as
+    /// recorded timings and narration sounds, and reading the file back gives the same
+    /// recording. OpenDocument does not keep it.
     ///
     /// #### Returns
     ///
     /// true when there is a recording
     public boolean hasRecording() {
         return recording != null;
+    }
+
+    // the narration's streamed segments, in order, after the slides' clips
+    private static void streamedNarration(Recording r, List<Picture> out) {
+        for (int i = 0; r != null && i < r.audioSegments(); i++) {
+            Picture a = r.audio(i);
+            if (a != null && a.isStreamed()) {
+                out.add(a);
+            }
+        }
+    }
+
+    /// Whether a clip or the recorded narration of this presentation is read from `path`, so
+    /// that file must stay where it is.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file, as `FileSystemStorage` names it
+    ///
+    /// #### Returns
+    ///
+    /// true when something streams from it
+    public boolean streamsFrom(String path) {
+        List<Picture> all = new ArrayList<Picture>();
+        streamedMedia(slides, all);
+        streamedNarration(recording, all);
+        for (Picture p : all) {
+            if (path.equals(p.streamFile())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// This presentation without its recorded narration, for a copy that must not read the
+    /// narration's audio from the file it streams it from.
+    ///
+    /// #### Returns
+    ///
+    /// the copy, or this presentation when it has no recording
+    public Presentation withoutRecording() {
+        return recording == null ? this : withRecording(null);
     }
 
     private static void streamedMedia(List<Slide> slides, List<Picture> out) {

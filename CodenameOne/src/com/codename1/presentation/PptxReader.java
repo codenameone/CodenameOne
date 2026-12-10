@@ -92,6 +92,8 @@ final class PptxReader {
 
     /// What a slide's shapes are read against.
     private static final class Context {
+        // the ids of the slide's narration sound shapes, which are the recording's, not shapes
+        Set<String> narration;
         Part part;
         Part layout;
         Part master;
@@ -153,6 +155,9 @@ final class PptxReader {
     byte[] data(String name) {
         return parts.get(name);
     }
+
+    // whether the file holds the narration table, whose sound shapes are then not slide clips
+    private boolean keepNarration;
 
     private Presentation run() throws IOException {
         Part pkg = rels(new Part("", null));
@@ -221,6 +226,7 @@ final class PptxReader {
             String t = core.root.child("title").text().trim();
             title = t.length() == 0 ? null : t;
         }
+        keepNarration = narrationTable(pres) != null;
         List<Slide> slides = new ArrayList<Slide>();
         for (int i = 0; i < slidePaths.size(); i++) {
             String item = slidePaths.get(i);
@@ -237,8 +243,15 @@ final class PptxReader {
             warn(item);
         }
         long next = Math.max(seq, Math.max(maxNumber, slidePaths.size())) + 1;
+        Recording rec = narration(pres, slidePaths);
+        if (rec != null) {
+            slides = restoreAdvance(pres, slidePaths, slides);
+        }
         Presentation deck = new Presentation(slideWidth, slideHeight, slides, theme, title, next,
                 new ArrayList<String>(warnings));
+        if (rec != null) {
+            deck = deck.withRecording(rec);
+        }
         // how each slide is written now, so a save over this package can put an unedited
         // slide's source part back verbatim (Slide.isUneditedSinceRead)
         for (Slide s : deck.slides) {
@@ -391,6 +404,7 @@ final class PptxReader {
         }
         Context c = new Context();
         c.part = sp;
+        c.narration = keepNarration ? narrationShapes(sp.root) : null;
         c.layout = related(sp, "/slideLayout");
         if (c.layout == null) {
             warn("A slide whose layout is missing was read without one");
@@ -473,6 +487,11 @@ final class PptxReader {
                     picked.get(0).sourceAt = place;
                 }
                 out.addAll(picked);
+                continue;
+            }
+            if (depth == 0 && !c.inherited && c.narration != null && "pic".equals(s.name)
+                    && s.path("nvPicPr", "cNvPr") != null
+                    && c.narration.contains(s.path("nvPicPr", "cNvPr").attr("id"))) {
                 continue;
             }
             try {
@@ -924,6 +943,97 @@ final class PptxReader {
         return amt >= 100000 ? out : out.withOpacity((float) Math.max(0, amt / 100000.0));
     }
 
+    // the ids of the shapes a slide's timing flags as narration (p:audio isNarration)
+    private static Set<String> narrationShapes(PptxNode sld) {
+        PptxNode root = sld.path("timing", "tnLst", "par", "cTn", "childTnLst");
+        if (root == null) {
+            return null;
+        }
+        Set<String> out = null;
+        for (PptxNode a : root.all("audio")) {
+            PptxNode tgt = a.path("cMediaNode", "tgtEl", "spTgt");
+            if ("1".equals(a.attr("isNarration")) && tgt != null && tgt.attr("spid") != null) {
+                if (out == null) {
+                    out = new HashSet<String>();
+                }
+                out.add(tgt.attr("spid"));
+            }
+        }
+        return out;
+    }
+
+    // the recorded narration PptxWriter keeps in an extension of presentation.xml: its steps
+    // by slide number, each audio segment by media part. A narration PowerPoint itself
+    // recorded has no such table; its sound shapes are read as hidden slide clips.
+    private Recording narration(Part pres, List<String> slidePaths) {
+        PptxNode table = narrationTable(pres);
+        if (table == null) {
+            return null;
+        }
+        Recording rec = new Recording((long) table.num("duration", 0));
+        for (PptxNode step : table.all("step")) {
+            int n = (int) step.num("slide", 0);
+            String id = n < 1 || n > slidePaths.size() ? null : slideIds.get(slidePaths.get(n - 1));
+            if (id != null) {
+                rec.addStep((long) step.num("at", 0), id, (int) step.num("build", 0));
+            }
+        }
+        for (PptxNode audio : table.all("audio")) {
+            String target = audio.attr("target");
+            Picture clip = target == null || target.indexOf("..") >= 0 ? null
+                    : clipPicture("ppt/" + target, 1, 1, narrationMime(target));
+            if (clip == null) {
+                warn("A recorded narration's audio is missing from the file");
+            } else {
+                rec.addAudio((long) audio.num("at", 0), clip);
+            }
+        }
+        return rec.steps() == 0 && rec.audioSegments() == 0 ? null : rec;
+    }
+
+    // a narration is sound alone, whatever its container: a player handed a video type would
+    // open a video surface for it
+    private static String narrationMime(String target) {
+        if (target.endsWith(".m4a")) {
+            return "audio/mp4";
+        }
+        if (target.endsWith(".wav")) {
+            return "audio/wav";
+        }
+        String m = PptxDrawing.mime(target);
+        return m.startsWith("video/") ? "audio/" + m.substring(6) : m;
+    }
+
+    private static PptxNode narrationTable(Part pres) {
+        PptxNode list = pres.root.child("extLst");
+        for (int i = 0; list != null && i < list.children.size(); i++) {
+            PptxNode ext = list.children.get(i);
+            if (PptxWriter.NARRATION_EXT.equals(ext.attr("uri")) && ext.child("recording") != null) {
+                return ext.child("recording");
+            }
+        }
+        return null;
+    }
+
+    // each slide's advance as it was before the recording's timing replaced it
+    private List<Slide> restoreAdvance(Part pres, List<String> slidePaths, List<Slide> slides) {
+        PptxNode table = narrationTable(pres);
+        List<Slide> out = new ArrayList<Slide>(slides);
+        for (PptxNode adv : table.all("advance")) {
+            int n = (int) adv.num("slide", 0);
+            String id = n < 1 || n > slidePaths.size() ? null : slideIds.get(slidePaths.get(n - 1));
+            for (int i = 0; id != null && i < out.size(); i++) {
+                Slide s = out.get(i);
+                if (id.equals(s.id) && s.transition != null
+                        && s.transition.advanceAfter == (int) adv.num("ms", -1)) {
+                    Transition t = s.transition.withAdvanceAfter((int) adv.num("was", -1));
+                    out.set(i, s.withTransition(Transition.DEFAULT.equals(t) ? null : t));
+                }
+            }
+        }
+        return out;
+    }
+
     // the video or sound a picture is the poster of: the embedded media PowerPoint 2010 writes,
     // or else the video or audio link when it points inside the file
     private Picture clip(PptxNode nvPr, Context c, float[] at) {
@@ -940,12 +1050,17 @@ final class PptxReader {
             return null;
         }
         String target = c.part.target(rid);
+        return clipPicture(target, at[2], at[3], target == null ? null : PptxDrawing.mime(target));
+    }
+
+    // the clip a media part holds: left in the file when the read was from a path
+    private Picture clipPicture(String target, float w, float h, String mime) {
         ClipSource left = target == null ? null : media.get(target);
         if (left != null) {
             Picture p = streamed.get(target);
             if (p == null) {
-                p = Picture.streamed(nextId('b'), left, PptxDrawing.mime(target), Math.max(1, at[2]),
-                        Math.max(1, at[3]));
+                p = Picture.streamed(nextId('b'), left, mime, Math.max(1, w),
+                        Math.max(1, h));
                 streamed.put(target, p);
             }
             return p;
@@ -955,7 +1070,7 @@ final class PptxReader {
             warn("A video or sound outside the file was read as its poster picture");
             return null;
         }
-        return new Picture(nextId('b'), bytes, PptxDrawing.mime(target), Math.max(1, at[2]), Math.max(1, at[3]),
+        return new Picture(nextId('b'), bytes, mime, Math.max(1, w), Math.max(1, h),
                 null);
     }
 
