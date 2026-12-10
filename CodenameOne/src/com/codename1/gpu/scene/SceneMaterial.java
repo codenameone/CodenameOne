@@ -1,0 +1,123 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.Material;
+import com.codename1.gpu.RenderState;
+import com.codename1.gpu.Texture;
+
+/// The base of the three.js-shaped materials (three.js `Material`). Each one
+/// configures an engine `com.codename1.gpu.Material`; the engine writes the
+/// shader, so there is no GLSL here. Properties are public fields, read
+/// when the object is drawn, as in three.js.
+///
+/// Colors are `0xRRGGBB` like three.js; `opacity` supplies the alpha.
+public abstract class SceneMaterial {
+    /// Front faces are drawn (three.js `FrontSide`).
+    public static final int FRONT_SIDE = 0;
+    /// Back faces are drawn (three.js `BackSide`).
+    public static final int BACK_SIDE = 1;
+    /// Both faces are drawn (three.js `DoubleSide`).
+    public static final int DOUBLE_SIDE = 2;
+
+    /// The base color, `0xRRGGBB`.
+    public int color = 0xffffff;
+    /// 0 transparent to 1 opaque; has effect when `transparent` is true.
+    public float opacity = 1f;
+    /// Whether the material blends with what is behind it.
+    public boolean transparent;
+    /// Whether colors add to what is behind (three.js `AdditiveBlending`).
+    public boolean additive;
+    /// Which faces are drawn: `FRONT_SIDE`, `BACK_SIDE` or `DOUBLE_SIDE`.
+    public int side = FRONT_SIDE;
+    /// The color texture, or null.
+    public Texture map;
+    /// Whether depth is tested.
+    public boolean depthTest = true;
+    /// Whether depth is written; transparent materials usually turn it off.
+    public boolean depthWrite = true;
+    /// Whether fog applies.
+    public boolean fog = true;
+    /// Whether objects using this material are drawn.
+    public boolean visible = true;
+
+    private final Material engine;
+    private final RenderState state = RenderState.opaque();
+
+    /// Creates a material over an engine material type.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the engine shading model
+    protected SceneMaterial(Material.Type type) {
+        engine = new Material(type);
+        engine.setRenderState(state);
+    }
+
+    /// The engine material, configured from the fields. Called by the
+    /// renderer before each draw.
+    ///
+    /// #### Returns
+    ///
+    /// the engine material
+    public Material toEngineMaterial() {
+        int a = transparent ? Math.max(0, Math.min(255, Math.round(opacity * 255f))) : 255;
+        engine.setColor((a << 24) | (color & 0xffffff));
+        engine.setTexture(map);
+        engine.setFogged(fog);
+        state.setBlendMode(additive ? RenderState.BlendMode.ADDITIVE
+                : transparent ? RenderState.BlendMode.ALPHA : RenderState.BlendMode.NONE);
+        state.setDepthTest(depthTest);
+        state.setDepthWrite(depthWrite);
+        state.setCullMode(side == DOUBLE_SIDE ? RenderState.CullMode.NONE
+                : side == BACK_SIDE ? RenderState.CullMode.FRONT : RenderState.CullMode.BACK);
+        configure(engine);
+        return engine;
+    }
+
+    /// Copies the subclass's own fields into the engine material.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: the engine material
+    protected abstract void configure(Material m);
+
+    /// Whether objects using this material must be drawn after the opaque
+    /// ones, sorted back to front.
+    ///
+    /// #### Returns
+    ///
+    /// true when transparent or additive
+    public boolean isBlended() {
+        return transparent || additive;
+    }
+
+    /// Releases nothing today; kept so ported code that calls three.js
+    /// `dispose()` compiles. Textures are released through the device.
+    public void dispose() {
+    }
+
+    static int argb(int rgb) {
+        return 0xff000000 | (rgb & 0xffffff);
+    }
+}

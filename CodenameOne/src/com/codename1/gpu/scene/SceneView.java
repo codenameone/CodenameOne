@@ -1,0 +1,210 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+import com.codename1.gpu.GraphicsDevice;
+import com.codename1.gpu.RenderView;
+import com.codename1.gpu.Renderer;
+
+/// A component that draws a `Scene` every frame: the counterpart of a
+/// three.js `WebGLRenderer` canvas plus `renderer.setAnimationLoop`.
+///
+/// ```java
+/// Scene scene = new Scene();
+/// PerspectiveCamera camera = new PerspectiveCamera(75, 0, 0.1f, 1000);
+/// camera.position.z = 5;
+/// MeshNode cube = new MeshNode(new BoxGeometry(1, 1, 1), new MeshStandardMaterial(0x44aa88));
+/// scene.add(cube, new AmbientLight(0xffffff, 0.4f), new DirectionalLight(0xffffff, 1));
+///
+/// SceneView view = new SceneView(scene, camera);
+/// view.setAnimationLoop(time -> {
+///     cube.rotation.x = time;
+///     cube.rotation.y = time;
+/// });
+/// form.add(BorderLayout.CENTER, view);
+/// ```
+///
+/// The animation loop runs on the GPU thread just before each frame is
+/// drawn, so it may change the scene freely; it must not touch Codename One
+/// UI components. Gate on `isSupported()` where 3D is essential.
+public class SceneView extends RenderView {
+    private Scene scene;
+    private SceneCamera camera;
+    private AnimationLoop loop;
+    private OrbitControls controls;
+    private float lastPinchScale = 1f;
+
+    /// Creates a view drawing a scene through a camera; it animates
+    /// continuously.
+    ///
+    /// #### Parameters
+    ///
+    /// - `scene`: what to draw
+    ///
+    /// - `camera`: the point of view
+    public SceneView(Scene scene, SceneCamera camera) {
+        this(new SceneRendererAdapter(), scene, camera);
+    }
+
+    private SceneView(SceneRendererAdapter adapter, Scene scene, SceneCamera camera) {
+        super(adapter);
+        adapter.view = this;
+        this.scene = scene;
+        this.camera = camera;
+        setContinuous(true);
+    }
+
+    /// Sets the code run before every frame, as three.js
+    /// `renderer.setAnimationLoop`. Null stops it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `loop`: receives the seconds since the view started
+    ///
+    /// #### Returns
+    ///
+    /// this view
+    public SceneView setAnimationLoop(AnimationLoop loop) {
+        this.loop = loop;
+        return this;
+    }
+
+    /// The scene being drawn.
+    ///
+    /// #### Returns
+    ///
+    /// the scene
+    public Scene getScene() {
+        return scene;
+    }
+
+    /// Replaces the scene.
+    ///
+    /// #### Parameters
+    ///
+    /// - `scene`: the new scene
+    public void setScene(Scene scene) {
+        this.scene = scene;
+    }
+
+    /// The camera.
+    ///
+    /// #### Returns
+    ///
+    /// the camera
+    public SceneCamera getCamera() {
+        return camera;
+    }
+
+    /// Replaces the camera.
+    ///
+    /// #### Parameters
+    ///
+    /// - `camera`: the new camera
+    public void setCamera(SceneCamera camera) {
+        this.camera = camera;
+    }
+
+    /// Turns on drag to orbit, two finger pinch to zoom, for this view's
+    /// camera, as three.js `new OrbitControls(camera, renderer.domElement)`.
+    ///
+    /// #### Returns
+    ///
+    /// the controls, for tuning
+    public OrbitControls enableOrbitControls() {
+        if (controls == null) {
+            controls = new OrbitControls(camera);
+            controls.attach(this);
+        }
+        return controls;
+    }
+
+    @Override
+    protected boolean pinch(float scale) {
+        // Codename One reports the scale since the pinch began; the controls
+        // take the change since the previous report.
+        if (controls != null && scale > 0f) {
+            controls.dolly(lastPinchScale / scale);
+            lastPinchScale = scale;
+            return true;
+        }
+        return super.pinch(scale);
+    }
+
+    @Override
+    protected void pinchReleased(int x, int y) {
+        lastPinchScale = 1f;
+        super.pinchReleased(x, y);
+    }
+
+    void frame(GraphicsDevice device, SceneRenderer renderer, float t) {
+        if (loop != null) {
+            loop.frame(t);
+        }
+        if (controls != null) {
+            controls.update();
+        }
+        if (scene != null && camera != null) {
+            renderer.render(device, scene, camera, t);
+        }
+    }
+
+    /// The code run before every frame.
+    public interface AnimationLoop {
+        /// Runs before a frame, on the GPU thread.
+        ///
+        /// #### Parameters
+        ///
+        /// - `timeSeconds`: seconds since the view started drawing
+        void frame(float timeSeconds);
+    }
+
+    private static final class SceneRendererAdapter implements Renderer {
+        SceneView view;
+        private final SceneRenderer renderer = new SceneRenderer();
+        private long start = -1;
+
+        @Override
+        public void onInit(GraphicsDevice device) {
+            start = System.currentTimeMillis();
+        }
+
+        @Override
+        public void onResize(GraphicsDevice device, int width, int height) {
+            renderer.setSize(device, width, height);
+        }
+
+        @Override
+        public void onFrame(GraphicsDevice device) {
+            if (start < 0) {
+                start = System.currentTimeMillis();
+            }
+            view.frame(device, renderer, (System.currentTimeMillis() - start) / 1000f);
+        }
+
+        @Override
+        public void onDispose(GraphicsDevice device) {
+            start = -1;
+        }
+    }
+}

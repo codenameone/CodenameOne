@@ -1,0 +1,90 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.gpu.scene;
+
+/// A cylinder, or a truncated cone, along Y centred on the origin, as three.js
+/// `CylinderGeometry`.
+public class CylinderGeometry extends BufferGeometry {
+    /// Creates a unit cylinder.
+    public CylinderGeometry() {
+        this(1f, 1f, 1f, 32, 1, false);
+    }
+
+    /// Creates a capped cylinder with 32 radial segments.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radiusTop`: radius at y = height / 2
+    ///
+    /// - `radiusBottom`: radius at y = -height / 2
+    ///
+    /// - `height`: the height
+    public CylinderGeometry(float radiusTop, float radiusBottom, float height) {
+        this(radiusTop, radiusBottom, height, 32, 1, false);
+    }
+
+    /// Creates a cylinder.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radiusTop`: radius at y = height / 2
+    ///
+    /// - `radiusBottom`: radius at y = -height / 2
+    ///
+    /// - `height`: the height
+    ///
+    /// - `radialSegments`: segments around, at least 3
+    ///
+    /// - `heightSegments`: segments along Y
+    ///
+    /// - `openEnded`: true to leave out the caps
+    public CylinderGeometry(final float radiusTop, final float radiusBottom, final float height,
+                            int radialSegments, int heightSegments, boolean openEnded) {
+        final int rs = Math.max(3, radialSegments);
+        final float slope = (radiusBottom - radiusTop) / height;
+        final float nl = (float) Math.sqrt(1 + slope * slope);
+        fromSurface(rs, Math.max(1, heightSegments), new Surface() {
+            @Override
+            public void point(float u, float v, float[] out) {
+                double phi = u * Math.PI * 2;
+                float s = (float) Math.sin(phi);
+                float c = (float) Math.cos(phi);
+                float r = radiusTop + (radiusBottom - radiusTop) * v;
+                out[0] = r * s;
+                out[1] = height / 2f - v * height;
+                out[2] = r * c;
+                out[3] = s / nl;
+                out[4] = slope / nl;
+                out[5] = c / nl;
+            }
+        });
+        if (!openEnded) {
+            if (radiusTop > 0f) {
+                merge(new CircleGeometry(radiusTop, rs).cap(height / 2f, true));
+            }
+            if (radiusBottom > 0f) {
+                merge(new CircleGeometry(radiusBottom, rs).cap(-height / 2f, false));
+            }
+        }
+    }
+}
