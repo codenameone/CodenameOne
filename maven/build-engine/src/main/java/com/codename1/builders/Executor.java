@@ -5327,6 +5327,12 @@ public abstract class Executor {
         if (projectHasBootstrap(sourceZip, "cn1app/TelemetryBootstrap.class")) {
             sb.append(indent).append("new cn1app.TelemetryBootstrap();\n");
         }
+        // @PreferenceGroup: registers the declared settings and loads each field
+        // from Preferences, so the fields hold the stored values before the app's
+        // own code reads them.
+        if (projectHasBootstrap(sourceZip, "cn1app/SettingsBootstrap.class")) {
+            sb.append(indent).append("new cn1app.SettingsBootstrap();\n");
+        }
         return sb.toString();
     }
 

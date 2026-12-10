@@ -87,6 +87,7 @@ JDK subset (`references/java-api-subset.md`).
 - `scheduling.md` -- com.codename1.scheduling: Schedules and projects as data: what a Scheduler or a Gantt shows, and the engine that works out a project's dates.
 - `security.md` -- com.codename1.security: Cryptographic primitives and conveniences: hashing, message authentication, symmetric/asymmetric encryption, digital signatures, JWTs, OTPs and random number generation.
 - `sensors.md` -- com.codename1.sensors: Cross platform access to the device motion sensors and high level gesture detection.
+- `settings.md` -- com.codename1.settings: Application settings that persist themselves and build their own screen.
 - `share.md` -- com.codename1.share: Sharing services, that can be registered on the ShareButton
 - `social.md` -- com.codename1.social: Connectors for native social network SDK's
 - `spellcheck.md` -- com.codename1.spellcheck: Spelling and grammar checking.
