@@ -56,6 +56,13 @@ public class CubeTexture {
         if (faces.length != 6) {
             throw new IllegalArgumentException("a cube texture needs six faces");
         }
+        for (int f = 0; f < 6; f++) {
+            // each face is sampled as an n x n grid; anything else would read
+            // with the wrong row stride
+            if (faces[f] == null || faces[f].getWidth() != faces[f].getHeight()) {
+                throw new IllegalArgumentException("cube face " + f + " must be a square image");
+            }
+        }
         this.faces = new Image[6];
         System.arraycopy(faces, 0, this.faces, 0, 6);
         this.width = Math.max(4, panoramaWidth);
@@ -74,7 +81,8 @@ public class CubeTexture {
         return faces[i];
     }
 
-    /// The faces as one equirectangular panorama, made on first call.
+    /// The faces as one equirectangular panorama, made on first call and kept:
+    /// the faces are read once, so build it outside the animation loop.
     ///
     /// #### Returns
     ///

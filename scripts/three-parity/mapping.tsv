@@ -120,11 +120,11 @@ Sphere	math	Sphere	done
 Plane	math	Plane	done	
 Ray	math	Ray	done	Raycaster.ray shares its origin and direction
 Curve	math	Curve	done	CatmullRomCurve3, LineCurve3, QuadraticBezierCurve3, CubicBezierCurve3
-OrbitControls	controls	OrbitControls	done	drag rotates, pinch zooms; pan is planned
-TrackballControls	controls	TrackballControls	done	drag rotates with no fixed up; zoom and pan take input from any source; SceneView.addControls updates it
+OrbitControls	controls	OrbitControls	partial	drag rotates, pinch zooms, autoRotate and damping; no pan
+TrackballControls	controls	TrackballControls	done	drag rotates with no fixed up; pinch zooms in a SceneView; pan takes input through pan(), not right drag
 FlyControls	controls	FlyControls	done	the WSADRFQE keys arrive through keyDown/keyUp, or setMovement/setTurn/setRoll from a stick; dragging turns
 PointerLockControls	controls		unsupported	mobile has no pointer lock; drive the camera from touch or gamepad input
-TransformControls	controls	TransformControls	done	translate, rotate and scale handles, one axis at a time; no plane or free handles
+TransformControls	controls	TransformControls	partial	translate, rotate and scale handles, one axis at a time; no plane, free or screen space (E) handles
 DragControls	controls	DragControls	done	dragStart/drag/dragEnd through DragControls.Listener; SceneView.addControls attaches it
 WebGLRenderer	renderer	SceneView	done	new SceneView(scene, camera) is the canvas and renderer
 WebGLRenderer.setAnimationLoop	renderer	SceneView.setAnimationLoop	done	runs on the GPU thread

@@ -56,7 +56,10 @@ public class SceneView extends RenderView {
     private SceneCamera camera;
     private AnimationLoop loop;
     private OrbitControls controls;
-    private final java.util.List<Controls> extraControls = new java.util.ArrayList<Controls>();
+    // written on the EDT, read on the GPU thread: an immutable array swapped
+    // whole, so the frame loop never sees a list mid-growth
+    private final java.util.concurrent.atomic.AtomicReference<Controls[]> extraControls =
+            new java.util.concurrent.atomic.AtomicReference<Controls[]>(new Controls[0]);
     private long lastControlsUpdate;
     private float lastPinchScale = 1f;
 
@@ -159,7 +162,11 @@ public class SceneView extends RenderView {
     /// the controls
     public <T extends Controls> T addControls(T c) {
         c.attach(this);
-        extraControls.add(c);
+        Controls[] old = extraControls.get();
+        Controls[] next = new Controls[old.length + 1];
+        System.arraycopy(old, 0, next, 0, old.length);
+        next[old.length] = c;
+        extraControls.set(next);
         return c;
     }
 
@@ -167,10 +174,23 @@ public class SceneView extends RenderView {
     protected boolean pinch(float scale) {
         // Codename One reports the scale since the pinch began; the controls
         // take the change since the previous report.
-        if (controls != null && scale > 0f) {
-            controls.dolly(lastPinchScale / scale);
-            lastPinchScale = scale;
-            return true;
+        if (scale > 0f) {
+            boolean used = false;
+            if (controls != null) {
+                controls.dolly(lastPinchScale / scale);
+                used = true;
+            }
+            Controls[] extra = extraControls.get();
+            for (int i = 0; i < extra.length; i++) { // NOPMD ForLoopCanBeForeach - kept like the frame loop
+                if (extra[i] instanceof TrackballControls) {
+                    ((TrackballControls) extra[i]).zoom(lastPinchScale / scale);
+                    used = true;
+                }
+            }
+            if (used) {
+                lastPinchScale = scale;
+                return true;
+            }
         }
         return super.pinch(scale);
     }
@@ -188,12 +208,13 @@ public class SceneView extends RenderView {
         if (controls != null) {
             controls.update();
         }
-        if (!extraControls.isEmpty()) {
+        Controls[] extra = extraControls.get();
+        if (extra.length > 0) {
             long now = System.currentTimeMillis();
             float delta = lastControlsUpdate == 0L ? 1f / 60f : Math.min(0.1f, (now - lastControlsUpdate) / 1000f);
             lastControlsUpdate = now;
-            for (int i = 0; i < extraControls.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
-                extraControls.get(i).update(delta);
+            for (int i = 0; i < extra.length; i++) { // NOPMD ForLoopCanBeForeach - per-frame loop
+                extra[i].update(delta);
             }
         }
         if (scene != null && camera != null) {

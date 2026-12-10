@@ -60,6 +60,8 @@ public class SceneRenderer {
     private float bakedIntensity;
     private Texture bakedMap;
     private Environment bakedInto;
+    // the map the user had on bakedInto before the bake replaced it
+    private Texture userMap;
     private Camera frameEngineCamera;
     private int width = 1;
     private int height = 1;
@@ -255,24 +257,44 @@ public class SceneRenderer {
     private void applyEnvironmentImage(GraphicsDevice device, Scene scene, Environment env) {
         Image img = scene.environmentImage;
         if (img == null) {
-            if (bakedMap != null && bakedInto != null && bakedInto.getEnvironmentMap() == bakedMap) { // NOPMD CompareObjectsWithEquals - identity is the intent
-                bakedInto.setEnvironmentMap(null);
+            if (bakedMap != null) {
+                restoreUserMap();
+                device.dispose(bakedMap);
+                bakedMap = null;
+                bakedImage = null;
             }
-            bakedInto = null;
             return;
         }
         if (img != bakedImage || bakedIntensity != scene.environmentIntensity) { // NOPMD CompareObjectsWithEquals - identity is the intent
-            if (bakedMap != null) {
-                device.dispose(bakedMap);
-            }
+            Texture old = bakedMap;
             bakedMap = EnvironmentMaps.fromImage(device, img, scene.environmentIntensity);
             bakedImage = img;
             bakedIntensity = scene.environmentIntensity;
+            if (old != null) {
+                // nothing may keep pointing at the freed map
+                if (bakedInto != null && bakedInto.getEnvironmentMap() == old) { // NOPMD CompareObjectsWithEquals - identity is the intent
+                    bakedInto.setEnvironmentMap(bakedMap);
+                }
+                device.dispose(old);
+            }
+        }
+        if (env != bakedInto) { // NOPMD CompareObjectsWithEquals - identity is the intent
+            restoreUserMap();
+            userMap = env.getEnvironmentMap();
+            bakedInto = env;
         }
         if (env.getEnvironmentMap() != bakedMap) { // NOPMD CompareObjectsWithEquals - identity is the intent
             env.setEnvironmentMap(bakedMap);
         }
-        bakedInto = env;
+    }
+
+    // gives the environment the bake took over its own map back
+    private void restoreUserMap() {
+        if (bakedInto != null && bakedInto.getEnvironmentMap() == bakedMap) { // NOPMD CompareObjectsWithEquals - identity is the intent
+            bakedInto.setEnvironmentMap(userMap);
+        }
+        bakedInto = null;
+        userMap = null;
     }
 
     // An inward facing sphere around the camera, textured by the panorama in

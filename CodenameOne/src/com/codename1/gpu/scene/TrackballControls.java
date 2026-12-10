@@ -29,7 +29,9 @@ import com.codename1.ui.events.ActionListener;
 
 /// Rotates a camera freely around a target, as three.js
 /// `TrackballControls`: unlike `OrbitControls` there is no up direction to
-/// keep, so the view can roll over the poles. Drag to rotate; `zoom` and
+/// keep, so the view can roll over the poles. `target` and the camera's
+/// position are in the camera's parent's space; with the camera directly in
+/// the scene, as usual, that is world space. Drag to rotate; `zoom` and
 /// `pan` take input from any source (`SceneView` sends pinches to `zoom`).
 public class TrackballControls implements Controls {
     /// The point rotated around.
@@ -149,7 +151,7 @@ public class TrackballControls implements Controls {
         offset[0] = p.x - target.x;
         offset[1] = p.y - target.y;
         offset[2] = p.z - target.z;
-        ControlInput.cameraAxes(camera, right, up, back);
+        ControlInput.cameraAxes(camera, q, right, up, back);
         boolean moved = false;
         float pixels = (float) Math.sqrt(velocityX * velocityX + velocityY * velocityY);
         if (pixels > 1e-4f) {

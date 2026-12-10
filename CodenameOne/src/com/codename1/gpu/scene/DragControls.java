@@ -76,6 +76,8 @@ public class DragControls implements Controls {
     private final Vector3 offset = new Vector3();
     private final Vector3 hit = new Vector3();
     private final float[] inverse = new float[16];
+    private final Vector3 world = new Vector3();
+    private final Vector3 normal = new Vector3();
     private Object3D selected;
     // EDT writes the pointer and counts presses and releases; the GPU thread
     // handles each count once
@@ -167,7 +169,7 @@ public class DragControls implements Controls {
         if (selected != null) {
             raycaster.setFromCamera(pointerX, pointerY, camera);
             if (raycaster.ray.intersectPlane(plane, hit) != null) {
-                Vector3 world = hit.copy().sub(offset);
+                world.copyFrom(hit).sub(offset);
                 Object3D parent = selected.getParent();
                 if (parent != null && Matrix4.invert(parent.getMatrixWorld(), inverse)) {
                     world.applyMatrix4(inverse);
@@ -212,14 +214,11 @@ public class DragControls implements Controls {
             return;
         }
         selected = transformGroup ? owner : best.object;
-        float[] right = new float[3];
-        float[] up = new float[3];
-        float[] back = new float[3];
-        ControlInput.cameraAxes(camera, right, up, back);
-        plane.setFromNormalAndCoplanarPoint(new Vector3(back[0], back[1], back[2]), best.point);
+        ControlInput.worldBack(camera, normal);
+        plane.setFromNormalAndCoplanarPoint(normal, best.point);
         selected.updateMatrixWorld();
-        Vector3 pos = selected.getWorldPosition(new Vector3());
-        offset.copyFrom(best.point).sub(pos);
+        selected.getWorldPosition(world);
+        offset.copyFrom(best.point).sub(world);
         for (int i = 0; i < listeners.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             listeners.get(i).dragStart(selected);
         }

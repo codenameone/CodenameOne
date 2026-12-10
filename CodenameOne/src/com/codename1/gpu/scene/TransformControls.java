@@ -98,6 +98,11 @@ public class TransformControls extends Group implements Controls {
     private final Vector3 startScale = new Vector3();
     private final float[] startQuaternion = new float[4];
     private final float[] inverse = new float[16];
+    // scratch for the per frame placement
+    private final float[] placeQ = new float[4];
+    private final float[] stepQ = new float[4];
+    private final float[] tempQ = new float[4];
+    private final Vector3 eye = new Vector3();
     private float gizmoScale = 1f;
     private float pointerX;
     private float pointerY;
@@ -282,13 +287,12 @@ public class TransformControls extends Group implements Controls {
         object.getWorldPosition(center);
         position.copyFrom(center);
         if ("local".equals(space) && !ROTATE.equals(mode)) {
-            float[] q = new float[4];
-            worldQuaternion(object, q);
-            setQuaternion(q);
+            worldQuaternion(object, placeQ);
         } else {
-            setQuaternion(Quaternion.identity());
+            Quaternion.setIdentity(placeQ);
         }
-        Vector3 eye = camera.getWorldPosition(new Vector3());
+        setQuaternion(placeQ);
+        camera.getWorldPosition(eye);
         float d = camera instanceof PerspectiveCamera ? eye.distanceTo(center) : 10f / camera.zoomFactor();
         gizmoScale = Math.max(1e-4f, d * 0.15f * size);
         scale.set(gizmoScale, gizmoScale, gizmoScale);
@@ -302,14 +306,12 @@ public class TransformControls extends Group implements Controls {
         updateMatrixWorld();
     }
 
-    private static void worldQuaternion(Object3D o, float[] out) {
+    private void worldQuaternion(Object3D o, float[] out) {
         Quaternion.setIdentity(out);
-        float[] q = new float[4];
-        float[] t = new float[4];
         for (Object3D p = o; p != null; p = p.getParent()) {
-            p.getQuaternion(q);
-            Quaternion.multiply(q, out, t);
-            Quaternion.copy(t, out);
+            p.getQuaternion(stepQ);
+            Quaternion.multiply(stepQ, out, tempQ);
+            Quaternion.copy(tempQ, out);
         }
     }
 
@@ -377,11 +379,8 @@ public class TransformControls extends Group implements Controls {
             Quaternion.rotateVector(q, dir);
         }
         axisWorld.set(dir[0], dir[1], dir[2]).normalize();
-        float[] right = new float[3];
-        float[] up = new float[3];
-        float[] back = new float[3];
-        ControlInput.cameraAxes(camera, right, up, back);
-        Vector3 view = new Vector3(back[0], back[1], back[2]);
+        Vector3 view = new Vector3();
+        ControlInput.worldBack(camera, view);
         Vector3 n;
         if (ROTATE.equals(mode)) {
             n = axisWorld.copy();

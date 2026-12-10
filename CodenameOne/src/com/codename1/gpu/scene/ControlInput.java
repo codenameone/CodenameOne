@@ -41,9 +41,9 @@ final class ControlInput {
         return 1f - 2f * (e.getY() - view.getAbsoluteY()) / h;
     }
 
-    /// The camera's world space right, up and back axes.
-    static void cameraAxes(Object3D camera, float[] right, float[] up, float[] back) {
-        float[] q = new float[4];
+    /// The camera's right, up and back axes in its parent's space, which is
+    /// where its position lives; `q` is scratch.
+    static void cameraAxes(Object3D camera, float[] q, float[] right, float[] up, float[] back) {
         camera.getQuaternion(q);
         right[0] = 1f;
         right[1] = 0f;
@@ -57,5 +57,12 @@ final class ControlInput {
         com.codename1.gpu.Quaternion.rotateVector(q, right);
         com.codename1.gpu.Quaternion.rotateVector(q, up);
         com.codename1.gpu.Quaternion.rotateVector(q, back);
+    }
+
+    /// The camera's back axis in world space, for planes the raycaster meets.
+    static void worldBack(Object3D camera, Vector3 back) {
+        camera.updateMatrixWorld();
+        float[] m = camera.getMatrixWorld();
+        back.set(m[8], m[9], m[10]).normalize();
     }
 }
