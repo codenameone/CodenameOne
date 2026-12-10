@@ -116,8 +116,9 @@ public final class Socket {
 
     /// True if this platform can encrypt a socket: [#connectSecure(String, int, SocketConnection)],
     /// [SocketConnection#startTls(String)] and a secure [#open(String, int, int, boolean)].
-    /// False in the browser, which has no raw sockets, and on ports that do
-    /// not implement it yet.
+    /// False in the browser, which has no raw sockets, and on watchOS, where
+    /// Apple allows low-level networking only to audio streaming and VoIP apps.
+    /// True on every other port.
     ///
     /// #### Returns
     ///

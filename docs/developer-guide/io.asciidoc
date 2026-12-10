@@ -1696,7 +1696,12 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/g
 
 ==== Encrypted sockets
 
-`Socket.isTlsSupported()` reports whether this platform can encrypt a socket. It's true on Android, iOS, and the simulator. It's false in the browser, which has no raw sockets.
+`Socket.isTlsSupported()` reports whether this platform can encrypt a socket. It's true on Android, iOS, tvOS, macOS, Windows (desktop and Xbox), Linux, and in the simulator and desktop builds. It's false in two places:
+
+* The browser, which has no raw sockets.
+* watchOS, where Apple allows low-level networking only to audio streaming and VoIP apps. A watch app reaches mail and chat services over HTTP, or through the paired phone.
+
+On Linux the first secure connection loads OpenSSL (`libssl.so.3`, or `libssl.so.1.1` on older distributions). A system without it fails that connection with a message saying so.
 
 `Socket.connectSecure(host, port, callback)` works like `connect`, but it completes a TLS handshake before the callback receives its streams. The server certificate is checked against the platform trust store and must name `host`. Use it for ports that start encrypted, such as 993, 995, and 465.
 

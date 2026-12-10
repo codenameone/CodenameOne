@@ -24,6 +24,7 @@ package com.codename1.impl.linux;
 
 import com.codename1.impl.WebSocketImpl;
 import com.codename1.io.WebSocketState;
+import com.codename1.security.Hash;
 import com.codename1.util.Base64;
 
 import java.io.ByteArrayOutputStream;
@@ -40,11 +41,10 @@ import java.util.concurrent.atomic.AtomicReference;
  * native {@link LinuxSocket} (WinSock). Modeled on the JavaSE/Android clients
  * but written against the Java APIs available in the translated ParparVM
  * runtime: it uses {@link Base64} and a manual URL parse instead of
- * {@code java.util.Base64}/{@code java.net.URI}, and skips the SHA-1
- * Sec-WebSocket-Accept check (no MessageDigest in the runtime) -- the screenshot
- * transport talks to a trusted local server, so validating the 101 status and
- * masking client frames is sufficient. Only the {@code ws://} scheme is
- * supported.
+ * {@code java.util.Base64}/{@code java.net.URI},. The
+ * Sec-WebSocket-Accept answer is checked with {@link Hash#sha1}. Both {@code ws://} and
+ * {@code wss://} are supported; the latter upgrades the socket to TLS before
+ * the handshake.
  */
 public final class LinuxWebSocketImpl extends WebSocketImpl {
 
@@ -92,10 +92,12 @@ public final class LinuxWebSocketImpl extends WebSocketImpl {
         if (schemeEnd < 0) {
             throw new IOException("Malformed WebSocket URL: " + url);
         }
-        String scheme = url.substring(0, schemeEnd).toLowerCase();
-        if (!"ws".equals(scheme)) {
-            throw new IOException("Unsupported scheme (only ws:// supported): " + scheme);
+        String scheme = url.substring(0, schemeEnd);
+        boolean secure = "wss".equalsIgnoreCase(scheme);
+        if (!secure && !"ws".equalsIgnoreCase(scheme)) {
+            throw new IOException("Unsupported WebSocket scheme: " + scheme);
         }
+        int defaultPort = secure ? 443 : 80;
         String rest = url.substring(schemeEnd + 3);
         int slash = rest.indexOf('/');
         String hostPort = slash < 0 ? rest : rest.substring(0, slash);
@@ -108,7 +110,7 @@ public final class LinuxWebSocketImpl extends WebSocketImpl {
         int port;
         if (colon < 0) {
             host = hostPort;
-            port = 80;
+            port = defaultPort;
         } else {
             host = hostPort.substring(0, colon);
             port = Integer.parseInt(hostPort.substring(colon + 1));
@@ -117,6 +119,11 @@ public final class LinuxWebSocketImpl extends WebSocketImpl {
         LinuxSocket s = new LinuxSocket(host, port, connectTimeoutMs);
         if (!s.isConnected()) {
             throw new IOException("Failed to connect to " + host + ":" + port);
+        }
+        if (secure && !s.startTls(host)) {
+            String why = s.getErrorMessage();
+            s.close();
+            throw new IOException("TLS handshake with " + host + " failed" + (why == null ? "" : ": " + why));
         }
         this.socket = s;
         this.in = s.getInputStream();
@@ -129,7 +136,7 @@ public final class LinuxWebSocketImpl extends WebSocketImpl {
         StringBuilder req = new StringBuilder();
         req.append("GET ").append(path).append(" HTTP/1.1\r\n");
         req.append("Host: ").append(host);
-        if (port != 80) {
+        if (port != defaultPort) {
             req.append(":").append(port);
         }
         req.append("\r\n");
@@ -149,7 +156,10 @@ public final class LinuxWebSocketImpl extends WebSocketImpl {
         if (statusLine.indexOf(" 101") < 0) {
             throw new IOException("Unexpected handshake response: " + statusLine);
         }
-        // Drain the remaining header lines up to the blank separator.
+        // RFC 6455 4.1: the server proves it read this handshake by answering
+        // base64(SHA-1(key + GUID)); anything else is not our WebSocket.
+        String expected = Base64.encodeNoNewline(Hash.sha1(bytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+        boolean accepted = false;
         while (true) {
             String line = readHeaderLine(in);
             if (line == null) {
@@ -158,6 +168,14 @@ public final class LinuxWebSocketImpl extends WebSocketImpl {
             if (line.length() == 0) {
                 break;
             }
+            int colon = line.indexOf(':');
+            if (colon > 0 && line.regionMatches(true, 0, "Sec-WebSocket-Accept", 0, colon)
+                    && colon == "Sec-WebSocket-Accept".length()) {
+                accepted = expected.equals(line.substring(colon + 1).trim());
+            }
+        }
+        if (!accepted) {
+            throw new IOException("Server did not accept the WebSocket key");
         }
     }
 

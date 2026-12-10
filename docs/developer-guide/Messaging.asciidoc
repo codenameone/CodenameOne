@@ -154,6 +154,9 @@ Components use it to replace the pending bubble with that message.
 
 === Platform notes
 
-Email and the providers that use a socket need raw TCP and TLS, which a
-browser can't offer, so they're not available in the JavaScript port.
-Providers that use HTTP and WebSockets work everywhere.
+Email and the providers that use a socket need raw TCP and TLS. A browser
+can't offer either, so they're not available in the JavaScript port. Apple
+allows them on watchOS only to audio streaming and VoIP apps, so a watch app
+should reach mail through an HTTP service or the paired phone. Every other
+port, desktop and embedded Linux included, supports them. Providers that use
+HTTP and WebSockets work everywhere.
