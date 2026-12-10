@@ -168,10 +168,10 @@ public final class LinuxWebSocketImpl extends WebSocketImpl {
             if (line.length() == 0) {
                 break;
             }
-            int colon = line.indexOf(':');
-            if (colon > 0 && line.regionMatches(true, 0, "Sec-WebSocket-Accept", 0, colon)
-                    && colon == "Sec-WebSocket-Accept".length()) {
-                accepted = expected.equals(line.substring(colon + 1).trim());
+            int sep = line.indexOf(':');
+            if (sep > 0 && line.regionMatches(true, 0, "Sec-WebSocket-Accept", 0, sep)
+                    && sep == "Sec-WebSocket-Accept".length()) {
+                accepted = expected.equals(line.substring(sep + 1).trim());
             }
         }
         if (!accepted) {
