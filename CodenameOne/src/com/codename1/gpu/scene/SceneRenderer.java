@@ -265,7 +265,7 @@ public class SceneRenderer {
             }
             return;
         }
-        if (img != bakedImage || bakedIntensity != scene.environmentIntensity) { // NOPMD CompareObjectsWithEquals - identity is the intent
+        if (img != bakedImage || Float.floatToIntBits(bakedIntensity) != Float.floatToIntBits(scene.environmentIntensity)) { // NOPMD CompareObjectsWithEquals - identity is the intent
             Texture old = bakedMap;
             bakedMap = EnvironmentMaps.fromImage(device, img, scene.environmentIntensity);
             bakedImage = img;

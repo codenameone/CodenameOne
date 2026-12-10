@@ -37,8 +37,8 @@ import com.codename1.gpu.Matrix4;
 public class SkinnedMesh extends MeshNode {
     /// The skeleton, or null to draw the mesh as it was given.
     public Skeleton skeleton;
-    private int[] skinIndex;
-    private float[] skinWeight;
+    private int[] skinIndex = new int[0];
+    private float[] skinWeight = new float[0];
     private float[] bindPositions;
     private float[] bindNormals;
     private float[] posed;
@@ -141,7 +141,7 @@ public class SkinnedMesh extends MeshNode {
     /// positions (for a raycast, say) without rendering.
     public void skin() {
         Skeleton s = skeleton;
-        if (s == null || skinIndex == null || geometry == null) {
+        if (s == null || skinIndex.length == 0 || geometry == null) {
             return;
         }
         if (bindPositions == null) {

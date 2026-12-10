@@ -456,7 +456,9 @@ public class TransformControls extends Group implements Controls {
     }
 
     private static boolean setIfChanged(Vector3 target, Vector3 v) {
-        if (target.x == v.x && target.y == v.y && target.z == v.z) {
+        // exact change detection: any new value counts
+        if (Float.floatToIntBits(target.x) == Float.floatToIntBits(v.x) && Float.floatToIntBits(target.y) == Float.floatToIntBits(v.y)
+                && Float.floatToIntBits(target.z) == Float.floatToIntBits(v.z)) {
             return false;
         }
         target.copyFrom(v);

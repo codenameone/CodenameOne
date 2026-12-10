@@ -272,7 +272,8 @@ public class Object3D {
     ///
     /// - `out`: a four element array to fill
     public void getQuaternion(float[] out) {
-        if (quaternionSet && (rotation.x != syncedX || rotation.y != syncedY || rotation.z != syncedZ)) {
+        if (quaternionSet && (Float.floatToIntBits(rotation.x) != Float.floatToIntBits(syncedX) || Float.floatToIntBits(rotation.y) != Float.floatToIntBits(syncedY)
+                || Float.floatToIntBits(rotation.z) != Float.floatToIntBits(syncedZ))) {
             quaternionSet = false;
         }
         if (quaternionSet) {
