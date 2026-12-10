@@ -111,9 +111,8 @@ public final class Preferences {
         // not match its contents, and every preference in it read back as garbage.
         // Listeners fire outside the lock, they are free to call back in here.
         synchronized (Preferences.class) {
-            // The stored object itself, not get(pref, null), which answers its
-            // toString(): a String never equals the Boolean or Integer about to
-            // be stored, so every typed write fired the listeners as a change.
+            // The stored object, so fireChange compares like with like; listeners
+            // still receive its String form, see fireChange.
             prior = get().get(pref);
             if (o == null) {
                 get().remove(pref);
@@ -214,9 +213,8 @@ public final class Preferences {
     public static void delete(String pref) {
         Object prior;
         synchronized (Preferences.class) {
-            // The stored object itself, not get(pref, null), which answers its
-            // toString(): a String never equals the Boolean or Integer about to
-            // be stored, so every typed write fired the listeners as a change.
+            // The stored object, so fireChange compares like with like; listeners
+            // still receive its String form, see fireChange.
             prior = get().get(pref);
             get().remove(pref);
             save();
@@ -519,13 +517,17 @@ public final class Preferences {
         //noinspection EqualsReplaceableByObjectsCall,ObjectEquality
         boolean valueChanged = (priorValue != value) && ((priorValue == null) || !priorValue.equals(value)); //NOPMD CompareObjectsWithEquals
         if (valueChanged) {
+            // Compared as stored, but handed on as text: listeners have always
+            // received the prior value as a String (get(pref, null)), and code that
+            // casts it would crash on iOS, where a failed cast does not throw.
+            String prior = priorValue == null ? null : priorValue.toString();
             ArrayList<PreferenceListener> listenerList = listenerMap.get(pref);
             if (listenerList != null) {
                 // Loop backwards, in case the listener removes itself.
                 for (int i = listenerList.size() - 1; i >= 0; --i) {
                     // either value could be null
                     PreferenceListener listener = listenerList.get(i);
-                    listener.preferenceChanged(pref, priorValue, value);
+                    listener.preferenceChanged(pref, prior, value);
                 }
             }
         }

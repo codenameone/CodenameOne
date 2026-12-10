@@ -722,6 +722,10 @@ public final class Display extends CN1Constants {
         WHEN_INITIALIZED.add(r);
     }
 
+    /// Runs on the thread that called `init`, after the EDT has started. The
+    /// work queued here is the framework bootstraps' set-up, and every stub calls
+    /// the application's `init`/`start` only after `Display.init` returns, so
+    /// nothing on the EDT reads what it writes before it is done.
     private static void runWhenInitialized() {
         if (WHEN_INITIALIZED.isEmpty()) {
             return;

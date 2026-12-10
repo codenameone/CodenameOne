@@ -245,6 +245,15 @@ public abstract class Setting {
         }
     }
 
+    /// Drops every listener and the `Preferences` registration behind them.
+    void detach() {
+        if (bridge != null) {
+            Preferences.removePreferenceListener(key, bridge);
+            bridge = null;
+        }
+        listeners = null;
+    }
+
     /// Calls every listener. A persistent setting needs no call to this: the
     /// `Preferences` write that changed the value already did.
     protected void fireChanged() {

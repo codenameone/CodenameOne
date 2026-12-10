@@ -107,6 +107,9 @@ public final class Settings {
     public static Setting add(Setting setting) {
         for (int i = 0; i < SETTINGS.size(); i++) {
             if (SETTINGS.get(i).getKey().equals(setting.getKey())) {
+                // The replaced setting must stop listening, or its listeners keep
+                // firing (and it stays reachable) through Preferences.
+                SETTINGS.get(i).detach();
                 SETTINGS.set(i, setting);
                 return setting;
             }

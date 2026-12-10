@@ -151,6 +151,48 @@ public class SettingsAnnotationProcessorTest {
     }
 
     @Test
+    public void controlCharactersInTextCompile() throws Exception {
+        // A unicode escape for a newline would end the generated line inside the
+        // literal; the build must still compile and keep the text intact.
+        File classes = compile("package com.example;\n"
+                + "import com.codename1.annotations.settings.*;\n"
+                + "@PreferenceGroup(\"Tabs\\there\")\n"
+                + "public class Escapes {\n"
+                + "    @Preference(title = \"Line one\\nline two\", description = \"a\\r\\n\\tb \\u0001 \\\"q\\\" \\\\ \\u00e9\")\n"
+                + "    public static boolean x;\n"
+                + "}\n");
+        ProcessorContext ctx = run(classes, null);
+        assertFalse(String.valueOf(ctx.getErrors()), ctx.hasErrors());
+        assertTrue(new File(classes, "com/example/EscapesCn1Settings.class").isFile());
+        String src = groupSource(classes, null);
+        assertContains(src, "\"Line one\\nline two\"");
+        assertContains(src, "\\001");
+    }
+
+    @Test
+    public void oneBoundLeavesTheOtherOpen() throws Exception {
+        File classes = compile("package com.example;\n"
+                + "import com.codename1.annotations.settings.*;\n"
+                + "@PreferenceGroup\n"
+                + "public class Bounds {\n"
+                + "    @Preference(min = -10) public static int lo;\n"
+                + "    @Preference(max = 5.5) public static double hi;\n"
+                + "}\n");
+        ProcessorContext ctx = run(classes, null);
+        assertFalse(String.valueOf(ctx.getErrors()), ctx.hasErrors());
+        String src = groupSource(classes, null);
+        assertContains(src, "com.example.Bounds.lo, -10, Integer.MAX_VALUE)");
+        assertContains(src, "com.example.Bounds.hi, -Double.MAX_VALUE, 5.5)");
+    }
+
+    @Test
+    public void anEmptyEnumAndUnboundedLimitsAreRefused() throws Exception {
+        assertRefused("public enum None { ; }\n    @Preference public static None x;");
+        assertRefused("@Preference(max = Double.POSITIVE_INFINITY) public static double x;");
+        assertRefused("@Preference(min = 3000000000.0) public static int x;");
+    }
+
+    @Test
     public void anInstanceFieldIsRefused() throws Exception {
         assertRefused("@Preference public boolean x;");
     }

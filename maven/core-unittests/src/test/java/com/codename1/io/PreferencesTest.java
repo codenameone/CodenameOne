@@ -98,7 +98,7 @@ class PreferencesTest extends UITestBase {
         assertEquals(0, fired[0]);
         Preferences.set("count", 4);
         assertEquals(1, fired[0]);
-        assertEquals(Integer.valueOf(3), prior[0], "the prior value is the stored object");
+        assertEquals("3", prior[0], "listeners keep receiving the prior value as text");
         Preferences.removePreferenceListener("flag", l);
         Preferences.removePreferenceListener("count", l);
     }

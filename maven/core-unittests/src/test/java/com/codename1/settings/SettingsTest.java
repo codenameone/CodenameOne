@@ -201,6 +201,31 @@ class SettingsTest extends UITestBase {
     }
 
     @EdtTest
+    void replacingASettingDetachesTheOldOne() {
+        final int[] oldCalls = new int[1];
+        BooleanSetting first = new BooleanSetting("replaced", "Replaced", false);
+        first.addChangeListener(s -> oldCalls[0]++);
+        Settings.add(first);
+        Settings.add(new BooleanSetting("replaced", "Replaced", false));
+        first.set(true);
+        assertEquals(0, oldCalls[0]);
+        Settings.remove("replaced");
+        com.codename1.io.Preferences.delete("replaced");
+    }
+
+    @EdtTest
+    void listenersStillReceiveThePriorValueAsText() {
+        final Object[] prior = new Object[1];
+        com.codename1.io.Preferences.set("priorText", true);
+        com.codename1.io.PreferenceListener l = (k, p, n) -> prior[0] = p;
+        com.codename1.io.Preferences.addPreferenceListener("priorText", l);
+        com.codename1.io.Preferences.set("priorText", false);
+        assertEquals("true", prior[0]);
+        com.codename1.io.Preferences.removePreferenceListener("priorText", l);
+        com.codename1.io.Preferences.delete("priorText");
+    }
+
+    @EdtTest
     void deferredWorkRunsAtOnceWhenTheDisplayIsUp() {
         // The generated registrations load their fields through this hook; the
         // display is initialized here, so it must not queue the work for an init

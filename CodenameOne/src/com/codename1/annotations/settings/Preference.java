@@ -58,12 +58,13 @@ public @interface Preference {
     /// The position within the section; lower comes first.
     int order() default 0;
 
-    /// The smallest value of an `int` or `double` field.
-    double min() default 0;
+    /// The smallest value of an `int` or `double` field. Left out, there is no
+    /// lower bound.
+    double min() default -Double.MAX_VALUE;
 
-    /// The largest value of an `int` or `double` field. Leaving both `min` and
-    /// `max` at 0 allows any value.
-    double max() default 0;
+    /// The largest value of an `int` or `double` field. Left out, there is no
+    /// upper bound.
+    double max() default Double.MAX_VALUE;
 
     /// The values a `String` field may take, shown in a picker.
     String[] choices() default {};

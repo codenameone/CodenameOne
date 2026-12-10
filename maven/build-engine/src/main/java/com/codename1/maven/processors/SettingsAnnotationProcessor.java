@@ -216,10 +216,14 @@ public final class SettingsAnnotationProcessor extends AbstractAnnotationProcess
 
     private static boolean checkType(Member m, String where, AnnotatedClass cls, ProcessorContext ctx) {
         String d = m.descriptor;
-        double min = number(m.values.get("min"));
-        double max = number(m.values.get("max"));
-        boolean ranged = min != 0 || max != 0;
+        double min = number(m.values.get("min"), -Double.MAX_VALUE);
+        double max = number(m.values.get("max"), Double.MAX_VALUE);
+        boolean ranged = min != -Double.MAX_VALUE || max != Double.MAX_VALUE;
         List<String> choices = strings(m.values.get("choices"));
+        if (Double.isNaN(min) || Double.isNaN(max) || Double.isInfinite(min) || Double.isInfinite(max)) {
+            ctx.error(cls, "@Preference " + where + " needs finite min and max");
+            return false;
+        }
         if (ranged && !("I".equals(d) || "D".equals(d))) {
             ctx.error(cls, "@Preference " + where + " sets min/max, which apply to int and double fields only");
             return false;
@@ -228,8 +232,9 @@ public final class SettingsAnnotationProcessor extends AbstractAnnotationProcess
             ctx.error(cls, "@Preference " + where + " has min " + min + " above max " + max);
             return false;
         }
-        if ("I".equals(d) && ranged && (min != Math.floor(min) || max != Math.floor(max))) {
-            ctx.error(cls, "@Preference " + where + " is an int; min and max must be whole numbers");
+        if ("I".equals(d) && (min != -Double.MAX_VALUE && !wholeInt(min)
+                || max != Double.MAX_VALUE && !wholeInt(max))) {
+            ctx.error(cls, "@Preference " + where + " is an int; min and max must be whole numbers within int range");
             return false;
         }
         if (!choices.isEmpty() && !"Ljava/lang/String;".equals(d)) {
@@ -243,6 +248,17 @@ public final class SettingsAnnotationProcessor extends AbstractAnnotationProcess
         if (d.startsWith("L") && d.endsWith(";")) {
             AnnotatedClass type = ctx.lookupWithDependencies(d.substring(1, d.length() - 1));
             if (type != null && type.isEnum()) {
+                int constants = 0;
+                for (com.codename1.maven.annotations.FieldInfo f : type.getFields()) {
+                    if ((f.getAccess() & org.objectweb.asm.Opcodes.ACC_ENUM) != 0) {
+                        constants++;
+                    }
+                }
+                if (constants == 0) {
+                    // The generated picker needs at least one value to show.
+                    ctx.error(cls, "@Preference " + where + " is an enum with no constants");
+                    return false;
+                }
                 m.enumSource = type.getSourceName();
                 return true;
             }
@@ -379,9 +395,9 @@ public final class SettingsAnnotationProcessor extends AbstractAnnotationProcess
 
     private static void appendField(StringBuilder sb, Member m, String ref, String key, String title) {
         String d = m.descriptor;
-        double min = number(m.values.get("min"));
-        double max = number(m.values.get("max"));
-        boolean ranged = min != 0 || max != 0;
+        // Each bound is independent: setting only min leaves max open.
+        double min = number(m.values.get("min"), -Double.MAX_VALUE);
+        double max = number(m.values.get("max"), Double.MAX_VALUE);
         List<String> choices = strings(m.values.get("choices"));
         String type;
         String read = "s.get()";
@@ -391,15 +407,15 @@ public final class SettingsAnnotationProcessor extends AbstractAnnotationProcess
                     .append("(").append(key).append(", ").append(title).append(", ").append(ref).append(");\n");
         } else if ("I".equals(d)) {
             type = "IntSetting";
-            String lo = ranged ? String.valueOf((long) min) : "Integer.MIN_VALUE";
-            String hi = ranged ? String.valueOf((long) max) : "Integer.MAX_VALUE";
+            String lo = min == -Double.MAX_VALUE ? "Integer.MIN_VALUE" : String.valueOf((long) min);
+            String hi = max == Double.MAX_VALUE ? "Integer.MAX_VALUE" : String.valueOf((long) max);
             sb.append("            final ").append(S).append(type).append(" s = new ").append(S).append(type)
                     .append("(").append(key).append(", ").append(title).append(", ").append(ref).append(", ")
                     .append(lo).append(", ").append(hi).append(");\n");
         } else if ("D".equals(d)) {
             type = "DoubleSetting";
-            String lo = ranged ? String.valueOf(min) : "-Double.MAX_VALUE";
-            String hi = ranged ? String.valueOf(max) : "Double.MAX_VALUE";
+            String lo = min == -Double.MAX_VALUE ? "-Double.MAX_VALUE" : String.valueOf(min);
+            String hi = max == Double.MAX_VALUE ? "Double.MAX_VALUE" : String.valueOf(max);
             sb.append("            final ").append(S).append(type).append(" s = new ").append(S).append(type)
                     .append("(").append(key).append(", ").append(title).append(", ").append(ref).append(", ")
                     .append(lo).append(", ").append(hi).append(");\n");
@@ -446,8 +462,12 @@ public final class SettingsAnnotationProcessor extends AbstractAnnotationProcess
         sb.append("            });\n");
     }
 
-    private static double number(Object value) {
-        return value instanceof Number ? ((Number) value).doubleValue() : 0;
+    private static boolean wholeInt(double v) {
+        return v == Math.floor(v) && v >= Integer.MIN_VALUE && v <= Integer.MAX_VALUE;
+    }
+
+    private static double number(Object value, double absent) {
+        return value instanceof Number ? ((Number) value).doubleValue() : absent;
     }
 
     private static List<String> strings(Object value) {
@@ -468,7 +488,17 @@ public final class SettingsAnnotationProcessor extends AbstractAnnotationProcess
             char c = value.charAt(i);
             if (c == '"' || c == '\\') {
                 sb.append('\\').append(c);
-            } else if (c < 0x20 || c > 0x7e) {
+            } else if (c == '\n') {
+                sb.append("\\n");
+            } else if (c == '\r') {
+                sb.append("\\r");
+            } else if (c == '\t') {
+                sb.append("\\t");
+            } else if (c < 0x20 || c == 0x7f) {
+                // Octal, never a unicode escape: javac decodes those before it
+                // reads the literal, so a newline written that way ends the line.
+                sb.append(String.format("\\%03o", (int) c));
+            } else if (c > 0x7e) {
                 sb.append(String.format("\\u%04x", (int) c));
             } else {
                 sb.append(c);
