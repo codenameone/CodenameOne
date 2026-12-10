@@ -571,6 +571,67 @@ there. `dicts_strings` builds large dictionaries and strings, and shows the
 trade in miniature: under the budget it gives up about a tenth of its speed
 for more than a quarter less memory.
 
+==== The AWFY suite
+
+https://github.com/smarr/are-we-fast-yet[AWFY] is Stefan Marr's benchmark
+suite for comparing language runtimes, and Python implementers use its
+Python port. Its thirteen programs cover
+object allocation, method dispatch, collections, recursion, string handling
+and floating-point math. `scripts/python-bench/awfy/awfy.py` runs that port,
+fetched at a pinned commit and not edited. The one construct a
+closed-world build refuses, `run.py` looking a class up by name, is replaced
+by an override that names the same classes.
+
+The method follows Laurence Tratt's "Adapting CPython for yk" (2026):
+
+* AWFY's standard sizes, many in-process iterations per execution and many
+  separate process executions.
+* The figure is the whole process's wall clock, startup included.
+* The runtimes run interleaved, each round running every runtime once per
+  program, so background load lands on each of them alike.
+* Each figure is the ratio to CPython within a round, reported as the mean
+  with a bootstrapped 99% confidence interval. Lower is faster: 0.10 means a
+  tenth of CPython's time.
+* CPython and CPython's JIT are one binary (python-build-standalone 3.14,
+  built with PGO and LTO), run with and without `PYTHON_JIT=1`.
+
+The figures below are from a Linux arm64 container (12 CPUs) running CPython
+3.14.6, PyPy 3.11.11 and Codename One's native executable:
+
+[cols="2,1,1,1",options="header"]
+|===
+| Program | CPython's JIT | PyPy 3.11 | Codename One
+| Bounce | 1.80 | 0.03 | 0.04
+| CD | 1.28 | 0.16 | 0.12
+| DeltaBlue | 1.50 | 0.22 | 0.23
+| Json | 1.45 | 0.25 | 0.16
+| List | 1.86 | 0.37 | 0.17
+| Mandelbrot | 1.55 | 0.07 | 0.05
+| NBody | 2.10 | 0.09 | 0.02
+| Permute | 1.40 | 0.14 | 0.12
+| Queens | 1.33 | 0.13 | 0.06
+| Richards | 1.36 | 0.05 | 0.06
+| Sieve | 2.27 | 0.07 | 0.06
+| Storage | 1.10 | 0.25 | 0.25
+| Towers | 1.00 | 0.19 | 0.18
+| *Geometric mean* | *1.50* | *0.13* | *0.09*
+|===
+
+Codename One runs the suite in about a tenth of CPython's time, and its
+geometric mean is about 30% below PyPy's. It's faster than PyPy on nine
+programs, level on Storage, and a hair behind on Bounce, DeltaBlue and
+Richards. Bounce and Richards are tiny dispatch loops, which PyPy's JIT
+compiles well once it has warmed up. Codename One has no warm-up: its native code is compiled before the
+program starts, so the first iteration runs as fast as the last.
+
+The JIT in CPython 3.14 is experimental, and on this workload it doesn't beat
+CPython's interpreter on any program. It's in the table because
+it's the comparison people ask about.
+
+To run it yourself, `scripts/python-bench/container/awfy.sh` builds the native
+executable and runs the suite in the benchmark container; its arguments go to
+`awfy.py`, for example `--rounds 5`.
+
 ==== A Flask server
 
 The Flask sample above, under thirty seconds of `ab -c 8` after a warm-up. Every
