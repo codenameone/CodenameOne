@@ -273,10 +273,6 @@ public final class LocalStorageProvider implements StorageProvider {
     // reports one, else when it was opened here. The iOS and Mac ports answer 0 for every
     // file (their modification-date call is compiled out unless the app declares Apple's
     // file timestamp API reason), and 0 is January 1, 1970
-    private long recentTime(FileSystemStorage fs, String path) {
-        return recentTime(fs.getLastModified(path), openedAt.get(path), System.currentTimeMillis());
-    }
-
     static long recentTime(long modified, Long opened, long now) {
         if (modified > 0) {
             return modified;
@@ -348,7 +344,12 @@ public final class LocalStorageProvider implements StorageProvider {
             if (fs.exists(p)) {
                 String name = p.substring(lastSlash(p) + 1);
                 int dot = name.lastIndexOf('.');
-                FileEntry entry = new FileEntry(p, dot > 0 ? name.substring(0, dot) : name, recentTime(fs, p));
+                // the card says "Edited" only for a real modification time; a platform that
+                // reports none leaves the open time, which reads as "Opened"
+                long modified = fs.getLastModified(p);
+                Long at = openedAt.get(p);
+                FileEntry entry = new FileEntry(p, dot > 0 ? name.substring(0, dot) : name, Math.max(0, modified))
+                        .opened(modified > 0 ? 0 : recentTime(modified, at, System.currentTimeMillis()));
                 String ext = dot > 0 ? name.substring(dot + 1) : "";
                 describe(entry, p, ext);
                 out.add(entry.format(ext));
@@ -427,7 +428,7 @@ public final class LocalStorageProvider implements StorageProvider {
     static final class NewestFirst implements Comparator<FileEntry> {
         @Override
         public int compare(FileEntry a, FileEntry b) {
-            return Long.compare(b.getModified(), a.getModified());
+            return Long.compare(b.getSortTime(), a.getSortTime());
         }
     }
 }

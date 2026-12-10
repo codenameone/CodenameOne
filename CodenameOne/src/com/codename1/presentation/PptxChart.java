@@ -68,8 +68,8 @@ final class PptxChart {
                 x.raw("<c:varyColors val=\"1\"/>");
                 series(x, c, false, false, false);
                 x.raw("<c:firstSliceAng val=\"0\"/>");
-            x.raw(ChartElement.PIE.equals(k) ? "</c:pieChart>"
-                    : "<c:holeSize val=\"50\"/></c:doughnutChart>");
+                x.raw(ChartElement.PIE.equals(k) ? "</c:pieChart>"
+                        : "<c:holeSize val=\"50\"/></c:doughnutChart>");
             }
         } else if (d3 && ChartElement.LINE.equals(k)) {
             x.raw("<c:line3DChart>").raw(grouping(c, "standard")).raw("<c:varyColors val=\"0\"/>");

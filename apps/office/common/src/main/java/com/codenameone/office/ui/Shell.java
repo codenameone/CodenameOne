@@ -226,6 +226,27 @@ public final class Shell {
     }
 
     public static String ago(long time, long now) {
+        return ago("Edited", time, now);
+    }
+
+    /// How long ago something happened, as a file card says it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `verb`: what happened, `"Edited"` or `"Opened"`
+    ///
+    /// - `time`: when, milliseconds since the epoch
+    ///
+    /// - `now`: the current time
+    ///
+    /// #### Returns
+    ///
+    /// the phrase
+    public static String ago(String verb, long time, long now) {
+        return verb + agoPhrase(time, now).substring("Edited".length());
+    }
+
+    private static String agoPhrase(long time, long now) {
         long s = Math.max(0, (now - time) / 1000);
         if (s < 60) {
             return "Edited just now";

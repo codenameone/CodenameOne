@@ -3998,7 +3998,11 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getFileSize___java_lang_String(CN1_THR
 }
 
 JAVA_LONG com_codename1_impl_ios_IOSNative_getFileLastModified___java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT path) {
-#ifdef checkModificationDatePermission
+    // Apple's required-reason API list (the privacy manifest) covers iOS, iPadOS, tvOS,
+    // visionOS and watchOS, not macOS, so the Mac port reads the date unconditionally:
+    // compiled out, every file reads as modified at 0 and a file list cannot say when
+    // a document was really last changed
+#if defined(checkModificationDatePermission) || TARGET_OS_OSX
     POOL_BEGIN();
     NSString* ns = toNSString(CN1_THREAD_STATE_PASS_ARG path);
     if([ns hasPrefix:@"file:"]) {
