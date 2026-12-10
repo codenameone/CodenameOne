@@ -1233,6 +1233,12 @@ final class KeynoteReader {
             if (anchor != null) {
                 text = text.withAnchor(anchor);
             }
+            if (textShrinks(style, 0)) {
+                // Keynote's "Shrink text to fit", on by default in a theme's body placeholder:
+                // without it the text set at its full size and overflowed or wrapped where
+                // Keynote's own preview shows it smaller and on fewer lines
+                text = text.withAutofit(TextFrame.FIT_SHRINK);
+            }
             float[] cols = textColumns(style, 0);
             if (cols != null && cols[0] > 1) {
                 // Keynote keeps the gap as a fraction of the text's width, the box less its
@@ -1331,6 +1337,38 @@ final class KeynoteReader {
             }
         }
         return parent == style ? null : textAnchor(parent, depth + 1);
+    }
+
+    /// Whether a text box's or placeholder's text shrinks to fit it: field 1 of the
+    /// `TSWP.ShapeStylePropertiesArchive`, taken from the parent style when the style sets
+    /// none; false when no style in the chain says.
+    private boolean textShrinks(long style, int depth) throws IOException {
+        if (style < 0 || depth > 16 || typeOf(style) != T_TEXT_SHAPE_STYLE) {
+            return false;
+        }
+        Protobuf st = object(style, T_TEXT_SHAPE_STYLE);
+        if (st == null) {
+            return false;
+        }
+        long parent = -1;
+        while (st.next()) {
+            if (st.field() == 1 && st.wireType() == Protobuf.BYTES) {
+                Protobuf base = sub(st.message(), 1);
+                while (base != null && base.next()) {
+                    if (base.field() == 3 && base.wireType() == Protobuf.BYTES) {
+                        parent = ref(base);
+                    }
+                }
+            } else if (st.field() == 11 && st.wireType() == Protobuf.BYTES) {
+                Protobuf props = st.message();
+                while (props.next()) {
+                    if (props.field() == 1 && props.wireType() == Protobuf.VARINT) {
+                        return props.varint() != 0;
+                    }
+                }
+            }
+        }
+        return parent != style && textShrinks(parent, depth + 1);
     }
 
     /// The columns of a text box's or placeholder's text: field 4 of the

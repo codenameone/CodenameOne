@@ -74,12 +74,35 @@ public final class TextBoxLayout {
         DocumentLayout l = new DocumentLayout(frame.toDocument(width, height), measurer);
         float used = used(l, frame);
         if (TextFrame.FIT_SHRINK.equals(frame.autofit) && used > height && used > 0) {
-            for (int i = 0; i < 3 && used * shrink > height; i++) {
-                shrink = Math.max(0.25f, shrink * height / (used * shrink));
-                l = new DocumentLayout(frame.toDocument(width / shrink, height / shrink),
-                        measurer);
-                used = used(l, frame);
+            // Keynote and PowerPoint show the largest factor that fits, so it is searched for:
+            // text that wraps less as it narrows fits at more than the proportional guess
+            // the proportional guess is not even a floor in columns, where the overflow at full
+            // size is measured in narrow columns: step down until it fits
+            float high = 1;
+            float low = Math.max(0.25f, height / used);
+            DocumentLayout fit = new DocumentLayout(frame.toDocument(width / low, height / low), measurer);
+            float fitUsed = used(fit, frame);
+            while (fitUsed * low > height && low > 0.25f) {
+                high = low;
+                low = Math.max(0.25f, low * 0.8f);
+                fit = new DocumentLayout(frame.toDocument(width / low, height / low), measurer);
+                fitUsed = used(fit, frame);
             }
+            for (int i = 0; i < 7 && high - low > 0.005f; i++) {
+                float mid = (low + high) / 2;
+                DocumentLayout m = new DocumentLayout(frame.toDocument(width / mid, height / mid), measurer);
+                float u = used(m, frame);
+                if (u * mid <= height) {
+                    low = mid;
+                    fit = m;
+                    fitUsed = u;
+                } else {
+                    high = mid;
+                }
+            }
+            shrink = low;
+            l = fit;
+            used = fitUsed;
         }
         float u = used * shrink;
         float off = 0;

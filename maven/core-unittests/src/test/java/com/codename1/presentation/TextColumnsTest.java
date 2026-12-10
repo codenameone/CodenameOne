@@ -103,4 +103,17 @@ class TextColumnsTest extends UITestBase {
             assertEquals(18f, t.columnGap, 0.1f, f + " gap");
         }
     }
+
+    @Test
+    void twoColumnsShrinkOnlyAsFarAsTheyMustToFit() {
+        // eight 20pt lines in two columns of a 70pt box: four of them overflow. The overflow
+        // counts as running on below the box, so the proportional guess shrank the text to
+        // about half, where Keynote shrinks it only until the columns hold it; that is how
+        // the Debugging deck's Agenda lost its fifth line to a too-small, too-sparse layout
+        TextFrame two = eight().withColumns(2, 20).withAutofit(TextFrame.FIT_SHRINK);
+        TextBoxLayout l = TextBoxLayout.of(two, 400, 70, new PdfMeasurer());
+        assertTrue(l.usedHeight <= 70.5f, "the text fits: " + l.usedHeight + " at " + l.shrink);
+        assertTrue(l.usedHeight > 70 * 0.9f, "and fills the box, the largest that fits: "
+                + l.usedHeight + " at " + l.shrink);
+    }
 }
