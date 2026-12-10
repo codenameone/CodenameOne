@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.impl.office.ClipSource;
 import com.codename1.impl.office.ZipParts;
 import com.codename1.impl.xml.XmlScanner;
 import com.codename1.wordprocessing.Block;
@@ -101,6 +102,10 @@ final class PptxReader {
     }
 
     private final Map<String, byte[]> parts;
+    // the movies and sounds left in the file by a read from a path, by entry name
+    private final Map<String, ClipSource> media = new HashMap<String, ClipSource>();
+    // one picture per clip entry, so a clip several slides play is written once again
+    private final Map<String, Picture> streamed = new HashMap<String, Picture>();
     private final long[] budget = {XmlScanner.MAX_DOCUMENT};
     private final Map<String, Part> cache = new HashMap<String, Part>();
     private final Set<String> warnings = new LinkedHashSet<String>();
@@ -119,6 +124,19 @@ final class PptxReader {
 
     static Presentation read(InputStream in) throws IOException {
         return new PptxReader(ZipParts.read(in, KIND)).run();
+    }
+
+    // movies are stored as they are, so a package of them is as large as the movies; the zip
+    // budget still grows only with the package, at the ratio no bomb stays under
+    private static final long PACKAGE_CEILING = 3L * 1024 * 1024 * 1024 + 512L * 1024 * 1024;
+
+    /// Reads a package file, leaving its movies and sounds in the file: each is a streamed
+    /// picture read when it is played or saved.
+    static Presentation read(String path) throws IOException {
+        Map<String, ClipSource> media = new HashMap<String, ClipSource>();
+        PptxReader r = new PptxReader(ZipParts.readFile(path, KIND, ZipParts.MAX_TOTAL, PACKAGE_CEILING, media));
+        r.media.putAll(media);
+        return r.run();
     }
 
     void warn(String s) {
@@ -922,6 +940,16 @@ final class PptxReader {
             return null;
         }
         String target = c.part.target(rid);
+        ClipSource left = target == null ? null : media.get(target);
+        if (left != null) {
+            Picture p = streamed.get(target);
+            if (p == null) {
+                p = Picture.streamed(nextId('b'), left, PptxDrawing.mime(target), Math.max(1, at[2]),
+                        Math.max(1, at[3]));
+                streamed.put(target, p);
+            }
+            return p;
+        }
         byte[] bytes = target == null ? null : data(target);
         if (bytes == null || bytes.length == 0) {
             warn("A video or sound outside the file was read as its poster picture");

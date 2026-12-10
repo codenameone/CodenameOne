@@ -23,6 +23,7 @@
 package com.codename1.presentation;
 
 import com.codename1.impl.office.PackageCrypto;
+import com.codename1.wordprocessing.Picture;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -485,7 +486,8 @@ public final class Presentation {
 
     /// Reads a presentation from a file. A Keynote presentation, a `.key` file or a package
     /// directory, leaves its movies and sounds in the file and reads each only when it is
-    /// played or saved, so a deck of large clips opens without holding them in memory. The
+    /// played or saved, so a deck of large clips opens without holding them in memory; a
+    /// PPTX package leaves its movies and sounds in the file the same way. The
     /// file must therefore stay as it is while the presentation is open: playing or saving a
     /// clip whose file was moved or changed fails with an `IOException` naming it. Save over
     /// the original by writing elsewhere first and renaming. Every other format is read as
@@ -510,9 +512,106 @@ public final class Presentation {
         if (format == Format.KEY) {
             return KeynoteReader.read(path);
         }
+        if (format == Format.PPTX && isZip(path)) {
+            return PptxReader.read(path);
+        }
         InputStream in = com.codename1.io.FileSystemStorage.getInstance().openInputStream(path);
         try {
             return read(in, format);
+        } finally {
+            in.close();
+        }
+    }
+
+    /// Points every clip read from `path` at the file now there, after this presentation was
+    /// saved to a new file and that file renamed over `path`. The file is read again as
+    /// [#read(String, Format)] reads it, and the clips are paired in slide and element order,
+    /// which a save keeps, so playing and saving again work. Clips read from another file
+    /// are left alone.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file that was replaced
+    /// - `format`: the format it was written in
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the file cannot be read, or holds other clips than were written
+    public void reattach(String path, Format format) throws IOException {
+        List<Picture> mine = new ArrayList<Picture>();
+        streamedMedia(slides, mine);
+        boolean any = false;
+        for (Picture p : mine) {
+            any |= path.equals(p.streamFile());
+        }
+        if (!any) {
+            return;
+        }
+        List<Picture> fresh = new ArrayList<Picture>();
+        streamedMedia(read(path, format).slides, fresh);
+        if (fresh.size() != mine.size()) {
+            throw new IOException("The saved file " + path + " holds " + fresh.size() + " clips, not "
+                    + mine.size());
+        }
+        for (int i = 0; i < mine.size(); i++) {
+            if (path.equals(mine.get(i).streamFile())) {
+                mine.get(i).restreamFrom(fresh.get(i));
+            }
+        }
+    }
+
+    /// Whether a movie or sound of the presentation is left in the file it was read from,
+    /// so the file must stay as it is while the presentation is open.
+    ///
+    /// #### Returns
+    ///
+    /// true when a clip is streamed
+    public boolean hasStreamedClips() {
+        List<Picture> out = new ArrayList<Picture>();
+        streamedMedia(slides, out);
+        for (int i = 0; recording != null && i < recording.audioSegments(); i++) {
+            Picture a = recording.audio(i);
+            if (a != null && a.isStreamed()) {
+                return true;
+            }
+        }
+        return !out.isEmpty();
+    }
+
+    /// Whether the presentation carries a narration recorded over the show (Keynote's
+    /// "Record Slideshow"). No format this class writes keeps it.
+    ///
+    /// #### Returns
+    ///
+    /// true when there is a recording
+    public boolean hasRecording() {
+        return recording != null;
+    }
+
+    private static void streamedMedia(List<Slide> slides, List<Picture> out) {
+        for (Slide s : slides) {
+            streamedMedia(s.elements, out);
+        }
+    }
+
+    private static void streamedMedia(Iterable<SlideElement> elements, List<Picture> out) {
+        for (SlideElement e : elements) {
+            if (e instanceof PictureElement) {
+                Picture m = ((PictureElement) e).media;
+                if (m != null && m.isStreamed()) {
+                    out.add(m);
+                }
+            } else if (e instanceof GroupElement) {
+                streamedMedia(((GroupElement) e).children, out);
+            }
+        }
+    }
+
+    // a ZIP package, not an encrypted compound file, which only the stream reader opens
+    private static boolean isZip(String path) throws IOException {
+        InputStream in = com.codename1.io.FileSystemStorage.getInstance().openInputStream(path);
+        try {
+            return in.read() == 'P' && in.read() == 'K';
         } finally {
             in.close();
         }

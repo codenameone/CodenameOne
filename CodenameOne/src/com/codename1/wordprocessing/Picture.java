@@ -435,6 +435,27 @@ public final class Picture implements Block, Inline {
         return id;
     }
 
+    /// The file a streamed picture is read from, or null for one held in memory.
+    ///
+    /// #### Returns
+    ///
+    /// the path, or null
+    public String streamFile() {
+        return stream == null ? null : stream.file();
+    }
+
+    /// Reads this streamed picture from where `fresh` is read from, after a save replaced
+    /// its file. Nothing happens unless both are streamed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fresh`: the same clip as read from the replacing file
+    public void restreamFrom(Picture fresh) {
+        if (stream != null && fresh != null && fresh.stream != null) {
+            stream.moveTo(fresh.stream);
+        }
+    }
+
     /// The encoded image.
     ///
     /// #### Returns

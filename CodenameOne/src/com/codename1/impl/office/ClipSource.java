@@ -46,15 +46,15 @@ public final class ClipSource {
         ".aif", ".aiff", ".aifc", ".caf", ".avi", ".3gp", ".mpg", ".mpeg", ".aac", ".wma",
         ".wmv", ".ogg", ".oga", ".ogv", ".webm", ".flac", ".mkv"};
 
-    private final String file;
-    private final String name;
-    private final long offset;
-    private final int method;
-    private final long compressed;
-    private final long size;
-    private final long crc;
-    private final long fileLength;
-    private final long fileModified;
+    private String file;
+    private String name;
+    private long offset;
+    private int method;
+    private long compressed;
+    private long size;
+    private long crc;
+    private long fileLength;
+    private long fileModified;
 
     @SuppressWarnings("PMD.ExcessiveParameterList")
     ClipSource(String file, String name, long offset, int method, long compressed, long size,
@@ -68,6 +68,34 @@ public final class ClipSource {
         this.crc = crc;
         this.fileLength = fileLength;
         this.fileModified = fileModified;
+    }
+
+    /// Points this source at where the same clip now is, after a save replaced the file it
+    /// was read from. Every picture sharing this source, in the presentation and in its undo
+    /// history, then reads the clip from its new place.
+    ///
+    /// #### Parameters
+    ///
+    /// - `other`: the clip as read from the replacing file
+    public void moveTo(ClipSource other) {
+        file = other.file;
+        name = other.name;
+        offset = other.offset;
+        method = other.method;
+        compressed = other.compressed;
+        size = other.size;
+        crc = other.crc;
+        fileLength = other.fileLength;
+        fileModified = other.fileModified;
+    }
+
+    /// The file the clip is read from.
+    ///
+    /// #### Returns
+    ///
+    /// the path, as `FileSystemStorage` names it
+    public String file() {
+        return file;
     }
 
     /// A file of a package directory, read whole when it is played or saved.
