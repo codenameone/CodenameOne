@@ -77,7 +77,9 @@ public final class FileInfo {
         info.kind = editor.getKind();
         info.add(NAME, file.getTitle());
         info.add(KIND, editor.getKind().getLabel());
-        info.add(WHERE, path != null ? path : location);
+        // a path as the Finder writes it: "/Users/...", not the "file://" URL storage keeps
+        info.add(WHERE, path == null ? location
+                : path.startsWith("file://") ? path.substring("file://".length()) : path);
         long size = -1;
         long modified = 0;
         if (path != null) {

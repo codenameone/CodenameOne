@@ -245,8 +245,8 @@ public final class SaveTarget {
                 throw new IOException("choose a name and format with Save");
             }
             String[] options = formats(kind);
-            String name = Ask.value("Save as", "This ." + ext + " file cannot be saved in its own format. New name",
-                    title);
+            String name = Ask.value("Save as", "This ." + ext + " file cannot be saved in its own format. "
+                    + "Choose a name, then a format to save it in.", "Name", title, "Continue");
             if (name == null) {
                 throw new IOException("Not saved");
             }

@@ -89,6 +89,15 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     private static final int AUTOSAVE_DELAY = 1500;
     // the file open in an editor, written before the app goes to the background
     private OpenDoc openDoc;
+
+    /// Where File > Export To asks for a place to write the export: the platform's save
+    /// dialog. A journey test answers it in place of the native dialog the simulator would open.
+    interface SaveDialogs {
+        void show(com.codename1.io.filechooser.SaveFileRequest req,
+                com.codename1.util.SuccessCallback<com.codename1.io.filechooser.FileDialogResult> done);
+    }
+
+    static SaveDialogs saveDialogs = (req, done) -> Display.getInstance().showSaveDialog(req, done);
     private final List<com.codename1.ai.Tool> tools = EditorTools.create(current, this::openPath);
 
     // the tools above, as the desktop MCP server offers them
@@ -980,7 +989,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         /// the document is unchanged since the last version.
         void autoVersion(String name, String kind) {
             DocumentView page = documentView();
-            if (page == null) {
+            // a Word or ODF file opened from the disk holds no versions: one kept automatically
+            // made every Save ask whether to drop "saved versions", and an export mark the
+            // untouched file Edited
+            if (page == null || target != null) {
                 return;
             }
             java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
@@ -1240,7 +1252,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     .content((result, out) -> out.write(data));
             req.title("Download as ." + ext);
             req.addFilter(new com.codename1.io.filechooser.FileTypeFilter("." + ext).extensions(ext));
-            Display.getInstance().showSaveDialog(req, result -> {
+            saveDialogs.show(req, result -> {
                 if (result != null && result.getError() != null) {
                     Dialog.show("Cannot export", String.valueOf(result.getError().getMessage()), "OK", null);
                 }

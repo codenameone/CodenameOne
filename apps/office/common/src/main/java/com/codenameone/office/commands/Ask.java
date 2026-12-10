@@ -115,6 +115,37 @@ public final class Ask {
         return t.length() == 0 ? null : t;
     }
 
+    /// Asks for a value under a sentence saying why it is asked. The field's hint is gone
+    /// once the field holds a value, so an explanation given as the hint was never read.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the question
+    /// - `message`: why it is asked, shown over the field
+    /// - `hint`: the field's hint
+    /// - `initial`: the value to start from
+    /// - `primary`: the button that answers, named for what it does
+    ///
+    /// #### Returns
+    ///
+    /// the value, trimmed, or null when cancelled or empty
+    public static String value(String title, String message, String hint, String initial, String primary) {
+        if (answers != null) {
+            return answers.value(title);
+        }
+        TextField f = new TextField(initial == null ? "" : initial, hint, 20, TextField.ANY);
+        Container body = new Container(new com.codename1.ui.layouts.BoxLayout(com.codename1.ui.layouts.BoxLayout.Y_AXIS));
+        com.codename1.components.SpanLabel why = new com.codename1.components.SpanLabel(message);
+        why.setTextUIID("DialogBody");
+        body.add(why);
+        body.add(f);
+        if (!prompt(title, body, primary, "Cancel", f)) {
+            return null;
+        }
+        String t = f.getText().trim();
+        return t.length() == 0 ? null : t;
+    }
+
     /// Asks for a password in a masked field. Unlike `value` the answer is not trimmed:
     /// spaces are part of a password.
     ///
