@@ -1850,19 +1850,22 @@ final class KeynoteReader {
             int f = st.field();
             if (f == 11 && st.wireType() == Protobuf.VARINT) {
                 long v = st.varint();
-                if (types++ == level) {
+                if (types == level) {
                     out[0] = Integer.valueOf((int) v);
                 }
+                types++;
             } else if (f == 16 && st.wireType() == Protobuf.BYTES) {
                 String v = st.string();
-                if (labels++ == level) {
+                if (labels == level) {
                     out[1] = v;
                 }
+                labels++;
             } else if (f == 13 && st.wireType() == Protobuf.FIXED32) {
                 float v = st.float32();
-                if (indents++ == level && v >= 0 && v < 2000) {
+                if (indents == level && v >= 0 && v < 2000) {
                     out[2] = Float.valueOf(v);
                 }
+                indents++;
             }
         }
     }

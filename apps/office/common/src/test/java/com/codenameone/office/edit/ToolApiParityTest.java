@@ -66,6 +66,8 @@ public class ToolApiParityTest {
         CLIENT_ONLY.put("sheet_write", "writes a cell through the editor's model, undoably");
         CLIENT_ONLY.put("createSheetApp", "builds an app view over the open sheet's model");
         CLIENT_ONLY.put("deck_add_slide", "edits the open presentation's model");
+        CLIENT_ONLY.put("deck_present", "opens a show on the screen of the app it runs in");
+        CLIENT_ONLY.put("deck_show_state", "reads the show on the screen of the app it runs in");
         String macros = "reads the macro parts of a file opened on the device; macros are never "
                 + "run or parsed on the server";
         CLIENT_ONLY.put("listLegacyMacros", macros);
