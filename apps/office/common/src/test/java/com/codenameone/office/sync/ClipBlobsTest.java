@@ -57,7 +57,7 @@ public class ClipBlobsTest {
         'T', 120, (byte) 0x9c, 99, 0, 1, 0, 0, 5, 0, 1, 13, 10, 45, (byte) 0xb4, 0, 0, 0, 0, 'I', 'E', 'N', 'D',
         (byte) 0xae, 'B', 96, (byte) 0x82};
 
-    static byte[] clip() {
+    public static byte[] clip() {
         byte[] b = new byte[600000];
         b[3] = 24;
         b[4] = 'f';
@@ -120,7 +120,7 @@ public class ClipBlobsTest {
         }
     }
 
-    static Presentation streamedDeck(String name) throws Exception {
+    public static Presentation streamedDeck(String name) throws Exception {
         FileSystemStorage fs = FileSystemStorage.getInstance();
         List<SlideElement> els = new ArrayList<SlideElement>();
         els.add(new PictureElement("p1", new Picture("i1", PNG, "image/png", 160, 90, null), 100, 100, 320, 180)
@@ -136,7 +136,7 @@ public class ClipBlobsTest {
         return Presentation.read(path, Presentation.Format.PPTX);
     }
 
-    static Picture onlyClip(Presentation p) {
+    public static Picture onlyClip(Presentation p) {
         for (Slide s : p.getSlides()) {
             for (SlideElement e : s.elements) {
                 if (e instanceof PictureElement && ((PictureElement) e).media != null) {
