@@ -331,6 +331,9 @@ struct CN1ThreadData {
     pthread_cond_t __codenameOneCondition;
     JAVA_LONG ownerThread;
     int counter;
+    /* Bumped by notify/notifyAll: how a virtual thread napping in Object.wait,
+     * which is not on the condition variable, learns it was notified. */
+    int notifySeq;
 };
 
 struct clazz {

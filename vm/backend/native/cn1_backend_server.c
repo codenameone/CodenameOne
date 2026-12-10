@@ -1272,13 +1272,14 @@ extern JAVA_VOID com_codename1_backend_HttpServer_serveVirtual___int(CODENAME_ON
 /*
  * Object.wait's nap on a virtual thread (see cn1VirtualThreadNapHook): the same
  * HttpServer.napUntil that BlockingWait and the connection pool nap through, so
- * every nap goes through one scheduler table. Installed at load: a virtual thread
+ * every nap goes through one scheduler table, behind napUntilQuietly so nothing
+ * can throw while the wait's monitor is released. Installed at load: a virtual thread
  * only ever exists on a host this server runs, so the hook is only reached there.
  */
-extern JAVA_VOID com_codename1_backend_HttpServer_napUntil___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG untilMillis);
+extern JAVA_VOID com_codename1_backend_HttpServer_napUntilQuietly___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG untilMillis);
 
 static void cn1BackendWaitNap(void* threadState, long long untilMillis) {
-    com_codename1_backend_HttpServer_napUntil___long((struct ThreadLocalData*)threadState, (JAVA_LONG)untilMillis);
+    com_codename1_backend_HttpServer_napUntilQuietly___long((struct ThreadLocalData*)threadState, (JAVA_LONG)untilMillis);
 }
 
 __attribute__((constructor)) static void cn1BackendInstallWaitNap(void) {

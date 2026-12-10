@@ -357,6 +357,14 @@ public final class TaskExecutor {
                 async.abandon("dropped when the server stopped before it "
                         + "could start");
             }
+            Object inner = queued instanceof Counted ? ((Counted) queued).task : queued;
+            if (inner instanceof Tasks.Abandonable) {
+                try {
+                    ((Tasks.Abandonable) inner).abandoned();
+                } catch (Throwable err) {
+                    System.err.println("Task " + inner + " failed while being abandoned: " + err);
+                }
+            }
         }
         queue.clear();
         if (workers != null) {
@@ -409,6 +417,13 @@ public final class TaskExecutor {
         AsyncTask async = asyncOf(inner);
         if (async != null) {
             async.abandon("abandoned when the server stopped before it finished");
+        }
+        if (inner instanceof Tasks.Abandonable) {
+            try {
+                ((Tasks.Abandonable) inner).abandoned();
+            } catch (Throwable err) {
+                System.err.println("Task " + inner + " failed while being abandoned: " + err);
+            }
         }
     }
 

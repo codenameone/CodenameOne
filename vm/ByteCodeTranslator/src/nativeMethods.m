@@ -4029,6 +4029,14 @@ JAVA_VOID monitorExitBlock(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
     monitorExit(threadStateData, obj);
 }
 
+#ifdef CN1_VIRTUAL_THREADS
+static JAVA_LONG cn1WaitNowMillis(void) {
+    struct timeval now;
+    gettimeofday(&now, NULL);
+    return (JAVA_LONG)now.tv_sec * 1000 + now.tv_usec / 1000;
+}
+#endif
+
 JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj, JAVA_LONG timeout, JAVA_INT nanos) {
     //printf("Waiting on mutex %i with timeout %i started", (int)obj->__codenameOneMutex, (int)timeout);
 #ifdef CN1_VIRTUAL_THREADS
@@ -4051,38 +4059,63 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
                 && napData->counter > 0 && *held == napData->counter
                 && !__atomic_load_n(&threadStateData->interrupted, __ATOMIC_SEQ_CST)) {
             int reentries = napData->counter;
-            /* 1 ms, doubling to 20 while the same monitor keeps being waited on
-             * (the caller's loop), as BlockingWait naps: a notify is seen at most
-             * one nap late, and an idle waiter costs 50 looks a second. */
+            /* Read holding the monitor; notify bumps it holding the monitor too,
+             * so a notify after this line is never missed. */
+            int seq = __atomic_load_n(&napData->notifySeq, __ATOMIC_SEQ_CST);
+            JAVA_LONG nowMillis = cn1WaitNowMillis();
+            /* The whole timeout, not one nap: a caller that waits ONCE and reads
+             * any return as "timed out" (Condition.await(timeout) does) must not
+             * time out after a millisecond. 0 = until notified. */
+            JAVA_LONG deadline = 0;
+            if(timeout > 0 || nanos > 0) {
+                deadline = nowMillis + timeout + (nanos > 0 ? 1 : 0);
+                if(deadline < nowMillis) {
+                    deadline = 0x7fffffffffffffffLL;
+                }
+            }
+            /* 1 ms doubling to 20, kept while the same monitor is waited on again
+             * (the caller's loop): a notify is seen at most one nap late. */
             if(*napObject != (void*)obj) {
                 *napObject = (void*)obj;
                 *nap = 1;
             }
-            JAVA_LONG step = *nap;
-            if(timeout > 0 || nanos > 0) {
-                JAVA_LONG asked = timeout + (nanos > 0 ? 1 : 0);
-                if(asked < step) {
-                    step = asked;
-                }
-            }
-            *nap = *nap >= 10 ? 20 : *nap * 2;
             /* Release it exactly as monitorExit would, all reentries at once. The
-             * mutex is the host's pthread's, and a virtual thread never changes
-             * host, so the same OS thread unlocks it now and locks it again below. */
+             * mutex is the host pthread's, and a virtual thread never changes
+             * host, so the same OS thread unlocks it here and locks it below. */
             napData->ownerThread = 0;
             napData->counter = 0;
             *held -= reentries;
             pthread_mutex_unlock(&napData->__codenameOneMutex);
-            struct timeval napNow;
-            gettimeofday(&napNow, NULL);
-            JAVA_LONG nowMillis = (JAVA_LONG)napNow.tv_sec * 1000 + napNow.tv_usec / 1000;
-            /* HttpServer.napUntil: records the deadline and yields. It throws
-             * nothing but OutOfMemoryError from boxing the deadline; that would
-             * leave this monitor released under the caller's monitorExit, the
-             * same as any OOM inside a synchronized block's bookkeeping. */
-            cn1VirtualThreadNapHook(threadStateData, nowMillis + step);
-            for(int iter = 0 ; iter < reentries ; iter++) {
-                monitorEnter(threadStateData, obj);
+            while(1) {
+                JAVA_LONG step = *nap;
+                if(deadline != 0) {
+                    JAVA_LONG left = deadline - cn1WaitNowMillis();
+                    if(left <= 0) {
+                        break;
+                    }
+                    if(left < step) {
+                        step = left;
+                    }
+                }
+                /* HttpServer.napUntilQuietly: never throws, so the monitor below
+                 * is always taken back before this returns. */
+                cn1VirtualThreadNapHook(threadStateData, cn1WaitNowMillis() + step);
+                *nap = *nap >= 10 ? 20 : *nap * 2;
+                if(__atomic_load_n(&napData->notifySeq, __ATOMIC_SEQ_CST) != seq
+                        || __atomic_load_n(&threadStateData->interrupted, __ATOMIC_SEQ_CST)) {
+                    break;
+                }
+            }
+            /* Taken back without blocking the host: a holder on ANOTHER host
+             * would otherwise stall every virtual thread on this one. */
+            while(pthread_mutex_trylock(&napData->__codenameOneMutex) != 0) {
+                cn1VirtualThreadNapHook(threadStateData, cn1WaitNowMillis() + 1);
+            }
+            napData->ownerThread = CN1_MONITOR_SELF();
+            napData->counter = reentries;
+            held = cn1VirtualThreadMonitorCount;
+            if(held != 0) {
+                *held += reentries;
             }
             if(__atomic_load_n(&threadStateData->interrupted, __ATOMIC_SEQ_CST)) {
                 threadStateData->interrupted = JAVA_FALSE;
@@ -4192,12 +4225,16 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
 
 JAVA_VOID java_lang_Object_notify__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
     //printf("Notifying mutex %i", (int)obj->__codenameOneMutex);
-    pthread_cond_signal(&((struct CN1ThreadData*)cn1MonitorDataGet(obj))->__codenameOneCondition);
+    struct CN1ThreadData* data = (struct CN1ThreadData*)cn1MonitorDataGet(obj);
+    __atomic_add_fetch(&data->notifySeq, 1, __ATOMIC_SEQ_CST);
+    pthread_cond_signal(&data->__codenameOneCondition);
 }
 
 JAVA_VOID java_lang_Object_notifyAll__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
     //printf("Notifying all mutex threads %i", (int)obj->__codenameOneMutex);
-    pthread_cond_broadcast(&((struct CN1ThreadData*)cn1MonitorDataGet(obj))->__codenameOneCondition);
+    struct CN1ThreadData* data = (struct CN1ThreadData*)cn1MonitorDataGet(obj);
+    __atomic_add_fetch(&data->notifySeq, 1, __ATOMIC_SEQ_CST);
+    pthread_cond_broadcast(&data->__codenameOneCondition);
 }
 
 JAVA_VOID java_lang_Thread_setPriorityImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT t, JAVA_INT p) {

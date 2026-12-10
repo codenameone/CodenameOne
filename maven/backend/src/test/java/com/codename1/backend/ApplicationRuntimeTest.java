@@ -1566,6 +1566,43 @@ class ApplicationRuntimeTest {
     }
 
     @Test
+    @DisplayName("a dropped Tasks.Abandonable is told it will never run")
+    void droppedAbandonableIsTold() throws Exception {
+        Tasks.Registry registry = Tasks.open(null);
+        TaskExecutor one = new TaskExecutor("one", false, 1, registry);
+        final CountDownLatch release = new CountDownLatch(1);
+        final CountDownLatch started = new CountDownLatch(1);
+        final AtomicInteger ran = new AtomicInteger();
+        final AtomicInteger abandoned = new AtomicInteger();
+        one.execute(new Runnable() {
+            public void run() {
+                started.countDown();
+                try {
+                    release.await();
+                } catch (InterruptedException err) {
+                    // the shutdown interrupts it; fine
+                }
+            }
+        });
+        assertTrue(started.await(5, TimeUnit.SECONDS));
+        one.execute(new Tasks.Abandonable() {
+            public void run() {
+                ran.incrementAndGet();
+            }
+
+            public void abandoned() {
+                abandoned.incrementAndGet();
+            }
+        });
+        one.shutdown(50);
+        release.countDown();
+        assertEquals(1, one.getDroppedCount());
+        assertEquals(1, abandoned.get(), "an executor counting its tasks would wait for it forever");
+        assertEquals(0, ran.get());
+        Tasks.shutdown(registry, 0);
+    }
+
+    @Test
     @DisplayName("a session is created on demand, found again by its cookie, and invalidated")
     void sessions() throws Exception {
         int port = freePort();

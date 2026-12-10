@@ -166,15 +166,18 @@ public final class WebClient {
     }
 
     /// How many requests and exchanges this client runs at once; later ones wait
-    /// (a virtual thread parks) for one to end, up to the connect timeout plus the
-    /// read (or request) timeout, then fail with an IOException.
+    /// (a virtual thread naps) for one to end, up to the connect timeout plus the
+    /// read (or request) timeout -- at least 30 s -- then fail with an IOException.
     /// Default 8, the connections the client keeps; 0 for no limit.
     ///
     /// Without a limit every concurrent request beyond the pool opened a TCP and
-    /// TLS connection of its own: a burst of 100 pushes to one APNs key made 100
-    /// connections and 100 TLS contexts at once, where Spring's client multiplexes
-    /// them over one -- and the storm of OpenSSL context setups wedged every host
-    /// thread in OpenSSL's random-generator lock.
+    /// TLS connection of its own: a burst of 100 pushes to one APNs key made 130
+    /// connections, where Spring's client multiplexes them over one.
+    ///
+    /// The limit counts OPEN exchanges, so code that holds `max` of them open on
+    /// one client and then makes another request on the same client waits for
+    /// itself and fails after the wait. A fan-out that nests requests deeper than
+    /// the limit needs its own client, or a higher limit.
     public synchronized WebClient setMaxConcurrentRequests(int max) {
         checkUnused();
         if (max < 0) {
@@ -223,6 +226,9 @@ public final class WebClient {
             got = s.tryAcquire(waitMillis, java.util.concurrent.TimeUnit.MILLISECONDS);
         } catch (InterruptedException err) {
             Thread.currentThread().interrupt();
+            exchangeEnded(null);
+            throw new java.io.InterruptedIOException("Interrupted while waiting for one of this "
+                    + "client's request slots");
         }
         if (!got) {
             exchangeEnded(null);

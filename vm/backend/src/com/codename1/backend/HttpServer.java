@@ -4177,6 +4177,20 @@ public final class HttpServer {
         VirtualThread.yieldNow();
     }
 
+    /// [#napUntil] for Object.wait's nap on a virtual thread, reached from native
+    /// code only (which also keeps it from being dead-code eliminated). It must
+    /// not throw: the wait has released its monitor and takes it back after this
+    /// returns, and an exception escaping here would leave the caller's
+    /// synchronized block exiting a monitor it no longer owns. A failed nap is a
+    /// plain yield instead -- the wait looks again sooner, nothing else changes.
+    static void napUntilQuietly(long untilMillis) {
+        try {
+            napUntil(untilMillis);
+        } catch (Throwable err) {
+            VirtualThread.yieldNow();
+        }
+    }
+
     /// Puts a virtual thread that yielded back on the ring -- or, when it asked
     /// to nap and the time is still ahead, on this host's nap table instead.
     private void ringOrNap(VtHost me, long handle) {
