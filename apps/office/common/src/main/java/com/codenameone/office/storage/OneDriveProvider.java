@@ -131,6 +131,161 @@ public final class OneDriveProvider extends CloudProvider {
         return id;
     }
 
+    /// Saves a file written to a temporary file on this device through a Graph upload
+    /// session: ranged PUTs of [#chunk()] bytes, so the file is never held whole. A
+    /// fragment that fails is sent again from the first range the session still expects.
+    /// The `If-Match` of [#saveAs(String, String, byte[])] guards the session, and a
+    /// changed title renames the item after the upload.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the item, or null for a new one
+    /// - `name`: its name
+    /// - `temp`: the file to upload
+    ///
+    /// #### Returns
+    ///
+    /// the item's id
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the upload fails
+    @Override
+    public String saveAsFile(String id, String name, String temp) throws IOException {
+        long total = fileSize(temp);
+        if (total == 0) {
+            // an upload session cannot carry an empty file
+            return saveAs(id, name, new byte[0]);
+        }
+        String safe = safeName(name);
+        byte[] started;
+        if (id == null) {
+            started = call("POST", DRIVE + "/special/approot:/" + enc(safe) + ":/createUploadSession",
+                    "application/json", ("{\"item\":{\"@microsoft.graph.conflictBehavior\":\"rename\"}}")
+                            .getBytes("UTF-8"));
+        } else {
+            started = call("POST", item(id) + "/createUploadSession", "application/json",
+                    "{}".getBytes("UTF-8"), ifMatch(id));
+        }
+        String url = str(json(started), "uploadUrl");
+        if (url == null) {
+            throw new IOException("OneDrive started no upload session for " + name);
+        }
+        java.util.Map<String, Object> done = json(upload(url, temp, total));
+        String got = str(done, "id");
+        if (id == null) {
+            if (got == null) {
+                throw new IOException("OneDrive returned no item id");
+            }
+            names.put(got, safe);
+            setRevision(got, str(done, "eTag"));
+            return got;
+        }
+        setRevision(id, str(done, "eTag"));
+        if (!safe.equals(names.get(id))) {
+            byte[] renamed = call("PATCH", item(id), "application/json",
+                    ("{\"name\":\"" + GoogleDriveProvider.jsonText(safe) + "\"}").getBytes("UTF-8"));
+            names.put(id, safe);
+            setRevision(id, str(json(renamed), "eTag"));
+        }
+        return id;
+    }
+
+    // sends the file to an upload session's pre-authenticated URL, which takes no token
+    private byte[] upload(String url, String temp, long total) throws IOException {
+        byte[] buf = new byte[(int) Math.min(chunk(), total)];
+        long at = 0;
+        long inAt = 0;
+        int failures = 0;
+        java.io.InputStream in = openAt(temp, 0);
+        try {
+            while (true) {
+                if (inAt != at) {
+                    in.close();
+                    in = openAt(temp, at);
+                    inAt = at;
+                }
+                int n = fill(in, buf, (int) Math.min(buf.length, total - at));
+                inAt += n;
+                if (n <= 0) {
+                    throw new IOException("The file " + temp + " ended at " + at + " of " + total);
+                }
+                java.util.Map<String, String> h = new java.util.LinkedHashMap<String, String>();
+                h.put("Content-Range", "bytes " + at + "-" + (at + n - 1) + "/" + total);
+                Http.Reply r;
+                try {
+                    r = raw("PUT", url, h, piece(buf, n), false);
+                } catch (IOException e) {
+                    r = null;
+                }
+                if (r != null && (r.getStatus() == 200 || r.getStatus() == 201)) {
+                    return r.getBody();
+                }
+                if (r != null && r.getStatus() == 202) {
+                    failures = 0;
+                    at = expected(r.getBody(), at + n);
+                    continue;
+                }
+                if (r != null && (r.getStatus() == 404 || r.getStatus() == 412)) {
+                    if (r.getStatus() == 412) {
+                        throw new RevisionConflictException("OneDrive refused the upload: the file changed");
+                    }
+                    throw new CloudException(404, "OneDrive dropped the upload session");
+                }
+                failures++;
+                if (failures > RETRIES) {
+                    throw new IOException("OneDrive kept failing the upload at byte " + at);
+                }
+                Http.Reply s;
+                try {
+                    s = raw("GET", url, null, null, false);
+                } catch (IOException e) {
+                    continue;
+                }
+                if (s.ok()) {
+                    at = expected(s.getBody(), at);
+                } else if (s.getStatus() == 404) {
+                    throw new CloudException(404, "OneDrive dropped the upload session");
+                }
+            }
+        } finally {
+            in.close();
+        }
+    }
+
+    // the start of the first of the session's "nextExpectedRanges", e.g. ["26214400-"]
+    private static long expected(byte[] reply, long fallback) throws IOException {
+        List<Object> l = list(json(reply), "nextExpectedRanges");
+        if (l.isEmpty()) {
+            return fallback;
+        }
+        String r = String.valueOf(l.get(0));
+        int dash = r.indexOf('-');
+        try {
+            return Long.parseLong(dash < 0 ? r.trim() : r.substring(0, dash).trim());
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    @Override
+    public String loadToFile(String id, String ext) throws IOException {
+        java.util.Map<String, Object> meta = json(call("GET", item(id)
+                + "?$select=id,eTag,@microsoft.graph.downloadUrl", null, null));
+        String etag = str(meta, "eTag");
+        String url = str(meta, "@microsoft.graph.downloadUrl");
+        String target = cacheFile(id, etag, ext);
+        if (!com.codename1.io.FileSystemStorage.getInstance().exists(target)) {
+            if (url == null) {
+                download(item(id) + "/content", true, target);
+            } else {
+                download(url, false, target);
+            }
+        }
+        setRevision(id, etag);
+        return target;
+    }
+
     /// A folder (by item id) as a relay for encrypted shared editing.
     ///
     /// #### Parameters

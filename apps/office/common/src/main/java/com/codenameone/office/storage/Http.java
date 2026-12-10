@@ -62,9 +62,42 @@ public interface Http {
         ///
         /// - `status`: the HTTP status
         /// - `body`: the body, never null
+        private final Map<String, String> headers;
+
         public Reply(int status, byte[] body) {
+            this(status, body, null);
+        }
+
+        /// A reply with the response headers a resumable upload reads: `Location`, the
+        /// session a Drive upload continues at, and `Range`, what it already holds.
+        ///
+        /// #### Parameters
+        ///
+        /// - `status`: the HTTP status
+        /// - `body`: the body, or null
+        /// - `headers`: the headers by name, or null
+        public Reply(int status, byte[] body, Map<String, String> headers) {
             this.status = status;
             this.body = body == null ? new byte[0] : body;
+            this.headers = headers == null ? new LinkedHashMap<String, String>() : headers;
+        }
+
+        /// A response header, its name compared without case.
+        ///
+        /// #### Parameters
+        ///
+        /// - `name`: the header
+        ///
+        /// #### Returns
+        ///
+        /// its value, or null
+        public String header(String name) {
+            for (Map.Entry<String, String> e : headers.entrySet()) {
+                if (e.getKey().equalsIgnoreCase(name)) {
+                    return e.getValue();
+                }
+            }
+            return null;
         }
 
         /// The HTTP status.
@@ -97,7 +130,11 @@ public interface Http {
 
     /// A request whose body is a fixed byte array.
     final class BodyRequest extends ConnectionRequest {
+        // the headers an upload or a download reads back; a 308 is not a redirect to
+        // ConnectionRequest, so a Drive upload's "resume incomplete" reaches here
+        private static final String[] KEPT = {"Location", "Range", "ETag", "Content-Range"};
         private final byte[] body;
+        private final Map<String, String> headers = new LinkedHashMap<String, String>();
 
         BodyRequest(byte[] body) {
             this.body = body;
@@ -109,6 +146,25 @@ public interface Http {
                 os.write(body);
             }
         }
+
+        @Override
+        protected void readHeaders(Object connection) throws IOException {
+            keep(connection);
+        }
+
+        @Override
+        protected void readErrorCodeHeaders(Object connection) throws IOException {
+            keep(connection);
+        }
+
+        private void keep(Object connection) throws IOException {
+            for (String k : KEPT) {
+                String v = getHeader(connection, k);
+                if (v != null) {
+                    headers.put(k, v);
+                }
+            }
+        }
     }
 
     /// The real network, through Codename One's `NetworkManager`. Blocks the calling
@@ -118,7 +174,7 @@ public interface Http {
         public Reply send(String method, String url, Map<String, String> headers, final byte[] body)
                 throws IOException {
             final Map<String, String> h = new LinkedHashMap<String, String>(headers);
-            ConnectionRequest r = new BodyRequest(body);
+            BodyRequest r = new BodyRequest(body);
             r.setUrl(url);
             r.setHttpMethod(method);
             r.setPost(body != null);
@@ -133,7 +189,7 @@ public interface Http {
             if (code <= 0) {
                 throw new IOException("No response from " + url);
             }
-            return new Reply(code, r.getResponseData());
+            return new Reply(code, r.getResponseData(), r.headers);
         }
     }
 }

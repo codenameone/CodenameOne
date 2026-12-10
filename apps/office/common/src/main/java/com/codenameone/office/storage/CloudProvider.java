@@ -129,6 +129,242 @@ public abstract class CloudProvider implements StorageProvider {
         return r.getBody();
     }
 
+    /// The size of one piece of a streamed upload or download: 10 MiB, a multiple of both
+    /// the 256 KiB Drive asks of a resumable upload's chunks and the 320 KiB Graph asks of
+    /// an upload session's fragments. No request body or reply is ever larger, however big
+    /// the file.
+    public static final int CHUNK = 10 * 1024 * 1024;
+
+    /// How many times one piece is retried, after asking the service how much it holds,
+    /// before the transfer gives up.
+    static final int RETRIES = 4;
+
+    private int chunk = CHUNK;
+
+    /// Sets the piece size; tests use a small one. It must stay a multiple of 320 KiB in
+    /// use, and of 256 KiB for Drive.
+    ///
+    /// #### Parameters
+    ///
+    /// - `bytes`: the size
+    void setChunk(int bytes) {
+        chunk = bytes;
+    }
+
+    /// The piece size a streamed transfer uses.
+    ///
+    /// #### Returns
+    ///
+    /// the size in bytes
+    protected int chunk() {
+        return chunk;
+    }
+
+    /// Sends one request and returns whatever came back, any status: what a resumable
+    /// transfer needs, since a 308 or a 202 is progress and a 5xx is a piece to retry.
+    ///
+    /// #### Parameters
+    ///
+    /// - `method`: the HTTP method
+    /// - `url`: the URL
+    /// - `headers`: the headers, or null
+    /// - `body`: the body, or null
+    /// - `auth`: false for a pre-authenticated URL (a Graph upload or download URL), which
+    ///   refuses a bearer token
+    ///
+    /// #### Returns
+    ///
+    /// the reply
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when nothing answered, or no one is signed in
+    protected Http.Reply raw(String method, String url, Map<String, String> headers, byte[] body, boolean auth)
+            throws IOException {
+        Map<String, String> h = new LinkedHashMap<String, String>();
+        if (auth) {
+            String t = tokens.token();
+            if (t == null) {
+                throw new IOException("Not signed in to " + getName());
+            }
+            h.put("Authorization", "Bearer " + t);
+        }
+        if (headers != null) {
+            h.putAll(headers);
+        }
+        return http.send(method, url, h, body);
+    }
+
+    /// The size of a file on this device.
+    protected static long fileSize(String path) {
+        return com.codename1.io.FileSystemStorage.getInstance().getLength(path);
+    }
+
+    /// Reads the piece of a file that starts at `offset` into `buf`, reopening the file
+    /// at that offset when `in` is not already there. The stream is the caller's.
+    ///
+    /// #### Returns
+    ///
+    /// the byte count read, short only at the end of the file
+    protected static int fill(java.io.InputStream in, byte[] buf, int len) throws IOException {
+        int n = 0;
+        while (n < len) {
+            int r = in.read(buf, n, len - n);
+            if (r < 0) {
+                break;
+            }
+            n += r;
+        }
+        return n;
+    }
+
+    /// Opens a file on this device positioned at `offset`.
+    protected static java.io.InputStream openAt(String path, long offset) throws IOException {
+        java.io.InputStream in = com.codename1.io.FileSystemStorage.getInstance().openInputStream(path);
+        long left = offset;
+        while (left > 0) {
+            long s = in.skip(left);
+            if (s <= 0) {
+                if (in.read() < 0) {
+                    in.close();
+                    throw new IOException("File " + path + " is shorter than " + offset);
+                }
+                s = 1;
+            }
+            left -= s;
+        }
+        return in;
+    }
+
+    /// The body of one piece of an upload: `buf` itself when the piece fills it, so no
+    /// copy of a whole chunk is made per request except the last, shorter one.
+    protected static byte[] piece(byte[] buf, int n) {
+        if (n == buf.length) {
+            return buf;
+        }
+        byte[] b = new byte[n];
+        System.arraycopy(buf, 0, b, 0, n);
+        return b;
+    }
+
+    /// Downloads a URL to a file in ranged pieces, each at most [#chunk()] bytes, writing
+    /// a `.part` file beside `target` and renaming it over `target` when it is whole. A
+    /// failed piece is asked for again from where the file stops.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the content URL
+    /// - `auth`: whether the URL wants the bearer token
+    /// - `target`: the file to write
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the download fails
+    protected void download(String url, boolean auth, String target) throws IOException {
+        com.codename1.io.FileSystemStorage fs = com.codename1.io.FileSystemStorage.getInstance();
+        String part = target + ".part";
+        if (fs.exists(part)) {
+            fs.delete(part);
+        }
+        java.io.OutputStream out = fs.openOutputStream(part);
+        long at = 0;
+        long total = -1;
+        int failures = 0;
+        try {
+            while (total < 0 || at < total) {
+                Map<String, String> h = new LinkedHashMap<String, String>();
+                h.put("Range", "bytes=" + at + "-" + (at + chunk - 1));
+                Http.Reply r;
+                try {
+                    r = raw("GET", url, h, null, auth);
+                } catch (IOException e) {
+                    failures++;
+                    if (failures > RETRIES) {
+                        throw e;
+                    }
+                    continue;
+                }
+                if (r.getStatus() == 416 && at == 0) {
+                    break; // an empty file has no first byte to ask for
+                }
+                if (r.getStatus() == 200) {
+                    // no ranges here: the whole body came back, which only a small file
+                    // should do; written as it is
+                    out.write(r.getBody());
+                    break;
+                }
+                if (r.getStatus() != 206) {
+                    if (r.getStatus() >= 500) {
+                        failures++;
+                        if (failures <= RETRIES) {
+                            continue;
+                        }
+                    }
+                    throw new CloudException(r.getStatus(), getName() + " answered " + r.getStatus()
+                            + " for a piece of " + url);
+                }
+                failures = 0;
+                byte[] b = r.getBody();
+                out.write(b);
+                at += b.length;
+                total = rangeTotal(r.header("Content-Range"), at, b.length, chunk);
+            }
+        } finally {
+            out.close();
+        }
+        if (fs.exists(target)) {
+            fs.delete(target);
+        }
+        fs.rename(part, target.substring(target.lastIndexOf('/') + 1));
+    }
+
+    // the total of "bytes 0-99/1234"; with no total known, a short piece is the last
+    static long rangeTotal(String contentRange, long at, int got, int asked) {
+        if (contentRange != null) {
+            int slash = contentRange.lastIndexOf('/');
+            if (slash > 0 && slash < contentRange.length() - 1 && contentRange.charAt(slash + 1) != '*') {
+                try {
+                    return Long.parseLong(contentRange.substring(slash + 1).trim());
+                } catch (NumberFormatException ignore) {
+                    // read as unknown below
+                }
+            }
+        }
+        return got < asked ? at : Long.MAX_VALUE;
+    }
+
+    /// A cache file for a download, named for the file and its revision so a new revision
+    /// never overwrites one an open deck still streams its clips from.
+    protected static String cacheFile(String id, String revision, String ext) {
+        StringBuilder b = new StringBuilder("cloud-");
+        String key = id + "-" + (revision == null ? "0" : revision);
+        for (int i = 0; i < key.length(); i++) {
+            char c = key.charAt(i);
+            b.append(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' ? c : '_');
+        }
+        String dir = com.codename1.io.FileSystemStorage.getInstance().getAppHomePath() + "cloud-cache/";
+        com.codename1.io.FileSystemStorage.getInstance().mkdir(dir);
+        return dir + b + "." + ext;
+    }
+
+    /// Downloads a file to a cache file on this device, for a deck that is opened by path
+    /// and streams its clips from there.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the file
+    /// - `ext`: its format's extension
+    ///
+    /// #### Returns
+    ///
+    /// the cache file, or null when the file can only be loaded whole (a Google file,
+    /// which is exported)
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the download fails
+    public abstract String loadToFile(String id, String ext) throws IOException;
+
     // the revision each file had when it was loaded or last saved here: an eTag, a
     // Drive version number. Saving checks it, so a file changed elsewhere since is a
     // RevisionConflictException rather than a silent overwrite.
