@@ -104,7 +104,12 @@ public final class LocalStorageProvider implements StorageProvider {
         writeRecent(paths);
     }
 
-    private void forget(String path) {
+    /// Drops a file from the recent list, after it was moved or deleted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file
+    public void forget(String path) {
         List<String> paths = recent();
         if (paths.remove(path)) {
             writeRecent(paths);

@@ -30,7 +30,13 @@ import com.codename1.collab.SharedText;
 import com.codename1.collab.OpId;
 import com.codename1.art.ArtModel;
 import com.codename1.art.NativeFormat;
+import com.codename1.presentation.GroupElement;
+import com.codename1.presentation.PictureElement;
 import com.codename1.presentation.Presentation;
+import com.codename1.presentation.Slide;
+import com.codename1.presentation.SlideElement;
+import java.util.ArrayList;
+import java.util.List;
 import com.codename1.presentation.EmbeddedPartElement;
 import com.codename1.presentation.PresentationModel;
 import com.codename1.presentation.SlideView;
@@ -765,6 +771,92 @@ public final class PartEditors {
         }
     }
 
+    // decks opened from a file with their clips left in it, until their editor is made; the
+    // file's part data is then a copy without the clips, for search, previews and thumbnails
+    private static final java.util.Map<com.codenameone.office.model.OfficeFile, Presentation> LAZY_DECKS =
+            new java.util.HashMap<com.codenameone.office.model.OfficeFile, Presentation>();
+
+    /// Hands the editor a deck read from a file, whose clips stay in that file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `file`: the open file
+    /// - `deck`: the deck as read from its path
+    public static void attachDeck(com.codenameone.office.model.OfficeFile file, Presentation deck) {
+        LAZY_DECKS.put(file, deck);
+    }
+
+    /// The editor of a file's root part, from the deck [#attachDeck] gave it when there is
+    /// one, else from the part's bytes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `file`: the file
+    ///
+    /// #### Returns
+    ///
+    /// the editor
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the content cannot be read
+    public static PartEditor open(com.codenameone.office.model.OfficeFile file) throws IOException {
+        Presentation lazy = LAZY_DECKS.remove(file);
+        if (lazy != null) {
+            return new DeckEditor(lazy);
+        }
+        return open(file.getRoot().getKind(), file.getRoot().getData(), file.getMarkup(), file.getBib());
+    }
+
+    /// Whether an editor's deck plays a clip or narration from the file it was opened from.
+    ///
+    /// #### Parameters
+    ///
+    /// - `editor`: the editor
+    ///
+    /// #### Returns
+    ///
+    /// true for such a deck
+    public static boolean streamsClips(PartEditor editor) {
+        return editor instanceof DeckEditor && ((DeckEditor) editor).streamsClips();
+    }
+
+    /// A copy of a deck without the clips it streams from a file: what the native bytes of
+    /// search, previews, thumbnails and versions hold, so none of them reads a clip.
+    ///
+    /// #### Parameters
+    ///
+    /// - `deck`: the deck
+    ///
+    /// #### Returns
+    ///
+    /// the copy, or the deck itself when it streams nothing
+    public static Presentation withoutStreamedClips(Presentation deck) {
+        if (!deck.hasStreamedClips()) {
+            return deck;
+        }
+        List<Slide> out = new ArrayList<Slide>();
+        for (Slide s : deck.getSlides()) {
+            out.add(s.withElements(stripClips(s.elements)));
+        }
+        return deck.withSlides(out);
+    }
+
+    private static List<SlideElement> stripClips(List<SlideElement> in) {
+        List<SlideElement> out = new ArrayList<SlideElement>();
+        for (SlideElement e : in) {
+            if (e instanceof PictureElement && ((PictureElement) e).media != null
+                    && ((PictureElement) e).media.isStreamed()) {
+                out.add(((PictureElement) e).withMedia(null));
+            } else if (e instanceof GroupElement) {
+                out.add(((GroupElement) e).withChildren(stripClips(((GroupElement) e).children)));
+            } else {
+                out.add(e);
+            }
+        }
+        return out;
+    }
+
     /// The presentation editor.
     static final class DeckEditor implements PartEditor {
         private final PresentationModel model;
@@ -825,7 +917,19 @@ public final class PartEditors {
 
         @Override
         public byte[] save() throws IOException {
-            return model.getPresentation().toBytes(Presentation.Format.NATIVE);
+            // a deck whose clips stay in its file saves its native copy without them: that
+            // copy feeds search, versions and thumbnails, and the clips reach a file only
+            // through SaveTarget, which streams them (OfficeApp refuses a native save of it)
+            return withoutStreamedClips(model.getPresentation()).toBytes(Presentation.Format.NATIVE);
+        }
+
+        /// Whether a clip of the deck is read from the file it was opened from.
+        ///
+        /// #### Returns
+        ///
+        /// true when the deck streams a clip or narration
+        boolean streamsClips() {
+            return model.getPresentation().hasStreamedClips();
         }
 
         @Override

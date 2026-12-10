@@ -118,6 +118,10 @@ public final class DeckSync implements PartSync {
     private String encode(Slide s) {
         List<Slide> one = new ArrayList<Slide>();
         one.add(s);
+        // Limit: a slide travels as native bytes, so a clip a deck streams from its file is
+        // read whole and Base64 encoded here. That happens only once a live session is
+        // started on the deck (DeckSync is made by DeckEditor.collaborate, never on open,
+        // preview or save); a deck of large clips is shared at the cost of those clips.
         try {
             return Base64.encodeNoNewline(model.getPresentation().withSlides(one).toBytes(Presentation.Format.NATIVE));
         } catch (IOException e) {

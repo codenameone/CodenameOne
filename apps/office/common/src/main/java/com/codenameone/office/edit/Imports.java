@@ -333,6 +333,71 @@ public final class Imports {
         throw new IOException("Office cannot open ." + ext + " files");
     }
 
+    /// The format a deck is read from its path in, or null when the path is not a deck that
+    /// [#readDeck] opens: Keynote, PowerPoint and OpenDocument presentations.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file
+    ///
+    /// #### Returns
+    ///
+    /// the format, or null
+    public static Presentation.Format deckFormat(String path) {
+        String ext = extension(path);
+        if ("key".equalsIgnoreCase(ext)) {
+            return Presentation.Format.KEY;
+        }
+        if ("pptx".equalsIgnoreCase(ext)) {
+            return Presentation.Format.PPTX;
+        }
+        if ("odp".equalsIgnoreCase(ext)) {
+            return Presentation.Format.ODP;
+        }
+        return null;
+    }
+
+    /// Opens a deck from a file on this device without reading its movies and sounds: they
+    /// stay in the file and stream when played or saved, so a deck of a gigabyte of clips
+    /// opens in a small heap. The file's part data is the deck without those clips, which
+    /// is what search, previews and thumbnails read; the editor gets the deck itself (see
+    /// [PartEditors#open(OfficeFile)]). The file must stay as it is while the deck is open,
+    /// which is why [SaveTarget] replaces it only by renaming a finished copy over it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file or Keynote package directory
+    ///
+    /// #### Returns
+    ///
+    /// the file, or null when the deck needs the whole-file read: a password protected one,
+    /// or a path that is not a deck
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the file cannot be read
+    public static OfficeFile readDeck(String path) throws IOException {
+        Presentation.Format format = deckFormat(path);
+        if (format == null) {
+            return null;
+        }
+        Presentation deck;
+        try {
+            deck = Presentation.read(path, format);
+        } catch (IOException e) {
+            if (format == Presentation.Format.KEY) {
+                throw e;
+            }
+            // a protected PowerPoint or OpenDocument file: the whole-file read asks for its
+            // password, and a file that cannot be read says why there
+            return null;
+        }
+        OfficeFile f = wrap(PartKind.DECK, title(path),
+                PartEditors.withoutStreamedClips(deck).toBytes(Presentation.Format.NATIVE));
+        PartEditors.attachDeck(f, deck);
+        return f;
+    }
+
     /// The file with the signed approval records its DOCX or XLSX package carries, so the
     /// banner verifies them on open.
     private static OfficeFile withApprovals(OfficeFile f, byte[] data) {

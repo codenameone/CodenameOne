@@ -23,16 +23,22 @@
 package com.codenameone.office.edit;
 
 import com.codename1.impl.office.PackagePassthrough;
+import com.codename1.io.FileSystemStorage;
+import com.codename1.presentation.GroupElement;
+import com.codename1.presentation.PictureElement;
 import com.codename1.presentation.Presentation;
 import com.codename1.presentation.Slide;
+import com.codename1.presentation.SlideElement;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.Workbook;
 import com.codename1.wordprocessing.Document;
+import com.codename1.wordprocessing.Picture;
 import com.codename1.wordprocessing.MarkupIssue;
 import com.codename1.wordprocessing.MarkupProfile;
 import com.codenameone.office.commands.Ask;
 import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.PartKind;
+import com.codenameone.office.storage.LocalStorageProvider;
 import com.codenameone.office.storage.StorageProvider;
 import com.codenameone.office.workflow.ApprovalPart;
 import java.io.IOException;
@@ -304,6 +310,10 @@ public final class SaveTarget {
     ///
     /// - `IOException`: when writing fails, or the format cannot carry the password
     public void save(PartEditor editor, String title, String password) throws IOException {
+        if (editor instanceof PartEditors.DeckEditor && ((PartEditors.DeckEditor) editor).streamsClips()) {
+            saveStreamed(((PartEditors.DeckEditor) editor).getModel().getPresentation(), title, password);
+            return;
+        }
         byte[] data = withApprovals(carried(editor, writeToCarry(editor)));
         if (password != null && password.length() > 0) {
             data = Imports.protect(data, format, password);
@@ -326,6 +336,130 @@ public final class SaveTarget {
         saveBib(editor, data);
     }
 
+    // A deck whose clips stay in the file it was opened from is written to a file, never to
+    // memory: the clips stream from their file into the new one. The file a clip streams
+    // from is never written to -- it is replaced, once the new file is whole, by a rename --
+    // and the clips are then pointed at the new file, so playing and saving again work.
+    // Nothing of the source package is carried: the source is not held (it would be the
+    // whole file in memory), so what the writer cannot produce is not kept.
+    private void saveStreamed(Presentation deck, String title, String password) throws IOException {
+        if (password != null && password.length() > 0) {
+            throw new IOException("A deck that streams its clips from its file cannot be saved with a "
+                    + "password; remove the password or save a copy without the clips");
+        }
+        Presentation.Format f = "odp".equalsIgnoreCase(format) ? Presentation.Format.ODP
+                : "pptx".equalsIgnoreCase(format) ? Presentation.Format.PPTX : null;
+        if (f == null) {
+            throw new IOException("A deck that streams its clips is saved as .pptx or .odp, not ." + format);
+        }
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String name = title + "." + ext;
+        String target = provider instanceof LocalStorageProvider
+                ? provider.renameTarget(id, name) : null;
+        if (target != null) {
+            String old = provider.localPath(id);
+            replaceWith(deck, f, target);
+            deck.reattach(target, f);
+            ((LocalStorageProvider) provider).remember(target);
+            if (!target.equals(old) && fs.exists(old) && !streamsFrom(deck, old)) {
+                // the title changed: the file follows it, unless a clip still plays from it
+                fs.delete(old);
+                ((LocalStorageProvider) provider).forget(old);
+            }
+            id = target;
+            return;
+        }
+        // a cloud: written to a temporary file, then uploaded from it
+        String temp = fs.getAppHomePath() + "office-save-" + System.currentTimeMillis() + "." + ext;
+        try {
+            write(deck, f, temp);
+            id = provider.saveAsFile(id, name, temp);
+        } finally {
+            if (fs.exists(temp)) {
+                fs.delete(temp);
+            }
+        }
+    }
+
+    // writes the deck beside `target` and renames it over `target`. The old file is moved
+    // aside first and removed only after the new one is in place, so at no moment is there
+    // no whole copy at `target` or beside it. FileSystemStorage has no fsync; closing the
+    // stream is the most it offers before the rename.
+    static void replaceWith(Presentation deck, Presentation.Format f, String target) throws IOException {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        int slash = target.lastIndexOf('/');
+        String dir = target.substring(0, slash + 1);
+        String base = target.substring(slash + 1);
+        String temp = dir + "." + base + ".saving";
+        String aside = dir + "." + base + ".replaced";
+        if (fs.exists(temp)) {
+            fs.delete(temp);
+        }
+        try {
+            write(deck, f, temp);
+        } catch (IOException e) {
+            if (fs.exists(temp)) {
+                fs.delete(temp);
+            }
+            throw e;
+        }
+        boolean had = fs.exists(target);
+        if (had) {
+            if (fs.exists(aside)) {
+                fs.delete(aside);
+            }
+            fs.rename(target, aside.substring(slash + 1));
+        }
+        fs.rename(temp, base);
+        if (!fs.exists(target)) {
+            if (had) {
+                fs.rename(aside, base);
+            }
+            throw new IOException("Could not replace " + target);
+        }
+        if (had) {
+            fs.delete(aside);
+        }
+    }
+
+    private static void write(Presentation deck, Presentation.Format f, String path) throws IOException {
+        java.io.OutputStream out = FileSystemStorage.getInstance().openOutputStream(path);
+        try {
+            deck.write(out, f);
+        } finally {
+            out.close();
+        }
+    }
+
+    private static boolean streamsFrom(Presentation deck, String path) {
+        List<Picture> clips = new ArrayList<Picture>();
+        collect(deck.getSlides(), clips);
+        for (Picture p : clips) {
+            if (path.equals(p.streamFile())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void collect(List<Slide> slides, List<Picture> out) {
+        for (Slide s : slides) {
+            collectElements(s.elements, out);
+        }
+    }
+
+    private static void collectElements(List<SlideElement> in,
+            List<Picture> out) {
+        for (SlideElement e : in) {
+            if (e instanceof PictureElement
+                    && ((PictureElement) e).media != null) {
+                out.add(((PictureElement) e).media);
+            } else if (e instanceof GroupElement) {
+                collectElements(((GroupElement) e).children, out);
+            }
+        }
+    }
+
     /// Writes the BibTeX database of a LaTeX document beside it when a source changed; an
     /// unchanged database is never touched. Only a device file has a beside: a cloud id
     /// names no folder, so a changed database there is refused by name rather than lost.
@@ -338,12 +472,12 @@ public final class SaveTarget {
         if (bib == null) {
             return;
         }
-        if (!(provider instanceof com.codenameone.office.storage.LocalStorageProvider) || id == null) {
+        if (!(provider instanceof LocalStorageProvider) || id == null) {
             throw new IOException("The document was saved, but its bibliography could not be: "
                     + provider.getName() + " has no folder to write the .bib file beside it");
         }
         String path = Imports.bibPath(id, new String(tex, "UTF-8"));
-        java.io.OutputStream out = com.codename1.io.FileSystemStorage.getInstance().openOutputStream(path);
+        java.io.OutputStream out = FileSystemStorage.getInstance().openOutputStream(path);
         try {
             out.write(bib.getBytes("UTF-8"));
         } finally {
@@ -483,9 +617,14 @@ public final class SaveTarget {
             sheetLosses(((PartEditors.SheetEditor) editor).getWorkbook(), format, out);
         } else if (editor instanceof PartEditors.DocEditor) {
             docLosses((PartEditors.DocEditor) editor, format, out);
+        } else if (editor instanceof PartEditors.DeckEditor
+                && ((PartEditors.DeckEditor) editor).getModel().getPresentation().hasRecording()) {
+            // a Keynote narration: no writer keeps it. The Keynote file itself is never
+            // written (Keynote is read only), so the narration still plays from it
+            out.add("the recorded narration");
         }
-        // Decks: PptxWriter and OdpWriter both write every slide feature the model holds
-        // (transitions, animations, notes, media, tables, charts), so nothing is named here.
+        // Decks: PptxWriter and OdpWriter both write every other slide feature the model holds
+        // (transitions, animations, notes, media, tables, charts), so nothing else is named here.
         return out;
     }
 

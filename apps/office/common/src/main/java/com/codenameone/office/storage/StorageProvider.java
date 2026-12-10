@@ -136,4 +136,36 @@ public interface StorageProvider {
     default String localPath(String id) {
         return null;
     }
+
+    /// Saves a file written to a temporary file on this device, as [#saveAs] saves bytes.
+    /// A deck whose clips stay in the file it was opened from is written this way, so it is
+    /// never held in memory whole.
+    ///
+    /// The default reads the temporary file whole and hands it to [#saveAs]: a cloud
+    /// provider uploads from memory today, so a deck larger than the heap cannot be saved
+    /// to one until its upload streams from the file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the file's id, or null for a new file
+    /// - `name`: the file name, with its extension
+    /// - `temp`: the written file, as `FileSystemStorage` names it; the caller deletes it
+    ///
+    /// #### Returns
+    ///
+    /// the file's id, which a rename may change
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when it cannot be read or written
+    default String saveAsFile(String id, String name, String temp) throws IOException {
+        java.io.InputStream in = com.codename1.io.FileSystemStorage.getInstance().openInputStream(temp);
+        byte[] data;
+        try {
+            data = com.codename1.io.Util.readInputStream(in);
+        } finally {
+            in.close();
+        }
+        return saveAs(id, name, data);
+    }
 }

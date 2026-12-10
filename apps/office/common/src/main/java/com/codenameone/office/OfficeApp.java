@@ -341,8 +341,17 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             @Override
             public void open(FileEntry fe) {
                 try {
-                    byte[] data = storage.load(fe.getId());
                     String ext = fe.getFormat();
+                    // a deck in a file on this device opens with its clips left in that file
+                    String local = ext == null ? null : storage.localPath(fe.getId());
+                    OfficeFile deck = local == null ? null : Imports.readDeck(local);
+                    if (deck != null) {
+                        SaveTarget back = new SaveTarget(storage, fe.getId(), PartKind.DECK, ext);
+                        targets.put(deck, back);
+                        OfficeApp.this.open(null, deck);
+                        return;
+                    }
+                    byte[] data = storage.load(fe.getId());
                     if (ext == null) {
                         OfficeApp.this.open(fe.getId(), Imports.unlock(data));
                     } else {
@@ -483,9 +492,21 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     // asks for a writable one when its format can only be read. Null when opened, else why not
     private String openPath(String path) {
         try {
+            String ext = Imports.extension(path);
+            // a deck opens with its movies and sounds left in the file, never read whole
+            OfficeFile deck = Imports.readDeck(path);
+            if (deck != null) {
+                LocalStorageProvider device = deviceStorage();
+                SaveTarget target = new SaveTarget(device, path, PartKind.DECK, ext);
+                if (!target.needsName()) {
+                    device.remember(path);
+                }
+                targets.put(deck, target);
+                open(null, deck);
+                return null;
+            }
             byte[] data = readAll(path);
             OfficeFile opened = Imports.read(path, data);
-            String ext = Imports.extension(path);
             if (!"cn1office".equalsIgnoreCase(ext) && opened.getPassword() == null) {
                 LocalStorageProvider device = deviceStorage();
                 SaveTarget target = new SaveTarget(device, path, opened.getRoot().getKind(), ext);
@@ -872,6 +893,12 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 // the person chose to keep everything: a native file from now on
                 target = null;
             }
+            if (PartEditors.streamsClips(editor)) {
+                // a native file holds its clips as Base64 in memory, which is what leaving
+                // them in the opened file avoids: such a deck is saved as .pptx or .odp
+                throw new IOException("this deck plays its clips from the file it was opened from; "
+                        + "save it as .pptx or .odp");
+            }
             byte[] content = editor.save();
             file.setPartData(file.getRoot().getId(), content);
             byte[] thumb = com.codenameone.office.ui.Thumbnails.render(editor);
@@ -1084,8 +1111,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     void open(final String id, final OfficeFile file) {
         final PartEditor editor;
         try {
-            editor = PartEditors.open(file.getRoot().getKind(), file.getRoot().getData(), file.getMarkup(),
-                    file.getBib());
+            editor = PartEditors.open(file);
         } catch (IOException ex) {
             Dialog.show("Cannot open", ex.getMessage(), "OK", null);
             return;
