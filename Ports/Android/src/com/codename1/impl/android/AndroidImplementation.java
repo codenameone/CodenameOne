@@ -16787,12 +16787,12 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
 
     private boolean tapToPayLoaded;
 
-    /// The Tap to Pay bridge, loaded by name from the optional
-    /// `com.codename1.impl.android.taptopay` package -- the same way the
-    /// WebRTC backend is reached. The builder deletes that package, and
-    /// leaves the Stripe Terminal SDK out, for an app that never referenced
-    /// `com.codename1.payment.terminal.tap`; this then answers null, which
-    /// `TapToPay.isSupported()` reports as unsupported.
+    /// The Tap to Pay bridge, loaded by name from
+    /// `com.codename1.impl.android.taptopay`. Every build has that class: a
+    /// stub answering unsupported, which the builder replaces with the Stripe
+    /// Terminal implementation only for an app that referenced
+    /// `com.codename1.payment.terminal.tap`. Reached by name all the same, so
+    /// this file never names the class the builder swaps.
     @Override
     public synchronized com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
         if (!tapToPayLoaded) {

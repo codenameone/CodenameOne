@@ -142,11 +142,12 @@
                                      app that referenced com.codename1.webrtc; the
                                      builder deletes the package for everyone else. -->
                                 <exclude>com/codename1/impl/android/webrtc/**</exclude>
-                                <!-- Tap to Pay names the Stripe Terminal SDK, which
-                                     PlatformFeatureCatalog adds only for an app that
-                                     referenced com.codename1.payment.terminal.tap; the
-                                     builder deletes the package for everyone else. -->
-                                <exclude>com/codename1/impl/android/taptopay/**</exclude>
+                                <!-- No Tap to Pay exclude, on purpose: the taptopay
+                                     package in src is a stub that names nothing of
+                                     Stripe, and compiling it here is what proves the
+                                     port sources build without the SDK. The Stripe
+                                     implementation lives in Ports/Android/optional and
+                                     ships as a resource (below). -->
                                 <!-- The UnifiedPush glue names org.unifiedpush,
                                      which AndroidGradleBuilder adds only for a
                                      PushClient app that turned UnifiedPush on
@@ -248,6 +249,14 @@
                                              into Ports/Android/src/. The .res
                                              is kept in sync by
                                              .github/workflows/native-themes-sync.yml. -->
+                                        <!-- Implementations that name an SDK only some
+                                             apps bundle. Each replaces a stub of the
+                                             same name in src, copied in by
+                                             AndroidGradleBuilder only when the app
+                                             uses the feature. The .txt suffix keeps
+                                             them out of every source set. -->
+                                        <copy file="${project.basedir}/../../Ports/Android/optional/taptopay/AndroidTapToPay.java"
+                                              tofile="${project.build.outputDirectory}/com/codename1/android/optional/taptopay/AndroidTapToPay.java.txt"/>
                                         <zip destfile="${project.build.outputDirectory}/com/codename1/android/android_port_sources.jar">
                                             <fileset dir="${real.src.dir}" />
                                             <fileset dir="${codename1.src.dir}"/>

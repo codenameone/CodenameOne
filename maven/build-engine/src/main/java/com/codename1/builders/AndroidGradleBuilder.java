@@ -960,6 +960,32 @@ public class AndroidGradleBuilder extends Executor {
     /// - `pay`: whether the application references `PlatformPay`
     /// - `updates`: whether it references `AppUpdates`
     /// - `cast`: whether it references `GoogleCast`
+    /// Copies an implementation that names an optional SDK over the stub of the
+    /// same name in the port's sources. `resource` is relative to the port jar's
+    /// `com/codename1/android/optional/`, where it is stored with a `.txt` suffix
+    /// so no source set ever picks it up. Called only when the SDK is added, so a
+    /// missing resource is a broken port jar, and fails the build rather than
+    /// shipping the stub to an app that asked for the feature.
+    private void installOptionalPortSource(File srcDir, String resource, String target)
+            throws BuildException {
+        String path = "/com/codename1/android/optional/" + resource + ".txt";
+        InputStream in = getResourceAsStream(path);
+        if (in == null) {
+            throw new BuildException("The Android port is missing " + path);
+        }
+        File dest = new File(srcDir, target);
+        try {
+            try {
+                dest.getParentFile().mkdirs();
+                copy(in, new FileOutputStream(dest));
+            } finally {
+                in.close();
+            }
+        } catch (IOException ex) {
+            throw new BuildException("Failed to install " + target, ex);
+        }
+    }
+
     static void pruneOptionalPlayProviders(File srcDir, boolean pay, boolean updates, boolean cast) {
         if (!pay) {
             deleteProviderPackage(new File(srcDir, "com/codename1/impl/android/wallet"));
@@ -5846,20 +5872,14 @@ public class AndroidGradleBuilder extends Executor {
             webRtcPackage.delete();
         }
 
-        if (!tapToPaySupport) {
-            // Compiles against the Stripe Terminal SDK, which the catalog adds
-            // only for an app that referenced com.codename1.payment.terminal.tap.
-            // AndroidImplementation reaches it by name, so deleting it costs
-            // other apps nothing -- and keeps the SDK, its native libraries and
-            // its minSdk 26 out of every app that never takes a card.
-            File tapPackage = new File(srcDir, "com/codename1/impl/android/taptopay");
-            File[] tapFiles = tapPackage.listFiles();
-            if (tapFiles != null) {
-                for (File f : tapFiles) {
-                    f.delete();
-                }
-            }
-            tapPackage.delete();
+        if (tapToPaySupport) {
+            // The port ships a Stripe-free stub of AndroidTapToPay in its sources,
+            // so the project compiles whatever is decided here. Only an app that
+            // referenced com.codename1.payment.terminal.tap -- the same decision
+            // that adds the Stripe Terminal SDK to the Gradle project -- gets the
+            // real implementation copied over the stub.
+            installOptionalPortSource(srcDir, "taptopay/AndroidTapToPay.java",
+                    "com/codename1/impl/android/taptopay/AndroidTapToPay.java");
         }
 
         if (!dbCipherSupport) {
