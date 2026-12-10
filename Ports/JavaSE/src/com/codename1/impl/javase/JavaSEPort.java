@@ -5804,6 +5804,18 @@ public class JavaSEPort extends CodenameOneImplementation {
             }
         }
 
+        // F2's virtual key code, 113, is also a lowercase q and the right soft key; a grid
+        // takes it as "edit the selected cell", as a spreadsheet does
+        private int gridKeyCode(KeyEvent e, int code) {
+            if (e.getKeyCode() == KeyEvent.VK_F2) {
+                com.codename1.ui.TopLevelContainer f = canvasTopLevel();
+                if (f != null && f.getFocused() instanceof com.codename1.ui.table.DataGrid) {
+                    return com.codename1.ui.table.DataGrid.KEY_CODE_F2;
+                }
+            }
+            return code;
+        }
+
         private int getCode(java.awt.event.KeyEvent evt) {
             int code = evt.getKeyCode();
             switch (code) {
@@ -6002,6 +6014,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                     code = 27;
                 }
             }
+            code = gridKeyCode(e, code);
             if (testRecorder != null) {
                 testRecorder.eventKeyPressed(code);
             }
@@ -6042,6 +6055,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                     code = 27;
                 }
             }
+            code = gridKeyCode(e, code);
             if (testRecorder != null) {
                 testRecorder.eventKeyReleased(code);
             }
