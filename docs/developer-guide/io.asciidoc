@@ -740,7 +740,7 @@ unencrypted. The five-argument constructors connect that way; the seven-argument
 the server over a network you trust, or through a tunnel.
 * *Timeouts*. The timeout limits connecting and each wait for the server after it, so a query whose
 reply takes longer fails. Pass 0 to wait as long as the server takes.
-* *The credentials ship with the app*. Whatever user name and password the app connects with can be
+* *The credentials ship with the app*. Whatever username and password the app connects with can be
 read out of the installed app by anyone who has it. Connect directly only where every user of the
 app may hold that login anyway: a desktop administration tool, or an internal or field app on a
 network you control or a VPN. Give each user their own database account with only the rights the
