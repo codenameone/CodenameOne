@@ -508,6 +508,7 @@ of its own. Memory is the process's physical footprint, the figure the
 operating system meters a process by and the one a memory limit is measured
 in, read the same way for every runtime.
 
+[[python-one-binary]]
 ==== One binary, two trade-offs
 
 Every Codename One figure below appears twice, from the same executable.
@@ -584,8 +585,8 @@ by an override that names the same classes.
 
 The method follows Laurence Tratt's "Adapting CPython for yk" (2026):
 
-* AWFY's standard sizes, many in-process iterations per execution and many
-  separate process executions.
+* AWFY's standard sizes, ten in-process iterations per execution and five
+  separate process executions per program.
 * The figure is the whole process's wall clock, startup included.
 * The runtimes run interleaved, each round running every runtime once per
   program, so background load lands on each of them alike.
@@ -595,9 +596,11 @@ The method follows Laurence Tratt's "Adapting CPython for yk" (2026):
 * CPython and CPython's JIT are one binary (python-build-standalone 3.14,
   built with PGO and LTO), run with and without `PYTHON_JIT=1`.
 
-The figures below are from a Linux arm64 container (12 CPUs) running CPython
-3.14.6, PyPy 3.11.11 and Codename One's native executable, five process
-executions of ten iterations for every program:
+The figures below are from the benchmark container, a Linux arm64 virtual
+machine with 12 CPUs on an Apple Silicon Mac that wasn't otherwise idle, running
+CPython 3.14.6, PyPy 3.11.11 and Codename One's native executable. Interleaving
+keeps the ratios meaningful on a busy machine. Wall time doesn't show CPU spent
+on other cores, and Codename One's collector runs on threads of its own:
 
 image::img/python-awfy-time.svg["AWFY run time of each program relative to CPython, for CPython's JIT, PyPy and Codename One"]
 
@@ -621,20 +624,25 @@ image::img/python-awfy-time.svg["AWFY run time of each program relative to CPyth
 |===
 
 Codename One runs the suite in about a tenth of CPython's time, and its
-geometric mean is about 30% below PyPy's. It's ahead of PyPy on eleven
-programs, though on Mandelbrot, Richards and Towers the confidence intervals
-overlap, and level with it on Bounce and DeltaBlue. The two runtimes get
-there differently. PyPy's JIT compiles a program while it runs, so its first
-iterations are slower: its first CD iteration takes 554 ms and its tenth
-137 ms. Codename One's code is compiled before the program starts, so the
-first iteration runs as fast as the last: 145 ms and 132 ms.
+geometric mean is about 30% below PyPy's. It's clearly ahead of PyPy on five
+programs (CD, Json, List, NBody and Queens) and ahead by the mean on six more,
+where the confidence intervals overlap. On Bounce and DeltaBlue the whole
+process takes the same time, but once PyPy has warmed up it's ahead on both.
 
-The JIT in CPython 3.14 is experimental. On this suite it's slower than
-CPython's interpreter on every program but Towers. It's in the
+That's the difference between the two. PyPy's JIT compiles a program while it
+runs, so its first iterations are slower: its first CD iteration takes 554 ms
+and its tenth 137 ms. Codename One's code is compiled before the program
+starts, so it has no warm-up: 145 ms for the first CD iteration, 132 ms for the
+tenth. Leaving warm-up out and counting only the later iterations, the
+geometric means are 0.085 for Codename One and 0.12 for PyPy.
+
+The JIT in CPython 3.14 is experimental. On this suite its mean is slower
+than CPython's interpreter on every program but Towers. It's in the
 table because it's the comparison people ask about.
 
 Peak resident memory of each process, in MB, from one more execution of
-every program:
+every program. The chart also shows CPython's JIT, which uses about what
+CPython uses:
 
 image::img/python-awfy-rss.svg["AWFY peak memory of each program on CPython, CPython's JIT, PyPy and Codename One"]
 
@@ -663,7 +671,7 @@ geometric mean is about a quarter below PyPy's, and it uses less memory than
 PyPy on eight programs. The programs that allocate the most, CD, DeltaBlue and
 Storage, are where its heap is largest. There the collector, which runs on
 threads of its own, lets the heap grow rather than slow the program down
-(see <<One binary, two trade-offs>>), and a memory budget trades that speed
+(see <<python-one-binary,One binary, two trade-offs>>), and a memory budget trades that speed
 back for a smaller heap.
 
 To run it yourself, `scripts/python-bench/container/awfy.sh` builds the native

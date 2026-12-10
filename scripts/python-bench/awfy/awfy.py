@@ -127,7 +127,10 @@ def measure_rss(arm, src, bench, iterations, size):
     argv = arm.argv(src, bench, iterations, size)
     proc = subprocess.Popen(argv, cwd=src, env=arm.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     _, status, usage = os.wait4(proc.pid, 0)
-    proc.returncode = status
+    proc.returncode = os.waitstatus_to_exitcode(status)
+    if proc.returncode != 0:
+        # A failed run's peak says nothing about the program.
+        raise RuntimeError("%s %s exited with %d while measuring memory" % (arm.name, bench, proc.returncode))
     return usage.ru_maxrss if sys.platform == "darwin" else usage.ru_maxrss * 1024
 
 
