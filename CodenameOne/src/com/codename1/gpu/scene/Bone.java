@@ -25,7 +25,4 @@ package com.codename1.gpu.scene;
 /// One joint of a skeleton, as three.js `Bone`: an `Object3D` whose transform
 /// a `Skeleton` and an `AnimationMixer` move.
 public class Bone extends Object3D {
-    /// Creates a bone at its parent's origin.
-    public Bone() {
-    }
 }

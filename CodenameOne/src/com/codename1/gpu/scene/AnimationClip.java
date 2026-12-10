@@ -130,7 +130,7 @@ public final class AnimationClip {
     /// #### Returns
     ///
     /// the clip, or null
-    public static AnimationClip findByName(java.util.List<AnimationClip> clips, String name) {
+    public static AnimationClip findByName(List<AnimationClip> clips, String name) {
         for (AnimationClip c : clips) {
             if (name.equals(c.getName())) {
                 return c;

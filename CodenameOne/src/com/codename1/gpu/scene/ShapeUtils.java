@@ -266,7 +266,7 @@ public final class ShapeUtils {
         if (cross(xs[a], ys[a], xs[b], ys[b], xs[c], ys[c]) <= 0f) {
             return false;
         }
-        for (int i = 0; i < v.size(); i++) {
+        for (int i = 0; i < v.size(); i++) { // NOPMD ForLoopCanBeForeach - an iterator would allocate per triangle test
             int p = v.get(i);
             if (p == a || p == b || p == c || same(p, a, xs, ys) || same(p, b, xs, ys) || same(p, c, xs, ys)) {
                 continue;

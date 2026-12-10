@@ -77,7 +77,7 @@ public class TrackballControls implements Controls {
     private final float[] back = new float[3];
     private final float[] q = new float[4];
     private final float[] spin = new float[4];
-    private final float[] offset = new float[3];
+    private final float[] offset = new float[3]; // NOPMD SingularField - reused scratch; a local would allocate every frame
     private final float[] turned = new float[4];
 
     /// Creates controls for a camera.

@@ -30,7 +30,7 @@ public class Sprite extends MeshNode {
     /// The anchor in the square, (0.5, 0.5) being its middle and (0, 0) its
     /// lower left corner.
     public final Vector2 center = new Vector2(0.5f, 0.5f);
-    private final float[] billboard = new float[16];
+    private final float[] billboard = new float[16]; // NOPMD SingularField - reused scratch; a local would allocate every frame
 
     /// Creates a white sprite.
     public Sprite() {

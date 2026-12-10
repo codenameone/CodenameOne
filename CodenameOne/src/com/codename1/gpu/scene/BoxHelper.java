@@ -27,7 +27,7 @@ package com.codename1.gpu.scene;
 public class BoxHelper extends LineSegments {
     private Object3D object;
     private final Box3 box = new Box3();
-    private final float[] corners = new float[72];
+    private final float[] corners = new float[72]; // NOPMD SingularField - reused scratch; a local would allocate every frame
     private final float[] lo = new float[3];
     private final float[] hi = new float[3];
     private final float[] p = new float[3];

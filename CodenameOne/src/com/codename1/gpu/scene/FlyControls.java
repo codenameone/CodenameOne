@@ -55,7 +55,7 @@ public class FlyControls implements Controls {
     private float yaw;
     private float pitch;
     private float roll;
-    private final int[] keys = new int[8];
+    private final int[] keys = new int[8]; // NOPMD SingularField - held keys persist between keyDown and keyUp calls
     private float totalDx;
     private float totalDy;
     private float appliedDx;
