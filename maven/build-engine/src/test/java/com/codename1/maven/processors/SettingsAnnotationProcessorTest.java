@@ -148,6 +148,15 @@ public class SettingsAnnotationProcessorTest {
     }
 
     @Test
+    public void registrationHappensOncePerProcess() throws Exception {
+        File classes = compile(PREFS);
+        run(classes, null);
+        // Re-registering would capture the field's current (user) value as the
+        // default, which is what an Android re-launch in a live process did.
+        assertContains(groupSource(classes, null), "if (registered) {");
+    }
+
+    @Test
     public void aKeyUsedTwiceIsRefused() throws Exception {
         assertRefused("@Preference(key = \"same\") public static boolean a;\n"
                 + "    @Preference(key = \"same\") public static int b;");

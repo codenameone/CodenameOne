@@ -379,7 +379,15 @@ public final class SettingsAnnotationProcessor extends AbstractAnnotationProcess
         sb.append("            }\n");
         sb.append("        });\n");
         sb.append("    }\n\n");
+        // Once per process. Android runs the bootstraps again when the app is
+        // reopened in a live process; by then each field holds the user's value,
+        // and registering again would record that value as the default.
+        sb.append("    private static boolean registered;\n\n");
         sb.append("    static void registerNow() {\n");
+        sb.append("        if (registered) {\n");
+        sb.append("            return;\n");
+        sb.append("        }\n");
+        sb.append("        registered = true;\n");
         String simpleOwner = owner.substring(owner.lastIndexOf('.') + 1);
         for (Member m : g.members) {
             sb.append("        {\n");

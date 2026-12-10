@@ -693,6 +693,11 @@ public final class Display extends CN1Constants {
             runWhenInitialized();
         } else {
             impl.confirmControlView();
+            // Work queued while a re-init was under way would otherwise wait
+            // for an init that never takes the path above.
+            if (isInitialized()) {
+                runWhenInitialized();
+            }
         }
     }
 
