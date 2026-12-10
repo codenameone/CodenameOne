@@ -181,6 +181,77 @@ public class Documents {
         }
     }
 
+    /// The largest session blob: a 4 MB clip piece, sealed and Base64 encoded, fits.
+    static final int BLOB_MAX = 8 * 1024 * 1024;
+    /// The most one document's session blobs may take together.
+    static final long BLOB_QUOTA = 2L * 1024 * 1024 * 1024;
+
+    /// Stores one blob of a document's live session (a piece of a shared clip, sealed by the
+    /// clients when the document is end-to-end encrypted). Editors and the owner only; the
+    /// name is checked, the size capped and the document's blobs held to [#BLOB_QUOTA].
+    /// The usage counter is read and written without a lock: two editors racing can pass the
+    /// quota by one blob each, which is the cost of not serializing every upload.
+    public void putBlob(String username, String id, String name, byte[] data) throws IOException {
+        if (!canWrite(role(username, id))) {
+            throw new ResponseStatusException(403, "This document is shared with you to read");
+        }
+        String key = sessionBlobKey(id, name);
+        if (data.length > BLOB_MAX) {
+            throw new ResponseStatusException(413, "A blob is at most " + BLOB_MAX + " bytes");
+        }
+        OfficeStorage s = blobStore();
+        String usageKey = "session-blobs/" + id + "/.usage";
+        long usage = s.exists(usageKey) ? parseUsage(s.get(usageKey)) : 0;
+        long replaced = s.exists(key) ? s.get(key).length : 0;
+        long next = usage - replaced + data.length;
+        if (next > BLOB_QUOTA) {
+            throw new ResponseStatusException(413, "The document's session blobs are over their quota");
+        }
+        s.put(key, data);
+        s.put(usageKey, Long.toString(next).getBytes(StandardCharsets.ISO_8859_1));
+    }
+
+    /// One blob of a document's live session, for anyone the document is shared with.
+    public byte[] blob(String username, String id, String name) throws IOException {
+        role(username, id);
+        String key = sessionBlobKey(id, name);
+        OfficeStorage s = blobStore();
+        if (!s.exists(key)) {
+            throw notFound();
+        }
+        return s.get(key);
+    }
+
+    private OfficeStorage blobStore() {
+        if (storage == null) {
+            throw new ResponseStatusException(503, "The document store is not configured");
+        }
+        return storage;
+    }
+
+    private static long parseUsage(byte[] b) {
+        try {
+            return Long.parseLong(new String(b, StandardCharsets.ISO_8859_1));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    // blobs live under the document, by a name of letters, digits, '.', '-' and '_' that is
+    // neither empty nor a dot path; the usage counter sits beside them as ".usage"
+    private static String sessionBlobKey(String id, String name) {
+        boolean ok = name != null && name.length() > 0 && name.length() <= 128 && name.charAt(0) != '.';
+        for (int i = 0; ok && i < name.length(); i++) {
+            char c = name.charAt(i);
+            ok = c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '-'
+                    || c == '_';
+        }
+        if (!ok) {
+            throw new ResponseStatusException(400, "Not a blob name");
+        }
+        return "session-blobs/" + id + "/b-" + name;
+    }
+
     private static final String STORED = "@";
 
     /// The directory a stub names, or the configured one.

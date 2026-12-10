@@ -24,6 +24,7 @@ package com.codenameone.office.server.documents;
 
 import com.codename1.appkit.server.Caller;
 import com.codename1.backend.annotations.Component;
+import com.codenameone.office.api.BlobDto;
 import com.codenameone.office.api.ContentDto;
 import com.codenameone.office.api.DocumentApiServer;
 import com.codenameone.office.api.DocumentDto;
@@ -156,5 +157,25 @@ public class DocumentEndpoint implements DocumentApiServer {
     public TicketDto ticket(String id) throws Exception {
         documents.role(Caller.name(), id);
         return tickets.issue(Caller.name(), id);
+    }
+
+    @Override
+    public BlobDto putBlob(String id, String name, BlobDto blob) throws Exception {
+        if (blob == null || blob.data() == null) {
+            throw new com.codename1.backend.ResponseStatusException(400, "Send the blob");
+        }
+        byte[] data;
+        try {
+            data = java.util.Base64.getDecoder().decode(blob.data());
+        } catch (IllegalArgumentException bad) {
+            throw new com.codename1.backend.ResponseStatusException(400, "The blob is not Base64");
+        }
+        documents.putBlob(Caller.name(), id, name, data);
+        return new BlobDto("");
+    }
+
+    @Override
+    public BlobDto blob(String id, String name) throws Exception {
+        return new BlobDto(java.util.Base64.getEncoder().encodeToString(documents.blob(Caller.name(), id, name)));
     }
 }

@@ -341,6 +341,26 @@ public final class DocumentCrypto {
     /// the message, or null when it is forged, tampered with, replayed, out of order,
     /// of another kind, or sealed under an epoch this member has no key for
     public byte[] open(String line, String kind) {
+        return open(line, kind, true);
+    }
+
+    /// Verifies and decrypts a [#BLOB]: content-addressed, so read in any order and as often
+    /// as needed, which the ordering check of [#open(String, String)] would refuse. The
+    /// envelope is still authenticated and signed by a member; the reader checks the
+    /// content against the hash it was named by.
+    ///
+    /// #### Parameters
+    ///
+    /// - `line`: the envelope line
+    ///
+    /// #### Returns
+    ///
+    /// the blob, or null when it is forged, tampered with or of another kind
+    public byte[] openBlob(String line) {
+        return open(line, BLOB, false);
+    }
+
+    private byte[] open(String line, String kind, boolean ordered) {
         String[] f = Envelope.fields(line, 9);
         if (f == null || !"E1".equals(f[0]) || !kind.equals(f[4])) {
             return refuse();
@@ -367,14 +387,16 @@ public final class DocumentCrypto {
         }
         String slot = f[3] + "\n" + replica + "\n" + kind;
         Long last = lastSeq.get(slot);
-        if (last != null && seq <= last.longValue()) {
+        if (ordered && last != null && seq <= last.longValue()) {
             return refuse();
         }
         byte[] plain = Aes.gcmDecrypt(key, iv, aad, ct);
         if (plain == null) {
             return refuse();
         }
-        lastSeq.put(slot, Long.valueOf(seq));
+        if (ordered) {
+            lastSeq.put(slot, Long.valueOf(seq));
+        }
         return plain;
     }
 
@@ -450,5 +472,62 @@ public final class DocumentCrypto {
             }
         }
         return out;
+    }
+
+    /// A keyed name for a blob of content `hash`: the relay or the shared folder sees the
+    /// name, never the hash, so it cannot tell which clip a blob holds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `hash`: the content hash
+    ///
+    /// #### Returns
+    ///
+    /// the name, hex
+    public String blobName(String hash) {
+        if (epoch < 0) {
+            throw new IllegalStateException("no document key yet");
+        }
+        return com.codename1.security.Hash.toHex(com.codename1.security.Hmac.create("SHA-256",
+                keys.get(Integer.valueOf(epoch))).doFinal(Envelope.utf8("blob\n" + documentId + "\n" + hash)));
+    }
+
+    /// The sealer [com.codenameone.office.sync.ClipBlobs] encrypts a session's clips with:
+    /// each blob is a [#BLOB] envelope under the document key.
+    ///
+    /// #### Parameters
+    ///
+    /// - `replica`: the replica sealing, with no tab, newline or `@`
+    ///
+    /// #### Returns
+    ///
+    /// the sealer
+    public com.codenameone.office.sync.ClipBlobs.Sealer clipSealer(String replica) {
+        return new ClipSealer(this, replica);
+    }
+
+    private static final class ClipSealer implements com.codenameone.office.sync.ClipBlobs.Sealer {
+        private final DocumentCrypto crypto;
+        private final String replica;
+
+        ClipSealer(DocumentCrypto crypto, String replica) {
+            this.crypto = crypto;
+            this.replica = replica;
+        }
+
+        @Override
+        public byte[] seal(byte[] plain) {
+            return Envelope.utf8(crypto.seal(BLOB, replica, plain));
+        }
+
+        @Override
+        public byte[] open(byte[] sealed) {
+            return crypto.openBlob(new String(sealed, java.nio.charset.StandardCharsets.UTF_8));
+        }
+
+        @Override
+        public String name(String hash) {
+            return crypto.blobName(hash);
+        }
     }
 }

@@ -89,4 +89,15 @@ public interface DocumentApi {
     /// A ticket for the document's live channel, `/ws/doc`.
     @POST("/api/documents/{id}/ticket")
     void ticket(@Path("id") String id, OnComplete<Response<TicketDto>> callback);
+
+    /// Stores one blob of the document's live session under `name`, replacing one of that
+    /// name; an editor or the owner only. Names are letters, digits, `.`, `-` and `_`. A
+    /// blob past 8 MB, or one that takes the document's blobs past their quota, answers 413.
+    @PUT("/api/documents/{id}/blobs/{name}")
+    void putBlob(@Path("id") String id, @Path("name") String name, @Body BlobDto blob,
+            OnComplete<Response<BlobDto>> callback);
+
+    /// Reads one blob of the document's live session; 404 when there is none of that name.
+    @GET("/api/documents/{id}/blobs/{name}")
+    void blob(@Path("id") String id, @Path("name") String name, OnComplete<Response<BlobDto>> callback);
 }

@@ -202,7 +202,10 @@ public final class ClipBlobs {
             store.put(base + ".m", seal(utf(length + "\n" + count)));
         }
         local.put(hash, clip);
-        return new Picture(clip.id, utf(hash + "\n" + length + "\n" + clip.mimeType), REFERENCE, clip.width,
+        // the blob name rides in the reference, which travels inside the (sealed) snapshot:
+        // a peer whose key epoch differs still finds the blobs
+        return new Picture(clip.id, utf(hash + "\n" + length + "\n" + clip.mimeType + "\n" + base), REFERENCE,
+                clip.width,
                 clip.height, null);
     }
 
@@ -236,7 +239,8 @@ public final class ClipBlobs {
         if (known != null) {
             return known;
         }
-        Picture p = Picture.streamed(ref.id, ClipSource.deferred(ref.id, length, () -> fetch(hash, length)),
+        final String base = f.length > 3 && f[3].startsWith("clip-") ? f[3] : blobName(hash);
+        Picture p = Picture.streamed(ref.id, ClipSource.deferred(ref.id, length, () -> fetch(hash, length, base)),
                 f[2], ref.width, ref.height);
         remote.put(hash, p);
         return p;
@@ -248,6 +252,10 @@ public final class ClipBlobs {
     ///
     /// the cache file
     String fetch(String hash, long length) throws IOException {
+        return fetch(hash, length, blobName(hash));
+    }
+
+    String fetch(String hash, long length, String base) throws IOException {
         FileSystemStorage fs = FileSystemStorage.getInstance();
         String dir = fs.getAppHomePath() + "clip-cache/";
         fs.mkdir(dir);
@@ -255,7 +263,6 @@ public final class ClipBlobs {
         if (fs.exists(target) && fs.getLength(target) == length) {
             return target;
         }
-        String base = blobName(hash);
         byte[] m = open(store.get(base + ".m"), base + ".m");
         String[] mf = fields(new String(m, StandardCharsets.UTF_8) + "\nx");
         int count;
@@ -311,14 +318,16 @@ public final class ClipBlobs {
         return r;
     }
 
-    // "a\nb\nc" as three fields, or none
+    // the newline separated fields, or none when there are fewer than three
     private static String[] fields(String s) {
-        int a = s.indexOf('\n');
-        int b = a < 0 ? -1 : s.indexOf('\n', a + 1);
-        if (b < 0) {
-            return new String[0];
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        int from = 0;
+        for (int i = s.indexOf('\n'); i >= 0; i = s.indexOf('\n', from)) {
+            out.add(s.substring(from, i));
+            from = i + 1;
         }
-        return new String[] {s.substring(0, a), s.substring(a + 1, b), s.substring(b + 1)};
+        out.add(s.substring(from));
+        return out.size() < 3 ? new String[0] : out.toArray(new String[out.size()]);
     }
 
     private static int fill(InputStream in, byte[] b) throws IOException {
