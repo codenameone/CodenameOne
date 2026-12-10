@@ -27,14 +27,6 @@ import com.codename1.io.FileSystemStorage;
 import com.codename1.l10n.SimpleDateFormat;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.Workbook;
-import com.codename1.ui.Button;
-import com.codename1.ui.Container;
-import com.codename1.ui.Dialog;
-import com.codename1.ui.Display;
-import com.codename1.ui.Label;
-import com.codename1.ui.layouts.BorderLayout;
-import com.codename1.ui.layouts.BoxLayout;
-import com.codename1.ui.layouts.GridLayout;
 import com.codename1.wordprocessing.Paragraph;
 import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.VersionStore;
@@ -62,6 +54,7 @@ public final class FileInfo {
 
     private final List<String[]> rows = new ArrayList<String[]>();
     private final String path;
+    private com.codenameone.office.model.PartKind kind = com.codenameone.office.model.PartKind.DOCUMENT;
 
     private FileInfo(String path) {
         this.path = path;
@@ -81,6 +74,7 @@ public final class FileInfo {
     /// the rows
     public static FileInfo of(OfficeFile file, PartEditor editor, String path, String location) {
         FileInfo info = new FileInfo(path);
+        info.kind = editor.getKind();
         info.add(NAME, file.getTitle());
         info.add(KIND, editor.getKind().getLabel());
         info.add(PATH, path == null ? "Not saved on this device" : path);
@@ -208,27 +202,6 @@ public final class FileInfo {
 
     /// Shows the panel.
     public void show() {
-        Container grid = new Container(new GridLayout(rows.size(), 2));
-        for (String[] r : rows) {
-            Label l = new Label(r[0], "InfoLabel");
-            Label v = new Label(r[1], "InfoValue");
-            v.setName("info:" + r[0]);
-            grid.add(l).add(v);
-        }
-        Container body = new Container(new BorderLayout());
-        body.add(BorderLayout.CENTER, grid);
-        final Dialog d = new Dialog("Get Info", new BorderLayout());
-        if (path != null) {
-            Button copy = new Button("Copy Path");
-            copy.setName("info:copyPath");
-            copy.addActionListener(e -> Display.getInstance().copyToClipboard(path));
-            body.add(BorderLayout.SOUTH, BoxLayout.encloseX(copy));
-        }
-        Button close = new Button("Done");
-        close.addActionListener(e -> d.dispose());
-        d.add(BorderLayout.CENTER, body);
-        d.add(BorderLayout.SOUTH, BoxLayout.encloseXRight(close));
-        d.setDisposeWhenPointerOutOfBounds(true);
-        d.show();
+        com.codenameone.office.ui.InfoPanel.show(kind, get(NAME), getRows(), path);
     }
 }

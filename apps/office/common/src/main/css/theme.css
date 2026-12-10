@@ -617,16 +617,87 @@ KindTileDrawing {
 DocTitle {
     color: #1a1d23;
     background-color: transparent;
-    font-family: "native:MainRegular";
+    font-family: "native:MainBold";
     font-size: 9.6pt;
-    border: 1px solid transparent;
-    border-radius: 1mm;
-    padding: 0.4mm 1mm;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 0.6mm 1.6mm;
     margin: 0;
+    text-align: center;
 }
 
 DocTitle.hover {
-    border: 1px solid #cfd4dc;
+    background-color: #eef0f3;
+}
+
+DocTitle.pressed {
+    background-color: #e2e5ea;
+}
+
+DocTitle.disabled {
+    color: #1a1d23;
+    background-color: transparent;
+}
+
+RenamePopover {
+    background-color: #ffffff;
+    border: 1px solid #e2e5ea;
+    border-radius: 2.5mm;
+    padding: 2.4mm 3mm 2.4mm 3mm;
+    margin: 0;
+}
+
+RenamePopoverBody {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+
+RenameRow {
+    background-color: transparent;
+    padding: 0.8mm 0;
+    margin: 0;
+}
+
+RenameLabel {
+    color: #6b7280;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 1mm 2mm 1mm 0;
+    margin: 0;
+    text-align: right;
+}
+
+RenameField {
+    color: #1a1d23;
+    background-color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 8.8pt;
+    border: 1px solid #5865f2;
+    border-radius: 1.2mm;
+    padding: 1mm 1.6mm;
+    margin: 0;
+}
+
+RenameField.selected {
+    color: #1a1d23;
+    background-color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 8.8pt;
+    border: 1px solid #5865f2;
+    border-radius: 1.2mm;
+    padding: 1mm 1.6mm;
+    margin: 0;
+}
+
+RenameValue {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 1mm 0;
+    margin: 0;
 }
 
 SaveStatus {
@@ -1348,7 +1419,176 @@ ScriptSource.selected {
     margin: 0;
 }
 
+InfoDialog {
+    background-color: #ffffff;
+    border: 1px solid #e2e5ea;
+    border-radius: 3mm;
+    padding: 0;
+    margin: 0;
+}
+
+InfoBody {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+
+InfoHeader {
+    background-color: #f6f7f9;
+    border-bottom: 1px solid #e2e5ea;
+    padding: 3.5mm 4mm 3mm 4mm;
+    margin: 0;
+}
+
+InfoName {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 11.2pt;
+    padding: 0 0 0.6mm 3mm;
+    margin: 0;
+}
+
+InfoSubtitle {
+    color: #6b7280;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    padding: 0 0 0.2mm 3mm;
+    margin: 0;
+}
+
+InfoSection {
+    background-color: transparent;
+    padding: 2mm 2.5mm 1mm 2.5mm;
+    margin: 0;
+}
+
+InfoSectionTitle {
+    color: #8a919e;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 7.2pt;
+    padding: 1mm 1.5mm 1.2mm 1.5mm;
+    margin: 0;
+}
+
+InfoRow {
+    background-color: transparent;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 0.9mm 1.5mm;
+    margin: 0;
+}
+
+InfoRow.selected {
+    background-color: #eceefd;
+}
+
+InfoLabel {
+    color: #6b7280;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 0 3mm 0 0;
+    margin: 0;
+    text-align: right;
+}
+
+InfoValue {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 0;
+    margin: 0;
+}
+
+InfoFooter {
+    background-color: transparent;
+    border-top: 1px solid #e2e5ea;
+    padding: 2mm 3mm;
+    margin: 0;
+}
+
+InfoAction {
+    color: #3a45b8;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 1mm 1.6mm;
+    margin: 0;
+}
+
+InfoAction.pressed {
+    background-color: #eceefd;
+}
+
+InfoDone {
+    color: #ffffff;
+    background-color: #5865f2;
+    font-family: "native:MainBold";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 1.4mm;
+    padding: 1.2mm 4mm;
+    margin: 0;
+}
+
+InfoDone.pressed {
+    background-color: #3a45b8;
+}
+
 @media (prefers-color-scheme: dark) {
+    InfoDialog {
+        background-color: #1f232a;
+        border: 1px solid #343a45;
+        border-radius: 3mm;
+    }
+
+    InfoHeader {
+        background-color: #262a32;
+        border-bottom: 1px solid #343a45;
+    }
+
+    InfoName {
+        color: #e8eaef;
+    }
+
+    InfoSubtitle {
+        color: #8a919e;
+    }
+
+    InfoSectionTitle {
+        color: #737b88;
+    }
+
+    InfoRow.selected {
+        background-color: #2e3450;
+    }
+
+    InfoLabel {
+        color: #8a919e;
+    }
+
+    InfoValue {
+        color: #e8eaef;
+    }
+
+    InfoFooter {
+        border-top: 1px solid #343a45;
+    }
+
+    InfoAction {
+        color: #9aa3ff;
+    }
+
+    InfoAction.pressed {
+        background-color: #2e3450;
+    }
+
 
     Form {
         background-color: #0e1014;
@@ -1654,7 +1894,43 @@ ScriptSource.selected {
     }
 
     DocTitle.hover {
-        border: 1px solid #3a404b;
+        background-color: #262a32;
+    }
+
+    DocTitle.pressed {
+        background-color: #2e333c;
+    }
+
+    DocTitle.disabled {
+        color: #e8eaef;
+    }
+
+    RenamePopover {
+        background-color: #1f232a;
+        border: 1px solid #343a45;
+        border-radius: 2.5mm;
+    }
+
+    RenameLabel {
+        color: #8a919e;
+    }
+
+    RenameField {
+        color: #e8eaef;
+        background-color: #171a20;
+        border: 1px solid #7c86ff;
+        border-radius: 1.2mm;
+    }
+
+    RenameField.selected {
+        color: #e8eaef;
+        background-color: #171a20;
+        border: 1px solid #7c86ff;
+        border-radius: 1.2mm;
+    }
+
+    RenameValue {
+        color: #e8eaef;
     }
 
     SaveStatus {
