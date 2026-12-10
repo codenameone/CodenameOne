@@ -134,7 +134,7 @@ public final class Ask {
             return answers.value(title);
         }
         TextField f = new TextField(initial == null ? "" : initial, hint, 20, TextField.ANY);
-        Container body = new Container(new com.codename1.ui.layouts.BoxLayout(com.codename1.ui.layouts.BoxLayout.Y_AXIS));
+        Container body = new Container(new BoxLayout(BoxLayout.Y_AXIS));
         com.codename1.components.SpanLabel why = new com.codename1.components.SpanLabel(message);
         why.setTextUIID("DialogBody");
         body.add(why);
