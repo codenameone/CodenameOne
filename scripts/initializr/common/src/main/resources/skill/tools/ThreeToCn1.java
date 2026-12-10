@@ -191,6 +191,36 @@ public class ThreeToCn1 {
         s = s.replaceAll("window\\.innerWidth\\s*/\\s*window\\.innerHeight", "0");
         s = s.replaceAll("(?:const|let|var)\\s+(\\w+)\\s*=\\s*new\\s+OrbitControls\\s*\\(\\s*camera\\s*,[^)]*\\)", "OrbitControls $1 = view.enableOrbitControls()");
 
+        // Controls other than OrbitControls: drop the DOM element, let the view
+        // attach and update them.
+        s = s.replaceAll("(?:const|let|var)\\s+(\\w+)\\s*=\\s*new\\s+(TrackballControls|FlyControls)\\s*\\(\\s*(\\w+)\\s*,[^)]*\\)",
+                "$2 $1 = view.addControls(new $2($3))");
+        s = s.replaceAll("(?:const|let|var)\\s+(\\w+)\\s*=\\s*new\\s+TransformControls\\s*\\(\\s*(\\w+)\\s*,[^)]*\\)",
+                "TransformControls $1 = view.addControls(new TransformControls($2))");
+        s = s.replaceAll("(new\\s+DragControls\\s*\\(\\s*)\\[([^\\]]*)\\]", "$1java.util.Arrays.asList($2)");
+        s = s.replaceAll("(?:const|let|var)\\s+(\\w+)\\s*=\\s*new\\s+DragControls\\s*\\(\\s*([\\w.]+(?:\\([^)]*\\))?)\\s*,\\s*(\\w+)\\s*,[^)]*\\)",
+                "DragControls $1 = view.addControls(new DragControls($2, $3))");
+        s = s.replaceAll("\\.(background|environment)\\s*=\\s*(new\\s+CubeTextureLoader[^;]*\\))\\s*;",
+                ".$1Image = $2.getImage();");
+        s = s.replaceAll("new\\s+CubeTextureLoader\\s*\\(\\s*\\)\\s*\\.load\\s*\\(",
+                "/* TODO(three-port): pass six Images or streams, px nx py ny pz nz */ CubeTextureLoader.load(");
+
+        // renderer.setAnimationLoop((t) => { ... }) written inline: the view
+        // runs the loop, passes seconds, and updates its own controls.
+        java.util.regex.Matcher loop = Pattern.compile("\\b\\w+\\.setAnimationLoop\\s*\\(\\s*\\(?\\s*(\\w*)\\s*\\)?\\s*=>").matcher(s);
+        if (loop.find()) {
+            String p = loop.group(1);
+            String rest = s.substring(loop.end());
+            if (!p.isEmpty()) {
+                rest = rest.replaceAll("\\b" + Pattern.quote(p) + "\\s*/\\s*1000(\\.0*)?\\b", p)
+                        .replaceAll("\\b" + Pattern.quote(p) + "\\s*\\*\\s*0?\\.001\\b", p);
+            }
+            rest = rest.replaceAll("(?m)^.*\\bcontrols\\.update\\s*\\(\\s*\\).*$\\n?", "");
+            String param = p.isEmpty() ? "time" : p;
+            s = s.substring(0, loop.start()) + "// " + param + " is in seconds here (three.js passes milliseconds)\n"
+                    + "view.setAnimationLoop(" + param + " =>" + rest;
+        }
+
         // Renames.
         s = s.replaceAll("new\\s+Mesh\\s*\\(", "new MeshNode(");
         s = s.replaceAll("new\\s+Color\\s*\\(\\s*(0x[0-9a-fA-F]+)\\s*\\)", "$1");

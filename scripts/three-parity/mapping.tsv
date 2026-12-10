@@ -17,7 +17,7 @@ Scene.environment	core	Scene.environmentImage	done	an equirectangular panorama i
 Scene.fog	core	Scene.fog	done	
 BufferGeometry	core	BufferGeometry	done	setPositions/setNormals/setUvs/setIndex instead of setAttribute; 65536 vertices max
 BufferAttribute	core	BufferGeometry.setPositions	partial	attributes are float arrays on the geometry; custom attributes are not supported
-InstancedBufferAttribute	core		planned	
+InstancedBufferAttribute	core	InstancedMesh.setColorAt	partial	per instance matrix and color only (setMatrixAt, setColorAt); other per instance attributes are not supported
 Raycaster	core	Raycaster	done	meshes only; Points and Line hits are planned
 Clock	core	Clock	done	
 EventDispatcher	core		unsupported	use Codename One listeners
@@ -83,7 +83,7 @@ Skeleton	object	Skeleton	done
 PerspectiveCamera	camera	PerspectiveCamera	done	aspect 0 follows the view
 OrthographicCamera	camera	OrthographicCamera	partial	the frustum is centred; top - bottom sets the height, width follows the view
 Camera.updateProjectionMatrix	camera	PerspectiveCamera.updateProjectionMatrix	done	no-op; projection rebuilt per frame
-CubeCamera	camera		planned	
+CubeCamera	camera		unsupported	no dynamic cube rendering; give reflective materials a baked panorama through Scene.environmentImage
 ArrayCamera	camera		unsupported	multi-view rendering is not exposed; use one SceneView per camera
 StereoCamera	camera	com.codename1.vr	unsupported	use the VR package
 AmbientLight	light	AmbientLight	done	
@@ -92,8 +92,8 @@ DirectionalLight	light	DirectionalLight	done	the brightest one casts shadows; ot
 DirectionalLight.castShadow	light	Object3D.castShadow	done	shadowExtent and shadowMapSize replace shadow.camera and shadow.mapSize
 PointLight	light	PointLight	done	up to four point, spot and extra directional lights per frame, brightest first; no shadows
 SpotLight	light	SpotLight	done	cone and penumbra as three.js; no shadows
-RectAreaLight	light		planned	
-LightProbe	light		planned	
+RectAreaLight	light		unsupported	no area light shading; use a SpotLight with a wide angle and penumbra, plus an emissive PlaneGeometry for the visible panel
+LightProbe	light	Scene.environmentImage	partial	diffuse light from an image comes from Scene.environmentImage (or HemisphereLight); no spherical harmonics probes
 AnimationMixer	animation	AnimationMixer	done	
 AnimationClip	animation	AnimationClip	done	from GLTFLoader or built from KeyframeTracks
 AnimationAction	animation	AnimationAction	done	play/stop/reset/setLoop/fadeIn/fadeOut/crossFadeTo/timeScale/weight
@@ -121,11 +121,11 @@ Plane	math	Plane	done
 Ray	math	Ray	done	Raycaster.ray shares its origin and direction
 Curve	math	Curve	done	CatmullRomCurve3, LineCurve3, QuadraticBezierCurve3, CubicBezierCurve3
 OrbitControls	controls	OrbitControls	done	drag rotates, pinch zooms; pan is planned
-TrackballControls	controls		planned	
-FlyControls	controls		planned	
+TrackballControls	controls	TrackballControls	done	drag rotates with no fixed up; zoom and pan take input from any source; SceneView.addControls updates it
+FlyControls	controls	FlyControls	done	the WSADRFQE keys arrive through keyDown/keyUp, or setMovement/setTurn/setRoll from a stick; dragging turns
 PointerLockControls	controls		unsupported	mobile has no pointer lock; drive the camera from touch or gamepad input
-TransformControls	controls		planned	
-DragControls	controls		planned	
+TransformControls	controls	TransformControls	done	translate, rotate and scale handles, one axis at a time; no plane or free handles
+DragControls	controls	DragControls	done	dragStart/drag/dragEnd through DragControls.Listener; SceneView.addControls attaches it
 WebGLRenderer	renderer	SceneView	done	new SceneView(scene, camera) is the canvas and renderer
 WebGLRenderer.setAnimationLoop	renderer	SceneView.setAnimationLoop	done	runs on the GPU thread
 WebGLRenderer.setSize	renderer	SceneView	done	the view sizes itself from the layout

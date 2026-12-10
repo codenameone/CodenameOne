@@ -56,6 +56,8 @@ public class SceneView extends RenderView {
     private SceneCamera camera;
     private AnimationLoop loop;
     private OrbitControls controls;
+    private final java.util.List<Controls> extraControls = new java.util.ArrayList<Controls>();
+    private long lastControlsUpdate;
     private float lastPinchScale = 1f;
 
     /// Creates a view drawing a scene through a camera; it animates
@@ -143,6 +145,24 @@ public class SceneView extends RenderView {
         return controls;
     }
 
+    /// Attaches controls to this view and updates them before every frame,
+    /// as three.js does with `controls.update()` in the animation loop. Use
+    /// it for `TrackballControls`, `FlyControls`, `DragControls` and
+    /// `TransformControls`; `enableOrbitControls` covers orbiting.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the controls
+    ///
+    /// #### Returns
+    ///
+    /// the controls
+    public <T extends Controls> T addControls(T c) {
+        c.attach(this);
+        extraControls.add(c);
+        return c;
+    }
+
     @Override
     protected boolean pinch(float scale) {
         // Codename One reports the scale since the pinch began; the controls
@@ -167,6 +187,14 @@ public class SceneView extends RenderView {
         }
         if (controls != null) {
             controls.update();
+        }
+        if (!extraControls.isEmpty()) {
+            long now = System.currentTimeMillis();
+            float delta = lastControlsUpdate == 0L ? 1f / 60f : Math.min(0.1f, (now - lastControlsUpdate) / 1000f);
+            lastControlsUpdate = now;
+            for (int i = 0; i < extraControls.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
+                extraControls.get(i).update(delta);
+            }
         }
         if (scene != null && camera != null) {
             renderer.render(device, scene, camera, t);

@@ -32,7 +32,7 @@ JavaScript and desktop.
 | `import * as THREE from 'three'` | `import com.codename1.gpu.scene.*;` |
 | `new THREE.Mesh(g, m)` | `new MeshNode(g, m)` (`Mesh` is the engine's vertex buffer) |
 | `new THREE.Color(0xff8800)` | the int `0xff8800` -- colors are `0xRRGGBB` ints |
-| `color.setHSL(h, s, l)` | compute the RGB int yourself |
+| `color.setHSL(h, s, l)`, `color.lerp(...)` | `new Color().setHSL(h, s, l).getHex()`; materials take the int |
 | `new MeshStandardMaterial({ color: 0x44aa88, roughness: 0.3 })` | `new MeshStandardMaterial() {{ color = 0x44aa88; roughness = 0.3f; }}` or set fields after `new` |
 | `side: THREE.DoubleSide` | `side = SceneMaterial.DOUBLE_SIDE` |
 | `blending: THREE.AdditiveBlending` | `additive = true` |
@@ -41,6 +41,13 @@ JavaScript and desktop.
 | `renderer.setAnimationLoop(animate)` / `requestAnimationFrame` | `view.setAnimationLoop(time -> { ... })`; **time is seconds**, not milliseconds |
 | `new THREE.Clock()`, `clock.getDelta()` | the same |
 | `new OrbitControls(camera, renderer.domElement)` | `OrbitControls controls = view.enableOrbitControls()`; the view calls `update()` |
+| `new TrackballControls(camera, el)`, `FlyControls`, `DragControls(objects, camera, el)`, `TransformControls(camera, el)` | the same classes; `view.addControls(c)` attaches them and calls `update` each frame. Fly keys go through `keyDown`/`keyUp` or `setMovement`; `scene.add(transform.getHelper())` then `transform.attach(object)` |
+| `scene.background = new CubeTextureLoader().load([...])` | `scene.backgroundImage = new CubeTextureLoader().load(px, nx, py, ny, pz, nz).getImage()` |
+| `scene.background = texture` (equirect) / `scene.environment = texture` | `scene.backgroundImage = image` / `scene.environmentImage = image`; the environment image is baked into image based lighting once |
+| `new FontLoader().load('font.json')` + `TextGeometry(text, { font, size, depth })` | `SceneFont font = FontLoader.parse(ttfBytes)` (a TrueType file, not typeface JSON) and `new TextGeometry(text, font, size, depth)`; `TextGeometry.TextOptions` for bevels |
+| `new THREE.Shape()` + `ExtrudeGeometry(shape, { depth, bevelEnabled })` | the same; options are `ExtrudeGeometry.ExtrudeOptions` |
+| `GLTFLoader` skinned characters | `SkinnedMesh` and `Skeleton` come out of `GLTFLoader.parse`; skinning runs on the CPU |
+| `AxesHelper`, `GridHelper`, `BoxHelper`, `CameraHelper`, `ArrowHelper`, `DirectionalLightHelper`, `Sprite`, `LOD` | the same |
 | `window.addEventListener('resize', ...)` | delete it; the aspect follows the view when `aspect` is 0 |
 | `scene.background = new THREE.Color(c)` | `scene.background = c` |
 | `scene.fog = new THREE.FogExp2(c, d)` | the same; `Fog(near, far)` becomes `FogExp2(c, 1.5f / far)` |
@@ -83,7 +90,9 @@ JavaScript and desktop.
   shadows. Up to four more point, spot or directional lights shade each frame
   (brightest first) with three.js falloff (`distance`, `decay`) and cones
   (`angle`, `penumbra`); a fifth is ignored. Custom node shaders ignore point
-  and spot lights.
+  and spot lights. `MeshToonMaterial` and `MeshPhysicalMaterial` are node
+  shaders, so they shade from the main directional light (plus ambient and the
+  environment) only.
 - **Post-processing** (`EffectComposer`, `UnrealBloomPass`, ...) maps to
   `scene.postProcessing` (`com.codename1.gpu.PostProcess`): bloom, SSAO, depth
   of field, FXAA, outline, vignette, grain, LUT.

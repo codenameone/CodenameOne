@@ -34,7 +34,7 @@ import com.codename1.ui.events.ActionListener;
 ///
 /// Input arrives on the EDT and only accumulates into fields; `update()`,
 /// which the view calls on the GPU thread before each frame, applies it.
-public class OrbitControls {
+public class OrbitControls implements Controls {
     /// The point orbited around.
     public final Vector3 target = new Vector3();
     /// Whether input is applied.
@@ -138,6 +138,7 @@ public class OrbitControls {
     /// #### Returns
     ///
     /// true if the camera moved
+    @Override
     public boolean update(float deltaSeconds) {
         float theta0 = totalTheta;
         float phi0 = totalPhi;
@@ -183,6 +184,7 @@ public class OrbitControls {
     /// #### Parameters
     ///
     /// - `view`: the component that receives the gestures
+    @Override
     public void attach(final Component view) {
         final boolean[] active = new boolean[1];
         view.addPointerPressedListener(new ActionListener() {

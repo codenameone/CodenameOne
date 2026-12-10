@@ -28,19 +28,22 @@ com.codename1.gpu.scene |  | com.codename1.gpu.scene | A three.js-shaped scene g
 com.codename1.gpu.shader |  | com.codename1.gpu.shader | Portable custom shading for com.codename1.gpu. | 
 com.codename1.gpu.shaders |  | com.codename1.gpu.shaders | A library of ready made shaders built on com.codename1.gpu.shader, to mix and match into a scene: water, terrain, foliage, surfaces, toon styles, effects, liquids and skies, plus ScenePresets that set the light, sky a... | 
 ConeGeometry |  | com.codename1.gpu.scene.ConeGeometry | A cone along Y with its tip up, as three.js ConeGeometry. | 
-CubeTexture |  | com.codename1.gpu.scene.CubeTexture | Six square images facing +X, -X, +Y, -Y, +Z and -Z, as three.js CubeTexture. | 
-CubeTextureLoader |  | com.codename1.gpu.scene.CubeTextureLoader | Builds a CubeTexture from six images, as three.js CubeTextureLoader. | 
+Controls |  | com.codename1.gpu.scene.Controls | Input driven camera or object controls, as three.js Controls. | 
+CubeTexture | CubeTexture, cube map, skybox, six face sky, cubemap background | com.codename1.gpu.scene.CubeTexture | Six square images facing +X, -X, +Y, -Y, +Z and -Z, as three.js CubeTexture. | references/threejs-to-cn1.md
+CubeTextureLoader | CubeTextureLoader, load skybox, cube map loader | com.codename1.gpu.scene.CubeTextureLoader | Builds a CubeTexture from six images, as three.js CubeTextureLoader. | references/threejs-to-cn1.md
 CubicBezierCurve3 |  | com.codename1.gpu.scene.CubicBezierCurve3 | A cubic Bezier curve, as three.js CubicBezierCurve3. | 
 Curve |  | com.codename1.gpu.scene.Curve | A 3D curve from t = 0 to 1, as three.js Curve: subclasses define getPoint, and paths, tubes and camera rails build on it. | 
 CylinderGeometry |  | com.codename1.gpu.scene.CylinderGeometry | A cylinder, or a truncated cone, along Y centred on the origin, as three.js CylinderGeometry. | 
 DirectionalLight |  | com.codename1.gpu.scene.DirectionalLight | Parallel rays like sunlight, as three.js DirectionalLight: it shines from its position toward target (the origin by default). | 
 DirectionalLightHelper |  | com.codename1.gpu.scene.DirectionalLightHelper | A square at a directional light and a line to its target, as three.js DirectionalLightHelper. | 
 DodecahedronGeometry |  | com.codename1.gpu.scene.DodecahedronGeometry | A twelve sided solid of pentagons, as three.js DodecahedronGeometry. | 
+DragControls | DragControls, drag 3D object, move object with finger, pick and drag | com.codename1.gpu.scene.DragControls | Drags objects with the pointer, as three.js DragControls: press on one of objects (or a descendant of one) and it follows the pointer across a plane facing the camera through the point that was hit. | references/threejs-to-cn1.md
 EdgesGeometry |  | com.codename1.gpu.scene.EdgesGeometry | The outline edges of a geometry, as three.js EdgesGeometry: an edge is kept where its two triangles meet at more than thresholdAngle degrees, or where it borders only one triangle. | 
 Environment |  | com.codename1.gpu.Environment | The atmosphere every draw is shaded in: fog, the sky and ground colours that light a surface from above and below, and how the result is exposed and tone mapped to the display. | 
 EnvironmentMaps |  | com.codename1.gpu.EnvironmentMaps | Bakes the environment map that image based lighting reads (Environment.setEnvironmentMap): what a shiny or rough surface reflects, and the soft light every surface receives from all around it. | 
 Euler |  | com.codename1.gpu.scene.Euler | Rotation angles in radians applied in X, then Y, then Z order, shaped like three.js Euler with its default 'XYZ' order. | 
 ExtrudeGeometry |  | com.codename1.gpu.scene.ExtrudeGeometry | A Shape pushed into a solid along +Z, with rounded bevels, as three.js ExtrudeGeometry. | 
+FlyControls | FlyControls, fly camera, flight controls, WASD camera, free camera, first person camera | com.codename1.gpu.scene.FlyControls | Flies a camera like an aircraft, as three.js FlyControls: it moves along its own axes and turns about them, including roll. | references/threejs-to-cn1.md
 FogExp2 |  | com.codename1.gpu.scene.FogExp2 | Exponential squared fog, as three.js FogExp2. | 
 Foliage |  | com.codename1.gpu.shaders.Foliage | Plants that move in the wind. | 
 FontLoader |  | com.codename1.gpu.scene.FontLoader | Reads a font for TextGeometry, as three.js FontLoader. | 
@@ -85,7 +88,7 @@ Noise |  | com.codename1.gpu.shaders.Noise | Procedural noise built from ShaderN
 Object3D | Object3D, scene graph, node, SCNNode, Spatial, transform hierarchy, parent child transform | com.codename1.gpu.scene.Object3D | The base of everything in a scene, shaped like three.js Object3D: a position, rotation and scale relative to a parent, and children that inherit its transform. | references/threejs-to-cn1.md
 OBJLoader |  | com.codename1.gpu.scene.OBJLoader | Reads Wavefront .obj text into a Group, as three.js OBJLoader: one MeshNode per object, group and material (o, g, usemtl), faces of any size fanned into triangles, negative indices, normals computed when the file has... | 
 OctahedronGeometry |  | com.codename1.gpu.scene.OctahedronGeometry | An eight sided solid, as three.js OctahedronGeometry. | 
-OrbitControls | OrbitControls, orbit camera, arcball, trackball, rotate camera with drag, pinch zoom 3D, allowsCameraControl | com.codename1.gpu.scene.OrbitControls | Orbits a camera around a target point, as three.js OrbitControls: drag to rotate, pinch (or dolly) to zoom. | references/threejs-to-cn1.md
+OrbitControls | OrbitControls, orbit camera, rotate camera with drag, pinch zoom 3D, allowsCameraControl | com.codename1.gpu.scene.OrbitControls | Orbits a camera around a target point, as three.js OrbitControls: drag to rotate, pinch (or dolly) to zoom. | references/threejs-to-cn1.md
 OrthographicCamera |  | com.codename1.gpu.scene.OrthographicCamera | A camera without perspective, as three.js OrthographicCamera. | 
 Path |  | com.codename1.gpu.scene.Path | A 2D outline of lines and curves, as three.js Path: the holes of a Shape, and the base of Shape itself. | 
 PerspectiveCamera |  | com.codename1.gpu.scene.PerspectiveCamera | A camera with perspective, as three.js PerspectiveCamera. | 
@@ -140,6 +143,8 @@ Texture |  | com.codename1.gpu.Texture | A GPU texture. |
 Toon |  | com.codename1.gpu.shaders.Toon | Stylized, non photographic shading. | 
 TorusGeometry |  | com.codename1.gpu.scene.TorusGeometry | A torus in the XY plane, as three.js TorusGeometry. | 
 TorusKnotGeometry |  | com.codename1.gpu.scene.TorusKnotGeometry | A tube wound around a torus p times one way and q times the other, as three.js TorusKnotGeometry. | 
+TrackballControls | TrackballControls, trackball, arcball, free rotate camera, rotate over the poles | com.codename1.gpu.scene.TrackballControls | Rotates a camera freely around a target, as three.js TrackballControls: unlike OrbitControls there is no up direction to keep, so the view can roll over the poles. | references/threejs-to-cn1.md
+TransformControls | TransformControls, gizmo, translate gizmo, rotate gizmo, scale handles, manipulator, editor handles | com.codename1.gpu.scene.TransformControls | A gizmo that moves, turns or scales an object along one axis at a time, as three.js TransformControls. | references/threejs-to-cn1.md
 TubeGeometry |  | com.codename1.gpu.scene.TubeGeometry | A tube swept along a curve, as three.js TubeGeometry. | 
 Vector2 |  | com.codename1.gpu.scene.Vector2 | A 2D vector, as three.js Vector2: texture coordinates, pointer positions and shape points. | 
 Vector3 |  | com.codename1.gpu.scene.Vector3 | A mutable 3D vector, shaped like three.js Vector3. | 
