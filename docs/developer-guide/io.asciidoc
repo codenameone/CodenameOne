@@ -739,8 +739,13 @@ unencrypted. The five-argument constructors connect that way; the seven-argument
 `sslMode`, which must be `disable`, and refuse every other mode rather than downgrade it. Reach
 the server over a network you trust, or through a tunnel.
 * *Timeouts*. The timeout limits connecting and each wait for the server after it, so a query whose
-reply takes longer fails. Pass 0 to wait as long as the server takes. A direct connection from a phone to a
-production database is a poor design: put an API server between them.
+reply takes longer fails. Pass 0 to wait as long as the server takes.
+* *The credentials ship with the app*. Whatever username and password the app connects with can be
+read out of the installed app by anyone who has it. Connect directly only where every user of the
+app may hold that login anyway: a desktop administration tool, or an internal or field app on a
+network you control or a VPN. Give each user their own database account with only the rights the
+app needs, and never expose the database port to the internet. An app for the public talks to an
+API server, such as a Codename One backend, and only the server holds the database login.
 
 
 === Network manager & connection request
