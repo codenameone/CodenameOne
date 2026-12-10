@@ -385,6 +385,14 @@ struct clazz {
     // java.lang.String twins set it: they share String's classId, on purpose, and must
     // still round-trip through the 16-bit header to themselves (cn1InitStringTwin).
     uint16_t cn1HeaderIndex;
+    // True when this class or an ancestor declares a Java finalize(). Native-block
+    // classes (ArrayList, HashMap, StringBuilder...) also carry a finalizerFunction,
+    // to free their storage block, but that reads no other object and runs inline in
+    // the sweep; only a Java finalizer is deferred to the next cycle. Deferring every
+    // dying collection held its whole graph for another cycle: the self-hosted
+    // translator peaked at 650MB against 235MB. Positional after the two fields above,
+    // and only emitted when true, so every other initializer zero-fills it.
+    JAVA_BOOLEAN cn1HasJavaFinalizer;
 #ifdef CN1_ALLOC_CENSUS
     // TRAILING for the same reason as cn1ClazzRegistered above: the generated
     // clazz initializers are positional and never name these, so C zero-fills
@@ -3329,6 +3337,9 @@ static inline JAVA_OBJECT cn1BibopFastAllocNoZero(CODENAME_ONE_THREAD_STATE, int
  * the same word, and without it the core speculates that load early and pays for it.
  * Static-method entries and interface thunks DO drop the guard for eager classes; only
  * allocation sites keep it. */
+// Registers a new object of a class with a Java finalize() for the finalizer deferral
+// (cn1_globals.m, cn1GcDeferFinalizers).
+extern void cn1GcFinRegister(JAVA_OBJECT o);
 // Flags the page of a freshly allocated finalizable object (see gcHasFinalizable).
 // CN1_FINALIZABLE_<class> is a translator-emitted 0/1 constant, so for every class without
 // a finalizer this folds away and the allocation path is unchanged.
@@ -3336,9 +3347,13 @@ static inline JAVA_OBJECT cn1BibopFastAllocNoZero(CODENAME_ONE_THREAD_STATE, int
 #define CN1_BIBOP_NOTE_FINALIZABLE(X, o) do { \
     if(CN1_FINALIZABLE_##X && CN1_OBJ_HEAPPOS(o) == CN1_BIBOP_HEAP_POS) { \
         ((CN1BibopPage*)((uintptr_t)(o) & ~((uintptr_t)CN1_BIBOP_PAGE_SIZE - 1)))->gcHasFinalizable = JAVA_TRUE; \
+        if(CN1_OBJ_CLASS(o)->cn1HasJavaFinalizer) cn1GcFinRegister(o); \
     } } while(0)
 #else
-#define CN1_BIBOP_NOTE_FINALIZABLE(X, o) do {} while(0)
+/* No fast sweep, but the finalizer deferral still has to know the object. */
+#define CN1_BIBOP_NOTE_FINALIZABLE(X, o) do { \
+    if(CN1_FINALIZABLE_##X && CN1_OBJ_CLASS(o)->cn1HasJavaFinalizer) cn1GcFinRegister(o); \
+    } while(0)
 #endif
 /* The bump allocation is OUT OF LINE (cn1BibopFastNew), and only the class-init guard
  * stays at the site. The site used to expand cn1BibopFastAlloc -- an always_inline bump,

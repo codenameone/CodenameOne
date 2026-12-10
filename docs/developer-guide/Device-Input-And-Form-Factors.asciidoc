@@ -125,6 +125,7 @@ reports `TYPE_TOUCH`, and a Windows pen reports `TYPE_STYLUS`, so the same drawi
 runs on a touch laptop as on a phone. `Display.getInstance().isTouchScreenDevice()` is true on those
 machines.
 
+[[foldable-devices]]
 === Foldable devices and posture
 
 Foldable and dual screen devices (Galaxy Fold, Galaxy Flip, Pixel Fold, Surface Duo) change shape
@@ -222,6 +223,14 @@ To record without any window on screen, start the simulator hidden: `mvn cn1:age
 -Dcn1.agent.hidden=true` (Gradle: `./gradlew cn1Agent -Pcn1.agent.hidden=true`), or set
 `CN1_SIMULATOR_HIDDEN=1` in the environment. It renders exactly as it does with a window,
 so screenshots, recordings and the MCP tools all work while you keep using the machine.
+
+To run the app in another language, add `-Dcn1.agent.locale=he` (Gradle: `-Pcn1.agent.locale=he`)
+with any language tag, such as `he_IL` or `pt-BR`. That run also starts with empty app storage, as
+on a fresh install, so a language the app saved in its own settings can't override the one you
+asked for. The run keeps that storage in a directory of its own and deletes it when it ends; your
+simulator storage in `~/.cn1` isn't touched. Add `-Dcn1.agent.freshStorage=false` to run in the
+language with your existing storage instead. <<store-listing-assets>> uses this to capture store
+screenshots in every language an app ships.
 
 Every skin-framed recording is staged: a 16:9 backdrop with the device centered at one constant
 size, so folding, moving to the cover display and rotating never rescale it. To script your own

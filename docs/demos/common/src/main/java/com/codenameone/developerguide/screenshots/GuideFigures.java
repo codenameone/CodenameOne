@@ -45,8 +45,9 @@ public final class GuideFigures {
         FigureVariant[] secureKeyboard = SecureKeyboardFigures.variants();
         FigureVariant[] art = ArtFigures.variants();
         FigureVariant[] slides = PresentationFigures.variants();
+        FigureVariant[] mediaEdit = MediaEditFigures.variants();
         FigureVariant[] newComponents = NewComponentFigures.variants();
-        FigureVariant[][] parts = {general, scheduling, graph, grid, kanban, charts, secureKeyboard, art, slides, newComponents};
+        FigureVariant[][] parts = {general, scheduling, graph, grid, kanban, charts, secureKeyboard, art, slides, newComponents, mediaEdit};
         int count = 0;
         for (FigureVariant[] part : parts) {
             count += part.length;

@@ -20,6 +20,7 @@ import argparse
 import json
 import os
 import re
+import concurrent.futures
 import subprocess
 import sys
 
@@ -76,11 +77,23 @@ def main():
     failed = False
     report = {"python": subprocess.run([sys.executable, "--version"], stdout=subprocess.PIPE,
                                        universal_newlines=True).stdout.strip(), "kernels": {}}
-    for k in kernels:
-        work = os.path.join(HERE, "target", k)
-        if not a.no_build:
+    if not a.no_build:
+        # Every kernel is built BEFORE anything is measured, two at a time. Built
+        # one by one between measurements, the eighteen builds were most of a
+        # ~90 minute job, and one slow runner pushed it past the 120 minute
+        # timeout while still making steady progress. Each build has its own
+        # target/<kernel> directory and only reads the Maven repository, so
+        # they are independent; two, because each translation takes a 4 GB
+        # heap and every C build already uses all cores. The measurements stay
+        # serial, on a machine no build is running on.
+        def build(k):
             subprocess.run([os.path.join(HERE, "build_parparvm.sh"), k] + ([a.m2] if a.m2 else []), check=True,
                            stdout=subprocess.DEVNULL)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            for done in pool.map(build, kernels):
+                pass
+    for k in kernels:
+        work = os.path.join(HERE, "target", k)
         src = os.path.join(work, "src")
         c = run([sys.executable, k + ".py"], src, a.rounds)
         n = run([os.path.join(work, k)], src, a.rounds)

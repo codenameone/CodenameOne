@@ -44,6 +44,15 @@ jobs:
         shell: bash
         run: scripts/check-control-characters.py
 
+      # The agent capability index ships raw inside the skill (archetype copy,
+      # Initializr zip, tools/UpdateSkills.java), so it is committed. This fails
+      # when it is stale, when a synonym names an API that does not exist, or
+      # when a query agents would type stops finding its target.
+      - name: Agent capability index is current
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/gen-capability-index.py --check
+
       # The Android port's optional-package excludes live in three files; PR CI
       # builds with Maven only, so an Ant copy left behind breaks the cloud
       # builder at release (7.0.286). See scripts/check-android-port-excludes.py.
@@ -106,6 +115,14 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: scripts/check-ios-mrc-block-writes.py
+
+      # The release workflow's Instant TestFlight job runs only on a tag, so
+      # nothing else exercises it before a release: test its build picking,
+      # settings stamping and secret handling here, offline, on every PR.
+      - name: Unit-test the Instant TestFlight release script
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: python3 -m unittest discover -s scripts/cn1-device-runtime/store -p 'test_*.py'
 
       # Unit-test the gate's classification boundaries before the scan, so a
       # broken gate is reported as a broken gate rather than as a clean tree.

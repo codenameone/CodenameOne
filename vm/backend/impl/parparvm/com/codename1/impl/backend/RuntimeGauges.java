@@ -29,6 +29,26 @@ package com.codename1.impl.backend;
 /// so its gauge is never registered and the figure is listed as unavailable,
 /// never reported as zero; see [com.codename1.backend.metrics.MetricSchema].
 public final class RuntimeGauges {
+    /// 1 when file I/O goes through `io_uring`, 0 when it goes to the pool.
+    public static final int IO_URING = 0;
+    /// Calls run on an `io_uring` ring since start.
+    public static final int IO_URING_OPERATIONS = 1;
+    /// Calls handed to the pool since start.
+    public static final int IO_POOL_OPERATIONS = 2;
+    /// The pool's threads (`CN1_BACKEND_IO_THREADS`).
+    public static final int IO_POOL_THREADS = 3;
+    /// Pool threads running a call now.
+    public static final int IO_POOL_BUSY = 4;
+    /// Calls waiting for a pool thread now.
+    public static final int IO_POOL_QUEUED = 5;
+    /// Calls since start that found every pool thread taken.
+    public static final int IO_POOL_WAITED = 6;
+    /// Microseconds calls have spent queued, since start.
+    public static final int IO_POOL_WAIT_MICROS = 7;
+    /// File calls since start that could have run on `io_uring` and went to
+    /// the pool: no ring on that host, an unsupported operation, a full queue.
+    public static final int IO_URING_FALLBACKS = 8;
+
     private RuntimeGauges() {
     }
 
@@ -60,4 +80,15 @@ public final class RuntimeGauges {
     public static double gcTime() {
         return Double.NaN;
     }
+
+    /// One reading of where blocking local I/O runs (`cn1_backend_offload.c`):
+    /// [#IO_URING] is 1 while `io_uring` serves file calls and 0 on the thread
+    /// pool; the rest are the pool's size, load and queue. NaN where this build
+    /// keeps the calls on the host (no virtual threads, or Windows).
+    public static double ioStat(int which) {
+        long v = nIoStat(which);
+        return v < 0 ? Double.NaN : v;
+    }
+
+    private static native long nIoStat(int which);
 }

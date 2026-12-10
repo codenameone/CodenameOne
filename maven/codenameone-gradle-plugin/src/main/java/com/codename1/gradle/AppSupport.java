@@ -1537,6 +1537,16 @@ final class AppSupport {
             if (hiddenProp != null && "true".equalsIgnoreCase(String.valueOf(hiddenProp).trim())) {
                 exec.environment("CN1_SIMULATOR_HIDDEN", "1");
             }
+            // -Pcn1.agent.locale=he: the app in that language, with empty storage of its own
+            // (-Pcn1.agent.freshStorage=false keeps the developer's); the simulator applies both.
+            Object localeProp = task.getProject().findProperty("cn1.agent.locale");
+            if (localeProp != null && String.valueOf(localeProp).trim().length() > 0) {
+                exec.environment("CN1_SIMULATOR_LOCALE", String.valueOf(localeProp).trim());
+            }
+            Object freshProp = task.getProject().findProperty("cn1.agent.freshStorage");
+            if (freshProp != null && String.valueOf(freshProp).trim().length() > 0) {
+                exec.environment("CN1_SIMULATOR_FRESH_STORAGE", String.valueOf(freshProp).trim());
+            }
             task.getLogger().lifecycle("[cn1.mcp] agent mode: the simulator will serve MCP on 127.0.0.1:" + port);
         }
 

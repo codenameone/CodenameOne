@@ -134,6 +134,8 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         validateSlateGate();
         validateFieldlineGate();
         validateLingoGate();
+        validatePlazaGate();
+        validateTellsGate();
         validateBazaarGate();
         validateCommandLineProject();
         for (Template template : Template.values()) {
@@ -423,16 +425,18 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         boolean rides = template == Template.WAYLINE;
         boolean bank = template == Template.BASTION;
         boolean game = template == Template.SKIRMISH || template == Template.DASH || template == Template.SPLAT
-                || template == Template.PAPERCUT || template == Template.LEDGE;
+                || template == Template.PAPERCUT || template == Template.LEDGE || template == Template.TELLS;
         boolean runner = template == Template.DASH;
         boolean paintball = template == Template.SPLAT;
         boolean arena = template == Template.PAPERCUT;
         boolean platformer = template == Template.LEDGE;
+        boolean poker = template == Template.TELLS;
         boolean video = template == Template.REEL;
         boolean studio = template == Template.PULSE;
         boolean booking = template == Template.SLATE;
         boolean field = template == Template.FIELDLINE;
         boolean lingo = template == Template.LINGO;
+        boolean plaza = template == Template.PLAZA;
         boolean shop = template == Template.BAZAAR;
         String name = template.SOURCE_MAIN_CLASS;
         String upper = template.name();
@@ -448,12 +452,12 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         // project once got the ride-hailing accounts and chapters.
         String readme = getText(entries, "README.md");
         boolean chat = template == Template.PARLEY;
-        assertContains(readme, game ? (runner ? "endless runner" : paintball ? "paintball shooter" : arena ? "arena shooter" : platformer ? "platformer" : "card battler") : rides ? "ride-hailing app" : chat ? "messaging app" : bank ? "working bank" : studio ? "fitness studio app" : field ? "field service app" : lingo ? "language learning app" : shop ? "commerce platform" : booking ? "appointment booking app" : video ? "video streaming service" : "food-delivery app",
+        assertContains(readme, game ? (runner ? "endless runner" : paintball ? "paintball shooter" : arena ? "arena shooter" : platformer ? "platformer" : poker ? "poker game" : "card battler") : rides ? "ride-hailing app" : chat ? "messaging app" : bank ? "working bank" : studio ? "fitness studio app" : field ? "field service app" : lingo ? "language learning app" : plaza ? "social network" : shop ? "commerce platform" : booking ? "appointment booking app" : video ? "video streaming service" : "food-delivery app",
                 label + "README names the app");
         if (!game) {
-            assertContains(readme, (rides ? "`rider@" : chat ? "`alice@" : bank ? "`customer2@" : studio ? "`member@" : field ? "`tech@" : lingo ? "`learner@" : shop ? "`shopper@" : booking ? "`client@" : video ? "`viewer@" : "`customer@") + artifact + ".example`",
+            assertContains(readme, (rides ? "`rider@" : chat ? "`alice@" : bank ? "`customer2@" : studio ? "`member@" : field ? "`tech@" : lingo ? "`learner@" : plaza ? "`member@" : shop ? "`shopper@" : booking ? "`client@" : video ? "`viewer@" : "`customer@") + artifact + ".example`",
                     label + "README lists the template's own demo accounts");
-            assertFalse(readme.indexOf(rides || chat || bank || video || studio || booking || field || lingo || shop ? "courier@" : "rider@") >= 0,
+            assertFalse(readme.indexOf(rides || chat || bank || video || studio || booking || field || lingo || plaza || shop ? "courier@" : "rider@") >= 0,
                     label + "README carries no other template's accounts");
             assertFalse(chat && readme.indexOf("rider@") >= 0, label + "README carries no ride-hailing accounts");
         }
@@ -470,15 +474,15 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertContains(getText(entries, "backend/pom.xml"), "<goal>generate-annotation-stubs</goal>",
                 label + "the server generates its half of the contract");
 
-        assertContains(getText(entries, "shared/src/main/java/" + packagePath + (game ? "/api/AccountApi.java" : rides ? "/api/RiderApi.java" : chat ? "/api/MessageApi.java" : bank ? "/api/BankingApi.java" : video ? "/api/CatalogApi.java" : studio ? "/api/BookingApi.java" : field ? "/api/FieldApi.java" : lingo ? "/api/LearnApi.java" : booking ? "/api/AppointmentApi.java" : "/api/OrderApi.java")),
+        assertContains(getText(entries, "shared/src/main/java/" + packagePath + (game ? "/api/AccountApi.java" : rides ? "/api/RiderApi.java" : chat ? "/api/MessageApi.java" : bank ? "/api/BankingApi.java" : video ? "/api/CatalogApi.java" : studio ? "/api/BookingApi.java" : field ? "/api/FieldApi.java" : lingo ? "/api/LearnApi.java" : plaza ? "/api/AccountApi.java" : booking ? "/api/AppointmentApi.java" : "/api/OrderApi.java")),
                 "package " + packageName + ".api;", label + "the contract moves to the project's package");
         assertContains(getText(entries, "backend/src/main/java/" + packagePath + "/SecurityConfig.java"),
                 "package " + packageName + ";", label + "the server moves to the project's package");
         assertNotNull(entries.get("backend/src/main/resources/db/migration/" + (game ? "V1__game.sql" : bank ? "V4__accounts.sql" : studio || booking ? "V2__accounts.sql" : "V1__accounts.sql")),
                 label + "the server keeps its migrations");
-        assertNotNull(entries.get("backend/src/test/java/" + packagePath + (arena || platformer ? "/RunTest.java" : game ? "/GameSocketTest.java" : rides ? "/RideFlowTest.java" : chat ? "/MessagingTest.java" : bank ? "/LedgerTest.java" : video ? "/PlaybackTest.java" : studio ? "/StudioTest.java" : field ? "/FieldTest.java" : lingo ? "/LearningTest.java" : shop ? "/AccountTest.java" : booking ? "/booking/BookingFlowTest.java" : "/OrderFlowTest.java")),
+        assertNotNull(entries.get("backend/src/test/java/" + packagePath + (arena || platformer || poker ? "/RunTest.java" : game ? "/GameSocketTest.java" : rides ? "/RideFlowTest.java" : chat ? "/MessagingTest.java" : bank ? "/LedgerTest.java" : video ? "/PlaybackTest.java" : studio ? "/StudioTest.java" : field ? "/FieldTest.java" : lingo ? "/LearningTest.java" : plaza ? "/FeedFlowTest.java" : shop ? "/AccountTest.java" : booking ? "/booking/BookingFlowTest.java" : "/OrderFlowTest.java")),
                 label + "the server keeps its tests");
-        assertNotNull(entries.get("common/src/main/java/" + packagePath + (game ? "/ui/HomeForm.java" : rides ? "/rider/RiderForm.java" : chat ? "/ui/ChatForm.java" : bank ? "/ui/HomeForm.java" : video ? "/ui/WelcomeForm.java" : studio ? "/member/MemberForm.java" : field ? "/field/TodayForm.java" : lingo ? "/learn/LearnHome.java" : shop ? "/shop/CheckoutForm.java" : booking ? "/client/ClientForm.java" : "/customer/CustomerForm.java")),
+        assertNotNull(entries.get("common/src/main/java/" + packagePath + (game ? "/ui/HomeForm.java" : rides ? "/rider/RiderForm.java" : chat ? "/ui/ChatForm.java" : bank ? "/ui/HomeForm.java" : video ? "/ui/WelcomeForm.java" : studio ? "/member/MemberForm.java" : field ? "/field/TodayForm.java" : lingo ? "/learn/LearnHome.java" : plaza ? "/feed/FeedForm.java" : shop ? "/shop/CheckoutForm.java" : booking ? "/client/ClientForm.java" : "/customer/CustomerForm.java")),
                 label + "the app's screens move to the project's package");
         if (!game) {
             assertNotNull(entries.get("common/src/main/l10n/Bundle.properties"), label + "the app keeps its bundle");
@@ -518,6 +522,10 @@ public class GeneratorModelMatrixTest extends AbstractTest {
                 // to score pronunciation, and records video lessons.
                 assertContains(settings, "codename1.arg.ios.NSMicrophoneUsageDescription=",
                         label + "the template's iOS microphone prompt");
+            } else if (plaza) {
+                // Plaza asks for no location; members photograph what they post.
+                assertContains(settings, "codename1.arg.ios.NSCameraUsageDescription=",
+                        label + "the template's iOS camera prompt");
             } else if (shop) {
                 // The shop asks for no location; the camera scans product codes.
                 assertContains(settings, "codename1.arg.ios.NSCameraUsageDescription=",
@@ -710,6 +718,17 @@ public class GeneratorModelMatrixTest extends AbstractTest {
 
     /// The language learning template signs its certificates with the core PDF
     /// signing API: below its gate it is refused, and the page does not list it.
+    private void validatePlazaGate() throws Exception {
+        assertFalse(GeneratorModel.isVersionAtLeast(FULL_STACK_VERSION, GeneratorModel.PLAZA_SINCE),
+                "Plaza's gate is past the other complete apps'");
+        assertRefused(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, Template.PLAZA, "OldPlaza",
+                "com.acme.oldplaza", ProjectOptions.defaults().forFullStack(), FULL_STACK_VERSION),
+                GeneratorModel.PLAZA_SINCE, "Plaza is not generated before its gate");
+        assertEqual(Boolean.valueOf(GeneratorModel.isVersionAtLeast(GeneratorModel.cn1PluginVersion(),
+                GeneratorModel.PLAZA_SINCE)), Boolean.valueOf(GeneratorModel.isTemplateOffered(Template.PLAZA)),
+                "The page offers Plaza from its gate on");
+    }
+
     private void validateLingoGate() throws Exception {
         assertFalse(GeneratorModel.isVersionAtLeast(FULL_STACK_VERSION, GeneratorModel.LINGO_SINCE),
                 "Lingo's gate is past the other complete apps'");
@@ -719,6 +738,19 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertEqual(Boolean.valueOf(GeneratorModel.isVersionAtLeast(GeneratorModel.cn1PluginVersion(),
                 GeneratorModel.LINGO_SINCE)), Boolean.valueOf(GeneratorModel.isTemplateOffered(Template.LINGO)),
                 "The page offers Lingo from its gate on");
+    }
+
+    /// The poker template draws its table with Splat's 3D engine, so it shares
+    /// Splat's gate: below it it is refused, and the page does not list it.
+    private void validateTellsGate() throws Exception {
+        assertFalse(GeneratorModel.isVersionAtLeast(FULL_STACK_VERSION, GeneratorModel.TELLS_SINCE),
+                "Tells' gate is past the other complete apps'");
+        assertRefused(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, Template.TELLS, "OldTells",
+                "com.acme.oldtells", ProjectOptions.defaults().forFullStack(), FULL_STACK_VERSION),
+                GeneratorModel.TELLS_SINCE, "Tells is not generated before its gate");
+        assertEqual(Boolean.valueOf(GeneratorModel.isVersionAtLeast(GeneratorModel.cn1PluginVersion(),
+                GeneratorModel.TELLS_SINCE)), Boolean.valueOf(GeneratorModel.isTemplateOffered(Template.TELLS)),
+                "The page offers Tells from its gate on");
     }
 
     /// The commerce template ships from its own gate: below it it is refused,
@@ -1178,6 +1210,8 @@ public class GeneratorModelMatrixTest extends AbstractTest {
                 ".agent-skills/codename-one/references/java-api-subset.md",
                 ".agent-skills/codename-one/references/ui-components.md",
                 ".agent-skills/codename-one/references/component-catalog.md",
+                ".agent-skills/codename-one/references/capabilities/README.md",
+                ".agent-skills/codename-one/references/capabilities/mcp-servers.md",
                 ".agent-skills/codename-one/references/css.md",
                 ".agent-skills/codename-one/references/swing-comparison.md",
                 ".agent-skills/codename-one/references/html-css-cheatsheet.md",

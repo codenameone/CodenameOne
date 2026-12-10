@@ -69,6 +69,8 @@
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdio.h>
+#include <time.h>
 #if defined(__linux__)
 #include <sys/eventfd.h>
 #define CN1_OFFLOAD_EVENTFD 1
@@ -94,6 +96,12 @@ int cn1BackendVtWait(int count, const int* fds, const int* events, long long tim
  */
 void cn1BackendOffload(cn1OffloadFn fn, void* arg) {
     fn(arg);
+}
+
+/* Nothing leaves the host here, so there is no path or pool to report. */
+static long long cn1OffloadStat(int which) {
+    (void)which;
+    return -1;
 }
 
 /* No ring either: every caller takes its pool path, which is the inline call. */
@@ -141,6 +149,7 @@ struct cn1OffloadJob {
     void* arg;
     struct cn1OffloadSignal* signal;
     int done;                       /* read and written with __atomic builtins */
+    long long queuedMicros;         /* monotonic, when it joined the queue */
     struct cn1OffloadJob* next;
 };
 
@@ -152,6 +161,60 @@ static pthread_once_t cn1OffloadOnce = PTHREAD_ONCE_INIT;
 static int cn1OffloadThreads = 0;  /* written once, inside the once */
 
 /*
+ * WHAT THE POOL IS DOING, for /manage/metrics (RuntimeGauges.ioStat). The
+ * startup line on stderr says which path the process got, but one line is
+ * easily lost to log rotation, and it says nothing about a pool that has
+ * become the new stall: four threads under a burst of cold reads queue every
+ * virtual thread behind them. These are read without the lock -- a gauge is a
+ * sample, and each value is a single atomic word.
+ *
+ * Busy and queued change under cn1OffloadLock, so a job is always counted in
+ * exactly one of them between enqueue and completion.
+ */
+static int cn1OffloadBusy = 0;
+static int cn1OffloadQueued = 0;
+static long long cn1OffloadJobs = 0;        /* handed to the pool */
+static long long cn1OffloadWaited = 0;      /* ... and found no idle thread */
+static long long cn1OffloadWaitMicros = 0;  /* total time spent queued */
+static long long cn1UringOps = 0;           /* run on a ring instead */
+/* File calls that could have run on a ring and went to the pool: no ring on
+   this host, the opcode unsupported, the queue full, or io_uring refused. */
+static long long cn1UringFallbacks = 0;
+static long long cn1OffloadLastWarn = 0;    /* monotonic micros of the last warning */
+
+/* A queue wait this long is a pool too small for its load: say so, with the fix. */
+#define CN1_OFFLOAD_WARN_WAIT_MICROS 1000000LL
+#define CN1_OFFLOAD_WARN_INTERVAL_MICROS 60000000LL
+
+static long long cn1OffloadNowMicros(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000000LL + ts.tv_nsec / 1000;
+}
+
+/*
+ * A saturated pool repeats its warning, at most once a minute, rather than
+ * once per process: the condition comes and goes with load, and the line has
+ * to be in whatever window of the log someone is reading.
+ */
+static void cn1OffloadWarnWait(long long waitedMicros, long long now) {
+    long long last = __atomic_load_n(&cn1OffloadLastWarn, __ATOMIC_RELAXED);
+    if(last != 0 && now - last < CN1_OFFLOAD_WARN_INTERVAL_MICROS) {
+        return;
+    }
+    if(!__atomic_compare_exchange_n(&cn1OffloadLastWarn, &last, now, 0,
+            __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+        return;
+    }
+    /* Deliberately NOT "local file I/O:", which is the path announcement: a
+       load warning must not read as a fallback to whoever greps for that. */
+    fprintf(stderr, "blocking I/O pool saturated: a call waited %lld ms "
+            "for one of %d threads (%d queued); raise CN1_BACKEND_IO_THREADS\n",
+            waitedMicros / 1000, cn1OffloadThreads,
+            __atomic_load_n(&cn1OffloadQueued, __ATOMIC_RELAXED));
+}
+
+/*
  * Per HOST, not per virtual thread: only host-thread code touches it, and the
  * virtual threads on a host run one at a time, so it needs no lock. A virtual
  * thread never moves to another host, so a signal always comes back to the
@@ -161,11 +224,20 @@ static __thread struct cn1OffloadSignal* cn1OffloadFree = 0;
 
 static void* cn1OffloadWorker(void* unused) {
     (void)unused;
+    int wasBusy = 0;
     for(;;) {
         struct cn1OffloadJob* job;
         struct cn1OffloadSignal* sig;
         int fd;
         pthread_mutex_lock(&cn1OffloadLock);
+        /* Released under the lock, as it was taken: a thread counts as busy
+           until it is back here, so the enqueue's "no idle thread" test never
+           treats a thread as idle before it can take the job. A call queued
+           in that short gap may count as waited when it barely did. */
+        if(wasBusy) {
+            __atomic_sub_fetch(&cn1OffloadBusy, 1, __ATOMIC_RELAXED);
+            wasBusy = 0;
+        }
         while(cn1OffloadHead == 0) {
             pthread_cond_wait(&cn1OffloadReady, &cn1OffloadLock);
         }
@@ -174,7 +246,20 @@ static void* cn1OffloadWorker(void* unused) {
         if(cn1OffloadHead == 0) {
             cn1OffloadTail = 0;
         }
+        __atomic_sub_fetch(&cn1OffloadQueued, 1, __ATOMIC_RELAXED);
+        __atomic_add_fetch(&cn1OffloadBusy, 1, __ATOMIC_RELAXED);
+        wasBusy = 1;
         pthread_mutex_unlock(&cn1OffloadLock);
+        {
+            long long now = cn1OffloadNowMicros();
+            long long waited = now - job->queuedMicros;
+            if(waited > 0) {
+                __atomic_add_fetch(&cn1OffloadWaitMicros, waited, __ATOMIC_RELAXED);
+                if(waited >= CN1_OFFLOAD_WARN_WAIT_MICROS) {
+                    cn1OffloadWarnWait(waited, now);
+                }
+            }
+        }
 
         job->fn(job->arg);
 
@@ -381,11 +466,18 @@ void cn1BackendOffload(cn1OffloadFn fn, void* arg) {
     __atomic_add_fetch(&signal->busy, 1, __ATOMIC_RELAXED);
     job.done = 0;
     job.next = 0;
+    job.queuedMicros = cn1OffloadNowMicros();
     /* Counted before the hand-off: from here a pool thread may be writing into
        this stack, so a server stop must not free it (VirtualThread freeImpl). */
     cn1BackendVtOffloading(1);
 
     pthread_mutex_lock(&cn1OffloadLock);
+    __atomic_add_fetch(&cn1OffloadJobs, 1, __ATOMIC_RELAXED);
+    if(__atomic_load_n(&cn1OffloadBusy, __ATOMIC_RELAXED)
+            + __atomic_load_n(&cn1OffloadQueued, __ATOMIC_RELAXED) >= cn1OffloadThreads) {
+        __atomic_add_fetch(&cn1OffloadWaited, 1, __ATOMIC_RELAXED);
+    }
+    __atomic_add_fetch(&cn1OffloadQueued, 1, __ATOMIC_RELAXED);
     if(cn1OffloadTail == 0) {
         cn1OffloadHead = &job;
     } else {
@@ -497,9 +589,24 @@ struct cn1UringJob {
 static __thread struct cn1Uring* cn1UringHost = 0;
 static __thread int cn1UringHostTried = 0;
 static int cn1UringAnnounced = 0;
+/* 1 while io_uring serves file I/O, 0 once it is refused; see cn1UringPathNow. */
+static int cn1UringActive = 0;
+static int cn1UringRevoked = 0;
 static const uint64_t cn1UringOne = 1;
 
 static void cn1UringAnnounce(int err) {
+    if(err == 0) {
+        /* Never back to 1 after a revoke: a later host's ring passing its
+           round trip does not undo a policy that refuses the calls. */
+        /* Store, then re-check: a revoke that ran between a check and the
+           store would otherwise be overwritten. The revoker sets Revoked
+           before clearing Active, so with sequential consistency one of the
+           two always sees the other and Active ends at 0. */
+        __atomic_store_n(&cn1UringActive, 1, __ATOMIC_SEQ_CST);
+        if(__atomic_load_n(&cn1UringRevoked, __ATOMIC_SEQ_CST)) {
+            __atomic_store_n(&cn1UringActive, 0, __ATOMIC_SEQ_CST);
+        }
+    }
     if(__atomic_exchange_n(&cn1UringAnnounced, 1, __ATOMIC_ACQ_REL)) {
         return;
     }
@@ -641,6 +748,24 @@ static struct cn1Uring* cn1UringSetup(int* err) {
     return u;
 }
 
+/*
+ * The ring passed its round trip and was refused later anyway (a seccomp
+ * policy loaded after start). The process is on the pool from here, so the
+ * gauge and the log both have to say so -- the startup line still reads
+ * "io_uring".
+ */
+static void cn1UringRevoke(int err) {
+    int already = __atomic_exchange_n(&cn1UringRevoked, 1, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&cn1UringActive, 0, __ATOMIC_SEQ_CST);
+    if(already) {
+        return;
+    }
+    /* The fallback announcement's own format, so the LAST "local file I/O:" line
+       is always the path the process is on. */
+    fprintf(stderr, "local file I/O: thread pool (io_uring refused after start: %s)\n",
+            strerror(err));
+}
+
 static struct cn1Uring* cn1UringForHost(void) {
     if(!cn1UringHostTried) {
         int err = 0;
@@ -680,7 +805,26 @@ static void cn1UringReap(struct cn1Uring* u) {
  * kernel's answer in *result (a count or descriptor, or -errno); 0 when the
  * ring did not run it, and the caller must use its pool job.
  */
+static int cn1UringRunOnRing(struct io_uring_sqe* op, long long* result);
+
+/*
+ * cn1UringRunOnRing, counting every call a parked virtual thread could have run
+ * on its ring and did not. `cn1.io.uring` = 1 only says a ring passed setup once;
+ * this is what shows file calls going to the pool anyway.
+ */
 static int cn1UringRun(struct io_uring_sqe* op, long long* result) {
+    int ran;
+    if(!cn1BackendCanPark()) {
+        return 0;
+    }
+    ran = cn1UringRunOnRing(op, result);
+    if(!ran) {
+        __atomic_add_fetch(&cn1UringFallbacks, 1, __ATOMIC_RELAXED);
+    }
+    return ran;
+}
+
+static int cn1UringRunOnRing(struct io_uring_sqe* op, long long* result) {
     struct cn1Uring* u;
     struct cn1OffloadSignal* signal;
     struct cn1UringJob job;
@@ -744,6 +888,7 @@ static int cn1UringRun(struct io_uring_sqe* op, long long* result) {
             /* Denied after the setup round trip passed (a policy loaded
                later): answering will not change, so stop asking. */
             u->refused = 1;
+            cn1UringRevoke(why);
         }
         __atomic_sub_fetch(&signal->busy, 1, __ATOMIC_RELAXED);
         cn1BackendVtOffloading(-1);
@@ -751,6 +896,7 @@ static int cn1UringRun(struct io_uring_sqe* op, long long* result) {
         return 0;
     }
     u->inflight++;
+    __atomic_add_fetch(&cn1UringOps, 1, __ATOMIC_RELAXED);
     cn1UringReap(u);
     while(!job.done) {
         if(!cn1BackendVtWait(1, &signal->readFd, &events, CN1_URING_RECHECK_MILLIS)) {
@@ -840,9 +986,33 @@ static void cn1UringHostExit(void) {
     cn1UringFree(u);
 }
 
+/*
+ * 1 when file I/O goes through io_uring, 0 when it goes to the pool. Hosts set
+ * up their rings on their first file call, so a server that has not touched a
+ * file yet has not decided: probe once with a throwaway ring, which is the same
+ * setup and round trip a host would run, so the answer is there from the first
+ * scrape rather than after the first request.
+ */
+static int cn1UringPathNow(void) {
+    if(!__atomic_load_n(&cn1UringAnnounced, __ATOMIC_ACQUIRE)) {
+        int err = 0;
+        struct cn1Uring* u = cn1UringSetup(&err);
+        if(u != 0) {
+            cn1UringFree(u);
+        }
+        cn1UringAnnounce(u == 0 ? (err == 0 ? ENOSYS : err) : 0);
+    }
+    return __atomic_load_n(&cn1UringActive, __ATOMIC_ACQUIRE);
+}
+
 #else /* !CN1_HAVE_URING */
 
 static void cn1UringHostExit(void) {
+}
+
+/* Not Linux, or built without the header: the pool is the only path. */
+static int cn1UringPathNow(void) {
+    return 0;
 }
 
 int cn1BackendUringRead(int fd, void* buf, size_t len, long long offset, long long* result) {
@@ -864,7 +1034,44 @@ int cn1BackendUringOpenat2(int dirFd, const char* path, void* how, size_t howSiz
 
 #endif /* CN1_HAVE_URING */
 
+static long long cn1OffloadStat(int which) {
+    switch(which) {
+        case 0:
+            return cn1UringPathNow();
+        case 1:
+            return __atomic_load_n(&cn1UringOps, __ATOMIC_RELAXED);
+        case 2:
+            return __atomic_load_n(&cn1OffloadJobs, __ATOMIC_RELAXED);
+        case 3:
+            /* Started here if nothing has offloaded yet, so the gauge reports the
+               size the server runs with, not 0 before the first file call. */
+            pthread_once(&cn1OffloadOnce, cn1OffloadStart);
+            return cn1OffloadThreads;
+        case 4:
+            return __atomic_load_n(&cn1OffloadBusy, __ATOMIC_RELAXED);
+        case 5:
+            return __atomic_load_n(&cn1OffloadQueued, __ATOMIC_RELAXED);
+        case 6:
+            return __atomic_load_n(&cn1OffloadWaited, __ATOMIC_RELAXED);
+        case 7:
+            return __atomic_load_n(&cn1OffloadWaitMicros, __ATOMIC_RELAXED);
+        case 8:
+            return __atomic_load_n(&cn1UringFallbacks, __ATOMIC_RELAXED);
+        default:
+            return -1;
+    }
+}
+
 #endif
+
+/*
+ * RuntimeGauges.nIoStat: one reading of the offload path, or -1 where this
+ * build has none. The indexes are RuntimeGauges' IO_* constants.
+ */
+JAVA_LONG com_codename1_impl_backend_RuntimeGauges_nIoStat___int_R_long(CODENAME_ONE_THREAD_STATE,
+        JAVA_INT which) {
+    return (JAVA_LONG)cn1OffloadStat(which);
+}
 
 #ifdef CN1_VIRTUAL_THREADS
 /* The translator's natives (host-name lookup) reach the offload through this

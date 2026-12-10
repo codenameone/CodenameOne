@@ -1,0 +1,17 @@
+Book a ride and see the fare before you confirm. Wayline shows the price up front, the driver on the map and a clear receipt at the end.
+
+RIDE
+- Pick a pickup and a destination, compare Wayline, Comfort and XL, and see each fare first.
+- Follow your driver to the pickup in real time, then share the trip.
+- Pay with a saved card or your wallet, and get an itemized receipt.
+
+DRIVE
+- Go online when you want, accept or decline each request.
+- See your earnings by trip, by day and by week.
+
+MADE FOR YOU
+- Light and dark themes, large text and screen reader labels.
+- English, Hebrew, French, German and Spanish.
+- Quiet rides, accessible vehicles and preferred drivers in your settings.
+
+Wayline is a sample app built with Codename One.

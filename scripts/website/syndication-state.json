@@ -3800,6 +3800,40 @@
         "url": "https://dev.to/codenameone/stop-debuggers-hooking-tools-and-keyloggers-before-they-reach-your-users-money-3hc5",
         "syndicated_at": "2026-12-08T02:58:05+00:00"
       }
+    },
+    "oracle-sql-server-and-your-own-map-server": {
+      "devto": {
+        "id": 5218192,
+        "url": "https://dev.to/codenameone/oracle-sql-server-and-your-own-map-server-from-one-java-backend-4pd8",
+        "syndicated_at": "2026-12-09T00:35:16+00:00"
+      },
+      "hashnode": {
+        "url": "https://debugagent.com/oracle-sql-server-and-your-own-map-server-from-one-java-backend",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b18a81eade78ca11120c502",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-09T01:01:09+00:00"
+      }
+    },
+    "agents-that-freeze-time-and-on-device-ai": {
+      "hashnode": {
+        "url": "https://debugagent.com/let-your-agent-freeze-time-in-the-simulator-and-run-the-phone-s-own-ai-model",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b19f9a0ac4533b94a5858c4",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-10T01:01:11+00:00"
+      },
+      "devto": {
+        "id": 5227831,
+        "url": "https://dev.to/codenameone/let-your-agent-freeze-time-in-the-simulator-and-run-the-phones-own-ai-model-2l4m",
+        "syndicated_at": "2026-12-10T04:12:46+00:00"
+      }
     }
   }
 }

@@ -698,6 +698,15 @@ public class Parser extends ClassVisitor {
      * to JVM form for JDWP wire compatibility.
      */
     public static String jvmDescriptorOf(ByteCodeField bf) {
+        // The descriptor the class file declared, whenever there is one. The
+        // reconstruction below is lossy: the mangled name has already folded
+        // '$' and '/' into '_', so a nested type such as
+        // Toolbar$BackCommandPolicy came back as Toolbar/BackCommandPolicy and
+        // a pushed GETSTATIC naming the real descriptor found no field.
+        String declared = bf.getDescriptor();
+        if (declared != null && !declared.isEmpty()) {
+            return declared;
+        }
         StringBuilder sb = new StringBuilder();
         String rd = bf.getRuntimeDescriptor();
         // getRuntimeDescriptor returns either a JVM single-char (I/J/...)

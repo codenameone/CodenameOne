@@ -284,6 +284,20 @@
     </Match>
 
     <!--
+    MCPHttpClient follows the AI package's idiom (see above): anonymous
+    SuccessCallbacks chain one JSON-RPC step to the next, and its Request is a
+    one-shot ConnectionRequest carrying the encoded body and a result. Requests
+    are never compared or used as keys, so equals()/hashCode() would add noise.
+    -->
+    <Match>
+        <Class name="~com\.codename1\.mcp\.MCPHttpClient(\$.*)?" />
+        <Or>
+            <Bug pattern="SIC_INNER_SHOULD_BE_STATIC_ANON" />
+            <Bug pattern="EQ_DOESNT_OVERRIDE_EQUALS" />
+        </Or>
+    </Match>
+
+    <!--
     HttpTileSource's one-shot tile/TileJSON requests are short-lived
     ConnectionRequest subclasses that add per-request fields (z/x/y/callback).
     They are never compared or used as map keys, so overriding equals()/
@@ -534,5 +548,20 @@
     <Match>
         <Class name="com.codename1.impl.PushDispatcher" />
         <Bug pattern="LI_LAZY_INIT_STATIC" />
+    </Match>
+    <!-- Card terminal providers and PosSession: anonymous transport and
+         AsyncResource callbacks written inline next to the request they
+         answer. Each lives for one request, so the outer reference SpotBugs
+         would save is irrelevant; scoped to these classes' anonymous classes. -->
+    <Match>
+        <Bug pattern="SIC_INNER_SHOULD_BE_STATIC_ANON" />
+        <Or>
+            <Class name="com.codename1.payment.terminal.clover.CloverTerminal" />
+            <Class name="com.codename1.payment.terminal.helcim.HelcimTerminal" />
+            <Class name="com.codename1.payment.terminal.paystack.PaystackTerminal" />
+            <Class name="com.codename1.payment.terminal.pinelabs.PineLabsTerminal" />
+            <Class name="com.codename1.payment.terminal.viva.VivaTerminal" />
+            <Class name="com.codename1.pos.PosSession" />
+        </Or>
     </Match>
 </FindBugsFilter>

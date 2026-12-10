@@ -148,6 +148,9 @@ public class AndroidGradleBuilder extends Executor {
     public boolean PREFER_MANAGED_GRADLE=true;
 
     private boolean rootCheck = false;
+    // SunmiPrinter binds the printer service of a Sunmi device by package; from
+    // API 30 that package is invisible unless <queries> names it.
+    private boolean sunmiPrinter = false;
 
     private boolean fridaDetection = false;
 
@@ -1700,6 +1703,14 @@ public class AndroidGradleBuilder extends Executor {
     /// org.webrtc-backed impl package (deleted otherwise). The dependency,
     /// permissions and minSdk come from the catalog entry.
     private boolean webRtcSupport;
+
+    /// Whether the app referenced com.codename1.payment.terminal.tap, which
+    /// keeps the Stripe Terminal-backed impl package (deleted otherwise). The
+    /// SDK dependency, permissions and minSdk come from the catalog entry.
+    private boolean tapToPaySupport;
+    /// The package whose reference earns Tap to Pay: the catalog entry's key,
+    /// and the prefix the class and library scans look for.
+    static final String TAP_TO_PAY_PACKAGE = "com/codename1/payment/terminal/tap/";
     /** The catalog entry that carries the SQLCipher dependencies and their minimum SDK. */
     private static final String DATABASE_CIPHER_CATALOG_CLASS = "com/codename1/db/DatabaseConfig";
 
@@ -1916,6 +1927,14 @@ public class AndroidGradleBuilder extends Executor {
     @Override
     protected String hardeningPlatform(BuildRequest request) {
         return "and";
+    }
+
+    /**
+     * The line the generated {@code proguard.cfg} carries to keep R8 from optimizing: empty by
+     * default, {@code -dontoptimize} only when {@code android.dontOptimize=true}.
+     */
+    static String r8DontOptimizeDirective(BuildRequest request) {
+        return "true".equals(request.getArg("android.dontOptimize", "false")) ? "-dontoptimize\n" : "";
     }
 
     /**
@@ -3028,6 +3047,9 @@ public class AndroidGradleBuilder extends Executor {
                     if ("com/codename1/ai/inference/InferenceSession".equals(cls)) {
                         inferenceSupport = true;
                     }
+                    if ("com/codename1/pos/SunmiPrinter".equals(cls)) {
+                        sunmiPrinter = true;
+                    }
                     if (aiAdapter != null
                             && cls.indexOf("com/codename1/ai/language/") == 0) {
                         languageSupport = true;
@@ -3045,6 +3067,9 @@ public class AndroidGradleBuilder extends Executor {
                     }
                     if (cls.indexOf("com/codename1/webrtc/") == 0) {
                         webRtcSupport = true;
+                    }
+                    if (cls.indexOf(TAP_TO_PAY_PACKAGE) == 0) {
+                        tapToPaySupport = true;
                     }
                     if (cls.indexOf("com/codename1/notifications") == 0) {
                         recieveBootCompletedPermission = true;
@@ -3760,6 +3785,14 @@ public class AndroidGradleBuilder extends Executor {
             debug("WebRTC usage found inside a submitted library");
             webRtcSupport = true;
             aiAcc.consume("com/codename1/webrtc/");
+        }
+        // Tap to Pay, for the same reason: a library-only caller would
+        // otherwise lose the impl package and the Stripe Terminal SDK together.
+        if (!LibraryClassPrefixScan.prefixesFound(libsDir,
+                new String[] {TAP_TO_PAY_PACKAGE}).isEmpty()) {
+            debug("Tap to Pay usage found inside a submitted library");
+            tapToPaySupport = true;
+            aiAcc.consume(TAP_TO_PAY_PACKAGE);
         }
         NearbyManifestFragments.NearbyUsage libraryNearby =
                 NearbyManifestFragments.scanForNearbyUsage(libsDir);
@@ -5545,6 +5578,7 @@ public class AndroidGradleBuilder extends Executor {
                     // device would skip Push Kit.
                     + (useHMS ? "<package android:name=\"com.huawei.hwid\" />\n" : "")
                     + request.getArg("android.manifest.queries", "")
+                    + (sunmiPrinter ? "<package android:name=\"woyou.aidlservice.jiuiv5\" />\n" : "")
                     // android.rootCheck asks DebugEnvironmentDetector to look the root
                     // managers up by name; from API 30 an undeclared package is invisible.
                     + (rootCheck ? "<package android:name=\"com.topjohnwu.magisk\" />\n"
@@ -5688,6 +5722,22 @@ public class AndroidGradleBuilder extends Executor {
                 }
             }
             webRtcPackage.delete();
+        }
+
+        if (!tapToPaySupport) {
+            // Compiles against the Stripe Terminal SDK, which the catalog adds
+            // only for an app that referenced com.codename1.payment.terminal.tap.
+            // AndroidImplementation reaches it by name, so deleting it costs
+            // other apps nothing -- and keeps the SDK, its native libraries and
+            // its minSdk 26 out of every app that never takes a card.
+            File tapPackage = new File(srcDir, "com/codename1/impl/android/taptopay");
+            File[] tapFiles = tapPackage.listFiles();
+            if (tapFiles != null) {
+                for (File f : tapFiles) {
+                    f.delete();
+                }
+            }
+            tapPackage.delete();
         }
 
         if (!dbCipherSupport) {
@@ -8292,12 +8342,17 @@ public class AndroidGradleBuilder extends Executor {
                 : "";
         String keepInferenceRuntime =
                 androidInferenceProguardRules(inferenceSupport);
-        // workaround broken optimizer in proguard
+        // R8 optimizes by default. -dontoptimize dated from the ProGuard era (its optimizer broke
+        // reflection and native interfaces) and survived the move to R8, so every release scored
+        // ~0% "optimization" in Play's app bundle explorer -- and from 2027-02-15 Play requires 25%
+        // of apps with more than 10 MB of DEX. R8 full mode stays off (android.disableR8FullMode,
+        // issue #4000); android.dontOptimize=true restores the old flag as an escape hatch.
+        String dontOptimize = r8DontOptimizeDirective(request);
         String proguardConfigOverride = "-dontusemixedcaseclassnames\n"
                 + "-dontskipnonpubliclibraryclasses\n"
                 + "-dontpreverify\n"
                 + "-verbose\n"
-                + "-dontoptimize\n"
+                + dontOptimize
                 + dontObfuscate
                 + "\n"
                 + "-dontwarn com.google.android.gms.**\n"
@@ -8412,11 +8467,10 @@ public class AndroidGradleBuilder extends Executor {
 
             gradleObfuscate = "            minifyEnabled true\n"
                     + (request.getArg("android.shrinkResources", "false").equals("true") ? "            shrinkResources true\n" : "")
-                    // AGP 9 refuses proguard-android.txt because it carries -dontoptimize. The
-                    // optimize variant is otherwise the same file, and the generated proguard.cfg
-                    // above says -dontoptimize itself, so R8 behaves exactly as it does on AGP 8.
-                    + "            proguardFiles getDefaultProguardFile('"
-                    + (useGradle9 ? "proguard-android-optimize.txt" : "proguard-android.txt")
+                    // Always the optimize variant: proguard-android.txt carries -dontoptimize itself
+                    // and current AGP refuses it outright. android.dontOptimize works through the
+                    // generated proguard.cfg, since R8 honours -dontoptimize from any config file.
+                    + "            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt"
                     + "'), 'proguard.cfg'\n";
         }
 

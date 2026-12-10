@@ -87,6 +87,26 @@ final class ToolSupport {
         });
     }
 
+    /// The store listing tasks, the twins of `cn1:metadata-init` and `cn1:metadata-push`.
+    private static void registerMetadata(Project project, ProjectLayout layout, String name, boolean push,
+                                         String description) {
+        project.getTasks().register(name, com.codename1.gradle.tasks.StoreMetadataTask.class, t -> {
+            t.setGroup(AppSupport.GROUP);
+            t.setDescription(description);
+            t.getPush().set(push);
+            t.getStore().set(project.getProviders().gradleProperty("store"));
+            t.getLocale().set(project.getProviders().gradleProperty("locale"));
+            t.getMetadataDir().set(project.getProviders().gradleProperty("metadataDir").map(project::file)
+                    .orElse(new File(layout.projectDir(), "cn1-metadata")));
+            t.getPackageName().set(project.getProviders().gradleProperty("package")
+                    .orElse(project.provider(() -> AppSettings.read(layout.settingsFile())
+                            .getProperty("codename1.packageName"))));
+            t.getToken().set(project.getProviders().gradleProperty("token"));
+            t.getBaseUrl().set(project.getProviders().gradleProperty("baseUrl"));
+            t.getOutputs().upToDateWhen(x -> false);
+        });
+    }
+
     static void register(Project project, ProjectLayout layout, SourceSet main, CodenameOneExtension ext,
                          Provider<Map<String, String>> userProperties) {
         // Evaluated when the task runs, after the build script has had its say
@@ -109,6 +129,10 @@ final class ToolSupport {
                 "Runs the compiled app in Codename One Instant on a device (-Pcn1.push.lan for Wi-Fi).");
         registerPush(project, main, "cn1PushStop", true,
                 "Stops the program Codename One Instant is running on a device.");
+        registerMetadata(project, layout, "cn1MetadataInit", false,
+                "Scaffolds cn1-metadata, the store listing text and screenshots (-Pstore, -Plocale).");
+        registerMetadata(project, layout, "cn1MetadataPush", true,
+                "Sends cn1-metadata to the build cloud; the next store submission applies it.");
         project.getTasks().register("cn1DeviceLogs", com.codename1.gradle.tasks.DeviceLogsTask.class, t -> {
             t.setGroup(AppSupport.GROUP);
             t.setDescription("Follows the log of the app's service on a device.");
@@ -125,6 +149,66 @@ final class ToolSupport {
         register(project, layout, ext, userProperties, roots, javaRoot, encoding, "visualize",
                 DesktopTool.CODE_VISUALIZER,
                 "Opens the Code Visualizer on this project; -Pcodevisualizer.base=<rev> also shows the branch's changes");
+        register(project, layout, ext, userProperties, roots, javaRoot, encoding, "dbstudio",
+                DesktopTool.DB_STUDIO,
+                "Opens DB Studio on this project's ORM mapping; -Pdbstudio.url=<jdbc-url> adds the database");
+        project.getTasks().withType(ToolTask.class).named("dbstudio").configure(t -> {
+            t.dependsOn(main.getClassesTaskName());
+            t.getClassDirs().from(main.getOutput().getClassesDirs());
+            t.getCompileClasspath().from(main.getCompileClasspath());
+            t.getDbUrl().set(project.getProviders().gradleProperty("dbstudio.url"));
+            t.getDbUser().set(project.getProviders().gradleProperty("dbstudio.user"));
+            t.getDialects().set(project.getProviders().gradleProperty("dbstudio.dialects"));
+            t.getToolClasspath().from(driver(project));
+        });
+        project.getTasks().register("cn1DbCheck", DbCheckTask.class, t -> {
+            t.setGroup(AppSupport.GROUP);
+            t.setDescription("Checks the ORM mapping against every target engine and fails on findings"
+                    + " (-Pdbstudio.failOn=error|warning|info|never)");
+            t.dependsOn(main.getClassesTaskName());
+            t.getClassDirs().from(main.getOutput().getClassesDirs());
+            t.getCompileClasspath().from(main.getCompileClasspath());
+            t.getProjectDir().set(project.getProjectDir().getAbsolutePath());
+            org.gradle.api.artifacts.Configuration analyzer = project.getConfigurations().detachedConfiguration(
+                    project.getDependencies().create(PluginInfo.GROUP + ":"
+                            + com.codename1.maven.DbStudioSupport.ANALYZER_ARTIFACT + ":" + PluginInfo.version()));
+            t.getAnalyzerClasspath().from(analyzer);
+            t.getAnalyzerClasspath().from(driver(project));
+            t.getDbUrl().set(project.getProviders().gradleProperty("dbstudio.url"));
+            t.getDbUser().set(project.getProviders().gradleProperty("dbstudio.user"));
+            t.getDialects().set(project.getProviders().gradleProperty("dbstudio.dialects"));
+            t.getFailOn().set(project.getProviders().gradleProperty("dbstudio.failOn").orElse("error"));
+            t.getOutputs().upToDateWhen(x -> false);
+        });
+    }
+
+    /// The JDBC drivers `-Pdbstudio.url` and the databases the application's own
+    /// configuration names need, resolved only when a task that reads them runs.
+    private static Provider<Object> driver(Project project) {
+        return project.provider(() -> {
+            java.util.List<String> urls = new java.util.ArrayList<String>();
+            String given = project.getProviders().gradleProperty("dbstudio.url").getOrNull();
+            if (given != null) {
+                urls.add(given);
+            }
+            for (com.codename1.maven.DbDatasources.Source s
+                    : com.codename1.maven.DbDatasources.discover(project.getRootDir())) {
+                urls.add(s.jdbcUrl);
+            }
+            java.util.Map<String, org.gradle.api.artifacts.Dependency> deps
+                    = new java.util.LinkedHashMap<String, org.gradle.api.artifacts.Dependency>();
+            for (String u : urls) {
+                String[] d = com.codename1.maven.DbStudioSupport.driverFor(u);
+                if (d != null && !deps.containsKey(d[1])) {
+                    deps.put(d[1], project.getDependencies().create(d[0] + ":" + d[1] + ":" + d[2]));
+                }
+            }
+            if (deps.isEmpty()) {
+                return java.util.Collections.emptyList();
+            }
+            return project.getConfigurations().detachedConfiguration(
+                    deps.values().toArray(new org.gradle.api.artifacts.Dependency[0]));
+        });
     }
 
     /// The Gradle property that names the port a tool serves its MCP tools on, the
@@ -136,6 +220,9 @@ final class ToolSupport {
         }
         if (tool == DesktopTool.CODE_VISUALIZER) {
             return "codevisualizer.mcp.port";
+        }
+        if (tool == DesktopTool.DB_STUDIO) {
+            return "dbstudio.mcp.port";
         }
         return null;
     }
@@ -267,6 +354,29 @@ final class ToolSupport {
         @Optional
         public abstract Property<String> getMcpPort();
 
+        /// DB Studio's compiled entities.
+        @Classpath
+        public abstract ConfigurableFileCollection getClassDirs();
+
+        /// The class path DB Studio reads the entities' supertypes from.
+        @Classpath
+        public abstract ConfigurableFileCollection getCompileClasspath();
+
+        /// The database DB Studio connects to; the password comes from `CN1_DB_PASSWORD`.
+        @Input
+        @Optional
+        public abstract Property<String> getDbUrl();
+
+        /// The database account.
+        @Input
+        @Optional
+        public abstract Property<String> getDbUser();
+
+        /// The engines DB Studio checks the mapping against; all six when unset.
+        @Input
+        @Optional
+        public abstract Property<String> getDialects();
+
         /// A Codename One signing API token for the Certificate Wizard.
         @Input
         @Optional
@@ -334,6 +444,16 @@ final class ToolSupport {
                     if (getMcpPort().isPresent()) {
                         extra.add("-Dcodevisualizer.mcp.port=" + getMcpPort().get());
                     }
+                } else if (tool == DesktopTool.DB_STUDIO) {
+                    binding.set("root", layout.projectDir().getAbsolutePath());
+                    binding.set("classes", firstExisting(getClassDirs().getFiles()));
+                    binding.set("classpath", getCompileClasspath().getAsPath());
+                    binding.set("url", getDbUrl().getOrNull());
+                    binding.set("user", getDbUser().getOrNull());
+                    binding.set("dialects", getDialects().getOrNull());
+                    if (getMcpPort().isPresent()) {
+                        extra.add("-Ddbstudio.mcp.port=" + getMcpPort().get());
+                    }
                 } else if (tool == DesktopTool.CERTIFICATE_WIZARD) {
                     File certs = new File(layout.projectDir(), "iosCerts");
                     ensureDir(certs);
@@ -360,6 +480,16 @@ final class ToolSupport {
             }
         }
 
+        /// The Java output directory of a source set, the first that exists; Kotlin's comes after it.
+        static String firstExisting(java.util.Set<File> dirs) {
+            for (File d : dirs) {
+                if (d.isDirectory()) {
+                    return d.getAbsolutePath();
+                }
+            }
+            return dirs.isEmpty() ? null : dirs.iterator().next().getAbsolutePath();
+        }
+
         private static void ensureDir(File dir) throws IOException {
             if (!dir.isDirectory() && !dir.mkdirs()) {
                 throw new IOException("Could not create " + dir);
@@ -376,6 +506,8 @@ final class ToolSupport {
                     return DesktopTool.GAME_BUILDER;
                 case "visualize":
                     return DesktopTool.CODE_VISUALIZER;
+                case "dbstudio":
+                    return DesktopTool.DB_STUDIO;
                 default:
                     return DesktopTool.CERTIFICATE_WIZARD;
             }
@@ -422,5 +554,113 @@ final class ToolSupport {
             }
         }
         return out;
+    }
+
+    /// `./gradlew cn1DbCheck`: the twin of `mvn cn1:db-check`. Prints one finding a line and
+    /// fails at or above `-Pdbstudio.failOn` (error by default).
+    @DisableCachingByDefault(because = "Reports findings; may read a live database")
+    public abstract static class DbCheckTask extends org.gradle.api.DefaultTask {
+        @Classpath
+        public abstract ConfigurableFileCollection getAnalyzerClasspath();
+
+        @Classpath
+        public abstract ConfigurableFileCollection getClassDirs();
+
+        @Classpath
+        public abstract ConfigurableFileCollection getCompileClasspath();
+
+        @Input
+        public abstract Property<String> getProjectDir();
+
+        @Input
+        @Optional
+        public abstract Property<String> getDbUrl();
+
+        @Input
+        @Optional
+        public abstract Property<String> getDbUser();
+
+        @Input
+        @Optional
+        public abstract Property<String> getDialects();
+
+        @Input
+        public abstract Property<String> getFailOn();
+
+        @TaskAction
+        public void check() {
+            String classes = ToolTask.firstExisting(getClassDirs().getFiles());
+            if (classes == null || !new File(classes).isDirectory()) {
+                getLogger().info("cn1DbCheck: no compiled classes; skipped");
+                return;
+            }
+            List<String> cp = new ArrayList<String>();
+            for (File f : getCompileClasspath().getFiles()) {
+                cp.add(f.getAbsolutePath());
+            }
+            List<String> command = new ArrayList<String>();
+            command.add(new File(System.getProperty("java.home"), "bin" + File.separator + "java").getAbsolutePath());
+            command.add("-Djava.awt.headless=true");
+            command.add("-cp");
+            command.add(getAnalyzerClasspath().getAsPath());
+            command.add(com.codename1.maven.DbStudioSupport.ANALYZER_MAIN);
+            command.addAll(com.codename1.maven.DbStudioSupport.arguments("findings", new File(classes), cp,
+                    new File(getProjectDir().get()), getDialects().getOrNull(), getDbUrl().getOrNull(),
+                    getDbUser().getOrNull(), getFailOn().get(), null));
+            int status;
+            StringBuilder out = new StringBuilder();
+            try {
+                ProcessBuilder pb = new ProcessBuilder(command);
+                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                Process p = pb.start();
+                try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
+                        p.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = r.readLine()) != null) {
+                        out.append(line).append('\n');
+                    }
+                }
+                status = p.waitFor();
+            } catch (IOException e) {
+                throw new GradleException("Could not start the database analyzer", e);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new GradleException("Interrupted", e);
+            }
+            report(out.toString().trim());
+            if (status == 2) {
+                throw new GradleException("cn1DbCheck: the analyzer refused its arguments (see above)");
+            }
+            if (status == 3) {
+                throw new GradleException("cn1DbCheck: the analysis failed (see above); this is not a finding");
+            }
+            if (status != 0) {
+                throw new GradleException("cn1DbCheck: the mapping has findings at or above " + getFailOn().get()
+                        + ". Run ./gradlew dbstudio to see them on diagrams.");
+            }
+        }
+
+        private void report(String json) {
+            try {
+                org.json.JSONArray findings = new org.json.JSONArray(json);
+                if (findings.length() == 0) {
+                    getLogger().lifecycle("cn1DbCheck: no findings");
+                }
+                for (int i = 0; i < findings.length(); i++) {
+                    org.json.JSONObject f = findings.getJSONObject(i);
+                    String engines = f.getJSONArray("engines").length() == 0 ? ""
+                            : " [" + f.getJSONArray("engines").join(", ").replace("\"", "") + "]";
+                    String line = f.getString("severity") + " " + f.getString("rule") + " " + f.getString("subject")
+                            + ": " + f.getString("message") + engines;
+                    if ("ERROR".equals(f.getString("severity")) || "WARNING".equals(f.getString("severity"))) {
+                        getLogger().warn(line);
+                    } else {
+                        getLogger().lifecycle(line);
+                    }
+                }
+            } catch (org.json.JSONException notAnArray) {
+                getLogger().lifecycle(json);
+            }
+        }
     }
 }

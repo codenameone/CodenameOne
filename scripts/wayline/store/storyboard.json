@@ -1,0 +1,50 @@
+{
+  "app": "Wayline",
+  "metadata": "../common/cn1-metadata",
+  "previews": "previews",
+  "style": {
+    "bg": ["0b1f4d", "1f5eff"],
+    "accent": "7ce0ff",
+    "panorama": true,
+    "texture": "waves"
+  },
+  "locales": {
+    "en-US": {},
+    "he": {}
+  },
+  "targets": [
+    { "size": "apple-iphone", "skin": "../../../Ports/JavaSE/src/iPhoneX.skin" },
+    { "size": "google-phone", "skin": "skins/phone-android.skin" }
+  ],
+  "slides": [
+    { "layout": "bleed", "screen": "../screenshots/rider-home.png",
+      "locales": ["en"],
+      "caption": "Rides at an *upfront* price" },
+    { "layout": "tilt", "screen": "../screenshots/ride-quote.png",
+      "locales": ["en"],
+      "caption": "Know the *fare* first" },
+    { "layout": "hero", "screens": ["../screenshots/ride-driver-on-the-way.png", "../screenshots/receipt.png"],
+      "locales": ["en"],
+      "caption": "Watch your *driver* arrive" },
+    { "layout": "duo", "screens": ["../screenshots/driver-offer.png", "../screenshots/driver-earnings.png"],
+      "locales": ["en"],
+      "caption": "Drive and *earn*" },
+    { "layout": "fan", "screens": ["../screenshots/settings.png", "../screenshots/settings-dark.png", "../screenshots/wallet.png"],
+      "locales": ["en"],
+      "caption": "Light, dark, *yours*" },
+    { "layout": "bleed", "screen": "captures/he/welcome-he.png",
+      "locales": ["he"],
+      "caption": "נסיעה *כשצריך*" },
+    { "layout": "tilt", "screen": "captures/he/register-he.png",
+      "locales": ["he"],
+      "caption": "נוסעים או *נוהגים*" },
+    { "layout": "perspective", "screen": "../screenshots/settings-hebrew.png",
+      "caption": { "en-US": "Speaks *your* language", "he": "מדברת *בשפה* שלך" } }
+  ],
+  "featureGraphic": {
+    "icon": "../common/icon.png",
+    "tagline": { "en-US": "Rides at an upfront price", "he": "נסיעות במחיר ידוע מראש" },
+    "screen": "../screenshots/rider-home.png",
+    "skin": "skins/phone-android.skin"
+  }
+}

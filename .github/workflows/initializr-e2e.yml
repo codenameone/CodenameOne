@@ -26,6 +26,7 @@ on:
       - 'scripts/skirmish/common/src/test/**'
       - 'scripts/papercut/common/src/test/**'
       - 'scripts/ledge/common/src/test/**'
+      - 'scripts/tells/common/src/test/**'
       - 'scripts/dash/common/src/test/**'
       - 'scripts/parley/common/src/test/**'
       - 'scripts/reel/common/src/test/**'
@@ -65,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        template: [BAREBONES, KOTLIN, WAYLINE, SAVOR, SKIRMISH, DASH, SPLAT, PAPERCUT, PARLEY, BASTION, REEL, PULSE, SLATE, FIELDLINE, BAZAAR, LEDGE]
+        template: [BAREBONES, KOTLIN, WAYLINE, SAVOR, SKIRMISH, DASH, SPLAT, PAPERCUT, PARLEY, BASTION, REEL, PULSE, SLATE, FIELDLINE, BAZAAR, LEDGE, TELLS]
         java: ['17']
         # Developers download on current JDKs too: Kotlin 1.6.0 crashed on 25
         # ("IllegalArgumentException: 25") while every 17 leg was green.

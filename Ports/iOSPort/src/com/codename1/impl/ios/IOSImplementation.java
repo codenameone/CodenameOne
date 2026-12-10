@@ -487,6 +487,23 @@ public class IOSImplementation extends CodenameOneImplementation {
 
     private IOSWebRtc webRtc;
 
+    @Override
+    public com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
+        // Null when CN1_INCLUDE_TAP_TO_PAY was off: the builder enables it
+        // only for an app that references com.codename1.payment.terminal.tap,
+        // and only then is StripeTerminal linked.
+        if (tapToPay == null) {
+            IOSTapToPay candidate = new IOSTapToPay();
+            if (!candidate.isTapToPayCompiled()) {
+                return null;
+            }
+            tapToPay = candidate;
+        }
+        return tapToPay;
+    }
+
+    private IOSTapToPay tapToPay;
+
     /// The WebRTC bridge, on the WebRTC framework.
     ///
     /// Unlike [#getCallBridge()] this answers null when the build did not
@@ -12172,6 +12189,26 @@ public class IOSImplementation extends CodenameOneImplementation {
 
     @Override
     public Object loadTrueTypeFont(String fontName, String fileName) {
+        // A font published as a local resource -- what the device runtime does
+        // with a pushed program's .ttf -- is not in the app bundle, so neither
+        // registering the file nor the bundle scan below can find it, and the
+        // native answers a null font that draws every string as nothing. Load
+        // it from its bytes instead.
+        if (fileName != null && fileName.length() > 0 && !fontName.startsWith("native:")) {
+            InputStream local = localResource(fileName);
+            if (local != null) {
+                try {
+                    Object fromData = loadTrueTypeFontFromData(fontName, Util.readInputStream(local));
+                    if (fromData != null) {
+                        return fromData;
+                    }
+                } catch (IOException err) {
+                    Log.e(err);
+                } finally {
+                    Util.cleanup(local);
+                }
+            }
+        }
         NativeFont fnt = new NativeFont();
         fnt.face = com.codename1.ui.Font.FACE_SYSTEM;
         fnt.size = com.codename1.ui.Font.SIZE_MEDIUM;

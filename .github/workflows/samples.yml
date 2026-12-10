@@ -36,6 +36,7 @@ on:
     - scripts/platformer-gallery/**
     - scripts/lingo/**
     - scripts/papercut/**
+    - scripts/tells/**
     - scripts/parley/**
     - scripts/pulse/**
     - scripts/reel/**
@@ -44,6 +45,7 @@ on:
     - scripts/slate/**
     - scripts/splat/**
     - scripts/wayline/**
+    - scripts/plaza/**
   workflow_dispatch:
   schedule:
   - cron: '11 0 * * *'
@@ -90,8 +92,8 @@ jobs:
       env:
         EVENT: ${{ github.event_name }}
         BASE: ${{ github.event.pull_request.base.sha || '' }}
-        PATHS: '{"bastion": ["scripts/bastion/**", "maven/cn1-app-kit/**"], "bazaar": ["scripts/bazaar/**", "maven/cn1-app-kit/**"], "brickyard": ["scripts/brickyard/**"], "dash": ["scripts/dash/**", "maven/cn1-app-kit/**"], "fieldline": ["scripts/fieldline/**", "maven/cn1-app-kit/**"], "ledge": ["scripts/ledge/**"], "lingo": ["scripts/lingo/**", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/ci/reset-*.sh", "maven/cn1-app-kit/**"], "papercut": ["scripts/papercut/**"], "parley": ["scripts/parley/**", "maven/cn1-app-kit/**"], "platformer-gallery": ["scripts/platformer-gallery/**"], "pulse": ["scripts/pulse/**", "maven/cn1-app-kit/**"], "reel": ["scripts/reel/**", "maven/cn1-app-kit/**"], "savor": ["scripts/savor/**", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/ci/reset-*.sh", "maven/cn1-app-kit/**"], "skirmish": ["scripts/skirmish/**", "maven/cn1-app-kit/**"], "slate": ["scripts/slate/**", "maven/cn1-app-kit/**"], "splat": ["scripts/splat/**"], "wayline": ["scripts/wayline/**", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/ci/reset-*.sh", "maven/cn1-app-kit/**"]}'
-        KINDS: '{"android": ["bastion", "bazaar", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "app": ["brickyard", "platformer-gallery"], "backend": ["bastion", "bazaar", "brickyard", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "backend-database": ["bastion", "bazaar", "brickyard", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "chain": ["bastion"], "client-e2e": ["bastion", "bazaar", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "ios": ["bastion", "bazaar", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "rules": ["dash", "skirmish", "splat"], "template-sync": ["bastion", "bazaar", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "web": ["bastion", "bazaar", "fieldline", "lingo", "parley", "pulse", "reel", "savor", "slate", "wayline"]}'
+        PATHS: '{"bastion": ["maven/cn1-app-kit/**", "scripts/bastion/**"], "bazaar": ["maven/cn1-app-kit/**", "scripts/bazaar/**"], "brickyard": ["scripts/brickyard/**"], "dash": ["maven/cn1-app-kit/**", "scripts/dash/**"], "fieldline": ["maven/cn1-app-kit/**", "scripts/fieldline/**"], "ledge": ["scripts/ledge/**"], "lingo": ["maven/cn1-app-kit/**", "scripts/ci/reset-*.sh", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/lingo/**"], "papercut": ["scripts/papercut/**"], "parley": ["maven/cn1-app-kit/**", "scripts/parley/**"], "platformer-gallery": ["scripts/platformer-gallery/**"], "plaza": ["scripts/plaza/**", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/ci/reset-*.sh", "maven/cn1-app-kit/**"], "pulse": ["maven/cn1-app-kit/**", "scripts/pulse/**"], "reel": ["maven/cn1-app-kit/**", "scripts/reel/**"], "savor": ["maven/cn1-app-kit/**", "scripts/ci/reset-*.sh", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/savor/**"], "skirmish": ["maven/cn1-app-kit/**", "scripts/skirmish/**"], "slate": ["maven/cn1-app-kit/**", "scripts/slate/**"], "splat": ["scripts/splat/**"], "tells": ["scripts/tells/**"], "wayline": ["maven/cn1-app-kit/**", "scripts/ci/reset-*.sh", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/wayline/**"]}'
+        KINDS: '{"android": ["bastion", "bazaar", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "plaza", "pulse", "reel", "savor", "skirmish", "slate", "splat", "tells", "wayline"], "app": ["brickyard", "platformer-gallery"], "backend": ["bastion", "bazaar", "brickyard", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "plaza", "pulse", "reel", "savor", "skirmish", "slate", "splat", "tells", "wayline"], "backend-database": ["bastion", "bazaar", "brickyard", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "plaza", "pulse", "reel", "savor", "skirmish", "slate", "splat", "tells", "wayline"], "chain": ["bastion"], "client-e2e": ["bastion", "bazaar", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "plaza", "pulse", "reel", "savor", "skirmish", "slate", "splat", "tells", "wayline"], "ios": ["bastion", "bazaar", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "plaza", "pulse", "reel", "savor", "skirmish", "slate", "splat", "tells", "wayline"], "rules": ["dash", "skirmish", "splat"], "template-sync": ["bastion", "bazaar", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "plaza", "pulse", "reel", "savor", "skirmish", "slate", "splat", "tells", "wayline"], "web": ["bastion", "bazaar", "fieldline", "lingo", "parley", "plaza", "pulse", "reel", "savor", "slate", "wayline"]}'
       run: |
         python3 - <<'EOF'
         import fnmatch, json, os, subprocess
@@ -150,6 +152,10 @@ jobs:
       run: |
         python3 scripts/sync-initializr-template.py papercut
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
+    - name: 'tells: Compare the template with scripts/tells'
+      run: |
+        python3 scripts/sync-initializr-template.py tells
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
     - name: 'ledge: Compare the template with scripts/ledge'
       run: |
         python3 scripts/sync-initializr-template.py ledge
@@ -180,6 +186,9 @@ jobs:
     - name: 'wayline: Compare the template with scripts/wayline'
       run: python3 scripts/sync-initializr-template.py wayline
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' wayline ') }}
+    - name: 'plaza: Compare the template with scripts/plaza'
+      run: python3 scripts/sync-initializr-template.py plaza
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
   backend:
     name: Server tests (JVM and compiled)
     runs-on: ubuntu-24.04
@@ -433,6 +442,35 @@ jobs:
       with:
         name: papercut-backend-tests
         path: scripts/papercut/backend/target/surefire-reports/**
+        if-no-files-found: warn
+        retention-days: 14
+    - name: 'tells: Run the server tests on the JVM and compiled'
+      working-directory: scripts/tells
+      run: |
+        mvn -B -Dcodename1.platform=backend -pl shared,backend test \
+          -Dcn1.backend.compiledTests=true \
+          -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+        JDK_8_HOME: ${{ env.JDK_8_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
+    - name: 'tells: Check that both runners reported'
+      working-directory: scripts/tells/backend/target/surefire-reports
+      run: |
+        jvm=$(find . -maxdepth 1 -name 'TEST-*.xml' ! -name '*-compiled.xml' | wc -l)
+        compiled=$(find . -maxdepth 1 -name 'TEST-*-compiled.xml' | wc -l)
+        echo "JVM reports: $jvm, compiled reports: $compiled"
+        if [ "$jvm" -eq 0 ] || [ "$compiled" -eq 0 ]; then
+          echo "::error::a runner produced no test reports"
+          exit 1
+        fi
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
+    - name: 'tells: Upload the test reports'
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') && (!cancelled()) }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: tells-backend-tests
+        path: scripts/tells/backend/target/surefire-reports/**
         if-no-files-found: warn
         retention-days: 14
     - name: 'ledge: Run the server tests on the JVM and compiled'
@@ -694,6 +732,35 @@ jobs:
       with:
         name: wayline-backend-tests
         path: scripts/wayline/backend/target/surefire-reports/**
+        if-no-files-found: warn
+        retention-days: 14
+    - name: 'plaza: Run the server tests on the JVM and compiled'
+      working-directory: scripts/plaza
+      run: |
+        mvn -B -Dcodename1.platform=backend -pl shared,backend test \
+          -Dcn1.backend.compiledTests=true \
+          -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+        JDK_8_HOME: ${{ env.JDK_8_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+    - name: 'plaza: Check that both runners reported'
+      working-directory: scripts/plaza/backend/target/surefire-reports
+      run: |
+        jvm=$(find . -maxdepth 1 -name 'TEST-*.xml' ! -name '*-compiled.xml' | wc -l)
+        compiled=$(find . -maxdepth 1 -name 'TEST-*-compiled.xml' | wc -l)
+        echo "JVM reports: $jvm, compiled reports: $compiled"
+        if [ "$jvm" -eq 0 ] || [ "$compiled" -eq 0 ]; then
+          echo "::error::a runner produced no test reports"
+          exit 1
+        fi
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+    - name: 'plaza: Upload the test reports'
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') && (!cancelled()) }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: plaza-backend-tests
+        path: scripts/plaza/backend/target/surefire-reports/**
         if-no-files-found: warn
         retention-days: 14
   chain:
@@ -964,6 +1031,26 @@ jobs:
         path: scripts/papercut/backend/target/surefire-reports/**
         if-no-files-found: warn
         retention-days: 14
+    - name: 'tells: Run the server tests on ${{ matrix.database }}'
+      run: |
+        if [ "${{ matrix.database }}" = mysql ]; then
+          export CN1_TEST_DATABASE_URL="mysql://cn1:secret@127.0.0.1:3306/cn1?sslmode=disable"
+        else
+          export CN1_TEST_DATABASE_URL="postgres://cn1:secret@localhost:5432/cn1?sslmode=disable"
+        fi
+        scripts/ci/sample-server-tests-on-database.sh scripts/tells \
+          -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
+    - name: 'tells: Upload the test reports'
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') && (always()) }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: tells-backend-${{ matrix.database }}-tests
+        path: scripts/tells/backend/target/surefire-reports/**
+        if-no-files-found: warn
+        retention-days: 14
     - name: 'ledge: Run the server tests on ${{ matrix.database }}'
       run: |
         if [ "${{ matrix.database }}" = mysql ]; then
@@ -1146,6 +1233,28 @@ jobs:
       with:
         name: wayline-backend-${{ matrix.database }}-tests
         path: scripts/wayline/backend/target/surefire-reports/**
+        if-no-files-found: warn
+        retention-days: 14
+    - name: 'plaza: Run the server tests on ${{ matrix.database }}'
+      run: |
+        if [ -n "${CN1_TEST_DATABASE_URL:-}" ]; then
+          :
+        elif [ "${{ matrix.database }}" = mysql ]; then
+          export CN1_TEST_DATABASE_URL="mysql://cn1:secret@127.0.0.1:3306/cn1?sslmode=disable"
+        else
+          export CN1_TEST_DATABASE_URL="postgres://cn1:secret@localhost:5432/cn1?sslmode=disable"
+        fi
+        scripts/ci/sample-server-tests-on-database.sh scripts/plaza \
+          -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+    - name: 'plaza: Upload the test reports'
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') && (always()) }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: plaza-backend-${{ matrix.database }}-tests
+        path: scripts/plaza/backend/target/surefire-reports/**
         if-no-files-found: warn
         retention-days: 14
   client-e2e:
@@ -1359,6 +1468,36 @@ jobs:
         path: |
           scripts/papercut/target/e2e-shots/**
           scripts/papercut/target/e2e-server.log
+        if-no-files-found: warn
+        retention-days: 14
+    - name: 'tells: Build a project generated from the Initializr template'
+      run: |
+        export JDK_8_HOME="${JAVA_HOME_8}"
+        export JAVA_HOME="${JAVA_HOME_17}"
+        export PATH="${JAVA_HOME_17}/bin:$PATH"
+        scripts/tells/check-template.sh "$RUNNER_TEMP/tells-template"
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
+    - name: 'tells: Table and poker face trainer tests'
+      run: |
+        export JAVA_HOME="${JAVA_HOME_17}"
+        cd scripts/tells
+        mvn -B -pl shared,common -am test -Dtest='TableTest,FaceTellAnalyzerTest' -Dsurefire.failIfNoSpecifiedTests=false
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
+    - name: 'tells: Run the application against the server'
+      run: |
+        export JDK_8_HOME="${JAVA_HOME_8}"
+        export JAVA_HOME="${JAVA_HOME_17}"
+        export PATH="${JAVA_HOME_17}/bin:$PATH"
+        scripts/tells/run-e2e.sh
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
+    - name: 'tells: Upload the captures and the server log'
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') && (!cancelled()) }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: tells-e2e
+        path: |
+          scripts/tells/target/e2e-shots/**
+          scripts/tells/target/e2e-server.log
         if-no-files-found: warn
         retention-days: 14
     - name: 'ledge: Build a project generated from the Initializr template'
@@ -1584,6 +1723,37 @@ jobs:
           scripts/wayline/target/e2e-server.log
         if-no-files-found: warn
         retention-days: 14
+    - name: 'plaza: Build a project generated from the Initializr template'
+      run: |
+        export JDK_8_HOME="${JAVA_HOME_8}"
+        export JAVA_HOME="${JAVA_HOME_17}"
+        export PATH="${JAVA_HOME_17}/bin:$PATH"
+        scripts/plaza/check-template.sh "$RUNNER_TEMP/plaza-template"
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+    - name: 'plaza: Run the Initializr''s tests'
+      working-directory: scripts/initializr
+      run: |
+        export JAVA_HOME="${JAVA_HOME_17}"
+        export PATH="${JAVA_HOME_17}/bin:$PATH"
+        xvfb-run -a mvn -B -Dcn1.localWorkspace=true -Dcodename1.platform=javase -Ptest verify
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+    - name: 'plaza: Run the application against the server'
+      run: |
+        export JDK_8_HOME="${JAVA_HOME_8}"
+        export JAVA_HOME="${JAVA_HOME_17}"
+        export PATH="${JAVA_HOME_17}/bin:$PATH"
+        scripts/plaza/run-e2e.sh
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+    - name: 'plaza: Upload the captures and the server log'
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') && (!cancelled()) }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: plaza-e2e
+        path: |
+          scripts/plaza/target/e2e-shots/**
+          scripts/plaza/target/e2e-server.log
+        if-no-files-found: warn
+        retention-days: 14
   web:
     name: Web app hosted by the server (headless browser)
     runs-on: ubuntu-24.04
@@ -1784,6 +1954,20 @@ jobs:
         path: scripts/wayline/target/web-e2e/**
         if-no-files-found: warn
         retention-days: 14
+    - name: 'plaza: Run the hosted web app in a headless browser'
+      run: scripts/plaza/run-web-e2e.sh
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+        JDK_8_HOME: ${{ env.JDK_8_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+    - name: 'plaza: Upload the screenshots and the logs'
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') && (!cancelled()) }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: plaza-web-e2e
+        path: scripts/plaza/target/web-e2e/**
+        if-no-files-found: warn
+        retention-days: 14
   android:
     name: Android build
     runs-on: ubuntu-24.04
@@ -1876,6 +2060,14 @@ jobs:
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
       env:
         CN1_APP_DIR: scripts/papercut
+    - name: 'tells: Build the Android application'
+      run: |
+        mkdir -p ~/.codenameone
+        cp maven/UpdateCodenameOne.jar ~/.codenameone/
+        ./scripts/build-android-app.sh -q -DskipTests
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
+      env:
+        CN1_APP_DIR: scripts/tells
     - name: 'ledge: Build the Android application'
       run: |
         mkdir -p ~/.codenameone
@@ -1948,6 +2140,14 @@ jobs:
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' wayline ') }}
       env:
         CN1_APP_DIR: scripts/wayline
+    - name: 'plaza: Build the Android application'
+      run: |
+        mkdir -p ~/.codenameone
+        cp maven/UpdateCodenameOne.jar ~/.codenameone/
+        ./scripts/build-android-app.sh -q -DskipTests
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+      env:
+        CN1_APP_DIR: scripts/plaza
   build-ios-port:
     needs:
     - golden-plan
@@ -2158,6 +2358,51 @@ jobs:
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
       env:
         CN1_APP_DIR: scripts/papercut
+    - name: 'tells: Generate the Xcode project'
+      id: build-ios-app-tells
+      run: ./scripts/build-ios-app.sh -q -DskipTests
+      timeout-minutes: 25
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
+      env:
+        CN1_APP_DIR: scripts/tells
+    - name: 'tells: Build the application for the simulator'
+      run: |
+        set -euo pipefail
+        WORKSPACE='${{ steps.build-ios-app-tells.outputs.workspace }}'
+        SCHEME='${{ steps.build-ios-app-tells.outputs.scheme }}'
+        DERIVED_DATA="${{ runner.temp }}/tells-dd"
+        rm -rf "$DERIVED_DATA"
+        # One architecture, the host's: the port's SIMD natives are NEON
+        # under __aarch64__, and a universal simulator build compiles an
+        # x86_64 slice that has no use here.
+        HOST_ARCH="$(uname -m)"
+        case "$HOST_ARCH" in
+          arm64|x86_64) BUILD_ARCH="$HOST_ARCH" ;;
+          *) BUILD_ARCH=arm64 ;;
+        esac
+        XCB_CONTAINER_FLAG="-workspace"
+        if [[ "$WORKSPACE" != *.xcworkspace ]]; then
+          XCB_CONTAINER_FLAG="-project"
+        fi
+        # No -sdk: it forces every target of the scheme onto the iPhone SDK, the
+        # embedded watch app included, whose watch-only icon then has nothing to
+        # compile for. The destination picks each target's own SDK.
+        xcodebuild "$XCB_CONTAINER_FLAG" "$WORKSPACE" -scheme "$SCHEME" \
+          -configuration Debug \
+          -destination 'generic/platform=iOS Simulator' \
+          -derivedDataPath "$DERIVED_DATA" \
+          ARCHS="$BUILD_ARCH" ONLY_ACTIVE_ARCH=YES \
+          EXCLUDED_ARCHS="armv7 armv7s" \
+          CODE_SIGNING_ALLOWED=NO build
+        APP_BUNDLE="$(find "$DERIVED_DATA/Build/Products" -maxdepth 3 -type d -name "${SCHEME}.app" | head -n 1)"
+        if [ -z "$APP_BUNDLE" ]; then
+          echo "::error::no .app bundle under $DERIVED_DATA"
+          exit 1
+        fi
+      timeout-minutes: 20
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' tells ') }}
+      env:
+        CN1_APP_DIR: scripts/tells
     - name: 'ledge: Generate the Xcode project'
       id: build-ios-app-ledge
       run: ./scripts/build-ios-app.sh -q -DskipTests
@@ -2379,6 +2624,49 @@ jobs:
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' wayline ') }}
       env:
         CN1_APP_DIR: scripts/wayline
+    - name: 'plaza: Generate the Xcode project'
+      id: build-ios-app-plaza
+      run: ./scripts/build-ios-app.sh -q -DskipTests
+      timeout-minutes: 25
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+      env:
+        CN1_APP_DIR: scripts/plaza
+    - name: 'plaza: Build the application for the simulator'
+      run: |
+        set -euo pipefail
+        WORKSPACE='${{ steps.build-ios-app-plaza.outputs.workspace }}'
+        SCHEME='${{ steps.build-ios-app-plaza.outputs.scheme }}'
+        DERIVED_DATA="${{ runner.temp }}/plaza-dd"
+        rm -rf "$DERIVED_DATA"
+        # One architecture, the host's: the port's SIMD natives are NEON
+        # under __aarch64__, and a universal simulator build compiles an
+        # x86_64 slice that has no use here.
+        HOST_ARCH="$(uname -m)"
+        case "$HOST_ARCH" in
+          arm64|x86_64) BUILD_ARCH="$HOST_ARCH" ;;
+          *) BUILD_ARCH=arm64 ;;
+        esac
+        XCB_CONTAINER_FLAG="-workspace"
+        if [[ "$WORKSPACE" != *.xcworkspace ]]; then
+          XCB_CONTAINER_FLAG="-project"
+        fi
+        xcodebuild "$XCB_CONTAINER_FLAG" "$WORKSPACE" -scheme "$SCHEME" \
+          -sdk iphonesimulator \
+          -configuration Debug \
+          -destination 'generic/platform=iOS Simulator' \
+          -derivedDataPath "$DERIVED_DATA" \
+          ARCHS="$BUILD_ARCH" ONLY_ACTIVE_ARCH=YES \
+          EXCLUDED_ARCHS="armv7 armv7s" \
+          CODE_SIGNING_ALLOWED=NO build
+        APP_BUNDLE="$(find "$DERIVED_DATA/Build/Products" -maxdepth 3 -type d -name "${SCHEME}.app" | head -n 1)"
+        if [ -z "$APP_BUNDLE" ]; then
+          echo "::error::no .app bundle under $DERIVED_DATA"
+          exit 1
+        fi
+      timeout-minutes: 20
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+      env:
+        CN1_APP_DIR: scripts/plaza
   ios-b:
     name: iOS build (simulator) (b)
     runs-on: xcode-27

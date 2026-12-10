@@ -37,6 +37,8 @@ include::appendix_goal_install_codenameone.adoc[]
 
 include::appendix_goal_install_cn1lib.adoc[]
 
+include::appendix_goal_dbstudio.adoc[]
+
 include::appendix_goal_designer.adoc[]
 
 include::appendix_goal_prepare_simulator_classpath.adoc[]

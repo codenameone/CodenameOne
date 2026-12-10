@@ -50,6 +50,7 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The published metric schema held to what a running server serves: every
@@ -78,7 +79,8 @@ class MetricSchemaTest {
                     || MetricSchema.INSTANT.equals(e.getTemporality()), e.getName());
             assertTrue(MetricSchema.ALWAYS.equals(e.getAvailability())
                     || MetricSchema.DATABASE.equals(e.getAvailability())
-                    || MetricSchema.JVM.equals(e.getAvailability()), e.getName());
+                    || MetricSchema.JVM.equals(e.getAvailability())
+                    || MetricSchema.NATIVE.equals(e.getAvailability()), e.getName());
             assertTrue(e == MetricSchema.get(e.getName()));
         }
         for (Object element : MetricSchema.unmeasured()) {
@@ -108,6 +110,16 @@ class MetricSchemaTest {
                 String name = (String) m.get("name");
                 MetricSchema.Entry entry = MetricSchema.get(name);
                 assertNotNull(entry, name);
+                if (MetricSchema.NATIVE.equals(entry.getAvailability())) {
+                    // The I/O offload path: the JVM has none, so it says so rather
+                    // than reporting a zero-thread pool. BackendOperationsTest holds
+                    // the native server to reporting them.
+                    assertEquals(Boolean.FALSE, m.get("available"), name);
+                    assertTrue(((String) m.get("reason")).contains("native server only"),
+                            name + ": " + m.get("reason"));
+                    assertNull(Metrics.get(name), name + " is registered on the JVM");
+                    continue;
+                }
                 assertEquals(Boolean.TRUE, m.get("available"), name + ": " + m.get("reason"));
                 Instrument recorded = Metrics.get(name);
                 assertEquals(entry.getKind(), recorded.getKind(), name + " kind");
@@ -235,7 +247,8 @@ class MetricSchemaTest {
         Set<String> portable = new HashSet<String>();
         for (Object element : MetricSchema.entries()) {
             MetricSchema.Entry e = (MetricSchema.Entry) element;
-            if (!MetricSchema.JVM.equals(e.getAvailability())) {
+            if (!MetricSchema.JVM.equals(e.getAvailability())
+                    && !MetricSchema.NATIVE.equals(e.getAvailability())) {
                 portable.add(e.getPrometheusName());
             }
         }
