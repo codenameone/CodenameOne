@@ -20,6 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
+#import <AVKit/AVKit.h>
 #import <AppKit/AppKit.h>
 #import "METALView.h"
 #import "CN1MacHost.h"
@@ -70,6 +71,27 @@ extern void CN1MacWindowDeliverResize(int windowId, int width, int height);
 
 - (BOOL)canBecomeMainWindow {
     return (self.styleMask & NSWindowStyleMaskTitled) == 0 || [super canBecomeMainWindow];
+}
+
+// A movie's AVPlayerView makes itself first responder when it comes up, and from then on
+// AppKit handed every key to the player: on a presentation's movie slide Right, Left and
+// Space did nothing (found by the Office native journey). The player has no keys of its own
+// that Codename One wants -- its controls are hidden -- so a key aimed at it goes back to
+// the window's rendering view, which dispatches it to the focused component.
+- (void)sendEvent:(NSEvent *)event {
+    NSEventType t = event.type;
+    if (t == NSEventTypeKeyDown || t == NSEventTypeKeyUp || t == NSEventTypeFlagsChanged) {
+        NSResponder *r = self.firstResponder;
+        if ([r isKindOfClass:[NSView class]] && [self.contentView isKindOfClass:[METALView class]]) {
+            for (NSView *v = (NSView *)r; v != nil; v = v.superview) {
+                if ([v isKindOfClass:[AVPlayerView class]]) {
+                    [self makeFirstResponder:self.contentView];
+                    break;
+                }
+            }
+        }
+    }
+    [super sendEvent:event];
 }
 @end
 

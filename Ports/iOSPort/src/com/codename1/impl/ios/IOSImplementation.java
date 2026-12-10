@@ -12699,6 +12699,10 @@ public class IOSImplementation extends CodenameOneImplementation {
        
         public NativeIPhoneView(Object nativePeer) {
             super(nativePeer);
+            // focusable, but no longer unconditionally: isFocusable() used to answer true
+            // whatever setFocusable said, so a presentation's movie took the focus from the
+            // show and its keys stopped moving it (found by the Office native journey)
+            setFocusable(true);
             this.nativePeer = ((long[])nativePeer)[0];
             nativeInstance.retainPeer(this.nativePeer);
         }
@@ -12710,10 +12714,6 @@ public class IOSImplementation extends CodenameOneImplementation {
             }
         }
         
-        public boolean isFocusable() {
-            return true;
-        }
-
         public void setFocus(boolean b) {
         }
         
