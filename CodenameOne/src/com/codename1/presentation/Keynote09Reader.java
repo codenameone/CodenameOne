@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.impl.office.ClipSource;
 import com.codename1.io.gzip.GZIPInputStream;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Paragraph;
@@ -58,15 +59,20 @@ final class Keynote09Reader {
     private Element document;
     private int counter;
 
+    // the clips left in the package file; empty when it was read from a stream
+    private Map<String, ClipSource> media;
+
     private Keynote09Reader(Map<String, byte[]> parts, String base) {
         this.parts = parts;
         this.base = base;
     }
 
     /// Reads the package whose document is the part `index`.
-    static Presentation read(Map<String, byte[]> parts, String index) throws IOException {
+    static Presentation read(Map<String, byte[]> parts, String index, Map<String, ClipSource> media)
+            throws IOException {
         int slash = index.lastIndexOf('/');
         Keynote09Reader r = new Keynote09Reader(parts, slash < 0 ? "" : index.substring(0, slash + 1));
+        r.media = media;
         InputStream in = new ByteArrayInputStream(parts.get(index));
         if (index.endsWith(".gz")) {
             in = new GZIPInputStream(in);
@@ -255,7 +261,8 @@ final class Keynote09Reader {
                     : new Picture(id + "p", parts.get(posterName), KeynoteReader.mime(posterName), g[2], g[3], null);
             Picture clip = clips.get(clipName);
             if (clip == null) {
-                clip = new Picture(id + "m", parts.get(clipName), KeynoteReader.mediaMime(clipName), g[2], g[3], null);
+                clip = KeynoteReader.clip(parts, media, id + "m", clipName, KeynoteReader.mediaMime(clipName),
+                        g[2], g[3]);
                 clips.put(clipName, clip);
             }
             String looping = movie.getAttribute("sf:looping");

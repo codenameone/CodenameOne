@@ -483,6 +483,41 @@ public final class Presentation {
         }
     }
 
+    /// Reads a presentation from a file. A Keynote presentation, a `.key` file or a package
+    /// directory, leaves its movies and sounds in the file and reads each only when it is
+    /// played or saved, so a deck of large clips opens without holding them in memory. The
+    /// file must therefore stay as it is while the presentation is open: playing or saving a
+    /// clip whose file was moved or changed fails with an `IOException` naming it. Save over
+    /// the original by writing elsewhere first and renaming. Every other format is read as
+    /// [#read(InputStream, Format)] reads it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file or package directory, as `FileSystemStorage` names it
+    /// - `format`: the format, which must be readable
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the file cannot be read or is not in that format
+    public static Presentation read(String path, Format format) throws IOException {
+        if (path == null || format == null) {
+            throw new IllegalArgumentException("A path and a format are required");
+        }
+        if (format == Format.KEY) {
+            return KeynoteReader.read(path);
+        }
+        InputStream in = com.codename1.io.FileSystemStorage.getInstance().openInputStream(path);
+        try {
+            return read(in, format);
+        } finally {
+            in.close();
+        }
+    }
+
     /// Reads a presentation that may be password protected: an encrypted PPTX (Agile or
     /// Standard Encryption) or ODP. A file that is not encrypted is read as
     /// [#read(InputStream, Format)] reads it, and an encrypted PPTX is read whether `format`

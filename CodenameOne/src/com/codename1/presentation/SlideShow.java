@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.io.FileSystemStorage;
 import com.codename1.media.Media;
 import com.codename1.media.MediaManager;
 import com.codename1.ui.Button;
@@ -45,8 +46,11 @@ import com.codename1.ui.util.EventDispatcher;
 import com.codename1.ui.util.UITimer;
 import com.codename1.wordprocessing.DocumentLayout;
 import com.codename1.wordprocessing.LayoutPainter;
+import com.codename1.wordprocessing.Picture;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.Map;
 
 /// Plays a presentation: slide transitions, builds, and charts that animate in as their
@@ -98,6 +102,9 @@ public class SlideShow extends Container {
     private int recordingStep;
     private int narrationSegment;
     private Media narration;
+    // the temporary file the playing narration segment was written to, or null
+    private String narrationFile;
+    private static int tempCounter;
 
     /// A slide show of a presentation, on its first visible slide.
     ///
@@ -336,6 +343,8 @@ public class SlideShow extends Container {
             Media m = narration;
             narration = null;
             m.cleanup();
+            deleteTemp(narrationFile);
+            narrationFile = null;
         }
     }
 
@@ -406,11 +415,13 @@ public class SlideShow extends Container {
         if (narration != null) {
             narration.cleanup();
             narration = null;
+            deleteTemp(narrationFile);
+            narrationFile = null;
         }
         Media m;
+        String[] temp = new String[1];
         try {
-            m = MediaManager.createMedia(new ByteArrayInputStream(r.audio(seg).data()),
-                    r.audio(seg).mimeType, null);
+            m = openMedia(r.audio(seg), null, temp);
         } catch (IOException err) {
             return;
         }
@@ -421,6 +432,7 @@ public class SlideShow extends Container {
             m.setTime((int) Math.min(offset, Integer.MAX_VALUE));
         }
         narration = m;
+        narrationFile = temp[0];
         m.play();
     }
 
@@ -842,18 +854,99 @@ public class SlideShow extends Container {
     }
 
     // stops a clip and closes the sheet it plays in
+    // Opens a clip for playing. One held in memory is handed over as it is; one left in its
+    // package (a large Keynote movie) is copied a buffer at a time into a temporary file the
+    // player reads, so it is never whole in memory. The file's path goes into temp[0], for
+    // deleteTemp once the media is cleaned up.
+    private static Media openMedia(Picture p, Runnable onEnd, String[] temp) throws IOException {
+        if (!p.isStreamed()) {
+            return MediaManager.createMedia(new ByteArrayInputStream(p.data()), p.mimeType, onEnd);
+        }
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String dir = fs.hasCachesDir() ? fs.getCachesDir() : fs.getAppHomePath();
+        char sep = fs.getFileSystemSeparator();
+        if (dir.length() > 0 && dir.charAt(dir.length() - 1) != sep) {
+            dir += sep;
+        }
+        tempCounter++;
+        String file = dir + "cn1-clip-" + System.currentTimeMillis() + "-" + tempCounter + "."
+                + extensionOf(p.mimeType);
+        Media m = null;
+        try {
+            InputStream in = p.openStream();
+            try {
+                OutputStream out = fs.openOutputStream(file);
+                try {
+                    byte[] b = new byte[65536];
+                    for (int n = in.read(b); n > 0; n = in.read(b)) {
+                        out.write(b, 0, n);
+                    }
+                } finally {
+                    out.close();
+                }
+            } finally {
+                in.close();
+            }
+            m = MediaManager.createMedia(file, p.mimeType.startsWith("video/"), onEnd);
+        } finally {
+            if (m == null) {
+                deleteTemp(file);
+            }
+        }
+        temp[0] = file;
+        return m;
+    }
+
+    // the extension a player expects for a clip's MIME type
+    private static String extensionOf(String mime) {
+        int slash = mime == null ? -1 : mime.indexOf('/');
+        String sub = slash < 0 ? "" : mime.substring(slash + 1);
+        boolean audio = mime != null && mime.startsWith("audio/");
+        if ("quicktime".equals(sub)) {
+            return "mov";
+        }
+        if ("mp4".equals(sub) || "x-m4a".equals(sub) || "x-m4v".equals(sub)) {
+            return audio ? "m4a" : "mp4";
+        }
+        if ("mpeg".equals(sub)) {
+            return audio ? "mp3" : "mpg";
+        }
+        if ("wav".equals(sub) || "x-wav".equals(sub)) {
+            return "wav";
+        }
+        if ("aiff".equals(sub) || "x-aiff".equals(sub)) {
+            return "aif";
+        }
+        if ("x-caf".equals(sub)) {
+            return "caf";
+        }
+        return sub.length() > 0 && sub.length() < 6 && sub.indexOf('-') < 0 ? sub : "bin";
+    }
+
+    private static void deleteTemp(String file) {
+        if (file != null) {
+            FileSystemStorage fs = FileSystemStorage.getInstance();
+            if (fs.exists(file)) {
+                fs.delete(file);
+            }
+        }
+    }
+
     private static final class CloseClip implements ActionListener {
         private final Media media;
         private final Dialog sheet;
+        private final String temp;
 
-        CloseClip(Media media, Dialog sheet) {
+        CloseClip(Media media, Dialog sheet, String temp) {
             this.media = media;
             this.sheet = sheet;
+            this.temp = temp;
         }
 
         @Override
         public void actionPerformed(ActionEvent ev) {
             media.cleanup();
+            deleteTemp(temp);
             sheet.dispose();
         }
     }
@@ -925,9 +1018,9 @@ public class SlideShow extends Container {
     private void play(PictureElement clip) {
         final Media m;
         ClipTrim trim = new ClipTrim(clip);
+        String[] temp = new String[1];
         try {
-            m = MediaManager.createMedia(new ByteArrayInputStream(clip.media.data()),
-                    clip.media.mimeType, trim.isTrimmed() ? trim.onEnd() : null);
+            m = openMedia(clip.media, trim.isTrimmed() ? trim.onEnd() : null, temp);
         } catch (IOException err) {
             Dialog.show("Video", "This clip cannot be played here.", "OK", null);
             return;
@@ -941,7 +1034,7 @@ public class SlideShow extends Container {
             d.add(BorderLayout.CENTER, video);
         }
         Button close = new Button("Close");
-        close.addActionListener(new CloseClip(m, d));
+        close.addActionListener(new CloseClip(m, d, temp[0]));
         d.add(BorderLayout.SOUTH, close);
         if (trim.isTrimmed()) {
             trim.attach(m);

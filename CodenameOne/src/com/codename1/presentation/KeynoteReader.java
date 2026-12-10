@@ -22,9 +22,11 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.impl.office.ClipSource;
 import com.codename1.impl.office.Protobuf;
 import com.codename1.impl.office.Snappy;
 import com.codename1.impl.office.ZipParts;
+import com.codename1.io.FileSystemStorage;
 import com.codename1.ui.chart.View3D;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Paragraph;
@@ -40,6 +42,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -104,6 +107,7 @@ final class KeynoteReader {
     private final Map<String, Picture> clips = new HashMap<String, Picture>();
     private final List<String> warnings = new ArrayList<String>();
     private final Set<String> warned = new HashSet<String>();
+    private final Map<String, ClipSource> media = new HashMap<String, ClipSource>();
     private Map<String, byte[]> parts;
     private int counter;
 
@@ -120,8 +124,86 @@ final class KeynoteReader {
         }
     }
 
+    /// Reads a package from a file or a package directory, leaving its sounds and movies
+    /// there: they are read only when played or saved, so the file must stay as it is while
+    /// the presentation is open (see [ClipSource]).
+    static Presentation read(String path) throws IOException {
+        KeynoteReader r = new KeynoteReader();
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        if (fs.isDirectory(path)) {
+            r.parts = new LinkedHashMap<String, byte[]>();
+            r.readDirectory(path.endsWith("/") ? path : path + "/", "", new long[] {PACKAGE_CEILING}, 0);
+        } else {
+            r.parts = ZipParts.readFile(path, "Keynote", ZipParts.MAX_TOTAL, PACKAGE_CEILING, r.media);
+        }
+        return r.readParts();
+    }
+
+    private void readDirectory(String dir, String prefix, long[] left, int depth) throws IOException {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        if (depth > 16) {
+            throw new IOException("The Keynote package nests folders too deeply");
+        }
+        String[] names = fs.listFiles(dir);
+        for (int i = 0; names != null && i < names.length; i++) {
+            String n = names[i];
+            if (n.startsWith(dir)) {
+                // a file system that answers whole paths rather than names
+                n = n.substring(dir.length());
+            }
+            while (n.endsWith("/")) {
+                n = n.substring(0, n.length() - 1);
+            }
+            if (n.length() == 0 || ".".equals(n) || "..".equals(n) || n.indexOf('/') >= 0) {
+                continue;
+            }
+            String file = dir + n;
+            String name = prefix + n;
+            if (fs.isDirectory(file) || fs.isDirectory(file + "/")) {
+                readDirectory(file + "/", name + "/", left, depth + 1);
+            } else if (ClipSource.isMedia(name)) {
+                media.put(name, ClipSource.file(file, name));
+                parts.put(name, new byte[0]);
+            } else {
+                long len = fs.getLength(file);
+                left[0] -= len;
+                if (left[0] < 0 || len > Integer.MAX_VALUE - 16) {
+                    throw new IOException("The Keynote package is larger than " + PACKAGE_CEILING + " bytes");
+                }
+                byte[] b = new byte[(int) len];
+                InputStream in = fs.openInputStream(file);
+                try {
+                    int p = 0;
+                    while (p < b.length) {
+                        int r = in.read(b, p, b.length - p);
+                        if (r < 0) {
+                            throw new IOException("The Keynote package changed while it was read");
+                        }
+                        p += r;
+                    }
+                } finally {
+                    in.close();
+                }
+                parts.put(name, b);
+            }
+        }
+    }
+
+    /// A clip or narration track: left in its package when the package was read from a file,
+    /// otherwise the bytes read with the rest.
+    static Picture clip(Map<String, byte[]> parts, Map<String, ClipSource> media, String id,
+            String name, String mime, float width, float height) {
+        ClipSource s = media.get(name);
+        return s != null ? Picture.streamed(id, s, mime, width, height)
+                : new Picture(id, parts.get(name), mime, width, height, null);
+    }
+
     private Presentation readPackage(InputStream in) throws IOException {
         parts = ZipParts.read(in, "Keynote", ZipParts.MAX_TOTAL, PACKAGE_CEILING);
+        return readParts();
+    }
+
+    private Presentation readParts() throws IOException {
         byte[] index = parts.get("Index.zip");
         if (index != null) {
             // a package saved as a directory keeps its archives in a zip of their own, which
@@ -150,7 +232,7 @@ final class KeynoteReader {
             }
         }
         if (!iwa && apxl != null) {
-            return Keynote09Reader.read(parts, apxl);
+            return Keynote09Reader.read(parts, apxl, media);
         }
         if (!iwa) {
             throw new IOException("Not a Keynote package: no Index/*.iwa archives");
@@ -435,8 +517,8 @@ final class KeynoteReader {
                     if (mime.startsWith("video/")) {
                         mime = "audio/" + mime.substring(6);
                     }
-                    rec.addAudio(seconds(start), new Picture(nextId("r"), parts.get(name),
-                            mime, 1, 1, null));
+                    rec.addAudio(seconds(start), clip(parts, media, nextId("r"), name,
+                            mime, 1, 1));
                 }
             }
         }
@@ -1398,7 +1480,7 @@ final class KeynoteReader {
         // a movie shown on many slides, each trimmed its own way, is one file; one copy of it
         Picture clip = clips.get(clipName);
         if (clip == null) {
-            clip = new Picture(id + "m", parts.get(clipName), mediaMime(clipName), g[2], g[3], null);
+            clip = clip(parts, media, id + "m", clipName, mediaMime(clipName), g[2], g[3]);
             clips.put(clipName, clip);
         }
         PictureElement pe = new PictureElement(id, null, pic, g[0], g[1], g[2], g[3], g[4],

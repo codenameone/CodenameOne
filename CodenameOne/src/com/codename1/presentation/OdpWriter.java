@@ -35,6 +35,7 @@ import com.codename1.wordprocessing.Table;
 import com.codename1.wordprocessing.TextStyle;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -217,6 +218,28 @@ final class OdpWriter {
         return b.append('"').toString();
     }
 
+    private void put(String name, Picture p) throws IOException {
+        if (!p.isStreamed()) {
+            put(name, p.data());
+            return;
+        }
+        // a clip left in its package goes straight from there into the zip, never whole in memory
+        InputStream in = p.openStream();
+        try {
+            zip.putNextEntry(new ZipEntry(name));
+            byte[] b = new byte[65536];
+            for (int n = in.read(b); n > 0; n = in.read(b)) {
+                if (parts != null) {
+                    parts.update(b, 0, n);
+                }
+                zip.write(b, 0, n);
+            }
+            zip.closeEntry();
+        } finally {
+            in.close();
+        }
+    }
+
     private void put(String name, byte[] data) throws IOException {
         if (parts != null) {
             parts.update(data, 0, data.length);
@@ -270,7 +293,7 @@ final class OdpWriter {
             // the clip under its own name, so the parts it references relatively still resolve
             path = src.path;
             media.put(p, path);
-            put(path, p.data());
+            put(path, p);
             String m = p.mimeType == null ? "" : p.mimeType;
             manifest.add(new String[] {path, m.length() == 0 ? "application/octet-stream" : m});
             for (int i = 0; i < src.paths.length; i++) {
@@ -294,7 +317,7 @@ final class OdpWriter {
             }
             path = "Media/media" + (media.size() + 1) + "." + ext;
             media.put(p, path);
-            put(path, p.data());
+            put(path, p);
             manifest.add(new String[] {path, m.length() == 0 ? "application/octet-stream" : m});
         }
         return path;
@@ -328,7 +351,7 @@ final class OdpWriter {
         if (path == null) {
             path = "Pictures/image" + (media.size() + 1) + "." + extensionOf(p.mimeType);
             media.put(p, path);
-            put(path, p.data());
+            put(path, p);
             manifest.add(new String[] {path, p.mimeType == null ? "application/octet-stream"
                     : p.mimeType});
         }

@@ -547,8 +547,41 @@ final class NativeFormat {
             return;
         }
         x.raw(">");
-        x.raw(Base64.encodeNoNewline(p.data()));
+        if (p.isStreamed()) {
+            streamBase64(x, p);
+        } else {
+            x.raw(Base64.encodeNoNewline(p.data()));
+        }
         x.raw("</picture>");
+    }
+
+    // a clip left in its package, encoded a chunk at a time; every chunk but the last is a
+    // whole number of three-byte groups, so the pieces join into one Base64 text
+    private static void streamBase64(XmlOut x, Picture p) throws IOException {
+        InputStream in = p.openStream();
+        try {
+            byte[] chunk = new byte[3 * 16384];
+            int n = chunk.length;
+            while (n == chunk.length) {
+                n = 0;
+                while (n < chunk.length) {
+                    int r = in.read(chunk, n, chunk.length - n);
+                    if (r < 0) {
+                        break;
+                    }
+                    n += r;
+                }
+                if (n == chunk.length) {
+                    x.raw(Base64.encodeNoNewline(chunk));
+                } else if (n > 0) {
+                    byte[] last = new byte[n];
+                    System.arraycopy(chunk, 0, last, 0, n);
+                    x.raw(Base64.encodeNoNewline(last));
+                }
+            }
+        } finally {
+            in.close();
+        }
     }
 
     static Document read(InputStream in) throws IOException {

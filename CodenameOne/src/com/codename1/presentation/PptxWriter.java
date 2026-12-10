@@ -30,6 +30,7 @@ import com.codename1.wordprocessing.Picture;
 import com.codename1.wordprocessing.Table;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -163,6 +164,37 @@ final class PptxWriter {
 
     private static String rel(String name) {
         return NS_R + "/" + name;
+    }
+
+    private void put(String name, Picture p) throws IOException {
+        if (!p.isStreamed()) {
+            put(name, p.data());
+            return;
+        }
+        // a clip left in its package goes straight from there into the zip, never whole in memory
+        InputStream in = p.openStream();
+        try {
+            if (print != null) {
+                print.update(com.codename1.util.StringUtil.getBytes(name));
+                printLength += name.length();
+            } else {
+                zip.putNextEntry(new ZipEntry(name));
+            }
+            byte[] b = new byte[65536];
+            for (int n = in.read(b); n > 0; n = in.read(b)) {
+                if (print != null) {
+                    print.update(b, 0, n);
+                    printLength += n;
+                } else {
+                    zip.write(b, 0, n);
+                }
+            }
+            if (print == null) {
+                zip.closeEntry();
+            }
+        } finally {
+            in.close();
+        }
     }
 
     private void put(String name, byte[] data) throws IOException {
@@ -485,7 +517,7 @@ final class PptxWriter {
             }
             target = "media/media" + (media.size() + 1) + "." + ext;
             media.put(p, target);
-            put("ppt/" + target, p.data());
+            put("ppt/" + target, p);
         }
         return "../" + target;
     }
@@ -502,7 +534,7 @@ final class PptxWriter {
             }
             target = "media/image" + (media.size() + 1) + "." + ext;
             media.put(p, target);
-            put("ppt/" + target, p.data());
+            put("ppt/" + target, p);
         }
         return rels.add(rel("image"), "../" + target, false);
     }

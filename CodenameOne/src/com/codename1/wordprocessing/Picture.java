@@ -22,6 +22,12 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.impl.office.ClipSource;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+
 /// An immutable picture block: the original encoded image bytes, kept as they were read so a
 /// document written back carries the same image, plus its displayed size in points.
 public final class Picture implements Block, Inline {
@@ -97,6 +103,9 @@ public final class Picture implements Block, Inline {
     public final DrawingShape shape;
 
     private final byte[] data;
+    // the media left in its package (see streamed), or null when `data` holds the bytes
+    private ClipSource stream;
+    private static final byte[] STREAMED = new byte[0];
 
     // the markup the picture was read from; see Paragraph.markup
     MarkupSource markup;
@@ -132,6 +141,72 @@ public final class Picture implements Block, Inline {
                 PictureFormat.NONE, null, Float.NaN);
     }
 
+    /// A sound or movie read from its package only when it is played or saved, so a
+    /// presentation of large clips does not hold them in memory. [#data()] still answers
+    /// the bytes, read whole; the writers and the slide show stream them through
+    /// [#openStream()] instead.
+    ///
+    /// Not an end-user API: the presentation readers create these.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the block id
+    /// - `source`: where the bytes are
+    /// - `mimeType`: their MIME type
+    /// - `width`: the displayed width in points, greater than zero
+    /// - `height`: the displayed height in points, greater than zero
+    ///
+    /// #### Returns
+    ///
+    /// the picture
+    public static Picture streamed(String id, ClipSource source, String mimeType, float width,
+            float height) {
+        if (source == null) {
+            throw new IllegalArgumentException("A source is required");
+        }
+        Picture p = new Picture(id, STREAMED, null, mimeType, width, height, null, INLINE, LEFT,
+                0, 9, PictureFormat.NONE, null, Float.NaN);
+        p.stream = source;
+        return p;
+    }
+
+    private Picture carry(Picture p) {
+        p.stream = stream;
+        return p;
+    }
+
+    /// Whether the bytes stay in the package until read; see
+    /// [#streamed(String, ClipSource, String, float, float)].
+    ///
+    /// #### Returns
+    ///
+    /// true for a streamed picture
+    public boolean isStreamed() {
+        return stream != null;
+    }
+
+    /// Opens the bytes, from memory or from the package they were left in.
+    ///
+    /// #### Returns
+    ///
+    /// the bytes, which the caller closes
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when a streamed picture's file is gone or changed
+    public InputStream openStream() throws IOException {
+        return stream != null ? stream.open() : new ByteArrayInputStream(data);
+    }
+
+    /// The byte count, which for a streamed picture may pass what an int holds.
+    ///
+    /// #### Returns
+    ///
+    /// the byte count
+    public long length() {
+        return stream != null ? stream.length() : data.length;
+    }
+
     /// A picture that names its image by URL instead of holding it.
     ///
     /// #### Parameters
@@ -165,7 +240,7 @@ public final class Picture implements Block, Inline {
         if (id == null || id.length() == 0) {
             throw new IllegalArgumentException("Picture id is required");
         }
-        if (shape == null && source == null && (data == null || data.length == 0)) {
+        if (shape == null && source == null && data != STREAMED && (data == null || data.length == 0)) {
             throw new IllegalArgumentException("Picture data is required");
         }
         if (Float.isNaN(width) || Float.isNaN(height) || width <= 0 || height <= 0) {
@@ -228,8 +303,8 @@ public final class Picture implements Block, Inline {
         if (drawing == null || shape == null) {
             throw new IllegalArgumentException("Only a drawing changes its drawing");
         }
-        return new Picture(id, data, source, mimeType, width, height, description, wrap, align,
-                offsetY, distance, format, drawing, offsetX);
+        return carry(new Picture(id, data, source, mimeType, width, height, description, wrap, align,
+                offsetY, distance, format, drawing, offsetX));
     }
 
     /// Whether the picture names its image by URL and holds no bytes.
@@ -266,8 +341,8 @@ public final class Picture implements Block, Inline {
     ///
     /// the copy
     public Picture withWrap(String wrapMode, String alignment, float offset, float gap) {
-        return new Picture(id, data, source, mimeType, width, height, description, wrapMode, alignment,
-                offset, gap, format, shape, offsetX);
+        return carry(new Picture(id, data, source, mimeType, width, height, description, wrapMode, alignment,
+                offset, gap, format, shape, offsetX));
     }
 
     /// A copy placed a horizontal distance from the left of the column, which then wins over
@@ -281,8 +356,8 @@ public final class Picture implements Block, Inline {
     ///
     /// the copy
     public Picture withOffsetX(float value) {
-        return new Picture(id, data, source, mimeType, width, height, description, wrap, align,
-                offsetY, distance, format, shape, value);
+        return carry(new Picture(id, data, source, mimeType, width, height, description, wrap, align,
+                offsetY, distance, format, shape, value));
     }
 
     /// Whether a horizontal offset places this picture rather than its alignment.
@@ -304,8 +379,8 @@ public final class Picture implements Block, Inline {
     ///
     /// the copy
     public Picture withFormat(PictureFormat value) {
-        return new Picture(id, data, source, mimeType, width, height, description, wrap, align,
-                offsetY, distance, value, shape, offsetX);
+        return carry(new Picture(id, data, source, mimeType, width, height, description, wrap, align,
+                offsetY, distance, value, shape, offsetX));
     }
 
     private static boolean isToken(String s) {
@@ -366,6 +441,18 @@ public final class Picture implements Block, Inline {
     ///
     /// a copy of the bytes; empty for a linked picture
     public byte[] data() {
+        if (stream != null) {
+            // a caller that has not learned to stream: read whole, as it asked
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try {
+                stream.copyTo(out);
+            } catch (IOException e) {
+                IllegalStateException err = new IllegalStateException(e.getMessage());
+                err.initCause(e);
+                throw err;
+            }
+            return out.toByteArray();
+        }
         return copy(data);
     }
 
@@ -375,6 +462,9 @@ public final class Picture implements Block, Inline {
     ///
     /// the byte count
     public int dataLength() {
+        if (stream != null) {
+            return (int) Math.min(Integer.MAX_VALUE, stream.length());
+        }
         return data.length;
     }
 
@@ -390,8 +480,8 @@ public final class Picture implements Block, Inline {
     ///
     /// the copy
     public Picture withSize(float w, float h) {
-        return new Picture(id, data, source, mimeType, w, h, description, wrap, align, offsetY,
-                distance, format, shape, offsetX);
+        return carry(new Picture(id, data, source, mimeType, w, h, description, wrap, align, offsetY,
+                distance, format, shape, offsetX));
     }
 
     /// A copy with other alternative text, keeping the image or drawing, size, wrapping and
@@ -406,8 +496,8 @@ public final class Picture implements Block, Inline {
     ///
     /// the copy
     public Picture withDescription(String value) {
-        return new Picture(id, data, source, mimeType, width, height, value, wrap, align, offsetY,
-                distance, format, shape, offsetX);
+        return carry(new Picture(id, data, source, mimeType, width, height, value, wrap, align, offsetY,
+                distance, format, shape, offsetX));
     }
 
     /// A copy showing another image in the same place: the size, alternative text, wrapping and
@@ -441,8 +531,8 @@ public final class Picture implements Block, Inline {
     /// the copy
     @Override
     public Picture withId(String value) {
-        Picture p = new Picture(value, data, source, mimeType, width, height, description, wrap,
-                align, offsetY, distance, format, shape, offsetX);
+        Picture p = carry(new Picture(value, data, source, mimeType, width, height, description, wrap,
+                align, offsetY, distance, format, shape, offsetX));
         p.markup = markup;
         p.effectExtentXml = effectExtentXml;
         p.frameLocksXml = frameLocksXml;
@@ -478,7 +568,8 @@ public final class Picture implements Block, Inline {
                 || Float.floatToIntBits(offsetX) != Float.floatToIntBits(p.offsetX)
                 || Float.floatToIntBits(distance) != Float.floatToIntBits(p.distance)
                 || !format.equals(p.format)
-                || !(shape == null ? p.shape == null : shape.equals(p.shape))) {
+                || !(shape == null ? p.shape == null : shape.equals(p.shape))
+                || !(stream == null ? p.stream == null : stream.equals(p.stream))) {
             return false;
         }
         for (int i = 0; i < data.length; i++) {
@@ -496,7 +587,8 @@ public final class Picture implements Block, Inline {
     /// the hash
     @Override
     public int hashCode() {
-        return (id.hashCode() * 31 + data.length) * 31 + format.hashCode();
+        return ((id.hashCode() * 31 + data.length) * 31 + format.hashCode()) * 31
+                + (stream == null ? 0 : stream.hashCode());
     }
 
     /// A picture in a line reads as nothing in plain text.

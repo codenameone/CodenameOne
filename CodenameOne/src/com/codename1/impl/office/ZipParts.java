@@ -22,12 +22,15 @@
  */
 package com.codename1.impl.office;
 
+import com.codename1.io.FileSystemStorage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.zip.CRC32;
 import java.util.zip.DataFormatException;
@@ -223,7 +226,7 @@ public final class ZipParts {
     }
 
     /// The offset of the end-of-central-directory record, or -1 when there is none.
-    private static int findEndOfCentralDirectory(byte[] d) {
+    static int findEndOfCentralDirectory(byte[] d) {
         int stop = Math.max(0, d.length - 22 - 65535);
         for (int p = d.length - 22; p >= stop; p--) {
             if (u32(d, p) == 0x06054b50L) {
@@ -233,11 +236,11 @@ public final class ZipParts {
         return -1;
     }
 
-    private static int u16(byte[] d, int p) {
+    static int u16(byte[] d, int p) {
         return (d[p] & 0xff) | ((d[p + 1] & 0xff) << 8);
     }
 
-    private static long u32(byte[] d, int p) {
+    static long u32(byte[] d, int p) {
         return (u16(d, p) | ((long) u16(d, p + 2) << 16)) & 0xffffffffL;
     }
 
@@ -250,8 +253,8 @@ public final class ZipParts {
     /// #### Returns
     ///
     /// the names, or null when the bytes are not a readable ZIP package
-    public static java.util.List<String> entryNames(byte[] d) {
-        java.util.List<String> names = new java.util.ArrayList<String>();
+    public static List<String> entryNames(byte[] d) {
+        List<String> names = new ArrayList<String>();
         if (d == null || d.length < 22) {
             return null;
         }
@@ -391,6 +394,206 @@ public final class ZipParts {
             throw new IOException("Not " + article(kind) + kind + ": the file is not a ZIP package");
         }
         return parts;
+    }
+
+    /// Reads a ZIP package on disk through its central directory, leaving every sound and
+    /// movie ([ClipSource#isMedia(String)]) in the file. Each such entry is a key of the
+    /// result with an empty array, and its [ClipSource] is put in `media`; every other entry
+    /// is read and checked against its CRC as [#read(InputStream, String, long, long)] would.
+    /// The unpack budget covers only the entries that are read.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the package, as `FileSystemStorage` names it
+    /// - `kind`: what the package is, for error messages
+    /// - `maxTotal`: the most bytes the read entries may unpack to
+    /// - `ceiling`: the most the budget grows to with a large package
+    /// - `media`: receives the entries left in the file
+    ///
+    /// #### Returns
+    ///
+    /// the entries by name
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the file cannot be read or is not a ZIP package
+    public static Map<String, byte[]> readFile(String path, String kind, long maxTotal, long ceiling,
+            Map<String, ClipSource> media) throws IOException {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        long length = fs.getLength(path);
+        long modified = fs.getLastModified(path);
+        int tailLength = (int) Math.min(length, 22 + 65535);
+        byte[] tail = readAt(path, length - tailLength, tailLength);
+        int end = findEndOfCentralDirectory(tail);
+        if (end < 0) {
+            throw new IOException("Not " + article(kind) + kind + ": the file is not a ZIP package");
+        }
+        int count = u16(tail, end + 10);
+        long cdSize = u32(tail, end + 12);
+        long cdOffset = u32(tail, end + 16);
+        if (count == 0xffff || cdSize == 0xffffffffL || cdOffset == 0xffffffffL) {
+            throw new IOException("The " + kind + " is larger than 4 GB, which is not supported");
+        }
+        if (count > MAX_ENTRIES) {
+            throw new IOException("The " + kind + " has more than " + MAX_ENTRIES + " entries");
+        }
+        if (cdOffset + cdSize > length || cdSize > Integer.MAX_VALUE) {
+            throw new IOException("The " + kind + " is damaged: bad central directory");
+        }
+        byte[] d = readAt(path, cdOffset, (int) cdSize);
+        List<long[]> wanted = new ArrayList<long[]>();
+        List<String> wantedNames = new ArrayList<String>();
+        long packed = 0;
+        try {
+            int p = 0;
+            for (int i = 0; i < count; i++) {
+                if (u32(d, p) != 0x02014b50L) {
+                    throw new IOException("The " + kind + " is damaged: bad central directory");
+                }
+                int flags = u16(d, p + 8);
+                int method = u16(d, p + 10);
+                long crc = u32(d, p + 16);
+                long csize = u32(d, p + 20);
+                long size = u32(d, p + 24);
+                int nameLen = u16(d, p + 28);
+                long local = u32(d, p + 42);
+                String name = new String(d, p + 46, nameLen, "UTF-8");
+                p += 46 + nameLen + u16(d, p + 30) + u16(d, p + 32);
+                name = name.replace('\\', '/');
+                while (name.startsWith("/")) {
+                    name = name.substring(1);
+                }
+                if (name.endsWith("/") || !isSafeName(name)) {
+                    continue;
+                }
+                if ((flags & 1) != 0) {
+                    throw new IOException("The " + kind + " uses ZIP encryption, which is not supported");
+                }
+                if (method != 0 && method != 8) {
+                    throw new IOException("The " + kind + " uses an unsupported ZIP compression method");
+                }
+                if (local + 30 + csize > length) {
+                    throw new IOException("The " + kind + " is damaged: truncated entry");
+                }
+                if (ClipSource.isMedia(name)) {
+                    media.put(name, new ClipSource(path, name, local, method, csize, size, crc, length,
+                            modified));
+                } else {
+                    wanted.add(new long[] {local, method, csize, size, crc});
+                    wantedNames.add(name);
+                    packed += csize;
+                }
+            }
+        } catch (IndexOutOfBoundsException e) {
+            throw damaged(kind, e);
+        }
+        long left = Math.max(maxTotal, Math.min(ceiling, packed * MAX_RATIO));
+        Map<String, byte[]> parts = new LinkedHashMap<String, byte[]>();
+        InputStream in = fs.openInputStream(path);
+        try {
+            long at = 0;
+            int done = 0;
+            // the entries in file order, so one pass over the file reads them all
+            boolean[] read = new boolean[wanted.size()];
+            while (done < read.length) {
+                int next = -1;
+                for (int i = 0; i < read.length; i++) {
+                    if (!read[i] && (next < 0 || wanted.get(i)[0] < wanted.get(next)[0])) {
+                        next = i;
+                    }
+                }
+                read[next] = true;
+                done++;
+                long[] e = wanted.get(next);
+                if (e[0] < at) {
+                    throw new IOException("The " + kind + " is damaged: overlapping entries");
+                }
+                skip(in, e[0] - at);
+                byte[] h = new byte[30];
+                ClipSource.readFully(in, h);
+                if (u32(h, 0) != 0x04034b50L) {
+                    throw new IOException("The " + kind + " is damaged: bad local header");
+                }
+                int extra = u16(h, 26) + u16(h, 28);
+                skip(in, extra);
+                if (e[2] > left || e[2] > Integer.MAX_VALUE - 16) {
+                    throw new IOException("The " + kind + " unpacks to more than " + maxTotal + " bytes");
+                }
+                byte[] c = new byte[(int) e[2]];
+                ClipSource.readFully(in, c);
+                at = e[0] + 30 + extra + e[2];
+                byte[] bytes = c;
+                if (e[1] == 8) {
+                    bytes = inflate(c, left, kind, maxTotal);
+                }
+                left -= bytes.length;
+                CRC32 crc = new CRC32();
+                crc.update(bytes, 0, bytes.length);
+                if (crc.getValue() != e[4] || bytes.length != e[3]) {
+                    throw new IOException("The " + kind + " is damaged: " + wantedNames.get(next)
+                            + " fails its CRC");
+                }
+                parts.put(wantedNames.get(next), bytes);
+            }
+        } finally {
+            in.close();
+        }
+        for (String n : media.keySet()) {
+            parts.put(n, new byte[0]);
+        }
+        return canonicalCase(parts);
+    }
+
+    private static byte[] inflate(byte[] c, long left, String kind, long maxTotal) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        Inflater inf = new Inflater(true);
+        try {
+            inf.setInput(c, 0, c.length);
+            while (!inf.finished()) {
+                int n = inf.inflate(buffer);
+                if (n == 0 && (inf.needsInput() || inf.needsDictionary())) {
+                    break;
+                }
+                left -= n;
+                if (left < 0) {
+                    throw new IOException("The " + kind + " unpacks to more than " + maxTotal + " bytes");
+                }
+                out.write(buffer, 0, n);
+            }
+        } catch (DataFormatException e) {
+            IOException io = new IOException("The " + kind + " is damaged: " + e.getMessage());
+            io.initCause(e);
+            throw io;
+        } finally {
+            inf.end();
+        }
+        return out.toByteArray();
+    }
+
+    private static byte[] readAt(String path, long offset, int length) throws IOException {
+        InputStream in = FileSystemStorage.getInstance().openInputStream(path);
+        try {
+            skip(in, offset);
+            byte[] b = new byte[length];
+            ClipSource.readFully(in, b);
+            return b;
+        } finally {
+            in.close();
+        }
+    }
+
+    private static void skip(InputStream in, long n) throws IOException {
+        while (n > 0) {
+            long s = in.skip(n);
+            if (s <= 0) {
+                if (in.read() < 0) {
+                    throw new IOException("Unexpected end of file");
+                }
+                s = 1;
+            }
+            n -= s;
+        }
     }
 
     private static Map<String, byte[]> readSequential(InputStream in, String kind, long maxTotal) throws IOException {
@@ -664,7 +867,7 @@ public final class ZipParts {
         String path = dir + target;
         StringBuilder out = new StringBuilder();
         String[] segs = split(path);
-        java.util.List<String> stack = new java.util.ArrayList<String>();
+        List<String> stack = new ArrayList<String>();
         for (String s : segs) {
             if ("..".equals(s)) {
                 if (!stack.isEmpty()) {
@@ -684,7 +887,7 @@ public final class ZipParts {
     }
 
     private static String[] split(String path) {
-        java.util.List<String> out = new java.util.ArrayList<String>();
+        List<String> out = new ArrayList<String>();
         int start = 0;
         for (int i = 0; i <= path.length(); i++) {
             if (i == path.length() || path.charAt(i) == '/') {
