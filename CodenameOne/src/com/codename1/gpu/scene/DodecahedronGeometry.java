@@ -26,6 +26,20 @@ package com.codename1.gpu.scene;
 /// is built as the dual of the icosahedron: one vertex per icosahedron face,
 /// one pentagon per icosahedron vertex.
 public class DodecahedronGeometry extends PolyhedronGeometry {
+    /// Creates a unit dodecahedron.
+    public DodecahedronGeometry() {
+        this(1f, 0);
+    }
+
+    /// Creates a dodecahedron with no subdivision.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the radius
+    public DodecahedronGeometry(float radius) {
+        this(radius, 0);
+    }
+
     /// Creates a dodecahedron.
     ///
     /// #### Parameters

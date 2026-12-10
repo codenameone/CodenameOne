@@ -29,6 +29,15 @@ public class AmbientLight extends SceneLight {
         this(0xffffff, 1f);
     }
 
+    /// Creates an ambient light of intensity 1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: `0xRRGGBB`
+    public AmbientLight(int color) {
+        this(color, 1f);
+    }
+
     /// Creates an ambient light.
     ///
     /// #### Parameters

@@ -24,6 +24,24 @@ package com.codename1.gpu.scene;
 
 /// A cylinder with hemispherical ends along Y, as three.js `CapsuleGeometry`.
 public class CapsuleGeometry extends LatheGeometry {
+    /// Creates a capsule of radius 1 and length 1.
+    public CapsuleGeometry() {
+        this(1f, 1f, 8, 16);
+    }
+
+    /// Creates a capsule with 16 radial segments.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the radius
+    ///
+    /// - `length`: the length of the middle
+    ///
+    /// - `capSegments`: segments in each cap profile
+    public CapsuleGeometry(float radius, float length, int capSegments) {
+        this(radius, length, capSegments, 16);
+    }
+
     /// Creates a capsule with 8 cap segments and 16 radial segments.
     ///
     /// #### Parameters

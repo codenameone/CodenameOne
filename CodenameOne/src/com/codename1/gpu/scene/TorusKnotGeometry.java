@@ -25,6 +25,56 @@ package com.codename1.gpu.scene;
 /// A tube wound around a torus `p` times one way and `q` times the other, as
 /// three.js `TorusKnotGeometry`.
 public class TorusKnotGeometry extends BufferGeometry {
+    /// Creates a trefoil knot of radius 1 and tube 0.4.
+    public TorusKnotGeometry() {
+        this(1f, 0.4f, 64, 8, 2, 3);
+    }
+
+    /// Creates a trefoil knot.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the knot radius
+    ///
+    /// - `tube`: the tube radius
+    ///
+    /// - `tubularSegments`: segments along the tube
+    public TorusKnotGeometry(float radius, float tube, int tubularSegments) {
+        this(radius, tube, tubularSegments, 8, 2, 3);
+    }
+
+    /// Creates a trefoil knot.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the knot radius
+    ///
+    /// - `tube`: the tube radius
+    ///
+    /// - `tubularSegments`: segments along the tube
+    ///
+    /// - `radialSegments`: segments around the tube
+    public TorusKnotGeometry(float radius, float tube, int tubularSegments, int radialSegments) {
+        this(radius, tube, tubularSegments, radialSegments, 2, 3);
+    }
+
+    /// Creates a torus knot with q = 3.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the knot radius
+    ///
+    /// - `tube`: the tube radius
+    ///
+    /// - `tubularSegments`: segments along the tube
+    ///
+    /// - `radialSegments`: segments around the tube
+    ///
+    /// - `p`: windings around the axis
+    public TorusKnotGeometry(float radius, float tube, int tubularSegments, int radialSegments, int p) {
+        this(radius, tube, tubularSegments, radialSegments, p, 3);
+    }
+
     /// Creates the classic trefoil knot (p = 2, q = 3) with 64 by 8 segments.
     ///
     /// #### Parameters

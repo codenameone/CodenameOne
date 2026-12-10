@@ -40,6 +40,15 @@ public class DirectionalLight extends SceneLight {
         this(0xffffff, 1f);
     }
 
+    /// Creates a light of intensity 1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: `0xRRGGBB`
+    public DirectionalLight(int color) {
+        this(color, 1f);
+    }
+
     /// Creates a light shining from (0, 1, 0) to the origin, as in three.js.
     ///
     /// #### Parameters

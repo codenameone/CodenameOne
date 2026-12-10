@@ -24,6 +24,11 @@ package com.codename1.gpu.scene;
 
 /// A flat annulus in the XY plane facing +Z, as three.js `RingGeometry`.
 public class RingGeometry extends BufferGeometry {
+    /// Creates a ring from 0.5 to 1.
+    public RingGeometry() {
+        this(0.5f, 1f, 32);
+    }
+
     /// Creates a ring with 32 segments.
     ///
     /// #### Parameters

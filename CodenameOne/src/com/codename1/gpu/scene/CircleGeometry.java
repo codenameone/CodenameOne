@@ -24,6 +24,11 @@ package com.codename1.gpu.scene;
 
 /// A flat disc in the XY plane facing +Z, as three.js `CircleGeometry`.
 public class CircleGeometry extends BufferGeometry {
+    /// Creates a disc of radius 1.
+    public CircleGeometry() {
+        this(1f, 32);
+    }
+
     /// Creates a disc with 32 segments.
     ///
     /// #### Parameters

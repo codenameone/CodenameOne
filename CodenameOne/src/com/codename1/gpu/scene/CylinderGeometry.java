@@ -43,6 +43,38 @@ public class CylinderGeometry extends BufferGeometry {
         this(radiusTop, radiusBottom, height, 32, 1, false);
     }
 
+    /// Creates a capped cylinder.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radiusTop`: radius at the top
+    ///
+    /// - `radiusBottom`: radius at the bottom
+    ///
+    /// - `height`: the height
+    ///
+    /// - `radialSegments`: segments around
+    public CylinderGeometry(float radiusTop, float radiusBottom, float height, int radialSegments) {
+        this(radiusTop, radiusBottom, height, radialSegments, 1, false);
+    }
+
+    /// Creates a capped cylinder.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radiusTop`: radius at the top
+    ///
+    /// - `radiusBottom`: radius at the bottom
+    ///
+    /// - `height`: the height
+    ///
+    /// - `radialSegments`: segments around
+    ///
+    /// - `heightSegments`: segments along Y
+    public CylinderGeometry(float radiusTop, float radiusBottom, float height, int radialSegments, int heightSegments) {
+        this(radiusTop, radiusBottom, height, radialSegments, heightSegments, false);
+    }
+
     /// Creates a cylinder.
     ///
     /// #### Parameters

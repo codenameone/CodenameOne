@@ -38,6 +38,17 @@ public class SphereGeometry extends BufferGeometry {
         this(radius, 32, 16);
     }
 
+    /// Creates a sphere with 16 height segments.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the radius
+    ///
+    /// - `widthSegments`: segments around
+    public SphereGeometry(float radius, int widthSegments) {
+        this(radius, widthSegments, 16);
+    }
+
     /// Creates a sphere.
     ///
     /// #### Parameters

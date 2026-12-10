@@ -30,6 +30,15 @@ public class BoxGeometry extends BufferGeometry {
         this(1f, 1f, 1f);
     }
 
+    /// Creates a box `size` wide and 1 high and deep, as three.js does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `size`: the edge length; three.js takes width alone and defaults the rest to 1, use three arguments for that
+    public BoxGeometry(float size) {
+        this(size, 1f, 1f);
+    }
+
     /// Creates a box of one cell per face.
     ///
     /// #### Parameters

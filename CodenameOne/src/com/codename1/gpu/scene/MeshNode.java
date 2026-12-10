@@ -39,6 +39,20 @@ public class MeshNode extends Object3D {
     /// How it is shaded.
     public SceneMaterial material;
 
+    /// Creates a mesh with an empty geometry and a white standard material.
+    public MeshNode() {
+        this(new BufferGeometry(), new MeshStandardMaterial());
+    }
+
+    /// Creates a mesh with a white standard material.
+    ///
+    /// #### Parameters
+    ///
+    /// - `geometry`: the vertex data
+    public MeshNode(BufferGeometry geometry) {
+        this(geometry, new MeshStandardMaterial());
+    }
+
     /// Creates a mesh.
     ///
     /// #### Parameters

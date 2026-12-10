@@ -38,6 +38,20 @@ public class IcosahedronGeometry extends PolyhedronGeometry {
         4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1
     };
 
+    /// Creates a unit icosahedron.
+    public IcosahedronGeometry() {
+        this(1f, 0);
+    }
+
+    /// Creates a icosahedron with no subdivision.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the radius
+    public IcosahedronGeometry(float radius) {
+        this(radius, 0);
+    }
+
     /// Creates an icosahedron.
     ///
     /// #### Parameters

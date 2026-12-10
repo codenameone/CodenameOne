@@ -48,4 +48,66 @@ public class SpotLight extends PointLight {
     public SpotLight(int color, float intensity) {
         super(color, intensity);
     }
+
+    /// Creates a spot light of intensity 1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: `0xRRGGBB`
+    public SpotLight(int color) {
+        this(color, 1f);
+    }
+
+    /// Creates a spot light.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: `0xRRGGBB`
+    ///
+    /// - `intensity`: brightness multiplier
+    ///
+    /// - `distance`: range; 0 is unlimited
+    ///
+    /// - `angle`: half angle of the cone in radians
+    public SpotLight(int color, float intensity, float distance, float angle) {
+        this(color, intensity, distance, angle, 0f, 2f);
+    }
+
+    /// Creates a spot light.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: `0xRRGGBB`
+    ///
+    /// - `intensity`: brightness multiplier
+    ///
+    /// - `distance`: range; 0 is unlimited
+    ///
+    /// - `angle`: half angle of the cone in radians
+    ///
+    /// - `penumbra`: softness of the edge, 0 to 1
+    public SpotLight(int color, float intensity, float distance, float angle, float penumbra) {
+        this(color, intensity, distance, angle, penumbra, 2f);
+    }
+
+    /// Creates a spot light.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: `0xRRGGBB`
+    ///
+    /// - `intensity`: brightness multiplier
+    ///
+    /// - `distance`: range; 0 is unlimited
+    ///
+    /// - `angle`: half angle of the cone in radians
+    ///
+    /// - `penumbra`: softness of the edge, 0 to 1
+    ///
+    /// - `decay`: falloff exponent
+    public SpotLight(int color, float intensity, float distance, float angle, float penumbra, float decay) {
+        super(color, intensity, distance, decay);
+        this.angle = angle;
+        this.penumbra = penumbra;
+    }
 }

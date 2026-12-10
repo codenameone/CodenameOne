@@ -24,6 +24,11 @@ package com.codename1.gpu.scene;
 
 /// A cone along Y with its tip up, as three.js `ConeGeometry`.
 public class ConeGeometry extends CylinderGeometry {
+    /// Creates a cone of radius 1 and height 1.
+    public ConeGeometry() {
+        this(1f, 1f, 32);
+    }
+
     /// Creates a cone with 32 radial segments.
     ///
     /// #### Parameters
@@ -46,5 +51,37 @@ public class ConeGeometry extends CylinderGeometry {
     /// - `radialSegments`: segments around, at least 3
     public ConeGeometry(float radius, float height, int radialSegments) {
         super(0f, radius, height, radialSegments, 1, false);
+    }
+
+    /// Creates a cone.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the base radius
+    ///
+    /// - `height`: the height
+    ///
+    /// - `radialSegments`: segments around
+    ///
+    /// - `heightSegments`: segments along Y
+    public ConeGeometry(float radius, float height, int radialSegments, int heightSegments) {
+        this(radius, height, radialSegments, heightSegments, false);
+    }
+
+    /// Creates a cone.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the base radius
+    ///
+    /// - `height`: the height
+    ///
+    /// - `radialSegments`: segments around
+    ///
+    /// - `heightSegments`: segments along Y
+    ///
+    /// - `openEnded`: true to leave out the base
+    public ConeGeometry(float radius, float height, int radialSegments, int heightSegments, boolean openEnded) {
+        super(0f, radius, height, radialSegments, heightSegments, openEnded);
     }
 }

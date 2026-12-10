@@ -1,0 +1,149 @@
+# three.js API -> Codename One. Columns: three.js name | category | Codename One | status | note
+# status: done (same use, ported mechanically), partial (exists, note says what differs),
+# planned (not yet), unsupported (will not exist; note says what to use instead).
+# Names only: the three.js sources are never read or copied.
+# Codename One column: Class or Class.member under com.codename1.gpu.scene unless qualified.
+three.js	category	codename one	status	note
+Object3D	core	Object3D	done	position/rotation/scale fields, add/remove/traverse/lookAt/getObjectByName
+Object3D.quaternion	core	Object3D.setQuaternion	partial	quaternion is set/get through methods; rotation and quaternion are not kept in sync, the last one set wins
+Object3D.matrixAutoUpdate	core		unsupported	world matrices are recomputed every frame
+Object3D.layers	core		planned	
+Object3D.renderOrder	core		planned	blended objects are sorted back to front by distance
+Object3D.frustumCulled	core		planned	no frustum culling yet
+Group	core	Group	done	
+Scene	core	Scene	done	background is an 0xRRGGBB int
+Scene.background	core	Scene.background	partial	solid color only; texture and cube backgrounds: use Scene.environment sky
+Scene.environment	core	Scene.environment	partial	engine Environment (sky, hemisphere, exposure, tone mapping); no PMREM image based lighting
+Scene.fog	core	Scene.fog	done	
+BufferGeometry	core	BufferGeometry	done	setPositions/setNormals/setUvs/setIndex instead of setAttribute; 65536 vertices max
+BufferAttribute	core	BufferGeometry.setPositions	partial	attributes are float arrays on the geometry; custom attributes are not supported
+InstancedBufferAttribute	core		planned	
+Raycaster	core	Raycaster	done	meshes only; Points and Line hits are planned
+Clock	core	Clock	done	
+EventDispatcher	core		unsupported	use Codename One listeners
+Layers	core		planned	
+Uniform	core	com.codename1.gpu.shader.ShaderMaterial	unsupported	uniforms belong to node shaders
+BoxGeometry	geometry	BoxGeometry	done	
+SphereGeometry	geometry	SphereGeometry	done	
+PlaneGeometry	geometry	PlaneGeometry	done	
+CylinderGeometry	geometry	CylinderGeometry	done	thetaStart/thetaLength not supported
+ConeGeometry	geometry	ConeGeometry	done	
+CircleGeometry	geometry	CircleGeometry	done	
+RingGeometry	geometry	RingGeometry	done	
+TorusGeometry	geometry	TorusGeometry	done	arc parameter not supported
+TorusKnotGeometry	geometry	TorusKnotGeometry	done	
+CapsuleGeometry	geometry	CapsuleGeometry	done	
+LatheGeometry	geometry	LatheGeometry	done	points are a flat x,y float array
+IcosahedronGeometry	geometry	IcosahedronGeometry	done	
+OctahedronGeometry	geometry	OctahedronGeometry	done	
+TetrahedronGeometry	geometry	TetrahedronGeometry	done	
+DodecahedronGeometry	geometry	DodecahedronGeometry	done	
+PolyhedronGeometry	geometry	PolyhedronGeometry	done	
+ExtrudeGeometry	geometry		planned	
+ShapeGeometry	geometry		planned	
+TubeGeometry	geometry		planned	
+EdgesGeometry	geometry		planned	
+WireframeGeometry	geometry		planned	
+TextGeometry	geometry		planned	addon; would extrude Codename One font outlines
+MeshBasicMaterial	material	MeshBasicMaterial	done	
+MeshLambertMaterial	material	MeshLambertMaterial	done	
+MeshPhongMaterial	material	MeshPhongMaterial	done	specular color not supported
+MeshStandardMaterial	material	MeshStandardMaterial	done	metalnessMap and roughnessMap are one packed metalnessRoughnessMap
+MeshPhysicalMaterial	material		planned	clearcoat, transmission and sheen need engine shading models
+MeshToonMaterial	material		planned	
+MeshNormalMaterial	material		planned	
+MeshDepthMaterial	material		planned	
+MeshMatcapMaterial	material		planned	
+PointsMaterial	material	PointsMaterial	partial	size is recorded; point size support depends on the backend
+LineBasicMaterial	material	LineBasicMaterial	done	linewidth is always 1, as on most three.js platforms
+LineDashedMaterial	material		planned	
+SpriteMaterial	material		planned	
+ShaderMaterial	material	com.codename1.gpu.shader.ShaderMaterial	unsupported	no GLSL; build the effect from ShaderNode graphs, which compile to GLSL and Metal
+RawShaderMaterial	material	com.codename1.gpu.shader.ShaderMaterial	unsupported	same as ShaderMaterial
+Material.transparent	material	SceneMaterial.transparent	done	
+Material.opacity	material	SceneMaterial.opacity	done	
+Material.side	material	SceneMaterial.side	done	FRONT_SIDE / BACK_SIDE / DOUBLE_SIDE
+Material.blending	material	SceneMaterial.additive	partial	normal and additive only
+Material.wireframe	material		planned	
+Material.dispose	material	SceneMaterial.dispose	done	
+Mesh	object	MeshNode	done	renamed: com.codename1.gpu.Mesh is the GPU vertex data
+InstancedMesh	object	InstancedMesh	done	setMatrixAt takes a float[16]
+Points	object	Points	done	
+Line	object	Line	done	
+LineSegments	object	LineSegments	done	
+LineLoop	object		planned	
+Sprite	object		planned	
+SkinnedMesh	object	com.codename1.gaming.AnimatedModel	partial	GLTFLoader shows skinned meshes in their bind pose; gaming.AnimatedModel skins
+LOD	object		planned	
+Bone	object		planned	
+Skeleton	object		planned	
+PerspectiveCamera	camera	PerspectiveCamera	done	aspect 0 follows the view
+OrthographicCamera	camera	OrthographicCamera	partial	the frustum is centred; top - bottom sets the height, width follows the view
+Camera.updateProjectionMatrix	camera	PerspectiveCamera.updateProjectionMatrix	done	no-op; projection rebuilt per frame
+CubeCamera	camera		planned	
+ArrayCamera	camera		unsupported	multi-view rendering is not exposed; use one SceneView per camera
+StereoCamera	camera	com.codename1.vr	unsupported	use the VR package
+AmbientLight	light	AmbientLight	done	
+HemisphereLight	light	HemisphereLight	done	position is ignored; sky is up
+DirectionalLight	light	DirectionalLight	partial	one directional light shades a frame; extra ones are ignored
+DirectionalLight.castShadow	light	Object3D.castShadow	done	shadowExtent and shadowMapSize replace shadow.camera and shadow.mapSize
+PointLight	light	PointLight	partial	the brightest point light is used as a directional light toward the origin; no falloff yet
+SpotLight	light	SpotLight	partial	like PointLight aimed at target; the cone is not applied yet
+RectAreaLight	light		planned	
+LightProbe	light		planned	
+AnimationMixer	animation	AnimationMixer	done	
+AnimationClip	animation	AnimationClip	partial	clips come from GLTFLoader; building clips from keyframe tracks in code is planned
+AnimationAction	animation	AnimationAction	done	play/stop/reset/setLoop/fadeIn/fadeOut/crossFadeTo/timeScale/weight
+KeyframeTrack	animation		planned	
+GLTFLoader	loader	GLTFLoader	done	synchronous parse(bytes or stream); embedded buffers only
+TextureLoader	loader	SceneMaterial.mapImage	done	load an Image with Codename One and assign it to mapImage
+CubeTextureLoader	loader		planned	
+RGBELoader	loader	com.codename1.gpu.EnvironmentMaps	partial	environment lighting comes from EnvironmentMaps and Environment
+OBJLoader	loader		planned	
+FBXLoader	loader		unsupported	convert to glTF
+DRACOLoader	loader		unsupported	glTF Draco compression is not decoded; export without it
+FontLoader	loader		planned	
+Vector3	math	Vector3	done	clone() is copy(), copy(v) is copyFrom(v)
+Vector2	math		planned	
+Vector4	math		planned	
+Euler	math	Euler	done	XYZ order only
+Quaternion	math	com.codename1.gpu.Quaternion	partial	static helpers over float[4]
+Matrix4	math	com.codename1.gpu.Matrix4	partial	static helpers over float[16], column major like three.js
+Color	math	SceneMaterial.color	partial	colors are 0xRRGGBB ints; no Color object
+MathUtils	math	java.lang.Math	partial	degToRad is Math.toRadians
+Box3	math		planned	
+Sphere	math	BufferGeometry.getBoundingSphereRadius	partial	bounding sphere of a geometry only; no Sphere class
+Plane	math		planned	
+Ray	math	Raycaster	partial	origin and direction live on the Raycaster; no Ray class
+Curve	math		planned	CatmullRomCurve3 and friends
+OrbitControls	controls	OrbitControls	done	drag rotates, pinch zooms; pan is planned
+TrackballControls	controls		planned	
+FlyControls	controls		planned	
+PointerLockControls	controls		unsupported	mobile has no pointer lock; drive the camera from touch or gamepad input
+TransformControls	controls		planned	
+DragControls	controls		planned	
+WebGLRenderer	renderer	SceneView	done	new SceneView(scene, camera) is the canvas and renderer
+WebGLRenderer.setAnimationLoop	renderer	SceneView.setAnimationLoop	done	runs on the GPU thread
+WebGLRenderer.setSize	renderer	SceneView	done	the view sizes itself from the layout
+WebGLRenderer.setPixelRatio	renderer		unsupported	the platform sets it
+WebGLRenderer.shadowMap.enabled	renderer	Object3D.castShadow	done	turning on a shadow casting light is enough
+WebGLRenderer.toneMapping	renderer	com.codename1.gpu.Environment.setToneMapping	done	set on Scene.environment
+WebGLRenderer.outputColorSpace	renderer		unsupported	the engine handles color space
+WebGLRenderTarget	renderer	com.codename1.gpu.GraphicsDevice.createRenderTarget	partial	device level, not yet in the scene layer
+EffectComposer	postprocessing	Scene.postProcessing	done	a PostProcess on the scene
+UnrealBloomPass	postprocessing	com.codename1.gpu.PostProcess.setBloom	done	
+SSAOPass	postprocessing	com.codename1.gpu.PostProcess.setAmbientOcclusion	done	
+BokehPass	postprocessing	com.codename1.gpu.PostProcess.setDepthOfField	done	
+FXAAShader	postprocessing	com.codename1.gpu.PostProcess.setFxaa	done	
+OutlinePass	postprocessing	com.codename1.gpu.PostProcess.setOutline	partial	outlines every edge, not selected objects
+FilmPass	postprocessing	com.codename1.gpu.PostProcess.setGrain	done	
+ShaderPass	postprocessing	com.codename1.gpu.PostProcess.addPass	done	the pass is a node ShaderMaterial
+LUTPass	postprocessing	com.codename1.gpu.PostProcess.setColorLut	done	
+VignetteShader	postprocessing	com.codename1.gpu.PostProcess.setVignette	done	
+RGBShiftShader	postprocessing	com.codename1.gpu.PostProcess.setChromaticAberration	done	
+GridHelper	helper		planned	
+AxesHelper	helper		planned	
+ArrowHelper	helper		planned	
+BoxHelper	helper		planned	
+CameraHelper	helper		planned	
+DirectionalLightHelper	helper		planned	

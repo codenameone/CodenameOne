@@ -24,6 +24,20 @@ package com.codename1.gpu.scene;
 
 /// An eight sided solid, as three.js `OctahedronGeometry`.
 public class OctahedronGeometry extends PolyhedronGeometry {
+    /// Creates a unit octahedron.
+    public OctahedronGeometry() {
+        this(1f, 0);
+    }
+
+    /// Creates a octahedron with no subdivision.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the radius
+    public OctahedronGeometry(float radius) {
+        this(radius, 0);
+    }
+
     /// Creates an octahedron.
     ///
     /// #### Parameters

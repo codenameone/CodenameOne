@@ -24,6 +24,24 @@ package com.codename1.gpu.scene;
 
 /// A torus in the XY plane, as three.js `TorusGeometry`.
 public class TorusGeometry extends BufferGeometry {
+    /// Creates a torus of radius 1 and tube 0.4.
+    public TorusGeometry() {
+        this(1f, 0.4f, 12, 48);
+    }
+
+    /// Creates a torus with 48 tubular segments.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: from the centre to the middle of the tube
+    ///
+    /// - `tube`: the tube radius
+    ///
+    /// - `radialSegments`: segments around the tube
+    public TorusGeometry(float radius, float tube, int radialSegments) {
+        this(radius, tube, radialSegments, 48);
+    }
+
     /// Creates a torus with 12 by 48 segments.
     ///
     /// #### Parameters

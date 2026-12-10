@@ -28,6 +28,22 @@ public class HemisphereLight extends SceneLight {
     /// The ground color, `0xRRGGBB`.
     public int groundColor;
 
+    /// Creates a white over white hemisphere light.
+    public HemisphereLight() {
+        this(0xffffff, 0xffffff, 1f);
+    }
+
+    /// Creates a hemisphere light of intensity 1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `skyColor`: `0xRRGGBB` from above
+    ///
+    /// - `groundColor`: `0xRRGGBB` from below
+    public HemisphereLight(int skyColor, int groundColor) {
+        this(skyColor, groundColor, 1f);
+    }
+
     /// Creates a hemisphere light.
     ///
     /// #### Parameters

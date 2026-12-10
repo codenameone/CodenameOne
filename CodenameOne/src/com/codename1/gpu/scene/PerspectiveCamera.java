@@ -45,6 +45,39 @@ public class PerspectiveCamera extends SceneCamera {
     public PerspectiveCamera() {
     }
 
+    /// Creates a camera that follows the view aspect.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fov`: vertical field of view in degrees
+    public PerspectiveCamera(float fov) {
+        this(fov, 0f, 0.1f, 2000f);
+    }
+
+    /// Creates a camera.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fov`: vertical field of view in degrees
+    ///
+    /// - `aspect`: width over height; 0 follows the view
+    public PerspectiveCamera(float fov, float aspect) {
+        this(fov, aspect, 0.1f, 2000f);
+    }
+
+    /// Creates a camera.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fov`: vertical field of view in degrees
+    ///
+    /// - `aspect`: width over height; 0 follows the view
+    ///
+    /// - `near`: near clipping distance
+    public PerspectiveCamera(float fov, float aspect, float near) {
+        this(fov, aspect, near, 2000f);
+    }
+
     /// Creates a camera.
     ///
     /// #### Parameters

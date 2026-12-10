@@ -39,6 +39,28 @@ public class PointLight extends SceneLight {
         this(0xffffff, 1f);
     }
 
+    /// Creates a point light of intensity 1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: `0xRRGGBB`
+    public PointLight(int color) {
+        this(color, 1f);
+    }
+
+    /// Creates a point light.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: `0xRRGGBB`
+    ///
+    /// - `intensity`: brightness multiplier
+    ///
+    /// - `distance`: range; 0 is unlimited
+    public PointLight(int color, float intensity, float distance) {
+        this(color, intensity, distance, 2f);
+    }
+
     /// Creates a point light.
     ///
     /// #### Parameters

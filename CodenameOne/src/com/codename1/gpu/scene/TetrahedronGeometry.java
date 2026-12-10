@@ -24,6 +24,20 @@ package com.codename1.gpu.scene;
 
 /// A four sided solid, as three.js `TetrahedronGeometry`.
 public class TetrahedronGeometry extends PolyhedronGeometry {
+    /// Creates a unit tetrahedron.
+    public TetrahedronGeometry() {
+        this(1f, 0);
+    }
+
+    /// Creates a tetrahedron with no subdivision.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the radius
+    public TetrahedronGeometry(float radius) {
+        this(radius, 0);
+    }
+
     /// Creates a tetrahedron.
     ///
     /// #### Parameters
