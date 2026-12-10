@@ -242,6 +242,8 @@ public final class AppMenus {
             items.add(new Item(menuPath(), c.getLabel(), key, modifiers, () -> set.run(id, null), null, null,
                     null, false));
         }
+        // the command's own condition (a selection, a heading under the caret) greys the entry
+        items.get(items.size() - 1).enabled = c::isEnabled;
         return this;
     }
 
@@ -267,6 +269,7 @@ public final class AppMenus {
         }
         items.add(new Item(menuPath(), title, key, modifiers, () -> set.run(id, null), null,
                 c.isToggle() ? c::isOn : null, null, false));
+        items.get(items.size() - 1).enabled = c::isEnabled;
         return this;
     }
 
@@ -280,11 +283,44 @@ public final class AppMenus {
     /// #### Returns
     ///
     /// this
-    public AppMenus enabledWhen(State when) {
+    public AppMenus enabledWhen(final State when) {
         if (!items.isEmpty()) {
-            items.get(items.size() - 1).enabled = when;
+            Item last = items.get(items.size() - 1);
+            final State before = last.enabled;
+            // on top of a command's own condition, never in place of it
+            last.enabled = before == null ? when : () -> before.on() && when.on();
         }
         return this;
+    }
+
+    /// Whether the system clipboard held something at the last [#noteClipboard], which is
+    /// what Paste is enabled by. Read on a click, never on each keystroke: a clipboard read
+    /// can cross to the platform.
+    ///
+    /// #### Returns
+    ///
+    /// true when there is something to paste
+    public static boolean clipboardFull() {
+        return clipboardFull;
+    }
+
+    /// Reads the system clipboard again for [#clipboardFull].
+    public static void noteClipboard() {
+        clipboardFull = com.codename1.ui.Display.getInstance().getPasteDataFromClipboard() != null;
+    }
+
+    private static boolean clipboardFull;
+
+    /// Whether a text field is being edited, where Cut, Copy and Paste act on the field and
+    /// are always offered.
+    ///
+    /// #### Returns
+    ///
+    /// true while a field has the keyboard
+    public static boolean editingText() {
+        Form f = CN.getCurrentForm();
+        com.codename1.ui.Component c = f == null ? null : f.getFocused();
+        return c instanceof com.codename1.ui.TextArea && ((com.codename1.ui.TextArea) c).isEditable();
     }
 
     /// The menus installed on a form, or null.
@@ -341,6 +377,25 @@ public final class AppMenus {
     /// #### Returns
     ///
     /// true when the entry exists, is enabled and was chosen
+    /// The enabled state the platform's menu bar was handed for an entry: that of the command
+    /// installed for it, or [#isEnabled(String)] where no command was installed (a phone's
+    /// side menu).
+    ///
+    /// #### Parameters
+    ///
+    /// - `fullPath`: the entry, as [#paths()] lists it
+    ///
+    /// #### Returns
+    ///
+    /// whether the menu bar shows it enabled
+    public boolean isShownEnabled(String fullPath) {
+        Item i = find(fullPath);
+        if (i == null) {
+            return false;
+        }
+        return i.command != null ? i.command.isEnabled() : isEnabled(fullPath);
+    }
+
     public boolean invoke(String fullPath) {
         final Item i = find(fullPath);
         if (i == null || !isEnabled(fullPath)) {
@@ -418,8 +473,22 @@ public final class AppMenus {
     /// #### Parameters
     ///
     /// - `form`: the form
-    public void install(Form form) {
+    public void install(final Form form) {
+        boolean first = form.getClientProperty(KEY) == null;
         form.putClientProperty(KEY, this);
+        if (first) {
+            // a click moves the selection and may follow a copy in another application, so
+            // the greyed entries are worked out again after each one, by the menus installed
+            // on the form then
+            form.addPointerReleasedListener(e -> {
+                AppMenus now = of(form);
+                if (now != null) {
+                    noteClipboard();
+                    now.sync();
+                }
+            });
+        }
+        noteClipboard();
         if (!CN.isDesktop()) {
             installSideMenu(form);
             return;
@@ -459,6 +528,12 @@ public final class AppMenus {
                 c.setEnabled(i.enabled.on());
             }
             form.getToolbar().addCommandToSideMenu(c);
+        }
+        com.codename1.ui.Button menuButton = form.getToolbar().getLeftSideMenuButton();
+        if (menuButton != null && form.getToolbar().isWindowTitleBar()) {
+            // the toolbar is the window's title bar and the menus are in the Mac's menu bar:
+            // a menu button beside the traffic lights would offer them a second time
+            menuButton.setHidden(true);
         }
     }
 

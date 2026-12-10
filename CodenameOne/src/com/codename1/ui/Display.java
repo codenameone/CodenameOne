@@ -6548,6 +6548,23 @@ public final class Display extends CN1Constants {
         NativeDragAndDrop.beginTransfer(content);
     }
 
+    /// Whether the platform has a character viewer for emoji and symbols, as the Mac's
+    /// Edit menu offers with "Emoji & Symbols". An application lists that entry only when
+    /// this is true.
+    ///
+    /// #### Returns
+    ///
+    /// true when [#showCharacterPalette()] opens one
+    public boolean isCharacterPaletteSupported() {
+        return impl.isCharacterPaletteSupported();
+    }
+
+    /// Opens the platform's character viewer; the character picked is typed into the text
+    /// being edited. Does nothing where [#isCharacterPaletteSupported()] is false.
+    public void showCharacterPalette() {
+        impl.showCharacterPalette();
+    }
+
     /// Returns the current content of the clipboard
     ///
     /// #### Returns

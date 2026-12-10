@@ -626,6 +626,12 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     .item("Duplicate", 's', AppMenus.CMD | AppMenus.SHIFT,
                             () -> doc.saveCopy(doc.file.getTitle() + " copy"))
                     .item("Rename...", () -> doc.shell.startRename())
+                    .item("Move To...", doc::moveTo)
+                    .enabledWhen(() -> storage instanceof com.codenameone.office.storage.CloudProvider)
+                    .submenu("Revert To")
+                    .command(set, "file.recover", "Last Opened", (char) 0, 0)
+                    .command(set, "file.versions", "Browse All Versions...", (char) 0, 0)
+                    .end()
                     .separator()
                     .submenu("Export To");
             for (final String[] fmt : Imports.exportFormats(doc.editor.getKind())) {
@@ -1103,6 +1109,39 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             }
         }
 
+        // File > Move To: on a drive, into a folder the person picks. Written there first and
+        // only then taken from where it was, so a failure leaves the file where it is
+        void moveTo() {
+            if (!(storage instanceof com.codenameone.office.storage.CloudProvider)) {
+                return;
+            }
+            final com.codenameone.office.storage.CloudProvider cloud =
+                    (com.codenameone.office.storage.CloudProvider) storage;
+            com.codenameone.office.storage.FolderPicker.pick(cloud, folder -> {
+                try {
+                    String t = shell.getTitle().length() > 0 ? shell.getTitle() : file.getTitle();
+                    file.setTitle(t);
+                    file.setPartData(file.getRoot().getId(), editor.save());
+                    byte[] bytes = file.toBytes();
+                    String moved = folder == null ? cloud.save(null, t, bytes)
+                            : cloud.saveInto(folder, t + com.codenameone.office.storage.CloudProvider.EXTENSION, bytes);
+                    String old = fileId[0];
+                    if (old != null && !old.equals(moved)) {
+                        cloud.delete(old);
+                    }
+                    fileId[0] = moved;
+                    edited = false;
+                    shell.setSaveStatus("Moved");
+                    AppMenus menus = AppMenus.of(form);
+                    if (menus != null) {
+                        menus.sync();
+                    }
+                } catch (IOException ex) {
+                    Dialog.show("Cannot move", ex.getMessage(), "OK", null);
+                }
+            });
+        }
+
         // printed as the PDF it exports to; where the platform cannot print, that PDF is offered
         // as a download, which the system viewer prints
         void print() {
@@ -1419,7 +1458,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     @Override
                     public void rename(String title) {
                         file.setTitle(title);
-                        if (AppMenus.hasNativeMenuBar() && !com.codenameone.office.ui.HomeScreen.isNarrow()) {
+                        if (AppMenus.hasNativeMenuBar() && !com.codenameone.office.ui.HomeScreen.isNarrow()
+                                && !f.getToolbar().isWindowTitleBar()) {
                             // the window's own title; where the form's bar shows, its title is
                             // the shell's top bar, which setTitle would replace with a label
                             f.setTitle(title);
@@ -1530,19 +1570,26 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         final CommandSet cmds = doc.commands;
         appMenu(m, f);
         fileMenu(m, doc);
+        final DocumentView sel = view;
         m.menu("Edit")
-                .item("Undo", 'z', AppMenus.CMD, doc::undo)
+                .item("Undo", 'z', AppMenus.CMD, doc::undo).enabledWhen(() -> commandOn(cmds, "edit.undo"))
                 .item("Redo", 'z', AppMenus.CMD | AppMenus.SHIFT, doc::redo)
+                .enabledWhen(() -> commandOn(cmds, "edit.redo"))
                 .separator()
                 .system("Cut", Command.DESKTOP_ROLE_CUT, 'x', AppMenus.CMD,
                         view == null ? (cmds.get("edit.cut") == null ? null : () -> cmds.run("edit.cut", null))
                                 : view::cutSelection)
+                .enabledWhen(() -> AppMenus.editingText() || (sel != null ? sel.getSelection() != null
+                        : commandOn(cmds, "edit.cut")))
                 .system("Copy", Command.DESKTOP_ROLE_COPY, 'c', AppMenus.CMD,
                         view == null ? (cmds.get("edit.copy") == null ? null : () -> cmds.run("edit.copy", null))
                                 : view::copySelection)
+                .enabledWhen(() -> AppMenus.editingText() || (sel != null ? sel.getSelection() != null
+                        : commandOn(cmds, "edit.copy")))
                 .system("Paste", Command.DESKTOP_ROLE_PASTE, 'v', AppMenus.CMD,
                         view == null ? (cmds.get("edit.paste") == null ? null : () -> cmds.run("edit.paste", null))
                                 : view::pasteClipboard)
+                .enabledWhen(() -> AppMenus.editingText() || AppMenus.clipboardFull() && commandOn(cmds, "edit.paste"))
                 // a sheet's values without the source's formats, as Paste and Match Style is
                 .command(cmds, "edit.pasteValues", "Paste and Match Style", 'v', AppMenus.CMD | AppMenus.ALT
                         | AppMenus.SHIFT)
@@ -1557,6 +1604,21 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 .command(cmds, "edit.replace", "Find and Replace...", 'f', AppMenus.CMD | AppMenus.ALT)
                 .command(cmds, "edit.goTo", "Go to Cell...", 'g', AppMenus.CMD | AppMenus.ALT)
                 .end();
+        if (cmds.get("review.spelling") != null) {
+            // the word processor's proofreader (com.codename1.spellcheck), as Pages lists it
+            m.submenu("Spelling and Grammar")
+                    .command(cmds, "review.spelling", "Check Document Now", ';', AppMenus.CMD)
+                    .end();
+        }
+        if (Display.getInstance().isCharacterPaletteSupported()) {
+            // the system's Character Viewer; AppKit's own entry is suppressed so it shows once
+            m.separator().item("Emoji & Symbols", () -> Display.getInstance().showCharacterPalette());
+        }
+        if (view != null) {
+            // a text selection or a typed word changes what Cut, Copy and the commands offer
+            final AppMenus caretMenus = m;
+            view.addCaretListener(e -> caretMenus.sync());
+        }
         m.menu("Insert");
         if (view != null) {
             final DocumentView v = view;
@@ -1665,6 +1727,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                             () -> ToolStrips.present(slides.getModel(), slides.getSlideIndex()))
                     .item("Play from Start", '\n', AppMenus.CMD | AppMenus.ALT,
                             () -> ToolStrips.present(slides.getModel(), 0))
+                    .item("Play Recording", () -> play(slides, false, true))
+                    .enabledWhen(() -> slides.getModel().getPresentation().hasRecording())
+                    .item("Rehearse Slideshow", () -> play(slides, true, false))
+                    .command(cmds, "slide.hide", "Skip Slide", (char) 0, 0)
                     .separator()
                     .item("New Slide", 'n', AppMenus.CMD | AppMenus.SHIFT,
                             () -> ToolStrips.addSlide(slides, slides.getModel()))
@@ -1806,6 +1872,41 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         f.show();
         subTools.refresh();
         CN.callSerially(sub.getComponent()::requestFocus);
+    }
+
+    // whether an editor command can run now; true when the editor has no such command, so
+    // an entry without one is left to its own action
+    private static boolean commandOn(CommandSet cmds, String id) {
+        com.codenameone.office.commands.OfficeCommand c = cmds.get(id);
+        return c == null || c.isEnabled();
+    }
+
+    // the Slide menu's Rehearse (the presenter's view: next slide, notes and the clock) and
+    // Play Recording (the deck's recorded narration from the start), from the current slide;
+    // Escape returns to the editor
+    private static void play(com.codename1.presentation.SlideView slides, boolean rehearse, boolean recording) {
+        final Form editorForm = CN.getCurrentForm();
+        final Form show = new Form(rehearse ? "Rehearsing" : "Presenting", new com.codename1.ui.layouts.BorderLayout());
+        show.setUIID("SlideShowForm");
+        show.getToolbar().hideToolbar();
+        final com.codename1.presentation.SlideShow s =
+                new com.codename1.presentation.SlideShow(slides.getModel().getPresentation());
+        s.setPresenterMode(rehearse);
+        show.add(com.codename1.ui.layouts.BorderLayout.CENTER, s);
+        show.addKeyListener(27, e -> editorForm.showBack());
+        show.setBackCommand(new Command("Back") {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent e) {
+                editorForm.showBack();
+            }
+        });
+        show.show();
+        if (recording && s.hasRecording()) {
+            s.playRecording();
+        } else if (slides.getSlideIndex() > 0) {
+            s.goTo(slides.getSlideIndex());
+        }
+        s.requestFocus();
     }
 
     private static void insert(PartEditor editor, PartKind k) {

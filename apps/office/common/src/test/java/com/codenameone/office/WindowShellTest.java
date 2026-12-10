@@ -382,4 +382,56 @@ public class WindowShellTest {
         dismissDialogs();
         UserInput.onEdt(() -> assertEquals(sheets[0] + 1, app.openSheetCount(), "Sheet > New Sheet adds a sheet"));
     }
+
+    @Test
+    public void entriesWithNothingToActOnAreGreyedAndFollowTheDocument() {
+        dismissDialogs();
+        final Form f = open(PartKind.DOCUMENT, "Greyed");
+        final AppMenus m = AppMenus.of(f);
+        has(m, "File/Move To...", "File/Revert To/Browse All Versions...", "Edit/Spelling and Grammar/Check Document Now");
+        assertFalse(m.isShownEnabled("File/Save"), "Save is greyed while nothing changed");
+        assertFalse(m.isShownEnabled("Edit/Undo"), "nothing to undo");
+        assertFalse(m.isShownEnabled("Edit/Redo"), "nothing to redo");
+        assertFalse(m.isShownEnabled("Edit/Cut"), "Cut is greyed without a selection");
+        assertFalse(m.isShownEnabled("Edit/Copy"), "Copy is greyed without a selection");
+        assertFalse(m.isShownEnabled("File/Move To..."), "a file on the device has no folder to pick");
+        final com.codename1.wordprocessing.DocumentView view =
+                UserInput.byType(com.codename1.wordprocessing.DocumentView.class);
+        assertNotNull(view, "the document's page");
+        UserInput.onEdt(() -> {
+            view.requestFocus();
+            for (char c : "Hello".toCharArray()) {
+                view.keyPressed(c);
+                view.keyReleased(c);
+            }
+        });
+        UserInput.settle();
+        assertTrue(m.isShownEnabled("File/Save"), "an edit enables Save");
+        assertTrue(m.isShownEnabled("Edit/Undo"), "an edit can be undone");
+        assertTrue(m.invoke("Edit/Select All"));
+        UserInput.settle();
+        assertTrue(m.isShownEnabled("Edit/Copy"), "a selection enables Copy");
+        assertTrue(m.isShownEnabled("Edit/Cut"), "a selection enables Cut");
+        UserInput.onEdt(() -> Display.getInstance().copyToClipboard("pasted"));
+        UserInput.click(UserInput.centre(view)[0], UserInput.centre(view)[1]);
+        UserInput.settle();
+        assertTrue(m.isShownEnabled("Edit/Paste"), "something copied enables Paste");
+    }
+
+    @Test
+    public void theSlideMenuPlaysRehearsesAndSkips() {
+        dismissDialogs();
+        Form deck = open(PartKind.DECK, "Slide menu");
+        AppMenus d = AppMenus.of(deck);
+        has(d, "Slide/Play Recording", "Slide/Rehearse Slideshow", "Slide/Skip Slide");
+        assertFalse(d.isShownEnabled("Slide/Play Recording"), "a deck without a narration has none to play");
+        assertTrue(d.invoke("Slide/Rehearse Slideshow"));
+        UserInput.settle();
+        com.codename1.presentation.SlideShow show = UserInput.byType(com.codename1.presentation.SlideShow.class);
+        assertNotNull(show, "Rehearse plays the deck");
+        assertTrue(show.isPresenterMode(), "in the presenter's view");
+        UserInput.key(27);
+        UserInput.settle();
+        assertTrue(Display.getInstance().getCurrent() == deck, "Escape returns to the deck");
+    }
 }

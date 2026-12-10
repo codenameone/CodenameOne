@@ -614,6 +614,20 @@ void com_codename1_impl_mac_MacNative_macTitleBarInsets___int_1ARRAY(CODENAME_ON
     dispatch_async(dispatch_get_main_queue(), ^{ cn1MacUpdateTitleInsets(); });
 }
 
+// Edit > Emoji & Symbols. The registration domain is not persisted, so claiming the
+// entry lasts for this run only and never leaks into another application's defaults.
+void com_codename1_impl_mac_MacNative_macCharacterPalette___boolean(CODENAME_ONE_THREAD_STATE,
+        JAVA_OBJECT __cn1ThisObject, JAVA_BOOLEAN open) {
+    BOOL show = open ? YES : NO;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (show) {
+            [NSApp orderFrontCharacterPalette:nil];
+        } else {
+            [[NSUserDefaults standardUserDefaults] registerDefaults:@{@"NSDisabledCharacterPaletteMenuItem": @YES}];
+        }
+    });
+}
+
 void CN1MacHostSetWindowUndecorated(BOOL undecorated) {
     dispatch_async(dispatch_get_main_queue(), ^{
         NSWindow *w = [CN1MacHost sharedHost].window;

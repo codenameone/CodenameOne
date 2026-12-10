@@ -266,6 +266,28 @@ public class MacImplementation extends IOSImplementation {
         });
     }
 
+    private boolean characterPaletteClaimed;
+
+    /// @inheritDoc
+    ///
+    /// An application asks before it lists its own Emoji & Symbols entry, so the first
+    /// question also takes the entry from AppKit, which otherwise adds a second one to any
+    /// menu titled Edit.
+    @Override
+    public boolean isCharacterPaletteSupported() {
+        if (!characterPaletteClaimed) {
+            characterPaletteClaimed = true;
+            macNative.macCharacterPalette(false);
+        }
+        return true;
+    }
+
+    /// @inheritDoc
+    @Override
+    public void showCharacterPalette() {
+        macNative.macCharacterPalette(true);
+    }
+
     /// @inheritDoc
     @Override
     public int[] getNativeWindowTitleBarInsets(com.codename1.ui.Component toolbar) {

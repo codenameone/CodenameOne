@@ -228,7 +228,11 @@ public final class EditorShell {
             status.add(BorderLayout.EAST, hint);
         }
 
-        if ((narrow || !AppMenus.hasNativeMenuBar()) && form.getToolbar() != null) {
+        // A Mac window in the custom title-bar mode has no title of its own: the toolbar is the
+        // title bar, beside the traffic lights, and the file's name goes there once, as Keynote
+        // and Pages draw it
+        boolean titleBar = form.getToolbar() != null && form.getToolbar().isWindowTitleBar();
+        if ((narrow || titleBar || !AppMenus.hasNativeMenuBar()) && form.getToolbar() != null) {
             // one bar wherever the form's bar shows (a phone, a tablet, a browser): the menu
             // button, then the file's name and actions, instead of the form's title repeating
             // the name above them

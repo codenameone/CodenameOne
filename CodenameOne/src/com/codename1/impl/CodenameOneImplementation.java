@@ -5557,6 +5557,21 @@ public abstract class CodenameOneImplementation {
     public void setNativeWindowTitleBarRegions(Component toolbar, int[] regions) {
     }
 
+    /// Whether the platform has a character viewer (emoji and symbols) that
+    /// [#showCharacterPalette()] can open. False by default.
+    ///
+    /// #### Returns
+    ///
+    /// true when the palette can be shown
+    public boolean isCharacterPaletteSupported() {
+        return false;
+    }
+
+    /// Opens the platform's character viewer, which types the character picked into the
+    /// focused text. Does nothing where [#isCharacterPaletteSupported()] is false.
+    public void showCharacterPalette() {
+    }
+
     /// Returns reserved title-bar space for an integrated custom Toolbar, in component pixels.
     /// The five entries are physical left, right, top, bottom insets and minimum band height.
     /// Return null when native integration is unavailable. Called on the EDT during layout;
