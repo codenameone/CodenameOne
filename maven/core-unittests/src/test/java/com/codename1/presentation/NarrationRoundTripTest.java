@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.impl.office.PackagePassthrough;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.junit.UITestBase;
 import com.codename1.wordprocessing.Picture;
@@ -32,6 +33,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -131,6 +133,29 @@ class NarrationRoundTripTest extends UITestBase {
         }
         assertEquals(2, clips, "each segment is stored once, however many slides play it");
         assertTrue(new String(parts.get("[Content_Types].xml"), "UTF-8").indexOf("audio/mp4") > 0);
+    }
+
+    @Test
+    void carryingSaveKeepsTheNarrationOnce() throws IOException {
+        byte[] src = narrated().toBytes(Presentation.Format.PPTX);
+        Presentation read = Presentation.read(new ByteArrayInputStream(src), Presentation.Format.PPTX);
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        read.writeForCarry(bo);
+        List<String> sources = new ArrayList<String>();
+        for (Slide s : read.getSlides()) {
+            sources.add(s.getSource());
+        }
+        byte[] carried = PackagePassthrough.carry(src, bo.toByteArray(), null, sources,
+                new HashSet<Integer>());
+        assertSameRecording(narrated(), Presentation.read(new ByteArrayInputStream(carried),
+                Presentation.Format.PPTX));
+        int clips = 0;
+        for (String name : unzip(carried).keySet()) {
+            if (name.endsWith(".m4a")) {
+                clips++;
+            }
+        }
+        assertEquals(2, clips, "a carrying save stores each segment once");
     }
 
     @Test

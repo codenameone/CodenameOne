@@ -123,7 +123,8 @@ public final class DeckSync implements PartSync {
         // started on the deck (DeckSync is made by DeckEditor.collaborate, never on open,
         // preview or save); a deck of large clips is shared at the cost of those clips.
         try {
-            return Base64.encodeNoNewline(model.getPresentation().withSlides(one).toBytes(Presentation.Format.NATIVE));
+            return Base64.encodeNoNewline(model.getPresentation().withSlides(one).withoutRecording()
+                    .toBytes(Presentation.Format.NATIVE));
         } catch (IOException e) {
             throw new IllegalStateException("Cannot encode slide " + s.id, e);
         }
