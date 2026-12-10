@@ -30,6 +30,8 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
+import com.codename1.ui.Font;
+import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.ui.TextArea;
@@ -39,6 +41,7 @@ import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.FlowLayout;
 import com.codename1.ui.plaf.Style;
 import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.spinner.Picker;
@@ -50,9 +53,14 @@ import java.util.List;
 /// user may see, grouped into sections, each with the control its type calls
 /// for. A change is stored the moment it is made; there is no save button.
 ///
+/// Every row has the same shape: title and description on the left, the
+/// control on the right. A choice or a number shows its value with a chevron
+/// and opens a picker, or a dialog for free text, when the row is tapped.
+///
 /// The screen styles itself with the UIIDs `SettingsGroupHeader`,
-/// `SettingsTitle`, `SettingsDescription` and `SettingsRow` when the theme
-/// defines them, and with the theme's list text styles otherwise.
+/// `SettingsTitle`, `SettingsDescription`, `SettingsValue`, `SettingsAction`,
+/// `SettingsVersion` and `SettingsRow` when the theme defines them, and with
+/// the theme's list text styles and its own spacing otherwise.
 ///
 /// An application rarely needs this class directly; it is public so the screen
 /// can be shown from a custom command or filtered from code.
@@ -139,7 +147,7 @@ public class SettingsForm extends Form {
                 continue;
             }
             if (g != null) {
-                list.add(label(g, "SettingsGroupHeader", "MultiLine2"));
+                list.add(groupHeader(g));
             }
             for (Setting s : rows) {
                 list.add(row(s));
@@ -158,7 +166,7 @@ public class SettingsForm extends Form {
         }
         if (Settings.isDebugUnlocked() && filter.length() == 0
                 && Settings.getDebugUnlock().getMode() == DebugUnlock.TAPS) {
-            Button hide = new Button("Hide debug settings");
+            Button hide = actionButton("Hide debug settings");
             hide.addActionListener(new ActionListener() {
                 @Override
                 public void actionPerformed(ActionEvent evt) {
@@ -166,7 +174,7 @@ public class SettingsForm extends Form {
                     rebuild();
                 }
             });
-            list.add(rowOf(null, null, hide));
+            list.add(rowOf(hide, null, null));
         }
         list.add(versionRow());
         if (isInitialized()) {
@@ -220,27 +228,75 @@ public class SettingsForm extends Form {
         return UIManager.getInstance().isThemeStyleDefined(preferred) ? preferred : fallback;
     }
 
+    /// True when the theme styles `uiid` itself, so the screen must not
+    /// override its spacing.
+    private static boolean themed(String uiid) {
+        return UIManager.getInstance().isThemeStyleDefined(uiid);
+    }
+
+    /// Sets padding in millimeters (`UNIT_TYPE_DIPS` is millimeters) and
+    /// clears the margin, on every state.
+    private static void space(Component c, float top, float bottom, float left, float right) {
+        Style s = c.getAllStyles();
+        s.setPaddingUnit(Style.UNIT_TYPE_DIPS);
+        s.setPadding(top, bottom, left, right);
+        s.setMargin(0, 0, 0, 0);
+    }
+
+    private static Label groupHeader(String text) {
+        Label l = label(text, "SettingsGroupHeader", "MultiLine2");
+        if (!themed("SettingsGroupHeader")) {
+            // Aligned with the row text, with air above to separate groups.
+            space(l, 3.5f, 1, ROW_SIDE, ROW_SIDE);
+            l.getAllStyles().setFont(Font.createSystemFont(Font.FACE_SYSTEM,
+                    Font.STYLE_BOLD, Font.SIZE_SMALL));
+        }
+        return l;
+    }
+
+    private static final float ROW_SIDE = 3;
+
     private Container rowOf(String title, String description, Component control) {
-        Container text = new Container(BoxLayout.y());
+        return rowOf(title == null ? null : label(title, "SettingsTitle", "MultiLine1"),
+                description, control);
+    }
+
+    /// One row: the title and description on the left, the control on the
+    /// right and centered vertically. A row whose control is null and whose
+    /// title is a button is tapped as a whole.
+    private Container rowOf(Component title, String description, Component control) {
+        Container text = new Container(BoxLayout.yCenter());
         if (title != null) {
-            text.add(label(title, "SettingsTitle", "MultiLine1"));
+            if (!themed("SettingsTitle")) {
+                space(title, 0, 0, 0, 0);
+            }
+            text.add(title);
         }
         if (description != null && description.length() > 0) {
             SpanLabel d = new SpanLabel(description);
             d.setTextUIID(uiid("SettingsDescription", "MultiLine2"));
+            if (!themed("SettingsDescription")) {
+                space(d, title == null ? 0 : 0.5f, 0, 0, 0);
+                space(d.getTextComponent(), 0, 0, 0, 0);
+            }
             text.add(d);
         }
         Container row = new Container(new BorderLayout());
-        String rowUiid = uiid("SettingsRow", "Container");
-        row.setUIID(rowUiid);
-        if (!"SettingsRow".equals(rowUiid)) {
-            // No theme styles the rows: keep controls off the screen edge.
-            row.getAllStyles().setPaddingUnit(Style.UNIT_TYPE_DIPS);
-            row.getAllStyles().setPadding(0, 0, 1, 2);
+        row.setUIID(uiid("SettingsRow", "Container"));
+        if (!themed("SettingsRow")) {
+            space(row, 2, 2, ROW_SIDE, ROW_SIDE);
         }
         row.add(BorderLayout.CENTER, text);
         if (control != null) {
-            row.add(title == null ? BorderLayout.CENTER : BorderLayout.EAST, control);
+            Container east = FlowLayout.encloseRightMiddle(control);
+            space(east, 0, 0, 2, 0);
+            row.add(BorderLayout.EAST, east);
+            if (control instanceof Button) {
+                // The value buttons answer a tap anywhere on the row.
+                row.setLeadComponent(control);
+            }
+        } else if (title instanceof Button) {
+            row.setLeadComponent(title);
         }
         return row;
     }
@@ -267,18 +323,38 @@ public class SettingsForm extends Form {
             return rowOf(s.getTitle(), description, doubleControl((DoubleSetting) s));
         }
         if (s instanceof TextSetting) {
-            Container r = rowOf(s.getTitle(), description, null);
-            Container stack = new Container(BoxLayout.y());
-            stack.setUIID(uiid("SettingsRow", "Container"));
-            stack.add(r).add(textControl((TextSetting) s));
-            return stack;
+            return rowOf(s.getTitle(), description, textControl((TextSetting) s));
         }
         if (s instanceof ActionSetting) {
-            Button b = new Button(s.getTitle());
+            Button b = actionButton(s.getTitle());
             b.addActionListener(new RunAction((ActionSetting) s));
-            return rowOf(null, description, b);
+            return rowOf(b, description, null);
         }
         return rowOf(s.getTitle(), description, new Label(s.getValueAsString()));
+    }
+
+    /// A row title that is itself the tap target, for actions.
+    private static Button actionButton(String title) {
+        Button b = new Button(title);
+        b.setUIID(uiid("SettingsAction", "MultiLine1"));
+        if (!themed("SettingsAction")) {
+            space(b, 0, 0, 0, 0);
+            b.getAllStyles().setAlignment(Component.LEFT);
+        }
+        return b;
+    }
+
+    /// Styles a value button: the current value in the secondary text style
+    /// with a chevron after it, the way platform settings screens show a value
+    /// that opens a chooser.
+    private static void styleValue(Button b) {
+        b.setUIID(uiid("SettingsValue", "MultiLine2"));
+        if (!themed("SettingsValue")) {
+            space(b, 0, 0, 0, 0);
+        }
+        b.setTextPosition(Component.LEFT);
+        b.setGap(Display.getInstance().convertToPixels(1));
+        b.setMaterialIcon(FontImage.MATERIAL_CHEVRON_RIGHT);
     }
 
     private static Component booleanControl(final BooleanSetting s) {
@@ -302,6 +378,7 @@ public class SettingsForm extends Form {
         }
         p.setStrings(labels);
         p.setSelectedStringIndex(s.getSelectedIndex());
+        styleValue(p);
         p.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -327,6 +404,7 @@ public class SettingsForm extends Form {
             }
             p.setStrings(values);
             p.setSelectedString(String.valueOf(s.get()));
+            styleValue(p);
             p.addActionListener(new ActionListener() {
                 @Override
                 public void actionPerformed(ActionEvent evt) {
@@ -338,52 +416,85 @@ public class SettingsForm extends Form {
             });
             return p;
         }
-        final TextField t = new TextField(String.valueOf(s.get()), "", 8, TextArea.NUMERIC);
-        t.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent evt) {
-                try {
-                    s.set(Integer.parseInt(t.getText().trim()));
-                } catch (NumberFormatException e) {
-                    // Not a number: put the stored value back.
-                }
-                t.setText(String.valueOf(s.get()));
-            }
-        });
-        return t;
+        return new EditValue(s, TextArea.NUMERIC);
     }
 
     private static Component doubleControl(final DoubleSetting s) {
-        final TextField t = new TextField(String.valueOf(s.get()), "", 8, TextArea.DECIMAL);
-        t.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent evt) {
-                try {
-                    s.set(Double.parseDouble(t.getText().trim()));
-                } catch (NumberFormatException e) {
-                    // Not a number: put the stored value back.
-                }
-                t.setText(String.valueOf(s.get()));
-            }
-        });
-        return t;
+        return new EditValue(s, TextArea.DECIMAL);
     }
 
     private static Component textControl(final TextSetting s) {
-        String v = s.get();
-        final TextField t = new TextField(v == null ? "" : v, "", 20, s.getConstraint());
-        t.addDataChangedListener(new com.codename1.ui.events.DataChangedListener() {
-            @Override
-            public void dataChanged(int type, int index) {
-                s.set(t.getText());
+        return new EditValue(s, s.getConstraint());
+    }
+
+    /// A value that is edited in a dialog: numbers too wide for a picker,
+    /// decimals and text. Showing the value in the row and editing it on tap
+    /// keeps every row the same shape, as Android's and iOS's settings screens
+    /// do, instead of a text field box in the middle of the list.
+    private static final class EditValue extends Button {
+        private final Setting setting;
+        private final int constraint;
+
+        EditValue(Setting setting, int constraint) {
+            this.setting = setting;
+            this.constraint = constraint;
+            styleValue(this);
+            refresh();
+            addActionListener(new ActionListener() {
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+                    edit();
+                }
+            });
+        }
+
+        private void refresh() {
+            String v = setting.getValueAsString();
+            if (v == null || v.length() == 0) {
+                setText("Not set");
+            } else if ((constraint & TextArea.PASSWORD) != 0) {
+                setText("********");
+            } else {
+                setText(v);
             }
-        });
-        return t;
+        }
+
+        private void edit() {
+            String v = setting.getValueAsString();
+            boolean secret = (constraint & TextArea.PASSWORD) != 0;
+            TextField entry = new TextField(v == null || secret ? "" : v, setting.getTitle(), 20, constraint);
+            Command ok = new Command("OK");
+            Command picked = Dialog.show(setting.getTitle(), entry, ok, new Command("Cancel"));
+            if (!ok.equals(picked)) {
+                return;
+            }
+            String text = entry.getText().trim();
+            try {
+                if (setting instanceof IntSetting) {
+                    ((IntSetting) setting).set(Integer.parseInt(text));
+                } else if (setting instanceof DoubleSetting) {
+                    ((DoubleSetting) setting).set(Double.parseDouble(text));
+                } else if (setting instanceof TextSetting) {
+                    ((TextSetting) setting).set(entry.getText());
+                }
+            } catch (NumberFormatException e) {
+                // Not a number: the stored value stays.
+            }
+            refresh();
+            Container parent = getParent();
+            if (parent != null) {
+                parent.revalidate();
+            }
+        }
     }
 
     private Component versionRow() {
         Button version = new Button(Settings.getVersionText());
-        version.setUIID(uiid("SettingsDescription", "MultiLine2"));
+        version.setUIID(uiid("SettingsVersion", "MultiLine2"));
+        if (!themed("SettingsVersion")) {
+            space(version, 4, 4, ROW_SIDE, ROW_SIDE);
+            version.getAllStyles().setAlignment(Component.CENTER);
+        }
         version.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
