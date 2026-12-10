@@ -544,6 +544,12 @@ public final class ToolStrips {
         SlideShow s = new SlideShow(model.getPresentation());
         show.add(BorderLayout.CENTER, s);
         show.addKeyListener(27, e -> editorForm.showBack());
+        if (s.hasRecording()) {
+            // a deck with a recorded narration (Keynote's "Record Slideshow"): R plays it from
+            // the start, and moving through the show by hand stops it
+            show.addKeyListener('r', e -> s.playRecording());
+            show.addKeyListener('R', e -> s.playRecording());
+        }
         show.setBackCommand(new com.codename1.ui.Command("Back") {
             @Override
             public void actionPerformed(com.codename1.ui.events.ActionEvent e) {

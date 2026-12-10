@@ -64,6 +64,9 @@ final class KeynoteReader {
     private static final int T_DOCUMENT = 1;
     private static final int T_SHOW = 2;
     private static final int T_SLIDE_NODE = 4;
+    private static final int T_RECORDING = 16;
+    private static final int T_RECORDING_EVENTS = 17;
+    private static final int T_RECORDING_MOVIE = 18;
     private static final int T_SLIDE = 5;
     private static final int T_PLACEHOLDER = 7;
     private static final int T_SLIDE_STYLE = 9;
@@ -324,12 +327,16 @@ final class KeynoteReader {
         float width = 1024;
         float height = 768;
         List<Long> slideNodes = new ArrayList<Long>();
+        long recordingId = -1;
         Protobuf show = findShow();
         if (show == null) {
             warn("No Keynote show archive found");
         } else {
             while (show.next()) {
-                if (show.field() == 4 && show.wireType() == Protobuf.BYTES) {
+                if (show.field() == 7 && show.wireType() == Protobuf.BYTES) {
+                    // KN.ShowArchive.recording: a narration recorded over the show
+                    recordingId = ref(show);
+                } else if (show.field() == 4 && show.wireType() == Protobuf.BYTES) {
                     float[] wh = pair(show.message());
                     if (wh[0] > 0 && wh[1] > 0 && wh[0] <= 100000 && wh[1] <= 100000) {
                         width = wh[0];
@@ -356,8 +363,124 @@ final class KeynoteReader {
         if (slides.isEmpty()) {
             slides.add(fallback(new Slide(nextId("s")), 0, width, height, thumbs));
         }
-        return new Presentation(width, height, slides, null, null, counter + 1L,
+        Recording rec = recordingId < 0 ? null : recording(recordingId, slideNodes, slides);
+        Presentation out = new Presentation(width, height, slides, null, null, counter + 1L,
                 warnings.isEmpty() ? null : warnings);
+        return rec == null ? out : out.withRecording(rec);
+    }
+
+    /// KN.RecordingArchive: field 1 lists the event tracks, field 2 is the movie track and
+    /// field 3 the length in seconds. An event track (type 17) lists events in field 2, each a
+    /// time in seconds (field 1) and one payload: 1000 is navigation, 1003 a movie on the slide
+    /// starting or stopping, 1002 a pause. Only navigation drives the show; the slide's own
+    /// movies are started by the build that shows them, and a pause leaves no gap in the audio
+    /// it would need to bridge, since the audio was paused with it. The movie track (type 18)
+    /// lists the audio in field 1, each segment a start (field 2, seconds) and a data reference
+    /// (field 3).
+    private Recording recording(long id, List<Long> slideNodes, List<Slide> slides)
+            throws IOException {
+        Protobuf r = object(id, T_RECORDING);
+        if (r == null) {
+            return null;
+        }
+        List<Long> tracks = new ArrayList<Long>();
+        long movieTrack = -1;
+        double duration = 0;
+        while (r.next()) {
+            if (r.field() == 1 && r.wireType() == Protobuf.BYTES) {
+                tracks.add(Long.valueOf(ref(r)));
+            } else if (r.field() == 2 && r.wireType() == Protobuf.BYTES) {
+                movieTrack = ref(r);
+            } else if (r.field() == 3 && r.wireType() == Protobuf.FIXED64) {
+                duration = r.float64();
+            }
+        }
+        Map<Long, String> slideIds = new HashMap<Long, String>();
+        for (int i = 0; i < slideNodes.size() && i < slides.size(); i++) {
+            slideIds.put(slideNodes.get(i), slides.get(i).id);
+        }
+        Recording rec = new Recording(seconds(duration));
+        boolean lost = false;
+        for (Long t : tracks) {
+            Protobuf track = object(t.longValue(), T_RECORDING_EVENTS);
+            while (track != null && track.next()) {
+                if (track.field() == 2 && track.wireType() == Protobuf.BYTES) {
+                    lost |= !navigation(track.message(), slideIds, rec);
+                }
+            }
+        }
+        if (lost) {
+            warn("The recording names slides the Keynote file no longer has; those steps were skipped");
+        }
+        Protobuf movies = movieTrack < 0 ? null : object(movieTrack, T_RECORDING_MOVIE);
+        while (movies != null && movies.next()) {
+            if (movies.field() == 1 && movies.wireType() == Protobuf.BYTES) {
+                Protobuf seg = movies.message();
+                double start = 0;
+                long data = -1;
+                while (seg.next()) {
+                    if (seg.field() == 2 && seg.wireType() == Protobuf.FIXED64) {
+                        start = seg.float64();
+                    } else if (seg.field() == 3 && seg.wireType() == Protobuf.BYTES) {
+                        data = ref(seg);
+                    }
+                }
+                String name = dataFile(data);
+                if (name == null) {
+                    warn("A recorded narration's audio file is missing from the Keynote package");
+                } else {
+                    rec.addAudio(seconds(start), new Picture(nextId("r"), parts.get(name),
+                            mediaMime(name), 1, 1, null));
+                }
+            }
+        }
+        return rec.steps() == 0 && rec.audioSegments() == 0 ? null : rec;
+    }
+
+    /// One recorded event; a navigation payload (field 1000) names the slide node (field 1),
+    /// the event on the slide (field 2: 0 its arrival, n its n-th build) and the phase (field
+    /// 3: 0 the state the recording began in, 1 the event starting, 2 it ending). A step is
+    /// taken when an event starts. Answers false when the slide is gone.
+    private boolean navigation(Protobuf ev, Map<Long, String> slideIds, Recording rec)
+            throws IOException {
+        double at = 0;
+        Protobuf nav = null;
+        while (ev.next()) {
+            if (ev.field() == 1 && ev.wireType() == Protobuf.FIXED64) {
+                at = ev.float64();
+            } else if (ev.field() == 1000 && ev.wireType() == Protobuf.BYTES) {
+                nav = ev.message();
+            }
+        }
+        if (nav == null) {
+            return true;
+        }
+        long node = -1;
+        long build = 0;
+        long phase = 1;
+        while (nav.next()) {
+            if (nav.field() == 1 && nav.wireType() == Protobuf.BYTES) {
+                node = ref(nav);
+            } else if (nav.field() == 2 && nav.wireType() == Protobuf.VARINT) {
+                build = nav.varint();
+            } else if (nav.field() == 3 && nav.wireType() == Protobuf.VARINT) {
+                phase = nav.varint();
+            }
+        }
+        if (phase == 2) {
+            return true;
+        }
+        String slide = slideIds.get(Long.valueOf(node));
+        if (slide == null) {
+            return false;
+        }
+        rec.addStep(seconds(at), slide, (int) Math.min(build, 10000));
+        return true;
+    }
+
+    private static long seconds(double s) {
+        // !(s > 0) also refuses NaN
+        return !(s > 0) || s > 1.0e7 ? 0 : Math.round(s * 1000); // NOPMD LogicInversion
     }
 
     private long findFirst(int type) {

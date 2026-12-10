@@ -170,6 +170,11 @@ public final class Presentation {
 
     private final List<String> warnings;
 
+    // a narration recorded over the show (Keynote's "Record Slideshow"), or null; set only on a
+    // fresh copy before anyone else holds it, and carried by every with* copy. It names slides
+    // by id, so a copy whose slides changed simply skips the steps of slides it no longer has.
+    private Recording recording;
+
     /// An empty 16:9 presentation with the default theme.
     public Presentation() {
         this(WIDE_WIDTH, WIDE_HEIGHT, null, Theme.DEFAULT, null, 1, null);
@@ -281,7 +286,7 @@ public final class Presentation {
     ///
     /// the presentation
     public Presentation withSlides(List<Slide> value) {
-        return new Presentation(width, height, value, theme, title, nextId, warnings);
+        return keepRecording(new Presentation(width, height, value, theme, title, nextId, warnings));
     }
 
     /// This presentation with one slide replaced.
@@ -345,7 +350,7 @@ public final class Presentation {
     ///
     /// the presentation
     public Presentation withSize(float w, float h) {
-        return new Presentation(w, h, slides, theme, title, nextId, warnings);
+        return keepRecording(new Presentation(w, h, slides, theme, title, nextId, warnings));
     }
 
     /// This presentation with another theme.
@@ -358,7 +363,7 @@ public final class Presentation {
     ///
     /// the presentation
     public Presentation withTheme(Theme value) {
-        return new Presentation(width, height, slides, value, title, nextId, warnings);
+        return keepRecording(new Presentation(width, height, slides, value, title, nextId, warnings));
     }
 
     /// This presentation with another title.
@@ -371,7 +376,7 @@ public final class Presentation {
     ///
     /// the presentation
     public Presentation withTitle(String value) {
-        return new Presentation(width, height, slides, theme, value, nextId, warnings);
+        return keepRecording(new Presentation(width, height, slides, theme, value, nextId, warnings));
     }
 
     /// This presentation with another next id number.
@@ -384,7 +389,7 @@ public final class Presentation {
     ///
     /// the presentation
     public Presentation withNextId(long value) {
-        return new Presentation(width, height, slides, theme, title, value, warnings);
+        return keepRecording(new Presentation(width, height, slides, theme, title, value, warnings));
     }
 
     /// This presentation with warnings.
@@ -397,13 +402,31 @@ public final class Presentation {
     ///
     /// the presentation
     public Presentation withWarnings(List<String> value) {
-        return new Presentation(width, height, slides, theme, title, nextId, value);
+        return keepRecording(new Presentation(width, height, slides, theme, title, nextId, value));
     }
 
     /// The text of every slide, slide by slide.
     ///
     /// #### Returns
     ///
+    // this show's recording onto a copy of it
+    private Presentation keepRecording(Presentation copy) {
+        copy.recording = recording;
+        return copy;
+    }
+
+    /// A copy of this presentation carrying a recorded narration.
+    Presentation withRecording(Recording value) {
+        Presentation p = new Presentation(width, height, slides, theme, title, nextId, warnings);
+        p.recording = value;
+        return p;
+    }
+
+    /// The narration recorded over the show, or null.
+    Recording getRecording() {
+        return recording;
+    }
+
     /// the text
     public String plainText() {
         StringBuilder sb = new StringBuilder();

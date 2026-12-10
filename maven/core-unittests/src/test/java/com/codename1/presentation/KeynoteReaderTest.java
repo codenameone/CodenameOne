@@ -93,6 +93,15 @@ class KeynoteReaderTest extends UITestBase {
             return this;
         }
 
+        Pb d(int field, double value) {
+            varint(out, field << 3 | 1);
+            long bits = Double.doubleToLongBits(value);
+            for (int i = 0; i < 8; i++) {
+                out.write((int) (bits >>> (8 * i)) & 0xff);
+            }
+            return this;
+        }
+
         Pb ref(int field, long id) {
             return m(field, new Pb().v(1, id));
         }

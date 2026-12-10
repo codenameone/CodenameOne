@@ -92,6 +92,12 @@ public class SlideShow extends Container {
     private boolean registered;
     private int pressX = -1;
     private int pressY = -1;
+    // a recorded narration playing: its clock, the last step taken and the audio segment
+    private Recording recording;
+    private long recordingStartedAt;
+    private int recordingStep;
+    private int narrationSegment;
+    private Media narration;
 
     /// A slide show of a presentation, on its first visible slide.
     ///
@@ -115,6 +121,7 @@ public class SlideShow extends Container {
         if (value == null) {
             throw new IllegalArgumentException("presentation");
         }
+        stopRecording();
         presentation = value;
         index = -1;
         from = null;
@@ -232,6 +239,7 @@ public class SlideShow extends Container {
     ///
     /// false at the end of the presentation
     public boolean next() {
+        stopRecording();
         Slide s = current();
         if (s == null) {
             return false;
@@ -259,6 +267,7 @@ public class SlideShow extends Container {
     ///
     /// false at the start of the presentation
     public boolean previous() {
+        stopRecording();
         Slide s = current();
         if (s == null) {
             return false;
@@ -288,8 +297,131 @@ public class SlideShow extends Container {
         if (slideIndex < 0 || slideIndex >= presentation.slides.size()) {
             throw new IndexOutOfBoundsException("slide " + slideIndex);
         }
+        stopRecording();
         finishMotions();
         show(slideIndex, 0, false);
+    }
+
+    /// Whether the presentation carries a narration recorded over it, as Keynote's "Record
+    /// Slideshow" makes.
+    ///
+    /// #### Returns
+    ///
+    /// true when `playRecording()` has something to play
+    public boolean hasRecording() {
+        return presentation.getRecording() != null;
+    }
+
+    /// Plays the recorded narration from its start: the slides and builds advance at the
+    /// moments they were recorded, and the narration plays on across them. Moving through
+    /// the show by hand (`next()`, `previous()`, `goTo(int)`, a tap or a key) stops it.
+    /// Nothing happens when there is no recording.
+    public void playRecording() {
+        Recording r = presentation.getRecording();
+        stopRecording();
+        if (r == null) {
+            return;
+        }
+        recording = r;
+        recordingStartedAt = AnimationTime.now();
+        recordingStep = -1;
+        narrationSegment = -1;
+        tickRecording(0);
+    }
+
+    /// Stops a recorded narration that is playing, leaving the show where it is.
+    public void stopRecording() {
+        recording = null;
+        if (narration != null) {
+            Media m = narration;
+            narration = null;
+            m.cleanup();
+        }
+    }
+
+    /// Whether a recorded narration is playing.
+    ///
+    /// #### Returns
+    ///
+    /// true from `playRecording()` until the recording ends or is stopped
+    public boolean isPlayingRecording() {
+        return recording != null;
+    }
+
+    // where the recording is, in milliseconds: the narration's own position while it plays,
+    // so a long narration and the slides cannot drift apart, else the wall clock
+    long recordingTime() {
+        long now = AnimationTime.now();
+        Media m = narration;
+        if (m != null && m.isPlaying() && narrationSegment >= 0) {
+            long t = recording.audioAt(narrationSegment) + m.getTime();
+            recordingStartedAt = now - t;
+            return t;
+        }
+        return now - recordingStartedAt;
+    }
+
+    // Takes every recorded step that has begun by `elapsed` and starts the narration segment
+    // due by then; ends the playback once the recording has run its length.
+    void tickRecording(long elapsed) {
+        Recording r = recording;
+        if (r == null) {
+            return;
+        }
+        int due = r.stepAtTime(elapsed);
+        while (recordingStep < due) {
+            recordingStep++;
+            int i = presentation.indexOf(r.stepSlide(recordingStep));
+            if (i < 0) {
+                continue;
+            }
+            int build = Math.min(r.stepBuild(recordingStep),
+                    SlideAnimation.clickSteps(presentation.slides.get(i)));
+            if (i != index) {
+                finishMotions();
+                // a step into a slide plays its transition, as the recording showed it
+                show(i, build, build == 0);
+            } else if (build != step) {
+                finishMotions();
+                step = build;
+                startStep();
+                fire();
+                repaint();
+            }
+        }
+        int seg = r.audioAtTime(elapsed);
+        if (seg != narrationSegment) {
+            narrationSegment = seg;
+            startNarration(r, seg, elapsed - r.audioAt(seg));
+        }
+        if (elapsed >= r.duration && recordingStep >= r.steps() - 1
+                && (narration == null || !narration.isPlaying())) {
+            stopRecording();
+        }
+    }
+
+    // plays a segment of narration from `offset` milliseconds into it; a platform that cannot
+    // play it leaves the slides advancing on the clock alone
+    private void startNarration(Recording r, int seg, long offset) {
+        if (narration != null) {
+            narration.cleanup();
+            narration = null;
+        }
+        Media m;
+        try {
+            m = MediaManager.createMedia(new ByteArrayInputStream(r.audio(seg).data()),
+                    r.audio(seg).mimeType, null);
+        } catch (IOException err) {
+            return;
+        }
+        if (m == null) {
+            return;
+        }
+        if (offset > 0) {
+            m.setTime((int) Math.min(offset, Integer.MAX_VALUE));
+        }
+        narration = m;
+        m.play();
     }
 
     private void finishMotions() {
@@ -591,6 +723,7 @@ public class SlideShow extends Container {
             f.deregisterAnimated(this);
         }
         registered = false;
+        stopRecording();
         super.deinitialize();
     }
 
@@ -612,7 +745,11 @@ public class SlideShow extends Container {
             }
         }
         Slide s = current();
-        if (s != null && transition == null && stepMotion == null && s.transition != null) {
+        if (recording != null) {
+            // the recording decides when to advance, not the slides' own timings
+            tickRecording(recordingTime());
+            changed = true;
+        } else if (s != null && transition == null && stepMotion == null && s.transition != null) {
             // advance after a time, once every build is done
             int after = s.transition.advanceAfter;
             if (after >= 0 && step >= SlideAnimation.clickSteps(s)
